@@ -16,6 +16,18 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
 
     protected override string[] ExpectedToolNames { get; } =
     {
+        "phenotypic_age",
+        "horvath_anti_transform",
+        "hybrid_impute_clock_matrix",
+        "bmiq_calibrate",
+        "predict_roadmap_chromatin_state",
+        "segment_chromatin_states",
+        "binarize_read_counts",
+        "predict_imprinted_genes_from_allele_counts",
+        "annotate_dmrs",
+        "fisher_exact_test",
+        "get_methylation_context",
+        "merge_methylation_strands",
         "align_mirna_to_target",
         "analyze_target_context",
         "annotate_histone_modifications",
@@ -149,6 +161,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "score_targetscan_conservation",
         "segment_copy_number",
         "simulate_bisulfite_conversion",
+        "bisulfite_mbias",
+        "call_peaks",
         "site_accessibility",
         "titv_ratio",
         "to_gff3",

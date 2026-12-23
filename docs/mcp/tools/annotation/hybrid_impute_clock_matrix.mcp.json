@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hybrid_impute_clock_matrix",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.HybridImputeClockMatrix",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L77",
+  "description": "Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "description": "One CpG ID → β map per sample",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "model": {
+        "description": "Clock whose CpGs are completed: 'horvath2013', 'skin_blood', 'phenoage' or 'custom' (requiredCpGs)",
+        "type": "string",
+        "default": "horvath2013"
+      },
+      "requiredCpGs": {
+        "description": "CpG IDs to complete (model 'custom' only)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "referenceMeans": {
+        "description": "Reference mean β per CpG; default: Sesame 450K medians of the embedded clocks",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "threshold": {
+        "description": "Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)",
+        "type": "number",
+        "default": 0.8
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "At least one sample is required"
+    },
+    {
+      "code": 1001,
+      "message": "threshold must be in (0, 1]"
+    },
+    {
+      "code": 1001,
+      "message": "requiredCpGs is required for model custom and only allowed there"
+    },
+    {
+      "code": 1001,
+      "message": "A CpG needs the reference but has no reference mean"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Below-threshold CpG takes the reference",
+      "input": {
+        "samples": [
+          {
+            "A": 0.9
+          },
+          {}
+        ],
+        "model": "custom",
+        "requiredCpGs": [
+          "A"
+        ],
+        "referenceMeans": {
+          "A": 0.25
+        }
+      },
+      "output": {
+        "samples": [
+          {
+            "A": 0.25
+          },
+          {
+            "A": 0.25
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -161,6 +161,17 @@ family signals on worked examples plus a real negative case. No defect found; no
 
 ---
 
+## Re-validation 2026-12-23 (campaign B19, item A11): localisation replaced
+
+- **Finding.** `AnalyzeCentromere` scored windows by 15-mer repeat density x (1 - GC standard deviation), without a source,
+  although published sequence-only methods exist, and `AlphaSatelliteContent` held that score.
+- **Fix.** `FindCentromereCandidates` ranks the arrays of the most abundant tandem repeat (Melters et al. 2013, Genome Biology
+  14:R10) with the limits of quarTeT CentroMiner (Lin et al. 2023). `AnalyzeCentromere` returns the first candidate.
+  `AlphaSatelliteContent` is the covered fraction of alpha satellite; `TandemRepeatContent` and `MonomerLength` are new.
+- **Check.** On CHM13v2.0 chr21, chrX and chrY (0-28 Mb) the first candidate contains the live alpha-satellite array of the
+  censat track. Details: [CHROM-CENT-001-Evidence.md](../../Evidence/CHROM-CENT-001-Evidence.md), "Review 2026-12".
+- **Limits.** The functional centromere is epigenetic; repeat-free centromeres and neocentromeres are not found.
+
 ## Historical note
 The prior round (2026-06-25, Levan focus) found and fully fixed a real defect in
 `ClassifyChromosomeByArmRatio` (diverged from Levan 1964; omitted Subtelocentric) and de-green-washed its

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "node_depths",
+  "serverName": "Phylogenetics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PhylogeneticAnalyzer.GetNodeDepths",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Depth of every node, as Biopython Bio.Phylo depths(): the root has its own branch length (usually 0), every other node adds its branch length to its parent's depth, or 1 per branch with unitBranchLengths=true. Nodes are in preorder with the parent's index (-1 for the root). depth is null if the sum exceeds the double range.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "newick": {
+        "type": "string",
+        "description": "Tree in Newick format."
+      },
+      "unitBranchLengths": {
+        "type": "boolean",
+        "description": "Count branches instead of adding branch lengths. Default: false.",
+        "default": false
+      }
+    },
+    "required": [
+      "newick"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "nodes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "integer"
+            },
+            "parent": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "isLeaf": {
+              "type": "boolean"
+            },
+            "depth": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "index",
+            "parent",
+            "name",
+            "isLeaf",
+            "depth"
+          ]
+        }
+      }
+    },
+    "required": [
+      "nodes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "Invalid Newick string."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Depths by branch length",
+      "input": {
+        "newick": "((A:1,B:2.5)X:0.5,(C:3,(D:1.25,E:0.75)Y:2)Z:1.5):0.25;"
+      },
+      "output": {
+        "nodes": [
+          {
+            "index": 0,
+            "parent": -1,
+            "name": "",
+            "isLeaf": false,
+            "depth": 0.25
+          },
+          {
+            "index": 1,
+            "parent": 0,
+            "name": "X",
+            "isLeaf": false,
+            "depth": 0.75
+          },
+          {
+            "index": 2,
+            "parent": 1,
+            "name": "A",
+            "isLeaf": true,
+            "depth": 1.75
+          },
+          {
+            "index": 3,
+            "parent": 1,
+            "name": "B",
+            "isLeaf": true,
+            "depth": 3.25
+          },
+          {
+            "index": 4,
+            "parent": 0,
+            "name": "Z",
+            "isLeaf": false,
+            "depth": 1.75
+          },
+          {
+            "index": 5,
+            "parent": 4,
+            "name": "C",
+            "isLeaf": true,
+            "depth": 4.75
+          },
+          {
+            "index": 6,
+            "parent": 4,
+            "name": "Y",
+            "isLeaf": false,
+            "depth": 3.75
+          },
+          {
+            "index": 7,
+            "parent": 6,
+            "name": "D",
+            "isLeaf": true,
+            "depth": 5
+          },
+          {
+            "index": 8,
+            "parent": 6,
+            "name": "E",
+            "isLeaf": true,
+            "depth": 4.5
+          }
+        ]
+      }
+    }
+  ]
+}

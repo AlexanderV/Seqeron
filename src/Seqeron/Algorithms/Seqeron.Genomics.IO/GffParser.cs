@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO;
 
@@ -505,6 +506,14 @@ public static partial class GffParser
         /// each with its position among <see cref="Records"/>.
         /// </summary>
         public IReadOnlyList<GffDocumentLine> Comments { get; init; } = Array.Empty<GffDocumentLine>();
+
+        /// <summary>
+        /// Where the <c>##</c> directives of the annotation section stood (all of <see cref="SequenceRegions"/>
+        /// and <see cref="Directives"/>), in file order. <see cref="WriteDocument(TextWriter, GffDocument)"/>
+        /// writes a directive at its position while it is still listed in one of those two collections; a listed
+        /// directive without a position is written in the header.
+        /// </summary>
+        public IReadOnlyList<GffDirectiveLine> DirectivePositions { get; init; } = Array.Empty<GffDirectiveLine>();
     }
 
     /// <summary>A <c>#</c> comment line or a <c>###</c> directive kept by <see cref="ParseDocument"/>.</summary>
@@ -512,12 +521,23 @@ public static partial class GffParser
     /// <param name="Text">The line, verbatim without trailing white space; it begins with '#'.</param>
     public readonly record struct GffDocumentLine(int RecordIndex, string Text);
 
+    /// <summary>The position of a <c>##</c> directive kept by <see cref="ParseDocument"/>.</summary>
+    /// <param name="RecordIndex">The directive stands before <c>Records[RecordIndex]</c>; <c>Records.Count</c> = after the last record.</param>
+    /// <param name="CommentIndex">Number of <see cref="GffDocument.Comments"/> entries that precede it.</param>
+    /// <param name="Text">The line, verbatim without trailing white space.</param>
+    public readonly record struct GffDirectiveLine(int RecordIndex, int CommentIndex, string Text);
+
     /// <summary>
     /// Parses a complete document. The <c>##FASTA</c> section (GFF3 Spec v1.26; a line beginning with
     /// '&gt;' implies it) is read by <see cref="FastaParser"/> under <paramref name="alphabet"/>. Comment lines
-    /// and <c>###</c> directives are kept with their positions in <see cref="GffDocument.Comments"/>.
+    /// and <c>###</c> directives are kept with their positions in <see cref="GffDocument.Comments"/>, the other
+    /// directives' positions in <see cref="GffDocument.DirectivePositions"/>. In a GFF version 2 document
+    /// (explicit format, or no <c>##gff-version 3</c> with <see cref="GffFormat.Auto"/>) the
+    /// <c>##DNA</c> / <c>##RNA</c> / <c>##Protein name</c> … <c>##end-…</c> sequence blocks of the GFF2
+    /// specification are read into <see cref="GffDocument.Sequences"/> (protein blocks as
+    /// <see cref="SequenceAlphabet.Protein"/>).
     /// </summary>
-    /// <exception cref="ArgumentException">The FASTA section holds a character outside the alphabet.</exception>
+    /// <exception cref="ArgumentException">A sequence holds a character outside the alphabet.</exception>
     public static GffDocument ParseDocument(
         string content,
         GffFormat format = GffFormat.Auto,
@@ -530,11 +550,16 @@ public static partial class GffParser
         var directives = new List<string>();
         var annotation = new List<string>();
         var fasta = new StringBuilder();
+        var blocks = new List<FastaRecord>();
         bool inFasta = false;
 
-        using var reader = new StringReader(content);
-        foreach (var line in ReadLines(reader))
+        var lines = new List<string>();
+        using (var reader = new StringReader(content))
+            lines.AddRange(ReadLines(reader));
+
+        for (int i = 0; i < lines.Count; i++)
         {
+            string line = lines[i];
             if (inFasta)
             {
                 fasta.Append(line).Append('\n');
@@ -548,10 +573,16 @@ public static partial class GffParser
             {
                 inFasta = true;
             }
+            else if ((format == GffFormat.GFF2 ||
+                      (format == GffFormat.Auto && version?.StartsWith('3') != true)) &&
+                     TryReadGff2Sequence(lines, ref i, alphabet, blocks))
+            {
+                // consumed through its ##end- line
+            }
             else
             {
                 annotation.Add(line);
-                if (!line.StartsWith("##", StringComparison.Ordinal) || line.TrimEnd() == "###")
+                if (!IsDirective(line))
                     continue; // comments and ### are positioned below
 
                 if (TryGetGffVersion(line, out var v))
@@ -564,16 +595,24 @@ public static partial class GffParser
         }
 
         // ParseLines pulls one line at a time and yields its record before pulling the next, so the number
-        // of records collected when a comment is pulled is the comment's position.
+        // of records collected when a comment or directive is pulled is its position.
         var records = new List<GffRecord>();
         var comments = new List<GffDocumentLine>();
+        var positions = new List<GffDirectiveLine>();
         IEnumerable<string> Positioned()
         {
             foreach (var line in annotation)
             {
-                if (line.StartsWith('#') &&
-                    (!line.StartsWith("##", StringComparison.Ordinal) || line.TrimEnd() == Gff3ResolutionDirective))
+                if (IsDirective(line))
+                {
+                    if (!TryGetGffVersion(line, out _))
+                        positions.Add(new GffDirectiveLine(records.Count, comments.Count, line.TrimEnd()));
+                }
+                else if (line.StartsWith('#'))
+                {
                     comments.Add(new GffDocumentLine(records.Count, line.TrimEnd()));
+                }
+
                 yield return line;
             }
         }
@@ -581,8 +620,52 @@ public static partial class GffParser
         foreach (var record in ParseLines(Positioned(), format, lockFormat: false))
             records.Add(record);
 
-        var sequences = FastaParser.Parse(fasta.ToString(), alphabet).ToList();
-        return new GffDocument(version, regions, directives, records, sequences) { Comments = comments };
+        var sequences = blocks.Concat(FastaParser.Parse(fasta.ToString(), alphabet)).ToList();
+        return new GffDocument(version, regions, directives, records, sequences)
+        {
+            Comments = comments,
+            DirectivePositions = positions
+        };
+    }
+
+    // A "##" line other than "###" (which is positioned like a comment).
+    private static bool IsDirective(string line) =>
+        line.StartsWith("##", StringComparison.Ordinal) && line.TrimEnd() != Gff3ResolutionDirective;
+
+    private static readonly string[] Gff2SequenceTypes = { "DNA", "RNA", "Protein" };
+
+    // GFF2 specification, "## comment lines for meta information": "##DNA {seqname}", sequence lines
+    // prefixed "##", "##end-DNA". An unterminated block is left to the directive handling.
+    private static bool TryReadGff2Sequence(
+        List<string> lines, ref int index, SequenceAlphabet alphabet, List<FastaRecord> sequences)
+    {
+        var header = lines[index].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (header.Length != 2 || !header[0].StartsWith("##", StringComparison.Ordinal))
+            return false;
+        string? type = Gff2SequenceTypes.FirstOrDefault(t => header[0].AsSpan(2).SequenceEqual(t));
+        if (type is null)
+            return false;
+
+        var sequence = new StringBuilder();
+        for (int i = index + 1; i < lines.Count && lines[i].StartsWith("##", StringComparison.Ordinal); i++)
+        {
+            string body = lines[i][2..].Trim();
+            if (body.StartsWith("end-", StringComparison.Ordinal))
+            {
+                if (!body.AsSpan(4).SequenceEqual(type))
+                    return false;
+                var blockAlphabet = type == "Protein" && alphabet != SequenceAlphabet.Any
+                    ? SequenceAlphabet.Protein
+                    : alphabet;
+                sequences.AddRange(FastaParser.Parse($">{header[1]}\n{sequence}\n", blockAlphabet));
+                index = i;
+                return true;
+            }
+
+            sequence.Append(body).Append('\n');
+        }
+
+        return false;
     }
 
     private static bool TryParseSequenceRegion(string line, out SequenceRegion region)
@@ -599,45 +682,136 @@ public static partial class GffParser
     }
 
     /// <summary>
-    /// Writes a complete GFF3 document: version, <c>##sequence-region</c> lines, other directives,
-    /// features with the comments and <c>###</c> directives at their positions and, when present,
-    /// <c>##FASTA</c> with the sequences. A position beyond the last record is written after it.
+    /// Writes a complete GFF3 document: version, directives, features with the comments, <c>###</c> and
+    /// <c>##</c> directives at their positions and, when present, <c>##FASTA</c> with the sequences. A
+    /// <c>##sequence-region</c> line or directive without a recorded position is written in the header
+    /// (sequence regions first); a position beyond the last record is written after it.
     /// </summary>
     /// <exception cref="ArgumentException">A record or a comment line cannot be written.</exception>
-    public static void WriteDocument(TextWriter writer, GffDocument document)
+    public static void WriteDocument(TextWriter writer, GffDocument document) =>
+        WriteDocument(writer, document, GffFormat.GFF3);
+
+    /// <summary>
+    /// Writes a complete document in the chosen format, keeping comments and <c>##</c> lines at their
+    /// positions.
+    /// <list type="bullet">
+    /// <item><description><see cref="GffFormat.GFF3"/> / <see cref="GffFormat.Auto"/>: see
+    /// <see cref="WriteDocument(TextWriter, GffDocument)"/>.</description></item>
+    /// <item><description><see cref="GffFormat.GTF"/>: GTF2.2 has no directives, but "comments begin with a hash"
+    /// and "may occur anywhere in the file", so comment and <c>##</c> lines are kept as comments (no version
+    /// line is added). GTF has no sequence section: a document with sequences is rejected.</description></item>
+    /// <item><description><see cref="GffFormat.GFF2"/>: <c>##gff-version 2</c>, the same lines, and the sequences
+    /// as <c>##DNA</c> / <c>##RNA</c> / <c>##Protein</c> blocks (GFF2 specification; FASTA descriptions have no
+    /// place there and are not written).</description></item>
+    /// </list>
+    /// Records are written as by <see cref="WriteToStream"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A record, line or sequence cannot be written in the format.</exception>
+    public static void WriteDocument(TextWriter writer, GffDocument document, GffFormat format)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(document);
 
-        writer.WriteLine($"{GffVersionDirective} {(document.Version?.StartsWith('3') == true ? document.Version : "3")}");
-        foreach (var region in document.SequenceRegions)
-            writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"##sequence-region {EncodeGff3Seqid(region.Seqid)} {region.Start} {region.End}"));
-        foreach (var directive in document.Directives)
-            writer.WriteLine(directive);
+        bool gff3 = format is GffFormat.GFF3 or GffFormat.Auto;
+        if (format == GffFormat.GTF && document.Sequences.Count > 0)
+            throw new ArgumentException("GTF has no sequence section; remove Sequences to write GTF.", nameof(document));
+
         var comments = document.Comments.OrderBy(c => c.RecordIndex).ToList(); // stable
         foreach (var comment in comments)
         {
-            if (comment.Text is null || !comment.Text.StartsWith('#') || comment.Text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+            if (comment.Text is null || !comment.Text.StartsWith('#') || !IsSingleLine(comment.Text))
                 throw new ArgumentException($"'{comment.Text}' is not a comment or ### line.", nameof(document));
         }
 
+        string Region(SequenceRegion region) => string.Create(CultureInfo.InvariantCulture,
+            $"##sequence-region {(gff3 ? EncodeGff3Seqid(region.Seqid) : Literal(region.Seqid, " \t\r\n"))} {region.Start} {region.End}");
+
+        // Directives keep their recorded positions; what has none goes to the header.
+        var regions = document.SequenceRegions.ToList();
+        var directives = document.Directives.ToList();
+        var body = new List<(int RecordIndex, int Order, string Text)>();
+        foreach (var position in document.DirectivePositions)
+        {
+            if (position.Text is null)
+                continue;
+            if (TryParseSequenceRegion(position.Text, out var region) && regions.Remove(region))
+                body.Add((position.RecordIndex, 2 * position.CommentIndex, Region(region)));
+            else if (directives.Remove(position.Text))
+                body.Add((position.RecordIndex, 2 * position.CommentIndex, position.Text));
+        }
+
+        for (int i = 0; i < comments.Count; i++)
+            body.Add((comments[i].RecordIndex, 2 * i + 1, comments[i].Text));
+        body = body.OrderBy(l => l.RecordIndex).ThenBy(l => l.Order).ToList(); // stable
+
+        var header = regions.Select(Region).Concat(directives).ToList();
+        if (header.Concat(body.Select(l => l.Text)).FirstOrDefault(l => !l.StartsWith('#') || !IsSingleLine(l)) is { } invalid)
+            throw new ArgumentException($"'{invalid}' is not a directive line.", nameof(document));
+
+        if (gff3)
+            writer.WriteLine($"{GffVersionDirective} {(document.Version?.StartsWith('3') == true ? document.Version : "3")}");
+        else if (format == GffFormat.GFF2)
+            writer.WriteLine($"{GffVersionDirective} 2");
+        foreach (var line in header)
+            writer.WriteLine(line);
+
+        var hierarchy = format == GffFormat.GTF ? new GtfHierarchy(document.Records) : null;
         int next = 0;
         for (int i = 0; i < document.Records.Count; i++)
         {
-            while (next < comments.Count && comments[next].RecordIndex <= i)
-                writer.WriteLine(comments[next++].Text);
-            writer.WriteLine(FormatGff3Line(document.Records[i]));
+            while (next < body.Count && body[next].RecordIndex <= i)
+                writer.WriteLine(body[next++].Text);
+
+            var record = document.Records[i];
+            if (hierarchy is not null)
+            {
+                foreach (var ids in hierarchy.Resolve(record))
+                    writer.WriteLine(FormatLegacyRecord(record, format, ids));
+            }
+            else
+            {
+                writer.WriteLine(gff3 ? FormatGff3Line(record) : FormatLegacyRecord(record, format));
+            }
         }
 
-        while (next < comments.Count)
-            writer.WriteLine(comments[next++].Text);
+        while (next < body.Count)
+            writer.WriteLine(body[next++].Text);
 
-        if (document.Sequences.Count > 0)
+        if (document.Sequences.Count == 0)
+            return;
+
+        if (gff3)
         {
             writer.WriteLine(Gff3FastaDirective);
             writer.Write(FastaParser.ToFasta(document.Sequences));
         }
+        else
+        {
+            foreach (var sequence in document.Sequences)
+                WriteGff2Sequence(writer, sequence);
+        }
+    }
+
+    private static bool IsSingleLine(string text) => text.AsSpan().IndexOfAny('\r', '\n') < 0;
+
+    private static void WriteGff2Sequence(TextWriter writer, FastaRecord record)
+    {
+        const int width = 60;
+        ArgumentException.ThrowIfNullOrEmpty(record.Id);
+        string name = Literal(record.Id, " \t\r\n");
+        string sequence = record.Sequence;
+
+        bool nucleotide = record.Alphabet != SequenceAlphabet.Protein &&
+            sequence.All(c => IupacHelper.IsNucleotideCode(char.ToUpperInvariant(c)) || c is 'U' or 'u' or '-');
+        bool rna = sequence.AsSpan().IndexOfAny('U', 'u') >= 0 && sequence.AsSpan().IndexOfAny('T', 't') < 0;
+        string type = "Protein";
+        if (nucleotide)
+            type = rna ? "RNA" : "DNA";
+
+        writer.WriteLine($"##{type} {name}");
+        for (int i = 0; i < sequence.Length; i += width)
+            writer.WriteLine(string.Concat("##", sequence.AsSpan(i, Math.Min(width, sequence.Length - i))));
+        writer.WriteLine($"##end-{type}");
     }
 
     #endregion

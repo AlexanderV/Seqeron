@@ -211,3 +211,7 @@ var dmrs = EpigeneticsAnalyzer.FindDMRs(control, treatment).ToList();
 3. Fisher's exact test (hypergeometric probability of a 2×2 table; two-sided p-value; worked example). Wikipedia, citing Fisher RA (1922, 1935). https://en.wikipedia.org/wiki/Fisher's_exact_test
 4. methylKit `calculateDiffMeth` reference manual (Fisher's exact test applied when one sample per group) and source `R/diffMeth.R` (`fast.fisher`, `p.adjusted`, `SLIMfunc`, `meth.diff`), `R/regionalize.R` (`tileMethylCounts`, `regionCounts`), methylKit 1.40.0 (Bioconductor source tarball). al2na/methylKit. https://github.com/al2na/methylKit/blob/master/man/calculateDiffMeth-methods.Rd
 5. Wang H-Q, Tuominen LK, Tsai C-J. 2011. SLIM: a sliding linear model for estimating the proportion of true null hypotheses in datasets with dependence structures. Bioinformatics 27(2):225–231. https://doi.org/10.1093/bioinformatics/btq650
+
+## MCP exposure
+
+MCP: `annotate_dmrs`, `fisher_exact_test` (besides `find_dmrs`).

@@ -218,6 +218,20 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `methylation_profile` | A | Aggregate global/CpG/CHG/CHH profile | `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | `find_dmrs` | A | Differentially methylated regions | `EpigeneticsAnalyzer.FindDMRs` |
 | `epigenetic_age` | A | Horvath-style epigenetic age | `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
+| `phenotypic_age` | A | Clinical (blood-chemistry) Phenotypic Age of Levine et al. | `EpigeneticsAnalyzer.CalculatePhenotypicAge` |
+| `horvath_anti_transform` | A | Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20. | `EpigeneticsAnalyzer.HorvathAntiTransform` |
+| `hybrid_impute_clock_matrix` | A | Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). | `EpigeneticsAnalyzer.HybridImputeClockMatrix` |
+| `bmiq_calibrate` | A | Beta-mixture quantile calibration of one methylation profile to a gold-standard profile of the same probes (Horvath's BMIQcalibration, NORMALIZATION.R, default arguments). | `EpigeneticsAnalyzer.BmiqCalibrate` |
+| `predict_roadmap_chromatin_state` | A | Decode one locus without genomic context with a ChromHMM model: P(state \| marks) ∝ prior · Π P(mark \| state). | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` |
+| `segment_chromatin_states` | A | Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. | `EpigeneticsAnalyzer.SegmentChromatinStates` |
+| `binarize_read_counts` | A | Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). | `EpigeneticsAnalyzer.BinarizeReadCounts` |
+| `predict_imprinted_genes_from_allele_counts` | A | Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and \|maternal - paternal fraction\| > minDifference (defaults 0.001 and 0.20, Akbari et al. | `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts` |
+| `annotate_dmrs` | A | Replace the annotation of every DMR (e.g. | `EpigeneticsAnalyzer.AnnotateDMRs` |
+| `fisher_exact_test` | A | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. | `EpigeneticsAnalyzer.FisherExactProbability` |
+| `get_methylation_context` | A | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. | `EpigeneticsAnalyzer.GetMethylationContext` |
+| `merge_methylation_strands` | A | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). | `EpigeneticsAnalyzer.MergeStrands` |
+| `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
+| `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
@@ -284,6 +298,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `disorder_propensity` | X | Per-residue TOP-IDP propensity | `DisorderPredictor.GetDisorderPropensity` |
 | `is_disorder_promoting` | X | Dunker disorder-promoting set | `DisorderPredictor.IsDisorderPromoting` |
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
+| `classify_disorder_flavor` | X | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` |
+| `disorder_flavor_subregions` | X | MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` |
+| `predict_iupred2_long` | X | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). | `DisorderPredictor.PredictIupred2Long` |
+| `predict_anchor2` | X | ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. | `DisorderPredictor.PredictAnchor2` |
+| `predict_morfs_anchor2` | X | Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). | `DisorderPredictor.PredictMoRFsAnchor2` |
 | `predict_signal_peptide` | X | von Heijne cleavage-site | `ProteinMotifFinder.PredictSignalPeptide` |
 | `find_signal_peptide_cleavage_sites` | X | All sites above a score (sigcleave) | `ProteinMotifFinder.FindSignalPeptideCleavageSites` |
 | `predict_transmembrane_helices` | X | Hydropathy TM-helix prediction | `ProteinMotifFinder.PredictTransmembraneHelices` |

@@ -10,7 +10,7 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 
 | Tool | Key params (default) |
 |---|---|
-| `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (extends while repeat ≥ 70% of threshold) |
+| `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (shortest region in bp; minimum fraction of it covered by the repeat) |
 | `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`; per-window similarity ≥ 0.7 |
 | `find_heterochromatin_regions` | `windowSize=100000` (step = windowSize/2), `minRepeatContent=0.5`; class by midpoint: <5%/>95% Telomeric, 45–55% Centromeric, else Constitutive |
 | `predict_g_bands` | `bandSize`, `darkBandGcThreshold`, `lightBandGcThreshold` — GC below dark→gpos100, below light→gpos50, else gneg |
@@ -79,8 +79,8 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 
 - **CHROM-CENT-001** — `AssignSuprachromosomalFamily` (output `Sf1OrSf2Dimeric`) is **Permissive-only**
   (blocked in Strict & Moderate; default Moderate). It is reached only with a caller-supplied reference
-  whose monomers carry no `Family`; the bundled default reference separates SF1-SF5 and reports SF6 and
-  older layers as `Sf6OrOlder`. The general centromere
+  whose monomers carry no `Family`; the bundled default reference separates SF1-SF17 and
+  the archaic SF01/SF02. The general centromere
   tools (`analyze_centromere`, `arm_ratio`, `classify_chromosome_by_arm_ratio`,
   `find_heterochromatin_regions`) are **not** guarded.
 - Source of truth: `docs/Validation/LIMITATIONS.md` (LimitationPolicy Strict<Moderate<Permissive).
