@@ -485,7 +485,7 @@ public class MrnaTailCap_PolyATail_Tests
         string tail = MrnaTailCap.ToCodingStrandDna(MrnaTailCap.BuildBnt162b2PolyATail());
         string template = P + "AGGCCACCATGGCT" + tail;
 
-        IvtTemplateReport r = MrnaTailCap.AnalyzeTemplate(template, MrnaTailCap.CleanCapAG, 110);
+        TailCapTemplateReport r = MrnaTailCap.AnalyzeTemplate(template, MrnaTailCap.CleanCapAG, 110);
 
         Assert.That(r.Start.IsCompatible, Is.True, "S1 (2): AG start with CleanCap AG");
         Assert.That(r.Start.Issues, Is.Empty);
@@ -502,7 +502,7 @@ public class MrnaTailCap_PolyATail_Tests
         string tail = new string('A', 109) + "C";
         string template = P + "AGGCCACC" + tail;
 
-        IvtTemplateReport r = MrnaTailCap.AnalyzeTemplate(template, MrnaTailCap.CleanCapAG, 110);
+        TailCapTemplateReport r = MrnaTailCap.AnalyzeTemplate(template, MrnaTailCap.CleanCapAG, 110);
 
         Assert.That(r.Tail.HasOpenThreePrimeEnd, Is.False, "S8: last nucleotide C is not A");
         Assert.That(Codes(r.Tail), Does.Contain("MASKED_3_PRIME_END"), "S8, S6 [0034]");

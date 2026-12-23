@@ -40,6 +40,9 @@ A port of rehh 3.2.3 `scan_hh` (Gautier & Vitalis 2012; Klassmann & Gautier 2022
 | `freqBin` | number | No | iHS frequency bin width (default 0.05; 1 or more = number of bins) |
 | `minMaf` | number | No | Minor allele frequency limit of the iHS standardisation (default 0.05) |
 | `missingAlleles` | string | No | Missing characters (".?") |
+| `lowerEhhYBound` | number | No | Lower y bound of the EHH area; default = `limEhh` |
+| `lowerEhhsYBound` | number | No | Lower y bound of the EHHS area; default = `limEhhs` |
+| `minNhaplo` | integer | No | iHS standardisation: drop markers with fewer evaluated chromosomes for either allele (at least 2) |
 
 ## Output Schema
 

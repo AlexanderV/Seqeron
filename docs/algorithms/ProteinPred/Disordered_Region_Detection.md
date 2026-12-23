@@ -172,3 +172,7 @@ The region tests include two compact examples that illustrate both boundary dete
 7. [DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
 8. [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)
 9. [DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)
+
+## MCP exposure
+
+MobiDB-lite flavour classes and sub-regions are the MCP tools `classify_disorder_flavor` and `disorder_flavor_subregions`.

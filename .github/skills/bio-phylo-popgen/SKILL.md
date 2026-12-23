@@ -63,7 +63,7 @@ It picks the right tool for a tree-building or popgen question and gives a **dua
 | **EHH** · **EHH decay** · **nSL** · **iHH12** | `ehh` `.CalculateEhh` · `ehh_decay` `.CalculateEhhDecay` · `nsl_from_haplotypes` `.CalculateNsl` · `ihh12_from_haplotypes` `.CalculateIhh12` |
 | **Cross-population** scans (XP-EHH, Rsb) · **rehh** scan | `xpehh_scan` `.ScanXpEhh` · `rehh_cross_population` `.CompareRehhPopulations` · `rehh_scan` `.ScanRehh` |
 | **Region-level selection signals** from precomputed statistics | `scan_selection_signals` / `.ScanForSelection(regions…)` |
-| **Ancestry** proportions: reference panel · no panel | `estimate_ancestry` `.EstimateAncestry` / `.EstimateAncestryBootstrap` · `estimate_ancestry_unsupervised` `.EstimateAncestryUnsupervised` |
+| **Ancestry** proportions: reference panel · no panel | `estimate_ancestry` `.EstimateAncestry` / `.EstimateAncestryBootstrap` · `estimate_ancestry_unsupervised` `.EstimateAncestryUnsupervised` / `.EstimateAncestrySupervised` (`populationLabels`) / `.CrossValidateAncestry` (choose K) |
 
 Rule of thumb: **UPGMA** → rooted, ultrametric (assumes a molecular clock); **Neighbor-Joining** → unrooted,
 no clock assumption (prefer for real divergence data). Distance model: `Hamming`/`PDistance` for closely
@@ -105,7 +105,7 @@ Envelope: none guarded. Caveat: alpha — validate before any decision use.
 ### (c) Populations → Fst / F-statistics
 1. **[MCP]** `fst`(population1=[{alleleFreq,sampleSize}…], population2=[…], `estimator`=`wright`|`hudson`) → `fst` (ratio of sums over loci; `null` when undefined). `hudson` is the sample-size-corrected estimator (Bhatia et al. 2013).
 2. **[MCP]** (optional) `f_statistics`(pop1Name, pop2Name, variantData=[{hetObs1,n1,hetObs2,n2,alleleFreq1,alleleFreq2}…], `estimator`=`wright`|`weir_cockerham`) → `Fis`, `Fit`, `Fst`. Impossible heterozygote counts (not an integer count consistent with the frequency) are an error.
-3. **≥2 populations, multi-allelic, from genotypes:** `weir_cockerham_fst`(loci → populations → `[allele1, allele2]`) → θ (Fst), F (Fit), f (Fis), per-locus a/b/c components; `nei_gst` (`estimator`=`neichesser`|`allelesampling`) → Ho, Hs, Ht, Dst, Gst, G'st (Hedrick), Jost D.
+3. **≥2 populations, multi-allelic, from genotypes:** `weir_cockerham_fst`(loci → populations → `[allele1, allele2]`) → θ (Fst), F (Fit), f (Fis), per-locus a/b/c components; `nei_gst` (`estimator`=`neichesser`|`allelesampling`) → Ho, Hs, Ht, Dst, Gst, G'st (Hedrick), Jost D. Haploid data: `haploid=true` with genotypes `[allele]` (`.CalculateWeirCockerhamHaploid` / `.CalculateNeiGstHaploid`).
 4. `pairwise_fst` → symmetric matrix over a set of populations (same `estimator`).
 - **[C# API]** `.CalculateFst(pop1,pop2,estimator)` · `.CalculateFStatistics(...)` · `.CalculatePairwiseFst(...)` · `.CalculateWeirCockerham` · `.CalculateNeiGst`.
 - Per-locus counts must match between the two populations (error 1001 otherwise). Fst=0 panmixia, 1 fixed difference.
@@ -132,7 +132,7 @@ Envelope: none guarded. Caveat: alpha — validate before any decision use.
 5. `integrated_haplotype_score` is the low-level variant taking **precomputed EHH curves**; `scan_selection_signals` combines Tajima's D / Fst / iHS you computed per region (P-values: two-sided normal tail for D and iHS, `null` for Fst).
 
 ### (g) Genotypes → ancestry / ROH
-- `estimate_ancestry`(individuals, referencePops, algorithm=`block`|`em`, bootstrapReplicates) — supervised ADMIXTURE (binomial maximum likelihood, block-bootstrap standard errors on request); `estimate_ancestry_unsupervised`(individuals, populations=K, seed, …) — joint estimation of proportions and K ancestral allele-frequency vectors (a seed-dependent local maximum; labels `K1..Kk` are arbitrary).
+- `estimate_ancestry`(individuals, referencePops, algorithm=`block`|`em`, bootstrapReplicates) — supervised ADMIXTURE (binomial maximum likelihood, block-bootstrap standard errors on request); `estimate_ancestry_unsupervised`(individuals, populations=K, seed, …) — joint estimation of proportions and K ancestral allele-frequency vectors (a seed-dependent local maximum; labels `K1..Kk` are arbitrary). `populationLabels` = ADMIXTURE `--supervised` (labelled individuals fixed, frequencies estimated from all); `crossValidationFolds`=5 reports the `--cv` error (compare K = 1, 2, …, take the minimum); `lambda`/`epsilon` = penalized estimation (`-l`/`-e`, also on `estimate_ancestry`).
 - `runs_of_homozygosity`(genotypes=[{position, genotype}…], method=`plink`|`consecutive`, …) — PLINK `--homozyg` scanning window (default) or the detectRUNS consecutive-runs method; `inbreeding_from_roh`(rohSegments, genomeLength) → F_ROH = Σ(end−start)/L_AUTO (`null` for a non-positive length).
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)

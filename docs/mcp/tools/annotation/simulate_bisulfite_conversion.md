@@ -29,7 +29,7 @@ Equal arguments (and seed) always give the same string. Over-conversion of 5-met
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L632](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L632)
+- Source: [EpigeneticsAnalyzer.cs#L648](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L648)
 
 ## Input Schema
 

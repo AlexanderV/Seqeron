@@ -74,7 +74,7 @@ public sealed record CapStartAnalysis(int PromoterIndex /* 0-based, -1 none */, 
 public sealed record PolyAElement(int Start /* 1-based */, int Length, string Sequence);
 public sealed record PolyATailReport(int Length, IReadOnlyList<int> ARuns, int LongestARun,
     IReadOnlyList<PolyAElement> NonAElements, bool HasOpenThreePrimeEnd, IReadOnlyList<MrnaIssue> Issues);
-public sealed record IvtTemplateReport(CapStartAnalysis Start, PolyATailReport Tail);
+public sealed record TailCapTemplateReport(CapStartAnalysis Start, PolyATailReport Tail);
 
 public static class MrnaTailCap
 {
@@ -95,7 +95,7 @@ public static class MrnaTailCap
     public static string ToTemplateStrandDna(string tailRna);                                   // reverse complement (poly(T) read 5'->3')
 
     public static PolyATailReport AnalyzeTail(string tail);                                     // T accepted as U, case-insensitive
-    public static IvtTemplateReport AnalyzeTemplate(string templateCodingStrand, CapAnalogue? analogue, int tailLength);
+    public static TailCapTemplateReport AnalyzeTemplate(string templateCodingStrand, CapAnalogue? analogue, int tailLength);
 }
 ```
 

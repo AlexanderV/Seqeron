@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_morfs_anchor2",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMoRFsAnchor2",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1304",
+  "description": "Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). Needs the caller's licensed IUPred2A parameter tables.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "minLength": {
+        "description": "Minimum reported run length (default 1; ANCHOR2 publishes no length filter).",
+        "type": "integer",
+        "default": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "score"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    },
+    {
+      "code": 1001,
+      "message": "minLength must be >= 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "alpha-synuclein (synthetic tables)",
+      "input": {
+        "sequence": "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "items": [
+          {
+            "start": 107,
+            "end": 128,
+            "score": 0.5739526073539083
+          }
+        ]
+      }
+    }
+  ]
+}

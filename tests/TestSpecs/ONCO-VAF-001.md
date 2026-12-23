@@ -165,4 +165,4 @@
 
 ## 7. Open Questions / Decisions
 
-1. Mutect2 reports a Bayesian `AF`; this unit deliberately implements the empirical alt/total VAF (the standard, model-free definition). Recorded in Evidence and algorithm doc §5.3.
+1. Mutect2 reports a Bayesian `AF`; this unit deliberately implements the empirical alt/total VAF (the standard, model-free definition). The Bayesian `AF` is implemented under ONCO-SOMATIC-001 (`CalculateMutect2AlleleFraction`). Recorded in Evidence and algorithm doc §5.3.

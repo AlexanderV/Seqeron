@@ -1,6 +1,6 @@
 # vcf_validate
 
-Check VCF data lines against VCF 4.3 (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line; header lines are not checked.
+Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Check VCF data lines against VCF 4.3 (columns, REF/ALT, INFO/FORMAT/FILTER decla
 
 ## Description
 
-Kinds: ColumnCount, InvalidChrom, InvalidPosition, InvalidId, InvalidRef, InvalidAlt, InvalidQual, InvalidFilter, InvalidKey, DuplicateKey, UndeclaredField, ValueCount, ValueType, InvalidGenotype. Parsing tools stay lenient.
+Kinds: ColumnCount, InvalidChrom, InvalidPosition, InvalidId, InvalidRef, InvalidAlt, InvalidQual, InvalidFilter, InvalidKey, DuplicateKey, UndeclaredField, ValueCount, ValueType, InvalidGenotype, InvalidFileFormat, InvalidMetaLine, MissingMetaAttribute, InvalidMetaValue, DuplicateMetaId, ReservedKeyMismatch (files declaring VCFv4.3), InvalidHeaderLine. Parsing tools stay lenient.
 
 ## Core Documentation Reference
 

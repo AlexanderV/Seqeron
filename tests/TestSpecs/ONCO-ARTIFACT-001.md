@@ -2,7 +2,7 @@
 
 **Test Unit ID:** ONCO-ARTIFACT-001
 **Area:** Oncology
-**Algorithm:** Sequencing Artifact Detection (OxoG / FFPE deamination substitution classification + Fisher strand-bias)
+**Algorithm:** Sequencing Artifact Detection (strand-bias hard filters + read-orientation posterior; opt-in substitution-class screen)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-12-23
@@ -19,6 +19,8 @@
 | 2 | Ettwiller Damage-estimator (reference impl; GIV score) | 3 | https://github.com/Ettwiller/Damage-estimator | 2026-06-14 |
 | 3 | Nature Methods (2017). DNA variants or DNA damage? (GIV thresholds) | 1 | https://www.nature.com/articles/nmeth.4254 | 2026-06-14 |
 | 4 | Do & Dobrovic (2015). FFPE deamination artifacts | 1 | https://www.sciencedirect.com/science/article/pii/S152515781630188X | 2026-06-14 |
+| 6 | gatk-docs "Apply hard filters to a call set" (FS 60, SOR 3 for SNPs) | 3 | https://github.com/broadinstitute/gatk-docs | 2026-12-23 |
+| 7 | GATK ThresholdCalculator / ReadOrientationFilter 4.6.1.0 | 3 | https://github.com/broadinstitute/gatk/tree/4.6.1.0 | 2026-12-23 |
 | 5 | GATK FisherStrand / StrandBiasTest (Broad) | 3 | https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/tools/walkers/annotator/StrandBiasTest.java | 2026-06-14 |
 
 ### 1.2 Key Evidence Points
@@ -48,8 +50,9 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FilterArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | Removes variants flagged as sequencing artifacts |
-| `DetectOxoGArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | OxoG G>T/C>A detection via GIV |
-| `ClassifyArtifact(observation)` | OncologyAnalyzer | Canonical | Substitution-class + strand classification of one variant |
+| `DetectOxoGArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | OxoG G>T/C>A calls, evidence-based by default (FS/SOR + read-orientation posterior); GIV only in the opt-in substitution-class screen |
+| `ClassifyArtifact(observation[, options])` | OncologyAnalyzer | Canonical | Evidence-based classification of one variant (opt-in class screen) |
+| `CalculateOptimalFScoreThreshold(probabilities, beta)` | OncologyAnalyzer | Canonical | GATK FilterMutectCalls threshold |
 | `CalculateGivScore(r1Count, r2Count)` | OncologyAnalyzer | Canonical | GIV ratio R1/R2 |
 | `CalculateStrandBias(refFwd, refRev, altFwd, altRev)` | OncologyAnalyzer | Canonical | Phred-scaled Fisher strand FS |
 | `CalculateStrandOddsRatio(...)` | OncologyAnalyzer | Canonical | GATK SOR |
@@ -76,8 +79,8 @@
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M1 | FFPE C>T | classify C→T substitution | FfpeDeamination | Do & Dobrovic 2015 |
-| M2 | FFPE G>A | classify G→A substitution | FfpeDeamination | Do & Dobrovic 2015 |
+| M1 | FFPE C>T | default: C→T without evidence; opt-in screen | label FfpeDeamination; default not flagged, screen flagged | GATK has no class filter; Do & Dobrovic 2015 |
+| M2 | FFPE G>A | as M1 for G→A | label FfpeDeamination; default not flagged | as M1 |
 | M3 | OxoG G>T | classify G→T substitution | OxoG | Chen 2017 |
 | M4 | OxoG C>A | classify C→A substitution | OxoG | Chen 2017 |
 | M5 | Non-artifact A>G | classify A→G | None | classes are specific (Do & Dobrovic; Chen) |
@@ -85,8 +88,13 @@
 | M7 | GIV undamaged | R1=R2=100 | GIV = 1.0 | Chen 2017 / Nature Methods |
 | M8 | FS balanced | table [10,10,10,10] | FS = 0.000 (p = 1) | GATK FisherStrand |
 | M9 | FS segregated | table [20,0,0,20] | FS = -10·log10(p), p computed exactly ⇒ FS > 0 | GATK FisherStrand |
-| M10 | DetectOxoGArtifacts | variant set with one G>T at GIV 2.0 | that variant flagged OxoG | Chen 2017 |
-| M11 | FilterArtifacts removes | FFPE C>T artifact + real A>G variant | only A>G kept; result ⊆ input | composition; INV-1 |
+| M10 | DetectOxoGArtifacts (screen) | variant set with one G>T at GIV 2.0 | that variant flagged OxoG | Chen 2017 |
+| M11 | FilterArtifacts | screen removes C>T and damaged G>T; default keeps all three (no evidence) | subset in input order | INV-1 |
+| M12 | Strand hard filters | tables [10,10,8,0], [10,10,5,0], [20,0,0,20] flagged; [40,40,3,0], balanced kept; limits strict ('>') | flags per FS/SOR | gatk-docs; GATK jar FS/SOR |
+| M13 | Orientation posterior | C>A p=0.99945 flagged, p=8.8e-6 kept, C>T p=0.99485 flagged | GATK posteriors | GATK 4.6.1.0 |
+| M14 | Missing inputs | no priors / site / context / alt reads | null probability, not flagged | ReadOrientationFilter returns 0 |
+| M15 | Set threshold | artifact removed, somatic kept; lone artifact set threshold 1 | as FilterMutectCalls | ThresholdCalculator |
+| M16 | Optimal-F threshold | 9 probability sets | jar values | GATK 4.6.1.0 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -141,7 +149,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_FilterArtifacts_Tests.cs` | canonical | 18 |
+| `OncologyAnalyzer_FilterArtifacts_Tests.cs` | canonical | 82 test cases (2026-12-23) |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -190,7 +198,7 @@ In-scope cases: 18. ✅ = 18.
 | 1 | No BAM parser — strand/read-mate counts passed on the observation record (API-shape only) | method signatures |
 | 2 | GIV neutral = 1, damaged > 1.5 (verbatim from Chen 2017 / Nature Methods) | DetectOxoGArtifacts, M6/M7 |
 
-`ClassifyArtifact` / `FilterArtifacts` are a substitution-class screen: flagging every C>T/G>A and thresholding one variant's read-1/read-2 ratio are not rules of any reference tool; the reference per-variant method is the read-orientation model.
+The default of `ClassifyArtifact` / `FilterArtifacts` / `DetectOxoGArtifacts` is evidence-based (2026-12-23). The former substitution-class screen (all C>T/G>A; one variant's R1/R2 ratio) is not a rule of any reference tool and is opt-in (`ArtifactDetectionMode.SubstitutionClassScreen`); Property/Fuzzing/Combinatorial/Metamorphic cases of that rule run against the opt-in.
 
 ---
 

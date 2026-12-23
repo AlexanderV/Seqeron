@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "merge_methylation_strands",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.MergeStrands",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L254",
+  "description": "Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). With maxStrandDiscordance, discordant pairs are not merged but returned separately.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "description": "Measured sites with reverseStrand set per strand",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "methylationLevel": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "position",
+            "type",
+            "context",
+            "methylationLevel",
+            "coverage"
+          ]
+        }
+      },
+      "mergeChg": {
+        "description": "Also pair CHG sites",
+        "type": "boolean",
+        "default": false
+      },
+      "maxStrandDiscordance": {
+        "description": "Do not merge a pair whose strand levels differ by more than this fraction (Bismark --discordance / 100)",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "methylationLevel": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "position",
+            "type",
+            "context",
+            "methylationLevel",
+            "coverage",
+            "reverseStrand"
+          ]
+        }
+      },
+      "discordantPairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "string"
+                },
+                "methylationLevel": {
+                  "type": "number"
+                },
+                "coverage": {
+                  "type": "integer"
+                },
+                "reverseStrand": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "position",
+                "type",
+                "context",
+                "methylationLevel",
+                "coverage",
+                "reverseStrand"
+              ]
+            },
+            "bottom": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "string"
+                },
+                "methylationLevel": {
+                  "type": "number"
+                },
+                "coverage": {
+                  "type": "integer"
+                },
+                "reverseStrand": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "position",
+                "type",
+                "context",
+                "methylationLevel",
+                "coverage",
+                "reverseStrand"
+              ]
+            }
+          },
+          "required": [
+            "top",
+            "bottom"
+          ]
+        }
+      }
+    },
+    "required": [
+      "sites",
+      "discordantPairs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A site is invalid"
+    },
+    {
+      "code": 1001,
+      "message": "maxStrandDiscordance must lie in [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One CpG dyad",
+      "input": {
+        "sites": [
+          {
+            "position": 10,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.75,
+            "coverage": 4
+          },
+          {
+            "position": 11,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.25,
+            "coverage": 4,
+            "reverseStrand": true
+          }
+        ]
+      },
+      "output": {
+        "sites": [
+          {
+            "position": 10,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.5,
+            "coverage": 8,
+            "reverseStrand": false
+          }
+        ],
+        "discordantPairs": []
+      }
+    }
+  ]
+}
