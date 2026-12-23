@@ -74,6 +74,18 @@ Attribution notes found while opening the sources (the unit brief named some ite
 1. Tanji 2015 (abstract): "TLR8 recognized two degradation products of ssRNA—uridine and a short oligonucleotide ... both binding sites were essential for activation of TLR8 by ssRNA" — TLR8 senses uridine plus short oligonucleotides, i.e. its ligand depends on uridine.
 2. Krüger 2015 (PMC4687425, WebFetch): "Our data imply UR/URR rather than mere UG/UGG as RNA ligand consensus motif"; also UAA and UGA activated TLR8; UAU a TLR7-prone motif in an mt-derived ORN. The paper does **not define R** (the page states so). Using IUPAC R = A/G is an ASSUMPTION (A2). Forsbach 2008 is not in this paper's reference list.
 
+**Krüger 2015 full text re-opened for audit item C6** (Europe PMC `https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4687425/fullTextXML`, HTTP 200, 130 117 B, retrieved 2026-12-23 with `curl -A "Seqeron-review/1.0"`; authority rank 1, CC BY-NC-ND). Verbatim passages that define the motif:
+
+- Title: "Human TLR8 senses UR/URR motifs in bacterial and mitochondrial RNA".
+- Abstract: "endogenous and ectopically expressed TLR8 confers responsiveness in a **UR/URR RNA ligand consensus motif**-dependent manner".
+- Introduction: "Ligand recognition of TLR8 was found to be promiscuous, in that its ligand consensus motif was **broader than "UGG"**, since **"UAA" and "UGA" motifs were also activating**."
+- Figure 3 title: "TLR8 recognizes UR/URR motif containing RNA".
+- Results: "U-less Sa12 containing a CGG motif failed to activate TLR8, while its mutant Sa12s6U carrying an A6U mutation resulting in containment of a **UAA** motif, included in duplicate in BtmtD3_4, while HsmtD1 carries a **UGA** motif, strongly activated cells (Fig 3 E-H). **Our data imply UR/URR rather than mere UG/UGG as RNA ligand consensus motif** (Figs 3 F and H, and EV3 B)."
+- Concluding remarks: rRNAs "activate hTLR8 with their **UR/URR motif segments**".
+- Also: "*mtPTL carrying a TLR7-prone "UAU" motif activated the murine immune system at all and through TLR7" (a TLR7, not TLR8, statement).
+- The ORN sequences (Sa19, Sa12, Sa12s6U, HsmtD1, BtmtD3_4) appear **only inside the figure images** (Fig 1B alignment, Fig EV1 B/EV3 B); the Materials and Methods list reagents and doses but no oligoribonucleotide sequence. Grep of the flattened full text for runs of >= 8 ACGU characters returns four unrelated hits. **No ORN sequence is therefore citable from this paper** — the C6 tests use hand-counted short strings only, as the audit requires.
+- Instances of URR named in the paper: **UAA**, **UGA**, **UGG**; instances of UR: UG, UA. Union of the published-activating set is consistent with IUPAC R = A/G, which remains ASSUMPTION A2 (the paper itself never writes "R = A or G").
+
 ### Forsbach et al. (2008), J Immunol 180:3729 — "Identification of RNA sequence motifs stimulating sequence-specific TLR8-dependent immune responses"
 
 **URL:** https://doi.org/10.4049/jimmunol.180.6.3729 (PMID 18322178)
@@ -151,6 +163,37 @@ Attribution notes found while opening the sources (the unit brief named some ite
 ### Unreachable (listed, not cited as opened)
 
 Heil 2004, Diebold 2004, Hornung 2005, Judge 2005, Forsbach 2008, Karikó 2005 and 2008 full texts (publisher walls: science.org 403, nature.com identity-provider redirect, journals.aai.org 403, cell.com 403, PMC verification page for PMC2775451). Tried: WebFetch on each, Europe PMC `fullTextXML` (only open-access PMC papers return text), curl of the nature.com PDF (returned JavaScript). The **Forsbach 2008 TLR8 motif sequences and the exact Judge 2005 / Hornung 2005 experimental windows are therefore not available**; only the abstracts and secondary quotations above were used.
+
+#### C7 retry, audit round 1 (2026-12-23) — Forsbach 2008 / Judge 2005 / Hornung 2005 full text
+
+Every attempt below was run from this sandbox with `curl -A "Seqeron-review/1.0"` (no owner identity in any request; the Unpaywall `email` parameter carried the placeholder `seqeron-review@example.invalid`, never an owner address). HTTP code and payload verdict per attempt:
+
+| # | Target | Request | Code | Result |
+|---|--------|---------|------|--------|
+| 1 | Forsbach 2008 | `https://journals.aai.org/jimmunol/article-pdf/180/6/3729/1250261/zim00608003729.pdf` | 200 | 1 451 B `text/html` JavaScript proof-of-work bot check, not a PDF |
+| 2 | Forsbach 2008 | `https://www.jimmunol.org/content/180/6/3729.full.pdf` | 403 | publisher wall (5 009 B error page) |
+| 3 | Forsbach 2008 | Unpaywall `api.unpaywall.org/v2/10.4049/jimmunol.180.6.3729` | 200 | `is_oa: true`, `oa_status: bronze`; the only `url_for_pdf` is `journals.aai.org/.../983301/zim00608003729.pdf` |
+| 4 | Forsbach 2008 | the Unpaywall PDF URL of #3 | 200 | 1 540 B `text/html`, same proof-of-work bot check |
+| 5 | Forsbach 2008 | Semantic Scholar `api.semanticscholar.org/graph/v1/paper/DOI:10.4049/jimmunol.180.6.3729` | 200 | `isOpenAccess: true`, `openAccessPdf.status: BRONZE`, same bot-walled URL, no repository copy |
+| 6 | Forsbach 2008 | OpenAlex `api.openalex.org/works/doi:10.4049/jimmunol.180.6.3729` | 200 | `oa_status: bronze`, `any_repository_has_fulltext: false`, same URL |
+| 7 | Forsbach 2008 | `archive.org/wayback/available?url=journals.aai.org/.../zim00608003729.pdf` | 503 | "Internet Archive services are temporarily offline" |
+| 8 | Forsbach 2008 | CORE `api.core.ac.uk/v3/search/works/?q=doi:"10.4049/jimmunol.180.6.3729"` | 429 | rate-limited, no result |
+| 9 | Forsbach 2008 | `scholar.archive.org/search?q="Identification of RNA Sequence Motifs Stimulating Sequence-Specific TLR8..."` | 200 | "Rate limit reached" HTML page, no record |
+| 10 | Forsbach 2008 | Europe PMC `MED/18322178/citations` (pages 1-2, 254 citations) | 200 | citation records carry no `pmcid`, so no direct route to open copies |
+| 11 | Forsbach 2008 | Europe PMC `search?query=CITES:18322178_MED AND OPEN_ACCESS:Y` | 200 | 108 open-access citing papers; 100 `fullTextXML` bodies downloaded and grepped for "Forsbach" (151 context windows). All but four are bibliography entries; the four in-text quotations are listed below |
+| 12 | Judge 2005 | Europe PMC `search?query=TITLE:"Sequence-dependent stimulation of the mammalian innate immune response by synthetic siRNA"` | 200 | PMID 15778705, DOI `10.1038/nbt1081`, `pmcid: none`, `isOpenAccess: N` |
+| 13 | Judge 2005 | Unpaywall `api.unpaywall.org/v2/10.1038/nbt1081` | 200 | `is_oa: false`, `oa_status: closed`, no OA location anywhere — Judge 2005 has no open copy |
+| 14 | Hornung 2005 | Unpaywall `api.unpaywall.org/v2/10.1038/nm1191` | 200 | `is_oa: true`, `oa_status: green`, single repository location `https://doi.org/10.48620/90718` |
+| 15 | Hornung 2005 | `https://doi.org/10.48620/90718` (followed) | 200 | 7 276 B `text/html` titled "Making sure you're not a bot!" (Anubis challenge), no document |
+
+**What the open corpus of #11 does contain** (opened Europe PMC full texts, authority rank 4 — secondary quotations of Forsbach 2008, never a reproduction of its motif table):
+
+1. `PMC7017345` (Cells 9:186) Table 1, caption verbatim: "miRNAs contain hTLR8- and hTLR7/8-activating sequence motifs, as described by Forsbach et al. [4]." The table annotates miRNAs, not the motif list; the union of its `hTLR8` cells is {UUAUA, UUAUU, UAUA, GUAC} and of its `hTLR7/8` cells {UCUC, UUUC, UUGU, UGUUC}. Body text: "miR-137-3p, which contains TLR8-recognizing motifs (UUAUU), activated human TLR8 exclusively".
+2. `PMC8677043` verbatim: "Forsbach et al. systematically narrowed down GU-rich and AU-rich nt tri- and tetramers to be crucial for activation of human TLR7/8." — a description of the result, no sequences.
+3. `PMC11101708` verbatim: "The sequence GUUGUGU found in let-7b is a TLR7 recognition motif first identified in ssRNA40 derived from HIV (Forsbach et al., 2008; Heil et al., 2004)."
+4. `PMC10720541` verbatim: "TLR8 site 1 binds uridine and site 2 binds UN dinucleotides with a preference for UG, UA, or UU." (structural review; consistent with the Krüger UR/URR consensus of C6, not a Forsbach motif list.)
+
+**Verdict (C7): data-blocked.** 15 distinct attempts, every route to the primary full text ends at a proof-of-work/bot challenge (journals.aai.org, the Hornung green repository), a 403, a rate limit or an offline service. No opened document reproduces the Forsbach 2008 motif table; the four quotations above are per-miRNA annotations and prose summaries, which are not a motif list and are mutually inconsistent in length and composition (`GUAC` as a "hTLR8" motif). They are therefore recorded here as context and are **not** entered into `FindStimulatoryMotifs`: a rank-4 fragment of a table is not a sourced motif set (README rule: ranks 4-5 are never the sole basis of a formula). Judge 2005 is confirmed fully closed (#13), so ASSUMPTION A1 (secondary quotation of UGU / UGUGU) cannot be upgraded either. LIMITATIONS proposal: `MRNA-IMMUNOSTIM-001` — "Forsbach 2008 TLR8 / TLR7-8 motif sequences: data-blocked, 15 attempts recorded in the Evidence file (publisher proof-of-work walls); Judge 2005 primary closed (Unpaywall `oa_status: closed`), its motifs stay rank-4 secondary."
 
 ---
 
@@ -266,3 +309,4 @@ Provenance note: the sequence of RNA40 was cross-checked against two open docume
 ## Change History
 
 - **2026-12-23**: Initial documentation (MRNA-IMMUNOSTIM-001, phase U1).
+- **2026-12-23**: Audit round 1, item C7 — bounded retry of the Forsbach 2008 / Judge 2005 / Hornung 2005 primary full texts: 15 attempts with HTTP codes recorded under "Unreachable"; verdict data-blocked, motifs not implemented. The Krüger 2015 UR/URR full text (PMC4687425 `fullTextXML`, HTTP 200, 130 117 B) was re-opened in the same pass for item C6 and the key passages transcribed there.

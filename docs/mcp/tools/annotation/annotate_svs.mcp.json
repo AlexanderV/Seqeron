@@ -45,7 +45,9 @@
             "cdsEnd": { "type": ["integer", "null"] },
             "cdsPhase": { "type": "integer", "default": 0 },
             "cdsStartNotFound": { "type": "boolean", "default": false },
-            "cdsEndNotFound": { "type": "boolean", "default": false }
+            "cdsEndNotFound": { "type": "boolean", "default": false },
+            "biotype": { "type": ["string", "null"] },
+            "matureMirnaRegions": { "type": ["array", "null"], "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["start", "end"] } }
           },
           "required": ["geneId", "chromosome", "start", "end", "exons"]
         }

@@ -1,0 +1,4 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+D01	a legacy container is given the separator #	DocumentMap.cs	killed	1	yes	TheLegacyContainer_AnswersTheMapAsBefore;TheMapOfAContainer_EqualsTheOracle_InBothForms;TheProductReproduces_TheGoldenVector_collection_map (+1)	53
+D02	Of does not read the COLLECTION section	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader (+7)	51
+D21	the registration of Of is dropped	DocumentMap.cs	killed	1	no	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	63

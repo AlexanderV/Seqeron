@@ -1,0 +1,119 @@
+id	what	file	verdict	attempt	stage	failing tests (first three)	note
+F01	no separator is the code 0, not "none": NUL goes between the records of every FASTA	FastaReader.cs	killed	1	1	FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOldBytes_WithAndWithoutTheTable;ReferenceHashes_AreUnchanged_WithoutASe	
+F02	a separator before the first record too	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;Generated120Collections_RoundTrip;OneDocument_W	
+F03	the separator is missing between the first and the second record	FastaReader.cs	killed	1	1	Generated120Collections_RoundTrip;TheSeparatedContainer_IsTheContainerOfTheSeparatedText_PlusTheTwoSections;ADamagedSect	
+F04	the offset in the record counts from the start of the text	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparator_IsRefusedByName	
+F05	a wrong letter is put between the records	FastaReader.cs	killed	1	1	Generated120Collections_RoundTrip;TheSeparatedContainer_IsTheContainerOfTheSeparatedText_PlusTheTwoSections;ASectionOf12	
+F06	the separator is not counted as a letter: the starts are wrong	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;Generated120Collections_RoundTrip;TheSection_Be	
+F07	a separator at offset 0 of a plain line is not refused	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparator_IsRefusedByName;TheFirstSeparatorLetterOfARecord_IsTheOneNamed;TheIngest_EqualsTheIndepende	
+F08	the last separator letter of the plain part is named, not the first	FastaReader.cs	killed	1	1	TheFirstSeparatorLetterOfARecord_IsTheOneNamed;TheIngest_EqualsTheIndependentPythonOracle	
+F09	a mapped letter equal to the separator + 1 is refused, the separator itself is not	FastaReader.cs	killed	1	1	TheIngest_EqualsTheIndependentPythonOracle;TheSeparatorLetter_IsJudgedAfterTheCaseFold_AndFromTheLeft	
+F10	the mapped (folded) letters are never compared with the separator	FastaReader.cs	killed	1	1	TheIngest_EqualsTheIndependentPythonOracle;TheSeparatorLetter_IsJudgedAfterTheCaseFold_AndFromTheLeft	
+F11	the offset in the record is the offset plus the start of the record	FastaReader.cs	killed	2	1	ARecordThatHoldsTheSeparator_IsRefusedByName	BUILD-FAIL at attempt 1 (S4487), repaired; 
+F12	the name of the record is cut to nothing	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;ARecordThatHoldsTheSeparator_IsRefusedByName	
+F13	the error names the next line	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparator_IsRefusedByName;TheFirstSeparatorLetterOfARecord_IsTheOneNamed;TheIngest_EqualsTheIndepende	
+F14	the separator of a last header without a line feed is not given to the sink	FastaReader.cs	killed	1	1	ALastHeaderWithoutItsLineFeed_StillGetsItsSeparator;TheIngest_EqualsTheIndependentPythonOracle	
+F15	the record number of the message is 0-based	FastaReader.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;ARecordThatHoldsTheSeparator_IsRefusedByName;Th	
+O01	a space is a valid separator	FastaOptions.cs	killed	1	1	TheOptions_AreValidated_ByName	
+O02	DEL is a valid separator	FastaOptions.cs	killed	1	1	TheOptions_AreValidated_ByName	
+O03	a separator is refused when the table is on	FastaOptions.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;EmptyInput_AndARecordlessFasta_HaveNoSection_No	
+I01	the file source says one document too many	IndexInputs.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+I02	the stream source says one document too few	IndexInputs.cs	killed	1	1	TheStreamInput_GivesTheContainerOfTheFile	
+I03	the file source never gives its collection	IndexInputs.cs	killed	2	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	BUILD-FAIL at attempt 1 (S4275), repaired; 
+I04	the stream source never gives its collection	IndexInputs.cs	killed	2	1	TheStreamInput_GivesTheContainerOfTheFile	BUILD-FAIL at attempt 1 (S4275), repaired; 
+B01	the separator is written as a character in the options binding	SesaInputBinding.cs	killed	1	1	TheSeparator_IsPartOfTheOptionsOfAResumableBuild_OnlyWhenItIsSet	
+B02	the option has another name in the refusal of a resume	SesaInputBinding.cs	killed	1	1	TheSection_BehindAResumedBuild_IsTheSectionOfAnUninterruptedBuild;TheSeparator_IsPartOfTheOptionsOfAResumableBuild_OnlyW	
+B03	a build without a separator binds a separator	SesaInputBinding.cs	killed	1	1	TheSeparator_IsPartOfTheOptionsOfAResumableBuild_OnlyWhenItIsSet	
+V01	the kind of the section is 17	SesaFormat.cs	killed	1	1	OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+V02	the minor of the section is 3	SesaFormat.cs	killed	1	1	OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;PythonParser_AgreesWithTheReader;TheBytes_OfTheSec	
+V03	a table without the section is "of 1.2"	SesaFormat.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOl	
+V04	the writer says 1.2 for every container	SesaFormat.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;Generated120Collect	
+V05	the writer says 1.1 for a collection	SesaFormat.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+H01	a container with the section that says 1.1 is accepted	SesaHeaderReader.cs	killed	1	1	ASectionOf12_NeedsAVersionWordOf12_AndALaterMinorIsOpened;PythonParser_AgreesWithTheReader	
+H03	a REQUIRED section of kind 16 is "not supported" at the Header level, not damage	SesaHeaderReader.cs	killed	1	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+H04	the rule of 1.2 is applied to the wrong side	SesaHeaderReader.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;ASectionOf12_NeedsAVersionWordOf12_AndALaterMinorIs	
+L01	the section is placed over DOCMAP	SesaLayout.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+L02	SA starts at the offset of the section	SesaLayout.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;TheSeparatedCont	
+L03	a container without the section reserves room for it	SesaLayout.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOl	
+L04	the section is placed at offset 0	SesaLayout.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+L05	the room of the section is not aligned	SesaLayout.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W01	the room is reserved for a build without a collection	SesaBuilder.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;Generated120Collect	
+W02	the payload says one document too many	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W03	the section is listed for every container	SesaBuilder.cs	killed	1	1	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOl	
+W04	the entry says one document too many	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W05	the entry has ELEM_WIDTH 1	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W06	the entry has codec 2	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W07	the entry names another letter	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W08	the entry has PARAM1 1	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W09	the section is marked REQUIRED	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+W10	the payload of the section is written over the room of BUILD_INFO	SesaBuilder.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;TheSeparatedCont	
+W11	the collection is not passed to the sections	SesaBuilder.cs	killed	1	1	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;Generated120Collections_RoundTrip;OneDocument_W	
+C01	the payload has version 2	CollectionSection.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+C02	the payload has flags 1	CollectionSection.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+C03	the payload names another letter	CollectionSection.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+C04	the payload says one document too few	CollectionSection.cs	killed	1	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+C05	a payload of another length is accepted when it is longer	CollectionSection.cs	killed	1	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C06	a collection of no document is accepted	CollectionSection.cs	equivalent	3	2		a document count below 1 is refused twice: DocMapReader.CheckEntry refuses a record table of fewer than one record, and the next check of CollectionSection.Open compares the payload with the number of records of DOCMAP, which is at least 1; entry.Count < 1 (the mutant: < 0) is subsumed; the mutant also survives the fast second stage (the ingest and format fixtures) and the Exhaustive fixture is not needed to see it
+C07	ELEM_WIDTH is not checked as 0	CollectionSection.cs	killed	2	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C08	a codec above the version is the only one refused	CollectionSection.cs	killed	2	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C09	PARAM1 is not checked	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C10	a space is a valid separator letter in the entry	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C11	DEL is a valid separator letter in the entry	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C12	a section without a CRC is accepted	CollectionSection.cs	killed	2	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_	
+C13	a REQUIRED section is accepted	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C14	a payload of a later version is accepted	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C15	a payload with flags is accepted	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+C16	a payload letter above the entry letter is the only one refused	CollectionSection.cs	killed	2	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C17	a payload with more documents than the entry is the only one refused	CollectionSection.cs	killed	3	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	SURVIVED at attempt 2, then a test was added; 
+C18	DOCMAP may list fewer documents than the section	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C19	DOCMAP may list more documents than the section	CollectionSection.cs	killed	2	1	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+C20	two sections of kind 16 are not refused	CollectionSection.cs	killed	3	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	BUILD-FAIL at attempt 2 (S1125), repaired; 
+C21	two documents without a separator letter in the alphabet are accepted	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C22	one document whose text holds the letter is accepted	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C23	the start of document 1 is not compared with the start of document 0	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C24	the last document is not checked	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheStructureLevel;PythonParser_AgreesWithTheReader	
+C25	equal starts are accepted	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDi	
+C26	a last document that starts at the end of the text is refused	CollectionSection.cs	killed	2	1	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithThe	
+C27	the letter is looked for at start, not at start - 1	CollectionSection.cs	killed	2	1	Generated120Collections_RoundTrip;ASectionOf12_NeedsAVersionWordOf12_AndALaterMinorIsOpened;ATableThatRecordsAZeroLength	
+C28	fewer separators than documents - 1 are accepted	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C29	more separators than documents - 1 are accepted	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDi	
+C30	the symbol counts are never used (the text is always scanned)	CollectionSection.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDi	
+C31	the scan counts one more	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C32	the scan counts the wrong symbol	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+C33	the scan skips the first block	CollectionSection.cs	killed	2	1	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	
+D01	a legacy container is given the separator #	DocumentMap.cs	killed	4	1	TheLegacyContainer_AnswersTheMapAsBefore;TheMapOfAContainer_EqualsTheOracle_InBothForms;TheProductReproduces_TheGoldenVe	BUILD-FAIL at attempt 2,3 (S1481), repaired; 
+D02	Of does not read the COLLECTION section	DocumentMap.cs	killed	4	1	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithThe	BUILD-FAIL at attempt 2,3 (S1481), repaired; 
+D03	the document index equal to the count is accepted	DocumentMap.cs	killed	2	1	ADocumentIndexOutOfRange_IsRefusedByName;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualT	
+D04	the last document runs to the end of the text plus its start	DocumentMap.cs	killed	2	1	ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosit	
+D05	the last document is taken for an inner one	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ATableThatRecord	
+D06	the separator is counted twice in a length	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithThe	
+D07	the separator is never taken off a length	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionB	
+D08	a legacy length loses a letter	DocumentMap.cs	killed	2	1	DocumentOfAndPositionOf_EqualTheOracle;TheLegacyContainer_AnswersTheMapAsBefore;TheMapOfAContainer_EqualsTheOracle_InBot	
+D09	the position equal to the length of the text is accepted	DocumentMap.cs	killed	2	1	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionBeyondN_AndANegativeOne_AreRefusedByName;DocumentOfAndPosition	
+D10	the search never looks at the last document	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter	
+D11	the search ends at one candidate too late	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter	
+D12	a position equal to a start goes to the document before	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter	
+D13	a separator position belongs to the document it ends	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter	
+D14	a position before the first start is the first document	DocumentMap.cs	killed	3	1	ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt	SURVIVED at attempt 2, then a test was added; 
+D15	the offset equal to the length is accepted	DocumentMap.cs	killed	2	1	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;AnOffsetEqualToTheLength_IsRefusedByName_AndSoIsAnyOffsetOutsideTheDocu	
+D16	the position of an offset is start minus offset	DocumentMap.cs	killed	2	1	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle;TheLegacyContainer_AnswersTheMap	
+D17	an empty document is refused as damage	DocumentMap.cs	killed	2	1	ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosit	
+D18	the offset of a document is returned from the start of the text	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter	
+D19	a position that has no document gives offset 0	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracl	
+D20	a position that has no document gives the document before it	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionB	
+D21	the registration of Of is dropped	DocumentMap.cs	killed	4	1	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	BUILD-FAIL at attempt 2 (IDE0055), repaired; SURVIVED at attempt 3, then a test was added; 
+R01	a member of the map does not register with the reader gate (occurrence 1)	DocumentMap.cs	killed	3	1	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	BUILD-FAIL at attempt 2 (IDE0055), repaired; 
+R02	a member of the map does not register with the reader gate (occurrence 2)	DocumentMap.cs	killed	3	1	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	BUILD-FAIL at attempt 2 (IDE0055), repaired; 
+R03	a member of the map does not register with the reader gate (occurrence 3)	DocumentMap.cs	killed	3	1	hang	BUILD-FAIL at attempt 2 (IDE0055), repaired; the test host died or hung on the mutant (a registration of the reader gate dropped: the disposed tree is read): counted as killed (--blame-hang-timeout)
+R04	a member of the map does not register with the reader gate (occurrence 4)	DocumentMap.cs	killed	3	1	hang	BUILD-FAIL at attempt 2 (IDE0055), repaired; the test host died or hung on the mutant (a registration of the reader gate dropped: the disposed tree is read): counted as killed (--blame-hang-timeout)
+R05	a member of the map does not register with the reader gate (occurrence 5)	DocumentMap.cs	killed	3	1	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	BUILD-FAIL at attempt 2 (IDE0055), repaired; 
+R06	a member of the map does not register with the reader gate (occurrence 6)	DocumentMap.cs	killed	3	1	hang	BUILD-FAIL at attempt 2 (IDE0055), repaired; the test host died or hung on the mutant (a registration of the reader gate dropped: the disposed tree is read): counted as killed (--blame-hang-timeout)
+R07	a member of the map does not register with the reader gate (occurrence 7)	DocumentMap.cs	killed	3	1	hang	BUILD-FAIL at attempt 2 (IDE0055), repaired; the test host died or hung on the mutant (a registration of the reader gate dropped: the disposed tree is read): counted as killed (--blame-hang-timeout)
+R08	a member of the map does not register with the reader gate (occurrence 8)	DocumentMap.cs	killed	3	1	hang	BUILD-FAIL at attempt 2 (IDE0055), repaired; the test host died or hung on the mutant (a registration of the reader gate dropped: the disposed tree is read): counted as killed (--blame-hang-timeout)
+D22	the name is the name of the next document	DocumentMap.cs	killed	2	1	PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle	
+D23	Start is the length	DocumentMap.cs	killed	2	1	PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle	
+D24	Length is not checked for the document	DocumentMap.cs	killed	2	1	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithThe	
+S01	the Sections level does not look at the COLLECTION entry	SesaVerifier.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
+S02	the CRC of a damaged section is reported with another name	SesaVerifier.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	
+S03	the Structure level does not verify the collection	SesaVerifier.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheStructureLevel;PythonParser_AgreesWithTheReader;TheLetterAndTheCounts_OfTheSection_	
+S04	the entry check of the file does nothing	SesaFile.cs	killed	2	1	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	
