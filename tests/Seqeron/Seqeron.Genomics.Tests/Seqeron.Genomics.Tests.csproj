@@ -438,6 +438,10 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_coverage_stages_oracle.tsv.gz" />
     <!-- ONCO-FUSION-001 (B23 WP12): executed Arriba v2.5.1 filter_genomic_support.cpp (parser, genomic_support, confidence) and filter_mismappers.cpp; see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_genomic_support_mismappers_oracle.tsv.gz" />
+    <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
+    <EmbeddedResource Include="TestData\Oncology\fusion_transcripts_arriba_agfusion_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Oncology\eml4_alk_ensembl116_arriba_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Oncology\arriba_protein_domains_pfam_oracle.tsv.gz" />
     <!-- SEQ-REPLICATION-001: Rosalind BA1F ("Minimum Skew Problem") extra dataset (93 523 bp genome +
          published answer "89969 89970 89971 90345 90346"), verbatim from the mirror
          raw.githubusercontent.com/charlesreid1/go-rosalind/master/rosalind/data/minimum_skew.txt. -->
