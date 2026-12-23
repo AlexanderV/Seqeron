@@ -1235,14 +1235,6 @@ public class OncologyProperties
     // recurrent-position min count, and the truncating consequence set are LOCAL
     // literals here, so a self-consistent-but-wrong production constant is caught.
     //
-    // DOC AMBIGUITY (resolved against the SOURCE): the doc's INV-02 phrases the
-    // dual-pass tie-break as "Oncogene needs f_OG ≥ f_TSG", which would label an
-    // exact f_OG == f_TSG tie Oncogene; but §4.1/§5.3/§6 (and the implementation,
-    // OncologyAnalyzer.ClassifyGene) treat an EXACT tie with BOTH fractions > 0.20
-    // as Ambiguous. We follow the SOURCE: the property generators are constructed so
-    // they NEVER emit an exact-tie dual-pass case (we assert dominant-fraction roles
-    // only), and the exact-tie corner is pinned in a dedicated [Test] anchor below
-    // (Driver_DualPassExactTie_IsAmbiguous) with this note.
     // -------------------------------------------------------------------------
 
     /// <summary>Literal 20/20-rule driver fraction threshold (strict <c>&gt;</c>), Vogelstein 2013 / Tokheim 2020.</summary>
@@ -1251,11 +1243,12 @@ public class OncologyProperties
     /// <summary>Literal recurrent-position minimum count: a position is recurrent at ≥ 2 missense (Miller 2017).</summary>
     private const int RecurrentMinCount = 2;
 
+    /// <summary>Literal TSG-score ceiling for an oncogene call (Pereira 2016; KarchinLab vogelstein_classifier).</summary>
+    private const double OncogeneMaxInactivating = 0.05;
+
     /// <summary>
-    /// INV-05 fraction oracle, recomputed INDEPENDENTLY of the production grouping:
-    /// N = total mutations; recurrentMissenseCount = sum over protein positions with ≥ 2 missense of their
-    /// FULL missense count; truncatingCount = #(consequence ∈ {Nonsense, Frameshift, SpliceSite});
-    /// f_OG = recurrentMissenseCount / N, f_TSG = truncatingCount / N (both 0 on empty).
+    /// INV-05 fraction oracle: f_OG = missense/in-frame mutations at codons carrying ≥ 2 of them, over N;
+    /// f_TSG = inactivating mutations over N (both 0 on empty).
     /// </summary>
     private static (double fOg, double fTsg) ExpectedFractions(IReadOnlyList<OncologyAnalyzer.GeneMutation> mutations)
     {
@@ -1265,56 +1258,63 @@ public class OncologyProperties
             return (0.0, 0.0);
         }
 
-        int truncatingCount = mutations.Count(IsTruncatingOracle);
-
-        int recurrentMissenseCount = mutations
-            .Where(m => m.Consequence == OncologyAnalyzer.MutationConsequence.Missense)
-            .GroupBy(m => m.ProteinPosition)
-            .Where(g => g.Count() >= RecurrentMinCount)
-            .Sum(g => g.Count());
-
-        return ((double)recurrentMissenseCount / n, (double)truncatingCount / n);
+        var recurrent = RecurrentCodonsOracle(mutations);
+        return ((double)mutations.Count(m => IsProteinChangeOracle(m) && recurrent.Contains(m.ProteinPosition)) / n,
+            (double)mutations.Count(IsTruncatingOracle) / n);
     }
 
-    /// <summary>Independent truncating predicate: nonsense, frameshift, or splice-site (Schroeder 2014; Miller 2017).</summary>
+    private static HashSet<int> RecurrentCodonsOracle(IReadOnlyList<OncologyAnalyzer.GeneMutation> mutations) =>
+        mutations.Where(IsProteinChangeOracle)
+            .GroupBy(m => m.ProteinPosition)
+            .Where(g => g.Count() >= RecurrentMinCount)
+            .Select(g => g.Key)
+            .ToHashSet();
+
+    private static bool IsProteinChangeOracle(OncologyAnalyzer.GeneMutation m) =>
+        m.Consequence is OncologyAnalyzer.MutationConsequence.Missense
+            or OncologyAnalyzer.MutationConsequence.InframeIndel;
+
     private static bool IsTruncatingOracle(OncologyAnalyzer.GeneMutation m) =>
         m.Consequence is OncologyAnalyzer.MutationConsequence.Nonsense
             or OncologyAnalyzer.MutationConsequence.Frameshift
-            or OncologyAnalyzer.MutationConsequence.SpliceSite;
+            or OncologyAnalyzer.MutationConsequence.SpliceSite
+            or OncologyAnalyzer.MutationConsequence.TranslationStartSite;
 
     /// <summary>
-    /// INV-02/INV-03 role oracle (full 20/20 rule, transcribed from the SOURCE — NOT the doc's literal
-    /// INV-02 phrasing): only f_OG &gt; 0.20 ⇒ Oncogene; only f_TSG &gt; 0.20 ⇒ TumorSuppressor; both &gt; 0.20
-    /// with a STRICTLY dominant fraction ⇒ that fraction's role; both &gt; 0.20 with an EXACT tie ⇒ Ambiguous
-    /// (the documented dual-pass tie behavior, §4.1/§5.3/§6); neither ⇒ Ambiguous. The dedicated-role property
-    /// generators never emit an exact tie, but this oracle is also used by the multi-gene membership property
-    /// (which CAN), so it must encode the exact-tie⇒Ambiguous resolution to stay an honest independent oracle.
+    /// INV-02/INV-03 role oracle: f_OG &gt; 0.20 ⇒ Oncogene if f_TSG ≤ 0.05 else TumorSuppressor;
+    /// otherwise f_TSG &gt; 0.20 ⇒ TumorSuppressor; else Ambiguous.
     /// </summary>
     private static OncologyAnalyzer.DriverGeneRole ExpectedRole(double fOg, double fTsg)
     {
-        bool isOg = fOg > DriverThreshold;
-        bool isTsg = fTsg > DriverThreshold;
-
-        if (isOg && isTsg)
+        if (fOg > DriverThreshold)
         {
-            if (fOg > fTsg)
-            {
-                return OncologyAnalyzer.DriverGeneRole.Oncogene;
-            }
-
-            return fTsg > fOg
-                ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
-                : OncologyAnalyzer.DriverGeneRole.Ambiguous; // exact tie
+            return fTsg <= OncogeneMaxInactivating
+                ? OncologyAnalyzer.DriverGeneRole.Oncogene
+                : OncologyAnalyzer.DriverGeneRole.TumorSuppressor;
         }
 
-        if (isOg)
-        {
-            return OncologyAnalyzer.DriverGeneRole.Oncogene;
-        }
-
-        return isTsg
+        return fTsg > DriverThreshold
             ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
             : OncologyAnalyzer.DriverGeneRole.Ambiguous;
+    }
+
+    /// <summary>Driver-mutation oracle for one gene's mutations (hotspots handled by the caller).</summary>
+    private static Func<OncologyAnalyzer.GeneMutation, bool> DriverMutationOracle(
+        IReadOnlyList<OncologyAnalyzer.GeneMutation> gene)
+    {
+        var (fOg, fTsg) = ExpectedFractions(gene);
+        var role = ExpectedRole(fOg, fTsg);
+        var codons = RecurrentCodonsOracle(gene);
+        bool Recurrent(OncologyAnalyzer.GeneMutation m) =>
+            IsProteinChangeOracle(m) && codons.Contains(m.ProteinPosition);
+
+        return role switch
+        {
+            OncologyAnalyzer.DriverGeneRole.Oncogene => Recurrent,
+            OncologyAnalyzer.DriverGeneRole.TumorSuppressor =>
+                m => IsTruncatingOracle(m) || (fOg > DriverThreshold && Recurrent(m)),
+            _ => _ => false,
+        };
     }
 
     // -------------------------------------------------------------------------
@@ -1332,6 +1332,8 @@ public class OncologyProperties
         OncologyAnalyzer.MutationConsequence.Frameshift,
         OncologyAnalyzer.MutationConsequence.SpliceSite,
         OncologyAnalyzer.MutationConsequence.Other,
+        OncologyAnalyzer.MutationConsequence.InframeIndel,
+        OncologyAnalyzer.MutationConsequence.TranslationStartSite,
     };
 
     /// <summary>A single random mutation: a gene from the pool, a position in a SMALL range (to force recurrence), any consequence.</summary>
@@ -1450,16 +1452,14 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-02/INV-03: <c>Role</c> matches the independent 20/20-rule oracle for the UNAMBIGUOUS cases. The
-    /// fraction generator is built so an exact f_OG == f_TSG dual pass is impossible: a pure-oncogene gene has
-    /// f_TSG = 0, a pure-TSG gene has f_OG = 0, an ambiguous gene has both 0. Thus the role is fully determined
-    /// by the single non-zero criterion (or Ambiguous when neither exceeds 0.20).
+    /// INV-02/INV-03: <c>Role</c> matches the independent 20/20-rule oracle over arbitrary single-gene spectra
+    /// and over constructed pure-oncogene / pure-TSG / ambiguous genes.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Driver_Role_MatchesOracle_NoExactTie()
+    public Property Driver_Role_MatchesOracle()
     {
-        // Each scenario yields f_OG=0 XOR f_TSG=0 (or both 0) ⇒ never an exact dual-pass tie over 0.20.
-        var scenarioGen =
+        var scenarioGen = Gen.OneOf(
+            SingleGeneMutationsArbitrary().Generator,
             from gene in Gen.Elements(DriverGenePool)
             from kind in Gen.Choose(0, 2)
             from major in Gen.Choose(1, 10)
@@ -1469,7 +1469,7 @@ public class OncologyProperties
                 0 => BuildPureOncogene(gene, major + 1, filler), // ≥ 2 missense ⇒ recurrent
                 1 => BuildPureTsg(gene, major, filler),
                 _ => BuildAmbiguous(gene, filler),
-            };
+            });
 
         return Prop.ForAll(scenarioGen.ToArbitrary(), mutations =>
         {
@@ -1546,8 +1546,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-01 + P: <c>IdentifyDriverMutations</c> returns a SUBSET of the input in INPUT ORDER, and every
-    /// returned mutation is justified — its gene is a driver gene (Oncogene/TumorSuppressor by the independent
-    /// oracle) OR its (gene, position) is a known hotspot. Conversely no NON-driver, NON-hotspot mutation is
+    /// returned mutation is justified — it makes up its driver gene's score (independent oracle) OR it is a
+    /// non-<c>Other</c> mutation at a known hotspot. Conversely no passenger, non-hotspot mutation is
     /// returned. Driven with a random hotspot set built from the input's own (gene, position) keys.
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -1569,19 +1569,14 @@ public class OncologyProperties
 
             var drivers = OncologyAnalyzer.IdentifyDriverMutations(t.mutations, hotspotSet);
 
-            // Independent oracle: a gene is a driver gene iff its oracle role != Ambiguous.
-            var driverGenes = t.mutations
+            var geneOracles = t.mutations
                 .GroupBy(m => m.Gene, StringComparer.Ordinal)
-                .Where(g =>
-                {
-                    var (fOg, fTsg) = ExpectedFractions(g.ToList());
-                    return ExpectedRole(fOg, fTsg) != OncologyAnalyzer.DriverGeneRole.Ambiguous;
-                })
-                .Select(g => g.Key)
-                .ToHashSet(StringComparer.Ordinal);
+                .ToDictionary(g => g.Key, g => DriverMutationOracle(g.ToList()), StringComparer.Ordinal);
 
             bool IsExpectedDriver(OncologyAnalyzer.GeneMutation m) =>
-                driverGenes.Contains(m.Gene) || hotspots.Contains((m.Gene, m.ProteinPosition));
+                geneOracles[m.Gene](m)
+                || (m.Consequence != OncologyAnalyzer.MutationConsequence.Other
+                    && hotspots.Contains((m.Gene, m.ProteinPosition)));
 
             // Expected = exactly the input mutations satisfying the predicate, in input order.
             var expected = t.mutations.Where(IsExpectedDriver).ToList();
@@ -1596,7 +1591,7 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// P (construction): an Oncogene-classified gene ⇒ ALL its mutations are returned; a hotspot-only mutation
+    /// P (construction): all recurrent mutations of an Oncogene-classified gene are returned; a hotspot-only mutation
     /// in an Ambiguous gene ⇒ returned IFF its (gene, position) ∈ knownHotspots.
     /// </summary>
     [Test]
@@ -1669,10 +1664,12 @@ public class OncologyProperties
     {
         return Prop.ForAll(MultiGeneMutationsArbitrary(), mutations =>
         {
-            var c1 = OncologyAnalyzer.ClassifyGene(mutations);
-            var c2 = OncologyAnalyzer.ClassifyGene(mutations);
-            double s1 = OncologyAnalyzer.ScoreDriverPotential(mutations);
-            double s2 = OncologyAnalyzer.ScoreDriverPotential(mutations);
+            // ClassifyGene / ScoreDriverPotential take one gene's mutations.
+            var oneGene = mutations.Where(m => m.Gene == mutations[0].Gene).ToArray();
+            var c1 = OncologyAnalyzer.ClassifyGene(oneGene);
+            var c2 = OncologyAnalyzer.ClassifyGene(oneGene);
+            double s1 = OncologyAnalyzer.ScoreDriverPotential(oneGene);
+            double s2 = OncologyAnalyzer.ScoreDriverPotential(oneGene);
             var d1 = OncologyAnalyzer.IdentifyDriverMutations(mutations);
             var d2 = OncologyAnalyzer.IdentifyDriverMutations(mutations);
 
@@ -1786,32 +1783,6 @@ public class OncologyProperties
         };
         var c = OncologyAnalyzer.ClassifyGene(mutations);
         Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.0));
-    }
-
-    /// <summary>
-    /// Dual-pass EXACT-TIE corner (DOC AMBIGUITY): a gene with f_OG == f_TSG, BOTH strictly &gt; 0.20, is
-    /// Ambiguous per the SOURCE (OncologyAnalyzer.ClassifyGene resolves an exact tie to Ambiguous; §4.1/§5.3/§6),
-    /// NOT Oncogene as a literal reading of doc INV-02's "f_OG ≥ f_TSG" would suggest. Construction: 2 recurrent
-    /// missense (one position) + 2 nonsense over N=4 ⇒ f_OG = f_TSG = 0.50.
-    /// </summary>
-    [Test]
-    [Category("Property")]
-    public void Driver_DualPassExactTie_IsAmbiguous()
-    {
-        var mutations = new[]
-        {
-            new OncologyAnalyzer.GeneMutation("BRAF", 600, OncologyAnalyzer.MutationConsequence.Missense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 600, OncologyAnalyzer.MutationConsequence.Missense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 1, OncologyAnalyzer.MutationConsequence.Nonsense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 2, OncologyAnalyzer.MutationConsequence.Nonsense),
-        };
-        var c = OncologyAnalyzer.ClassifyGene(mutations);
-        Assert.Multiple(() =>
-        {
-            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.50).Within(1e-12));
-            Assert.That(c.TruncatingFraction, Is.EqualTo(0.50).Within(1e-12));
-            Assert.That(c.Role, Is.EqualTo(OncologyAnalyzer.DriverGeneRole.Ambiguous));
-        });
     }
 
     /// <summary>

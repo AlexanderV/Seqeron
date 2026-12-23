@@ -5,56 +5,69 @@ public static partial class OncologyAnalyzer
     #region Driver Mutation Detection (20/20 rule)
 
     /// <summary>
-    /// Fraction-of-mutations threshold of the Vogelstein 20/20 rule: a gene is classified as a driver
-    /// only when more than this fraction of its mutations meet the oncogene or tumor-suppressor criterion.
-    /// Source: Vogelstein B et al. (2013), Science 339(6127):1546–1558 — "more than 20%"; restated verbatim
-    /// by Tokheim &amp; Karchin (2020), Bioinformatics 36(6):1712–1719 ("OGs have &gt;20% ... TSGs have &gt;20% ...").
-    /// The comparison is strict (&gt;), so an exact 20% fraction is not sufficient. Value = 0.20.
+    /// Fraction-of-mutations threshold of the Vogelstein 20/20 rule: the oncogene (recurrent) or tumor-suppressor
+    /// (inactivating) fraction must be <b>more than</b> this value. Source: Vogelstein B et al. (2013), Science
+    /// 339(6127):1546–1558 — "we simply require that &gt;20% of the recorded mutations in the gene are at recurrent
+    /// positions and are missense" and "&gt;20% of the recorded mutations in the gene are inactivating".
     /// </summary>
     public const double DriverGeneFractionThreshold = 0.20;
 
     /// <summary>
-    /// Minimum number of mutations at the same protein position for that position to count as
-    /// <i>recurrent</i> (a hotspot). Source: Miller ML et al. (2017), Oncotarget 8(20):33321–33333 — a
-    /// recurrent position requires "at least two mutations of the same class" at an identical location.
-    /// Value = 2.
+    /// Largest inactivating fraction a gene that meets the oncogene criterion may have and still be called an
+    /// oncogene; above it the gene is a tumor suppressor, "as oncogenes rarely harbour inactivating mutations".
+    /// Source: the Vogelstein (2013) table S2A scheme as reproduced by Pereira B et al. (2016), Nat Commun 7:11479
+    /// (Methods: ONC score &gt; 0.2 and TSG score &gt; 0.05 → tumor suppressor) and by the KarchinLab 20/20+
+    /// <c>vogelstein_classifier.py</c> (<c>del_pct &lt;= .05</c> → oncogene).
+    /// </summary>
+    public const double OncogeneMaxTruncatingFraction = 0.05;
+
+    /// <summary>
+    /// Default minimum number of mutations at the same codon for that codon to count as <i>recurrent</i>.
+    /// Source: Pereira et al. (2016) ("affected the same codon") and Miller ML et al. (2017), Oncotarget
+    /// 8(20):33321–33333 ("at least two mutations"). Value = 2.
     /// </summary>
     public const int RecurrentPositionMinCount = 2;
 
     /// <summary>
     /// The functional consequence of a coding mutation, restricted to the categories the 20/20 rule
-    /// distinguishes. Truncating categories are those listed by Schroeder MP et al. (2014),
-    /// Bioinformatics 30(17):i549–i555 and Miller ML et al. (2017): nonsense (stop gain/loss), frameshift
-    /// indels, and splice donor/acceptor mutations. Missense at recurrent positions drives the oncogene call.
+    /// distinguishes. Inactivating categories are nonsense, stop-loss, translation-start-site, frameshift and
+    /// splice-site changes (Schroeder et al. 2014; Pereira et al. 2016; KarchinLab 20/20+ <c>feature_utils.py</c>);
+    /// missense substitutions and in-frame indels can be recurrent (Pereira et al. 2016).
     /// </summary>
     public enum MutationConsequence
     {
-        /// <summary>Amino-acid-changing substitution (drives the oncogene criterion when recurrent).</summary>
+        /// <summary>Amino-acid-changing substitution (contributes to the oncogene criterion when recurrent).</summary>
         Missense,
 
-        /// <summary>Premature/lost stop codon (nonsense) — truncating/inactivating.</summary>
+        /// <summary>Premature/lost stop codon (nonsense, stop-loss) — inactivating.</summary>
         Nonsense,
 
-        /// <summary>Insertion/deletion shifting the reading frame — truncating/inactivating.</summary>
+        /// <summary>Insertion/deletion shifting the reading frame — inactivating.</summary>
         Frameshift,
 
-        /// <summary>Mutation at a splice donor/acceptor site — truncating/inactivating.</summary>
+        /// <summary>Mutation at a splice donor/acceptor site — inactivating.</summary>
         SpliceSite,
 
-        /// <summary>Synonymous or other non-truncating, non-missense change (counts toward the denominator only).</summary>
-        Other
+        /// <summary>Synonymous or other change (counts toward the denominator only).</summary>
+        Other,
+
+        /// <summary>In-frame insertion/deletion (contributes to the oncogene criterion when recurrent).</summary>
+        InframeIndel,
+
+        /// <summary>Loss of the translation start site — inactivating.</summary>
+        TranslationStartSite
     }
 
     /// <summary>The 20/20-rule role assigned to a gene from its mutation spectrum.</summary>
     public enum DriverGeneRole
     {
-        /// <summary>&gt;20% of mutations are missense at recurrent positions (Vogelstein 2013).</summary>
+        /// <summary>&gt;20% recurrent missense / in-frame and at most 5% inactivating mutations.</summary>
         Oncogene,
 
-        /// <summary>&gt;20% of mutations are truncating/inactivating (Vogelstein 2013).</summary>
+        /// <summary>&gt;20% inactivating mutations, or &gt;20% recurrent with &gt;5% inactivating.</summary>
         TumorSuppressor,
 
-        /// <summary>Neither criterion exceeds 20% (or an exact tie): not classified as a driver gene.</summary>
+        /// <summary>No criterion met: not classified as a driver gene.</summary>
         Ambiguous
     }
 
@@ -71,8 +84,8 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="Gene">Gene symbol.</param>
     /// <param name="Role">Assigned <see cref="DriverGeneRole"/>.</param>
-    /// <param name="TruncatingFraction">Fraction of mutations that are truncating/inactivating, in [0, 1].</param>
-    /// <param name="RecurrentMissenseFraction">Fraction of mutations that are missense at a recurrent position, in [0, 1].</param>
+    /// <param name="TruncatingFraction">Fraction of mutations that are inactivating (TSG score), in [0, 1].</param>
+    /// <param name="RecurrentMissenseFraction">Fraction of mutations that are missense or in-frame indels at a recurrent codon (oncogene score), in [0, 1].</param>
     /// <param name="MutationCount">Total number of mutations considered (the denominator).</param>
     public readonly record struct DriverGeneClassification(
         string Gene,
@@ -82,76 +95,155 @@ public static partial class OncologyAnalyzer
         int MutationCount);
 
     /// <summary>
-    /// Classifies a single gene by the Vogelstein 20/20 rule from its observed coding mutations. The gene is
-    /// an <see cref="DriverGeneRole.Oncogene"/> when more than 20% of its mutations are missense at recurrent
-    /// positions (a position observed ≥ <see cref="RecurrentPositionMinCount"/> times), and a
-    /// <see cref="DriverGeneRole.TumorSuppressor"/> when more than 20% of its mutations are truncating
-    /// (nonsense, frameshift, or splice-site). If both criteria are met the dominant fraction decides; an exact
-    /// tie or neither criterion met yields <see cref="DriverGeneRole.Ambiguous"/>.
-    /// Source: Vogelstein et al. (2013); Tokheim &amp; Karchin (2020); Schroeder et al. (2014); Miller et al. (2017).
+    /// Count parameters of the 20/20 rule. The defaults apply the rule as stated in the main text of
+    /// Vogelstein et al. (2013): no minimum mutation counts.
+    /// </summary>
+    public sealed record DriverGeneRuleOptions
+    {
+        private readonly int _minOncogeneRecurrentMutations;
+        private readonly int _minTumorSuppressorInactivatingMutations;
+        private readonly int _recurrentPositionMinCount = OncologyAnalyzer.RecurrentPositionMinCount;
+
+        /// <summary>No minimum mutation counts; a codon is recurrent from 2 mutations.</summary>
+        public static DriverGeneRuleOptions Default { get; } = new();
+
+        /// <summary>
+        /// The count floors used for the COSMIC-wide analysis (404,863 mutations): at least 10 recurrent mutations
+        /// for an oncogene and 7 inactivating mutations for a tumor suppressor (Van den Eynden J
+        /// et al. 2015, SomInaClust, BMC Bioinformatics 16:125; KarchinLab 20/20+ <c>vogelstein_classifier.py</c>,
+        /// <c>onco_min=10</c>, <c>tsg_min=7</c>). They are calibrated to that database size.
+        /// </summary>
+        public static DriverGeneRuleOptions VogelsteinCountThresholds { get; } = new()
+        {
+            MinOncogeneRecurrentMutations = 10,
+            MinTumorSuppressorInactivatingMutations = 7
+        };
+
+        /// <summary>Minimum number of recurrent mutations required for an oncogene call (≥ 0).</summary>
+        public int MinOncogeneRecurrentMutations
+        {
+            get => _minOncogeneRecurrentMutations;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                _minOncogeneRecurrentMutations = value;
+            }
+        }
+
+        /// <summary>Minimum number of inactivating mutations required for a tumor-suppressor call (≥ 0).</summary>
+        public int MinTumorSuppressorInactivatingMutations
+        {
+            get => _minTumorSuppressorInactivatingMutations;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                _minTumorSuppressorInactivatingMutations = value;
+            }
+        }
+
+        /// <summary>Minimum number of mutations at one codon for it to be recurrent (≥ 2).</summary>
+        public int RecurrentPositionMinCount
+        {
+            get => _recurrentPositionMinCount;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 2);
+                _recurrentPositionMinCount = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Classifies a single gene by the Vogelstein 20/20 rule from all its observed coding mutations, using
+    /// <see cref="DriverGeneRuleOptions.Default"/>. With f_OG the fraction of mutations that are missense or
+    /// in-frame indels at a recurrent codon and f_TSG the inactivating fraction:
+    /// <list type="bullet">
+    /// <item>f_OG &gt; 0.20 and f_TSG ≤ 0.05 → <see cref="DriverGeneRole.Oncogene"/>;</item>
+    /// <item>f_OG &gt; 0.20 and f_TSG &gt; 0.05 → <see cref="DriverGeneRole.TumorSuppressor"/>;</item>
+    /// <item>otherwise f_TSG &gt; 0.20 → <see cref="DriverGeneRole.TumorSuppressor"/>;</item>
+    /// <item>otherwise <see cref="DriverGeneRole.Ambiguous"/>.</item>
+    /// </list>
+    /// Source: Vogelstein et al. (2013); Pereira et al. (2016); KarchinLab 20/20+ <c>vogelstein_classifier.py</c>.
     /// </summary>
     /// <param name="mutations">All coding mutations observed in one gene.</param>
     /// <returns>The gene's 20/20-rule classification with its criterion fractions.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="mutations"/> is null.</exception>
-    public static DriverGeneClassification ClassifyGene(IEnumerable<GeneMutation> mutations)
+    /// <exception cref="ArgumentException">The mutations name more than one gene.</exception>
+    public static DriverGeneClassification ClassifyGene(IEnumerable<GeneMutation> mutations) =>
+        ClassifyGene(mutations, DriverGeneRuleOptions.Default);
+
+    /// <summary>
+    /// <see cref="ClassifyGene(IEnumerable{GeneMutation})"/> with explicit count parameters. A criterion whose
+    /// count floor is not reached is not met.
+    /// </summary>
+    /// <param name="mutations">All coding mutations observed in one gene.</param>
+    /// <param name="options">Count parameters of the rule.</param>
+    /// <returns>The gene's 20/20-rule classification with its criterion fractions.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The mutations name more than one gene.</exception>
+    public static DriverGeneClassification ClassifyGene(
+        IEnumerable<GeneMutation> mutations,
+        DriverGeneRuleOptions options)
     {
         ArgumentNullException.ThrowIfNull(mutations);
+        ArgumentNullException.ThrowIfNull(options);
 
         var list = mutations as IReadOnlyList<GeneMutation> ?? mutations.ToList();
         int total = list.Count;
-        string gene = total > 0 ? list[0].Gene : string.Empty;
-
         if (total == 0)
         {
-            return new DriverGeneClassification(gene, DriverGeneRole.Ambiguous, 0.0, 0.0, 0);
+            return new DriverGeneClassification(string.Empty, DriverGeneRole.Ambiguous, 0.0, 0.0, 0);
+        }
+
+        string gene = list[0].Gene;
+        if (list.Any(m => !string.Equals(m.Gene, gene, StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("All mutations must belong to one gene.", nameof(mutations));
         }
 
         int truncating = list.Count(IsTruncating);
-        int recurrentMissense = CountRecurrentMissense(list);
+        var recurrentPositions = FindRecurrentPositions(list, options.RecurrentPositionMinCount);
+        int recurrent = list.Count(m => IsRecurrent(m, recurrentPositions));
 
         double truncatingFraction = (double)truncating / total;
-        double recurrentMissenseFraction = (double)recurrentMissense / total;
-
-        bool isTsg = truncatingFraction > DriverGeneFractionThreshold;
-        bool isOg = recurrentMissenseFraction > DriverGeneFractionThreshold;
+        double recurrentFraction = (double)recurrent / total;
 
         DriverGeneRole role;
-        if (isTsg && isOg)
+        if (recurrentFraction > DriverGeneFractionThreshold && recurrent >= options.MinOncogeneRecurrentMutations)
         {
-            // Both criteria pass (atypical per Vogelstein 2013 — well-documented genes far surpass one
-            // criterion). Resolve by the dominant signal; an exact tie is genuinely ambiguous.
-            role = truncatingFraction.CompareTo(recurrentMissenseFraction) switch
+            if (truncatingFraction <= OncogeneMaxTruncatingFraction)
             {
-                > 0 => DriverGeneRole.TumorSuppressor,
-                < 0 => DriverGeneRole.Oncogene,
-                _ => DriverGeneRole.Ambiguous
-            };
+                role = DriverGeneRole.Oncogene;
+            }
+            else
+            {
+                role = truncating >= options.MinTumorSuppressorInactivatingMutations
+                    ? DriverGeneRole.TumorSuppressor
+                    : DriverGeneRole.Ambiguous;
+            }
         }
-        else if (isTsg)
+        else if (truncatingFraction > DriverGeneFractionThreshold
+                 && truncating >= options.MinTumorSuppressorInactivatingMutations)
         {
             role = DriverGeneRole.TumorSuppressor;
-        }
-        else if (isOg)
-        {
-            role = DriverGeneRole.Oncogene;
         }
         else
         {
             role = DriverGeneRole.Ambiguous;
         }
 
-        return new DriverGeneClassification(gene, role, truncatingFraction, recurrentMissenseFraction, total);
+        return new DriverGeneClassification(gene, role, truncatingFraction, recurrentFraction, total);
     }
 
     /// <summary>
-    /// Computes the 20/20-rule driver-signal score for a gene: the larger of its truncating fraction and its
-    /// recurrent-missense fraction, in [0, 1]. This is the transparent, source-derived strength of the driver
-    /// signal underlying <see cref="ClassifyGene"/>; it is NOT an external pathogenicity model (CADD/SIFT/
-    /// PolyPhen), which are caller-supplied / not implemented. Source: Vogelstein et al. (2013) 20/20 rule.
+    /// Computes the 20/20-rule driver-signal score for one gene: the larger of its inactivating fraction and its
+    /// recurrent fraction, in [0, 1]. It is NOT an external pathogenicity model (CADD/SIFT/PolyPhen) nor the
+    /// 20/20+ random-forest score, which are not implemented. Source: Vogelstein et al. (2013) 20/20 rule.
     /// </summary>
     /// <param name="mutations">All coding mutations observed in one gene.</param>
-    /// <returns>max(truncating fraction, recurrent-missense fraction), in [0, 1].</returns>
+    /// <returns>max(inactivating fraction, recurrent fraction), in [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="mutations"/> is null.</exception>
+    /// <exception cref="ArgumentException">The mutations name more than one gene.</exception>
     public static double ScoreDriverPotential(IEnumerable<GeneMutation> mutations)
     {
         var c = ClassifyGene(mutations);
@@ -160,9 +252,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Tests whether a mutation's (gene, protein position) is present in a caller-supplied set of known
-    /// cancer hotspot positions. The 20/20 rule treats recurrent positions as the activating signal of
-    /// oncogenes (Miller et al. 2017); curated hotspot catalogs (COSMIC, Cancer Hotspots, OncoKB) are
-    /// supplied by the caller rather than hardcoded, since they cannot be reproduced authoritatively here.
+    /// cancer hotspot positions. Curated hotspot catalogs (COSMIC, Cancer Hotspots, OncoKB) are supplied by the
+    /// caller rather than hardcoded. The test is by position only; the consequence is not inspected.
     /// </summary>
     /// <param name="mutation">The mutation to test.</param>
     /// <param name="knownHotspots">Set of known hotspots as (gene, protein position) pairs.</param>
@@ -177,40 +268,76 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Identifies driver mutations across a set of somatic coding mutations by applying the 20/20 rule
-    /// per gene: a mutation is a driver if its gene classifies as an <see cref="DriverGeneRole.Oncogene"/>
-    /// or <see cref="DriverGeneRole.TumorSuppressor"/>, OR if its (gene, position) is a known hotspot in
-    /// <paramref name="knownHotspots"/>. The returned mutations are always a subset of the input, in input
-    /// order (invariant: driver_mutations ⊆ somatic_mutations). Source: Vogelstein et al. (2013); Miller
-    /// et al. (2017).
+    /// Identifies driver gene <i>mutations</i>, using <see cref="DriverGeneRuleOptions.Default"/>. A driver gene
+    /// also carries passenger mutations (Vogelstein et al. 2013, "Drivers Versus Passenger Mutations"), so only
+    /// the mutations that make up the gene's score are returned (Pereira et al. 2016, "functional mutations"):
+    /// <list type="bullet">
+    /// <item>oncogene — recurrent missense / in-frame mutations;</item>
+    /// <item>tumor suppressor — inactivating mutations; also the recurrent ones when the gene passes the
+    /// oncogene criterion too (the TP53 pattern, Pereira et al. 2016);</item>
+    /// <item>any gene — a mutation at a caller-supplied known hotspot, unless its consequence is
+    /// <see cref="MutationConsequence.Other"/>.</item>
+    /// </list>
+    /// The result is a subset of the input, in input order. Genes are grouped by ordinal symbol.
     /// </summary>
-    /// <param name="mutations">Somatic coding mutations (one entry per observed mutation).</param>
+    /// <param name="mutations">All somatic coding mutations (one entry per observed mutation).</param>
     /// <param name="knownHotspots">Optional caller-supplied hotspot set; null is treated as empty.</param>
-    /// <returns>The subset of input mutations that fall in a driver gene or at a known hotspot.</returns>
+    /// <returns>The driver mutations.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="mutations"/> is null.</exception>
     public static IReadOnlyList<GeneMutation> IdentifyDriverMutations(
         IEnumerable<GeneMutation> mutations,
-        IReadOnlySet<(string Gene, int ProteinPosition)>? knownHotspots = null)
+        IReadOnlySet<(string Gene, int ProteinPosition)>? knownHotspots = null) =>
+        IdentifyDriverMutations(mutations, knownHotspots, DriverGeneRuleOptions.Default);
+
+    /// <summary>
+    /// <see cref="IdentifyDriverMutations(IEnumerable{GeneMutation}, IReadOnlySet{ValueTuple{string, int}})"/>
+    /// with explicit count parameters.
+    /// </summary>
+    /// <param name="mutations">All somatic coding mutations (one entry per observed mutation).</param>
+    /// <param name="knownHotspots">Caller-supplied hotspot set; null is treated as empty.</param>
+    /// <param name="options">Count parameters of the rule.</param>
+    /// <returns>The driver mutations.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="mutations"/> or <paramref name="options"/> is null.</exception>
+    public static IReadOnlyList<GeneMutation> IdentifyDriverMutations(
+        IEnumerable<GeneMutation> mutations,
+        IReadOnlySet<(string Gene, int ProteinPosition)>? knownHotspots,
+        DriverGeneRuleOptions options)
     {
         ArgumentNullException.ThrowIfNull(mutations);
+        ArgumentNullException.ThrowIfNull(options);
 
         var list = mutations as IReadOnlyList<GeneMutation> ?? mutations.ToList();
-        var hotspots = knownHotspots ?? EmptyHotspots;
 
         // Classify each gene once from its full mutation spectrum.
-        var driverGenes = new HashSet<string>();
+        var driverGenes = new Dictionary<string, (DriverGeneClassification Call, HashSet<int> Recurrent)>(
+            StringComparer.Ordinal);
         foreach (var byGene in list.GroupBy(m => m.Gene, StringComparer.Ordinal))
         {
-            if (ClassifyGene(byGene).Role != DriverGeneRole.Ambiguous)
+            var geneMutations = byGene.ToList();
+            var call = ClassifyGene(geneMutations, options);
+            if (call.Role != DriverGeneRole.Ambiguous)
             {
-                driverGenes.Add(byGene.Key);
+                driverGenes[byGene.Key] = (call, FindRecurrentPositions(geneMutations, options.RecurrentPositionMinCount));
             }
         }
 
         var drivers = new List<GeneMutation>();
         foreach (var mutation in list)
         {
-            if (driverGenes.Contains(mutation.Gene) || hotspots.Contains((mutation.Gene, mutation.ProteinPosition)))
+            bool isDriver = knownHotspots is not null
+                && mutation.Consequence != MutationConsequence.Other
+                && MatchCancerHotspots(mutation, knownHotspots);
+
+            if (!isDriver && driverGenes.TryGetValue(mutation.Gene, out var gene))
+            {
+                isDriver = gene.Call.Role == DriverGeneRole.Oncogene
+                    ? IsRecurrent(mutation, gene.Recurrent)
+                    : IsTruncating(mutation)
+                      || (gene.Call.RecurrentMissenseFraction > DriverGeneFractionThreshold
+                          && IsRecurrent(mutation, gene.Recurrent));
+            }
+
+            if (isDriver)
             {
                 drivers.Add(mutation);
             }
@@ -219,41 +346,25 @@ public static partial class OncologyAnalyzer
         return drivers;
     }
 
-    private static readonly IReadOnlySet<(string Gene, int ProteinPosition)> EmptyHotspots =
-        new HashSet<(string, int)>();
-
     private static bool IsTruncating(GeneMutation mutation) =>
         mutation.Consequence is MutationConsequence.Nonsense
             or MutationConsequence.Frameshift
-            or MutationConsequence.SpliceSite;
+            or MutationConsequence.SpliceSite
+            or MutationConsequence.TranslationStartSite;
 
-    /// <summary>
-    /// Counts mutations that are missense AND located at a recurrent position (a protein position carrying
-    /// ≥ <see cref="RecurrentPositionMinCount"/> missense mutations), per Miller et al. (2017).
-    /// </summary>
-    private static int CountRecurrentMissense(IReadOnlyList<GeneMutation> mutations)
-    {
-        var missenseByPosition = new Dictionary<int, int>();
-        foreach (var mutation in mutations)
-        {
-            if (mutation.Consequence == MutationConsequence.Missense)
-            {
-                missenseByPosition.TryGetValue(mutation.ProteinPosition, out int count);
-                missenseByPosition[mutation.ProteinPosition] = count + 1;
-            }
-        }
+    private static bool IsNonTruncatingProteinChange(GeneMutation mutation) =>
+        mutation.Consequence is MutationConsequence.Missense or MutationConsequence.InframeIndel;
 
-        int recurrent = 0;
-        foreach (var positionCount in missenseByPosition.Values)
-        {
-            if (positionCount >= RecurrentPositionMinCount)
-            {
-                recurrent += positionCount;
-            }
-        }
+    private static bool IsRecurrent(GeneMutation mutation, HashSet<int> recurrentPositions) =>
+        IsNonTruncatingProteinChange(mutation) && recurrentPositions.Contains(mutation.ProteinPosition);
 
-        return recurrent;
-    }
+    /// <summary>Codons carrying at least <paramref name="minCount"/> missense / in-frame mutations.</summary>
+    private static HashSet<int> FindRecurrentPositions(IReadOnlyList<GeneMutation> mutations, int minCount) =>
+        mutations.Where(IsNonTruncatingProteinChange)
+            .GroupBy(m => m.ProteinPosition)
+            .Where(g => g.Count() >= minCount)
+            .Select(g => g.Key)
+            .ToHashSet();
 
     #endregion
 

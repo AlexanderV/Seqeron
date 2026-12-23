@@ -81,3 +81,13 @@ The full suite recomputes every Stage-A value; all match (see hand-computed tabl
 - **End-state:** ✅ CLEAN — no code defect; the only gaps (untested branches) were completely fixed, full suite green.
 - **Test-quality gate:** PASS (after adding 3 branch-coverage tests + strengthening S3).
 - **Non-blocking note:** INV-02 doc wording "f_OG ≥ f_TSG" vs code's strict `>` for dual-pass Oncogene (tie → Ambiguous). Cosmetic doc inconsistency; behavior is correct and self-consistent with Assumption #1.
+
+## Re-review 2026-12-23 (B22)
+
+Supersedes the 2026-06-16 verdicts. **Stage A: FAIL (fixed). Stage B: FAIL (fixed). End state: CLEAN.**
+
+1. Dual-pass genes used an unsourced "dominant fraction" tie-break (f_OG 0.60 / f_TSG 0.30 → Oncogene). Sources: f_TSG > 0.05 → TumorSuppressor.
+2. `IdentifyDriverMutations` returned every mutation of a driver gene, including silent ones; Vogelstein 2013 states driver genes carry passengers.
+3. In-frame indels could not be recurrent; translation-start-site loss was not inactivating; `ClassifyGene` silently accepted mixed genes.
+
+Added `DriverGeneRuleOptions` (count floors, recurrence minimum). Sources and cross-check: `docs/Evidence/ONCO-DRIVER-001-Evidence.md`.

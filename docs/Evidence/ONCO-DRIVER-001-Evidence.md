@@ -119,7 +119,7 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Tie-break when both criteria are met** — If a gene satisfies both the oncogene (>20% recurrent missense) and the TSG (>20% truncating) criteria, the sources do not prescribe a single label. We classify by the larger of the two fractions, and report Ambiguous on an exact tie. This affects only genes that pass both thresholds; the two archetypes (IDH1, dispersed-truncating TSG) are unaffected. Justification: Vogelstein et al. note well-documented genes "far surpass" one criterion, so a dual pass is atypical; choosing the dominant signal is the least-surprising deterministic resolution.
+1. **Superseded 2026-12-23:** the former "dominant fraction" tie-break was unsourced and wrong; see the 2026-12-23 section below.
 2. **ASSUMPTION: Strict `>` 20% threshold** — Vogelstein/Tokheim/Miller state ">20%"; OncodriveROLE writes "≥20%" for TSGs. We use strict `>` 0.20 for both, matching the primary source (Vogelstein) and the verbatim Tokheim quote. A fraction of exactly 0.20 is therefore not sufficient.
 3. **ASSUMPTION: ScoreDriverPotential proxy** — The checklist names CADD/SIFT/PolyPhen for ScoreDriverPotential, but those are externally trained models that cannot be retrieved and reproduced here (forbidden to fabricate). We instead return the 20/20-rule driver-signal fraction in [0,1] (max of the two criterion fractions) as a transparent, source-derived score, and document that external pathogenicity scores are caller-supplied / not implemented.
 
@@ -146,6 +146,14 @@
 
 ---
 
+## Sources added 2026-12-23
+
+- **Vogelstein 2013, main text** (opened: https://www.stat.purdue.edu/~minzhang/598_Spring2017/schedule_files/Xin%20He/Cancer%20Genome.pdf): ">20% of the recorded mutations in the gene are at recurrent positions and are missense (see legend to table S2A)"; ">20% ... inactivating"; "driver genes may also contain passenger gene mutations" (APC example). The supplement (table S2A) was not retrievable.
+- **Pereira et al. 2016, Nat Commun 7:11479** (opened): recurrent = "missense SNVs and in-frame substitutions that affected the same codon"; inactivating = nonsense, frameshift, splice; threshold 0.2; "ONC score >0.2 and ... TSG score >0.05 were classified as tumour suppressors"; own floor of 5 mutations; "functional mutations" = recurrent ones of oncogenes, inactivating ones of TSGs, both for TP53.
+- **KarchinLab/2020plus** (opened): `vogelstein_classifier.py` (`del_pct <= .05` → oncogene; `onco_min=10`, `tsg_min=7`); `feature_utils.py` (deleterious = nonstop + translation start site + nonsense + frameshift + splice).
+- **Van den Eynden et al. 2015, BMC Bioinformatics 16:125** (opened): attributes the 10 / 7 floors to Vogelstein's method.
+
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: 5% inactivating ceiling replaces the dominant-fraction tie-break; passenger mutations excluded from driver mutations; in-frame indels, translation-start-site, optional count floors.
