@@ -18,7 +18,7 @@ Projection ADMIXTURE (`-P`): for each individual the ancestry vector q (one frac
 
 - Genotype `Genotypes[j]` is the number of copies of allele 1 at SNP j (0, 1, or 2); any other value is treated as missing and that SNP is skipped. (ADMIXTURE's `.bed` input counts the other allele; pass frequencies and genotypes for the same allele.)
 - A SNP whose observed allele has frequency 0 in every panel is uninformative and is skipped.
-- Each individual's genotype length must equal the reference-panel SNP count; mismatched individuals are skipped.
+- Each individual's genotype length must equal the reference-panel SNP count; otherwise the call fails and names the individual.
 - Proportions are keyed by reference-population id and sum to 1. With `maxIterations = 0` the uniform starting point 1/K is returned.
 
 ## Core Documentation Reference
