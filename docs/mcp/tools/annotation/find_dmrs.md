@@ -24,7 +24,7 @@ labelled **Hypermethylated** when the treatment is higher than the control (posi
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L604](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L604)
+- Source: [EpigeneticsAnalyzer.cs#L943](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L943)
 
 ## Input Schema
 

@@ -5,10 +5,10 @@ namespace Seqeron.Mcp.Population.Tools;
 // ================================
 
 /// <summary>Result of allele_frequencies operation.</summary>
-public record AlleleFrequenciesResult(double MajorFreq, double MinorFreq);
+public record AlleleFrequenciesResult(double? MajorFreq, double? MinorFreq);
 
 /// <summary>Result of minor_allele_frequency operation.</summary>
-public record MinorAlleleFrequencyResult(double Maf);
+public record MinorAlleleFrequencyResult(double? Maf);
 
 /// <summary>
 /// Genetic variant with allele frequency data. Mirrors
@@ -31,23 +31,25 @@ public record FilterVariantsByMafResult(IReadOnlyList<VariantItem> Items);
 // ================================
 
 /// <summary>Result of nucleotide_diversity operation.</summary>
-public record NucleotideDiversityResult(double Pi);
+public record NucleotideDiversityResult(double? Pi);
 
 /// <summary>Result of wattersons_theta operation.</summary>
-public record WattersonsThetaResult(double Theta);
+public record WattersonsThetaResult(double? Theta);
 
 /// <summary>Result of tajimas_d operation.</summary>
-public record TajimasDResult(double TajimasD);
+public record TajimasDResult(double? TajimasD, double? PValueNormal, double? PValueBeta);
 
 /// <summary>Result of diversity_statistics operation.</summary>
 public record DiversityStatisticsResult(
-    double NucleotideDiversity,
-    double WattersonTheta,
-    double TajimasD,
+    double? NucleotideDiversity,
+    double? WattersonTheta,
+    double? TajimasD,
     int SegregatingSites,
     int SampleSize,
-    double HeterozygosityObserved,
-    double HeterozygosityExpected);
+    double? HeterozygosityObserved,
+    double? HeterozygosityExpected,
+    double? HeterozygosityExpectedUnbiased,
+    int AnalyzedSites);
 
 // ================================
 // Hardy-Weinberg
@@ -77,12 +79,12 @@ public record AlleleItem(double AlleleFreq, int SampleSize);
 public record PopulationItem(string PopulationId, IReadOnlyList<AlleleItem> Variants);
 
 /// <summary>Result of fst operation.</summary>
-public record FstResult(double Fst);
+public record FstResult(double? Fst);
 
 /// <summary>Result of pairwise_fst operation.</summary>
 public record PairwiseFstResult(
     IReadOnlyList<string> PopulationIds,
-    IReadOnlyList<IReadOnlyList<double>> Matrix);
+    IReadOnlyList<IReadOnlyList<double?>> Matrix);
 
 /// <summary>Per-variant input row for f_statistics operation.</summary>
 public record VariantDataItem(
@@ -95,9 +97,9 @@ public record VariantDataItem(
 
 /// <summary>Result of f_statistics operation.</summary>
 public record FStatisticsResult(
-    double Fst,
-    double Fis,
-    double Fit,
+    double? Fst,
+    double? Fis,
+    double? Fit,
     string Population1,
     string Population2);
 
@@ -112,9 +114,11 @@ public record GenotypePairItem(int Geno1, int Geno2);
 public record LinkageDisequilibriumResult(
     string Variant1,
     string Variant2,
-    double DPrime,
-    double RSquared,
-    double Distance);
+    double? DPrime,
+    double? RSquared,
+    double Distance,
+    double? D,
+    double? HaplotypeRSquared);
 
 /// <summary>Variant with positional and per-individual genotype data.</summary>
 public record VariantGenotypesItem(

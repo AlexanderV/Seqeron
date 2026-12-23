@@ -5,7 +5,7 @@
 **Algorithm:** Disorder Propensity (TOP-IDP scale lookup + Dunker order/disorder amino-acid classification)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -32,7 +32,7 @@
 
 ### 1.4 Known Failure Modes / Pitfalls
 
-1. Rendered ranking strings in Campen 2008 / Wikipedia place "...Q, K, S, E, P" while the Table 2 *values* give S < K. Use the numeric values, not the rank-string order — source 1.
+1. The Campen 2008 abstract ranking and Table 2 column order print "...Q, K, S, E, P" while the Table 2 *values* give S < K; Figure 2A of the paper (normalized bars, order Q, S, K) confirms the values — source 1.
 
 ---
 
@@ -56,7 +56,8 @@
 | INV-2 | For all 20 standard residues, -0.884 ≤ propensity ≤ 0.987, with min at W and max at P | Yes | Campen et al. (2008) Table 2 |
 | INV-3 | `IsDisorderPromoting(c)` ⇔ c ∈ `DisorderPromotingAminoAcids` (set membership) | Yes | Dunker et al. (2001) |
 | INV-4 | Disorder-promoting (8), order-promoting (8), ambiguous (4) sets are pairwise disjoint and cover all 20 standard residues | Yes | Dunker et al. (2001) |
-| INV-5 | `GetDisorderPropensity` is case-insensitive (upper-cases input) | Yes | Implementation contract |
+| INV-5 | `GetDisorderPropensity` / `IsDisorderPromoting` are case-insensitive for ASCII letters only | Yes | Implementation contract (library ASCII-fold convention) |
+| INV-6 | The three classification lists are read-only | Yes | Implementation contract |
 
 ---
 
@@ -84,6 +85,10 @@
 | S1 | GetDisorderPropensity_UnknownResidue_ReturnsZero | X, Z, B, '*' → 0.0 | 0.0 | Implementation contract (assumption) |
 | S2 | GetDisorderPropensity_LowercaseInput_SameAsUppercase | 'p'/'w'/'e' equal 'P'/'W'/'E' | equal | INV-5 case-insensitivity |
 | S3 | IsDisorderPromoting_LowercaseInput_SameAsUppercase | 'p'→true, 'w'→false | true/false | Case-insensitivity |
+| S4 | NonAsciiCaseFoldingCharacters_AreNotResidues | U+017F, U+0131, U+212A → 0.0 / false | 0.0 / false | ASCII fold |
+| S5 | PredictDisorderRegions_LongS_IsNotScoredAsSerine | U+017F skipped by the predictor | score 0 | ASCII fold |
+| C2 | Properties_AreReadOnly | lists cannot be cast and mutated | NotSupportedException | INV-6 |
+| M11 | GetDisorderPropensity_Normalized_MatchesPaperFigure2A | S, K, E, H, Q vs Figure 2A bar heights (±0.0025) | 0.655, 0.787, 0.867, 0.636, 0.643 | Campen et al. (2008) Figure 2A |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -182,7 +187,7 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Unknown residue → 0.0 (implementation `GetValueOrDefault`, not source-defined) | S1 |
-| 2 | S/K rank-string vs Table 2 value discrepancy; numeric Table 2 values are authoritative | M1, INV-1 |
+| 2 | (resolved 2026-12-23) S/K rank-string vs Table 2 value discrepancy: Figure 2A confirms the numeric values | M1, M11, INV-1 |
 
 ---
 

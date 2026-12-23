@@ -10,9 +10,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// <c>Clonal Hematopoiesis (CHIP) Filtering (ONCO-CHIP-001)</c> region:
 ///   • <see cref="OncologyAnalyzer.IsCanonicalChipGene(string, IReadOnlyCollection{string})"/> —
 ///       case-insensitive panel membership; null/empty gene ⇒ false;
-///   • <see cref="OncologyAnalyzer.IdentifyCHIPVariants(IEnumerable{OncologyAnalyzer.ChipVariant}, IReadOnlyCollection{string}, double)"/> —
+///   • <see cref="OncologyAnalyzer.IdentifyCHIPVariants(IEnumerable{OncologyAnalyzer.ChipVariant}, IReadOnlyCollection{string}, double, bool)"/> —
 ///       the gene + VAF candidate-CHIP flag: keep v ⟺ gene(v) ∈ G ∧ VAF(v) ≥ τ (default τ = 0.02), in input order;
-///   • <see cref="OncologyAnalyzer.FilterCHIP(IEnumerable{OncologyAnalyzer.ChipVariant}, IEnumerable{OncologyAnalyzer.ChipVariant}, IReadOnlyCollection{string}, double, int)"/> —
+///   • <see cref="OncologyAnalyzer.FilterCHIP(IEnumerable{OncologyAnalyzer.ChipVariant}, IEnumerable{OncologyAnalyzer.ChipVariant}, IReadOnlyCollection{string}, double, int, bool)"/> —
 ///       drop v ⟺ (locus(v) ∈ matched-WBC loci) OR (gene+VAF heuristic), retain the complement, in input order.
 ///
 /// ───────────────────────────────────────────────────────────────────────────

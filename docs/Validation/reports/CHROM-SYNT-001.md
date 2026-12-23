@@ -153,3 +153,23 @@ documented simplifications, not defects.
   - Re-attribute the inverted-block (M2) and gap-split (M16) tests to **MCScanX/SyRI** rather
     than the strand-silent Wikipedia "Synteny" page.
   - Reconcile the spec/Evidence "20 tests" with the actual **19** in the test file.
+
+---
+
+## Re-validation 2026-12-23 (review batch B19)
+
+Supersedes the CLEAN verdict above. **Stage A: PASS-WITH-NOTES. Stage B: FAIL → fixed. State: FIXED.**
+
+Stage A: the greedy run and the adjacent-block rules described above are not the algorithms of the cited sources. MCScanX was read, compiled and run; SyRI was read but not run. The factor 2 for deletions and insertions is a repository rule. Details in `docs/Evidence/CHROM-SYNT-001-Evidence.md` section 9.
+
+Defects found in Stage B, all reproduced with the old code and fixed:
+
+1. One pair out of order broke a block: order 1,2,5,3,4 gave {1,2,5} instead of {1,2,3,4}. The table in Stage A above had accepted this.
+2. Overlapping or abutting genes in the same order were reported as an inverted block.
+3. In inverted runs the gap included both gene lengths; `maxGap` above 2147 overflowed; a nested last gene cut the block end short.
+4. One inversion was reported as two events at the gaps beside it, one translocation as two.
+5. Translocations within a chromosome and insertions were not reported.
+6. The MCP tool `find_synteny_blocks` failed to serialise every result with a block (`SequenceIdentity` NaN).
+7. Invalid coordinates, thresholds and strands were accepted.
+
+MCScanX with its own cutoffs is now available as `FindCollinearBlocks`; its output equals MCScanX on both sample datasets (857 and 384 blocks).

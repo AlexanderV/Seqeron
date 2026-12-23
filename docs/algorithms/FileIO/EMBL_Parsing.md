@@ -5,8 +5,8 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-EMBL-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-26 |
+| Implementation Status | Implemented (reader; writing goes through `ToGenBank`) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -44,6 +44,10 @@ The `ID` line uses the EMBL flat-file model documented in the original file:[1]
 ```text
 ID   <accession>; SV <version>; <topology>; <molecule>; <class>; <division>; <length> BP.
 ```
+
+The layouts used before 2006 and by patent protein files are read as Biopython's `EmblScanner` does:
+`name class; [circular] molecule; division; n BP.`, `name; molecule; level; n SQ` (no length) and
+`name class; data class; n AA.`. ID fields are positional and kept as written (no vocabulary filtering).
 
 Feature table entries follow the INSDC feature-table pattern:[1][2]
 
@@ -106,24 +110,38 @@ Location forms preserved from the current document are:[2]
 | `Sequence` | `string` | Sequence letters extracted from the `SQ` section |
 | `AdditionalFields` | `IReadOnlyDictionary<string, string>` | Non-consumed or non-standard line groups |
 
+Additional members: `EntryName`, `Accessions` (primary + secondary), `LengthUnit` (`bp`/`aa`), `Dates`,
+`Project`, `Organelle`, `DatabaseReferences`, `Comment`, `Construct` (joined `CO` lines); on references
+`PubMed`, `Doi`, `Agricola`; on features `QualifierValues` (every occurrence); on locations `Segments`.
+
 ### 3.3 Preconditions and Validation
 
-`ParseFile(...)` and `Parse(...)` return no records on null, empty, or missing input. Record parsing starts only on text blocks that begin with `ID` after splitting on `\n//`. When `SequenceVersion` is absent from `ID`, the parser falls back to the `SV` line; when `Accession` is absent from `ID`, it falls back to the first `AC` line. `ParseLocation("")` returns a zeroed location with empty parts. Sequence extraction keeps only letters from the `SQ` section and uppercases them.
+Null, empty or missing input gives no records. A record starts at an `ID` line (text before it, including a
+byte-order mark, is ignored) and ends at `//`; an unterminated last record is still returned. A malformed
+location has no parts and `Start = End = 0`; `ParseLocation("")` likewise. Sequence data lines are reduced
+to letters and uppercased.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Split the input into EMBL records on the `//` terminator.
-2. For each record beginning with `ID`, group lines by their two-character prefixes.
-3. Parse the `ID` line into accession, version, topology, molecule type, data class, division, and length.
-4. Parse description, keywords, organism, classification, references, and feature-table lines.
-5. Extract sequence letters from the `SQ` section.
-6. Yield an `EmblRecord` and expose helper methods for location parsing, sequence extraction, and conversion.
+1. `ReadRecords(TextReader)` collects one record at a time (`ID` ... `//`).
+2. Lines are split into header lines (by two-letter code, data from column 6), `FT` lines and sequence lines.
+3. The `ID`, `AC`, `SV`, `KW`, `OC`, reference and `DR` lines are decoded.
+4. The feature table is parsed by the GenBank feature-table parser (the two formats differ only in the `FT`
+   code in columns 1-2; INSDC FT 4.3), so wrapped locations, quoted multi-line values and repeated
+   qualifiers behave identically.
+5. Locations are parsed by `FeatureLocationHelper.TryParseLocation`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The implementation recognizes the controlled vocabularies embedded in source for `mol_type`, EMBL data classes, and EMBL division codes while parsing `ID` fields.[1] It also preserves feature-table qualifiers as a flat key/value dictionary, with bare qualifiers represented as `"true"`.
+- Primary accession: the first `ID` field in the current seven-field layout; before 2006 (where that token is
+  the entry name) the first `AC` accession.
+- `KW` / `OC`: items separated by `;` or a line end; one final full stop closes the list. `OS` is kept as written.
+- Continuation lines of a qualifier value join with one space (none for `/translation`); `""` becomes `"`.
+- `IsComplement` is true only when every segment is complemented; per-segment strands are in `Segments`.
+- `ToGenBank` maps divisions (`HUM`→`PRI`, `MUS`→`ROD`, `PRO`→`BCT`, `FUN`→`PLN`, other EMBL-only codes→`UNK`)
+  and molecule types (`genomic DNA`→`DNA`, ...) as Biopython's GenBank writer does; the date is the latest `DT`.
 
 ### 4.3 Complexity
 
@@ -138,7 +156,7 @@ The implementation recognizes the controlled vocabularies embedded in source for
 
 ### 5.1 Location and Entry Points
 
-**Implementation locations:** [EmblParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs), [SequenceFormatHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceFormatHelper.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
+**Implementation locations:** [EmblParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
 
 - `EmblParser.ParseFile(string)` and `EmblParser.Parse(string)`: Parse EMBL records from files or text.
 - `EmblParser.ParseLocation(string)`: Parses EMBL/INSDC location syntax.
@@ -146,12 +164,15 @@ The implementation recognizes the controlled vocabularies embedded in source for
 - `EmblParser.ExtractSequence(...)`: Extracts subsequences for parsed feature locations (local parts only).
 - `EmblParser.ResolveLocationSequence(record, location, resolver)` / `FeatureLocationHelper.ResolveLocationSequence(rawLocation, localSequence, resolver)`: Opt-in remote-aware assembly — splices local spans with remote spans fetched through a caller-supplied `RemoteSequenceResolver` delegate (the library does no network I/O itself), honouring `join`/`order` order, `complement` reverse-complement, 1-based inclusive slicing, and `<`/`>` partials.
 - `EmblParser.ToGenBank(...)`: Converts an `EmblRecord` into the repository's GenBank record shape.
-- `SequenceFormatHelper.ParseLocationParts(...)`: Shared GenBank/EMBL location parser.
+- `FeatureLocationHelper.TryParseLocation(...)`: Canonical INSDC location parser shared with GenBank.
+- `SequenceIO.ParseEmbl` / `ParseEmblString`: format-neutral view over `EmblParser` (no second parser).
 - `FeatureLocationHelper.ExtractSequence(...)`: Shared joined/complement feature extraction helper.
 
 ### 5.2 Current Behavior
 
-The parser splits records specifically on `\n//` and only parses trimmed blocks that begin with `ID`. `GroupLinesByPrefix(...)` concatenates repeated lines of the same prefix with spaces before field-specific parsing. `ParseFeaturesFromLines(...)` is the active feature parser and preserves EMBL `FT` indentation semantics closely enough to separate feature keys from qualifier lines. Non-consumed line groups, including standard prefixes such as `DT`, `DR`, `CC`, and `OG`, are stored in `AdditionalFields`. Feature subsequence extraction is delegated to `FeatureLocationHelper`, which handles joined locations and reverse complements and uses 1-based inclusive coordinates.
+Line codes without a dedicated member (for example `PR`, `DT`, `DR`, `CC`, `OG`, `AH`, `AS`, `CO`) are also kept in
+`AdditionalFields`, joined by spaces. `ExtractSequence` reads a span written across the origin ("9..2") on
+circular records.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -165,8 +186,8 @@ The parser splits records specifically on `\n//` and only parses trimmed blocks 
 
 **Intentionally simplified:**
 
-- Record splitting depends on `\n//` delimiters and `ID`-prefixed blocks; **consequence:** malformed record separators or non-record preambles are skipped rather than repaired.
-- The parser preserves feature qualifiers as a flat string dictionary; **consequence:** richer original quoting and line-layout details are not round-tripped.
+- Lines before an `ID` line are skipped rather than validated; **consequence:** the reader is lenient where Biopython raises.
+- `Qualifiers` holds the last value of each name; all values are in `QualifierValues`. Original line layout is not round-tripped.
 
 **Not implemented:**
 
@@ -181,7 +202,7 @@ The parser splits records specifically on `\n//` and only parses trimmed blocks 
 |------|-------------------|-----------|
 | Empty or null input | Returns no records | Explicit early-return guards |
 | Minimal record with only `ID` and `SQ` | Parsed successfully | Tests cover minimal EMBL parsing |
-| Missing `SV` in `ID` | Version falls back to the separate `SV` line | Repository fallback behavior |
+| Pre-2006 record with an `SV   accession.n` line | `SequenceVersion` = `n` | Biopython 1.89 |
 | Empty location string | Returns a zeroed `Location` | Explicit helper behavior |
 | Sequence lines containing spaces and counts | Letters are extracted and uppercased | EMBL sequence parsing strips non-letters |
 | Remote reference nested in an operator (`join(1..100,J00194.1:100..202)`) | Per-segment remote entry captured in `RemoteParts`; accession-version digit not leaked into `Parts` | INSDC FT 3.4.2.1(e) / 3.4.3 |

@@ -25,14 +25,14 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `bin_contigs` | Cluster contigs into metagenome-assembled genomes using k-means over GC content, normalized coverage and tetranucleotide frequency (TETRA… |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
-| `cluster_genes` | Cluster genes from multiple genomes into ortholog groups using 7-mer Jaccard similarity. |
+| `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
 | `construct_pangenome` | Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification per Tettelin 2005) from a set of… |
 | `core_gene_clusters` | Filter gene clusters down to the core set: those with genomeCount / totalGenomes >= threshold (Roary: present in at least 99% of samples). |
 | `core_genome_alignment` | Concatenate a single genome's representative sequences for the supplied core clusters into a per-genome alignment block. |
 | `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups. |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
 | `find_resistance_genes` | Search nucleotide genes for antibiotic-resistance markers via motif containment against a resistance database; |
-| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; |
+| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
 | `predict_functions` | Predict functional annotations for proteins by motif containment against a function database, returning function/pathway/KO and inferred… |

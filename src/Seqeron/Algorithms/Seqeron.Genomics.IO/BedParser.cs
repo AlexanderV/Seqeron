@@ -487,24 +487,11 @@ public static class BedParser
         var merged = new List<BedRecord>();
         foreach (var group in groups)
         {
-            BedRecord? current = null;
-            foreach (var next in group.OrderBy(r => r.ChromStart).ThenBy(r => r.ChromEnd))
+            foreach (var (start, end, members) in ClusterIntervals(group, r => r.ChromStart, r => r.ChromEnd, maxDistance))
             {
-                if (current is { } c && (long)next.ChromStart - c.ChromEnd <= maxDistance)
-                {
-                    current = c with { ChromEnd = Math.Max(c.ChromEnd, next.ChromEnd) };
-                }
-                else
-                {
-                    if (current.HasValue)
-                        merged.Add(current.Value);
-                    current = new BedRecord(next.Chrom, next.ChromStart, next.ChromEnd,
-                        Strand: strandSpecific ? next.Strand : null);
-                }
+                merged.Add(new BedRecord(members[0].Chrom, start, end,
+                    Strand: strandSpecific ? members[0].Strand : null));
             }
-
-            if (current.HasValue)
-                merged.Add(current.Value);
         }
 
         return merged
@@ -512,6 +499,37 @@ public static class BedParser
             .ThenBy(r => r.ChromStart)
             .ThenBy(r => r.ChromEnd)
             .ThenBy(r => r.Strand);
+    }
+
+    /// <summary>
+    /// The bedtools <c>merge</c> clustering over half-open intervals of one chromosome (and strand): sorted
+    /// by start then end, an interval joins the current cluster when <c>start - clusterEnd &lt;= maxDistance</c>.
+    /// Shared by the BED and GFF merges.
+    /// </summary>
+    internal static IEnumerable<(int Start, int End, List<T> Members)> ClusterIntervals<T>(
+        IEnumerable<T> intervals,
+        Func<T, int> startOf,
+        Func<T, int> endOf,
+        int maxDistance)
+    {
+        int start = 0, end = 0;
+        List<T>? members = null;
+        foreach (var next in intervals.OrderBy(startOf).ThenBy(endOf))
+        {
+            if (members is not null && (long)startOf(next) - end <= maxDistance)
+            {
+                end = Math.Max(end, endOf(next));
+                members.Add(next);
+                continue;
+            }
+
+            if (members is not null)
+                yield return (start, end, members);
+            (start, end, members) = (startOf(next), endOf(next), new List<T> { next });
+        }
+
+        if (members is not null)
+            yield return (start, end, members);
     }
 
     /// <summary>

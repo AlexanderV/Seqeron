@@ -4,40 +4,53 @@ using Seqeron.Mcp.Analysis.Tools;
 namespace Seqeron.Mcp.Analysis.Tests;
 
 /// <summary>
-/// Tests for the <c>predict_coiled_coils</c> MCP tool.
-/// Expected values from ProteinMotifFinder's own unit test
-/// (ProteinMotifFinder_PredictCoiledCoils_Tests, (LAALAAA)x5 -> region 0..34 score 1.0;
-/// poly-G -> none), NOT the wrapper output.
+/// Tests for the <c>predict_coiled_coils</c> MCP tool. Expected values: ncoils 2002 on the GCN4 leucine zipper
+/// (P03069 residues 249-281) and on homopolymers, and the seven-register port checked against EMBOSS pepcoil.
 /// </summary>
 [TestFixture]
 public class PredictCoiledCoilsTests
 {
-    private static string Repeat(string unit, int n) => string.Concat(Enumerable.Repeat(unit, n));
+    private const string LeucineZipper = "RMKQLEDKVEELLSKNYHLENEVARLKKLVGER";
 
     [Test]
     public void PredictCoiledCoils_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AnalysisTools.PredictCoiledCoils(Repeat("LAALAAA", 5)));
+        Assert.DoesNotThrow(() => AnalysisTools.PredictCoiledCoils(LeucineZipper));
         Assert.Throws<ArgumentException>(() => AnalysisTools.PredictCoiledCoils(""));
         Assert.Throws<ArgumentException>(() => AnalysisTools.PredictCoiledCoils(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictCoiledCoils("LAAL", 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictCoiledCoils(LeucineZipper, 20));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictCoiledCoils(LeucineZipper, matrix: "PSSM"));
     }
 
     [Test]
     public void PredictCoiledCoils_Binding_InvokesSuccessfully()
     {
-        // (LAALAAA)x5 = 35 aa perfect heptad -> one region 0..34, score 1.0.
-        var regions = AnalysisTools.PredictCoiledCoils(Repeat("LAALAAA", 5)).Items;
+        var regions = AnalysisTools.PredictCoiledCoils(LeucineZipper).Items;
         Assert.Multiple(() =>
         {
             Assert.That(regions, Has.Length.EqualTo(1));
-            Assert.That(regions[0].Start, Is.EqualTo(0));
-            Assert.That(regions[0].End, Is.EqualTo(34));
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10));
+            Assert.That(regions[0].Start, Is.EqualTo(1));
+            Assert.That(regions[0].End, Is.EqualTo(28));
+            Assert.That(regions[0].Score, Is.EqualTo(0.99997751).Within(1e-8));
         });
 
-        // Poly-G has no heptad periodicity.
-        var none = AnalysisTools.PredictCoiledCoils(new string('G', 40)).Items;
-        Assert.That(none, Is.Empty);
+        Assert.That(AnalysisTools.PredictCoiledCoils(new string('G', 40)).Items, Is.Empty);
+    }
+
+    [Test]
+    public void PredictCoiledCoils_Options_AreForwarded()
+    {
+        string polyGlutamate = new('E', 40);
+        var mtk = AnalysisTools.PredictCoiledCoils(LeucineZipper, windowSize: 14, matrix: "mtk", weightCorePositions: true).Items;
+        var allRegisters = AnalysisTools.PredictCoiledCoils(LeucineZipper, scoreAllRegisters: true).Items;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.PredictCoiledCoils(polyGlutamate).Items, Has.Length.EqualTo(1));
+            Assert.That(AnalysisTools.PredictCoiledCoils(polyGlutamate, weightCorePositions: true).Items, Is.Empty);
+            Assert.That(mtk.Max(r => r.Score), Is.EqualTo(0.99315698).Within(1e-8));
+            Assert.That(allRegisters.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 32) }));
+        });
     }
 }

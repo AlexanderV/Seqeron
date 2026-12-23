@@ -55,10 +55,10 @@ public class AlleleFrequenciesTests
             Assert.That(allHet.MajorFreq, Is.EqualTo(0.5).Within(1e-10));
             Assert.That(allHet.MinorFreq, Is.EqualTo(0.5).Within(1e-10));
 
-            // Zero samples → (0, 0)
+            // Zero samples → undefined (null), as scikit-allel nan / PLINK NA
             var empty = PopulationTools.AlleleFrequencies(0, 0, 0);
-            Assert.That(empty.MajorFreq, Is.EqualTo(0.0));
-            Assert.That(empty.MinorFreq, Is.EqualTo(0.0));
+            Assert.That(empty.MajorFreq, Is.Null);
+            Assert.That(empty.MinorFreq, Is.Null);
         });
     }
 }

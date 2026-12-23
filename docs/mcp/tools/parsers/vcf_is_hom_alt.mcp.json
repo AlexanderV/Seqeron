@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.IsHomAlt",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L539",
-  "description": "Check if a genotype is homozygous alternate (e.g., 1/1, 2/2).",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L679",
+  "description": "Check if a genotype is homozygous alternate: every allele called and the same ALT, any ploidy (1, 1/1, 2|2).",
   "inputSchema": {
     "type": "object",
     "properties": {

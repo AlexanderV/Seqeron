@@ -55,6 +55,22 @@
 
 1. **Percent identity convention:** identity is "the number of corresponding positions in the alignment showing an identical ... nucleotide in both sequences" over the alignment length; the numerator is identical aligned positions. This corroborates the numerator (count of identical positions) used by CD-HIT; the denominator differs by convention (alignment length vs shorter-sequence length). CD-HIT's shorter-sequence denominator is the one tied to the clustering model used here.
 
+### CD-HIT source code (weizhongli/cdhit master) — pairwise stage, decision rule, word filter
+
+**URL:** https://raw.githubusercontent.com/weizhongli/cdhit/master/cdhit-common.c++ (+ `cdhit-common.h`, `cdhit-est.c++`, `cdhit.c++`, `cdhit-utility.c++`, `Makefile`, `doc/cdhit-user-guide.wiki`)
+**Accessed:** 2026-12-22 (B18 review; fetched with a neutral User-Agent, built locally with `make openmp=no zlib=no`)
+**Authority rank:** 3 (reference implementation, original authors)
+
+**Key Extracted Points:**
+
+1. **Identity comes from a gapped band alignment.** `CheckOne`/`CheckOneEST` call `diag_test_aapn` (protein: dipeptide diagonal histogram) / `diag_test_aapn_est` (nucleotide: 4-mers without N, weighted by word complexity) to pick the best 20-diagonal band (`-b 20`, trimmed by `emax = int((1-c)*mlen)+1`), then `local_band_align` (banded DP, scores ×MAX_SEQ = 655360, leading end gaps = extension per residue, gap at last row/column opens at the extension cost, diagonal bonus 4/3/2/1 on positive matches); `iden_no = count3` (identical aligned pairs) under `-G 1`.
+2. **Scoring:** protein BLOSUM62 with `set_gap(-11,-1)`; cd-hit-est `set_to_na()`: `BLOSUM62_na` (match 2, mismatch -2; the N code 4 reads the "U" row) with `set_gap(-6,-1)`.
+3. **Decision:** band placement fails (`band_right >= len2 || band_left <= -len1`) ⇒ not similar; `tiden_no < required_aa1` ⇒ not similar; `tiden_pc = tiden_no / (float) len_eff1; if (tiden_pc < options.cluster_thd) continue;` — single-precision identity.
+4. **Reading:** `Sequence::Read` keeps `isalpha` characters, `toupper`; `ConvertBases` maps through `aa2idx`/`na2idx`.
+5. **Short-word filter and candidate order:** `WordTable::CountWords` (representatives in first-hit order over the query's sorted words; a rep first met when fewer than `required_aan` words remain is ignored), `ic->count < required_aan`, `best_sum < required_aas` (EST) / `required_aa2` (protein); `ComputeRequiredBases` formulas; protein cutoffs from `naa_stat[tolerance-1]` (`-t 2`); `Options::Validate`: cd-hit-est `-c` ∈ [0.8,1], cd-hit `-c` ∈ [0.4,1], `-l 10` throw-away length; cd-hit-est word length 10, cd-hit 5.
+
+**Numeric confirmation:** a C++ harness linked against CD-HIT's own `cdhit-common.o` (the pairwise stage of `CheckOne(EST)` for one pair) and the C# port agree bit-for-bit on 48,000 random pairs (identities, query length, `required_aa1`, `best_sum`, `required_aas`, `required_aan`; protein incl. X/B/Z/J/U/O, nucleotide incl. N, lengths 1–400, cutoffs 0.5–1.0, substitutions/indels/truncations). Whole runs: `emulateCdHitWordFilter: true` reproduces the `.clstr` partitions and representatives of `cd-hit-est -n 10 -r 0` (35 datasets, c 0.8–1.0) and `cd-hit -n 5..2` (45 datasets, c 0.4–1.0) exactly.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -103,7 +119,7 @@ Expected with threshold 0.8: Q2 (longest, becomes rep), then R joins Q2 (1.0), Q
 
 ## Assumptions
 
-1. **ASSUMPTION: Ungapped alignment** — CD-HIT computes identity over an *alignment* (with banded short-word filtering). This unit computes identity over an ungapped positional comparison of the shared prefix, divided by the shorter length. This matches CD-HIT exactly for sequences differing only by substitutions or by a length difference (no internal indels). For sequences requiring internal gaps to align, identity may be underestimated. Justification: implementing CD-HIT's full banded aligner is out of scope for a single unit; the denominator (shorter length) and numerator (identical positions) conventions are taken verbatim from the source. Recorded as a deviation in the algorithm doc §5.3 / §5.4.
+1. ~~ASSUMPTION: Ungapped alignment~~ — **removed 2026-12-22 (B18 F3):** identity is now CD-HIT's own band alignment (ported from `cdhit-common.c++`), so internal indels are scored as CD-HIT scores them. Remaining documented choices: forward strand only (cd-hit-est `-r 0`); by default every representative is aligned in creation order (no short-word filter) — `emulateCdHitWordFilter: true` reproduces the CD-HIT program exactly.
 2. **ASSUMPTION: Paralog splitting not performed** — Roary splits homolog groups into orthologs using gene neighbourhood; this clusterer produces homolog groups only (no synteny step). Justification: the canonical method `ClusterGenes` is a sequence-identity clusterer, matching CD-HIT pre-clustering, not the full Roary pipeline.
 
 ---
@@ -133,3 +149,4 @@ Expected with threshold 0.8: Q2 (longest, becomes rep), then R joins Q2 (1.0), Q
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-22**: B18 review — CD-HIT source added; ungapped assumption removed (F3), single-precision cutoff and letter-only reading (F4), word-filter emulation (F5).

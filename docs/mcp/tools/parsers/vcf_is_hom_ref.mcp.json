@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.IsHomRef",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L529",
-  "description": "Check if a genotype is homozygous reference (0/0 or 0|0).",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L673",
+  "description": "Check if a genotype is homozygous reference: every allele called and 0, any ploidy (0, 0/0, 0|0, 0/0/0).",
   "inputSchema": {
     "type": "object",
     "properties": {

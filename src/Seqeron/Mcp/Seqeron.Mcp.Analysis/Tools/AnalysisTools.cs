@@ -2269,12 +2269,14 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_motif_by_pattern", Title = "Protein — Find Motif by Regex", ReadOnly = true)]
-    [Description("Find all (overlapping) regex pattern matches in a protein sequence.")]
+    [Description("Find all (overlapping) regex pattern matches in a protein sequence; hits inside the previous hit are dropped unless allowIncludes is set.")]
     public static FindProteinMotifsResult FindMotifByPattern(
         [Description("Protein sequence.")] string proteinSequence,
         [Description(".NET regex pattern.")] string regexPattern,
         [Description("Motif display name (default \"Custom\").")] string motifName = "Custom",
-        [Description("Pattern identifier (default empty).")] string patternId = "")
+        [Description("Pattern identifier (default empty).")] string patternId = "",
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2282,18 +2284,22 @@ public class AnalysisTools
             throw new ArgumentException("Regex pattern cannot be null or empty", nameof(regexPattern));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindMotifByPattern(proteinSequence, regexPattern, motifName, patternId)
+            .FindMotifByPattern(proteinSequence, regexPattern, noOverlaps, allowIncludes, motifName, patternId)
             .Select(m => new ProteinMotifMatchItem(m.Start, m.End, m.Sequence, m.MotifName, m.Pattern, m.Score, m.EValue))
             .ToArray();
         return new FindProteinMotifsResult(items);
     }
 
     [McpServerTool(Name = "find_motif_by_prosite", Title = "Protein — Find Motif by PROSITE Pattern", ReadOnly = true)]
-    [Description("Convert a PROSITE pattern to regex internally, then scan a protein sequence.")]
+    [Description("Scan a protein sequence with a PROSITE pattern as ps_scan / ScanProsite does (B/Z ambiguity codes; options -g, -v, -i, -x).")]
     public static FindProteinMotifsResult FindMotifByProsite(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("PROSITE-format pattern.")] string prositePattern,
-        [Description("Motif display name (default \"Custom\").")] string motifName = "Custom")
+        [Description("Motif display name (default \"Custom\").")] string motifName = "Custom",
+        [Description("ps_scan -g: ranges (n,m) take as few residues as possible (default false).")] bool nonGreedy = false,
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false,
+        [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit (default 0).")] int maxUnknownResidues = 0)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2301,7 +2307,10 @@ public class AnalysisTools
             throw new ArgumentException("PROSITE pattern cannot be null or empty", nameof(prositePattern));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindMotifByProsite(proteinSequence, prositePattern, motifName)
+            .FindMotifByProsite(proteinSequence, prositePattern,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeScanOptions(
+                    nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues),
+                motifName)
             .Select(m => new ProteinMotifMatchItem(m.Start, m.End, m.Sequence, m.MotifName, m.Pattern, m.Score, m.EValue))
             .ToArray();
         return new FindProteinMotifsResult(items);
@@ -2321,33 +2330,43 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_signal_peptide", Title = "Protein — Signal Peptide (von Heijne)", ReadOnly = true)]
-    [Description("von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave).")]
+    [Description("von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave). Scans the whole chain by default; set searchLength=40 (original paper) to decide whether a protein has a signal peptide.")]
     public static SignalPeptideResult PredictSignalPeptide(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false)
+        [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
+        [Description("Acceptance threshold for isLikelySignalPeptide (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
+        [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
 
         var sp = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictSignalPeptide(proteinSequence, prokaryote);
+            .PredictSignalPeptide(proteinSequence,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
+                    prokaryote, minWeight, searchLength ?? int.MaxValue));
         if (sp is null)
             return new SignalPeptideResult(false, 0, 0.0, "", "", false);
         var v = sp.Value;
         return new SignalPeptideResult(true, v.CleavagePosition, v.Score, v.SignalSequence, v.WindowSequence, v.IsLikelySignalPeptide);
     }
 
-    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle)", ReadOnly = true)]
-    [Description("Hydropathy-based transmembrane helix prediction (Kyte-Doolittle, ≥15 aa).")]
+    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle / TopPred)", ReadOnly = true)]
+    [Description("Transmembrane helix prediction: Kyte-Doolittle hydropathy windows (default), or TopPred (von Heijne 1992), which also ranks membrane topologies by the positive-inside rule.")]
     public static PredictTransmembraneHelicesResult PredictTransmembraneHelices(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 19).")] int windowSize = 19,
-        [Description("Hydropathy threshold (default 1.6).")] double threshold = 1.6)
+        [Description("Kyte-Doolittle sliding window size (default 19).")] int windowSize = 19,
+        [Description("Kyte-Doolittle hydropathy threshold; a window mean must be greater (default 1.6).")] double threshold = 1.6,
+        [Description("'kyte-doolittle' (default) or 'toppred'; toppred uses its own parameters and ignores windowSize and threshold.")] string method = "kyte-doolittle",
+        [Description("TopPred only: true for a eukaryotic protein (the N-terminal charge always counts).")] bool eukaryote = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (string.Equals(method, "toppred", StringComparison.OrdinalIgnoreCase))
+            return PredictMembraneTopology(proteinSequence, eukaryote);
+        if (!string.Equals(method, "kyte-doolittle", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Method must be 'kyte-doolittle' or 'toppred'", nameof(method));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictTransmembraneHelices(proteinSequence, windowSize, threshold)
@@ -2356,27 +2375,70 @@ public class AnalysisTools
         return new PredictTransmembraneHelicesResult(items);
     }
 
-    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils", ReadOnly = true)]
-    [Description("Heptad-repeat-based coiled-coil prediction.")]
+    // TopPred prints its 16 best topologies.
+    private const int MaxReportedTopologies = 16;
+
+    private static PredictTransmembraneHelicesResult PredictMembraneTopology(string proteinSequence, bool eukaryote)
+    {
+        var prediction = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PredictMembraneTopology(
+            proteinSequence,
+            new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions { Eukaryote = eukaryote });
+
+        var topologies = prediction.Topologies
+            .Take(MaxReportedTopologies)
+            .Select(t => new MembraneTopologyItem(
+                ToItems(t.Segments),
+                t.Loops.Select(l => new MembraneLoopItem(l.Start, l.End, l.LysArgCount, l.Side.ToString())).ToArray(),
+                t.ChargeBias,
+                t.NTerminus.ToString(),
+                t.CytExtDifference,
+                t.NTerminalChargeDifference,
+                t.Probability))
+            .ToArray();
+        return new PredictTransmembraneHelicesResult(ToItems(prediction.CandidateSegments), topologies);
+
+        static RegionScoreItem[] ToItems(IEnumerable<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneSegment> segments) =>
+            segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)).ToArray();
+    }
+
+    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils (COILS)", ReadOnly = true)]
+    [Description("Coiled-coil regions by the COILS method (Lupas 1991): heptad residue frequencies in a sliding window, converted to a probability per residue. Score = highest probability in the region.")]
     public static PredictCoiledCoilsResult PredictCoiledCoils(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 28).")] int windowSize = 28,
-        [Description("Score threshold (default 0.5).")] double threshold = 0.5)
+        [Description("Window size: 14, 21 or 28 (default 28).")] int windowSize = 28,
+        [Description("Lowest coiled-coil probability of a region's residues (default 0.5).")] double threshold = 0.5,
+        [Description("Residue-frequency matrix: 'MTIDK' (default) or 'MTK' (the 1991 paper).")] string matrix = "MTIDK",
+        [Description("True: weight the core positions a and d 2.5 times (ncoils -w); rejects charged or Gln-rich sequences without a hydrophobic core.")] bool weightCorePositions = false,
+        [Description("True: score each window in all seven registers (as EMBOSS pepcoil); predicts more and longer regions.")] bool scoreAllRegisters = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
-        if (windowSize < 1)
-            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (windowSize is not (14 or 21 or 28))
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be 14, 21 or 28");
+
+        var coilMatrix = matrix?.ToUpperInvariant() switch
+        {
+            "MTIDK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtidk,
+            "MTK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtk,
+            _ => throw new ArgumentException("Matrix must be 'MTIDK' or 'MTK'", nameof(matrix)),
+        };
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictCoiledCoils(proteinSequence, windowSize, threshold)
+            .PredictCoiledCoils(proteinSequence, new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions
+            {
+                Matrix = coilMatrix,
+                WindowSize = windowSize,
+                Threshold = threshold,
+                WeightCorePositions = weightCorePositions,
+                ScoreAllRegisters = scoreAllRegisters,
+            })
             .Select(t => new RegionScoreItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictCoiledCoilsResult(items);
     }
 
     [McpServerTool(Name = "find_protein_low_complexity_regions", Title = "Protein — Low-Complexity Regions", ReadOnly = true)]
-    [Description("Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-pass trigger/extension.")]
+    [Description("Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): windows with Shannon entropy <= K1 trigger, windows <= K2 extend, then each raw segment is reduced to its lowest-probability subsequence. Coordinates are 0-based inclusive; complexity is the entropy (bits/residue) of the whole region.")]
     public static FindProteinLowComplexityRegionsResult FindProteinLowComplexityRegions(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Sliding window size W (default 12).")] int windowSize = 12,
@@ -2396,7 +2458,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_protein_domains", Title = "Protein — Common Domains", ReadOnly = true)]
-    [Description("Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), kinase ATP-binding / Walker A P-loop (PS00017). Profile-only domains (SH3 PS50002, PDZ PS50106) are not detected (no deterministic pattern).")]
+    [Description("Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-binding region (PS00107), ATP/GTP-binding P-loop / Walker A (PS00017). Profile-only domains (SH3 PS50002, PDZ PS50106) are not detected (no deterministic pattern).")]
     public static FindProteinDomainsResult FindProteinDomains(
         [Description("Protein sequence.")] string proteinSequence)
     {
@@ -2803,7 +2865,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
@@ -2839,7 +2901,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_propensity", Title = "Disorder — TOP-IDP Propensity", ReadOnly = true)]
-    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008).")]
+    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues.")]
     public static DisorderPropensityResult DisorderPropensity(
         [Description("Single amino acid letter (length-1 string).")] string aminoAcid)
     {

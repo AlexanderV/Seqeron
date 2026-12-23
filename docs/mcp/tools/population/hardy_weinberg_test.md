@@ -14,11 +14,11 @@ Test Hardy-Weinberg equilibrium for a biallelic variant.
 
 ## Description
 
-From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·AA + Aa)/(2n)`, computes the HWE-expected counts `p²n`, `2pqn`, `q²n`, and performs a chi-square goodness-of-fit test with 1 degree of freedom. The variant is reported `inEquilibrium` when the p-value is ≥ the significance level (default 0.05). A zero-sample input returns χ² = 0, p-value = 1, in equilibrium.
+From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·AA + Aa)/(2n)`, computes the HWE-expected counts `p²n`, `2pqn`, `q²n` and Pearson's chi-square statistic. The p-value is chosen by `method`: the chi-square upper tail with 1 degree of freedom (default), the exact test of Wigginton et al. (2005), or its mid-p variant (both as PLINK `--hardy [midp]`). The variant is reported `inEquilibrium` when the p-value is ≥ the significance level (default 0.05). A zero-sample input returns χ² = 0 and p-value = 1 (0.5 for `midp`).
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L424](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L424)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Hardy_Weinberg_Test.md](../../../algorithms/Population_Genetics/Hardy_Weinberg_Test.md)
 
 ## Input Schema
@@ -29,7 +29,8 @@ From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·
 | `observedAA` | integer | Yes | Observed homozygous-AA count |
 | `observedAa` | integer | Yes | Observed heterozygous-Aa count |
 | `observedaa` | integer | Yes | Observed homozygous-aa count |
-| `significanceLevel` | number | No | Significance level α (default 0.05) |
+| `significanceLevel` | number | No | Significance level α in [0, 1] (default 0.05) |
+| `method` | string | No | `chisquare` (default), `exact` or `midp` (case-insensitive) |
 
 ## Output Schema
 
@@ -39,12 +40,12 @@ From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·
 | `observedAA` / `observedAa` / `observedaa` | integer | Echoed observed counts |
 | `expectedAA` / `expectedAa` / `expectedaa` | number | HWE-expected counts (p²n, 2pqn, q²n) |
 | `chiSquare` | number | Chi-square statistic |
-| `pValue` | number | P-value (1 df) |
+| `pValue` | number | P-value of the selected method |
 | `inEquilibrium` | boolean | True iff pValue ≥ significanceLevel |
 
 ## Errors
 
-None (zero samples returns χ² = 0, p-value = 1).
+A negative count, a significance level outside [0, 1] or an unknown `method` is an error. Zero samples is not an error.
 
 ## Examples
 
@@ -102,12 +103,13 @@ None (zero samples returns χ² = 0, p-value = 1).
 
 ## Performance
 
-- **Time Complexity:** O(1)
+- **Time Complexity:** O(1) for `chisquare`; at most O(minor-allele count) for `exact` / `midp`
 - **Space Complexity:** O(1)
 
 ## References
 
 - Hardy, G. H. (1908); Weinberg, W. (1908).
+- Wigginton, J. E., Cutler, D. J., Abecasis, G. R. (2005). *Am J Hum Genet* 76:887-893.
 - Ford, E. B. (1971). *Ecological Genetics* (scarlet tiger moth dataset).
 - Wikipedia contributors. [Hardy–Weinberg principle](https://en.wikipedia.org/wiki/Hardy%E2%80%93Weinberg_principle).
 

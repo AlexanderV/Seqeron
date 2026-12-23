@@ -5,202 +5,42 @@
 - **Area:** Population Genetics (PopGen)
 - **Methods:** CalculateLD, FindHaplotypeBlocks
 
----
+## Sources opened (2026-12-23)
 
-## Sources
+| Source | What it establishes |
+|--------|---------------------|
+| PLINK 1.9 documentation, https://www.cog-genomics.org/plink/1.9/ld | `--r2` = squared allele-count correlation; `dprime` switches r2 and D' to the maximum-likelihood solution of the haplotype cubic; `--blocks` = Haploview's reading of Gabriel et al. with 90% D' intervals, strong LD 0.70/0.98, recombination < 0.90, fraction > 0.95, MAF 0.05, 200 kb, 20 kb / 30 kb limits, inclusive lower bound on the outermost pair |
+| PLINK 1.07 `blox.cpp`, https://sources.debian.org/src/plink/1.07%2Bdfsg-5/blox.cpp | The Haploview procedure: D' likelihood grid and tail bounds, small-block lower bounds 0.80 / 0.50 / 0.50, informative minima 1 / 3 / 6, longest-first greedy selection |
+| PLINK 1.9 `plink_ld.c`, https://raw.githubusercontent.com/chrchang/plink-ng/master/1.9/plink_ld.c | Tie order of equal-span candidates; `--blocks` follows Haploview (read for behaviour, no code copied) |
 
-### Primary Sources
+Gabriel et al. (2002) itself (Science, paywalled) was not opened; the block definition is taken from the two
+implementations above, which are its reference implementations.
 
-1. **Wikipedia: Linkage disequilibrium**
-   - URL: https://en.wikipedia.org/wiki/Linkage_disequilibrium
-   - Accessed: 2026-02-01 · re-fetched 2026-10-14 (SRC citation audit: supports the claims above)
-   - Key information:
-     - Formal definition: D = p_AB - p_A × p_B
-     - D' (Lewontin's D prime) normalization formula
-     - r² (correlation coefficient squared) formula
-     - Decay of LD with recombination
+## Reference values
 
-2. **Wikipedia: Haplotype block**
-   - URL: https://en.wikipedia.org/wiki/Haplotype_block
-   - Accessed: 2026-02-01 · re-fetched 2026-10-14 (SRC citation audit: supports the claims above)
-   - Key information:
-     - Definition based on high LD threshold
-     - Gabriel et al. (2002) block definition method
-     - Patil et al. (2001) percentage-based definition
+Tools: PLINK v1.90b7.2, haplo.stats 1.9.5.1, scikit-allel 1.3.13. The 60 x 11 genotype fixture is in the test file.
 
-3. **Lewontin, R.C. (1964)**
-   - "The interaction of selection and linkage"
-   - Genetics 49(1): 49–67
-   - Introduced D' normalization
+| Pair | D | abs D' | r2 (`--r2`) | r2 haplotype |
+|------|---|--------|-------------|--------------|
+| s0, s1 | -0.224074 | 1 | 1 | 1 |
+| s0, s5 | -0.0360861 | 0.183912 | 0.0422102 | 0.0276443 |
+| s5, s7 | 0.201995 | 0.958746 | 0.924211 | 0.919195 |
 
-4. **Hill, W.G. & Robertson, A. (1968)**
-   - "Linkage disequilibrium in finite populations"
-   - Theoretical and Applied Genetics 38(6): 226–231
-   - Introduced r² correlation measure
+`--blocks` on the fixture: s0-s4, s5-s7, s9-s10. `haplo.em`: block 1 = 10000 0.35, 01010 0.3333333,
+10111 0.3166667; block 2 = 010 0.3583333, 000 0.3330596, 101 0.291363 (others below 0.01).
 
-5. **Gabriel, S.B. et al. (2002)**
-   - "The Structure of Haplotype Blocks in the Human Genome"
-   - Science 296(5576): 2225–2229
-   - Defined haplotype block detection using LD thresholds
+Other sourced cases: identical genotypes 0,0,1,1,2,2 give no block with 6 individuals and one with 18 or more;
+2-variant blocks span at most 20000 bp and 3-variant blocks 30000 bp; only double heterozygotes give r2 = 1,
+D' = 1, D = -0.25; a monomorphic variant is undefined (scikit-allel `nan`; PLINK `--ld` refuses).
 
----
+## Defects of the previous implementation
 
-## Mathematical Definitions
-
-### Coefficient D (Linkage Disequilibrium)
-From Wikipedia (Linkage disequilibrium):
-```
-D = p_AB - p_A × p_B
-```
-Where:
-- p_AB = observed frequency of haplotype AB
-- p_A = frequency of allele A
-- p_B = frequency of allele B
-
-### D' (Normalized D)
-From Wikipedia (Lewontin 1964):
-```
-D' = D / D_max
-
-D_max = {
-  min(p_A × q_B, q_A × p_B)  when D < 0
-  min(p_A × p_B, q_A × q_B)  when D ≥ 0
-}
-```
-Where q_A = 1 - p_A and q_B = 1 - p_B
-
-Range: -1 ≤ D' ≤ 1 (|D'| typically used, range 0 to 1)
-
-### r² (Correlation Coefficient Squared)
-From Wikipedia (Hill & Robertson 1968):
-```
-r² = D² / (p_A × q_A × p_B × q_B)
-```
-Range: 0 ≤ r² ≤ 1
-
----
-
-## Test Datasets from Sources
-
-### Perfect LD (Complete Association)
-When alleles always co-occur:
-- Genotypes: (0,0), (0,0), (1,1), (1,1), (2,2), (2,2)
-- Expected: High r² (close to 1), high D'
-
-### No LD (Random Association)
-When alleles are independent:
-- Genotypes: (0,2), (2,0), (1,1), (0,1), (2,1), (1,0)
-- Expected: r² ≈ 0, D' ≈ 0
-
-### Edge Cases from Theory
-1. **Empty genotype list** → D = 0, r² = 0 (no data)
-2. **Single genotype** → Cannot estimate LD meaningfully
-3. **All homozygous major (0,0)** → No variation, r² = 0
-4. **All homozygous minor (2,2)** → No variation, r² = 0
-5. **Monomorphic locus** → Division by zero prevention (denominator = 0)
-
----
-
-## Haplotype Block Detection
-
-### Gabriel et al. (2002) Method
-- Consecutive variants with r² ≥ threshold form a block
-- Common threshold: 0.7–0.8 for strong LD
-- Minimum 2 variants required for a block
-
-### Edge Cases
-1. **Single variant** → No blocks possible
-2. **All variants in strong LD** → Single block spanning all
-3. **No variants above threshold** → No blocks
-4. **Non-contiguous blocks** → Multiple separate blocks
-
----
-
-## Invariants
-
-### CalculateLD Invariants
-1. 0 ≤ r² ≤ 1
-2. 0 ≤ |D'| ≤ 1
-3. Distance is preserved from input
-4. Variant IDs are preserved from input
-5. Empty input → r² = 0, D' = 0
-
-### FindHaplotypeBlocks Invariants
-1. Block.Start ≤ Block.End
-2. Block contains ≥ 2 variants
-3. Blocks are non-overlapping
-4. Blocks are ordered by position
-5. All variants in a block have pairwise r² ≥ threshold with adjacent variants
-
----
-
-## Implementation Notes
-
-### CalculateLD Method
-
-**r² — Squared Pearson correlation of genotype values.**
-
-From Wikipedia (LD for diploid frequencies): the diploid correlation R_AB
-equals the haplotype-level r_AB (Wright 1933, Hill & Robertson 1968).
-
-```
-r² = Cov(X₁, X₂)² / (Var(X₁) × Var(X₂))
-```
-
-Where:
-- X₁, X₂ are genotype values (0, 1, 2 = count of alternate alleles)
-- Cov = Σ(X₁ᵢ - μ₁)(X₂ᵢ - μ₂) / n
-- Var = Σ(Xᵢ - μ)² / n
-
-Properties:
-1. Does not require haplotype phase information
-2. Mathematically equivalent to squared Pearson correlation
-3. For identical genotype vectors: r² = 1.0 (perfect LD)
-4. For balanced (independent) genotype vectors: r² = 0.0 (no LD)
-
-**D' — Lewontin's normalized D.**
-
-D is estimated from the diploid genotype covariance. From Wikipedia (LD for diploid frequencies):
-Cov_diploid(X₁, X₂) = 2D in the 0/1/2 encoding, therefore D = Cov(X₁, X₂) / 2.
-
-D' is then computed per Lewontin (1964):
-```
-D' = |D| / D_max,  clamped to [0, 1]
-
-D_max = min(p_A × (1-p_B), (1-p_A) × p_B)  when D ≥ 0
-D_max = min(p_A × p_B, (1-p_A) × (1-p_B))  when D < 0
-```
-
-### FindHaplotypeBlocks Method
-Uses adjacent-pair r² threshold (simplified Gabriel et al. 2002 method):
-- Consecutive variants with r² ≥ threshold form a block
-- Default threshold: 0.7
-
----
-
-## Corner Cases
-
-| Case | Source | Expected Behavior |
-|------|--------|-------------------|
-| Empty genotypes | Mathematical definition | r² = 0, D' = 0 |
-| Single genotype pair | Statistical requirement | Valid but unreliable |
-| All identical genotypes | No variation | r² = 0 (no polymorphism) |
-| Perfect correlation | Mathematical limit | r² = 1, D' = 1 |
-| Perfect anti-correlation | Mathematical limit | r² = 1, D' = 1 |
-| Monomorphic locus 1 | Division by zero | r² = 0 (protected) |
-| Monomorphic locus 2 | Division by zero | r² = 0 (protected) |
-| Single variant for blocks | Block definition | No blocks |
-| Two variants, high LD | Block definition | One block |
-| Two variants, low LD | Block definition | No blocks |
-
----
-
-## Deviations and Assumptions
-
-**None.** All formulas and test data are derived from Wikipedia (Linkage disequilibrium),
-Lewontin (1964), Hill & Robertson (1968), and Gabriel et al. (2002).
-
----
+- `D = Cov(genotypes)/2` then `|D| / D_max` clamped to 1: for genotypes 0,0,1,1,2,2 at both loci D = 1/3 exceeds
+  D_max = 0.25; for (0,0),(0,1),(1,1),(1,2),(2,2),(2,0) it gave D' = 0.3333, PLINK 0.243209.
+- Blocks were runs of adjacent pairs with r2 >= 0.7, not the Gabriel definition; identical genotypes in 6
+  individuals formed a block that PLINK rejects.
+- `Haplotypes` was always empty; monomorphic input returned 0; genotype values were not validated; unequal
+  genotype lists were silently truncated.
 
 ## Last Updated
-2026-03-08
+2026-12-23

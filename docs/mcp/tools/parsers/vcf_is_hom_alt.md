@@ -14,11 +14,11 @@ Check if a genotype is homozygous alternate.
 
 ## Description
 
-Determines if a genotype string represents a homozygous alternate call (e.g., 1/1, 2/2, 1|1). This indicates the sample has two copies of an alternate allele.
+Determines if a genotype string represents a homozygous alternate call (e.g., 1/1, 2/2, 1|1). Every allele is the same alternate allele, at any ploidy (haploid `1`, `1/1/1`), as `bcftools view -g hom`; missing alleles give false.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L539](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L539)
+- Source: [VcfParser.cs#L679](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L679)
 
 ## Input Schema
 

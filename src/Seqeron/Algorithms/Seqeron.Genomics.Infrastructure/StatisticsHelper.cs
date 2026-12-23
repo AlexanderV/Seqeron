@@ -39,6 +39,75 @@ namespace Seqeron.Genomics.Infrastructure
         public static double NormalCDFAccurate(double x) => 0.5 * (1 + ErfAccurate(x / Math.Sqrt(2)));
 
         /// <summary>
+        /// Standard normal quantile Φ⁻¹(p) (R <c>qnorm(p)</c>, <c>scipy.special.ndtri</c>): Wichura's algorithm AS 241
+        /// (PPND16; Applied Statistics 37:477–484, 1988), with the coefficients and branches of R <c>nmath/qnorm.c</c>
+        /// for r = √(−ln min(p, 1 − p)) ≤ 27 (every probability ≥ 2.5e−317); below that that file's
+        /// asymptotic iteration is used. Relative accuracy ≈ 1e−15.
+        /// </summary>
+        /// <param name="p">Lower-tail probability in [0, 1]; 0 and 1 give −∞ and +∞.</param>
+        /// <returns>The quantile z with Φ(z) = p.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="p"/> is outside [0, 1] or NaN.</exception>
+        public static double NormalQuantile(double p)
+        {
+            if (!(p >= 0.0 && p <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(p), p, "Probability must be in [0, 1].");
+            if (p == 0.0) return double.NegativeInfinity;
+            if (p == 1.0) return double.PositiveInfinity;
+
+            double q = p - 0.5;
+            double r, value;
+            if (Math.Abs(q) <= 0.425)
+            {
+                r = 0.180625 - q * q;
+                return q * (((((((r * 2509.0809287301226727 + 33430.575583588128105) * r + 67265.770927008700853) * r
+                        + 45921.953931549871457) * r + 13731.693765509461125) * r + 1971.5909503065514427) * r
+                        + 133.14166789178437745) * r + 3.387132872796366608)
+                    / (((((((r * 5226.495278852854561 + 28729.085735721942674) * r + 39307.89580009271061) * r
+                        + 21213.794301586595867) * r + 5394.1960214247511077) * r + 687.1870074920579083) * r
+                        + 42.313330701600911252) * r + 1.0);
+            }
+
+            double logTail = Math.Log(q > 0 ? 1.0 - p : p);
+            r = Math.Sqrt(-logTail);
+            if (r <= 5.0)
+            {
+                r -= 1.6;
+                value = (((((((r * 7.7454501427834140764e-4 + 0.0227238449892691845833) * r + 0.24178072517745061177) * r
+                        + 1.27045825245236838258) * r + 3.64784832476320460504) * r + 5.7694972214606914055) * r
+                        + 4.6303378461565452959) * r + 1.42343711074968357734)
+                    / (((((((r * 1.05075007164441684324e-9 + 5.475938084995344946e-4) * r + 0.0151986665636164571966) * r
+                        + 0.14810397642748007459) * r + 0.68976733498510000455) * r + 1.6763848301838038494) * r
+                        + 2.05319162663775882187) * r + 1.0);
+            }
+            else if (r <= 27.0)
+            {
+                r -= 5.0;
+                value = (((((((r * 2.01033439929228813265e-7 + 2.71155556874348757815e-5) * r + 0.0012426609473880784386) * r
+                        + 0.026532189526576123093) * r + 0.29656057182850489123) * r + 1.7848265399172913358) * r
+                        + 5.4637849111641143699) * r + 6.6579046435011037772)
+                    / (((((((r * 2.04426310338993978564e-15 + 1.4215117583164458887e-7) * r + 1.8463183175100546818e-5) * r
+                        + 7.868691311456132591e-4) * r + 0.0148753612908506148525) * r + 0.13692988092273580531) * r
+                        + 0.59983220655588793769) * r + 1.0);
+            }
+            else
+            {
+                // Subnormal tail only (p < 2.5e-317, so r < 27.3): asymptotic quantile (Maechler 2022), R qnorm.c's
+                // steps up to xs_5, which apply for 27 < r < 55.
+                double s2 = -2.0 * logTail;
+                double x2 = s2 - Math.Log(2.0 * Math.PI * s2);
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2) - 2.0 / (2.0 + x2);
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2) + 2.0 * Log1P(-(1.0 - 1.0 / (4.0 + x2)) / (2.0 + x2));
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2)
+                    + 2.0 * Log1P(-(1.0 - (1.0 - 5.0 / (6.0 + x2)) / (4.0 + x2)) / (2.0 + x2));
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2)
+                    + 2.0 * Log1P(-(1.0 - (1.0 - (5.0 - 9.0 / (8.0 + x2)) / (6.0 + x2)) / (4.0 + x2)) / (2.0 + x2));
+                value = Math.Sqrt(x2);
+            }
+
+            return q < 0.0 ? -value : value;
+        }
+
+        /// <summary>
         /// Complementary error function erfc(x) = 1 − erf(x) to double precision, accurate in the tails (relative
         /// error below 1e-14 up to x = 2.5 (the series subtracts from 1; relative 1.2e-11 at 2.5), relative 1e-15 beyond): Maclaurin series for |x| ≤ 2.5, Lentz-type continued
         /// fraction erfc(x) = e<sup>−x²</sup>/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + …)))) beyond (A&amp;S 7.1.14);
@@ -809,6 +878,41 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Benjamini–Hochberg FDR-adjusted p-values (the "BH step-up" adjustment of
+        /// Benjamini &amp; Hochberg 1995; R <c>p.adjust(p, "BH")</c>,
+        /// <c>scipy.stats.false_discovery_control(p, method="bh")</c>): with the m p-values sorted ascending,
+        /// q(i) = min over j ≥ i of min(1, m·p(j)/j). The result is returned in the input order; tied p-values
+        /// receive the same adjusted value. A hypothesis is rejected at false-discovery rate α iff q ≤ α.
+        /// </summary>
+        /// <param name="pValues">Raw p-values, each in [0, 1].</param>
+        /// <returns>Adjusted p-values (same length and order as <paramref name="pValues"/>).</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1].</exception>
+        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues)
+        {
+            ArgumentNullException.ThrowIfNull(pValues);
+            int m = pValues.Count;
+            var adjusted = new double[m];
+            if (m == 0)
+                return adjusted;
+
+            for (int i = 0; i < m; i++)
+            {
+                if (!(pValues[i] >= 0.0 && pValues[i] <= 1.0))
+                    throw new ArgumentOutOfRangeException(nameof(pValues), pValues[i], "p-values must be in [0, 1].");
+            }
+
+            var order = Enumerable.Range(0, m).OrderBy(i => pValues[i]).ToArray();
+            double runningMin = 1.0;
+            for (int rank = m; rank >= 1; rank--)
+            {
+                int idx = order[rank - 1];
+                runningMin = Math.Min(runningMin, pValues[idx] * m / rank);
+                adjusted[idx] = runningMin;
+            }
+            return adjusted;
+        }
+
+        /// <summary>
         /// Natural logarithm of the binomial upper tail ln P(X ≥ <paramref name="successes"/>), X ~ Binomial(n, p), with the
         /// success probability given as <paramref name="logP"/> = ln p (so p may be far below the double range, e.g. the
         /// expected frequency 4^−k of a long oligonucleotide). Equals <c>scipy.stats.binom.logsf(successes − 1, n, p)</c>.
@@ -1094,6 +1198,44 @@ namespace Seqeron.Genomics.Infrastructure
             ValidateBetaShape(degreesOfFreedom, nameof(degreesOfFreedom));
             double halfTail = 0.5 * StudentTTwoSidedTail(t, degreesOfFreedom);
             return t < 0.0 ? halfTail : 1.0 - halfTail;
+        }
+
+        /// <summary>
+        /// Quantile function of Student's t distribution (R <c>qt(p, df)</c>, <c>scipy.stats.t.ppf</c>): the t with
+        /// P(T ≤ t) = <paramref name="probability"/>, found by bisection of the two-sided tail P(|T| &gt; t) down to
+        /// adjacent doubles. E.g. qt(0.975, 1) = 12.706204736174694, qt(0.975, 9) = 2.262157162798205 (R 4.3.3).
+        /// </summary>
+        /// <param name="probability">Cumulative probability in (0, 1).</param>
+        /// <param name="degreesOfFreedom">ν &gt; 0 (finite; non-integer allowed).</param>
+        /// <exception cref="ArgumentOutOfRangeException">p ∉ (0, 1), or ν is not a finite positive number.</exception>
+        public static double StudentTQuantile(double probability, double degreesOfFreedom)
+        {
+            if (!(probability > 0.0 && probability < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "The probability must lie in (0, 1).");
+            ValidateBetaShape(degreesOfFreedom, nameof(degreesOfFreedom));
+            if (probability == 0.5)
+                return 0.0;
+
+            double tail = 2.0 * Math.Min(probability, 1.0 - probability);
+            double low = 0.0, high = 1.0;
+            while (StudentTTwoSidedTail(high, degreesOfFreedom) > tail)
+            {
+                low = high;
+                high *= 2.0;
+                if (double.IsPositiveInfinity(high))
+                    break; // the quantile exceeds the double range
+            }
+
+            while (true)
+            {
+                double middle = low + (high - low) / 2.0;
+                if (middle <= low || middle >= high)
+                    break;
+                if (StudentTTwoSidedTail(middle, degreesOfFreedom) > tail) low = middle;
+                else high = middle;
+            }
+
+            return probability < 0.5 ? -high : high;
         }
 
         /// <summary>
@@ -1950,17 +2092,66 @@ namespace Seqeron.Genomics.Infrastructure
                 max = Math.Max(max, values[i]);
             }
 
+            return KernelDensityOnGrid(
+                values, _ => 1.0 / nx, bw, min - (cut * bw), max + (cut * bw), points, legacyCoordinates);
+        }
+
+        /// <summary>
+        /// Weighted Gaussian kernel density estimate on a fixed output range, exactly as R
+        /// <c>stats::density.default(x, bw = bandwidth, weights = weights, from = from, to = to, n = points)</c>: as
+        /// <see cref="GaussianKernelDensity"/>, but observation i carries mass <paramref name="weights"/>[i] instead of 1/N and
+        /// the output grid is <c>seq(from, to, length.out = points)</c>. Observations outside
+        /// <c>[from − 4·bw, to + 4·bw]</c> do not contribute; the result is not renormalised.
+        /// </summary>
+        /// <param name="values">The observations (at least one finite value).</param>
+        /// <param name="weights">Finite non-negative weight per observation (R expects them to sum to 1).</param>
+        /// <param name="bandwidth">Kernel standard deviation, &gt; 0.</param>
+        /// <param name="from">Left end of the output grid.</param>
+        /// <param name="to">Right end of the output grid (&gt; <paramref name="from"/>).</param>
+        /// <param name="points">Number of output grid points (default 512), ≥ 2.</param>
+        /// <param name="legacyCoordinates">true reproduces R ≤ 4.3 (<c>old.coords = TRUE</c>) values.</param>
+        /// <exception cref="ArgumentNullException">values or weights is null.</exception>
+        /// <exception cref="ArgumentException">empty input, unequal lengths, or an invalid value or weight.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">invalid bandwidth, range or <paramref name="points"/>.</exception>
+        public static KernelDensityEstimate WeightedGaussianKernelDensity(
+            IReadOnlyList<double> values,
+            IReadOnlyList<double> weights,
+            double bandwidth,
+            double from,
+            double to,
+            int points = 512,
+            bool legacyCoordinates = false)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            ArgumentNullException.ThrowIfNull(weights);
+            if (values.Count == 0 || values.Count != weights.Count)
+                throw new ArgumentException("One weight per observation is required, and at least one observation.", nameof(weights));
+            if (!values.All(double.IsFinite))
+                throw new ArgumentException("Every value must be finite.", nameof(values));
+            if (!weights.All(w => w >= 0.0 && double.IsFinite(w)))
+                throw new ArgumentException("Every weight must be finite and non-negative.", nameof(weights));
+            if (!(bandwidth > 0.0) || double.IsPositiveInfinity(bandwidth))
+                throw new ArgumentOutOfRangeException(nameof(bandwidth), bandwidth, "The bandwidth must be a finite positive number.");
+            if (!(to > from) || !double.IsFinite(to - from))
+                throw new ArgumentOutOfRangeException(nameof(to), to, "The output range must be finite with from < to.");
+            if (points < 2)
+                throw new ArgumentOutOfRangeException(nameof(points), points, "At least two grid points are required.");
+            return KernelDensityOnGrid(values, i => weights[i], bandwidth, from, to, points, legacyCoordinates);
+        }
+
+        // Shared part of R density.default after the choice of bw, from and to (see GaussianKernelDensity).
+        private static KernelDensityEstimate KernelDensityOnGrid(
+            IReadOnlyList<double> values, Func<int, double> weightOf, double bw, double from, double to, int points, bool legacyCoordinates)
+        {
+            int nx = values.Count;
             int ng = Math.Max(points, 512);
             if (ng > 512) ng = 1 << (int)Math.Ceiling(Math.Log2(ng));
 
-            double from = min - (cut * bw);
-            double to = max + (cut * bw);
             double lo = from - (4 * bw);
             double up = to + (4 * bw);
 
-            // C_BinDist: linear binning of weight 1/N onto ng points over [lo, up].
+            // C_BinDist: linear binning of the weights onto ng points over [lo, up].
             var binned = new double[ng];
-            double weight = 1.0 / nx;
             double xdelta = (up - lo) / (ng - 1);
             int ixmax = ng - 2;
             for (int i = 0; i < nx; i++)
@@ -1968,6 +2159,7 @@ namespace Seqeron.Genomics.Infrastructure
                 double xpos = (values[i] - lo) / xdelta;
                 int ix = (int)Math.Floor(xpos);
                 double fx = xpos - ix;
+                double weight = weightOf(i);
                 if (ix >= 0 && ix <= ixmax)
                 {
                     binned[ix] += (1 - fx) * weight;
@@ -2287,5 +2479,32 @@ namespace Seqeron.Genomics.Infrastructure
     /// <param name="X">Grid abscissae.</param>
     /// <param name="Y">Density ordinates at <paramref name="X"/>.</param>
     /// <param name="Bandwidth">The kernel standard deviation used (after <c>adjust</c>).</param>
-    public sealed record KernelDensityEstimate(IReadOnlyList<double> X, IReadOnlyList<double> Y, double Bandwidth);
+    public sealed record KernelDensityEstimate(IReadOnlyList<double> X, IReadOnlyList<double> Y, double Bandwidth)
+    {
+        /// <summary>
+        /// Integral of the linearly interpolated density over [<paramref name="from"/>, <paramref name="to"/>] (the exact value of R
+        /// <c>integrate(approxfun(density), from, to)</c>). Both limits must lie on the grid range.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">the interval is reversed or leaves the grid range.</exception>
+        public double Integrate(double from, double to)
+        {
+            if (!(from >= X[0] && from <= to && to <= X[^1]))
+                throw new ArgumentOutOfRangeException(nameof(from), from, "The interval must lie inside the grid range.");
+
+            double integral = 0.0;
+            for (int i = 1; i < X.Count; i++)
+            {
+                double left = Math.Max(from, X[i - 1]);
+                double right = Math.Min(to, X[i]);
+                if (right > left)
+                {
+                    double slope = (Y[i] - Y[i - 1]) / (X[i] - X[i - 1]);
+                    double middle = Y[i - 1] + (slope * (((left + right) / 2) - X[i - 1]));
+                    integral += (right - left) * middle;
+                }
+            }
+
+            return integral;
+        }
+    }
 }

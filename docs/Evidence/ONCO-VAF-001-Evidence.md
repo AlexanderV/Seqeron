@@ -90,17 +90,17 @@
 | 0 | 10 | 0.00 |
 | 10 | 10 | 1.00 |
 
-### Dataset: Wilson 95% score interval (z = 1.96)
+### Dataset: Wilson 95% score interval (z = 1.959963984540054)
 
-**Source:** Wikipedia Binomial proportion confidence interval (Wilson 1927); values independently computed from the extracted formula.
+**Source:** Wikipedia Binomial proportion confidence interval (Wilson 1927); values from scipy 1.18.1 `binomtest(k, n).proportion_ci(0.95, method="wilson")`.
 
 | altReads | totalReads | center | lower | upper |
 |----------|-----------|--------|-------|-------|
-| 25 | 100 | 0.2592487019 | 0.1754509400 | 0.3430464637 |
-| 50 | 100 | 0.5000000000 | 0.4038298286 | 0.5961701714 |
-| 5 | 20 | 0.2902825314 | 0.1118600528 | 0.4687050100 |
-| 0 | 10 | 0.1387700844 | 0.0000000000 | 0.2775401688 |
-| 10 | 10 | 0.8612299156 | 0.7224598312 | 1.0000000000 |
+| 25 | 100 | 0.2592483746 | 0.1754521136 | 0.3430446355 |
+| 50 | 100 | 0.5000000000 | 0.4038315304 | 0.5961684696 |
+| 5 | 20 | 0.2902812895 | 0.1118617014 | 0.4687008776 |
+| 0 | 10 | 0.1387664000 | 0.0000000000 | 0.2775327999 |
+| 10 | 10 | 0.8612336001 | 0.7224672001 | 1.0000000000 |
 
 ### Dataset: Purity/ploidy-corrected VAF (CNAqc inversion m·CCF = VAF·(2(1−π)+π·n_tot)/π)
 
@@ -117,7 +117,7 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Wilson z = 1.96 for the default 95% interval.** The source states z₀.₀₅ = 1.96 for 95%; we use 1.96 verbatim (not the more precise 1.959964) to match the cited value. This is source-backed, not a free assumption; documented here for traceability.
+1. **Quantile (revised 2026-12-22):** z = Φ⁻¹(1 − α/2), not the rounded 1.96; this is what the reference implementations use and it allows any confidence level.
 2. **ASSUMPTION: `AdjustVAFForPurity` normal copy number = 2 and assumes the observed VAF is from a heterozygous-eligible diploid-normal background.** The CNAqc/Tarabichi formulas fix normal ploidy at 2 (autosomal diploid). Sex chromosomes / non-diploid normals are out of scope.
 
 ---
@@ -146,3 +146,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-22**: B22 review. Opened `raw.githubusercontent.com/scipy/scipy/main/scipy/stats/_binomtest.py` (`_binom_wilson_conf_int`: z = ndtri(0.5 + c/2); bounds exactly 0 / 1 at k = 0 / n) and `raw.githubusercontent.com/wch/r-source/trunk/src/nmath/qnorm.c` (AS 241). Any confidence level supported; 95% bounds recomputed; optional normal copy number (McGranahan et al. 2015 formula, not re-opened: it is the CN_n form of the Tarabichi relation above).

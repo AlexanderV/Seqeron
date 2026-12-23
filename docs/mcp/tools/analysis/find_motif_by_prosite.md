@@ -17,11 +17,18 @@ Find PROSITE-pattern matches in a protein sequence.
 Converts a **PROSITE pattern** to a regex internally (see `prosite_to_regex`) and then
 scans a protein sequence for its overlapping matches. Each hit reports the 0-based
 start/end, matched subsequence, motif name, and — as the pattern id — the original
-PROSITE string, plus a heuristic score and E-value.
+PROSITE string, plus a score and an E-value. The scan reproduces the PROSITE reference scanner `ps_scan`
+(IUBMB `B`/`Z` codes match in the sequence and in the pattern); its options `-g`, `-v`, `-i` and `-x` are the four
+optional parameters.
+
+`score` is the information content of the hit in bits, Σ log2(20/k) with k = residues accepted at each position.
+`eValue` is the expected number of random occurrences of the hit's element configuration in a sequence of the
+same length, (N − L + 1)·Π P with P the summed Swiss-Prot frequency of the accepted residues (one position when
+the hit is anchored to a terminus).
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L265)
+- Source: [ProteinMotifFinder.cs#L378](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L378)
 
 ## Input Schema
 
@@ -30,6 +37,10 @@ PROSITE string, plus a heuristic score and E-value.
 | `proteinSequence` | string | Yes | Protein sequence (min length 1) |
 | `prositePattern` | string | Yes | PROSITE-format pattern (min length 1) |
 | `motifName` | string | No | Motif display name (default `Custom`) |
+| `nonGreedy` | boolean | No | ps_scan -g: ranges (n,m) take as few residues as possible (default false). |
+| `noOverlaps` | boolean | No | ps_scan -v: continue after the end of a hit instead of one residue after its start (default false). |
+| `allowIncludes` | boolean | No | ps_scan -i: also report hits that lie entirely inside the previous hit (default false). |
+| `maxUnknownResidues` | integer | No | ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit (default 0). |
 
 ## Output Schema
 
