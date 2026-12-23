@@ -186,7 +186,7 @@
 | `compute_ta_3utr` | Annotation | `MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr` | [doc](../../../../docs/mcp/tools/annotation/compute_ta_3utr.md) |
 | `compute_triplet_features` | Annotation | `MiRnaAnalyzer.ComputeTripletFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_triplet_features.md) |
 | `count_targetscan_orf_8mer_sites` | Annotation | `MiRnaAnalyzer.CountTargetScanOrf8merSites` | [doc](../../../../docs/mcp/tools/annotation/count_targetscan_orf_8mer_sites.md) |
-| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
+| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
 | `cpat_train` | Annotation | `GenomeAnnotator.CpatModel.Train` | [doc](../../../../docs/mcp/tools/annotation/cpat_train.md) |
 | `cpg_observed_expected` | Annotation | `EpigeneticsAnalyzer.CalculateCpGObservedExpected` | [doc](../../../../docs/mcp/tools/annotation/cpg_observed_expected.md) |
 | `create_mirna` | Annotation | `MiRnaAnalyzer.CreateMiRna` | [doc](../../../../docs/mcp/tools/annotation/create_mirna.md) |

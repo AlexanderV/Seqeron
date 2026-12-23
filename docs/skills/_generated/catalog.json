@@ -774,7 +774,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.DetectRearrangements",
     "docPath": "docs/mcp/tools/analysis/detect_rearrangements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L582"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L777"
   },
   {
     "tool": "dinucleotide_frequencies",
@@ -1885,7 +1885,7 @@
   {
     "tool": "cpat_coding_probability",
     "server": "Annotation",
-    "methodId": "GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf",
+    "methodId": "GenomeAnnotator.PredictCodingProbability",
     "docPath": "docs/mcp/tools/annotation/cpat_coding_probability.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1851"
   },
@@ -3196,7 +3196,7 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.BinContigs",
     "docPath": "docs/mcp/tools/metagenomics/bin_contigs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L855"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs"
   },
   {
     "tool": "build_kmer_database",
@@ -3245,7 +3245,7 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
     "docPath": "docs/mcp/tools/metagenomics/differential_abundance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1594"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1591"
   },
   {
     "tool": "find_genome_specific_genes",
@@ -3259,7 +3259,7 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
     "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1562"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs"
   },
   {
     "tool": "fit_heaps_law",
@@ -3287,7 +3287,7 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.PredictFunctions",
     "docPath": "docs/mcp/tools/metagenomics/predict_functions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1114"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1251"
   },
   {
     "tool": "select_phylogenetic_markers",

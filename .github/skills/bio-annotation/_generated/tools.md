@@ -111,7 +111,7 @@
 | `parse_dot_bracket` | Analysis | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../../../docs/mcp/tools/analysis/parse_dot_bracket.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
-| `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorder` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorderRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
 | `predict_low_complexity_seg` | Analysis | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_low_complexity_seg.md) |
 | `predict_morfs` | Analysis | `DisorderPredictor.PredictMoRFs` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
@@ -186,7 +186,7 @@
 | `compute_ta_3utr` | Annotation | `MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr` | [doc](../../../../docs/mcp/tools/annotation/compute_ta_3utr.md) |
 | `compute_triplet_features` | Annotation | `MiRnaAnalyzer.ComputeTripletFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_triplet_features.md) |
 | `count_targetscan_orf_8mer_sites` | Annotation | `MiRnaAnalyzer.CountTargetScanOrf8merSites` | [doc](../../../../docs/mcp/tools/annotation/count_targetscan_orf_8mer_sites.md) |
-| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
+| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
 | `cpat_train` | Annotation | `GenomeAnnotator.CpatModel.Train` | [doc](../../../../docs/mcp/tools/annotation/cpat_train.md) |
 | `cpg_observed_expected` | Annotation | `EpigeneticsAnalyzer.CalculateCpGObservedExpected` | [doc](../../../../docs/mcp/tools/annotation/cpg_observed_expected.md) |
 | `create_mirna` | Annotation | `MiRnaAnalyzer.CreateMiRna` | [doc](../../../../docs/mcp/tools/annotation/create_mirna.md) |
@@ -210,7 +210,7 @@
 | `find_cpg_sites` | Annotation | `EpigeneticsAnalyzer.FindCpGSites` | [doc](../../../../docs/mcp/tools/annotation/find_cpg_sites.md) |
 | `find_deletions` | Annotation | `VariantCaller.FindDeletions` | [doc](../../../../docs/mcp/tools/annotation/find_deletions.md) |
 | `find_discordant_pairs` | Annotation | `StructuralVariantAnalyzer.FindDiscordantPairs` | [doc](../../../../docs/mcp/tools/annotation/find_discordant_pairs.md) |
-| `find_dmrs` | Annotation | `EpigeneticsAnalyzer.FindDMRs` | [doc](../../../../docs/mcp/tools/annotation/find_dmrs.md) |
+| `find_dmrs` | Annotation | `EpigeneticsAnalyzer.FindDMRsWithReplicates` | [doc](../../../../docs/mcp/tools/annotation/find_dmrs.md) |
 | `find_dominant_isoforms` | Annotation | `TranscriptomeAnalyzer.FindDominantIsoforms` | [doc](../../../../docs/mcp/tools/annotation/find_dominant_isoforms.md) |
 | `find_donor_sites` | Annotation | `SpliceSitePredictor.FindDonorSites` | [doc](../../../../docs/mcp/tools/annotation/find_donor_sites.md) |
 | `find_indels` | Annotation | `VariantCaller.FindIndels` | [doc](../../../../docs/mcp/tools/annotation/find_indels.md) |
@@ -229,6 +229,7 @@
 | `find_skipped_exon_events` | Annotation | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../../../docs/mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | Annotation | `VariantCaller.FindSnps` | [doc](../../../../docs/mcp/tools/annotation/find_snps.md) |
 | `find_snps_direct` | Annotation | `VariantCaller.FindSnpsDirect` | [doc](../../../../docs/mcp/tools/annotation/find_snps_direct.md) |
+| `find_split_read_breakpoints` | Annotation | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | [doc](../../../../docs/mcp/tools/annotation/find_split_read_breakpoints.md) |
 | `find_split_reads` | Annotation | `StructuralVariantAnalyzer.FindSplitReads` | [doc](../../../../docs/mcp/tools/annotation/find_split_reads.md) |
 | `find_targetscan_site_groups` | Annotation | `MiRnaAnalyzer.FindTargetScanSiteGroups` | [doc](../../../../docs/mcp/tools/annotation/find_targetscan_site_groups.md) |
 | `fold_mirna_duplex` | Annotation | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../../../docs/mcp/tools/annotation/fold_mirna_duplex.md) |

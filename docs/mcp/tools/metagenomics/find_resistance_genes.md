@@ -24,6 +24,7 @@ Supply exactly one database:
 
 ## Core Documentation Reference
 
+- Source: [MetagenomicsAnalyzer.Resistance.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs)
 - Algorithm: [Antibiotic_Resistance_Detection.md](../../../algorithms/Metagenomics/Antibiotic_Resistance_Detection.md)
 
 ## Input Schema
