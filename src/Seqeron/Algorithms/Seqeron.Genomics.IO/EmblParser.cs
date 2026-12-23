@@ -82,6 +82,19 @@ public static partial class EmblParser
 
         /// <summary>CO lines of a CON record joined into one location expression, or null.</summary>
         public string? Construct { get; init; }
+
+        private readonly IReadOnlyList<FlatFileDiagnostic>? _diagnostics;
+
+        /// <summary>
+        /// Non-fatal inconsistencies: ID / SQ length or SQ base composition differing from the
+        /// sequence, and line types occurring more or less often than User Manual 3.3 allows.
+        /// Empty for a conforming record.
+        /// </summary>
+        public IReadOnlyList<FlatFileDiagnostic> Diagnostics
+        {
+            get => _diagnostics ?? Array.Empty<FlatFileDiagnostic>();
+            init => _diagnostics = value;
+        }
     }
 
     /// <summary>A DR line: "database_identifier; primary_identifier; secondary_identifier."</summary>
@@ -245,7 +258,7 @@ public static partial class EmblParser
             }
             else if (line.StartsWith("//", StringComparison.Ordinal))
             {
-                yield return ParseRecord(lines);
+                yield return ParseRecord(lines, terminated: true);
                 lines = new List<string>();
             }
             else
@@ -255,13 +268,13 @@ public static partial class EmblParser
         }
 
         if (lines.Count > 0)
-            yield return ParseRecord(lines);
+            yield return ParseRecord(lines, terminated: false);
     }
 
     /// <summary>
     /// Parses a single EMBL record; lines[0] is the ID line.
     /// </summary>
-    private static EmblRecord ParseRecord(List<string> lines)
+    private static EmblRecord ParseRecord(List<string> lines, bool terminated)
     {
         // Header lines by two-letter code (the data starts in column 6, User Manual 3.4), feature
         // table lines and sequence data lines.
@@ -269,6 +282,9 @@ public static partial class EmblParser
         var featureLines = new List<string> { "FH" };
         var sequence = new StringBuilder();
         bool inSequence = false;
+        var lineCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        string? summaryLine = null;
+        int dataLines = 0;
 
         foreach (var line in lines)
         {
@@ -276,10 +292,18 @@ public static partial class EmblParser
                 continue;
 
             var code = line[..2];
+            if (!char.IsWhiteSpace(code[0]))
+                lineCounts[code] = lineCounts.GetValueOrDefault(code) + 1;
+            else if (inSequence && !string.IsNullOrWhiteSpace(line))
+                dataLines++;
+
             if (code == "FT")
                 featureLines.Add("  " + line[2..]);
             else if (code == "SQ")
+            {
                 inSequence = true;
+                summaryLine ??= line;
+            }
             else if (char.IsWhiteSpace(code[0]))
             {
                 if (inSequence)
@@ -358,13 +382,158 @@ public static partial class EmblParser
                 ? string.Join("\n", header.Where(h => h.Code == "CC").Select(h => h.Data))
                 : null,
             // Breaks fall after commas; the pieces are contiguous (3.4.14).
-            Construct = Optional("CO", "")
+            Construct = Optional("CO", ""),
+            Diagnostics = Validate(id, sequence, summaryLine, lineCounts, dataLines, terminated, header)
         };
+    }
+
+    /// <summary>
+    /// Returns the CON record with <see cref="EmblRecord.Sequence"/> assembled (upper case) from its CO
+    /// join() through <paramref name="resolver"/>; see
+    /// <see cref="FeatureLocationHelper.AssembleContig"/>. A difference from the ID line length is
+    /// reported in <see cref="EmblRecord.Diagnostics"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The record has no CO line, or an element cannot be assembled.
+    /// </exception>
+    public static EmblRecord AssembleContig(
+        EmblRecord record,
+        FeatureLocationHelper.RemoteSequenceResolver resolver,
+        int? unknownGapLength = null)
+    {
+        if (record.Construct is null)
+            throw new InvalidOperationException("The record has no CO line.");
+
+        var sequence = SequenceExtensions.ToUpperAscii(
+            FeatureLocationHelper.AssembleContig(record.Construct, resolver, unknownGapLength));
+        var diagnostics = record.Diagnostics
+            .Where(d => d.Kind != FlatFileDiagnosticKind.SequenceLengthMismatch)
+            .ToList();
+        if (record.SequenceLength > 0 && sequence.Length != record.SequenceLength)
+            diagnostics.Add(LengthMismatch(record.SequenceLength, sequence.Length, "ID"));
+        return record with { Sequence = sequence, Diagnostics = diagnostics };
+    }
+
+    private static FlatFileDiagnostic LengthMismatch(int expected, int found, string line) =>
+        new(FlatFileDiagnosticKind.SequenceLengthMismatch,
+            $"Expected sequence length {expected}, found {found} ({line}).");
+
+    // Occurrences per entry (User Manual 3.3). CON entries carry CO lines instead of SQ and sequence data.
+    private static readonly (string Code, int Min, int Max)[] LineOccurrences =
+    {
+        ("ID", 1, 1), ("AC", 1, int.MaxValue), ("PR", 0, 1), ("DT", 2, 2), ("DE", 1, int.MaxValue),
+        ("KW", 1, int.MaxValue), ("OS", 1, int.MaxValue), ("OC", 1, int.MaxValue), ("OG", 0, 1),
+        ("RN", 1, int.MaxValue), ("RP", 1, int.MaxValue), ("RT", 1, int.MaxValue), ("RL", 1, int.MaxValue),
+        ("AH", 0, 1), ("FH", 2, 2), ("FT", 2, int.MaxValue), ("SQ", 1, 1)
+    };
+
+    private static IReadOnlyList<FlatFileDiagnostic> Validate(
+        IdLine id,
+        StringBuilder sequence,
+        string? summaryLine,
+        Dictionary<string, int> lineCounts,
+        int dataLines,
+        bool terminated,
+        List<(string Code, string Data)> header)
+    {
+        var diagnostics = new List<FlatFileDiagnostic>();
+        void Occurrence(string message) =>
+            diagnostics.Add(new FlatFileDiagnostic(FlatFileDiagnosticKind.LineOccurrence, message));
+
+        bool isConstruct = lineCounts.ContainsKey("CO");
+        foreach (var (code, min, max) in LineOccurrences)
+        {
+            if (code == "SQ" && isConstruct)
+                continue;
+            int count = lineCounts.GetValueOrDefault(code);
+            if (count < min || count > max)
+            {
+                string allowed = max == int.MaxValue ? $"at least {min}" : $"{min}..{max}";
+                Occurrence($"{code} line occurs {count} times; expected {allowed} per entry.");
+            }
+        }
+        if (!isConstruct && dataLines == 0)
+            Occurrence("No sequence data line; expected at least 1 per entry.");
+        if (!terminated)
+            Occurrence("// termination line is missing.");
+
+        // 3.4.10: each reference block needs RA (or RG), RT and RL.
+        int reference = 0;
+        var block = new HashSet<string>(StringComparer.Ordinal);
+        void CheckBlock()
+        {
+            if (reference == 0)
+                return;
+            if (!block.Contains("RA") && !block.Contains("RG"))
+                Occurrence($"Reference block {reference} has no RA or RG line.");
+            if (!block.Contains("RT"))
+                Occurrence($"Reference block {reference} has no RT line.");
+            if (!block.Contains("RL"))
+                Occurrence($"Reference block {reference} has no RL line.");
+        }
+        foreach (var (code, _) in header)
+        {
+            if (code == "RN")
+            {
+                CheckBlock();
+                reference++;
+                block.Clear();
+            }
+            else if (reference > 0)
+            {
+                block.Add(code);
+            }
+        }
+        CheckBlock();
+
+        if (sequence.Length == 0)
+            return diagnostics;
+
+        if (id.HasLength && id.Length != sequence.Length)
+            diagnostics.Add(LengthMismatch(id.Length, sequence.Length, "ID"));
+
+        // 3.4.17: "SQ   Sequence 1859 BP; 609 A; 314 C; 355 G; 581 T; 0 other;"
+        var summary = summaryLine is null ? Match.Empty : SequenceSummaryRegex().Match(summaryLine);
+        if (!summary.Success || !int.TryParse(summary.Groups[1].Value, NumberStyles.None,
+                CultureInfo.InvariantCulture, out int stated))
+        {
+            return diagnostics;
+        }
+        if (stated != sequence.Length)
+            diagnostics.Add(LengthMismatch(stated, sequence.Length, "SQ"));
+        if (!summary.Groups[2].Value.Equals("BP", StringComparison.OrdinalIgnoreCase))
+            return diagnostics;
+
+        var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["A"] = 0, ["C"] = 0, ["G"] = 0, ["T"] = 0, ["other"] = 0
+        };
+        for (int i = 0; i < sequence.Length; i++)
+        {
+            found[sequence[i] switch { 'A' => "A", 'C' => "C", 'G' => "G", 'T' => "T", _ => "other" }]++;
+        }
+        foreach (Match count in BaseCountRegex().Matches(summaryLine!))
+        {
+            string bases = count.Groups[2].Value;
+            if (int.TryParse(count.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) &&
+                n != found[bases])
+            {
+                diagnostics.Add(new FlatFileDiagnostic(FlatFileDiagnosticKind.BaseCompositionMismatch,
+                    $"SQ line states {n} {bases}, the sequence has {found[bases]}."));
+            }
+        }
+        return diagnostics;
     }
 
     #endregion
 
     #region Line Parsing Helpers
+
+    [GeneratedRegex(@"Sequence\s+(\d+)\s+(BP|AA)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SequenceSummaryRegex();
+
+    [GeneratedRegex(@";\s*(\d+)\s+(A|C|G|T|other)(?=\s*;)", RegexOptions.IgnoreCase)]
+    private static partial Regex BaseCountRegex();
 
     private static readonly HashSet<string> ConsumedCodes = new(StringComparer.Ordinal)
     {
@@ -373,7 +542,7 @@ public static partial class EmblParser
 
     private readonly record struct IdLine(
         string Name, string Version, string Topology, string MoleculeType, string DataClass,
-        string Division, int Length, string LengthUnit, bool HasPrimaryAccession);
+        string Division, int Length, string LengthUnit, bool HasPrimaryAccession, bool HasLength);
 
     /// <summary>
     /// Reads the ID line. Current layout (User Manual 3.4.1):
@@ -437,15 +606,15 @@ public static partial class EmblParser
         int length = 0;
         var unit = "bp";
         var match = LengthRegex().Match(lengthField);
-        if (match.Success &&
-            int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out length) &&
-            match.Groups[2].Value.Equals("AA", StringComparison.OrdinalIgnoreCase))
+        bool hasLength = match.Success &&
+            int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out length);
+        if (hasLength && match.Groups[2].Value.Equals("AA", StringComparison.OrdinalIgnoreCase))
         {
             unit = "aa";
         }
 
         return new IdLine(name, version, topology, molecule, dataClass, division, length, unit,
-            hasPrimaryAccession);
+            hasPrimaryAccession, hasLength);
     }
 
     // Pre-2006 "SV   X56734.1" line: the version is the number after the accession.
@@ -658,6 +827,7 @@ public static partial class EmblParser
             embl.Sequence,
             additionalFields)
         {
+            Contig = embl.Construct,
             Accessions = embl.Accessions,
             LengthUnit = embl.LengthUnit,
             Comment = embl.Comment,

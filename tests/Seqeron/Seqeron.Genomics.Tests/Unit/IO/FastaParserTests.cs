@@ -251,22 +251,106 @@ public class FastaParserTests
     }
 
     /// <summary>
-    /// Header without sequence is not yielded.
-    /// Evidence: FASTA spec requires header + sequence; entry without sequence is invalid.
-    /// Per NCBI: "The line after the FASTA definition line begins the nucleotide sequence."
+    /// A title line without sequence lines is a record with an empty sequence.
+    /// Biopython 1.89 <c>SeqIO.parse(">empty_seq\n>has_seq\nATGC", "fasta")</c> →
+    /// [("empty_seq", ""), ("has_seq", "ATGC")].
     /// </summary>
     [Test]
-    public void Parse_HeaderWithoutSequence_NotYielded()
+    public void Parse_HeaderWithoutSequence_YieldsEmptyRecord()
     {
         const string fasta = ">empty_seq\n>has_seq\nATGC";
 
         var entries = FastaParser.Parse(fasta).ToList();
 
+        Assert.That(entries.Select(e => (e.Id, e.Sequence.Sequence)),
+            Is.EqualTo(new[] { ("empty_seq", ""), ("has_seq", "ATGC") }));
+    }
+
+    /// <summary>
+    /// Biopython 1.89: ">a\n>b d\nAC\n>\n" → (a, a, ''), (b, "b d", AC), ('', '', '').
+    /// </summary>
+    [Test]
+    public void Parse_HeaderOnlyAndEmptyTitle_MatchBiopython()
+    {
+        const string fasta = ">a\n>b d\nAC\n>\n";
+
+        var records = FastaParser.Parse(fasta, SequenceAlphabet.Any).ToList();
+
+        Assert.That(records.Select(r => (r.Id, r.Header, r.Sequence)),
+            Is.EqualTo(new[] { ("a", "a", ""), ("b", "b d", "AC"), ("", "", "") }));
+    }
+
+    /// <summary>
+    /// Empty records round-trip: Biopython FastaWriter writes ">a\n" (wrapped) and ">a\n\n" (wrap=0).
+    /// </summary>
+    [Test]
+    public void ToFasta_EmptySequence_MatchesBiopythonWriter()
+    {
+        var entry = new FastaEntry("a", null, new DnaSequence(""));
+
         Assert.Multiple(() =>
         {
-            Assert.That(entries, Has.Count.EqualTo(1));
-            Assert.That(entries[0].Id, Is.EqualTo("has_seq"));
+            Assert.That(FastaParser.ToFasta(new[] { entry }), Is.EqualTo(">a\n"));
+            Assert.That(FastaParser.ToFasta(new[] { entry }, lineWidth: 0), Is.EqualTo(">a\n\n"));
         });
+    }
+
+    /// <summary>
+    /// PreserveCase keeps soft-masking (Biopython keeps the letters as written); validation stays
+    /// case-insensitive and the default path still upper-cases.
+    /// </summary>
+    [Test]
+    public void Parse_PreserveCase_KeepsSoftMasking()
+    {
+        const string fasta = ">s\nacgtNNac\nGGtt\n";
+        var options = new FastaReadOptions { Alphabet = SequenceAlphabet.IupacNucleotide, PreserveCase = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FastaParser.Parse(fasta, options).Single().Sequence, Is.EqualTo("acgtNNacGGtt"));
+            Assert.That(FastaParser.Parse(fasta, SequenceAlphabet.IupacNucleotide).Single().Sequence,
+                Is.EqualTo("ACGTNNACGGTT"));
+            Assert.Throws<ArgumentException>(() => FastaParser.Parse(">s\nacje\n",
+                options).ToList());
+        });
+    }
+
+    /// <summary>
+    /// fasta36 <c>agetlib</c> (src/nmgetlib.c): the first line beginning with '&gt;' or ';' is the title of
+    /// the first record; later ';' lines are comments. Example: the Pearson-format "LCBO" record.
+    /// </summary>
+    [Test]
+    public async Task Parse_LegacySemicolonTitle_FollowsAgetlib()
+    {
+        const string fasta = ";LCBO - Prolactin precursor - Bovine\n; a sample sequence\nMDSKGSSQKG\nSRLLLL*\n>next\nMKV\n";
+        var options = new FastaReadOptions { Alphabet = SequenceAlphabet.Protein, LegacySemicolonTitle = true };
+        var expected = new[]
+        {
+            ("LCBO", "- Prolactin precursor - Bovine", "MDSKGSSQKGSRLLLL*"),
+            ("next", (string?)null, "MKV"),
+        };
+
+        var fromString = FastaParser.Parse(fasta, options).Select(r => (r.Id, r.Description, r.Sequence)).ToList();
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, fasta);
+            var fromFile = FastaParser.ParseFile(path, options).Select(r => (r.Id, r.Description, r.Sequence)).ToList();
+            var fromAsync = new List<(string, string?, string)>();
+            await foreach (var r in FastaParser.ParseFileAsync(path, options))
+                fromAsync.Add((r.Id, r.Description, r.Sequence));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(fromString, Is.EqualTo(expected));
+                Assert.That(fromFile, Is.EqualTo(expected));
+                Assert.That(fromAsync, Is.EqualTo(expected));
+                // Default: ';' lines are comments, text before the first '>' is ignored.
+                Assert.That(FastaParser.Parse(fasta, SequenceAlphabet.Protein).Select(r => r.Id),
+                    Is.EqualTo(new[] { "next" }));
+            });
+        }
+        finally { File.Delete(path); }
     }
 
     #endregion

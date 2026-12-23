@@ -189,7 +189,9 @@ Locations are parsed once, by `FeatureLocationHelper.TryParseLocation` (shared w
 
 ### 5.2 Current Behavior
 
-`Feature.Qualifiers` keeps the last value of a repeated qualifier; `QualifierValues` keeps all. `Is5PrimePartial` / `Is3PrimePartial` report the `<` / `>` markers (coordinate ends). The `CONTIG` join of a CON record is kept in `AdditionalFields["CONTIG"]`; the sequence of such a record is empty.
+`Feature.Qualifiers` keeps the last value of a repeated qualifier; `QualifierValues` keeps all. `Is5PrimePartial` / `Is3PrimePartial` report the `<` / `>` markers (coordinate ends). The `CONTIG` join of a CON record is in `GenBankRecord.Contig` (and `AdditionalFields["CONTIG"]`); its sequence is empty until `GenBankParser.AssembleContig(record, resolver, unknownGapLength)` (or `FeatureLocationHelper.AssembleContig`) builds it: `join()` of `accession[.version]:span` elements, `complement()`, `gap(n)` / `gap(unkn)` as runs of `N` (release notes 3.4.15), `gap()` only with a caller-supplied length. Entries come from a caller-supplied `RemoteSequenceResolver`; an unresolvable entry or a span past its end throws, so no partial assembly is returned. `TryParseContig` exposes the elements.
+
+`GenBankRecord.Diagnostics` reports a `LOCUS` length that differs from the number of sequence letters (checked only when a sequence is present, as Biopython, which warns); the record is still returned.
 
 ### 5.3 Conformance
 
@@ -197,7 +199,7 @@ Checked against Biopython 1.89 on its GenBank test files (header fields, referen
 
 Feature extraction reverse-complements with the letter case kept (soft-masked bases of a caller-supplied sequence stay lower-case on both strands), as Biopython `location.extract` does.
 
-**Not implemented:** validation that the `LOCUS` length equals the number of sequence letters; assembling CON records from their `CONTIG` join.
+Cross-check (assembly and length): 5,000 generated `join()` expressions agree with Biopython 1.89 `Location.extract` per span; the NCBI CON record `NT_019265` (44 elements, 15 gaps) assembles to exactly its `LOCUS` length 1,250,660; 1,500 generated records agree with Biopython on the length warning.
 
 ## 6. Edge Cases and Limitations
 

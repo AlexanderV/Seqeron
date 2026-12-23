@@ -14,7 +14,7 @@ public class ParsersTools
     // ========================
 
     [McpServerTool(Name = "fasta_parse", Title = "FASTA — Parse", ReadOnly = true)]
-    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions.")]
+    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython).")]
     public static FastaParseResult FastaParse(
         [Description("FASTA format content to parse")] string content)
     {
@@ -42,8 +42,8 @@ public class ParsersTools
     {
         if (string.IsNullOrEmpty(id))
             throw new ArgumentException("ID cannot be null or empty", nameof(id));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
         if (lineWidth < 1)
             throw new ArgumentException("Line width must be at least 1", nameof(lineWidth));
 
@@ -67,8 +67,8 @@ public class ParsersTools
             throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
         if (string.IsNullOrEmpty(id))
             throw new ArgumentException("ID cannot be null or empty", nameof(id));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
         if (lineWidth < 1)
             throw new ArgumentException("Line width must be at least 1", nameof(lineWidth));
 
@@ -956,7 +956,9 @@ public class ParsersTools
             Accessions = r.Accessions.ToList(),
             DbLinks = r.DbLinks.ToList(),
             Comment = r.Comment,
-            LengthUnit = r.LengthUnit
+            LengthUnit = r.LengthUnit,
+            Contig = r.Contig,
+            Diagnostics = r.Diagnostics.Select(d => d.Message).ToList()
         }).ToList();
 
         return new GenBankParseResult(results, results.Count);
@@ -1144,7 +1146,9 @@ public class ParsersTools
             r.Sequence
         )
         {
-            Accessions = r.Accessions.ToList()
+            Accessions = r.Accessions.ToList(),
+            Construct = r.Construct,
+            Diagnostics = r.Diagnostics.Select(d => d.Message).ToList()
         }).ToList();
 
         return new EmblParseResult(results, results.Count);

@@ -67,6 +67,24 @@ public static partial class GenBankParser
 
         /// <summary>Free-format text of the SOURCE line (abbreviated / common organism name), or null.</summary>
         public string? SourceName { get; init; }
+
+        private readonly IReadOnlyList<FlatFileDiagnostic>? _diagnostics;
+
+        /// <summary>
+        /// The CONTIG join() of a CON-division record, continuation lines joined, or null.
+        /// <see cref="AssembleContig"/> builds its sequence.
+        /// </summary>
+        public string? Contig { get; init; }
+
+        /// <summary>
+        /// Non-fatal inconsistencies, e.g. a LOCUS length that differs from the ORIGIN sequence
+        /// (Biopython warns "Expected sequence length"). Empty for a consistent record.
+        /// </summary>
+        public IReadOnlyList<FlatFileDiagnostic> Diagnostics
+        {
+            get => _diagnostics ?? Array.Empty<FlatFileDiagnostic>();
+            init => _diagnostics = value;
+        }
     }
 
     /// <summary>Literature reference</summary>
@@ -292,7 +310,50 @@ public static partial class GenBankParser
                 .Where(v => v.Length > 0).ToList(),
             DbSource = Find("DBSOURCE") is null ? null : Text("DBSOURCE"),
             Comment = comments.Count > 0 ? string.Join("\n", comments) : null,
-            SourceName = sourceName.Length > 0 ? sourceName : null
+            SourceName = sourceName.Length > 0 ? sourceName : null,
+            Contig = Find("CONTIG") is { } contig && string.Concat(contig.Values) is { Length: > 0 } expression
+                ? expression
+                : null,
+            Diagnostics = CheckLength(locusInfo.HasLength, locusInfo.Length, sequence.Length)
+        };
+    }
+
+    // Biopython record_end: compared only when a length is declared and a sequence is present.
+    private static IReadOnlyList<FlatFileDiagnostic> CheckLength(bool declared, int expected, int found) =>
+        declared && found != 0 && found != expected
+            ? new[]
+            {
+                new FlatFileDiagnostic(FlatFileDiagnosticKind.SequenceLengthMismatch,
+                    $"Expected sequence length {expected}, found {found} (LOCUS).")
+            }
+            : Array.Empty<FlatFileDiagnostic>();
+
+    /// <summary>
+    /// Returns the CON record with <see cref="GenBankRecord.Sequence"/> assembled (upper case, as
+    /// ORIGIN sequences) from its CONTIG join() through <paramref name="resolver"/>; see
+    /// <see cref="FeatureLocationHelper.AssembleContig"/>. A difference from the LOCUS length is reported
+    /// in <see cref="GenBankRecord.Diagnostics"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The record has no CONTIG line, or an element cannot be assembled.
+    /// </exception>
+    public static GenBankRecord AssembleContig(
+        GenBankRecord record,
+        FeatureLocationHelper.RemoteSequenceResolver resolver,
+        int? unknownGapLength = null)
+    {
+        if (record.Contig is null)
+            throw new InvalidOperationException("The record has no CONTIG line.");
+
+        var sequence = SequenceExtensions.ToUpperAscii(
+            FeatureLocationHelper.AssembleContig(record.Contig, resolver, unknownGapLength));
+        return record with
+        {
+            Sequence = sequence,
+            Diagnostics = record.Diagnostics
+                .Where(d => d.Kind != FlatFileDiagnosticKind.SequenceLengthMismatch)
+                .Concat(CheckLength(true, record.SequenceLength, sequence.Length))
+                .ToList()
         };
     }
 
@@ -336,8 +397,8 @@ public static partial class GenBankParser
         "CON", "TSA", "UNK"
     };
 
-    private static (string Locus, int Length, string MoleculeType, string Topology, string Division, DateTime? Date)
-        ParseLocusLine(string line)
+    private static (string Locus, int Length, string MoleculeType, string Topology, string Division, DateTime? Date,
+        bool HasLength) ParseLocusLine(string line)
     {
         // The release notes (3.4.4.1) require token-based parsing: column positions are not guaranteed.
         var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
@@ -348,10 +409,12 @@ public static partial class GenBankParser
         string topology = "";
         string division = "";
         DateTime? date = null;
+        bool hasLength = false;
 
         if (parts.Length > 2 && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var len))
         {
             length = len;
+            hasLength = true;
         }
 
         // Tokens after the length: unit, [molecule type], [topology], [division], [date].
@@ -380,7 +443,7 @@ public static partial class GenBankParser
             }
         }
 
-        return (locus, length, moleculeType, topology, division, date);
+        return (locus, length, moleculeType, topology, division, date, hasLength);
     }
 
     // Keywords are phrases separated by semicolons; the list ends with a period (3.4.8).
