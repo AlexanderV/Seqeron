@@ -1,0 +1,24 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V29	narrow Link: the parent depth is the smaller of the two borders	MsNavigators.cs	SURVIVED	2	-		164
+V40	narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)	MsNavigators.cs	SURVIVED	2	-		168
+V45	narrow Link: the check of the PSI values against the text length is dropped	MsNavigators.cs	SURVIVED	2	-		158
+W26	long Link: the parent depth is the smaller of the two borders	MsNavigators.cs	SURVIVED	2	-		219
+W33	long Link: the check of the parent depth is dropped	MsNavigators.cs	SURVIVED	2	-		149
+T09	Finish: the stream is not marked finished	MatchingStatisticsStream.cs	killed	1	yes	Convention06_AStreamUsedAfterFinishOrDispose_IsRefused	73
+T23	Feed: an empty chunk is walked (the guard dropped: equivalent)	MatchingStatisticsStream.cs	equivalent-survived	2	-		151
+L03	the container without PSI is not refused	MsLimits.cs	killed	1	no	AContainerBuiltWithoutPsi_AbovePackHeapLimit_IsUnsupportedByName_WithTheNoteOfS25	78
+L05	the limit applies to the container that has the RMQ section, not to the one without (inverted)	MsLimits.cs	killed	1	no	AboveTheStatedN_IsUnsupportedByName;TheWideForm_HasItsOwnStatedN_BelowTheNarrowOne	80
+R13	a file shorter than FILE_SIZE is accepted when it has exactly that many bytes less than one	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	76
+R20	a copy that is not one page long is used	EsaRmqWriter.cs	SURVIVED	1	-		70
+R21	the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0060	33
+R25	the header page is accepted whatever its CRC-32C	EsaRmqWriter.cs	killed	1	no	NotAContainer_Truncated_DamagedHeader_MissingFile_AreRefusedByName_AndTheFileIsNotTouched	74
+R26	the header page is accepted although the writer would not reproduce it	EsaRmqWriter.cs	killed	1	no	ATableWithoutRoom_AndAPageThatTheWriterWouldNotReproduce_AreRefused_AndTheFileIsNotTouched	137
+R27	the magic is not checked	EsaRmqWriter.cs	killed	1	no	AHeaderThatIsDamagedWithoutACopy_IsNotPutBack_AndIsRefusedByName;NotAContainer_Truncated_DamagedHeader_MissingFile_AreRefusedByName_AndTheFileIsNotTouched	121
+R28	a major version other than 1 is accepted	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a	106
+R30	the last block is not closed at the end of the array	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption (+28)	83
+R39	a pair for a lower rank is accepted for the escape	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a	120
+R41	the pairs are read from the start of the overflow section, not from the pairs loaded so far	EsaRmqWriter.cs	killed	1	no	AnOverflowListOfMoreThanOneBlockOfPairs_IsReadBlock_By_Block_AndTheSectionIsTheBuilders	111
+R44	the CRC-32C is not advanced over the bytes of level 0	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+27)	63
+R45	the CRC-32C is not advanced over the upper levels	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+17)	58
+R52	the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)	EsaRmqWriter.cs	equivalent-survived	1	-		63
+R53	the cancellation is not checked	EsaRmqWriter.cs	killed	1	no	ACancelledCall_LeavesTheContainerAsItWas;ARestoredPage_IsOnTheDiskBeforeTheCopyIsDeleted_EvenWhenTheCallIsThenCancelled	62
