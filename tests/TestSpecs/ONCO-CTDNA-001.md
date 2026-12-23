@@ -53,6 +53,7 @@
 | `CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)` | OncologyAnalyzer | Canonical | mean of 2v/(m + 2v − n·v) |
 | `CalculateMeanVaf(IEnumerable<VariantObservation>)` | OncologyAnalyzer | Canonical | mean of altReads/totalReads |
 | `HaploidGenomeEquivalents(double cfDnaNanograms)` | OncologyAnalyzer | Canonical | ng → GE via 3.3 pg/GE |
+| `CalculateCtDnaMutationPValue`, `CalculateCtDnaPanelDetection`, `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents`, `ExpectedCirculatingTumorGenomes`, `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | OncologyAnalyzer | Canonical | panel test with sequencing errors (audit A1) |
 
 ---
 
@@ -91,6 +92,14 @@
 | M15 | CalculateTumorFractionFromCopyNumber per variant (audit A4) | 8 (v, m, n) rows, karyotypes 1:0, 1:1, 2:0, 2:1, 2:2 | e.g. (0.05, 2, 3) → 0.051282051282051287; (0.66, 2, 3) → 0.98507462686567182 | CNAqc `purity_estimation_fun` run in R |
 | M16 | mean over mixed copy numbers (audit A4) | (0.05,1,2), (0.05,2,3), (0.08,1,4) | 0.11391941391941393 | R mean of the CNAqc values |
 | M17 | reduces to `CalculateTumorFraction` (audit A4) | m=1, n=2; VAF 0.01, 0.02, 0.09 | 0.08 | TF = 2·mean VAF |
+| M18 | Mutation p-value | 5 (k, coverage, error) rows | e.g. (5, 21262, 1e-5) → 3.0331932046416943e-06 | reiterlab/ctdna `calculate_bm_pvalues` |
+| M19 | Panel detection, p-value rule | 18 rows | probability and required fragments, e.g. 0.13879408967811394 with 3 | `calculate_detection_probability` |
+| M20 | Panel detection, fragment rule | 12 rows | e.g. 0.99675940975855526 | same |
+| M21 | Tiny thresholds | 1e-11 … 1e-20 | true critical value 7, 8, 8, 11 | scipy `binom.sf`; reference falls back to 1 at 1e-20 |
+| M22, M23 | Specificity, both rules | 6 rows | e.g. 0.99007665711759185 | `calculate_specificity` / its loop |
+| M24 | Sensitivity by tumour size | 1, 1.5, 2 cm | 0.17622353, 0.55962951, 0.90654751 | published test values of the package |
+| M25 | Sensitivity by genome equivalents | 100, 1000, 5000 | 0.014723305154444307, 0.6568225252818588, 0.99999999994417987 | `calculate_sensitivity(hge_tumors)` |
+| M26, M27 | Mean circulating genomes; PPV / NPV | | 299.60334524354084; 0.23166023166023167 / 0.997973760194519 | `get_bms_at_size`; `calculate_ppv`, `calculate_npv` |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -111,6 +120,9 @@
 | S13 | DetectionProbability λ with subnormal e^(−λ) (review 2026-09) | n=720, 744; d=1 | p = 1.0 | −numpy.expm1(−λ) = 1.0 |
 | S14 | IsCtDnaDetected λ < 1 (audit A2) | λ=0.5, p=0.39347; thr 0.39 / 0.40; opt-in floor | true / false; false with `requireExpectedMolecule` | −numpy.expm1(−0.5) |
 | S15 | CalculateTumorFractionFromCopyNumber guards (audit A4) | null; empty; implied TF 1.2; m > n | ArgumentNull / Argument / OutOfRange | domain guards |
+| S16 | Fixed normal cfDNA amount | 2.5e6 GE | 1 − specificity = 0.002480272955472252 | `calculate_detection_probability` |
+| S17 | No genomes, no errors, r > positions | | probability 0 | degenerate cases |
+| S18 | Argument checks of the panel model | | exceptions | domain guards |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -203,6 +215,7 @@
 | M15–M17 | ✅ | CalculateTumorFractionFromCopyNumber_* |
 | S14 | ✅ | IsCtDnaDetected_LambdaBelowOne_FollowsPoissonProbability |
 | S15 | ✅ | CalculateTumorFractionFromCopyNumber_InvalidInput_Throws |
+| M18–M27, S16–S18 | ✅ | `OncologyAnalyzer_CtDnaErrorModel_Tests`; quantiles in `StatisticsHelper_Quantiles_Tests` |
 | C1 | ✅ | DetectionProbability_IncreasingAlleleFraction_IsMonotone |
 | C2 | ✅ | DetectionProbability_LargeLambda_BoundedByOne |
 

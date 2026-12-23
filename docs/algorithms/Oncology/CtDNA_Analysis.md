@@ -29,6 +29,18 @@ k reporters:       p = 1 − e^(−n·d·k)
 
 In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in input or recovery shift results across the limit of detection [2].
 
+**Panel test with sequencing errors** (Avanzini et al. 2020 [2]; reference program reiterlab/ctdna [8]). With T mutant tumour and N normal genome equivalents (cells) in the bloodstream there are n = 2(N + T) genomes and the tumour allele fraction is v = T/n. A fraction f = sample volume / blood volume · sequencing efficiency of them is sequenced with error rate e per base:
+
+```
+background position:          p₀ = f·e
+position mutated in tumour:   p₁ = f·[(1 − v)·e + v·(1 − e)]
+p-value of k fragments:       P(X ≥ k), X ~ Binomial(n, p₀)
+position called:              fragments ≥ k*, with k* fixed or the smallest k whose p-value ≤ threshold
+positive test (≥ r calls):    Σ_{i<r} P(C₁ = i)·P(C₀ ≥ r − i) + P(C₁ ≥ r)
+```
+
+C₁ and C₀ are the binomial numbers of called positions among the covered tumour mutations and the other panel positions. Specificity (no tumour) and sensitivity average this probability over the percentiles of the gamma-distributed plasma DNA concentration; for a tumour of M cells, T is Poisson with mean M·d·q_d / (ε + b − d), ε = ln 2 / half-life.
+
 **Mass → genome equivalents.** One haploid human genome = 3.3 pg of DNA [5]; therefore genome equivalents = mass(ng) · 1000 / 3.3 (≈ 303 GE per ng) [6].
 
 **Tumour fraction.** For a clonal heterozygous somatic SNV at a copy-neutral diploid locus the expected VAF is v = π/2 (the m = 1, n_tot = 2 case of the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot]) [4], so the tumour-derived fraction = 2·v. For any known multiplicity m and tumour total copy number n the relation inverts to
@@ -84,6 +96,11 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 | `CalculateTumorFractionFromCopyNumber` | `double` | mean of 2v / (m + 2v − n·v) ∈ [0, 1] |
 | `CalculateMeanVaf` | `double` | mean of alt/total across reporters ∈ [0, 1] |
 | `HaploidGenomeEquivalents` | `double` | ng · 1000 / 3.3 |
+| `CalculateCtDnaMutationPValue` | `double` | P(X ≥ k) under sequencing errors |
+| `CalculateCtDnaPanelDetection` | `CtDnaPanelDetection` | probability of a positive panel test; fragments required per call |
+| `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents` | `double` | averages over the plasma DNA (and Poisson tumour) percentiles |
+| `ExpectedCirculatingTumorGenomes` | `double` | M·d·q_d / (ε + b − d) |
+| `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | `double` | PPV / NPV at a given prevalence; NaN when 0/0 |
 
 ### 3.3 Preconditions and Validation
 
@@ -130,6 +147,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 - `OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)`: mean of the per-variant inversion used by `EstimatePurity` (which reports the median).
 - `OncologyAnalyzer.CalculateMeanVaf(IEnumerable<VariantObservation>)`: mean of alt/total.
 - `OncologyAnalyzer.HaploidGenomeEquivalents(double)`: ng → GE.
+- Sequencing-error model: [OncologyAnalyzer.CtdnaSequencingErrorModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaSequencingErrorModel.cs); parameters in `CtDnaAssayModel` and `CtDnaSheddingModel` (defaults of the reference program), call rule `CtDnaMutationCallRule`. Quantiles are in `StatisticsHelper.Quantiles.cs`.
 
 ### 5.2 Current Behavior
 
@@ -143,6 +161,16 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 - Mass→genome-equivalents conversion at 3.3 pg/haploid genome [5][6].
 - Tumour fraction = 2 · VAF for clonal heterozygous copy-neutral diploid SNVs [4].
 - Mean variant allele fraction across reporters [3].
+
+- Sequencing-error panel model: detection probability, specificity, sensitivity, PPV, NPV [2][8].
+
+**Differences from the reference program [8]:**
+
+- For a p-value threshold below its internal fragment cap (about 1e-13), `calculate_detection_probability` falls back to one required fragment and reports a detection probability near 1. This library uses the true critical value (11 fragments at 1e-20 in the tested case).
+- `calculate_specificity` and `calculate_sensitivity` fail in the reference when a fixed fragment count is given (a log line formats a missing p-value); here both rules work.
+- `simulate_pval_th`, an unseeded Monte Carlo version of the analytical threshold, is not provided.
+
+**Licence note:** reiterlab/ctdna is GPL-3.0. The C# was written after reading that code; no code is stored here.
 
 **Intentionally simplified:**
 
@@ -167,7 +195,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 
 ### 6.2 Limitations
 
-The detection model assumes independent Poisson sampling and does not model PCR/library duplication, error-suppression (UMIs), or strand-specific recovery. Tumour-fraction estimation assumes clonal mutations; `CalculateTumorFraction` also assumes heterozygous copy-neutral diploid loci (use the copy-number form elsewhere). Sub-clonal variants bias both. No fragmentomics (fragment-size distribution) is provided.
+`CtDnaDetectionProbability` assumes independent Poisson sampling without sequencing errors; use the panel model when errors matter. Neither models PCR duplication or strand-specific recovery; UMI error suppression enters only through a lower error rate. In the panel model the tumour mutations are clonal, on one of two copies, and all positions share one error rate. Tumour-fraction estimation assumes clonal mutations; `CalculateTumorFraction` also assumes heterozygous copy-neutral diploid loci (use the copy-number form elsewhere). Sub-clonal variants bias both. No fragmentomics (fragment-size distribution) is provided.
 
 ## 7. Examples and Related Material
 
@@ -207,3 +235,4 @@ double tf = OncologyAnalyzer.CalculateTumorFraction(variants); // 2 * 0.15 = 0.3
 5. Devonshire A.S., Whale A.S., Gutteridge A., et al. 2014. Towards standardisation of cell-free DNA measurement in plasma. Anal Bioanal Chem. https://pmc.ncbi.nlm.nih.gov/articles/PMC4182654/
 6. Alcaide M., Cheung M., Hillman J., et al. 2020. Evaluating the quantity, quality and size distribution of cell-free DNA by multiplex droplet digital PCR. Scientific Reports 10:12564. https://doi.org/10.1038/s41598-020-69432-x
 7. Pessoa L.S., et al. 2023. Genomic approaches to cancer and minimal residual disease detection using circulating tumor DNA. https://pmc.ncbi.nlm.nih.gov/articles/PMC10314661/
+8. Reiter J.G., Avanzini S. ctdna 0.1.2 (commit a23aa0ca). https://github.com/reiterlab/ctdna
