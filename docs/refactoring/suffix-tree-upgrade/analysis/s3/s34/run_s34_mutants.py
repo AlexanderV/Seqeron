@@ -3,7 +3,7 @@
 for every mutant the text of one source file is changed, the product is built WITH the repository's analyzers (a mutant that they reject, an unused parameter or a nested ternary, is BUILD-FAIL and is repaired, never counted),
 the test project is built without them, the tests run, the file is restored).
 Stages: 1 the default tests of the namespace SuffixTree.Esa.Tests.S3.Ms; 2 the Exhaustive fixture (MsExhaustiveTests; skipped for a mutant that only narrows a number, whose values in that fixture are all below 2^31, so a cast is
-the identity there: argued); 3 the cells that the mutant names (`cells`: `gen` the generated sections at 2^31 + 10 (seconds), `deep` and `far` the chain navigator at 2^31 + 10 (a minute a cell), `limit` the sparse container above the stated n),
+the identity there: argued); 3 the cells that the mutant names (`cells`: `gen` the generated sections at 2^31 + 10 (seconds), `deep` and `far` the chain navigator at 2^31 + 10 (a minute a cell), `limit` the sparse container above the stated n, `rmqscale` the writer of the RMQ section over a container of 10^7 symbols named by S34_CONTAINER; the mutants of the writer, ids R.., skip stage 2),
 run only for a survivor of the earlier stages.
 A mutant is KILLED when a test fails (or a run hangs past its timeout: `--blame-hang-timeout`, a hang is a kill); it SURVIVES when every stage passes; an equivalent one is argued in EQUIVALENT of mutants_s34.py.
 usage: python3 -I run_s34_mutants.py --worktree DIR --out table.tsv [--only A,B] [--worker K --workers N] [--timeout 900] [--check]"""
@@ -26,6 +26,9 @@ CELLS = {
     'deep': ['FullyQualifiedName~MsChainLargeTests&Name~TheDeepStream'],
     'far': ['FullyQualifiedName~MsChainLargeTests&Name~TheFarStart'],
     'limit': ['FullyQualifiedName~MsLargeTests&Name~AboveTheStatedN'],
+    'locate': ['FullyQualifiedName~MsLargeTests&Name~Locate_AtTheTopRanks'],   # Locate over the top ranks of a container of 2^31 + 10 symbols (a hole with its ends), seconds
+    'rigdeep': ['FullyQualifiedName~MsLargeTests&Name~TheDeepStream'],   # the stream over the generated rig (the long navigator over generated sections) at 2^31 + 10, about 5 minutes in all
+    'rmqscale': ['FullyQualifiedName~MsRmqWriterScaleTests'],   # the post-build writer over a copy of the container named by S34_CONTAINER (10^7 symbols: past the first flush of level 0), seconds
 }
 
 
@@ -119,7 +122,7 @@ def main(argv):
                 result, stage, failing = 'BUILD-FAIL', '-', (re.findall(r'error (CS\d+|[A-Z]+\d+)', log) or [''])[0]
             else:
                 plan = [('1', STAGE1, timeout)]
-                if not narrowing and cells not in ('limit',):
+                if not narrowing and not mid.startswith('R') and cells not in ('limit',):
                     plan.append(('2', STAGE2, 3600))
                 if cells:
                     plan.extend(('3', flt, 3600) for flt in stage3(cells))

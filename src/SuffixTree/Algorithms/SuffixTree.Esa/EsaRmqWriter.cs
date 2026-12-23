@@ -48,7 +48,11 @@ public static class EsaRmqWriter
         (SesaHeader, List<SesaSection>)? parsed = TryParse(page, out string? why);
         if (File.Exists(backup))
         {
-            if (parsed is null) parsed = Restore(file, backup, page, fsync);
+            if (parsed is null)
+            {
+                parsed = Restore(file, backup, page, fsync) ?? throw new InvalidDataException(why + " (and the copy of the old page, <path>.header.bak, is not a header page that this writer reproduces either: it is left as it is)");
+            }
+
             File.Delete(backup);
             length = RandomAccess.GetLength(file);
         }

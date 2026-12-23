@@ -57,4 +57,20 @@ public class BedIntersectTests
 
         Assert.That(result.IntersectionCount, Is.EqualTo(2));
     }
+
+    [Test]
+    public void BedIntersect_Binding_SameStrandAndAFields_MatchBedtools()
+    {
+        const string a = "chr1\t0\t10\ta\t5\t+\nchr1\t20\t30\tb\t6\t-\nchr1\t40\t50\tc\t7\t.";
+        const string b = "chr1\t5\t25\tx\t1\t-\nchr1\t28\t29\tw\t2\t+\nchr1\t45\t48\tz\t3\t.";
+
+        // bedtools intersect -a A -b B (default) and -s.
+        var all = ParsersTools.BedIntersect(a, b);
+        Assert.That(all.Records.Select(r => (r.ChromStart, r.ChromEnd, r.Name)),
+            Is.EqualTo(new[] { (5, 10, "a"), (20, 25, "b"), (28, 29, "b"), (45, 48, "c") }));
+
+        var same = ParsersTools.BedIntersect(a, b, sameStrand: true);
+        Assert.That(same.Records.Select(r => (r.ChromStart, r.ChromEnd, r.Name)),
+            Is.EqualTo(new[] { (20, 25, "b") }));
+    }
 }

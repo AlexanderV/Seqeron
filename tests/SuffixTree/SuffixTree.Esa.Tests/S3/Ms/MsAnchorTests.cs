@@ -126,6 +126,26 @@ public class MsAnchorTests
         }
     }
 
+    [Test]
+    public void TheSinkItself_WithAMinimumBelowOne_GivesNoAnchors()
+    {
+        using EsaSuffixTree tree = MsRun.Memory("banana");
+        foreach (long min in new long[] { 0, -1, long.MinValue })
+        {
+            var list = new List<WideMatch>();
+            var anchors = new MatchingStatisticsAnchorSink<MatchListSink>(tree, min, new MatchListSink(list));
+            MatchingStatistics.Stream(tree, "bandana", ref anchors);
+            anchors.Complete();
+            Assert.That(list, Is.Empty, $"min {min}");
+        }
+
+        var one = new List<WideMatch>();
+        var atOne = new MatchingStatisticsAnchorSink<MatchListSink>(tree, 1, new MatchListSink(one));
+        MatchingStatistics.Stream(tree, "bandana", ref atOne);
+        atOne.Complete();
+        Assert.That(one, Is.Not.Empty, "a minimum of 1 gives the anchors of every maximal run");
+    }
+
     /// <summary>The documented example of the production code: text <c>aba</c>, query <c>ababa</c>, minimum 3: <c>(0, 0, 3)</c> and <c>(0, 2, 3)</c> (runs that overlap in the query by fewer than the minimum).</summary>
     [Test]
     public void TheDocumentedExample_AdjacentRunsMayOverlap()

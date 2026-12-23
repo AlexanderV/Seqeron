@@ -488,20 +488,38 @@ public static class SequenceIO
     #region BED Parser
 
     /// <summary>
-    /// Parses a BED format file.
+    /// Parses a BED format file. Each line is read by the canonical <see cref="BedParser"/> line parser (BEDv1 / UCSC
+    /// validation, <c>[ \t]+</c> separators, skipped header and comment lines); unlike <see cref="BedParser.Parse(TextReader, BedParser.BedFormat)"/>
+    /// the layout is taken from each line's own field count, so lines of different widths are all kept.
     /// </summary>
     public static IEnumerable<BedEntry> ParseBed(TextReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        return ParseBedIterator(reader);
+    }
+
+    private static IEnumerable<BedEntry> ParseBedIterator(TextReader reader)
     {
         string? line;
         while ((line = reader.ReadLine()) != null)
         {
             line = line.Trim();
-            if (string.IsNullOrEmpty(line) || line.StartsWith('#') || line.StartsWith("track") || line.StartsWith("browser"))
+            if (BedParser.IsNonDataLine(line))
                 continue;
 
-            var entry = ParseBedLine(line);
-            if (entry != null)
-                yield return entry.Value;
+            if (BedParser.ParseDataLine(line) is { } r)
+            {
+                yield return new BedEntry(
+                    Chromosome: r.Chrom,
+                    Start: r.ChromStart,
+                    End: r.ChromEnd,
+                    Name: r.Name,
+                    Score: r.Score,
+                    Strand: r.Strand,
+                    ThickStart: r.ThickStart,
+                    ThickEnd: r.ThickEnd,
+                    ItemRgb: r.ItemRgb);
+            }
         }
     }
 
@@ -515,28 +533,10 @@ public static class SequenceIO
             yield return entry;
     }
 
-    private static BedEntry? ParseBedLine(string line)
-    {
-        var fields = line.Split('\t');
-        if (fields.Length < 3) return null;
-
-        if (!int.TryParse(fields[1], out int start)) return null;
-        if (!int.TryParse(fields[2], out int end)) return null;
-
-        return new BedEntry(
-            Chromosome: fields[0],
-            Start: start,
-            End: end,
-            Name: fields.Length > 3 ? fields[3] : null,
-            Score: fields.Length > 4 && int.TryParse(fields[4], out int score) ? score : null,
-            Strand: fields.Length > 5 && fields[5].Length > 0 ? fields[5][0] : null,
-            ThickStart: fields.Length > 6 && int.TryParse(fields[6], out int ts) ? ts : null,
-            ThickEnd: fields.Length > 7 && int.TryParse(fields[7], out int te) ? te : null,
-            ItemRgb: fields.Length > 8 ? fields[8] : null);
-    }
-
     /// <summary>
-    /// Writes BED entries to a string.
+    /// Writes BED entries to a string: BED3, or BED6 when a name is present, BED8 when a thickStart is also present,
+    /// BED9 when an itemRgb is also present. Lines are formatted by the canonical <see cref="BedParser"/> writer
+    /// (missing score <c>0</c>, strand <c>.</c>, thickEnd = End).
     /// </summary>
     public static string ToBed(IEnumerable<BedEntry> entries)
     {
@@ -544,22 +544,18 @@ public static class SequenceIO
 
         foreach (var entry in entries)
         {
-            sb.Append($"{entry.Chromosome}\t{entry.Start}\t{entry.End}");
-
+            int fieldCount = 3;
             if (entry.Name != null)
             {
-                sb.Append($"\t{entry.Name}");
-                sb.Append($"\t{entry.Score ?? 0}");
-                sb.Append($"\t{entry.Strand ?? '.'}");
-
+                fieldCount = 6;
                 if (entry.ThickStart != null)
-                {
-                    sb.Append($"\t{entry.ThickStart}\t{entry.ThickEnd ?? entry.End}");
-                    if (entry.ItemRgb != null)
-                        sb.Append($"\t{entry.ItemRgb}");
-                }
+                    fieldCount = entry.ItemRgb == null ? 8 : 9;
             }
 
+            var record = new BedParser.BedRecord(
+                entry.Chromosome, entry.Start, entry.End, entry.Name, entry.Score, entry.Strand,
+                entry.ThickStart, entry.ThickEnd, entry.ItemRgb);
+            sb.Append(BedParser.FormatLine(record, fieldCount));
             sb.AppendLine();
         }
 
