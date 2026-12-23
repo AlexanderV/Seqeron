@@ -161,6 +161,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 - Support is sampling-noise sensitive for small B; the value is only reproducible for a fixed seed.
 - No consensus tree is produced; only per-clade support of the reference tree.
 
+**Undefined distances.** When a pair in the alignment, or in any resampled replicate, has no finite distance (no comparable site, or saturated JC69/K80, e.g. p ≥ ¾ under the default `JukesCantor`), no tree exists for it and `Bootstrap` throws `ArgumentException` (as ape `nj`/`boot.phylo` and SciPy `linkage` reject non-finite distances). Use `PDistance` for very divergent or very short alignments.
+
 ## 7. Examples and Related Material
 
 ### 7.1 Worked Example
@@ -176,9 +178,9 @@ var sequences = new Dictionary<string, string>
     ["D"] = "GGGGGGGGGG",
 };
 var support = PhylogeneticAnalyzer.Bootstrap(
-    sequences, replicates: 100, seed: 42);
+    sequences, replicates: 100, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 42);
 // support["A|B"] == 1.0 and support["C|D"] == 1.0
-// (every resampled column set leaves d(A,B)=d(C,D)=0 and A/B vs C/G saturated,
+// (every resampled column set leaves d(A,B)=d(C,D)=0 and the A/B-vs-C/D p-distance 1,
 //  so every replicate recovers the same {A,B},{C,D} topology — Felsenstein 1985)
 ```
 

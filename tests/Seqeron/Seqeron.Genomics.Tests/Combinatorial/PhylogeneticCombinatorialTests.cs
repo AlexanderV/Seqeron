@@ -295,7 +295,7 @@ public class PhylogeneticCombinatorialTests
 
         var named = new Dictionary<string, string> { ["A"] = g1, ["B"] = Mut(g1, 5), ["C"] = g2, ["D"] = Mut(g2, 5) };
 
-        var support = PhylogeneticAnalyzer.Bootstrap(named, 50, PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+        var support = PhylogeneticAnalyzer.Bootstrap(named, 50, PhylogeneticAnalyzer.DistanceMethod.PDistance,
             PhylogeneticAnalyzer.TreeMethod.NeighborJoining, seed: 1);
         support.Values.Max().Should().BeGreaterThan(0.9, "a strongly-supported clade is recovered in nearly all replicates");
     }

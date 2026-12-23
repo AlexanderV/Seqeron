@@ -20,7 +20,7 @@ bins and is not 2, the chromosome is reported with an ISCN term (0 Nullisomy, 1 
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1586](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1586)
+- Source: [ChromosomeAnalyzer.cs#L1841](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1841)
 
 ## Input Schema
 
@@ -48,5 +48,5 @@ Three bins all at copy number 3 → `{ chromosome: "chr1", copyNumber: 3, type: 
 
 ## References
 
-- [ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1586)
+- [ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1841)
 - [detect_aneuploidy](detect_aneuploidy.md)

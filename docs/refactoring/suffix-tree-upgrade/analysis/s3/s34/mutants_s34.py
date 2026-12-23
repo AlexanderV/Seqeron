@@ -116,15 +116,15 @@ m('S03', 'Stream with strands: the reverse events are walked over the query as i
 m('S05', 'Stream with strands: the sink is not given back', MS, '        sink = adapter.Inner;\n    }\n\n    // ------------------------------------------------------------------------------------------------------------------------ the array form', '    }\n\n    // ------------------------------------------------------------------------------------------------------------------------ the array form')
 m('S07', 'Stream with strands: the complement is not needed for the reverse mode', MS, 'if (mode != StrandMode.Forward) RequireComplements(query, alphabet);\n        using EsaSuffixTree.WideReadScope scope = tree.EnterReaders();\n        EsaIndex index = tree.Index;', 'if (mode == StrandMode.Both) RequireComplements(query, alphabet);\n        using EsaSuffixTree.WideReadScope scope = tree.EnterReaders();\n        EsaIndex index = tree.Index;')
 m('S09', 'the adapter maps the reverse start to L - start (the length of the match dropped)', MS, 'queryLength - (queryStart + length)', 'queryLength - queryStart', nth=1, count=1)
-m('S11', 'the adapter hands the forward start as the strand start of the reverse strand', MS, 'Strand == Strand.Forward ? queryStart : queryLength - (queryStart + length), length, lo, hi)', 'queryStart, length, lo, hi)')
+m('S11', 'the forward start of a reverse-strand match forgets the length of the match', MS, 'Strand == Strand.Forward ? queryStart : queryLength - (queryStart + length), length, lo, hi)', 'Strand == Strand.Forward ? queryStart : queryLength - queryStart, length, lo, hi)')
 m('S13', 'the adapter is built with the wrong query length', MS, 'var adapter = new StrandAdapter<TSink>(sink, query.Length);', 'var adapter = new StrandAdapter<TSink>(sink, query.Length - 1);')
 m('S14', 'Fill: a span that is exactly as long as the query is refused (<= for <)', MS, 'if (spanLength < queryLength) throw', 'if (spanLength <= queryLength) throw')
 m('S16', 'Fill: the lengths are not checked', MS, 'RequireRoom(query.Length, lengths.Length, nameof(lengths));\n        RequireRoom(query.Length, counts.Length, nameof(counts));', 'RequireRoom(query.Length, counts.Length, nameof(counts));')
 m('S17', 'Fill with counts: the count of a match is hi - lo', MS, '_counts[(int)queryStart] = length == 0 ? 0 : hi - lo + 1;', '_counts[(int)queryStart] = length == 0 ? 0 : hi - lo;')
-m('S18', 'Fill with counts: the counts are written into the lengths', MS, '_counts[(int)queryStart] = length == 0 ? 0 : hi - lo + 1;', '_lengths[(int)queryStart] = length == 0 ? 0 : hi - lo + 1;')
+m('S18', 'Fill with counts: the count written is the length of the match', MS, '_counts[(int)queryStart] = length == 0 ? 0 : hi - lo + 1;', '_counts[(int)queryStart] = length;')
 m('S20', 'Fill (int): the length is written one short', MS, '_target[(int)queryStart] = (int)length;', '_target[(int)queryStart] = (int)length - 1;')
 m('S23', 'Fill with strand: the complement is not required for the reverse strand', MS, '            ArgumentNullException.ThrowIfNull(alphabet);\n            RequireComplements(query, alphabet);\n        }\n\n        var sink = new LengthAndCountSink', '            ArgumentNullException.ThrowIfNull(alphabet);\n        }\n\n        var sink = new LengthAndCountSink')
-m('S24', 'Fill with strand: the reverse strand is walked over the query as it is', MS, 'else Walk(tree.Index, new ReverseComplementQuery(query, alphabet!), ref sink);', 'else Walk(tree.Index, new SpanQuery(query), ref sink);')
+m('S24', 'Fill with strand: the reverse strand is walked with the DNA alphabet whatever the alphabet given', MS, 'else Walk(tree.Index, new ReverseComplementQuery(query, alphabet!), ref sink);', 'else Walk(tree.Index, new ReverseComplementQuery(query, StrandAlphabet.Dna), ref sink);')
 m('S26', 'Locate: rank 0 is a position (lo < 0 for lo < 1)', MS, 'if (lo < 1 || hi > n) throw', 'if (lo < 0 || hi > n) throw')
 m('S29', 'Locate: the skip is not applied', MS, 'long first = lo + skip;', 'long first = lo;')
 m('S31', 'Locate: one position too many is written', MS, 'int count = (int)Math.Min(positions.Length, hi - first + 1);', 'int count = (int)Math.Min(positions.Length, hi - first + 2);')
@@ -155,20 +155,20 @@ m('T01', 'Create: a negative offset is accepted', STR, '        ArgumentOutOfRan
 m('T03', 'Create: the alphabet of the reverse strand is not required', STR, 'if (strand == Strand.Reverse) ArgumentNullException.ThrowIfNull(alphabet);\n        ArgumentOutOfRangeException.ThrowIfNegative(queryOffset);\n        using', 'ArgumentOutOfRangeException.ThrowIfNegative(queryOffset);\n        using')
 m('T06', 'Feed: a finished stream is fed', STR, 'if (_finished) throw new InvalidOperationException("the stream is finished");\n        using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();\n        if (chunk.IsEmpty) return;', 'using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();\n        if (chunk.IsEmpty) return;')
 m('T08', 'Feed: a disposed stream is fed', STR, 'ObjectDisposedException.ThrowIf(_disposed, this);\n        if (_finished) throw new InvalidOperationException("the stream is finished");\n        using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();\n        if (chunk.IsEmpty) return;', 'if (_finished) throw new InvalidOperationException("the stream is finished");\n        using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();\n        if (chunk.IsEmpty) return;')
-m('T09', 'Finish: the stream is not marked finished', STR, '        _core.Finish(ref sink);\n        _finished = true;', '        _core.Finish(ref sink);')
+m('T09', 'Finish: the stream is not marked finished', STR, '        _core.Finish(ref sink);\n        _finished = true;', '        _core.Finish(ref sink);\n        _finished = false;')
 m('T12', 'Feed: the reverse buffer is one symbol short', STR, '_buffer = new char[Math.Max(chunk.Length, _buffer.Length * 2)];', '_buffer = new char[Math.Max(chunk.Length - 1, _buffer.Length * 2)];')
 m('T14', 'Feed: the reverse chunk is walked as it is', STR, '            _core.Feed(rc, ref sink);', '            _core.Feed(chunk, ref sink);')
 m('T17', 'the core: a chunk is fed as a final call', STR, 'MsEngine.Run(ref _nav, ref _state, ref query, false, ref sink);', 'MsEngine.Run(ref _nav, ref _state, ref query, true, ref sink);')
 m('T18', 'the core: Finish is not a final call', STR, 'MsEngine.Run(ref _nav, ref _state, ref query, true, ref sink);', 'MsEngine.Run(ref _nav, ref _state, ref query, false, ref sink);')
 m('T19', 'the core: the chunk starts at 0', STR, 'var query = new ChunkQuery(chunk, _consumed);', 'var query = new ChunkQuery(chunk, 0);')
 m('T21', 'the core: the final call starts at 0', STR, 'var query = new ChunkQuery(default, _consumed);', 'var query = new ChunkQuery(default, 0);')
-m('T23', 'Feed: an empty chunk is walked (the guard dropped: equivalent)', STR, 'if (chunk.IsEmpty) return;', '')
+m('T23', 'Feed: an empty chunk is walked (the guard dropped: equivalent)', STR, 'if (chunk.IsEmpty) return;', 'if (chunk.Length == -1) return;')
 
 # ---------------------------------------------------------------------------------------------------------------- the limits
 m('L01', 'the container without PSI is refused at PackHeapLimit (>= for >)', LIM, 'if (!hasPsi && n > EsaNavigationPack.PackHeapLimit)', 'if (!hasPsi && n >= EsaNavigationPack.PackHeapLimit)')
-m('L03', 'the container without PSI is not refused', LIM, 'if (!hasPsi && n > EsaNavigationPack.PackHeapLimit)', 'if (false && n > EsaNavigationPack.PackHeapLimit)')
+m('L03', 'the container without PSI is not refused', LIM, 'if (!hasPsi && n > EsaNavigationPack.PackHeapLimit)', 'if (!hasPsi && n > EsaNavigationPack.PackHeapLimit && n < 0)')
 m('L04', 'the container without the RMQ section is refused at the limit (>= for >)', LIM, 'if (!hasRmq && n > limit)', 'if (!hasRmq && n >= limit)')
-m('L05', 'the container with the RMQ section is refused', LIM, 'if (!hasRmq && n > limit)', 'if (n > limit)')
+m('L05', 'the limit applies to the container that has the RMQ section, not to the one without (inverted)', LIM, 'if (!hasRmq && n > limit)', 'if (hasRmq && n > limit)')
 m('L07', 'the limit of the wide form is the limit of the 32-bit form', LIM, 'long limit = wideForm ? MatchingStatistics.MaxHeapPyramidSymbolsWide : MatchingStatistics.MaxHeapPyramidSymbols;', 'long limit = MatchingStatistics.MaxHeapPyramidSymbols;')
 m('L11', 'the check of an index reads a container only when it is not mapped', LIM, 'if (!index.IsMapped) return;', 'if (index.IsMapped) return;', cells='limit')
 m('L14', 'the message does not name the n', LIM, 'over a container of {Number(n)} symbols without the RMQ section', 'over a container of N symbols without the RMQ section')
@@ -185,26 +185,26 @@ m('R07', 'LCP codec 4 (64-bit entries) is read as 32-bit entries', RMQ, '4 => th
 m('R08', 'the width of an LCP entry is not checked against its codec', RMQ, 'if (lcp.ElemWidth != width || lcp.Length != lcp.Count * width) throw', 'if (lcp.Length != lcp.Count * width) throw')
 m('R09', 'the length of the LCP entry is not checked against COUNT * ELEM_WIDTH', RMQ, 'if (lcp.ElemWidth != width || lcp.Length != lcp.Count * width) throw', 'if (lcp.ElemWidth != width) throw')
 m('R10', 'the section is not aligned: it starts right after the last one', RMQ, 'long offset = SesaFormat.AlignedOffset(header.FileSize, sectionLength);', 'long offset = header.FileSize;')
-m('R11', 'the data past FILE_SIZE (a crashed call) are not cut off', RMQ, '        if (length > header.FileSize)\n        {\n            RandomAccess.SetLength(file, header.FileSize);\n            length = header.FileSize;\n        }', '        length = header.FileSize;')
+m('R11', 'the data past FILE_SIZE (a crashed call) are not cut off', RMQ, '            RandomAccess.SetLength(file, header.FileSize);\n            length = header.FileSize;', '            length = header.FileSize;\n            _ = file;')
 m('R12', 'a file that is longer than FILE_SIZE is cut off at >= (the same file size: equivalent)', RMQ, 'if (length > header.FileSize)', 'if (length >= header.FileSize)')
 m('R13', 'a file shorter than FILE_SIZE is accepted when it has exactly that many bytes less than one', RMQ, 'if (length < header.FileSize) throw', 'if (length < header.FileSize - 1) throw')
-m('R14', 'a failed call leaves its data in the file (no rollback)', RMQ, '            RandomAccess.SetLength(file, size);\n        }\n        catch (IOException)', '            _ = size;\n        }\n        catch (IOException)')
+m('R14', 'a failed call leaves its data in the file (no rollback)', RMQ, '            RandomAccess.SetLength(file, size);\n        }\n        catch (IOException)', '            RandomAccess.SetLength(file, Math.Max(size, RandomAccess.GetLength(file)));\n        }\n        catch (IOException)')
 m('R15', 'the copy of the old page is not deleted after the new page is written', RMQ, '        if (fsync) RandomAccess.FlushToDisk(file);\n        File.Delete(backup);\n        return sectionLength;', '        if (fsync) RandomAccess.FlushToDisk(file);\n        return sectionLength;')
 m('R16', 'the copy of the old page is the new page (unobservable without a crash between the copy and the write)', RMQ, 'WriteBackup(backup, page, fsync);', 'WriteBackup(backup, newPage, fsync);')
 m('R17', 'the data are not forced to storage before the header is written (durability: unobservable without a crash)', RMQ, '            crc = WriteLevels(file, kind, lcp, rows, overflow, offset, cancellation);\n            if (fsync) RandomAccess.FlushToDisk(file);', '            crc = WriteLevels(file, kind, lcp, rows, overflow, offset, cancellation);')
-m('R18', 'a header page that does not parse is not put back from the copy', RMQ, 'if (parsed is null)\n            {\n                parsed = Restore(', 'if (parsed is null && false)\n            {\n                parsed = Restore(')
+m('R18', 'a header page that does not parse is not put back from the copy', RMQ, 'if (parsed is null)\n            {\n                parsed = Restore(', 'if (parsed is null && length < 0)\n            {\n                parsed = Restore(')
 m('R19', 'the copy of the old page is not deleted after a restore', RMQ, '            File.Delete(backup);\n            length = RandomAccess.GetLength(file);', '            length = RandomAccess.GetLength(file);')
-m('R20', 'a copy that is not one page long is used', RMQ, 'if (old.Length != SesaFormat.PageBytes) return null;', 'if (old.Length < 0) return null;')
-m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);\n        if (fsync) RandomAccess.FlushToDisk(file);\n        old.CopyTo(page, 0);', '        old.CopyTo(page, 0);')
+m('R20', 'a copy that is not one page long is used', RMQ, 'if (old.Length != SesaFormat.PageBytes) return null;', 'if (old.Length > SesaFormat.PageBytes) return null;')
+m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);', '        RandomAccess.Write(file, old.AsSpan(0, 0), 0);')
 m('R22', 'a table that does not end at FILE_SIZE is accepted (> for !=)', RMQ, 'if (end != fileSize) throw', 'if (end > fileSize) throw')
 m('R23', 'a section inside the header page is accepted', RMQ, 's.Offset < SesaFormat.PageBytes || s.Length < 0', 's.Offset < 0 || s.Length < 0')
 m('R24', 'a section that ends past FILE_SIZE is accepted', RMQ, '|| s.Offset > fileSize - s.Length) throw', '|| s.Offset > fileSize) throw')
-m('R25', 'the header page is accepted whatever its CRC-32C', RMQ, 'if (crc != stored)', 'if (false && crc != stored)')
-m('R26', 'the header page is accepted although the writer would not reproduce it', RMQ, 'if (!SesaFormat.EncodeHeaderPage(header, sections, withMagic: true).AsSpan().SequenceEqual(p))', 'if (false)')
-m('R27', 'the magic is not checked', RMQ, 'if (!p[..8].SequenceEqual(SesaFormat.Magic))', 'if (false)')
-m('R28', 'a major version other than 1 is accepted', RMQ, 'if (major != SesaFormat.VersionMajor)', 'if (false)')
+m('R25', 'the header page is accepted whatever its CRC-32C', RMQ, 'if (crc != stored)', 'if (crc != stored && count < 0)')
+m('R26', 'the header page is accepted although the writer would not reproduce it', RMQ, 'if (!SesaFormat.EncodeHeaderPage(header, sections, withMagic: true).AsSpan().SequenceEqual(p))', 'if (header.TextLength < 0 && !SesaFormat.EncodeHeaderPage(header, sections, withMagic: true).AsSpan().SequenceEqual(p))')
+m('R27', 'the magic is not checked', RMQ, 'if (!p[..8].SequenceEqual(SesaFormat.Magic))', 'if (page.Length > 5000 && !p[..8].SequenceEqual(SesaFormat.Magic))')
+m('R28', 'a major version other than 1 is accepted', RMQ, 'if (major != SesaFormat.VersionMajor)', 'if (major != SesaFormat.VersionMajor && major > 1000)')
 m('R29', 'a block starts every 31 entries', RMQ, '(first + i + 1) % Fanout) == 0', '(first + i + 1) % (Fanout - 1)) == 0')
-m('R30', 'the last block is not closed at the end of the array', RMQ, '|| first + i + 1 == rows)', '|| false)')
+m('R30', 'the last block is not closed at the end of the array', RMQ, '|| first + i + 1 == rows)', '|| first + i + 1 == rows + 1)')
 m('R31', 'the minimum of a block starts at 0', RMQ, 'Array.Fill(accMin, uint.MaxValue);', 'Array.Fill(accMin, 0u);')
 m('R32', 'a group of the upper level closes one value early', RMQ, 'if (++accCount[k] == Fanout)', 'if (++accCount[k] == Fanout - 1)')
 m('R33', 'the partial group at the end of a level is not passed up', RMQ, '            if (accCount[k] == 0) continue;\n            uint m = accMin[k];', '            if (accCount[k] >= 0) continue;\n            uint m = accMin[k];')
@@ -218,23 +218,21 @@ m('R40', 'a pair for a higher rank is accepted for the escape', RMQ, 'if (r != r
 m('R41', 'the pairs are read from the start of the overflow section, not from the pairs loaded so far', RMQ, 'ReadExactly(_file, _block.AsSpan(0, 8 * take), _offset + (8 * _loaded));', 'ReadExactly(_file, _block.AsSpan(0, 8 * take), _offset);', cells='rmqscale')
 m('R42', 'the buffer of level 0 is written at the start of the section whenever it is full', RMQ, 'RandomAccess.Write(file, output.AsSpan(0, outputUsed), offset + written);', 'RandomAccess.Write(file, output.AsSpan(0, outputUsed), offset);', cells='rmqscale')
 m('R43', 'the buffer of level 0 is not flushed when it is full', RMQ, 'if (outputUsed == output.Length) FlushOutput();', 'if (outputUsed == output.Length + 1) FlushOutput();', cells='rmqscale')
-m('R44', 'the CRC-32C is not advanced over the bytes of level 0', RMQ, 'crc = Crc32C.Append(crc, output.AsSpan(0, outputUsed));', '')
-m('R45', 'the CRC-32C is not advanced over the upper levels', RMQ, 'crc = Crc32C.Append(crc, bytes);', '')
+m('R44', 'the CRC-32C is not advanced over the bytes of level 0', RMQ, 'crc = Crc32C.Append(crc, output.AsSpan(0, outputUsed));', 'crc = Crc32C.Append(crc, ReadOnlySpan<byte>.Empty);')
+m('R45', 'the CRC-32C is not advanced over the upper levels', RMQ, 'crc = Crc32C.Append(crc, bytes);', 'crc = Crc32C.Append(crc, ReadOnlySpan<byte>.Empty);')
 m('R46', 'the upper levels are written at the start of the section', RMQ, 'RandomAccess.Write(file, bytes, offset + written);', 'RandomAccess.Write(file, bytes, offset);')
 m('R47', 'the table entry has the REQUIRED flag', RMQ, 'new(SesaFormat.KindRmq, SesaFormat.FlagHasCrc, offset,', 'new(SesaFormat.KindRmq, SesaFormat.FlagHasCrc | SesaFormat.FlagRequired, offset,')
 m('R48', 'the table entry has the wrong fanout', RMQ, 'sectionLength / 4, 4, 1, Fanout, 0, crc);', 'sectionLength / 4, 4, 1, Fanout / 2, 0, crc);')
 m('R49', 'FILE_SIZE of the new page is the start of the section', RMQ, 'header with { FileSize = offset + sectionLength }', 'header with { FileSize = offset }')
 m('R50', 'the new section is put first in the table', RMQ, '[.. sections, added]', '[added, .. sections]')
 m('R51', 'the read of the LCP section starts one entry late', RMQ, 'lcp.Offset + (first * width)', 'lcp.Offset + (first * width) + width')
-m('R52', 'the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)', RMQ, '            WriteZeros(file, header.FileSize, offset - header.FileSize);\n', '')
-m('R53', 'the cancellation is not checked', RMQ, 'cancellation.ThrowIfCancellationRequested();', '')
+m('R52', 'the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)', RMQ, '            WriteZeros(file, header.FileSize, offset - header.FileSize);\n', '            WriteZeros(file, header.FileSize, 0);\n')
+m('R53', 'the cancellation is not checked', RMQ, 'cancellation.ThrowIfCancellationRequested();', '_ = cancellation.IsCancellationRequested;')
 
 MUTANTS = M
 
 # The mutants that no test can kill, and why (an argument for each: a survivor that is not listed here is a finding).
 EQUIVALENT = {
-    'E09': 'a start is left undecided only when s + length == n; s + length can never exceed n, so == n + 1 is never true and a start is never held back: the chunked test fails (it is NOT equivalent for a stream); listed here only if the chunk test did not kill it',
-    'E31': 'the offset of a stream starts at 0 in the tests of the default stage only through Create; Begin(…, offset + 1) with the offset 0 changes every start by one: not equivalent (it is killed); listed only if it survives',
     'A17': 'the guard `if (!_inRun) return;` of Complete only avoids registering with the gate when no run is in progress: Flush does nothing then; the observable behaviour is the same',
     'T23': 'the guard `if (chunk.IsEmpty) return;` only avoids a call of the walk that has no symbol to read: the walk of an empty chunk decides nothing and changes no state, so the result is the same (an empty chunk of the reverse strand reverse-complements nothing)',
     'R12': 'SetLength to the size that the file has is a no-op: >= and > cut off the same bytes (none)',
@@ -242,5 +240,23 @@ EQUIVALENT = {
     'R17': 'durability only: the data are forced to storage before the header page is written; a test that does not lose power cannot see whether the flush ran',
     'R36': 'a 32-bit LCP array has no overflow section and PARAM0 0, so overflow is null and its count 0 either way',
     'R52': 'the write of the section past the end of the file zero-fills the gap in the file system (a hole): the bytes of the gap are zero either way (the builder test compares whole files)',
-    'S25': 'a Locate over an interval with hi = lo: `hi <= lo` returns 0 where the correct code returns the one position; not equivalent (listed only if it survives)',
+    'R20': 'the length of the copy is checked twice: TryParse accepts a page only if its re-encoding equals it byte for byte, and the re-encoding is one page long, so a copy of another length is refused there with the same result (null)',
+    'R31': 'the LCP array starts with the entry of rank 0, which is 0: the first block of level 0 has the minimum 0, and so has the first group of every level above it (it contains that block); the initial value of an accumulator matters only for that first group, and 0 is its true minimum; every later group starts from the reset to uint.MaxValue',
+    'V34': 'the depth of a leaf decides only whether the next symbol is read from the text (length < depth) or asked of the children (length == depth): at length = n - pos the text read gives -1 (the terminator) and the child lookup of a leaf finds no child, so both end the match at the same length',
+    'N09': 'ChunkQuery.At computes the chunk index as (int)(index - start): a start narrowed to int first is the start minus 2^32 and the difference narrowed to int is the same number (two\'s complement); every other query type holds at most 2^31 - 1 symbols',
+    'S39': 'the guard of the sink (_minLength <= 0) stops the walk at the first event: the guard of the entry point is the same test in front of it',
+    'A02': 'the first event is at the query start that the right end is initialized with: for a start that does not extend (length 0) the original returns and the mutant sets the same end; for a match both are below the end',
+    'A03': 'a start whose end is the previous end ends the run at the same event as the next advancing start does (the run test reads previousEnd + 1 - start, which only grows with the start), and it changes no peak (only advancing starts set one)',
+    'A11': 'EmitPeak resets the peak length, as does the initialization: the reset at the start of a run is a second one',
+}
+
+# The mutants that survive every stage and are NOT equivalent: what would kill them, and why that cannot be built on this machine (a survivor that is not listed here or in EQUIVALENT is a finding).
+ARGUED_SURVIVORS = {
+    'N13': 'the depth of the locus after a link, narrowed to int, is observable only when the walk compares symbols INSIDE an edge whose node depth is at least 2^31 (length < depth with depth >= 2^31): at the nodes of the closed forms (a^n has a node at every depth, (ab)^m and (a^1000 b)* have edges of at most 1,000 symbols) the match length equals the node depth, `length < depth` is false for the original and for the narrowed (negative) depth alike, and the child lookup follows; a text with an internal edge of 2^31 symbols needs a real index with a repeat that long (S3.3 reached the same wall: N44), or a test double navigator with its own Link, which this package did not write',
+    'N15': 'the same as N13 for the node reached by a child step',
+    'N25': 'the depth of a leaf of 2^31 symbols or more (a unique suffix that long): its edge is compared symbol by symbol against the query; narrowed to a negative number the walk stops at the leaf. The closed forms have leaves of one symbol below their last node (a^n), so the comparison never starts; needs the same long edge as N13',
+    'V29': 'the check `parentDepth >= t` re-asserts what the scan of `Borders` guarantees (it stops at the first LCP value below t read from the LCP array), so only a defect of `Borders` can make it fire, not the damage of a section: a pyramid entry changed to 0, to v + 7 or to 10^6 (three texts, 106 damaged containers) and a PSI entry changed to a wrong rank or out of the ranks (four texts, 708 damaged containers) were walked at the level Header, and the checks that meet them (at least 14, 7 and 0 containers, 42, 705 and 0 calls; pinned by `MsDamageTests`) are the other ones; the mutant takes the smaller of the two border values for the check, which only weakens an assertion that never fires',
+    'V40': 'the same check dropped (kept as `parentDepth < 0`): see V29',
+    'W26': 'V29 for the long navigator',
+    'W33': 'V40 for the long navigator',
 }
