@@ -29,7 +29,7 @@ internal static class CollectionSupport
             for (int at = 0; at < docs[k].Length; at += width) sb.Append(docs[k], at, Math.Min(width, docs[k].Length - at)).Append(eol);
         }
 
-        return Encoding.Latin1.GetBytes(sb.ToString());
+        return Encoding.UTF8.GetBytes(sb.ToString()); // the letters are ASCII; a name may be any text
     }
 
     /// <summary>The options of the FASTA ingest with a separator (null: none), the record table on unless told.</summary>

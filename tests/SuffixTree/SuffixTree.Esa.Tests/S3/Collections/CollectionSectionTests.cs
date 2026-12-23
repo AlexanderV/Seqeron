@@ -202,7 +202,7 @@ public class CollectionSectionTests
         Case("two documents with the same start (start 2 = start 1)", i => i[docAt + 8] = i[docAt + 4], "COLLECTION");
         Case("the letter of the section is A (entry and payload): it stands nowhere before a start", i => { i[(int)o.Get(16).Offset + 4] = (byte)'A'; Set(i, 16, Param0At, 'A', 8); }, "COLLECTION");
         Case("the symbol at the separator before document 3 is another letter (position 5 becomes symbol 1)", i => SetSymbol(i, textAt, bits, 5, 1), "COLLECTION");
-        Case("the count of the separator symbol in COUNTS is 4, not 3", i => i[countsAt] = 4, "COLLECTION");
+        Case("the count of the separator symbol in COUNTS is 4, not 3 (and the count of B is 2, so that the counts still sum to the length of the text)", i => { i[countsAt] = 4; i[countsAt + 16] = 2; }, "COLLECTION");
         Assert.That(refused, Is.EqualTo(5));
 
         // an extra separator letter inside a document, COUNTS and SHA left: the letter is no longer "nowhere else"; refused by the pass over the arrays (the counts of the text) at least
@@ -276,7 +276,7 @@ public class CollectionSectionTests
                 Assert.That(j.GetProperty("minor").GetInt32(), Is.EqualTo(2));
                 Assert.That(j.GetProperty("starts").EnumerateArray().Select(x => x.GetInt64()).ToArray(), Is.EqualTo(Enumerable.Range(0, (int)map.Count).Select(k => map.Start(k)).ToArray()), $"collection {n}: the starts");
                 Assert.That(j.GetProperty("lengths").EnumerateArray().Select(x => x.GetInt64()).ToArray(), Is.EqualTo(Enumerable.Range(0, (int)map.Count).Select(k => map.Length(k)).ToArray()), $"collection {n}: the lengths");
-                Assert.That(j.GetProperty("names").EnumerateArray().Select(x => x.GetString()).ToArray(), Is.EqualTo(Enumerable.Range(0, (int)map.Count).Select(map.Name).ToArray()), $"collection {n}: the names");
+                Assert.That(j.GetProperty("names").EnumerateArray().Select(x => x.GetString()).ToArray(), Is.EqualTo(Enumerable.Range(0, (int)map.Count).Select(k => map.Name(k)).ToArray()), $"collection {n}: the names");
                 OracleSection s = SesaOracle.FromBytes(image).Get(CollectionSupport.KindCollection);
                 Assert.That((j.GetProperty("offset").GetInt64(), j.GetProperty("length").GetInt64(), j.GetProperty("crc").GetInt64()), Is.EqualTo((s.Offset, s.Length, (long)s.Crc)));
             }

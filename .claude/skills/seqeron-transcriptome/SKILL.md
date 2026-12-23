@@ -21,7 +21,7 @@ allowed-tools: Read, Bash, Grep, Glob
 # seqeron-transcriptome — expression quantification, DE, PCA/clustering, splicing, isoforms
 
 Routing + orchestration skill for the transcriptome / RNA-seq family on the **annotation** server
-(15 tools, one backing class: `TranscriptomeAnalyzer.*`). It picks the right tool for a
+(27 tools, one backing class: `TranscriptomeAnalyzer.*`). It picks the right tool for a
 quantify / normalize / differential-expression / PCA-cluster / splicing / isoform question and gives
 a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 
@@ -55,17 +55,25 @@ a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` 
 |---|---|
 | Counts + gene lengths → TPM & FPKM | `calculate_tpm` / `TranscriptomeAnalyzer.CalculateTPM` |
 | Make sample columns comparable (rank-based) | `quantile_normalize` / `TranscriptomeAnalyzer.QuantileNormalize` |
+| Normalisation factors from raw counts: median of ratios · TMM | `calculate_size_factors` · `calculate_tmm_factors` / `…CalculateSizeFactors` · `…CalculateTmmFactors` |
 | Variance-stabilize expression values | `log2_transform` / `TranscriptomeAnalyzer.Log2Transform` |
 | Two-group differential expression (log2FC + Welch t / moderated t (± trend) / count model + BH FDR) | `differential_expression` / `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` |
+| Counts with batches, covariates or > 2 groups: one contrast | `count_model_wald_test` / `…FitCountModel` → `CountModel.WaldTest` |
+| Counts: any difference between groups or over time | `count_model_likelihood_ratio_test` / `CountModel.LikelihoodRatioTest` |
+| Shrunken fold changes for ranking and plots | `count_model_shrink_fold_changes` / `CountModel.ShrinkFoldChanges` |
 | PCA of samples (PC1/PC2 + variance explained) | `perform_pca` / `TranscriptomeAnalyzer.PerformPCA` |
 | Average-linkage clustering of gene profiles | `cluster_genes_by_expression` / `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | Pearson r between two expression vectors | `pearson_correlation` / `TranscriptomeAnalyzer.CalculatePearsonCorrelation` |
 | Correlation-edge gene network | `build_coexpression_network` / `TranscriptomeAnalyzer.BuildCoExpressionNetwork` |
 | Pathway over-representation among DE genes (hypergeometric) | `over_representation_analysis` / `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` |
 | GSEA enrichment score (+ NES, p) | `enrichment_score` / `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
+| GSEA of many gene sets (NES, p, FDR, leading edge) | `gene_set_enrichment_analysis` / `…PerformGeneSetEnrichmentAnalysis` |
 | Differential splicing (deltaPSI between two conditions) | `detect_differential_splicing` / `TranscriptomeAnalyzer.DetectDifferentialSplicing` |
+| Splicing events of annotated isoforms · their PSI per sample | `find_alternative_splicing_events` · `calculate_event_psi` / `…FindAlternativeSplicingEvents` · `…CalculateEventPSI` |
+| Differential splicing **with p-values** (replicates): PSI empirical · PSI rank test · read counts | `test_differential_splicing` · `test_differential_splicing_by_rank` · `test_differential_splicing_by_likelihood_ratio` |
 | Skipped-exon PSI from inclusion/skipping reads | `find_skipped_exon_events` / `TranscriptomeAnalyzer.FindSkippedExonEvents` |
 | Isoform switching between two conditions (usage change) | `detect_isoform_switching` / `TranscriptomeAnalyzer.DetectIsoformSwitching` |
+| Isoform switching with replicates and p-values | `test_isoform_switching` / `…TestIsoformSwitching` |
 | Per-gene dominant isoform + dominance ratio | `find_dominant_isoforms` / `TranscriptomeAnalyzer.FindDominantIsoforms` |
 | RNA-seq library QC (mapping/exonic/rRNA rates, detected genes) | `rnaseq_quality_metrics` / `TranscriptomeAnalyzer.CalculateQualityMetrics` |
 
@@ -93,6 +101,7 @@ Caveat: alpha — validate before use.
 ### (b) DE genes → pathway enrichment (ORA + GSEA)
 1. **[MCP]** take significant genes from pipeline (a).
 2. **[MCP]** `over_representation_analysis`(differentiallyExpressedGenes, pathways=[{pathwayId,pathwayName,genes[]}], backgroundGeneCount) → per-pathway `{overlappingGenes, enrichmentScore, pValue, adjustedPValue}` (exact hypergeometric, BH).
+   Without a cut-off on the genes: `gene_set_enrichment_analysis`(genes=[{geneId,metric}], geneSets) with log2FC as `metric`.
 3. **[MCP]** cross-check the trend with `enrichment_score`(rankedGenes, geneSet, rankingMetric?, permutations?=0) → GSEA score; pass log2FC from (a) as `rankingMetric` for the weighted score and `permutations`=1000 for NES + p.
 - **[C# API]** `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` · `.CalculateEnrichmentScore`.
 ```
@@ -120,6 +129,7 @@ Caveat: alpha; the sign of a principal component is arbitrary.
 ### (d) Differential splicing (PSI / deltaPSI)
 1. **[MCP]** `find_skipped_exon_events`(exonData=[{geneId,exonStart,exonEnd,inclusionReads,skippingReads}]) → per-exon `{inclusionLevel(PSI), deltaPsi=0}` (single-sample PSI).
 2. **[MCP]** `detect_differential_splicing`(splicingData=[{geneId,start,end,psiCondition1,psiCondition2}], deltaPsiThreshold?=0.1) → events `{eventType(IncreasedInclusion/IncreasedSkipping), inclusionLevel, deltaPsi}`.
+3. **[MCP]** From annotated isoforms, with replicates: `find_alternative_splicing_events`(isoforms) → `calculate_event_psi`(events, samples) → `test_differential_splicing`(events=[{eventId,psi1[],expression1[],psi2[],expression2[]}]) → p-values. From junction reads: `test_differential_splicing_by_likelihood_ratio`.
 - **[C# API]** `TranscriptomeAnalyzer.FindSkippedExonEvents` · `.DetectDifferentialSplicing` (effect-size filter, no p-value) ·
   `.FindAlternativeSplicingEvents` (events + PSI from annotated isoforms, SUPPA definitions) · `.TestDifferentialSplicing` (replicates, SUPPA2).
 - Note: these operate on **PSI / read-count tables**. Splice-*site* motif prediction from sequence → `bio-annotation` (`detect_alternative_splicing`/`SpliceSitePredictor.*`).
@@ -171,7 +181,7 @@ Caveat: alpha software; not for clinical use.
 
 ## Reference
 
-- **This family's tool map (all 15 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (all 27 — curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**

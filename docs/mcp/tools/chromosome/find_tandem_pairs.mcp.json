@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_tandem_pairs",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.FindTandemPairs",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.MultipleCollinearity.cs#L73",
+  "description": "Tandem duplicates: the homologous gene pairs that are direct neighbours on their chromosome (MCScanX .tandem file).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "homologousPairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene1": {
+              "type": "string"
+            },
+            "gene2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "gene1",
+            "gene2"
+          ]
+        },
+        "description": "{ gene1, gene2 } of every homologous pair."
+      },
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "gene": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "gene"
+          ]
+        },
+        "description": "{ chromosome, start, gene } of all genes. Names must be unique."
+      }
+    },
+    "required": [
+      "homologousPairs",
+      "genes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene1": {
+              "type": "string"
+            },
+            "gene2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "gene1",
+            "gene2"
+          ]
+        },
+        "description": "{ gene1, gene2 } as given, in input order."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "homologousPairs or genes is null"
+    },
+    {
+      "code": 1002,
+      "message": "A gene name occurs twice, or a gene of a pair is missing"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Neighbours and genes apart",
+      "input": {
+        "homologousPairs": [
+          {
+            "gene1": "a0",
+            "gene2": "a1"
+          },
+          {
+            "gene1": "a0",
+            "gene2": "a2"
+          }
+        ],
+        "genes": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "gene": "a0"
+          },
+          {
+            "chromosome": "1",
+            "start": 1000,
+            "gene": "a1"
+          },
+          {
+            "chromosome": "1",
+            "start": 2000,
+            "gene": "a2"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "gene1": "a0",
+            "gene2": "a1"
+          }
+        ]
+      }
+    }
+  ]
+}
