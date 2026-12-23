@@ -48,7 +48,7 @@ public static partial class OncologyAnalyzer
     /// <param name="Chromosome2">Chromosome of the second breakend.</param>
     /// <param name="Position2">Position of the second breakend.</param>
     /// <param name="Strand2">'+' or '-'.</param>
-    /// <param name="JunctionCopyNumber">Junction copy number, when known (used only by <see cref="DetectChromoplexy"/>).</param>
+    /// <param name="JunctionCopyNumber">Junction copy number, when known (used only by <see cref="DetectChromoplexy"/> and <see cref="ClassifyAmplicons"/>).</param>
     public readonly record struct SomaticRearrangement(
         string Chromosome1, long Position1, char Strand1,
         string Chromosome2, long Position2, char Strand2,

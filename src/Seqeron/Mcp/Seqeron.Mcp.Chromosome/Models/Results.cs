@@ -43,7 +43,7 @@ public record PloidyResult(int PloidyLevel, double Confidence);
 
 public record TelomereLengthEstimate(double TelomereLength);
 
-public record HeterochromatinRegion(int Start, int End, string Type);
+public record HeterochromatinRegion(int Start, int End, string Type, int RepeatLength);
 
 public record HeterochromatinRegionsResult(IReadOnlyList<HeterochromatinRegion> Items);
 

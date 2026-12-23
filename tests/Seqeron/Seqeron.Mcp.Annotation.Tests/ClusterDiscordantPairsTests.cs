@@ -24,7 +24,7 @@ public class ClusterDiscordantPairsTests
     public void ClusterDiscordantPairs_Binding_InvokesSuccessfully()
     {
         // StructuralVariantAnalyzer.ClusterDiscordantPairs: nearby same-chromosome-pair anchors within
-        // clusterDistance and >= minSupport (3) form one SV. Interchromosomal -> Translocation.
+        // clusterDistance and >= minSupport (2) form one SV. Interchromosomal -> Translocation.
         var result = AnnotationTools.ClusterDiscordantPairs(Cluster());
 
         Assert.That(result.Variants, Has.Count.EqualTo(1));
@@ -38,9 +38,17 @@ public class ClusterDiscordantPairsTests
     [Test]
     public void ClusterDiscordantPairs_BelowMinSupport_ReturnsEmpty()
     {
-        // Only two supporting pairs (< default minSupport 3) -> no SV emitted.
-        var pairs = new List<ReadPairSignatureDto> { Pair("r1", 100, 500), Pair("r2", 110, 505) };
+        // One anomalous pair (< default minSupport 2, BreakDancer -r) -> no SV emitted.
+        var pairs = new List<ReadPairSignatureDto> { Pair("r1", 100, 500) };
         var result = AnnotationTools.ClusterDiscordantPairs(pairs);
         Assert.That(result.Variants, Is.Empty);
+    }
+
+    [Test]
+    public void ClusterDiscordantPairs_DefaultMinSupport_IsBreakDancersTwo()
+    {
+        var pairs = new List<ReadPairSignatureDto> { Pair("r1", 100, 500), Pair("r2", 120, 520) };
+        var result = AnnotationTools.ClusterDiscordantPairs(pairs);
+        Assert.That(result.Variants.Single().SupportingReads, Is.EqualTo(2));
     }
 }

@@ -303,3 +303,7 @@ Smoke tests for MCP bindings — no duplication with canonical tests.
 `Unit/IO/SequenceHandling_ReferenceParity_Tests.cs`: `TrimAdapter` = cutadapt 5.2 `-a` (errors, indels, IUPAC wildcards, `min(-O, len)`,
 k-mer pre-filter), argument validation; paired/interleaved count and name errors (dnaio 1.2.5); `CombineOverlap` /
 `CalculateConsensusQuality` (FLASH 1.2.11); soft-masked feature extraction (Biopython); FASTA alphabet code sets and non-ASCII rejection.
+
+## Compressed input
+
+- `CompressedInput_Truncation_Tests` (F131, F133): gzip / BGZF FASTQ is read by `ParseFile`; truncated or corrupt input raises `InvalidDataException`.

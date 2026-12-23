@@ -76,7 +76,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |
-| `segment_copy_number` | A | Segment CN probes → plateaus | `StructuralVariantAnalyzer.SegmentCopyNumber` |
+| `segment_copy_number` | A | Segment CN probes (CBS) | `StructuralVariantAnalyzer.SegmentCopyNumber` |
 | `genotype_sv` | A | Genotype SV from support counts | `StructuralVariantAnalyzer.GenotypeSV` |
 | `filter_svs` | A | Filter SVs by quality/support/length | `StructuralVariantAnalyzer.FilterSVs` |
 | `merge_overlapping_svs` | A | Merge overlapping same-type SVs | `StructuralVariantAnalyzer.MergeOverlappingSVs` |
@@ -121,6 +121,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_protein_domains` | X | Domains via exact PROSITE patterns | `ProteinMotifFinder.FindDomains` |
 | `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
 | `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
+| `scan_prosite_database` | X | All patterns and profiles of a local prosite.dat file | `ProteinMotifFinder.FindPrositeEntryMatches` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
 | `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 

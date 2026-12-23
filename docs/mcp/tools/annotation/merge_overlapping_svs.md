@@ -17,8 +17,11 @@ Merge overlapping structural variants of the same type.
 Merges calls of the same type and chromosome(s) whose reciprocal overlap (overlap / length, for both calls, on
 closed intervals; bedtools `-f -r`) with the group's first call is at least `overlapFraction`. Translocations
 merge when both breakends are within `maxBreakendDistance` (SURVIVOR). Other calls lying between two
-mergeable ones do not prevent merging. The merged call keeps the first id, spans the union, sums supporting
-reads and takes the maximum quality.
+mergeable ones do not prevent merging. A translocation listed as chrB/chrA is the same adjacency as chrA/chrB.
+The merged call keeps the first id, spans the union, sums supporting reads and takes the maximum quality. Its
+`length` keeps the meaning it has in the median-start member (as SURVIVOR `merge` takes `SVLEN` from that
+record): a coordinate-derived length is recomputed over the union; a size estimate or inserted length is that
+member's.
 
 ## Core Documentation Reference
 
@@ -29,7 +32,7 @@ reads and takes the maximum quality.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variants` | array | Yes | Structural variants to merge |
-| `overlapFraction` | number | No | Minimum reciprocal overlap fraction 0..1 (default 0.5) |
+| `overlapFraction` | number | No | Minimum reciprocal overlap fraction in (0, 1] (default 0.5; bedtools `-f` range) |
 | `maxBreakendDistance` | integer | No | Breakend distance for translocations (default 1000) |
 
 ## Output Schema
@@ -43,6 +46,7 @@ reads and takes the maximum quality.
 | Code | Message |
 |------|---------|
 | 1001 | variants cannot be null |
+| 1002 | overlapFraction not in (0, 1] or negative maxBreakendDistance |
 
 ## Examples
 

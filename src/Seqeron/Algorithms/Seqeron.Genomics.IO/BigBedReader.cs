@@ -15,7 +15,12 @@ public readonly record struct BigBedChromosome(string Name, uint Id, long Size);
 public readonly record struct BigBedItem(string Chrom, long Start, long End, string Rest)
 {
     /// <summary>The columns after chromEnd (empty list for BED3).</summary>
-    public IReadOnlyList<string> RestFields => Rest.Length == 0 ? Array.Empty<string>() : Rest.Split('\t');
+    public IReadOnlyList<string> RestFields => Rest.Length == 0 && !HasEmptyName ? Array.Empty<string>() : Rest.Split('\t');
+
+    /// <summary>
+    /// True for a BED4 item with an empty name, whose <see cref="Rest"/> is empty like that of a BED3 item.
+    /// </summary>
+    public bool HasEmptyName { get; init; }
 }
 
 /// <summary>
@@ -177,7 +182,9 @@ public sealed partial class BigBedReader : IDisposable
 
         // BED10 and BED11 are prohibited layouts: their 10th/11th columns are treated as custom.
         int bedFields = DefinedFieldCount >= 12 ? 12 : Math.Clamp(DefinedFieldCount, 3, 9);
-        return BedParser.ParseFields(fields, (BedParser.BedFormat)bedFields)
+        // Blocks may overlap by one base: bedToBigBed -allow1bpOverlap stores such items, and the file does not say so.
+        return BedParser.ParseFields(fields, (BedParser.BedFormat)bedFields, BedParser.BedScoreRule.Lenient,
+                allowOneBaseOverlap: true)
             ?? throw new InvalidDataException(
                 $"bigBed item {item.Chrom}:{item.Start}-{item.End} is not a valid BED{bedFields} record.");
     }
@@ -189,6 +196,9 @@ public sealed partial class BigBedReader : IDisposable
     }
 
     // ── Data ──────────────────────────────────────────────────────────────────────────────
+
+    private BigBedItem Item(string chrom, long start, long end, string rest) =>
+        new(chrom, start, end, rest) { HasEmptyName = FieldCount == 4 && rest.Length == 0 };
 
     private IEnumerable<BigBedItem> QueryChromosome(BigBedChromosome chromosome, uint start, uint end)
     {
@@ -207,7 +217,7 @@ public sealed partial class BigBedReader : IDisposable
                     ((itemStart < end && itemEnd > start) ||
                      (itemStart == itemEnd && (itemStart == end || itemEnd == start))))
                 {
-                    yield return new BigBedItem(chromosome.Name, itemStart, itemEnd, rest);
+                    yield return Item(chromosome.Name, itemStart, itemEnd, rest);
                 }
             }
         }
@@ -228,7 +238,7 @@ public sealed partial class BigBedReader : IDisposable
             if (terminator < 0)
                 throw new InvalidDataException("Unterminated item in a bigBed data block.");
 
-            yield return (id, itemStart, itemEnd, Encoding.UTF8.GetString(data, position, terminator - position));
+            yield return (id, itemStart, itemEnd, BigBedText.GetString(data.AsSpan(position, terminator - position)));
             position = terminator + 1;
         }
     }
@@ -250,7 +260,33 @@ public sealed partial class BigBedReader : IDisposable
             output.Write(chunk, 0, read);
         }
 
-        return output.ToArray();
+        // ZLibStream returns a truncated stream as if it were whole, so the trailer is required (RFC 1950 §2.2).
+        var content = output.ToArray();
+        if (raw.Length < 6 || BinaryPrimitives.ReadUInt32BigEndian(raw.AsSpan(raw.Length - 4)) != Adler32(content))
+            throw new InvalidDataException("A bigBed data block is truncated or corrupt (wrong Adler-32).");
+        return content;
+    }
+
+    // RFC 1950 §8.2.
+    private static uint Adler32(ReadOnlySpan<byte> data)
+    {
+        const uint modulus = 65521;
+        uint a = 1, b = 0;
+        while (!data.IsEmpty)
+        {
+            // 5552 bytes is the longest run without overflow of 32 bits (zlib adler32.c, NMAX).
+            var run = data[..Math.Min(5552, data.Length)];
+            foreach (byte value in run)
+            {
+                a += value;
+                b += a;
+            }
+            a %= modulus;
+            b %= modulus;
+            data = data[run.Length..];
+        }
+
+        return b << 16 | a;
     }
 
     // ── Indexes ───────────────────────────────────────────────────────────────────────────
@@ -333,7 +369,7 @@ public sealed partial class BigBedReader : IDisposable
             {
                 int length = Array.IndexOf(node, (byte)0, p, keySize) is var zero and >= 0 ? zero - p : keySize;
                 chromosomes.Add(new BigBedChromosome(
-                    Encoding.UTF8.GetString(node, p, length), U32(node, p + keySize), U32(node, p + keySize + 4)));
+                    BigBedText.GetString(node.AsSpan(p, length)), U32(node, p + keySize), U32(node, p + keySize + 4)));
             }
             else
             {
@@ -365,7 +401,7 @@ public sealed partial class BigBedReader : IDisposable
             bytes.WriteByte((byte)b);
         if (b < 0)
             throw new InvalidDataException("Unterminated autoSql text in a bigBed file.");
-        return Encoding.UTF8.GetString(bytes.ToArray());
+        return BigBedText.GetString(bytes.ToArray());
     }
 
     private ushort U16(byte[] data, int at) => _bigEndian
