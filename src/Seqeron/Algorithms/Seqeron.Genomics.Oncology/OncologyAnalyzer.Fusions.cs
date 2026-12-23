@@ -556,11 +556,16 @@ public static partial class OncologyAnalyzer
             return id;
         }
 
+        // `position_t` is an int
+        static int Coordinate(long position) => (int)position == position
+            ? (int)position
+            : throw new ArgumentException($"The coordinate {position} of a fusion breakpoint geometry does not fit 32 bits.");
+
         ArribaGene Gene(string name, string contig, long start, long end, bool forward)
         {
             if (!genes.TryGetValue(name, out ArribaGene? gene))
             {
-                genes[name] = gene = new ArribaGene { Name = name, Contig = ContigId(contig), Start = checked((int)start), End = checked((int)end), ForwardStrand = forward };
+                genes[name] = gene = new ArribaGene { Name = name, Contig = ContigId(contig), Start = Coordinate(start), End = Coordinate(end), ForwardStrand = forward };
             }
 
             return gene;
@@ -586,8 +591,8 @@ public static partial class OncologyAnalyzer
                     Gene2 = Gene(n2, g.Contig2, g.Gene2Start, g.Gene2End, g.Gene2OnForwardStrand),
                     Contig1 = ContigId(g.Contig1),
                     Contig2 = ContigId(g.Contig2),
-                    Breakpoint1 = checked((int)g.Breakpoint1),
-                    Breakpoint2 = checked((int)g.Breakpoint2),
+                    Breakpoint1 = Coordinate(g.Breakpoint1),
+                    Breakpoint2 = Coordinate(g.Breakpoint2),
                     Direction1 = g.Direction1,
                     Direction2 = g.Direction2,
                     SplitReads1 = candidate.SplitReads5Prime,
@@ -2045,7 +2050,12 @@ public static partial class OncologyAnalyzer
     /// <returns>The chimeric CDS, the translated (first-stop-truncated) peptide, the frame effect, and a premature-stop flag.</returns>
     /// <exception cref="ArgumentNullException">A CDS sequence is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// An offset is out of range for its CDS, or the 3' start phase is outside {0, 1, 2}.
+    /// An offset is out of range for its CDS.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// A codon before the first stop codon cannot be translated because it contains a character that is no IUPAC nucleotide code, such as <c>-AA</c> or <c>XXX</c>.
+    /// Biopython's <c>Seq.translate</c>, which AGFusion calls, raises <c>TranslationError</c> for the same codons; like there the gap codon <c>---</c> becomes the residue <c>-</c> and <c>X</c> is
+    /// accepted where every base gives the same amino acid (<c>GCX</c> = Ala).
     /// </exception>
     public static FusionProteinPrediction PredictFusionProtein(
         FusionBreakpoint fusion,
@@ -2093,7 +2103,7 @@ public static partial class OncologyAnalyzer
         for (int i = 0; i < translatableLength; i += CodonLength)
         {
             string codon = chimericCds.Substring(i, CodonLength);
-            char aminoAcid = GeneticCode.Standard.Translate(codon);
+            char aminoAcid = TranslateChimericCodon(codon, nameof(transcripts));
             if (aminoAcid == StopCodonSymbol)
             {
                 // AGFusion truncates the peptide at the first stop codon (protein_seq[0:find("*")]).
@@ -2114,6 +2124,19 @@ public static partial class OncologyAnalyzer
 
         return new FusionProteinPrediction(chimericCds, peptide.ToString(), effect, hasStop,
             InFrameWithMutation: inFrame && junction5 % CodonLength != 0);
+    }
+
+    // Biopython `_translate_str` with its default `gap="-"`
+    private static char TranslateChimericCodon(string codon, string parameter)
+    {
+        try
+        {
+            return codon == "---" ? '-' : GeneticCode.Standard.Translate(codon, allowNucleotideX: true);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException($"The codon '{codon}' of the chimeric CDS cannot be translated.", parameter, e);
+        }
     }
 
     /// <summary>

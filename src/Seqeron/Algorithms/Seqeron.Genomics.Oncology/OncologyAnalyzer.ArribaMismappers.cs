@@ -27,9 +27,10 @@ public static partial class OncologyAnalyzer
 
         /// <summary>Builds the index.</summary>
         /// <param name="events">Events; those with <see cref="ArribaFusionEvent.Filter"/> other than <see cref="ArribaFilter.None"/> are skipped.</param>
-        /// <param name="assembly">Contig id to upper-case reference sequence.</param>
+        /// <param name="assembly">Contig id to reference sequence; soft-masked (lower-case) bases are ordinary bases.</param>
         /// <param name="padding">Flank in bases; Arriba uses <c>max_mate_gap + 2 * read_length_mean</c> (truncated). Negative values count as 0.</param>
         /// <param name="kmerLength">k (default <see cref="ArribaHomologKmerLength"/>, 1..16).</param>
+        /// <exception cref="ArgumentException">An event is <c>null</c>, or <paramref name="assembly"/> lacks the contig of a gene that is indexed.</exception>
         public ArribaKmerIndex(
             IEnumerable<ArribaFusionEvent> events, IReadOnlyDictionary<int, string> assembly, int padding, int kmerLength = ArribaHomologKmerLength)
         {
@@ -43,8 +44,13 @@ public static partial class OncologyAnalyzer
             KmerLength = kmerLength;
             padding = Math.Max(padding, 0);
             var genes = new HashSet<ArribaGene>(ReferenceEqualityComparer.Instance);
-            foreach (ArribaFusionEvent f in events)
+            foreach (ArribaFusionEvent? f in events)
             {
+                if (f is null)
+                {
+                    throw new ArgumentException("An event is null.", nameof(events));
+                }
+
                 if (f.Filter == ArribaFilter.None && !ReferenceEquals(f.Gene1, f.Gene2))
                 {
                     genes.Add(f.Gene1);
@@ -54,7 +60,7 @@ public static partial class OncologyAnalyzer
 
             foreach (var contigGenes in genes.GroupBy(g => g.Contig))
             {
-                string sequence = assembly[contigGenes.Key];
+                string sequence = ArribaContigSequence(assembly, contigGenes.Key);
                 var index = new Dictionary<uint, List<int>>();
                 int next = 0; // first position that is not indexed yet: genes sorted by start, so every position is visited once and in ascending order
                 foreach (ArribaGene gene in contigGenes.OrderBy(g => g.Start))
@@ -64,7 +70,7 @@ public static partial class OncologyAnalyzer
                     for (int position = Math.Max(start, next); position + kmerLength < end; position++)
                     {
                         next = position + 1;
-                        if (sequence[position] == 'N')
+                        if (sequence[position] is 'N' or 'n')
                         {
                             continue; // masked regions would inflate the number of hits
                         }
@@ -86,7 +92,7 @@ public static partial class OncologyAnalyzer
         /// <summary>k.</summary>
         public int KmerLength { get; }
 
-        /// <summary>The indexed positions of a k-mer on a contig (ascending; empty when there are none). Every character other than <c>T</c>, <c>G</c>, <c>C</c> counts as <c>A</c>.</summary>
+        /// <summary>The indexed positions of a k-mer on a contig (ascending; empty when there are none). Every character other than <c>T</c>, <c>G</c>, <c>C</c> counts as <c>A</c>; case is ignored.</summary>
         public IReadOnlyList<int> GetPositions(int contig, string kmer)
         {
             ArgumentNullException.ThrowIfNull(kmer);
@@ -103,9 +109,16 @@ public static partial class OncologyAnalyzer
         internal Dictionary<uint, List<int>>? Find(int contig) => _contigs.GetValueOrDefault(contig);
     }
 
-    // C++ `string::substr(position, count)`: a count beyond the end (also a negative one converted to size_t) means "to the end".
-    private static string ArribaSubstr(string s, int position, int count) =>
-        count < 0 || count > s.Length - position ? s[position..] : s.Substring(position, count);
+    // C++ `string::substr(position, count)`: a count beyond the end (also a negative one converted to size_t, such as npos) means "to the end"; a position beyond the end is std::out_of_range.
+    private static string ArribaSubstr(string s, int position, int count = -1)
+    {
+        if (position < 0 || position > s.Length)
+        {
+            throw new ArgumentException($"An alignment refers to position {position} of a read or contig with {s.Length} bases.");
+        }
+
+        return count < 0 || count > s.Length - position ? s[position..] : s.Substring(position, count);
+    }
 
     /// <summary>The window of a gene (with its flank) that a read is aligned to, in the orientation of the forward strand.</summary>
     private readonly record struct ArribaAlignmentTarget(
@@ -146,7 +159,7 @@ public static partial class OncologyAnalyzer
                 int mismatches = 0;
                 for (int r = readPosition - 1, g = hit - 1; r >= readPosition - skippedBases && g >= target.Start; r--, g--)
                 {
-                    if (read[r] == contig[g])
+                    if (read[r] == ArribaUpper(contig[g]))
                     {
                         extendedScore += onlyLeadingBasesSkipped ? 1 : 2; // 2: also undo the penalty of the skipped base
                         if (extendedScore >= minScore)
@@ -179,7 +192,7 @@ public static partial class OncologyAnalyzer
                         return true;
                     }
 
-                    if (read[r] == contig[g])
+                    if (read[r] == ArribaUpper(contig[g]))
                     {
                         extendedScore++;
                         if (extendedScore >= minScore)
@@ -233,7 +246,7 @@ public static partial class OncologyAnalyzer
         int matching = 0;
         for (int i = 0; i < clipped.Length && i < reference.Length; i++)
         {
-            if (clipped[i] == reference[i])
+            if (clipped[i] == ArribaUpper(reference[i]))
             {
                 matching++;
             }
@@ -265,7 +278,7 @@ public static partial class OncologyAnalyzer
             string? reverseComplement = null;
             foreach (ArribaGene gene in genes)
             {
-                string contig = assembly[gene.Contig];
+                string contig = ArribaContigSequence(assembly, gene.Contig);
                 int start = (int)Math.Max((long)gene.Start - maxMateGap - readLength, 0);
                 int end = (int)Math.Min((long)gene.End + maxMateGap + readLength, contig.Length - 1);
                 if (sameContig && ((other.Start >= start && other.Start <= end) || (other.End >= start && other.End <= end)))
@@ -298,7 +311,7 @@ public static partial class OncologyAnalyzer
         public bool IsMismappedSplitRead(ArribaFragment fragment, bool sameContig)
         {
             ArribaAlignment mate1 = fragment.Mate1, splitRead = fragment.Mate2OrSplitRead, supplementary = fragment.Supplementary;
-            if (ArribaExtendsIntoClippedSegment(splitRead, assembly[splitRead.Contig]))
+            if (ArribaExtendsIntoClippedSegment(splitRead, ArribaContigSequence(assembly, splitRead.Contig)))
             {
                 return true;
             }
@@ -307,11 +320,11 @@ public static partial class OncologyAnalyzer
             if (splitRead.ForwardStrand)
             {
                 clippedSegment = ArribaSubstr(splitRead.Sequence, 0, splitRead.PreClipping);
-                mateSegment = mate1.Sequence[mate1.PreClipping..];
+                mateSegment = ArribaSubstr(mate1.Sequence, mate1.PreClipping);
             }
             else
             {
-                clippedSegment = splitRead.Sequence[(splitRead.Sequence.Length - splitRead.PostClipping)..];
+                clippedSegment = ArribaSubstr(splitRead.Sequence, splitRead.Sequence.Length - splitRead.PostClipping);
                 mateSegment = ArribaSubstr(mate1.Sequence, 0, mate1.Sequence.Length - mate1.PostClipping);
             }
 
@@ -374,15 +387,17 @@ public static partial class OncologyAnalyzer
     /// <param name="eventsInIterationOrder">Events with <see cref="ArribaFusionEvent.SplitReadList1"/>, <see cref="ArribaFusionEvent.SplitReadList2"/> (three alignments per fragment) and
     /// <see cref="ArribaFusionEvent.DiscordantMateList"/> (two alignments). The order matters only for fragments shared between events within one contig and across contigs.</param>
     /// <param name="kmerIndex">Index built before the <c>homologs</c> filter ran.</param>
-    /// <param name="assembly">Contig id to upper-case reference sequence.</param>
+    /// <param name="assembly">Contig id to reference sequence; soft-masked (lower-case) bases are ordinary bases.</param>
     /// <param name="exonIndex">Exon index (splice-sites of the genes).</param>
     /// <param name="maxMateGap">Arriba <c>max_mate_gap</c> (mean + 3 standard deviations of the mate gap; <c>-F</c> for single-end data).</param>
     /// <param name="maxMismapperFraction"><c>-m</c> (default <see cref="DefaultArribaMaxMismapperFraction"/>, 0..1).</param>
+    /// <exception cref="ArgumentException"><paramref name="assembly"/> lacks the contig of a split read or of a gene of the reads, a fragment does not have the number of alignments of its list, or an alignment
+    /// reaches beyond the end of its contig or read.</exception>
     public static int FilterArribaMismappers(
         IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ArribaKmerIndex kmerIndex, IReadOnlyDictionary<int, string> assembly,
         ArribaExonIndex exonIndex, int maxMateGap, float maxMismapperFraction = DefaultArribaMaxMismapperFraction)
     {
-        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        CheckArribaEvents(eventsInIterationOrder, readLists: true);
         ArgumentNullException.ThrowIfNull(kmerIndex);
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(exonIndex);

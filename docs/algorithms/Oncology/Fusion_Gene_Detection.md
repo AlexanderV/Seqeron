@@ -196,7 +196,7 @@ strings, coverage, exon index, breakpoint and blacklist lines).
 | 8 | `same_gene`, `hairpin` | mate geometry and the gene sets of the alignments (the exon index and `max_mate_gap` arguments of the C++ are unused) | **done** (WP9: `FilterArribaSameGene`, `FilterArribaHairpin`) |
 | 9 | `mismatches` | read alignments, reference sequence, binomial test | **done** (WP9: `FilterArribaMismatches`; reference supplied as contig strings) |
 | 10 | `low_entropy` | read sequence, soft-clips | **done** (`IsLowEntropyFragment`, 1 500 executed fragments) |
-| 11 | `merge_adjacent` | counts, coordinates | **done** (`MergeAdjacentFusions`, incl. ITD fuzzy merge) |
+| 11 | `merge_adjacent` | counts, coordinates; internal tandem duplications: read lists | **done** (`MergeAdjacentFusions`, incl. ITD fuzzy merge; WP15: the read lists of merged ITDs are appended) |
 | 12 | `multimappers` | per-read alignment scores, read lists per fusion, exon index, reference | **done** (WP9: `FilterArribaMultimappers`; events carry `SplitReadList1/2`, `DiscordantMateList`) |
 | 13 | e-value (`estimate_expected_fusions`) | counts, gene exonic length / partner structure, mapped reads, spliced distance | **done** (`EstimateExpectedFusions`, single-precision arithmetic and the unsigned wrap of `supporting_reads()-2` reproduced bit-for-bit) |
 | 14 | `non_coding_neighbors` | gene coding flag, read-through geometry | **done** |
@@ -204,7 +204,7 @@ strings, coverage, exon index, breakpoint and blacklist lines).
 | 16 | `min_support` | counts | **done** (`FilterArribaMinSupport`; `PassesArribaMinSupport` is the same rule) |
 | 17 | `relative_support` | e-value, counts | **done** (`FilterArribaRelativeSupport`) |
 | 18 | `internal_tandem_duplication` (recover) | split-read lists with fragment filters, coverage, exon index | **done** (WP10: `RecoverArribaInternalTandemDuplication`; coverage = `IArribaCoverage`) |
-| 19 | `intronic` (`filter_both_intronic.cpp`) | per-event "has a read overlapping an exon" | **done** (`FilterArribaBothIntronic`, caller supplies the flag) |
+| 19 | `intronic` (`filter_both_intronic.cpp`) | read lists with `exonic` per alignment | **done** (`FilterArribaBothIntronic`; WP15: reads the lists via `ArribaAlignment.IsExonic`; per-event flags for callers without lists) |
 | 20 | `known_fusions` (recover) | known-fusion list lines (caller; Arriba's `known_fusions_*.tsv.gz` is in the release tarball), coverage | **done** (WP10: `RecoverArribaKnownFusions`, `ParseArribaBlacklistItem`; real-file lines parse) |
 | 21 | `in_vitro` | per-gene read counts (expression quantile), gene lookup, coverage | **done** (WP10: `FilterArribaInVitro`; gene lookup = `ArribaGenesAt` callback) |
 | 22 | `spliced` (`recover_both_spliced.cpp`) | read lists, exon index, coverage | **done** (WP10: `RecoverArribaBothSpliced`) |
@@ -225,7 +225,7 @@ strings, coverage, exon index, breakpoint and blacklist lines).
 `ArribaExon` + `ArribaExonIndex` (`make_annotation_index` and `is_breakpoint_spliced` ported, so the splice-site tests of `homopolymer` and `multimappers` run on the real index structure, not a callback). Every filter takes the fragments in the iteration order of Arriba's
 `chimeric_alignments_t` (ordered map: sort by ordinal read name), skips fragments already discarded, sets the filter and returns the remaining count. The inputs stay caller-supplied: gene sets of the alignments (annotation of alignments is not ported),
 the contig sequences (`mismatches`, `multimappers`) and the interesting/viral contig masks. Deviations: (1) `filter_mismatches` evaluates `1 - (1 - g/4^(L-m))^C(L,m)` with the Kahan `expm1`/`log1p` identities in double instead of `long double` `pow`; the executed probe
-(3 421 evaluations of that branch, 32 above the 0.01 threshold) has a minimum distance of 0.0027 to the threshold, far beyond double rounding, and C# agrees on every decision; (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and not supported.
+(3 421 evaluations of that branch, 32 above the 0.01 threshold) has a minimum distance of 0.0027 to the threshold, far beyond double rounding, and C# agrees on every decision; (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and raise `ArgumentException` here.
 **Coverage and recover stages (A1-35 / A1-36, WP10).** `OncologyAnalyzer.ArribaCoverage.cs`, `ArribaBlacklist.cs`, `ArribaRecover.cs`. Coverage is an interface, `IArribaCoverage`, with the three queries of Arriba's `coverage_t`
 (`fragment_starts_here`, `fragment_ends_here`, `get_coverage`; 20-bp windows, upstream = window - 1, downstream = window + 1, -1 for a contig without coverage), implemented by `ArribaCoverage` (a port of `coverage_t` including `resize` and `add_fragment`
 from BAM-like records) or by any caller callback. Reproduced quirk: `add_fragment` compares `bam_cigar_type(op)` (soft clip -> 1) with `BAM_CSOFT_CLIP` (4), which is never true, so only improper pairs mark a fragment chimeric. Blacklist and known-fusion lists are
@@ -258,6 +258,24 @@ aligns to the gene of the other. The aligner scores +1 per matching base, -1 per
 sequences of 300 bases or more are not aligned. Mis-mapped fragments get the filter and are subtracted from the supporting reads. A fragment shared by several events is judged for the first one only, so the events go in `fusions_t` order.
 
 Not reproduced (undefined behaviour in C++): a reverse split read that ends on the last base of its contig makes the C++ read beyond an empty reference string; here those bases count as mismatches.
+
+**Chained stages (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14, WP15).** The stages share one state, as in `main()`: a stage sees the fragments and events as the stages before it left them. Fill `SplitReadList1`, `SplitReadList2` and
+`DiscordantMateList` of **all** events and set `ArribaAlignment.IsExonic` (Arriba's `alignment_t::exonic`); nothing else has to be carried from stage to stage. The rules:
+
+| State | Used by | Rule |
+|---|---|---|
+| Read lists | `merge_adjacent`, `internal_tandem_duplication`, `intronic`, `in_vitro`, `spliced`, `confidence`, `mismappers`, `multimappers` | When internal tandem duplications are merged, the split-read lists (discarded reads included) of the merged events are appended to those of the remaining one; the discordant-mate list is not |
+| Number of all reads | `merge_adjacent`, `in_vitro`, `confidence` | Size of the lists; `SplitReadList1Count`, `SplitReadList2Count`, `DiscordantMateListCount` count only for an event whose split-read (or discordant-mate) lists are empty |
+| Exonic reads | `intronic` | Reads of the lists that are not discarded at that moment, when their alignments have `IsExonic`; `HasExonicSplitRead` / `HasExonicDiscordantRead` when the lists are empty or no alignment has it; a mixture is an `ArgumentException` |
+| Reference bases | `top_expressed_viral_contigs`, `mismatches`, `multimappers`, `homologs`, `mismappers` | Upper and lower case are the same: Arriba converts the FastA file to upper case (`load_assembly`), so soft-masked bases are ordinary bases. Only `N` / `n` is masked |
+| Read bases | all stages that read them | `ArribaAlignment.Sequence` holds the letters of a BAM record, where Arriba gets them: lower case becomes upper case, `U` becomes `T`, unknown characters `N` (htslib 1.22.1 `seq_nt16_table`) |
+
+Malformed input is refused with `ArgumentException` (or a subclass): null elements, contigs that a mask, the coverage or the assembly does not have, alignments that reach beyond their read, contig or coverage track. The original has undefined behaviour or terminates there; where it defines a result
+(unknown contig in `coverage_t`, contig missing in `multimappers`), that result is returned. `ArribaAlignment.ParseCigar` raises `FormatException` for what htslib refuses (operation without length, trailing digits, unknown operation, length of 2^28 or more).
+
+Check: 700 random cases (56 269 events, 18 494 of them internal tandem duplications, 165 864 fragments), 14 read-level stages, `find_fusions` and 28 event stages of the unmodified C++ in the order of `main()`; the C# stages start from the initial state only. All 8 627 489 compared values (filters, counts,
+e-values, confidence, genomic breakpoints after every stage, read lists at the end) agree, with the reference as in the soft-masked FastA file, in upper case and in lower case, and with reads in mixed case. Before the correction 244 971 values differed with an upper-case reference (final filter of 789 events) and
+1 360 631 with the soft-masked one (3 812 events). 14 of the cases are stored in `arriba_chain_oracle.txt.gz`. `inconsistently_clipped`, `long_gap`, `low_coverage_viral_contigs`, `marginal_read_through` and `many_spliced` ran but changed nothing in these cases; their own oracles cover them.
 
 **Homologs (A1-9).** `IsArribaHomolog` ports `is_homolog`: same gene or overlapping genes are never homologs; the smaller gene (`end - start`) is reverse-complemented when the strands differ
 (Arriba's `dna_to_complement`, which leaves IUPAC codes unchanged and swaps `[`/`]`); non-overlapping 8-mers (step 8, while `pos + 16 < size`) are looked up in the 8-mer index of the bigger gene

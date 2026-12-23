@@ -373,3 +373,27 @@ Sources opened (the WP8 clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/filt
 - Oracle: 218 locked cases (165 random + 53 boundary): 3 356 events for the genomic stages, 595 events and 3 451 fragments for mismappers, 4 551 parsed or rejected lines. Every line of both source files is executed by the locked corpus (gcov). Three further corpora of 1 500 cases each (seeds 11, 12, 13; not stored) were compared once. The C# port agreed on every value of all of them at the first run; no discrepancy had to be fixed.
 - Not covered: the C++ undefined behaviour for a reverse split read that ends on the last base of its contig (read beyond an empty string) is not generated; the `.gz` branch of `autodecompress_file_t` is not executed (`bgzf.h` stubbed), the caller passes lines.
 - Provenance: `TestData/Oncology/{gen12.py,hand12.py,harness12.cpp,instr12.py,combine12.py}`; objects annotation, assembly, read_stats, read_compressed_file, `filter_mismappers.cpp`, instrumented `filter_genomic_support.cpp`; g++ 13.3 `-std=c++11 -O1`, the `sam.h` stub of WP10.
+
+
+### Audit round 2, WP15 (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14) — F73-F78
+
+Sources opened (suhrig/arriba v2.5.1 `02bfd7d`): `source/arriba.cpp` (order and arguments in `main()`), `merge_adjacent_fusions.cpp`, `filter_both_intronic.cpp`, `recover_internal_tandem_duplication.cpp`, `annotation.cpp` (`exonic`), `assembly.cpp` (`load_assembly`), `read_chimeric_alignments.cpp` (read bases), `read_stats.cpp`,
+`filter_mismatches.cpp`, `filter_multimappers.cpp`, `filter_mismappers.cpp`, `filter_homopolymer.cpp`, `filter_top_expressed_viral_contigs.cpp`, `filter_low_coverage_viral_contigs.cpp`, `Makefile` (htslib 1.22.1); samtools/htslib `hts.c` (`seq_nt16_table`, 1.21 to 1.24) and `sam.c` (`parse_cigar`).
+
+- **F73 (A2-2, merge_adjacent):** `split_read1_list` and `split_read2_list` of merged internal tandem duplications are inserted into the lists of the remaining event; `MergeAdjacentFusions` only added the counts, so `internal_tandem_duplication` did not see the reads of the merged events. `discordant_mate_list` is not merged.
+- **F74 (A2-3, intronic):** `list_contains_exonic_reads` reads the fragments that are not discarded at that moment. The port read a flag set before the chain started. `ArribaAlignment.IsExonic` (= `alignment_t::exonic`) added; the flags remain for events without lists.
+- **F75 (A2-5, letters):** `load_assembly` applies `toupper` to every FastA line. The ports compared soft-masked references as they were: `mismatches`, `multimappers`, `homologs`, `mismappers`, the k-mer indices and the related-strain test of `top_expressed_viral_contigs` were wrong for lower-case bases. Read bases come from the four-bit code of the BAM record (`seq_nt16_str[bam_seqi(...)]`),
+  so they are always upper case. Executed with pysam 0.24.1: `ACGTNacgtnUuRrYyKkMmSsWwBbDdHhVv=.XxZz*-` is stored as `ACGTNACGTNTTRRYYKKMMSSWWBBDDHHVV=NNNNNNN`. (`U` is read as `T` since htslib 1.22; 1.21 stored `N`. Arriba v2.5.1 is linked with 1.22.1.)
+- **F76 (A2-11, CIGAR):** `ParseCigar` accepted `10`, `M`, `10M5` and lengths that overflow. Executed with pysam 0.24.1 / htslib: these are refused; `0M10M`, `010M` and 268435455 are accepted, 268435456 is not.
+- **F77 (A2-12, arguments):** see section 5.5 of the algorithm document. Codons, executed with Biopython 1.89: `-AA`, `--A`, `...`, `*AA`, `XXX`, `TAX` raise `TranslationError`; `---` gives `-`, `GCX` gives `A`, `NNN` gives `X`.
+- **F78 (A2-14, chained oracle):** `harness15.cpp` builds a random genome (written as soft-masked FastA and read by `load_assembly`), annotation, coverage, structural variants, blacklist, known fusions and chimeric fragments, and runs the unmodified stages: 14 read-level stages, `find_fusions`, 28 event stages. The annotation of the alignments is the block of `arriba.cpp` itself (extracted by `run15.sh`).
+
+| 700 cases, 56 269 events (18 494 ITDs), 165 864 fragments, 8 627 489 compared values | Before | Lists merged only (F73) | After |
+|---|---|---|---|
+| Reference in upper case: values that differ / events with another final filter | 244 971 / 789 (780 ITDs) | 15 053 / 525 (519 ITDs) | 0 / 0 |
+| Soft-masked reference as in the FastA file | 1 360 631 / 3 812 (1 154 ITDs) | not run | 0 / 0 |
+| Reference in lower case | 1 836 010 / 5 239 (1 488 ITDs) | not run | 0 / 0 |
+| Reference soft-masked, reads in mixed case | 2 401 228 / 5 265 (1 514 ITDs) | not run | 0 / 0 |
+
+- Not covered: `inconsistently_clipped`, `long_gap`, `low_coverage_viral_contigs`, `marginal_read_through` and `many_spliced` ran in every case but changed nothing in this corpus (their own oracles of WP8-WP10 lock them). `find_fusions`, the annotation of the alignments and the counts of `coverage_t` are not ported as chain steps: their results are part of the initial state.
+- Provenance: `TestData/Oncology/{run15.sh,harness15.cpp,select15.py}`, `arriba_chain_oracle.txt.gz` (14 cases); g++ `-std=c++11 -O2`; `sam.h` (macros) and `bgzf.h` stubbed.

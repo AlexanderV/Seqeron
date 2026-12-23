@@ -275,3 +275,16 @@ New class `OncologyAnalyzer_ArribaGenomicSupportMismappers_Tests` (oracle = exec
 Sensitivity (temporary copies of the two source files, one changed operator or constant each, oracle tests only): 29 mutants. A random-only corpus, checked against the first 11 mutants, missed four of them (limits of the internal-tandem-duplication and deletion checks, coverage thresholds 0.07 and 0.15), hence the boundary cases. With the first 46 of those three mutants still survived (four consecutive mismatches, last seed at the window end, last k-mer of the index). The seven cases added for them (each confirmed by the real code) kill all three, so all 29 fail.
 
 No existing test was changed.
+
+
+## Audit round 2, WP15 additions (F73-F78)
+
+New class `OncologyAnalyzer_ArribaChain_Tests` with the reader `ArribaChainOracle` (oracle = executed Arriba v2.5.1 C++, unmodified; data `TestData/Oncology/arriba_chain_oracle.txt.gz`, made by `run15.sh`, `harness15.cpp`, `select15.py`):
+- `ChainedStages_FromTheInitialStateOnly_EqualArriba`: 14 cases, 705 events (201 internal tandem duplications), 1 796 fragments. Only the initial state is read; 42 stages run on the state that the C# stages before them left. Compared after every stage: the returned number, the filter of every fragment, and filter, counts, e-value, confidence and genomic breakpoints of every event;
+  at the end the read lists. Three runs: reference soft-masked as in the FastA file, in upper case, and in lower case with reads in mixed case.
+- `ChainOracle_ContainsSoftMaskedReferencesAndTheEffectsOfTheFixedStages`: the corpus contains the situations that the corrections are about.
+- Merging (F73): lists appended and not moved, no merging of lists for other events, list sizes before counts, counts without lists, 6 + 5 merged reads reach the 10 reads of the recovery.
+- `FilterArribaBothIntronic` (F74): live reads against flags for each of the three lists, flags without lists, a mixture is refused.
+- Letters (F75): alphabet of a BAM record (executed with pysam), homologs, `DetectFusions` with `ArribaGeneSequence`, mismatches, k-mer index with masked `n`, low entropy; each with a negative control, because folding every lower-case letter to the same base would pass the positive cases.
+- CIGAR (F76): 15 malformed strings (refused by htslib, executed; `*` is not a CIGAR), limits of accepted ones.
+- Arguments (F77): one case per stage and kind of defect; asserted that the library throws the `ArgumentException` itself. Queries that the reference defines do not throw. Codons of `PredictFusionProtein` against executed Biopython.

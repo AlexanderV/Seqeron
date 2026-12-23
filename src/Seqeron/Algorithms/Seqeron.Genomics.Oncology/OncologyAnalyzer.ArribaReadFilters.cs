@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Seqeron.Genomics.Oncology;
 
@@ -41,13 +41,27 @@ public static partial class OncologyAnalyzer
         public bool ForwardStrand { get; init; }
 
         /// <summary>CIGAR (never empty).</summary>
-        public required IReadOnlyList<ArribaCigarElement> Cigar { get; init; }
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        /// <exception cref="ArgumentException">The CIGAR has no element, or an element with a negative length.</exception>
+        public required IReadOnlyList<ArribaCigarElement> Cigar { get; init => field = CheckArribaCigar(value); }
 
-        /// <summary>Read sequence as stored in the alignment.</summary>
-        public string Sequence { get; init; } = "";
+        /// <summary>
+        /// Read sequence as stored in the alignment, in the alphabet of a BAM record, which is where Arriba takes it from (<c>seq_nt16_str[bam_seqi(...)]</c> of htslib 1.22.1): the upper-case letters
+        /// <c>ACGTN</c>, the other IUPAC codes and <c>=</c>. Other characters are converted on assignment as htslib does when a BAM record is made: lower-case letters to upper case, <c>U</c> to <c>T</c>,
+        /// anything else to <c>N</c>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        public string Sequence { get; init => field = ArribaReadBases(value ?? throw new ArgumentNullException(nameof(Sequence))); } = "";
 
         /// <summary>Genes overlapped by the alignment (<c>genes</c>); compared by reference.</summary>
-        public IReadOnlyList<ArribaGene> Genes { get; init; } = Array.Empty<ArribaGene>();
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        public IReadOnlyList<ArribaGene> Genes { get; init => field = value ?? throw new ArgumentNullException(nameof(Genes)); } = Array.Empty<ArribaGene>();
+
+        /// <summary>
+        /// <c>alignment_t::exonic</c>: the alignment overlaps an exon (Arriba sets it when the exon annotation gives the alignment a gene, before intronic and intergenic alignments get theirs).
+        /// <c>null</c> (default) = not known; then <see cref="FilterArribaBothIntronic"/>, the only stage that reads it, uses the flags of the event.
+        /// </summary>
+        public bool? IsExonic { get; init; }
 
         /// <summary><c>alignment_t::preclipping()</c>: length of a leading soft or hard clip (0 otherwise).</summary>
         public int PreClipping => Cigar[0].Operation is ArribaCigarOperation.SoftClip or ArribaCigarOperation.HardClip ? Cigar[0].Length : 0;
@@ -61,17 +75,29 @@ public static partial class OncologyAnalyzer
             Cigar[^1].Operation == ArribaCigarOperation.SoftClip ? Cigar[^1].Length : 0,
             ForwardStrand);
 
-        /// <summary>Parses a SAM CIGAR string such as <c>20S60M1000N15M</c>.</summary>
+        /// <summary>
+        /// Parses a SAM CIGAR string such as <c>20S60M1000N15M</c>: one or more operations, each a length followed by one of the letters <c>MIDNSHP=X</c>. As in htslib (<c>parse_cigar</c>, sam.c)
+        /// a length may be 0 but must fit the 28 bits of the BAM format. <c>*</c> (no CIGAR) is not accepted: Arriba only looks at mapped reads.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="cigar"/> is <c>null</c> (<see cref="ArgumentNullException"/>) or empty.</exception>
+        /// <exception cref="FormatException">An operation is unknown, has no length or a length above 268435455, or digits at the end have no operation.</exception>
         public static IReadOnlyList<ArribaCigarElement> ParseCigar(string cigar)
         {
             ArgumentException.ThrowIfNullOrEmpty(cigar);
+            const int maxLength = (1 << 28) - 1;
             var result = new List<ArribaCigarElement>();
-            int length = 0;
+            long length = -1; // no digit yet
             foreach (char c in cigar)
             {
                 if (char.IsAsciiDigit(c))
                 {
-                    length = length * 10 + (c - '0');
+                    int digit = c - '0';
+                    length = length < 0 ? digit : length * 10 + digit;
+                    if (length > maxLength)
+                    {
+                        throw new FormatException($"A CIGAR operation in '{cigar}' is longer than {maxLength}.");
+                    }
+
                     continue;
                 }
 
@@ -80,14 +106,54 @@ public static partial class OncologyAnalyzer
                     'M' => ArribaCigarOperation.Match, 'I' => ArribaCigarOperation.Insertion, 'D' => ArribaCigarOperation.Deletion,
                     'N' => ArribaCigarOperation.ReferenceSkip, 'S' => ArribaCigarOperation.SoftClip, 'H' => ArribaCigarOperation.HardClip,
                     'P' => ArribaCigarOperation.Padding, '=' => ArribaCigarOperation.SequenceMatch, 'X' => ArribaCigarOperation.SequenceMismatch,
-                    _ => throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"Unknown CIGAR operation '{c}'."))
+                    _ => throw new FormatException($"Unknown CIGAR operation '{c}'.")
                 };
-                result.Add(new ArribaCigarElement(op, length));
-                length = 0;
+                if (length < 0)
+                {
+                    throw new FormatException($"The CIGAR operation '{c}' in '{cigar}' has no length.");
+                }
+
+                result.Add(new ArribaCigarElement(op, (int)length));
+                length = -1;
             }
 
-            return result;
+            return length < 0 ? result : throw new FormatException($"The CIGAR string '{cigar}' ends with a length without an operation.");
         }
+    }
+
+    private static IReadOnlyList<ArribaCigarElement> CheckArribaCigar(IReadOnlyList<ArribaCigarElement> cigar)
+    {
+        ArgumentNullException.ThrowIfNull(cigar);
+        return cigar.Count > 0 && cigar.All(e => e.Length >= 0)
+            ? cigar
+            : throw new ArgumentException("A CIGAR needs at least one element, and no element may have a negative length.", nameof(cigar));
+    }
+
+    // What becomes of the letters of a read in a BAM record (`seq_nt16_str[seq_nt16_table[c]]`, htslib 1.22.1).
+    private static string ArribaReadBases(string sequence)
+    {
+        static char Stored(char c) => ArribaUpper(c) switch
+        {
+            'U' => 'T',
+            var b and ('=' or 'A' or 'C' or 'M' or 'G' or 'R' or 'S' or 'V' or 'T' or 'W' or 'Y' or 'H' or 'K' or 'D' or 'B' or 'N') => b,
+            _ => 'N'
+        };
+
+        foreach (char c in sequence)
+        {
+            if (Stored(c) != c)
+            {
+                return string.Create(sequence.Length, sequence, static (bases, read) =>
+                {
+                    for (int i = 0; i < bases.Length; i++)
+                    {
+                        bases[i] = Stored(read[i]);
+                    }
+                });
+            }
+        }
+
+        return sequence;
     }
 
     /// <summary>
@@ -97,10 +163,21 @@ public static partial class OncologyAnalyzer
     public sealed class ArribaFragment
     {
         /// <summary>Key in <c>chimeric_alignments_t</c>: the read name, with the <c>,HI</c> suffix that distinguishes multi-mapping alignments.</summary>
-        public required string Name { get; init; }
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        public required string Name { get; init => field = value ?? throw new ArgumentNullException(nameof(Name)); }
 
         /// <summary>2 (discordant mates) or 3 (split read) alignments.</summary>
-        public required IReadOnlyList<ArribaAlignment> Alignments { get; init; }
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        /// <exception cref="ArgumentException">An alignment is <c>null</c>.</exception>
+        public required IReadOnlyList<ArribaAlignment> Alignments
+        {
+            get;
+            init
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                field = !value.Contains(null!) ? value : throw new ArgumentException("An alignment is null.", nameof(Alignments));
+            }
+        }
 
         /// <summary><c>mates_t::multimapper</c>.</summary>
         public bool IsMultimapper { get; init; }
@@ -119,11 +196,37 @@ public static partial class OncologyAnalyzer
         internal ArribaAlignment Supplementary => Alignments[2];
     }
 
+    // No null fragment and, for the stages that open the fragments (alignments), each one `mates_t` of two or three alignments.
+    private static void CheckArribaFragments(
+        IReadOnlyCollection<ArribaFragment> fragments, bool alignments = true, [CallerArgumentExpression(nameof(fragments))] string? parameter = null)
+    {
+        ArgumentNullException.ThrowIfNull(fragments, parameter);
+        foreach (ArribaFragment fragment in fragments)
+        {
+            if (fragment is null)
+            {
+                throw new ArgumentException("A fragment is null.", parameter);
+            }
+
+            if (alignments && fragment.Alignments.Count is not (2 or 3))
+            {
+                throw new ArgumentException($"Fragment {fragment.Name} has {fragment.Alignments.Count} alignments instead of two (discordant mates) or three (split read).", parameter);
+            }
+        }
+    }
+
+    // `interesting_contigs[contig]`, `viral_contigs[contig]`
+    private static bool ArribaContigFlag(IReadOnlyList<bool> flags, int contig, [CallerArgumentExpression(nameof(flags))] string? parameter = null) =>
+        contig >= 0 && contig < flags.Count
+            ? flags[contig]
+            : throw new ArgumentException($"The list has {flags.Count} contigs, but an alignment is on contig {contig}.", parameter);
+
     /// <summary>One exon of the annotation (<c>exon_annotation_record_t</c>); splice sites are matched within <see cref="ArribaMaxSpliceSiteDistance"/> bases.</summary>
     public sealed class ArribaExon
     {
         /// <summary>The gene the exon belongs to (its contig is the exon's contig).</summary>
-        public required ArribaGene Gene { get; init; }
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        public required ArribaGene Gene { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene)); }
 
         /// <summary>First base of the exon.</summary>
         public int Start { get; init; }
@@ -153,11 +256,17 @@ public static partial class OncologyAnalyzer
         private readonly Dictionary<int, SortedList<int, HashSet<ArribaExon>>> _contigs = new();
 
         /// <summary>Builds the index; exons are inserted in the given order like Arriba does.</summary>
+        /// <exception cref="ArgumentException">An exon is <c>null</c>.</exception>
         public ArribaExonIndex(IEnumerable<ArribaExon> exons)
         {
             ArgumentNullException.ThrowIfNull(exons);
-            foreach (ArribaExon feature in exons)
+            foreach (ArribaExon? feature in exons)
             {
+                if (feature is null)
+                {
+                    throw new ArgumentException("An exon is null.", nameof(exons));
+                }
+
                 if (!_contigs.TryGetValue(feature.Gene.Contig, out var map))
                 {
                     map = new SortedList<int, HashSet<ArribaExon>>();
@@ -396,7 +505,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaDuplicates(IReadOnlyList<ArribaFragment> fragments, bool externalDuplicateMarking = false)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         int remaining = 0;
         var seen = new HashSet<(int, int, int, int)>();
         foreach (ArribaFragment fragment in fragments)
@@ -458,9 +567,10 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>filter_uninteresting_contigs</c>: a fragment is discarded when any of its alignments is on a contig that is not interesting.</summary>
     /// <param name="fragments">Fragments in iteration order.</param>
     /// <param name="interestingContigs"><c>vector&lt;bool&gt;</c> indexed by contig id (<c>-i</c> patterns resolved by the caller).</param>
+    /// <exception cref="ArgumentException">An alignment is on a contig outside <paramref name="interestingContigs"/>.</exception>
     public static int FilterArribaUninterestingContigs(IReadOnlyList<ArribaFragment> fragments, IReadOnlyList<bool> interestingContigs)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(interestingContigs);
         int remaining = 0;
         foreach (ArribaFragment fragment in fragments)
@@ -470,7 +580,7 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            if (fragment.Alignments.All(a => interestingContigs[a.Contig]))
+            if (fragment.Alignments.All(a => ArribaContigFlag(interestingContigs, a.Contig)))
             {
                 remaining++;
             }
@@ -493,7 +603,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaInconsistentlyClipped(IReadOnlyList<ArribaFragment> fragments)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
         {
@@ -536,10 +646,11 @@ public static partial class OncologyAnalyzer
     /// (as extracted from the read, separated by a space) contain a run of that length — including a run that continues over the junction when both
     /// sides are the same base — unless the breakpoint is at an annotated splice site.
     /// </summary>
+    /// <exception cref="ArgumentException">The sequence of a split read is shorter than its clipped segment.</exception>
     public static int FilterArribaHomopolymer(
         IReadOnlyList<ArribaFragment> fragments, ArribaExonIndex exonIndex, int homopolymerLength = DefaultArribaHomopolymerLength)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(exonIndex);
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
@@ -553,6 +664,11 @@ public static partial class OncologyAnalyzer
             {
                 ArribaAlignment split = f.Mate2OrSplitRead;
                 string seq = split.Sequence;
+                if ((split.ForwardStrand ? split.PreClipping : split.PostClipping) > seq.Length)
+                {
+                    throw new ArgumentException($"The clipped segment of the split read of {f.Name} is longer than its sequence.", nameof(fragments)); // std::out_of_range in Arriba
+                }
+
                 ulong length = (ulong)seq.Length, L = (ulong)homopolymerLength;
                 var sequence = new System.Text.StringBuilder();
                 if (split.ForwardStrand)
@@ -627,7 +743,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaSmallInsertSize(IReadOnlyList<ArribaFragment> fragments, int maxOverhang = DefaultArribaMaxOverhang)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
         {
@@ -687,7 +803,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaLongGap(IReadOnlyList<ArribaFragment> fragments)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         const int minLongGap = 700000, maxLongGap = 1500000, shortSegment = 15;
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
@@ -750,7 +866,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaSameGene(IReadOnlyList<ArribaFragment> fragments)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
         {
@@ -831,7 +947,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaHairpin(IReadOnlyList<ArribaFragment> fragments)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         int remaining = 0;
         foreach (ArribaFragment f in fragments)
         {
@@ -900,8 +1016,16 @@ public static partial class OncologyAnalyzer
         return new string(rc);
     }
 
-    // C++ `string::operator[]` of a const string: the terminating NUL at index size() is readable.
-    private static char ArribaCharAt(string s, int index) => index == s.Length ? '\0' : s[index];
+    // C++ `string::operator[]` of a const string: the terminating NUL at index size() is readable; beyond it the original has undefined behaviour.
+    private static char ArribaCharAt(string s, int index)
+    {
+        if (index < 0 || index > s.Length)
+        {
+            throw new ArgumentException($"An alignment refers to position {index} of a read or contig with {s.Length} bases.");
+        }
+
+        return index == s.Length ? '\0' : s[index];
+    }
 
     /// <summary><c>count_mismatches</c>: mismatches (substitutions against the reference, indels, clips except the one at the breakpoint) and the aligned length (non-N bases).</summary>
     private static (uint Mismatches, uint AlignmentLength) CountMismatches(ArribaAlignment alignment, string sequence, string contigSequence)
@@ -943,7 +1067,7 @@ public static partial class OncologyAnalyzer
                         char read = ArribaCharAt(sequence, readPosition);
                         if (read != 'N')
                         {
-                            if (read != ArribaCharAt(contigSequence, referencePosition))
+                            if (read != ArribaUpper(ArribaCharAt(contigSequence, referencePosition)))
                             {
                                 mismatches++;
                             }
@@ -1009,7 +1133,7 @@ public static partial class OncologyAnalyzer
         ArribaAlignment alignment, string sequence, IReadOnlyDictionary<int, string> assembly, float mismatchProbability, ulong genomeSize,
         float pvalueCutoff, bool isMultimapper)
     {
-        (uint mismatches, uint alignmentLength) = CountMismatches(alignment, sequence, assembly[alignment.Contig]);
+        (uint mismatches, uint alignmentLength) = CountMismatches(alignment, sequence, ArribaContigSequence(assembly, alignment.Contig));
         if (isMultimapper)
         {
             mismatches += 2; // +2 penalty for multi-mapping reads
@@ -1051,14 +1175,15 @@ public static partial class OncologyAnalyzer
     /// For split reads the supplementary alignment is tested with the split read's sequence (reverse-complemented when the strands differ); multi-mapping
     /// fragments get a +2 mismatch penalty unless the other alignment is on a viral contig.
     /// </summary>
-    /// <param name="assembly">Contig id to reference sequence (all contigs the alignments lie on; coordinates are 0-based as in Arriba).</param>
+    /// <param name="assembly">Contig id to reference sequence (all contigs the alignments lie on and all interesting ones; coordinates are 0-based as in Arriba). Soft-masked (lower-case) bases are ordinary bases.</param>
     /// <param name="interestingContigs"><c>vector&lt;bool&gt;</c> by contig id: the genome size is the summed length of the interesting contigs.</param>
     /// <param name="viralContigs">Contig ids of viral contigs (their alignments are not tested); may be null.</param>
+    /// <exception cref="ArgumentException"><paramref name="assembly"/> lacks an interesting contig or the contig of a tested alignment, or an alignment reaches beyond the end of its contig or read.</exception>
     public static int FilterArribaMismatches(
         IReadOnlyList<ArribaFragment> fragments, IReadOnlyDictionary<int, string> assembly, IReadOnlyList<bool> interestingContigs,
         ISet<int>? viralContigs = null, float mismatchProbability = DefaultArribaMismatchProbability, float pvalueCutoff = DefaultArribaMismatchPvalueCutoff)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(interestingContigs);
         bool Viral(int contig) => viralContigs != null && viralContigs.Contains(contig);
@@ -1068,7 +1193,7 @@ public static partial class OncologyAnalyzer
         {
             if (interestingContigs[contig])
             {
-                genomeSize += (ulong)assembly[contig].Length;
+                genomeSize += (ulong)ArribaContigSequence(assembly, contig).Length;
             }
         }
 
@@ -1120,7 +1245,7 @@ public static partial class OncologyAnalyzer
     /// <summary><c>calculate_segment_score</c>: +1 per matching base (or CIGAR <c>=</c> base), -1 per indel and per reference skip that is not a splice junction.</summary>
     private static int CalculateSegmentScore(ArribaAlignment alignment, string sequence, ArribaExonIndex exonIndex, IReadOnlyDictionary<int, string> assembly)
     {
-        if (!assembly.TryGetValue(alignment.Contig, out string? contigSequence))
+        if (!assembly.TryGetValue(alignment.Contig, out string? contigSequence) || contigSequence is null)
         {
             return 0;
         }
@@ -1163,7 +1288,7 @@ public static partial class OncologyAnalyzer
                 case ArribaCigarOperation.Match:
                     for (int k = 0; k < e.Length; k++)
                     {
-                        if (ArribaCharAt(sequence, readPosition) == ArribaCharAt(contigSequence, referencePosition))
+                        if (ArribaCharAt(sequence, readPosition) == ArribaUpper(ArribaCharAt(contigSequence, referencePosition)))
                         {
                             score++;
                         }
@@ -1283,13 +1408,14 @@ public static partial class OncologyAnalyzer
     /// <param name="fragmentsInNameOrder">All fragments sorted by <see cref="StringComparer.Ordinal"/> of the name (groups must be contiguous).</param>
     /// <param name="events">Events with their <see cref="ArribaFusionEvent.SplitReadList1"/>, <see cref="ArribaFusionEvent.SplitReadList2"/> and <see cref="ArribaFusionEvent.DiscordantMateList"/>; genes need unique <see cref="ArribaGene.Id"/>.</param>
     /// <param name="exonIndex">Exon index (splice-site test for reference skips and the breakpoint of split reads).</param>
-    /// <param name="assembly">Contig id to reference sequence; alignments on contigs missing here score 0.</param>
+    /// <param name="assembly">Contig id to reference sequence; alignments on contigs missing here score 0. Soft-masked (lower-case) bases are ordinary bases.</param>
+    /// <exception cref="ArgumentException">An alignment of a multi-mapping read reaches beyond the end of its contig or read.</exception>
     public static int FilterArribaMultimappers(
         IReadOnlyList<ArribaFragment> fragmentsInNameOrder, IReadOnlyList<ArribaFusionEvent> events, ArribaExonIndex exonIndex,
         IReadOnlyDictionary<int, string> assembly)
     {
-        ArgumentNullException.ThrowIfNull(fragmentsInNameOrder);
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaFragments(fragmentsInNameOrder);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(exonIndex);
         ArgumentNullException.ThrowIfNull(assembly);
 

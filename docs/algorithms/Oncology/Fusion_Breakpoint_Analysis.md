@@ -211,6 +211,8 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 | Out-of-frame junction | CDS trimmed to whole codons; 3' read shifted | AGFusion out-of-frame branch [2] |
 | Empty 3' CDS suffix | Peptide from 5' prefix only | Concatenation with empty suffix [2] |
 | 3' offset ≥ 3 in `PredictFusionProtein` | frame from `offset mod 3` | AGFusion piece-length rule |
+| Codon with a character that is no nucleotide code before the first stop (`-AA`, `XXX`) | ArgumentException | Biopython `TranslationError` (AGFusion calls `Seq.translate`) |
+| Gap codon `---`, codon with `X` and one possible amino acid (`GCX`) | residue `-`, that amino acid | Biopython 1.89, executed |
 | Partner fused in antisense orientation | no isoform pairs, NotPredicted, no domains for this partner | Arriba `get_transcripts`, `annotate_retained_protein_domains` |
 | 3' reads match no isoform | `Selected.ThreePrime = null` | Arriba `transcript_id2 = .` |
 | Gene > 3 Mb, six malformed GENCODE transcripts | dropped while loading | Arriba `read_annotation_gtf` |

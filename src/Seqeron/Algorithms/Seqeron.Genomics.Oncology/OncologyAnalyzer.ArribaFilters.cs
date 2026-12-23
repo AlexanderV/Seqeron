@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Seqeron.Genomics.Oncology;
 
 /// <summary>
@@ -69,8 +71,11 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public sealed class ArribaFusionEvent
     {
-        public required ArribaGene Gene1 { get; init; }
-        public required ArribaGene Gene2 { get; init; }
+        /// <exception cref="ArgumentNullException">The gene is <c>null</c>.</exception>
+        public required ArribaGene Gene1 { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene1)); }
+
+        /// <exception cref="ArgumentNullException">The gene is <c>null</c>.</exception>
+        public required ArribaGene Gene2 { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene2)); }
         public int Contig1 { get; init; }
         public int Contig2 { get; init; }
         public int Breakpoint1 { get; init; }
@@ -87,7 +92,10 @@ public static partial class OncologyAnalyzer
         /// <summary>Discordant mates supporting the event (<c>discordant_mates</c>); decremented by <see cref="FilterArribaMultimappers"/>.</summary>
         public int DiscordantMates { get; set; }
 
-        /// <summary>Fragments of the split reads in gene1 (<c>split_read1_list</c>); used by <see cref="FilterArribaMultimappers"/> only.</summary>
+        /// <summary>
+        /// Fragments of the split reads in gene1 (<c>split_read1_list</c>), discarded ones included; three alignments each. The stages look at the fragments as the stages before them left them
+        /// (<see cref="ArribaFragment.Filter"/>). A caller that chains the stages fills the three lists of <b>all</b> events (as <c>find_fusions</c> does) and does not need the counts and flags below.
+        /// </summary>
         public List<ArribaFragment> SplitReadList1 { get; } = new();
 
         /// <summary>Fragments of the split reads in gene2 (<c>split_read2_list</c>).</summary>
@@ -106,19 +114,26 @@ public static partial class OncologyAnalyzer
         /// <summary>Start of the anchor of the split reads in gene2 (<c>anchor_start2</c>).</summary>
         public int AnchorStart2 { get; init; }
 
-        /// <summary>Number of (also discarded) split-read alignments in gene1 (<c>split_read1_list.size()</c>, used by internal tandem duplications).</summary>
+        /// <summary>
+        /// Number of (also discarded) split-read alignments in gene1 (<c>split_read1_list.size()</c>, used by internal tandem duplications) for callers that do not fill the lists:
+        /// ignored as soon as <see cref="SplitReadList1"/> or <see cref="SplitReadList2"/> has an element.
+        /// </summary>
         public int SplitReadList1Count { get; set; }
 
-        /// <summary>Number of split-read alignments in gene2 (<c>split_read2_list.size()</c>).</summary>
+        /// <summary>Number of split-read alignments in gene2 (<c>split_read2_list.size()</c>); same rule as <see cref="SplitReadList1Count"/>.</summary>
         public int SplitReadList2Count { get; set; }
 
-        /// <summary>Number of (also discarded) discordant mates of the event (<c>discordant_mate_list.size()</c>) for callers that do not fill <see cref="DiscordantMateList"/>; used by <see cref="AssignArribaConfidence"/>.</summary>
+        /// <summary>Number of (also discarded) discordant mates of the event (<c>discordant_mate_list.size()</c>) for callers that do not fill <see cref="DiscordantMateList"/> (ignored when the list has an element); used by <see cref="AssignArribaConfidence"/>.</summary>
         public int DiscordantMateListCount { get; set; }
 
-        /// <summary>At least one non-discarded split read of the event has a mate overlapping an exon (input of <c>filter_both_intronic</c>); the split-read lists of merged internal tandem duplications are unioned by <see cref="MergeAdjacentFusions"/>, which ORs this flag.</summary>
+        /// <summary>
+        /// At least one non-discarded split read of the event has an alignment overlapping an exon. Used by <see cref="FilterArribaBothIntronic"/> only for events whose lists are empty or whose alignments do
+        /// not say whether they are exonic (<see cref="ArribaAlignment.IsExonic"/>). It must describe the reads at the time that filter runs: it does not follow the stages that discard or restore reads
+        /// (<see cref="FilterArribaMultimappers"/>, <see cref="RecoverArribaInternalTandemDuplication"/>); only <see cref="MergeAdjacentFusions"/> updates it (merged internal tandem duplications).
+        /// </summary>
         public bool HasExonicSplitRead { get; set; }
 
-        /// <summary>At least one non-discarded discordant mate of the event overlaps an exon (input of <c>filter_both_intronic</c>).</summary>
+        /// <summary>At least one non-discarded discordant mate of the event overlaps an exon; same rule as <see cref="HasExonicSplitRead"/>.</summary>
         public bool HasExonicDiscordantRead { get; init; }
 
         /// <summary>Expected number of events by chance (<c>evalue</c>, single precision as in Arriba); set by <see cref="EstimateExpectedFusions"/>.</summary>
@@ -203,6 +218,62 @@ public static partial class OncologyAnalyzer
     public const int ArribaMaxSpliceSiteDistance = 2;
 
     // ---------------------------------------------------------------------------------------------------------------
+    // arguments and reference sequences
+    // ---------------------------------------------------------------------------------------------------------------
+
+    // No null event and no null fragment in the lists of an event. A stage that opens the fragments (readLists) also needs `mates_t` of three alignments in the split-read lists and of two in the
+    // discordant-mate list.
+    private static void CheckArribaEvents(IReadOnlyList<ArribaFusionEvent> events, bool readLists = false, [CallerArgumentExpression(nameof(events))] string? parameter = null)
+    {
+        ArgumentNullException.ThrowIfNull(events, parameter);
+        for (int i = 0; i < events.Count; i++)
+        {
+            ArribaFusionEvent f = events[i] ?? throw new ArgumentException($"Event {i} is null.", parameter);
+            if (!IsReadList(f.SplitReadList1, 3) || !IsReadList(f.SplitReadList2, 3) || !IsReadList(f.DiscordantMateList, 2))
+            {
+                throw new ArgumentException(
+                    readLists
+                        ? $"Event {i}: the split-read lists must hold fragments with three alignments, the discordant-mate list fragments with two."
+                        : $"Event {i}: a read list contains null.",
+                    parameter);
+            }
+        }
+
+        bool IsReadList(List<ArribaFragment> list, int alignments)
+        {
+            foreach (ArribaFragment fragment in list)
+            {
+                if (fragment is null || (readLists && fragment.Alignments.Count != alignments))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // `split_read1_list.size() + split_read2_list.size()`
+    private static int SplitListSize(ArribaFusionEvent f)
+    {
+        int listed = f.SplitReadList1.Count + f.SplitReadList2.Count;
+        return listed > 0 ? listed : f.SplitReadList1Count + f.SplitReadList2Count;
+    }
+
+    // `discordant_mate_list.size()`
+    private static int DiscordantMateListSize(ArribaFusionEvent f) => f.DiscordantMateList.Count > 0 ? f.DiscordantMateList.Count : f.DiscordantMateListCount;
+
+    // `assembly.at(contig)`
+    private static string ArribaContigSequence(IReadOnlyDictionary<int, string> assembly, int contig) =>
+        assembly.TryGetValue(contig, out string? sequence) && sequence is not null
+            ? sequence
+            : throw new ArgumentException($"The assembly has no sequence for contig {contig}.", nameof(assembly));
+
+    // `toupper` of the C locale. Arriba converts the reference to upper case when it reads the FastA file (load_assembly, assembly.cpp), so soft-masked bases are ordinary bases. Here the caller's
+    // sequences are used as they are (no copy of whole chromosomes); every comparison with a reference base folds the case instead. Read bases are in upper case already (ArribaAlignment.Sequence).
+    private static char ArribaUpper(char c) => char.IsAsciiLetterLower(c) ? (char)(c - 'a' + 'A') : c;
+
+    // ---------------------------------------------------------------------------------------------------------------
     // filter_homologs.cpp
     // ---------------------------------------------------------------------------------------------------------------
 
@@ -226,7 +297,7 @@ public static partial class OncologyAnalyzer
             int last = (int)Math.Min(gene.Length, (uint)Math.Max(seq.Length - 1, 0));
             for (int p = 0; p <= last && p + k < seq.Length - 1; p++)
             {
-                if (seq[p] == 'N')
+                if (seq[p] is 'N' or 'n')
                 {
                     continue;
                 }
@@ -245,7 +316,7 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary><c>kmer_to_int</c> of <c>filter_mismappers.cpp</c>: T=0, G=1, C=2, every other character (A, N, ...) = 3.</summary>
+    /// <summary><c>kmer_to_int</c> of <c>filter_mismappers.cpp</c>: T=0, G=1, C=2, every other character (A, N, ...) = 3; case is ignored (see <see cref="ArribaUpper"/>).</summary>
     private static uint ArribaKmerToInt(string s, int position, int k)
     {
         uint result = 0;
@@ -253,7 +324,7 @@ public static partial class OncologyAnalyzer
         {
             result <<= 2;
             char c = position + i < s.Length ? s[position + i] : '\0';
-            result += c switch { 'T' => 0u, 'G' => 1u, 'C' => 2u, _ => 3u };
+            result += c switch { 'T' or 't' => 0u, 'G' or 'g' => 1u, 'C' or 'c' => 2u, _ => 3u };
         }
 
         return result;
@@ -278,7 +349,7 @@ public static partial class OncologyAnalyzer
     /// <param name="gene2">Second gene.</param>
     /// <param name="geneSequence">Returns the forward-strand sequence of a gene from <see cref="ArribaGene.Start"/> on: at least <see cref="ArribaGene.Length"/> bases, and for the bigger gene
     /// additionally a downstream flank (≥ 2·k + 1 bases or up to the contig end) that Arriba's genome index provides through its padding;
-    /// upper case, <c>N</c> for masked bases.</param>
+    /// <c>N</c> for masked bases; upper and lower case (soft-masked) letters are the same, because Arriba converts the reference to upper case.</param>
     /// <param name="maxIdentityFraction"><c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/>), single precision as in Arriba.</param>
     /// <param name="kmerLength">k (default <see cref="ArribaHomologKmerLength"/>, ≤ 16); the extension is always 8 bases.</param>
     public static bool IsArribaHomolog(
@@ -360,7 +431,7 @@ public static partial class OncologyAnalyzer
                     // strncmp(contig + hit + k, small + pos + k, 8) == 0 (a shorter contig end is a mismatch against the non-NUL small bases)
                     int b0 = hits[h] + kmerLength;
                     if (b0 + extendedKmerLength <= bigSeq.Length
-                        && string.CompareOrdinal(bigSeq, b0, smallSeq, pos + kmerLength, extendedKmerLength) == 0)
+                        && string.Compare(bigSeq, b0, smallSeq, pos + kmerLength, extendedKmerLength, StringComparison.OrdinalIgnoreCase) == 0)
                     {
                         matching++;
                         if ((float)(matching * (uint)kmerLength) >= threshold)
@@ -392,7 +463,7 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, Func<ArribaGene, string> geneSequence,
         float maxIdentityFraction = DefaultArribaMaxHomologIdentity, int kmerLength = ArribaHomologKmerLength)
     {
-        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        CheckArribaEvents(eventsInIterationOrder);
         ArgumentNullException.ThrowIfNull(geneSequence);
 
         var remaining = new List<ArribaFusionEvent>();
@@ -487,7 +558,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>filter_min_support</c> on events (<see cref="PassesArribaMinSupport"/> is the same rule for a STAR-Fusion-shaped candidate).</summary>
     public static int FilterArribaMinSupport(IReadOnlyList<ArribaFusionEvent> events, int minSupport = DefaultArribaMinSupport)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -516,7 +587,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaNonCodingNeighbors(IReadOnlyList<ArribaFusionEvent> events)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -547,7 +618,7 @@ public static partial class OncologyAnalyzer
     public static int FilterArribaIntragenicBothExonic(
         IReadOnlyList<ArribaFusionEvent> events, Func<ArribaFusionEvent, int> splicedDistance, float exonicFraction = DefaultArribaExonicFraction)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(splicedDistance);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
@@ -575,11 +646,19 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Arriba <c>filter_both_intronic</c> (<c>intronic</c>): an event none of whose reads overlaps an exon is discarded (events on viral contigs excepted).
+    /// Arriba <c>filter_both_intronic</c> (<c>intronic</c>): an event none of whose reads overlaps an exon is discarded (events on viral contigs excepted). Only reads that are not discarded when the
+    /// filter runs count.
     /// </summary>
+    /// <remarks>
+    /// What is read, per event: (1) if the alignments in <see cref="ArribaFusionEvent.SplitReadList1"/>, <see cref="ArribaFusionEvent.SplitReadList2"/> and <see cref="ArribaFusionEvent.DiscordantMateList"/>
+    /// carry <see cref="ArribaAlignment.IsExonic"/>, the lists, as Arriba does: the reads that <see cref="FilterArribaMultimappers"/> discarded or <see cref="RecoverArribaInternalTandemDuplication"/> restored are
+    /// taken into account, and <see cref="ArribaFusionEvent.HasExonicSplitRead"/> and <see cref="ArribaFusionEvent.HasExonicDiscordantRead"/> are ignored; (2) if the lists are empty or none of their alignments
+    /// carries the information, these two flags. An event in whose lists only some alignments carry it is an error.
+    /// </remarks>
+    /// <exception cref="ArgumentException">An event is <c>null</c>, or some but not all alignments of its reads have <see cref="ArribaAlignment.IsExonic"/> set.</exception>
     public static int FilterArribaBothIntronic(IReadOnlyList<ArribaFusionEvent> events, ISet<int>? viralContigs = null)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events, readLists: true);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -593,7 +672,7 @@ public static partial class OncologyAnalyzer
                 continue; // not counted as remaining, as in Arriba
             }
 
-            if (!f.HasExonicSplitRead && !f.HasExonicDiscordantRead)
+            if (!HasExonicRead(f, nameof(events)))
             {
                 f.Filter = ArribaFilter.Intronic;
             }
@@ -606,13 +685,43 @@ public static partial class OncologyAnalyzer
         return remaining;
     }
 
+    // `list_contains_exonic_reads` for the three lists of the event, or the flags of the event when the reads do not say whether they are exonic
+    private static bool HasExonicRead(ArribaFusionEvent f, string parameter)
+    {
+        int annotated = 0, alignments = 0;
+        bool exonic = false;
+        foreach (ArribaFragment fragment in f.SplitReadList1.Concat(f.SplitReadList2).Concat(f.DiscordantMateList))
+        {
+            foreach (ArribaAlignment alignment in fragment.Alignments)
+            {
+                alignments++;
+                if (alignment.IsExonic is { } overlapsExon)
+                {
+                    annotated++;
+                    exonic |= overlapsExon && fragment.Filter == ArribaFilter.None;
+                }
+            }
+        }
+
+        if (annotated == 0)
+        {
+            return f.HasExonicSplitRead || f.HasExonicDiscordantRead;
+        }
+
+        return annotated == alignments
+            ? exonic
+            : throw new ArgumentException(
+                $"{alignments - annotated} of the {alignments} alignments of the event at {f.Contig1}:{f.Breakpoint1}, {f.Contig2}:{f.Breakpoint2} do not say whether they overlap an exon; set IsExonic for all of them or for none.",
+                parameter);
+    }
+
     /// <summary>
     /// Arriba <c>filter_short_anchor</c>: unless both breakpoints are at splice-sites, an event whose anchor starts less than
     /// <paramref name="minLength"/> from either breakpoint is discarded.
     /// </summary>
     public static int FilterArribaShortAnchor(IReadOnlyList<ArribaFusionEvent> events, int minLength = DefaultArribaMinAnchorLength)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -667,7 +776,7 @@ public static partial class OncologyAnalyzer
     /// <param name="eventsInIterationOrder">Iteration order of <c>fusions_t</c>: complete ties are broken by it (the first stays).</param>
     public static int SelectMostSupportedBreakpoints(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder)
     {
-        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        CheckArribaEvents(eventsInIterationOrder);
         var best = new Dictionary<(ArribaGene, ArribaGene, BreakpointDirection, BreakpointDirection), ArribaFusionEvent>();
 
         foreach (ArribaFusionEvent fusion in eventsInIterationOrder)
@@ -743,10 +852,16 @@ public static partial class OncologyAnalyzer
     /// (second breakpoint shifted in lock-step; internal tandem duplications: within <paramref name="maxDistance"/>) are merged into the one with most
     /// supporting reads, which receives the split reads of the others; the others are discarded. Events without split reads are not merged.
     /// </summary>
+    /// <remarks>
+    /// Internal tandem duplications are merged even when they were discarded before, on the strength of all their split reads, and the read lists of the merged events are appended to those of the remaining one:
+    /// <see cref="RecoverArribaInternalTandemDuplication"/> and <see cref="FilterArribaBothIntronic"/> need the discarded reads, too. The number of all split reads is the size of the lists, or
+    /// <see cref="ArribaFusionEvent.SplitReadList1Count"/> + <see cref="ArribaFusionEvent.SplitReadList2Count"/> for events without lists.
+    /// </remarks>
+    /// <exception cref="ArgumentException">An event is <c>null</c>.</exception>
     public static int MergeAdjacentFusions(
         IReadOnlyList<ArribaFusionEvent> events, int maxDistance = 5, int maxItdLength = DefaultArribaMaxItdLength)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         var sorted = events
             .Where(f => f.Filter == ArribaFilter.None || f.IsInternalTandemDuplication(maxItdLength))
             .OrderBy(f => f.Contig1).ThenBy(f => f.Breakpoint1).ThenBy(f => f.Contig2).ThenBy(f => f.Breakpoint2)
@@ -758,7 +873,7 @@ public static partial class OncologyAnalyzer
             bool itd = fusion.IsInternalTandemDuplication(maxItdLength);
 
             if ((!itd && fusion.SplitReads1 + fusion.SplitReads2 == 0)
-                || (itd && fusion.SplitReadList1Count + fusion.SplitReadList2Count == 0))
+                || (itd && SplitListSize(fusion) == 0))
             {
                 continue;
             }
@@ -773,7 +888,7 @@ public static partial class OncologyAnalyzer
                     && prev.Direction1 == fusion.Direction1 && prev.Direction2 == fusion.Direction2 && prev.Contig2 == fusion.Contig2
                     && (prev.Breakpoint2 == fusion.Breakpoint2 + (fusion.Breakpoint1 - prev.Breakpoint1) * shiftPrev
                         || (itd && Math.Abs(fusion.Breakpoint2 - prev.Breakpoint2) <= maxDistance))
-                    && (prev.SplitReads1 + prev.SplitReads2 > 0 || (itd && prev.SplitReadList1Count + prev.SplitReadList2Count > 0)))
+                    && (prev.SplitReads1 + prev.SplitReads2 > 0 || (itd && SplitListSize(prev) > 0)))
                 {
                     adjacent.Add(prev);
                 }
@@ -788,7 +903,7 @@ public static partial class OncologyAnalyzer
                     && next.Direction1 == fusion.Direction1 && next.Direction2 == fusion.Direction2 && next.Contig2 == fusion.Contig2
                     && (next.Breakpoint2 == fusion.Breakpoint2 + (next.Breakpoint1 - fusion.Breakpoint1) * shiftNext
                         || (itd && Math.Abs(fusion.Breakpoint2 - next.Breakpoint2) <= maxDistance))
-                    && (next.SplitReads1 + next.SplitReads2 > 0 || (itd && next.SplitReadList1Count + next.SplitReadList2Count > 0)))
+                    && (next.SplitReads1 + next.SplitReads2 > 0 || (itd && SplitListSize(next) > 0)))
                 {
                     adjacent.Add(next);
                 }
@@ -800,7 +915,7 @@ public static partial class OncologyAnalyzer
             {
                 if (fusion.SupportingReads < a.SupportingReads
                     || (fusion.SupportingReads == a.SupportingReads
-                        && fusion.SplitReadList1Count + fusion.SplitReadList2Count < a.SplitReadList1Count + a.SplitReadList2Count))
+                        && SplitListSize(fusion) < SplitListSize(a)))
                 {
                     hasMostSupport = false;
                     break;
@@ -819,9 +934,12 @@ public static partial class OncologyAnalyzer
                     a.Filter = ArribaFilter.MergeAdjacent;
                     if (itd)
                     {
+                        // for internal tandem duplications, discarded reads are important, so they are copied, too
+                        fusion.SplitReadList1.AddRange(a.SplitReadList1);
+                        fusion.SplitReadList2.AddRange(a.SplitReadList2);
                         fusion.SplitReadList1Count += a.SplitReadList1Count;
                         fusion.SplitReadList2Count += a.SplitReadList2Count;
-                        fusion.HasExonicSplitRead |= a.HasExonicSplitRead && a.SplitReadList1Count + a.SplitReadList2Count > 0;
+                        fusion.HasExonicSplitRead |= a.HasExonicSplitRead;
                     }
                 }
             }
@@ -847,7 +965,7 @@ public static partial class OncologyAnalyzer
     public static void EstimateExpectedFusions(
         IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ulong mappedReads, Func<ArribaFusionEvent, int> splicedDistance)
     {
-        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        CheckArribaEvents(eventsInIterationOrder);
         ArgumentNullException.ThrowIfNull(splicedDistance);
 
         var partners = new Dictionary<ArribaGene, HashSet<ArribaGene>>();
@@ -1079,7 +1197,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaRelativeSupport(IReadOnlyList<ArribaFusionEvent> events, float evalueCutoff = DefaultArribaEvalueCutoff)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -1112,7 +1230,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int RecoverManySpliced(IReadOnlyList<ArribaFusionEvent> events, int minSplicedEvents = DefaultArribaMinSplicedEvents)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
 
         static bool Recoverable(ArribaFilter f) =>
             f is ArribaFilter.InconsistentlyClipped or ArribaFilter.RelativeSupport or ArribaFilter.MinSupport or ArribaFilter.SelectBest;
@@ -1167,7 +1285,7 @@ public static partial class OncologyAnalyzer
     /// <param name="eventsInIterationOrder">Iteration order of <c>fusions_t</c> (the last passing event of a gene pair is the reference one).</param>
     public static int RecoverIsoforms(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder)
     {
-        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        CheckArribaEvents(eventsInIterationOrder);
         var passed = new Dictionary<(ArribaGene, ArribaGene, BreakpointDirection, BreakpointDirection), ArribaFusionEvent>();
         foreach (ArribaFusionEvent f in eventsInIterationOrder)
         {
@@ -1220,7 +1338,7 @@ public static partial class OncologyAnalyzer
     public static int FilterArribaEndToEnd(
         IReadOnlyList<ArribaFusionEvent> events, Func<ArribaGene, float> intronicFraction, ISet<int>? viralContigs = null)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(intronicFraction);
         const int manyDiscordantMates = 10;
         const int minBreakpointDistance = 1000000;
@@ -1273,7 +1391,7 @@ public static partial class OncologyAnalyzer
     // ---------------------------------------------------------------------------------------------------------------
 
     /// <summary>One alignment of a fragment as <c>filter_low_entropy</c> sees it: the read sequence, the soft-clipped bases at both ends (CIGAR) and the strand.</summary>
-    /// <param name="Sequence">Read sequence as stored in the alignment (upper case ACGTN).</param>
+    /// <param name="Sequence">Read sequence as stored in the alignment; case is ignored.</param>
     /// <param name="SoftClipStart">Length of the leading soft-clip (0 when the CIGAR does not start with <c>S</c>; hard clips do not count).</param>
     /// <param name="SoftClipEnd">Length of the trailing soft-clip.</param>
     /// <param name="ForwardStrand">The read aligns to the forward strand.</param>
@@ -1292,6 +1410,7 @@ public static partial class OncologyAnalyzer
     /// <param name="supplementary">The supplementary alignment of a split read (<c>null</c> for discordant mates).</param>
     /// <param name="kmerLength">Arriba uses 3.</param>
     /// <param name="kmerContent"><c>-K</c> (default <see cref="DefaultArribaMaxKmerContent"/>), single precision as in Arriba.</param>
+    /// <exception cref="ArgumentException">The sequence of a mate is <c>null</c>.</exception>
     public static bool IsLowEntropyFragment(
         ArribaAlignedRead mate1, ArribaAlignedRead mate2OrSplitRead, ArribaAlignedRead? supplementary = null,
         int kmerLength = 3, float kmerContent = DefaultArribaMaxKmerContent)
@@ -1304,7 +1423,7 @@ public static partial class OncologyAnalyzer
         ArribaAlignedRead[] mates = { mate1, mate2OrSplitRead };
         for (int mate = 0; mate < 2; mate++)
         {
-            string seq = mates[mate].Sequence;
+            string seq = ArribaReadBases(mates[mate].Sequence ?? throw new ArgumentException("The alignment has no sequence.", mate == 0 ? nameof(mate1) : nameof(mate2OrSplitRead)));
             if (seq.Length < kmerLength)
             {
                 continue;
