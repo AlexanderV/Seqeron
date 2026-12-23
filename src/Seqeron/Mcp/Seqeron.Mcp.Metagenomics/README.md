@@ -21,20 +21,20 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 |------|-------------|
 | `accessory_genes` | Summarise accessory clusters (present in >1 but not all genomes) with their genome membership and frequency = genomeCount / totalGenomes. |
 | `alpha_diversity` | Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector. |
-| `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples. |
+| `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples; optional rooted Newick tree adds unweighted / weighted / normalized weighted UniFrac. |
 | `bin_contigs` | Cluster contigs into metagenome-assembled genomes using k-means over GC content, normalized coverage and tetranucleotide frequency (TETRA… |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
 | `construct_pangenome` | Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification per Tettelin 2005) from a set of… |
 | `core_gene_clusters` | Filter gene clusters down to the core set: those with genomeCount / totalGenomes >= threshold (Roary: present in at least 99% of samples). |
-| `core_genome_alignment` | Concatenate a single genome's representative sequences for the supplied core clusters into a per-genome alignment block. |
+| `core_genome_alignment` | Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). |
 | `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups. |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
 | `find_resistance_genes` | Search nucleotide genes for antibiotic-resistance markers via motif containment against a resistance database; |
-| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; |
+| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
 | `predict_functions` | Predict functional annotations for proteins by motif containment against a function database, returning function/pathway/KO and inferred… |
-| `select_phylogenetic_markers` | Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) with >= 1 parsimony-informative… |
+| `select_phylogenetic_markers` | Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) whose aligned members have >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers. |
 | `taxonomic_profile` | Aggregate per-read classifications into rank-wise abundances plus Shannon/Simpson diversity (computed at species level). |

@@ -131,7 +131,7 @@ $$
 
 ### 3.3 Preconditions and Validation
 
-`BuildTree` throws `ArgumentException` when fewer than two sequences are supplied or when the sequences are not aligned to equal length. `BuildTreeFromMatrix` throws `ArgumentException` when fewer than two taxa are supplied, when the matrix is missing, or when matrix dimensions do not match the taxon list. It also throws for duplicate taxon names, asymmetry or a non-zero diagonal. Both methods throw `ArgumentException` for a non-finite distance (NaN: no comparable site; +∞: saturated JC69/K80): UPGMA and NJ are not defined there, and ape `nj`, SciPy `linkage` and scikit-bio `upgma` reject such input. Negative distances are not meaningful (UPGMA clamps the resulting branch lengths at 0). `BuildTree` computes the distance matrix first, validates it and then dispatches to the chosen tree builder.
+`BuildTree` throws `ArgumentException` when fewer than two sequences are supplied or when the sequences are not aligned to equal length. `BuildTreeFromMatrix` throws `ArgumentException` when fewer than two taxa are supplied, when the matrix is missing, or when matrix dimensions do not match the taxon list. It also throws for duplicate taxon names, asymmetry or a non-zero diagonal. Both methods throw `ArgumentException` for a non-finite distance (NaN: no comparable site; +∞: saturated JC69/K80): UPGMA and NJ are not defined there, and ape `nj`, SciPy `linkage` and scikit-bio `upgma` reject such input. Negative distances are not meaningful (UPGMA clamps the resulting branch lengths at 0). An undefined `DistanceMethod`/`TreeMethod` value throws `ArgumentOutOfRangeException`. Finite distances above 1e290 are divided by a power of two before building and the branch lengths multiplied back (both methods are linear in the distances), so row sums cannot overflow; a branch length that itself exceeds the double range throws `ArgumentException`. `BuildTree` computes the distance matrix first, validates it and then dispatches to the chosen tree builder.
 
 ## 4. Algorithm
 
@@ -229,6 +229,8 @@ The repository first computes a distance matrix unless one is supplied directly.
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | NJ centre returned as `Root` | Representation | `Root` has three children; it is not an inferred evolutionary root | accepted | N-ary `PhyloNode` |
+
+`BuildTree(sequences, distanceMethod, treeMethod, DistanceOptions)` builds the tree on complete-deletion and/or gamma distances (ape `nj(dist.dna(x, gamma = , pairwise.deletion = ))`); MCP `build_phylogenetic_tree` parameters `completeDeletion`, `gammaShape`.
 
 ## 6. Edge Cases and Limitations
 

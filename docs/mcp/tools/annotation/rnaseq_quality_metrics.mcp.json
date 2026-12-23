@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateQualityMetrics",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1222",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1352",
   "description": "Compute basic RNA-seq QC metrics: mapping rate, exonic rate, rRNA rate, and number of detected genes.",
   "inputSchema": {
     "type": "object",
@@ -14,7 +14,8 @@
       "mappedReads": { "type": "number", "description": "Reads mapped to the reference", "minimum": 0 },
       "exonicReads": { "type": "number", "description": "Reads mapped to exonic regions", "minimum": 0 },
       "rRnaReads": { "type": "number", "description": "Reads mapped to rRNA loci", "minimum": 0 },
-      "geneCounts": { "type": "array", "items": { "type": "number" }, "description": "Per-gene read counts" }
+      "geneCounts": { "type": "array", "items": { "type": "number" }, "description": "Per-gene read counts" },
+      "minimumGeneReads": { "type": "number", "description": "Reads from which a gene counts as detected; default any positive count, RNA-SeQC uses 5", "default": 0 }
     },
     "required": ["totalReads", "mappedReads", "exonicReads", "rRnaReads", "geneCounts"]
   },
@@ -24,7 +25,7 @@
       "mappingRate": { "type": "number", "description": "mappedReads / totalReads" },
       "exonicRate": { "type": "number", "description": "exonicReads / mappedReads" },
       "rRnaRate": { "type": "number", "description": "rRnaReads / mappedReads" },
-      "detectedGenes": { "type": "integer", "description": "genes with count > 0" }
+      "detectedGenes": { "type": "integer", "description": "genes with a positive count of at least minimumGeneReads" }
     },
     "required": ["mappingRate", "exonicRate", "rRnaRate", "detectedGenes"]
   },

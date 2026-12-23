@@ -141,7 +141,7 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 **Not implemented:**
 
-- Pairing the symmetric CpG/CHG cytosines of the two strands into one unit (Schultz notes CG counts may be combined across strands) and read alignment; **users should rely on:** `CalculateMethylationFromBisulfite` for read-derived levels, or external tools (Bismark) for full WGBS calling. Each strand's cytosine is reported separately.
+- Read alignment; **users should rely on:** `CalculateMethylationFromBisulfite` for read-derived levels, or external tools (Bismark) for full WGBS calling. `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
 
 ### 5.4 Deviations and Assumptions
 
@@ -168,7 +168,7 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 ### 6.2 Limitations
 
-A cytosine whose context window is incomplete (end of sequence) or contains a non-ACGT base is unclassified (Bismark: unknown context `U`); other IUPAC letters are not expanded (Bismark maps them to N when preparing genomes). It does not pair symmetric CpG/CHG contexts across strands and does not perform read alignment. `GlobalMethylation` aggregates every supplied site whatever its type (CpG, CHG, CHH, N6A, N4C). The binomial gate needs a caller-supplied background rate (no control-sequence estimation) and reconstructs m = round(level·coverage). Methylation levels are only as meaningful as the coverage supplied; sequence-only input yields zero-level placeholder sites.
+A cytosine whose context window is incomplete (end of sequence) or contains a non-ACGT base is unclassified (Bismark: unknown context `U`); other IUPAC letters are not expanded (Bismark maps them to N when preparing genomes). It reports each strand's cytosine separately (strand pairing: `MergeStrands`, EPIGEN-BISULF-001) and does not perform read alignment. `GlobalMethylation` aggregates every supplied site whatever its type (CpG, CHG, CHH, N6A, N4C). The binomial gate needs a background rate — caller-supplied or estimated from an unmethylated control with `EstimateNonConversionRate` (EPIGEN-BISULF-001, methylpy `calculate_non_conversion_rate`) — and reconstructs m = round(level·coverage). Methylation levels are only as meaningful as the coverage supplied; sequence-only input yields zero-level placeholder sites.
 
 ## 7. Examples and Related Material
 

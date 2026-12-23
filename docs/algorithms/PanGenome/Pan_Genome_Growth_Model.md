@@ -6,11 +6,11 @@
 | Test Unit ID | PANGEN-HEAP-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-The pan-genome growth model quantifies how many *new* gene clusters are discovered as additional genomes of a species are sequenced, and from that decides whether the pan-genome is **open** (new genes keep accumulating) or **closed** (the gene pool is bounded). It fits Heaps' law `n(N) = K · N^(−α)` to the number of new gene clusters contributed by the N-th genome, averaged over many random genome orderings, following the micropan `heaps()` reference implementation [3] of the model introduced by Tettelin et al. [1][2]. The fit is a deterministic least-squares estimate over box-constrained parameters; the open/closed verdict is the threshold rule α < 1 ⇒ open [2][3].
+The pan-genome growth model quantifies how many *new* gene clusters are discovered as additional genomes of a species are sequenced, and from that decides whether the pan-genome is **open** (new genes keep accumulating) or **closed** (the gene pool is bounded). It fits Heaps' law `n(N) = K · N^(−α)` to the number of new gene clusters contributed by the N-th genome, averaged over all genome orderings, following the micropan `heaps()` reference implementation [3] of the model introduced by Tettelin et al. [1][2]. The fit is a deterministic least-squares estimate over box-constrained parameters; the open/closed verdict is the threshold rule α < 1 ⇒ open [2][3].
 
 ## 2. Scientific / Formal Basis
 
@@ -33,6 +33,12 @@ J(K, α) = sqrt( Σ_i (y_i − K · x_i^(−α))² ) / |x|
 ```
 
 with box constraints `K ∈ [0, 10000]`, `α ∈ [0, 2]` and start values `(mean count at N=2, 1)` [3].
+
+Only the mean count at each N affects the minimizer, and its expectation over all G! orderings has
+a closed form: a cluster present in k of G genomes first appears at position N with probability
+`C(G−N, k−1)/C(G, k)` (hypergeometric rarefaction, as vegan `specaccum(method="exact")` [4];
+Tettelin 2005 averaged over all orderings [1]). This is the n.perm → ∞ limit of micropan's random
+sampling and is the default.
 
 ### 2.4 Properties and Invariants
 
@@ -60,7 +66,7 @@ with box constraints `K ∈ [0, 10000]`, `α ∈ [0, 2]` and start values `(mean
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `matrix` | `IEnumerable<GenePresenceRow>` | required | Gene presence/absence rows, one per genome | nullable; rows with no clusters → degenerate fit |
-| `permutations` | `int` | 100 | Random genome orderings pooled for the fit (micropan n.perm) | ≥ 1 (clamped) |
+| `permutations` | `int` | 0 | 0 = all orderings (closed form); > 0 = sampled orderings (micropan n.perm), 1 = given row order | ≤ 0 means all |
 | `genomes` (overload) | `IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>>` | required | Genomes to cluster then fit | nullable/empty → degenerate fit |
 | `identityThreshold` (overload) | `double` | 0.9 | CD-HIT identity cutoff for clustering | [0,1] |
 
@@ -75,15 +81,15 @@ with box constraints `K ∈ [0, 10000]`, `α ∈ [0, 2]` and start values `(mean
 
 ### 3.3 Preconditions and Validation
 
-Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercept=0, Alpha=0, IsOpen=false, predictor→0)` rather than an exception, because the new-gene curve `N = 2..G` is undefined below 2 genomes [3]. Cluster presence is read from `GenePresenceRow.GenePresence` (true = present); duplicate/over-counted presence is collapsed to binary [3]. Cluster ordering across rows is stabilized by first appearance so the matrix columns are deterministic.
+Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercept=0, Alpha=0, IsOpen=false, predictor→0)` rather than an exception, because the new-gene curve `N = 2..G` is undefined below 2 genomes [3]. When α is not identifiable (G = 2: one abscissa; or no new cluster at any N) α = 1, micropan's start value, is reported (`IsOpen = false`); K = 2·mean(y) (0 for an all-zero curve). Cluster presence is read from `GenePresenceRow.GenePresence` (true = present); duplicate/over-counted presence is collapsed to binary [3]. Cluster ordering across rows is stabilized by first appearance so the matrix columns are deterministic.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. Collect the distinct cluster IDs (matrix columns) and build a binary presence vector per genome (any present → 1) [3].
-2. For each of `permutations` orderings (the first is the natural input order; the rest Fisher-Yates shuffles), walk genomes in order and count, at each position N ≥ 2, clusters appearing for the first time [3].
-3. Pool all (N, new-count) points: `x = rep(2:G, permutations)`, `y` = stacked counts [3].
+2. Default: from the histogram of cluster occupancies compute the expected number of first appearances at each N = 2..G over all orderings [4].
+3. `permutations > 0`: instead count first appearances along sampled orderings (1 = given row order; otherwise Fisher-Yates shuffles of the rows sorted by genome id, as micropan `panMatrix()` orders them) and pool `x = rep(2:G, permutations)`, `y` = stacked counts [3].
 4. Minimize `J(K,α) = sqrt(Σ(y − K·x^(−α))²)/|x|` over `K ∈ [0,10000]`, `α ∈ [0,2]` from start `(mean y at N=2, 1)` [3].
 5. Return K, α, `IsOpen = α < 1`, and the predictor `N ↦ K·N^(−α)` [3].
 
@@ -97,7 +103,8 @@ Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercep
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| New-gene curve (all perms) | O(P · G · C) | O(G · C) | P permutations, G genomes, C clusters |
+| New-gene curve, all orderings | O(G · C + G²) | O(G · C) | G genomes, C clusters |
+| New-gene curve, sampled | O(P · G · C) | O(G · C) | P permutations |
 | Objective evaluation | O(P · G) | O(P · G) | per (K,α) point pool size |
 | Bounded minimization | O(I · P · G) | O(P · G) | I = coordinate-descent iterations (deterministic) |
 
@@ -113,7 +120,7 @@ Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercep
 
 ### 5.2 Current Behavior
 
-The new-gene curve is computed exactly per INV-02 over the binary matrix. The micropan `optim(L-BFGS-B)` call is realized as deterministic coordinate descent with geometric step refinement over the identical objective, bounds, and start point; for data on an exact power curve within bounds it converges to the analytic optimum to < 1e-9 (see TestSpec M1/M2). Permutations use a fixed seed and the natural input order for the first ordering, so fixed-order / permutation-invariant fits are exactly reproducible. **Search reuse:** the suffix tree is **not** applicable — this unit does no substring/pattern search; it counts set first-appearances and fits a power curve, so no occurrence-enumeration structure is involved.
+The new-gene curve is computed exactly per INV-02 over the binary matrix. The micropan `optim(L-BFGS-B)` call is realized as deterministic coordinate descent with geometric step refinement over the identical objective, bounds, and start point; for data on an exact power curve within bounds it converges to the analytic optimum to < 1e-9 (see TestSpec M1/M2). The default fit is exact and independent of row order; sampled orderings use a fixed seed (100 shuffles of 5 genomes gave α between 0.53 and 1.36 over 1000 seeds for a matrix whose all-orderings α is 0.936, which is why sampling is not the default). **Search reuse:** the suffix tree is **not** applicable — this unit does no substring/pattern search; it counts set first-appearances and fits a power curve, so no occurrence-enumeration structure is involved.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -139,7 +146,7 @@ The new-gene curve is computed exactly per INV-02 over the binary matrix. The mi
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Coordinate descent vs L-BFGS-B | Assumption | Optimizer method differs; objective/bounds/start identical | accepted | Verified to match analytic optimum < 1e-9 (INV-05) |
-| 2 | Fixed-seed permutations, natural first order | Assumption | RNG stream differs from R `sample()` | accepted | Makes fixed-order/invariant fits reproducible; averaging principle unchanged |
+| 2 | All-orderings mean instead of 100 random orderings | Choice | Expected value of micropan's sample; no Monte-Carlo noise | accepted | Sampling available with `permutations > 0` (RNG stream differs from R `sample()`) |
 
 ## 6. Edge Cases and Limitations
 
@@ -155,7 +162,7 @@ The new-gene curve is computed exactly per INV-02 over the binary matrix. The mi
 
 ### 6.2 Limitations
 
-The fit is meaningful only with several genomes (Tettelin 2008 emphasizes many strains [2]); with few genomes α is poorly determined. The α∈[0,2] bound caps very steep decays at 2 (matching micropan). Permutation averaging here uses a fixed seed; absolute α on noisy real matrices is permutation-sensitive and should be read with the openness verdict, not as a high-precision constant.
+The fit is meaningful only with several genomes (Tettelin 2008 emphasizes many strains [2]); with few genomes α is poorly determined. The α∈[0,2] bound caps very steep decays at 2 (matching micropan). Sampled fits (`permutations > 0`) are Monte-Carlo estimates and can cross α = 1 for small G.
 
 ## 7. Examples and Related Material
 
@@ -167,11 +174,11 @@ The fit is meaningful only with several genomes (Tettelin 2008 emphasizes many s
 var genomes = /* IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> */;
 var clusters = PanGenomeAnalyzer.ClusterGenes(genomes).ToList();
 var matrix = PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(genomes, clusters);
-var fit = PanGenomeAnalyzer.FitHeapsLaw(matrix, permutations: 100);
+var fit = PanGenomeAnalyzer.FitHeapsLaw(matrix); // all genome orderings
 // fit.IsOpen == fit.Alpha < 1.0; fit.PredictNewGenes(50) = expected new genes at genome 50
 ```
 
-**Numerical walk-through:** A fixed-order matrix where genome 2 introduces 8 clusters absent in genome 1 and genome 3 introduces 4 clusters absent in genomes 1–2 gives the new-gene curve `x=[2,3], y=[8,4]`. Solving `K·2^(−α)=8`, `K·3^(−α)=4`: `8/4=(3/2)^α ⇒ α = ln2/ln(3/2) = 1.7095113`, `K = 8·2^α = 26.1640014`. Since α > 1, the pan-genome is **closed**.
+**Numerical walk-through:** With `permutations: 1` (given order), a matrix where genome 2 introduces 8 clusters absent in genome 1 and genome 3 introduces 4 clusters absent in genomes 1–2 gives the new-gene curve `x=[2,3], y=[8,4]`. Solving `K·2^(−α)=8`, `K·3^(−α)=4`: `8/4=(3/2)^α ⇒ α = ln2/ln(3/2) = 1.7095113`, `K = 8·2^α = 26.1640014`. Since α > 1, the pan-genome is **closed**.
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -183,3 +190,4 @@ var fit = PanGenomeAnalyzer.FitHeapsLaw(matrix, permutations: 100);
 1. Tettelin H, Masignani V, Cieslewicz MJ, Donati C, Medini D, et al. 2005. Genome analysis of multiple pathogenic isolates of *Streptococcus agalactiae*: Implications for the microbial "pan-genome". PNAS 102(39):13950–13955. https://doi.org/10.1073/pnas.0506758102
 2. Tettelin H, Riley D, Cattuto C, Medini D. 2008. Comparative genomics: the bacterial pan-genome. Current Opinion in Microbiology 11(5):472–477. https://doi.org/10.1016/j.mib.2008.09.006
 3. Snipen L, Liland KH. micropan: Microbial Pan-Genome Analysis — `heaps()` (R/powerlaw.R). https://raw.githubusercontent.com/larssnip/micropan/master/R/powerlaw.R
+4. vegan `specaccum()` (R/specaccum.R), method "exact". https://raw.githubusercontent.com/vegandevs/vegan/master/R/specaccum.R

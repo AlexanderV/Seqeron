@@ -71,4 +71,28 @@ public class DetectRearrangementsTests
             Assert.That(items[1].Position, Is.EqualTo(40));
         });
     }
+
+    [Test]
+    public void DetectRearrangements_CircularChromosomes_RotationIsNoBreakpoint()
+    {
+        var g1 = new[] { G("B", '+', 0), G("C", '+', 20), G("A", '+', 40) };
+        var g2 = new[]
+        {
+            new GeneInput("A", "G2", 0, 10, '+'),
+            new GeneInput("B", "G2", 20, 30, '+'),
+            new GeneInput("C", "G2", 40, 50, '+')
+        };
+        var map = new Dictionary<string, string> { ["A"] = "A", ["B"] = "B", ["C"] = "C" };
+
+        var linear = AnalysisTools.DetectRearrangements(g1, g2, map);
+        var circular = AnalysisTools.DetectRearrangements(g1, g2, map, ["G1", "G2"]);
+
+        Assert.Multiple(() =>
+        {
+            // Linear, unoriented: B-C common, C-A new (1), telomeres: B-left no, A-right no => 3 - 1 - 0 = 2.
+            Assert.That(linear.BreakpointDistance, Is.EqualTo(2.0));
+            Assert.That(circular.Items, Is.Empty);
+            Assert.That(circular.BreakpointDistance, Is.Zero);
+        });
+    }
 }

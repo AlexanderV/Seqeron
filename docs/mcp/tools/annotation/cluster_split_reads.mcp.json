@@ -5,13 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.ClusterSplitReads",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L510",
-  "description": "Cluster split reads into breakpoint candidates.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L183",
+  "description": "Cluster split reads into one-sided breakpoints by junction coordinate and clip side (quality = supporting reads).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "splitReads": { "type": "array", "description": "Split reads to cluster", "items": { "type": "object" } },
-      "clusterDistance": { "type": "integer", "description": "Maximum distance (nt) between primary positions in a cluster", "default": 10 },
+      "clusterDistance": { "type": "integer", "description": "Maximum gap (nt) between adjacent junction positions in a cluster", "default": 10 },
       "minSupport": { "type": "integer", "description": "Minimum supporting reads per cluster", "default": 2 }
     },
     "required": ["splitReads"]
@@ -27,7 +27,9 @@
             "chromosome1": { "type": "string" }, "position1": { "type": "integer" }, "strand1": { "type": "string" },
             "chromosome2": { "type": "string" }, "position2": { "type": "integer" }, "strand2": { "type": "string" },
             "supportingReads": { "type": "integer" },
-            "quality": { "type": "number", "description": "min(support*15, 100)" }
+            "quality": { "type": "number", "description": "Number of supporting reads" },
+            "type": { "type": ["string", "null"] },
+            "insertionLength": { "type": ["integer", "null"] }
           },
           "required": ["chromosome1", "position1", "strand1", "chromosome2", "position2", "strand2", "supportingReads", "quality"]
         }
@@ -47,7 +49,7 @@
           { "readId": "r2", "chromosome": "chr1", "primaryPosition": 1004, "supplementaryPosition": 2000, "clipLength": 30, "clippedSequence": "A…" }
         ]
       },
-      "output": { "breakpoints": [ { "position1": 1002, "position2": 2000, "supportingReads": 2, "quality": 30 } ] }
+      "output": { "breakpoints": [ { "position1": 2000, "position2": 2000, "supportingReads": 2, "quality": 2 } ] }
     },
     {
       "name": "Below minimum support",

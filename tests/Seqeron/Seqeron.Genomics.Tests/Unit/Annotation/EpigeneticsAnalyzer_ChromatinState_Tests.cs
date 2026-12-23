@@ -101,10 +101,11 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present,
+            method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable);
 
         Assert.That(state, Is.EqualTo(ChromatinState.Heterochromatin),
-            "H3K9me3 marks constitutive heterochromatin (Roadmap Het)");
+            "H3K9me3 marks constitutive heterochromatin (Roadmap Het) in the legacy signature table; the Roadmap18 model call is the near-tie ZNF/Rpts");
     }
 
     // M8 — H3K4me3 + H3K27me3 → bivalent promoter (Roadmap TssBiv), not active or repressed
@@ -287,7 +288,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
             (0, 1000, "H3K4me3", 0.8),    // active promoter (TssA)
             (2000, 3000, "H3K27me3", 0.7), // repressed (ReprPC)
             (4000, 5000, "H3K36me3", 0.9), // transcribed (Tx)
-            (6000, 7000, "H3K9me3", 0.9),  // heterochromatin (Het)
+            (6000, 7000, "H3K9me3", 0.9),  // Roadmap18 model: near tie ZNF/Rpts 0.4412 vs Het 0.4156 (numpy) → ZNF/Rpts
         };
 
         var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods).ToList();
@@ -298,7 +299,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
             Assert.That(ann[0].PredictedState, Is.EqualTo(ChromatinState.ActivePromoter), "H3K4me3 → TssA");
             Assert.That(ann[1].PredictedState, Is.EqualTo(ChromatinState.Repressed), "H3K27me3 → ReprPC");
             Assert.That(ann[2].PredictedState, Is.EqualTo(ChromatinState.Transcribed), "H3K36me3 → Tx");
-            Assert.That(ann[3].PredictedState, Is.EqualTo(ChromatinState.Heterochromatin), "H3K9me3 → Het");
+            Assert.That(ann[3].PredictedState, Is.EqualTo(ChromatinState.ZnfRepeats), "H3K9me3 → ZNF/Rpts (Roadmap18 argmax; the legacy table says Het)");
             Assert.That(ann[0].Mark, Is.EqualTo("H3K4me3"), "mark identity is preserved");
         });
     }
@@ -333,7 +334,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
         {
             Assert.That(ann[0].PredictedState, Is.EqualTo(ChromatinState.WeakEnhancer), "H3K4me1 → poised/weak enhancer");
             Assert.That(ann[1].PredictedState, Is.EqualTo(ChromatinState.ActiveEnhancer), "H3K27ac → active enhancer");
-            Assert.That(ann[2].PredictedState, Is.EqualTo(ChromatinState.ActivePromoter), "H3K9ac → active promoter");
+            Assert.That(ann[2].PredictedState, Is.EqualTo(ChromatinState.LowSignal), "H3K9ac is not a mark of the Roadmap model → no information → LowSignal (legacy table: active promoter, Wang 2008)");
             Assert.That(ann[3].PredictedState, Is.EqualTo(ChromatinState.LowSignal), "unrecognised mark → LowSignal");
         });
     }
@@ -374,9 +375,9 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
         });
     }
 
-    // M14b — peak strength label reflects the region's max score (Strong > 0.8)
+    // M14b — the peak label is the MACS output class (narrowPeak), not a score tier (audit A14.2)
     [Test]
-    public void FindAccessibleRegions_HighScore_StrongPeakLabel()
+    public void FindAccessibleRegions_HighScore_NarrowPeakLabel()
     {
         var signal = Enumerable.Range(0, 21).Select(i => (i * 10, 0.9)).ToList();
 
@@ -386,7 +387,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
         Assert.Multiple(() =>
         {
             Assert.That(regions, Has.Count.EqualTo(1), "one contiguous region");
-            Assert.That(regions[0].PeakType, Is.EqualTo("Strong"), "max score 0.9 (> 0.8) → Strong label");
+            Assert.That(regions[0].PeakType, Is.EqualTo("narrowPeak"), "MACS bdgpeakcall output class; the unsourced Strong/Moderate/Weak tiers were removed");
         });
     }
 

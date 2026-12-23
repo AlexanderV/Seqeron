@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Analysis;
@@ -56,15 +57,14 @@ public static partial class ProteinMotifFinder
         string Description);
 
     /// <summary>
-    /// A profile-HMM domain hit carrying the Viterbi bit <see cref="Score"/> and the HMMER
-    /// E-value derived from the profile's <c>STATS LOCAL VITERBI</c> Gumbel calibration.
+    /// A profile-HMM domain hit: its envelope, the HMMER domain bit <see cref="Score"/> and independent E-value.
     /// </summary>
     /// <param name="Name">Domain family name (e.g. "SH3").</param>
     /// <param name="Accession">Pfam accession (e.g. "PF00018").</param>
-    /// <param name="Start">0-based start of the scored span (sequence start for the glocal score).</param>
-    /// <param name="End">0-based inclusive end of the scored span.</param>
-    /// <param name="Score">Viterbi log-odds score in bits.</param>
-    /// <param name="EValue">Viterbi E-value E = P·Z (P from the profile's Gumbel STATS, Z = database size).</param>
+    /// <param name="Start">0-based start of the domain envelope (HMMER <c>env from</c> − 1).</param>
+    /// <param name="End">0-based inclusive end of the domain envelope (HMMER <c>env to</c> − 1).</param>
+    /// <param name="Score">Null2-corrected domain bit score (local Forward log-odds).</param>
+    /// <param name="EValue">HMMER i-Evalue E = P·Z (P from the profile's <c>STATS LOCAL FORWARD</c> exponential tail, Z = database size).</param>
     /// <param name="Description">Domain description.</param>
     public readonly record struct ProteinDomainHit(
         string Name,
@@ -169,9 +169,14 @@ public static partial class ProteinMotifFinder
 
     /// <summary>
     /// Common protein motifs in PROSITE format.
-    /// PROSITE patterns verified against https://prosite.expasy.org/ (Hulo et al. 2007).
-    /// Non-PROSITE patterns verified against published literature — see inline references.
+    /// PROSITE patterns are the PA lines of <c>prosite.dat</c> release 2026_04; the other entries are consensus
+    /// sequences from the literature (inline references).
     /// </summary>
+    /// <remarks>
+    /// Short consensus patterns match by chance very often: PROSITE flags all its entries here except
+    /// PS00018 and PS00028 with <c>SKIP-FLAG=TRUE</c>, and the NES consensus has about 12 % precision
+    /// (Xu et al. 2015, PMC4410651). A hit is a candidate site, not evidence of function.
+    /// </remarks>
     public static readonly IReadOnlyDictionary<string, PrositePattern> CommonMotifs = new Dictionary<string, PrositePattern>
     {
         // PROSITE PS00001: N-glycosylation site — https://prosite.expasy.org/PS00001
@@ -184,10 +189,13 @@ public static partial class ProteinMotifFinder
         ["PS00006"] = new("PS00006", "CK2_PHOSPHO_SITE", "[ST]-x(2)-[DE]", @"[ST].{2}[DE]", "Casein kinase II phosphorylation site"),
 
         // PROSITE PS00004: cAMP/cGMP-dependent phosphorylation site — https://prosite.expasy.org/PS00004
-        ["PS00004"] = new("PS00004", "CAMP_PHOSPHO_SITE", "[RK](2)-x-[ST]", @"[RK]{2}.[ST]", "cAMP-dependent phosphorylation site"),
+        ["PS00004"] = new("PS00004", "CAMP_PHOSPHO_SITE", "[RK](2)-x-[ST]", @"[RK]{2}.[ST]", "cAMP- and cGMP-dependent protein kinase phosphorylation site"),
 
         // PROSITE PS00007: Tyrosine kinase phosphorylation site 1 — https://prosite.expasy.org/PS00007
         ["PS00007"] = new("PS00007", "TYR_PHOSPHO_SITE_1", "[RK]-x(2)-[DE]-x(3)-Y", @"[RK].{2}[DE].{3}Y", "Tyrosine kinase phosphorylation site 1"),
+
+        // PROSITE PS60007: Tyrosine kinase phosphorylation site 2 (documented with PS00007 in PDOC00007)
+        ["PS60007"] = new("PS60007", "TYR_PHOSPHO_SITE_2", "[RK]-x(3)-[DE]-x(2)-Y", @"[RK].{3}[DE].{2}Y", "Tyrosine kinase phosphorylation site 2"),
 
         // PROSITE PS00008: N-myristoylation site — https://prosite.expasy.org/PS00008
         ["PS00008"] = new("PS00008", "MYRISTYL", "G-{EDRKHPFYW}-x(2)-[STAGCN]-{P}", @"G[^EDRKHPFYW].{2}[STAGCN][^P]", "N-myristoylation site"),
@@ -213,26 +221,26 @@ public static partial class ProteinMotifFinder
         ["PS00029"] = new("PS00029", "LEUCINE_ZIPPER", "L-x(6)-L-x(6)-L-x(6)-L", @"L.{6}L.{6}L.{6}L", "Leucine zipper pattern"),
 
         // NLS — Monopartite nuclear localization signal
-        // Consensus: K-K/R-X-K/R (Chelsky et al. 1989; Dingwall & Laskey 1991)
-        // Position 1 is K only per Chelsky consensus; confirmed by Wikipedia "Nuclear localization sequence"
+        // Loose consensus K(K/R)X(K/R), Lys required at P1 (Lange et al. 2007, JBC 282:5101-5, PMC4502416;
+        // proposed by Chelsky et al. 1989, Mol Cell Biol 9:2487-92)
         ["NLS1"] = new("NLS1", "NLS_MONOPARTITE", "K-[KR]-x-[KR]", @"K[KR].[KR]", "Monopartite nuclear localization signal"),
 
         // NES — Nuclear export signal (CRM1-dependent)
-        // General NES consensus: Φ1-x(2,3)-Φ2-x(2,3)-Φ3-x-Φ4 where Φ = L,I,V,F,M
-        // la Cour et al. (2004) Protein Eng Des Sel 17:527-536
-        // All Φ positions allow full hydrophobic set per paper definition
+        // Φ1-x(2,3)-Φ2-x(2,3)-Φ3-x-Φ4, Φ = L, I, V, F or M (la Cour et al. 2004, Protein Eng Des Sel
+        // 17:527-536, as restated by Xu et al. 2015, PMC4410651)
         ["NES1"] = new("NES1", "NES", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]", @"[LIVFM].{2,3}[LIVFM].{2,3}[LIVFM].[LIVFM]", "Nuclear export signal"),
 
-        // SIM — SUMO-interacting motif (type b)
-        // Consensus: Ψ-x-Ψ-Ψ where Ψ = V/I/L (Hecker et al. 2006, JBC 281:16117-27)
+        // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V. Hecker et al. 2006
+        // (JBC 281:16117-27) also describe the inverted core Ψ-Ψ-x-Ψ (TTRAP "IVDV") and flanking acidic
+        // residues; neither is part of this pattern.
         ["SIM1"] = new("SIM1", "SUMO_INTERACTION", "[VIL]-x-[VIL]-[VIL]", @"[VIL].[VIL][VIL]", "SUMO interaction motif"),
 
         // WW domain binding motif — PY motif
-        // Consensus: PPxY (Chen & Sudol 1995, PNAS 92:7819-23)
+        // Core PPxY of the preliminary consensus XPPXY (Chen & Sudol 1995, PNAS 92:7819-23); ELM LIG_WW_1 = PP.Y
         ["WW1"] = new("WW1", "WW_BINDING", "P-P-x-Y", @"PP.Y", "WW domain binding motif (PY motif)"),
 
         // SH3 domain binding motif class I
-        // Consensus: +xxPxxP where + = R/K (Mayer 2001, J Cell Sci 114:1253-63)
+        // Consensus +xxPxxP, + = basic residue (Mayer 2001, J Cell Sci 114:1253-63); ELM LIG_SH3_1 also accepts Y
         ["SH3_1"] = new("SH3_1", "SH3_BINDING_1", "[RK]-x(2)-P-x(2)-P", @"[RK].{2}P.{2}P", "SH3 domain binding motif class I"),
     };
 
@@ -307,14 +315,18 @@ public static partial class ProteinMotifFinder
         string patternId = "") =>
         Scan(proteinSequence, regexPattern, ignoreCase: true,
             new PrositeScanOptions(NoOverlaps: noOverlaps, AllowIncludes: allowIncludes, MaxUnknownResidues: -1),
-            motifName, patternId);
+            restartAtNTerminus: false, motifName, patternId);
 
     /// <summary>Port of the ps_scan <c>scanPattern</c> loop.</summary>
+    /// <param name="restartAtNTerminus">
+    /// ps_scan resumes on the rest of the sequence, whose first residue satisfies <c>^</c> again.
+    /// </param>
     private static IEnumerable<MotifMatch> Scan(
         string proteinSequence,
         string regexPattern,
         bool ignoreCase,
         PrositeScanOptions options,
+        bool restartAtNTerminus,
         string motifName,
         string patternId)
     {
@@ -330,7 +342,7 @@ public static partial class ProteinMotifFinder
 
         while (position < upper.Length)
         {
-            Match match = regex.Match(upper, position);
+            Match match = regex.Match(upper, position, restartAtNTerminus);
             if (!match.Success)
                 yield break;
 
@@ -368,6 +380,9 @@ public static partial class ProteinMotifFinder
     /// either a 'D' or a 'N', or both (and similarly for Z)"). An <c>X</c> in the sequence is
     /// matched only by pattern positions that accept any residue (<c>x</c>) or by exclusions
     /// <c>{...}</c>, as in ps_scan for user patterns (<c>-p</c>) and with <c>-x 0</c>.
+    /// A bracketed terminus (<c>[&lt;A]</c>) is also satisfied at the residue after the start of the previous
+    /// hit, inside the protein, because ps_scan resumes on the cut sequence: <c>[&lt;A]-C</c> hits every C of
+    /// <c>CCC</c>. No PROSITE entry uses that form; a leading <c>&lt;</c> matches at the N-terminus only.
     /// A null/empty sequence or pattern gives no hits.
     /// </remarks>
     /// <param name="proteinSequence">Protein sequence, any case.</param>
@@ -398,7 +413,9 @@ public static partial class ProteinMotifFinder
     {
         string regex = ToRegex(prositePattern, matchAmbiguityCodes: true,
             acceptUnknown: options.MaxUnknownResidues != 0, nonGreedy: options.NonGreedy);
-        return Scan(proteinSequence, regex, ignoreCase: false, options, motifName, patternId);
+        // ps_scan stops after the first hit of a pattern that starts with '<'.
+        bool restartAtNTerminus = !regex.StartsWith('^');
+        return Scan(proteinSequence, regex, ignoreCase: false, options, restartAtNTerminus, motifName, patternId);
     }
 
     /// <summary>
@@ -714,7 +731,7 @@ public static partial class ProteinMotifFinder
         if (element.CTerminus)
             return core.Length == 0 ? "$" : "(?:" + core + "|$)";
         if (element.NTerminus)
-            return core.Length == 0 ? "^" : "(?:^|" + core + ")";
+            return core.Length == 0 ? "^" : "(?:" + core + "|^)";
         return core;
     }
 
@@ -989,7 +1006,7 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < WeightMatrixColumns)
             return sites;
 
-        string upper = proteinSequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(proteinSequence);
         double[][] weights = (options.Prokaryote, options.OriginalZeroCounts) switch
         {
             (false, false) => EukaryoticWeights,
@@ -1025,8 +1042,8 @@ public static partial class ProteinMotifFinder
         return new SignalPeptide(
             CleavagePosition: site + 1,
             Score: score,
-            SignalSequence: proteinSequence[..site].ToUpperInvariant(),
-            WindowSequence: proteinSequence.Substring(windowStart, windowLength).ToUpperInvariant(),
+            SignalSequence: SequenceCase.ToUpperAscii(proteinSequence[..site]),
+            WindowSequence: SequenceCase.ToUpperAscii(proteinSequence.Substring(windowStart, windowLength)),
             IsLikelySignalPeptide: score >= minWeight);
     }
 
@@ -1079,25 +1096,38 @@ public static partial class ProteinMotifFinder
     private const int DefaultTransmembraneWindow = 19;
 
     /// <summary>
-    /// Default hydropathy threshold: a window whose mean Kyte-Doolittle score exceeds 1.6 is
-    /// considered part of a transmembrane segment (Kyte &amp; Doolittle 1982; Davidson background page).
+    /// Default hydropathy threshold. Kyte &amp; Doolittle (1982), p. 119: a 19-residue segment whose hydropathy
+    /// "averages greater than +1.6" is probably a membrane-spanning sequence.
     /// </summary>
     private const double DefaultTransmembraneThreshold = 1.6;
+
+    /// <summary>
+    /// Scale values have one decimal, so window means often equal the threshold exactly (sum 30.4 over 19 residues).
+    /// Rounding error must not decide such a window; means of different sums are at least 0.1 / window apart.
+    /// </summary>
+    private const double TransmembraneTieTolerance = 1e-9;
 
     /// <summary>
     /// Minimum span (residues) a candidate region must cover to be reported as a transmembrane helix.
     /// A single α-helix needs ≈18–21 residues to cross the ≈30 Å lipid bilayer, matching the
     /// 19-residue scanning window (each residue rises ≈1.5 Å along the helix axis). Set to the
-    /// window width so that any region containing at least one above-threshold window qualifies.
+    /// default window width, so at that width or wider any above-threshold window qualifies; a narrower
+    /// window needs a run of adjacent windows covering 19 residues.
     /// </summary>
     private const int MinTransmembraneHelixLength = DefaultTransmembraneWindow;
 
     /// <summary>
     /// Predicts transmembrane α-helices with the Kyte &amp; Doolittle (1982) hydropathy method:
     /// the mean hydropathy is computed over a sliding window of <paramref name="windowSize"/>
-    /// residues, and each maximal run of windows whose mean exceeds <paramref name="threshold"/>
+    /// residues, and each maximal run of windows whose mean is greater than <paramref name="threshold"/>
     /// is reported as a candidate transmembrane segment.
     /// </summary>
+    /// <remarks>
+    /// The profile is <see cref="SequenceStatistics.CalculateHydrophobicityProfile(string, int, double)"/>: the divisor is
+    /// always <paramref name="windowSize"/>, and a letter without a Kyte-Doolittle value (B, Z, X, *) adds 0, as
+    /// Biopython <c>protein_scale</c> does at the window centre. Neighbouring helices whose windows all pass are
+    /// reported as one segment; <see cref="PredictMembraneTopology"/> separates them and predicts the orientation.
+    /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
     /// <param name="windowSize">Sliding-window width; defaults to 19 (Kyte &amp; Doolittle 1982).</param>
     /// <param name="threshold">Mean-hydropathy cutoff; defaults to 1.6 (Kyte &amp; Doolittle 1982).</param>
@@ -1114,10 +1144,8 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || windowSize <= 0 || proteinSequence.Length < windowSize)
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Calculate hydropathy profile
-        var hydropathy = CalculateHydropathyProfile(upper, windowSize);
+        // Letters without a scale value (B, Z, X, *) add 0 and keep their place in the divisor.
+        List<double> hydropathy = SequenceStatistics.CalculateHydrophobicityProfile(proteinSequence, windowSize).ToList();
 
         // Find regions above threshold
         int? regionStart = null;
@@ -1125,7 +1153,7 @@ public static partial class ProteinMotifFinder
 
         for (int i = 0; i < hydropathy.Count; i++)
         {
-            if (hydropathy[i] >= threshold)
+            if (hydropathy[i] - threshold > TransmembraneTieTolerance)
             {
                 if (regionStart == null)
                 {
@@ -1147,7 +1175,7 @@ public static partial class ProteinMotifFinder
 
                 if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
                 {
-                    yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                    yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
                 }
 
                 regionStart = null;
@@ -1163,289 +1191,41 @@ public static partial class ProteinMotifFinder
 
             if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
             {
-                yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
             }
         }
-    }
-
-    /// <summary>
-    /// Kyte-Doolittle hydropathy scale (Kyte &amp; Doolittle 1982, J Mol Biol 157:105-132).
-    /// Values verified against QIAGEN CLC Genomics Workbench "Hydrophobicity scales" reference.
-    /// </summary>
-    private static readonly Dictionary<char, double> HydropathyScale = new()
-    {
-        {'A', 1.8}, {'R', -4.5}, {'N', -3.5}, {'D', -3.5}, {'C', 2.5},
-        {'Q', -3.5}, {'E', -3.5}, {'G', -0.4}, {'H', -3.2}, {'I', 4.5},
-        {'L', 3.8}, {'K', -3.9}, {'M', 1.9}, {'F', 2.8}, {'P', -1.6},
-        {'S', -0.8}, {'T', -0.7}, {'W', -0.9}, {'Y', -1.3}, {'V', 4.2}
-    };
-
-    /// <summary>
-    /// Computes the Kyte-Doolittle sliding-window hydropathy profile as the arithmetic mean of the
-    /// per-residue scores in each window (Biopython <c>protein_scale</c> with edge weight 1.0).
-    /// Non-standard residues (X, B, Z, *) carry no scale value and are excluded from the mean.
-    /// </summary>
-    private static List<double> CalculateHydropathyProfile(string sequence, int windowSize)
-    {
-        var profile = new List<double>();
-
-        for (int i = 0; i <= sequence.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (HydropathyScale.TryGetValue(sequence[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            profile.Add(count > 0 ? sum / count : 0);
-        }
-
-        return profile;
     }
 
     #endregion
 
     #region Disorder Prediction
 
+    // Maximum-likelihood cutoff of the normalized TOP-IDP scale: Campen et al. (2008) Protein Pept Lett 15:956-963.
+    private const double DefaultDisorderThreshold = 0.542;
+
     /// <summary>
-    /// Predicts intrinsically disordered regions.
+    /// Predicts intrinsically disordered regions with the TOP-IDP scale (Campen et al. 2008). Shorthand for
+    /// <see cref="DisorderPredictor.PredictDisorderRegions(string, int, double, int)"/>, which defines the score, the
+    /// windows at the chain ends and the minimum region length.
     /// </summary>
+    /// <param name="proteinSequence">One-letter amino-acid sequence (case-insensitive).</param>
+    /// <param name="windowSize">Window centred on each residue (default 21).</param>
+    /// <param name="threshold">Cutoff on the normalized TOP-IDP score (default 0.542).</param>
+    /// <returns>0-based inclusive <c>Start</c>/<c>End</c> and the highest per-residue score of each region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictDisorderedRegions(
         string proteinSequence,
         int windowSize = 21,
-        double threshold = 0.5)
+        double threshold = DefaultDisorderThreshold)
     {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Disorder-promoting amino acids
-        var disorderPropensity = new Dictionary<char, double>
-        {
-            {'A', 0.06}, {'R', 0.18}, {'N', 0.23}, {'D', 0.19}, {'C', -0.02},
-            {'Q', 0.23}, {'E', 0.24}, {'G', 0.17}, {'H', 0.10}, {'I', -0.49},
-            {'L', -0.34}, {'K', 0.26}, {'M', -0.23}, {'F', -0.42}, {'P', 0.41},
-            {'S', 0.14}, {'T', 0.04}, {'W', -0.49}, {'Y', -0.31}, {'V', -0.39}
-        };
-
-        var profile = new List<double>();
-
-        for (int i = 0; i <= upper.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (disorderPropensity.TryGetValue(upper[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            double avgPropensity = count > 0 ? sum / count : 0;
-            // Normalize to 0-1 range
-            double normalized = (avgPropensity + 0.5) / 1.0;
-            profile.Add(Math.Max(0, Math.Min(1, normalized)));
-        }
-
-        // Find regions above threshold
-        int? regionStart = null;
-        double maxScore = 0;
-
-        for (int i = 0; i < profile.Count; i++)
-        {
-            if (profile[i] >= threshold)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = i;
-                    maxScore = profile[i];
-                }
-                else
-                {
-                    maxScore = Math.Max(maxScore, profile[i]);
-                }
-            }
-            else if (regionStart != null)
-            {
-                int start = regionStart.Value;
-                int end = i - 1 + windowSize / 2;
-
-                if (end - start >= 10)
-                {
-                    yield return (start, end, maxScore);
-                }
-
-                regionStart = null;
-                maxScore = 0;
-            }
-        }
-
-        if (regionStart != null)
-        {
-            int start = regionStart.Value;
-            int end = profile.Count - 1 + windowSize / 2;
-
-            if (end - start >= 10)
-            {
-                yield return (start, Math.Min(end, upper.Length - 1), maxScore);
-            }
-        }
-    }
-
-    #endregion
-
-    #region Coiled-Coil Prediction
-
-    // --- Coiled-coil heptad-repeat constants (all source-traceable) ---
-
-    // Heptad repeat is denoted (abcdefg)n; the hydrophobic core positions are a and d.
-    // Lupas A, Van Dyke M, Stock J (1991) Science 252:1162-1164; Mason JM, Arndt KM (2004)
-    // ChemBioChem 5(2):170-176.
-    private const int HeptadLength = 7;          // a,b,c,d,e,f,g
-    private const int HeptadPositionA = 0;        // core position a
-    private const int HeptadPositionD = 3;        // core position d
-
-    // Hydrophobic-core residues at positions a and d: "isoleucine, leucine, or valine"
-    // (Wikipedia "Coiled coil", citing Mason & Arndt 2004).
-    private static readonly char[] CoiledCoilCoreResidues = { 'I', 'L', 'V' };
-
-    // Default scoring window = 28 residues (4 heptads) and 7 candidate registers per Lupas (1991):
-    // "a window can be assigned seven different heptad repeat frames ... 28 positions in a gliding window".
-    private const int DefaultCoiledCoilWindow = 28;
-
-    // Default threshold = 0.5: a window is coiled-coil if MORE THAN HALF (>= 50%) of its a/d positions
-    // are occupied by hydrophobic-core residues ("predominantly hydrophobic at a and d", Mason & Arndt 2004).
-    private const double DefaultCoiledCoilThreshold = 0.5;
-
-    // Minimum reported region length = 21 residues (3 heptads): naturally occurring coiled coils are
-    // built from multiple heptads, (abcdefg)1-(abcdefg)2-(abcdefg)3... (Mason & Arndt 2004).
-    private const int MinCoiledCoilRegion = 3 * HeptadLength;
-
-    /// <summary>
-    /// Predicts coiled-coil regions by heptad-repeat analysis. For every residue window the score is the
-    /// fraction of its heptad a/d core positions occupied by a hydrophobic core residue (I, L or V),
-    /// maximised over the seven possible heptad registers (frames); contiguous windows scoring at or above
-    /// <paramref name="threshold"/> form a region. This is the fully-specified heptad a/d occupancy model
-    /// (Lupas 1991; Mason &amp; Arndt 2004); it deliberately does NOT use the COILS position-specific
-    /// scoring matrix, whose weights were not available from authoritative sources.
-    /// </summary>
-    /// <param name="proteinSequence">Amino-acid sequence (case-insensitive).</param>
-    /// <param name="windowSize">Sliding-window length in residues (default 28 = 4 heptads).</param>
-    /// <param name="threshold">Minimum a/d hydrophobic-core occupancy fraction in [0,1] (default 0.5).</param>
-    /// <returns>Non-overlapping regions (Start, End inclusive 0-based; Score = peak occupancy fraction).</returns>
-    public static IEnumerable<(int Start, int End, double Score)> PredictCoiledCoils(
-        string proteinSequence,
-        int windowSize = DefaultCoiledCoilWindow,
-        double threshold = DefaultCoiledCoilThreshold)
-    {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-        var coreResidues = new HashSet<char>(CoiledCoilCoreResidues);
-
-        int windowCount = upper.Length - windowSize + 1;
-        var profile = new double[windowCount];
-        for (int i = 0; i < windowCount; i++)
-        {
-            profile[i] = BestHeptadOccupancy(upper, i, windowSize, coreResidues);
-        }
-
-        // Group contiguous above-threshold windows into regions; a window at profile index i covers
-        // residues [i, i + windowSize - 1]. Region score = peak window occupancy in the run.
-        int? regionStart = null;
-        double peak = 0;
-
-        for (int i = 0; i < profile.Length; i++)
-        {
-            if (profile[i] >= threshold)
-            {
-                if (regionStart is null)
-                {
-                    regionStart = i;
-                    peak = profile[i];
-                }
-                else
-                {
-                    peak = Math.Max(peak, profile[i]);
-                }
-            }
-            else if (regionStart is not null)
-            {
-                var region = BuildRegion(regionStart.Value, i - 1, windowSize, peak);
-                if (region.HasValue)
-                    yield return region.Value;
-                regionStart = null;
-                peak = 0;
-            }
-        }
-
-        if (regionStart is not null)
-        {
-            var region = BuildRegion(regionStart.Value, profile.Length - 1, windowSize, peak);
-            if (region.HasValue)
-                yield return region.Value;
-        }
-    }
-
-    /// <summary>
-    /// Returns the maximum, over the seven heptad registers, of the fraction of a/d core positions in the
-    /// window starting at <paramref name="windowStart"/> that are occupied by a hydrophobic core residue.
-    /// </summary>
-    private static double BestHeptadOccupancy(
-        string upper, int windowStart, int windowSize, HashSet<char> coreResidues)
-    {
-        double best = 0;
-        for (int register = 0; register < HeptadLength; register++)
-        {
-            int coreCount = 0;
-            int hydrophobicCount = 0;
-            for (int j = 0; j < windowSize; j++)
-            {
-                int index = windowStart + j;
-                int heptadPosition = IntegerMath.NonNegativeRemainder(index - register, HeptadLength);
-                if (heptadPosition != HeptadPositionA && heptadPosition != HeptadPositionD)
-                    continue;
-
-                coreCount++;
-                if (coreResidues.Contains(upper[index]))
-                    hydrophobicCount++;
-            }
-
-            if (coreCount == 0)
-                continue;
-
-            double occupancy = (double)hydrophobicCount / coreCount;
-            if (occupancy > best)
-                best = occupancy;
-        }
-
-        return best;
-    }
-
-    /// <summary>
-    /// Maps a run of above-threshold window indices [<paramref name="firstWindow"/>,
-    /// <paramref name="lastWindow"/>] to a residue region, keeping it only if it spans at least
-    /// <see cref="MinCoiledCoilRegion"/> residues.
-    /// </summary>
-    private static (int Start, int End, double Score)? BuildRegion(
-        int firstWindow, int lastWindow, int windowSize, double peak)
-    {
-        int start = firstWindow;
-        int end = lastWindow + windowSize - 1;
-        if (end - start + 1 < MinCoiledCoilRegion)
-            return null;
-        return (start, end, peak);
+        var prediction = DisorderPredictor.PredictDisorderRegions(proteinSequence, windowSize, threshold);
+        return prediction.DisorderedRegions.Select(region => (
+            region.Start,
+            region.End,
+            prediction.ResiduePredictions
+                .Skip(region.Start)
+                .Take(region.End - region.Start + 1)
+                .Max(residue => residue.DisorderScore)));
     }
 
     #endregion
@@ -1453,45 +1233,55 @@ public static partial class ProteinMotifFinder
     #region Low Complexity Regions
 
     /// <summary>
-    /// Default SEG sliding-window length W. Source: NCBI SEG man page ("Trigger window length
-    /// [Default 12]") and NCBI blast_seg.c (<c>kSegWindow = 12</c>).
+    /// Default SEG trigger-window length W: <c>kSegWindow = 12</c> (blast_seg.c), "Trigger window length [Default 12]"
+    /// (seg.doc).
     /// </summary>
-    private const int DefaultSegWindow = 12;
+    private const int DefaultSegWindow = SegOptions.DefaultWindow;
 
     /// <summary>
-    /// Default SEG trigger complexity K1 (locut), in bits/residue. A window with complexity ≤ K1
-    /// triggers a low-complexity segment. Source: NCBI SEG man page ("Trigger complexity [Default 2.2]")
-    /// and blast_seg.c (<c>kSegLocut = 2.2</c>).
+    /// Default SEG trigger complexity K1 (locut), bits/residue: <c>kSegLocut = 2.2</c> (blast_seg.c, seg.doc).
     /// </summary>
-    private const double DefaultSegTriggerComplexity = 2.2;
+    private const double DefaultSegTriggerComplexity = SegOptions.DefaultLocut;
 
     /// <summary>
-    /// Default SEG extension complexity K2 (hicut), in bits/residue. A triggered segment is extended
-    /// over neighbouring windows whose complexity is ≤ K2. Source: NCBI SEG man page
-    /// ("Extension complexity [Default 2.5]") and blast_seg.c (<c>kSegHicut = 2.5</c>).
+    /// Default SEG extension complexity K2 (hicut), bits/residue: <c>kSegHicut = 2.5</c> (blast_seg.c, seg.doc).
     /// </summary>
-    private const double DefaultSegExtensionComplexity = 2.5;
+    private const double DefaultSegExtensionComplexity = SegOptions.DefaultHicut;
 
     /// <summary>
-    /// Finds low-complexity regions in a protein sequence using the SEG algorithm of
-    /// Wootton &amp; Federhen (1993). Local complexity is the Shannon entropy of the residue
-    /// composition in a sliding window, measured in bits per residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), with maximum log₂(20) ≈ 4.322 for the 20 amino acids.
-    /// A window with complexity ≤ <paramref name="triggerComplexity"/> (K1) triggers a
-    /// low-complexity segment, which is then extended over adjacent windows whose complexity
-    /// is ≤ <paramref name="extensionComplexity"/> (K2).
-    /// References: Wootton &amp; Federhen (1993) Comput. Chem. 17:149–163, eq. (3);
-    /// NCBI SEG (ncbi-seg) man page; NCBI blast_seg.c (s_Entropy).
+    /// Finds low-complexity regions of a protein with the two-stage SEG algorithm of Wootton &amp; Federhen (1993, 1996),
+    /// as NCBI BLAST+ runs it (<c>blast_seg.c</c>; the regions are those <c>segmasker</c> masks).
     /// </summary>
+    /// <remarks>
+    /// <para><b>Stage 1, raw segments.</b> The complexity of a length-W window is the Shannon entropy of its residue
+    /// composition, K = −Σ pᵢ·log₂ pᵢ (bits/residue, at most log₂ 20 ≈ 4.322). A window with K ≤
+    /// <paramref name="triggerComplexity"/> (K1) triggers; it is extended in both directions over the neighbouring
+    /// windows with K ≤ <paramref name="extensionComplexity"/> (K2).</para>
+    /// <para><b>Stage 2, optimisation.</b> Each raw segment is reduced to its subsequence of lowest probability
+    /// P₀ = Ω·F / 20^L (Ω = L!/Πnᵢ! sequences per composition, F compositions per complexity state). Fewer than
+    /// 50 residues are trimmed (<c>maxtrim</c>). The part trimmed off the left is searched again when it holds the
+    /// trigger window. Overlapping segments are merged.</para>
+    /// <para>Only the 20 standard residues enter the composition. A window with more than two other symbols
+    /// (B, J, O, U, X, Z, *, -, anything else) is not evaluated (<c>maxbogus = 2</c>).</para>
+    /// <para>The stand-alone <c>seg</c> program differs in two settings: its trim limit is 100 residues and it has no limit on
+    /// non-standard residues, so raw segments longer than 50 residues, or rich in X, can end elsewhere. The
+    /// <see cref="FindLowComplexityRegions(string, SegOptions)"/> overload offers these settings and the options <c>-m</c>
+    /// and <c>-o</c> of <c>seg</c>.</para>
+    /// <para>The segmentation itself is <see cref="BlastSeg.FindSegments(byte[], SegOptions)"/>.</para>
+    /// </remarks>
     /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
-    /// <param name="windowSize">Sliding-window length W (default 12).</param>
-    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2).</param>
-    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5).</param>
+    /// <param name="windowSize">Trigger-window length W (default 12).</param>
+    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2); a negative value acts as 0.</param>
+    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5); a value below K1 is raised
+    /// to K1.</param>
     /// <returns>
-    /// 0-based, inclusive low-complexity regions as <c>(Start, End, Complexity)</c>, where
-    /// <c>Complexity</c> is the minimum window complexity (bits/residue) observed inside the region.
-    /// Empty if the sequence is null/empty or shorter than the window.
+    /// 0-based, inclusive, non-overlapping regions ordered by start. <c>Complexity</c> is the Shannon entropy
+    /// (bits/residue) of the composition of the whole region, the <c>complexity=</c> value of the <c>seg -l</c> header.
+    /// It can exceed K2 for a long region, because K2 limits each window and not the region. Empty if the sequence is
+    /// null, empty or shorter than the window.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive, or a complexity cut-off
+    /// is NaN.</exception>
     public static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegions(
         string proteinSequence,
         int windowSize = DefaultSegWindow,
@@ -1500,82 +1290,54 @@ public static partial class ProteinMotifFinder
     {
         if (windowSize <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be positive.");
-        return FindLowComplexityRegionsCore(proteinSequence, windowSize, triggerComplexity, extensionComplexity);
-    }
+        if (double.IsNaN(triggerComplexity))
+            throw new ArgumentOutOfRangeException(nameof(triggerComplexity), "Trigger complexity must be a number.");
+        if (double.IsNaN(extensionComplexity))
+            throw new ArgumentOutOfRangeException(nameof(extensionComplexity), "Extension complexity must be a number.");
 
-    private static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegionsCore(
-        string proteinSequence, int windowSize, double triggerComplexity, double extensionComplexity)
-    {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-        int windowCount = upper.Length - windowSize + 1;
-
-        // Per-window SEG complexity (bits/residue) for every window start position.
-        var windowComplexity = new double[windowCount];
-        for (int i = 0; i < windowCount; i++)
-            windowComplexity[i] = CalculateSegComplexity(upper.AsSpan(i, windowSize));
-
-        // SEG pass 1: find trigger windows (complexity ≤ K1); pass 2: extend over adjacent
-        // windows with complexity ≤ K2. Windows form a contiguous run; the residue span of the
-        // run is [firstStart, lastStart + W - 1] (0-based inclusive).
-        int i2 = 0;
-        while (i2 < windowCount)
-        {
-            if (windowComplexity[i2] > extensionComplexity)
-            {
-                i2++;
-                continue;
-            }
-
-            // Start of a maximal run of windows with complexity ≤ K2.
-            int runStart = i2;
-            double minComplexity = windowComplexity[i2];
-            bool triggered = windowComplexity[i2] <= triggerComplexity;
-            int runEnd = i2;
-            while (runEnd + 1 < windowCount && windowComplexity[runEnd + 1] <= extensionComplexity)
-            {
-                runEnd++;
-                if (windowComplexity[runEnd] < minComplexity)
-                    minComplexity = windowComplexity[runEnd];
-                if (windowComplexity[runEnd] <= triggerComplexity)
-                    triggered = true;
-            }
-
-            // Only emit the run if at least one window actually triggered (complexity ≤ K1).
-            if (triggered)
-                yield return (runStart, runEnd + windowSize - 1, minComplexity);
-
-            i2 = runEnd + 1;
-        }
+        return FindLowComplexityRegions(
+            proteinSequence, new SegOptions { Window = windowSize, Locut = triggerComplexity, Hicut = extensionComplexity });
     }
 
     /// <summary>
-    /// Computes the SEG local complexity of a residue window as Shannon entropy in bits/residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), where pᵢ is the fraction of the window occupied by residue type i.
-    /// A homopolymer window yields 0; a window of W distinct residues yields log₂(W).
-    /// Source: Wootton &amp; Federhen (1993) eq. (3); NCBI blast_seg.c s_Entropy; SeqComplex `ce`.
+    /// Finds low-complexity regions of a protein with SEG and the full set of its settings: trim limit (<c>seg -t</c>), limit on
+    /// non-standard residues, minimum high-complexity length (<c>seg -m</c>), unmerged segments (<c>seg -o</c>) and exact
+    /// reproduction of <c>segmasker</c> or <c>seg</c>. <see cref="SegOptions.NcbiSeg"/> gives the regions of the stand-alone
+    /// <c>seg</c> program.
     /// </summary>
-    private static double CalculateSegComplexity(ReadOnlySpan<char> window)
+    /// <remarks>The <c>seg</c> program deletes letters it does not know (J, O) before it counts positions; here they stay in the
+    /// sequence as non-standard residues, so that the coordinates are those of the input.</remarks>
+    /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
+    /// <param name="options">SEG settings; the defaults are those of
+    /// <see cref="FindLowComplexityRegions(string, int, double, double)"/>.</param>
+    /// <returns>0-based, inclusive regions ordered by start, with the entropy (bits/residue) of each whole region. They can
+    /// overlap only when <see cref="SegOptions.MergeOverlaps"/> is off.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is out of range.</exception>
+    public static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegions(
+        string proteinSequence, SegOptions options)
     {
-        Span<int> counts = stackalloc int[char.MaxValue + 1];
-        foreach (char c in window)
-            counts[c]++;
+        string sequence = proteinSequence ?? string.Empty;
+        return BlastSeg.FindSegments(BlastCompositionAdjustment.Encode(sequence), options)
+            .Select(segment => (segment.Begin, segment.End,
+                CalculateSegComplexity(sequence.AsSpan(segment.Begin, segment.End - segment.Begin + 1))));
+    }
 
-        double length = window.Length;
-        double entropy = 0.0;
-        foreach (char c in window)
+    /// <summary>
+    /// SEG complexity of a residue span: Shannon entropy (bits/residue) over its standard residues; other symbols are left
+    /// out, as in the SEG state vector. The entropy is the canonical <see cref="SequenceComplexity.ShannonEntropyBits"/>.
+    /// </summary>
+    private static double CalculateSegComplexity(ReadOnlySpan<char> residues)
+    {
+        var counts = new int[MatrixResidues.Length];
+        foreach (char residue in residues)
         {
-            // Visit each distinct residue once: tally on the first occurrence only.
-            if (counts[c] == 0)
-                continue;
-            double p = counts[c] / length;
-            entropy -= p * Math.Log2(p);
-            counts[c] = 0; // mark consumed so duplicates are not double-counted
+            int index = MatrixResidues.IndexOf(SequenceCase.ToUpperAscii(residue));
+            if (index >= 0)
+                counts[index]++;
         }
 
-        return entropy;
+        return SequenceComplexity.ShannonEntropyBits(counts);
     }
 
     #endregion
@@ -1629,7 +1391,7 @@ public static partial class ProteinMotifFinder
     /// ambiguity codes. Coordinates are those of the matched signature (0-based, inclusive), not of the
     /// whole domain.
     /// Domains whose only PROSITE signature is a weight-matrix PROFILE, such as SH3 (PS50002) and PDZ
-    /// (PS50106), are not reported here; use <see cref="FindDomainsByHmm"/> for those.
+    /// (PS50106), are not reported here; use <see cref="FindDomainsByHmm(string)"/> for those.
     /// </remarks>
     public static IEnumerable<ProteinDomain> FindDomains(string proteinSequence)
     {
@@ -1661,103 +1423,138 @@ public static partial class ProteinMotifFinder
         BundledProfiles.Select(p => Plan7ProfileHmm.LoadEmbedded(p.Resource)).ToArray());
 
     /// <summary>
-    /// Detects SH3, PDZ and WD40 domains by scoring the protein against bundled Pfam profile HMMs
-    /// (PF00018, PF00595, PF00400) with the Plan7 Viterbi log-odds algorithm.
-    /// </summary>
-    /// <remarks>
-    /// This is an <b>opt-in</b> path, independent of <see cref="FindDomains"/> (which uses exact
-    /// PROSITE patterns and is unchanged). A domain is reported when its Viterbi log-odds score in
-    /// bits is at least <paramref name="minBitScore"/>. The reported <c>Score</c> is the Viterbi
-    /// bit score; <c>Start</c>/<c>End</c> span the whole input (the glocal full-profile score is a
-    /// whole-sequence quantity, not a sub-alignment envelope — see the algorithm doc residual).
-    /// </remarks>
-    /// <param name="proteinSequence">Amino-acid sequence.</param>
-    /// <param name="minBitScore">Minimum Viterbi bit score to report a domain. Default 10 bits.</param>
-    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore = DefaultHmmMinBitScore)
-    {
-        if (string.IsNullOrEmpty(proteinSequence))
-            yield break;
-
-        var hmms = LazyBundledHmms.Value;
-        for (int p = 0; p < BundledProfiles.Length; p++)
-        {
-            double bits = ScoreBits(hmms[p], proteinSequence);
-            if (bits >= minBitScore)
-            {
-                var meta = BundledProfiles[p];
-                yield return new ProteinDomain(meta.Name, meta.Accession,
-                    0, proteinSequence.Length - 1, bits, meta.Description);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Scores a protein against a single bundled Pfam profile HMM, returning the Plan7 Viterbi
-    /// log-odds score in <b>bits</b> (natural-log score / ln 2). Opt-in; PROSITE path unchanged.
+    /// A bundled Pfam profile HMM, for direct use of the <see cref="Plan7ProfileHmm"/> engine
+    /// (<see cref="Plan7ProfileHmm.HmmSearch"/>, E-value statistics, thresholds, alignments).
     /// </summary>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
-    public static double ScoreDomainHmm(string proteinSequence, string accession)
+    /// <exception cref="ArgumentException">The accession is not bundled.</exception>
+    public static Plan7ProfileHmm GetBundledDomainProfile(string accession)
     {
-        ArgumentNullException.ThrowIfNull(proteinSequence);
         ArgumentNullException.ThrowIfNull(accession);
         int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
         if (idx < 0)
             throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        return ScoreBits(LazyBundledHmms.Value[idx], proteinSequence);
+        return LazyBundledHmms.Value[idx];
     }
 
-    // ln 2, for converting natural-log (nat) log-odds scores to bits.
-    private const double LogOddsBitsPerNat = 0.69314718055994530941723212145818; // ln 2
-    // Default reporting threshold (bits) for FindDomainsByHmm.
+    /// <summary>
+    /// Finds the SH3, PDZ and WD40 domains (Pfam PF00018, PF00595, PF00400) of a protein with the thresholds Pfam uses:
+    /// <c>hmmsearch --cut_ga</c> of each bundled profile, i.e. the family's curated gathering (GA) bit-score cutoffs.
+    /// </summary>
+    /// <remarks>
+    /// One <see cref="ProteinDomain"/> per domain that passes the domain cutoff in a protein that passes the sequence
+    /// cutoff: <c>Start</c>/<c>End</c> is the domain envelope (HMMER <c>env from/to</c>, here 0-based inclusive), <c>Score</c>
+    /// the null2-corrected domain bit score. Families in bundled order, domains in sequence order.
+    /// See <see cref="Plan7ProfileHmm.HmmSearch"/>; <see cref="FindDomains"/> is the PROSITE-pattern counterpart.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence)
+        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore: null));
+
+    /// <summary>
+    /// Finds SH3, PDZ and WD40 domains with one bit-score threshold for all profiles instead of the GA cutoffs:
+    /// <c>hmmsearch -T minBitScore --domT minBitScore</c>.
+    /// </summary>
+    /// <remarks>
+    /// Output as <see cref="FindDomainsByHmm(string)"/>. The acceleration filters of <c>hmmsearch</c> stay on, so a hit also
+    /// needs a Forward P-value ≤ 1e-5 however low the threshold is; use <see cref="FindDomainEnvelopes(string, double)"/> for the
+    /// unfiltered (<c>--max</c>) domains.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore)
+        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+
+    /// <summary>
+    /// The <c>hmmsearch</c> full-sequence bit score of a protein against one bundled Pfam profile HMM: local multihit
+    /// Forward log-odds, null2-corrected (HMMER <c>--max</c>: no filter, no threshold).
+    /// </summary>
+    /// <remarks>
+    /// Comparable with the profile's gathering cutoff (<see cref="Plan7ProfileHmm.GatheringCutoff"/>). When HMMER defines no
+    /// domain in the sequence, and so prints no score, the same formula without a domain correction is returned.
+    /// −∞ for an empty sequence.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
+    public static double ScoreDomainHmm(string proteinSequence, string accession)
+    {
+        ArgumentNullException.ThrowIfNull(proteinSequence);
+        var hmm = GetBundledDomainProfile(accession);
+        return hmm.SearchSequence(proteinSequence)?.BitScore ?? hmm.HmmSearchSequenceBitScore(proteinSequence);
+    }
+
+    // Default threshold (bits) of FindDomainEnvelopes.
     private const double DefaultHmmMinBitScore = 10.0;
     // Default database size Z for E-value reporting (single-target search).
     private const double DefaultDatabaseSize = 1.0;
 
-    private static double ScoreBits(Plan7ProfileHmm hmm, string sequence)
-    {
-        double nats = hmm.ViterbiScore(sequence);
-        if (double.IsNegativeInfinity(nats)) return double.NegativeInfinity;
-        return nats / LogOddsBitsPerNat;
-    }
-
-    /// <summary>
-    /// Detects SH3/PDZ/WD40 domains and reports each hit's Viterbi bit score together with its
-    /// HMMER E-value, derived from the bundled profile's <c>STATS LOCAL VITERBI</c> Gumbel
-    /// calibration (E = P·Z, P = <c>1 − exp(−exp(−λ(S − μ)))</c>).
-    /// </summary>
-    /// <remarks>
-    /// Opt-in; the exact-PROSITE <see cref="FindDomains"/> path and the bit-score-only
-    /// <see cref="FindDomainsByHmm(string, double)"/> overload are unchanged. The reported E-value is
-    /// computed from the profile's stored STATS parameters applied to the engine's Viterbi bit score.
-    /// Exact <c>hmmsearch</c>-reported-E-value parity additionally requires HMMER's full pipeline
-    /// (MSV/bias prefilters and the null2 biased-composition correction); see the algorithm doc.
-    /// </remarks>
-    /// <param name="proteinSequence">Amino-acid sequence.</param>
-    /// <param name="databaseSize">Z — number of target sequences searched. Default 1.</param>
-    /// <param name="minBitScore">Minimum Viterbi bit score to report a domain. Default 10 bits.</param>
-    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(
-        string proteinSequence, double databaseSize = DefaultDatabaseSize, double minBitScore = DefaultHmmMinBitScore)
+    // hmmsearch of every bundled profile against one protein, Z = databaseSize: --cut_ga, or -T/--domT when minBitScore is given.
+    private static IEnumerable<ProteinDomainHit> SearchBundledProfiles(string proteinSequence, double databaseSize, double? minBitScore)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             yield break;
 
-        var hmms = LazyBundledHmms.Value;
+        var options = minBitScore is { } t
+            ? new Plan7ProfileHmm.HmmSearchOptions(T: t, DomT: t, Z: databaseSize)
+            : new Plan7ProfileHmm.HmmSearchOptions(Cutoff: Plan7ProfileHmm.ModelCutoff.Gathering, Z: databaseSize);
+        var target = new[] { (Name: string.Empty, Sequence: proteinSequence) };
         for (int p = 0; p < BundledProfiles.Length; p++)
         {
-            double bits = ScoreBits(hmms[p], proteinSequence);
-            if (bits >= minBitScore)
-            {
-                var meta = BundledProfiles[p];
-                double eValue = hmms[p].ViterbiEValue(bits, databaseSize);
-                yield return new ProteinDomainHit(meta.Name, meta.Accession,
-                    0, proteinSequence.Length - 1, bits, eValue, meta.Description);
-            }
+            var meta = BundledProfiles[p];
+            foreach (var hit in LazyBundledHmms.Value[p].HmmSearch(target, options).Hits)
+                foreach (var domain in hit.Domains)
+                    if (domain.Reported)
+                    {
+                        var envelope = domain.Hit.Envelope;
+                        yield return new ProteinDomainHit(meta.Name, meta.Accession, envelope.EnvelopeStart - 1, envelope.EnvelopeEnd - 1,
+                            envelope.BitScore, domain.IndependentEValue, meta.Description);
+                    }
         }
     }
 
+    private static IEnumerable<ProteinDomain> ToProteinDomains(IEnumerable<ProteinDomainHit> hits)
+        => hits.Select(h => new ProteinDomain(h.Name, h.Accession, h.Start, h.End, h.Score, h.Description));
+
     /// <summary>
-    /// Scores a protein against a single bundled Pfam profile HMM and returns its Viterbi bit score
-    /// and HMMER E-value (E = P·Z) from the profile's Gumbel <c>STATS LOCAL VITERBI</c> calibration.
+    /// <see cref="FindDomainsByHmm(string)"/> (GA cutoffs) with the E-value of each domain for a search of
+    /// <paramref name="databaseSize"/> sequences.
+    /// </summary>
+    /// <remarks>
+    /// <c>EValue</c> is the HMMER i-Evalue, <c>Z · P</c> with <c>P = exp(−λ(S − τ))</c> from the profile's
+    /// <c>STATS LOCAL FORWARD</c> line (<c>hmmsearch --cut_ga -Z databaseSize</c>). It does not affect which domains are reported.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="databaseSize">Z — number of target sequences searched. Default 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize = DefaultDatabaseSize)
+    {
+        ThrowIfInvalidDatabaseSize(databaseSize);
+        return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore: null);
+    }
+
+    /// <summary>
+    /// <see cref="FindDomainHitsByHmm(string, double)"/> with one bit-score threshold for the sequence and its domains
+    /// instead of the GA cutoffs (<c>hmmsearch -T minBitScore --domT minBitScore -Z databaseSize</c>).
+    /// </summary>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="databaseSize">Z — number of target sequences searched.</param>
+    /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize, double minBitScore)
+    {
+        ThrowIfInvalidDatabaseSize(databaseSize);
+        return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore);
+    }
+
+    private static void ThrowIfInvalidDatabaseSize(double databaseSize)
+    {
+        if (!(databaseSize >= 0))
+            throw new ArgumentOutOfRangeException(nameof(databaseSize), databaseSize, "Z must be ≥ 0.");
+    }
+
+    /// <summary>
+    /// The full-sequence bit score of <see cref="ScoreDomainHmm"/> with its HMMER E-value
+    /// (E = P·Z, P from the profile's exponential <c>STATS LOCAL FORWARD</c> calibration).
     /// </summary>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
@@ -1765,15 +1562,8 @@ public static partial class ProteinMotifFinder
     public static (double BitScore, double EValue) ScoreDomainHmmEValue(
         string proteinSequence, string accession, double databaseSize = DefaultDatabaseSize)
     {
-        ArgumentNullException.ThrowIfNull(proteinSequence);
-        ArgumentNullException.ThrowIfNull(accession);
-        int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
-        if (idx < 0)
-            throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        var hmm = LazyBundledHmms.Value[idx];
-        double bits = ScoreBits(hmm, proteinSequence);
-        double eValue = hmm.ViterbiEValue(bits, databaseSize);
-        return (bits, eValue);
+        double bits = ScoreDomainHmm(proteinSequence, accession);
+        return (bits, GetBundledDomainProfile(accession).ForwardEValue(bits, databaseSize));
     }
 
     /// <summary>
@@ -1806,12 +1596,10 @@ public static partial class ProteinMotifFinder
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is an <b>opt-in</b> path, independent of <see cref="FindDomains"/>,
-    /// <see cref="FindDomainsByHmm(string, double)"/> and <see cref="FindDomainHitsByHmm"/>, all of
-    /// which are unchanged. Each bundled profile is scored against the whole sequence; every envelope
-    /// whose per-domain bit score is at least <paramref name="minBitScore"/> is reported as a separate
-    /// <see cref="DomainEnvelopeHit"/>. See <see cref="Plan7ProfileHmm.FindDomains"/> for the algorithm
-    /// and the stochastic-clustering residual for closely-overlapping domains.
+    /// The unfiltered view (<c>hmmsearch --max --domT minBitScore</c>, no sequence threshold): every envelope whose
+    /// domain bit score is at least <paramref name="minBitScore"/> is reported, with 1-based coordinates.
+    /// <see cref="FindDomainsByHmm(string)"/> applies the filters and Pfam's GA cutoffs. See
+    /// <see cref="Plan7ProfileHmm.FindDomains"/> for the algorithm. The i-Evalue is for Z = 1.
     /// </para>
     /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
@@ -1843,7 +1631,7 @@ public static partial class ProteinMotifFinder
 
     /// <summary>
     /// Decomposes a protein into individual domains against one named bundled Pfam profile HMM
-    /// (HMMER <c>hmmsearch</c> domain/envelope decomposition; <see cref="FindDomainEnvelopes"/>).
+    /// (HMMER <c>hmmsearch</c> domain/envelope decomposition; <see cref="FindDomainEnvelopes(string, double)"/>).
     /// </summary>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
@@ -1852,11 +1640,7 @@ public static partial class ProteinMotifFinder
         string proteinSequence, string accession)
     {
         ArgumentNullException.ThrowIfNull(proteinSequence);
-        ArgumentNullException.ThrowIfNull(accession);
-        int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
-        if (idx < 0)
-            throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        return LazyBundledHmms.Value[idx].FindDomains(proteinSequence);
+        return GetBundledDomainProfile(accession).FindDomains(proteinSequence);
     }
 
     #endregion

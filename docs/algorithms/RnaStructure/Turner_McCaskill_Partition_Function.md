@@ -112,10 +112,12 @@ not fit throws `ArgumentOutOfRangeException` (this includes a null/empty sequenc
 1. Fold the MFE and fill the scaled inside matrices (`FillPartitionInside`), `Z = W(n)`; fill the outside matrices
    (`ComputeOutside`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
 2. `ΔG_ensemble = −RT·ln Z`.
-3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing. Both use the one MFE-based
-   `pf_scale` and retry of `CalculatePartitionFunction` (`FillScaledInside`); if `Z_open` then drops below the double range it is
-   refilled at the scale of the constrained MFE, and the ratio is formed from logarithms. In the T → 0 limit (no scale fits)
-   `P = exp(−(MFE_unpaired − MFE)/RT)`. The O(n²) tables limit the sequence to 46340 nt (`ArgumentException`).
+3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing, both at the
+   MFE-based `pf_scale`, the ratio formed from logarithms. The double pass is accepted only if every value of both fills
+   that is mathematically positive lies in [1e−150, 1e140] (the criterion of every double pass, see §5); otherwise (and below 200 K) both run in extended-exponent arithmetic.
+   The constrained fills exclude a forbidden base from every loop term, including the middle pairs of the GGUC/CUGG
+   three-stack. Below 0.001 K the ensemble is that of 0.001 K (T → 0). The O(n²) tables limit the sequence to 46340 nt
+   (`ArgumentException`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables
 
@@ -184,7 +186,8 @@ in `OmittedFeatures` (matching the perl's missing-`_lunp` → 0).
 The inside weights of loops are window-independent and computed once in band storage (`FillPartitionInside(maxSpan: L)`, the same engine and `TurnerModel` as the whole-sequence case); the window exterior is `Q(a,b)`; the outside recursion (`ComputeOutside`) is shared with the global case and only its
 exterior term (`Σ_a Q(a,i−1) Q(j+1,a+W−1)/Q(a,a+W−1)`) and normalisation (number of windows containing the pair) differ; region probabilities decompose over the loop that contains the unpaired run (exterior, hairpin, bulge/interior strand, multiloop leading/trailing run).
 Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80, L = 40, u = 14 takes 0.24 s. Oracle `RNA.pfl_fold_up` / `RNA.pfl_fold` (240 random sequences, max |Δ| 0.0066 = ViennaRNA's 3'-end dangle `SMOOTH()` plus the NNDB-only terms; on NNDB-neutral sequences 4e-8 away from the 3' end, engine = exhaustive per-window sum to 2e-15), exhaustive per-window enumeration 1e-9;
-`W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`. Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
+`W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`.
+Numerical range: no single `pf_scale` fits every input (long GC helices above ≈ 62 °C, where the default scale is 1; long unpaired flanks; A-only next to GC-helix windows), so the fills are written once over a number type and run (1) in IEEE doubles with ViennaRNA's default `pf_scale`, accepted only if every recursion value that is mathematically positive — inside `V̂`, `ŴM`, `ŴM1`, every window `Q(a,b)`, outside `Ōv`, `Ōwm`, `Ōwm1`, `Ōg` — lies in [1e−150, 1e140] (positivity is decided from the pairable positions, not from the computed numbers, so a value underflowed to 0 is caught), else and below 200 K (2) in extended-exponent arithmetic (double mantissa, 64-bit block exponent, no scale). In that range a product or quotient of two table values is a normal double, and a product that does underflow can only lose a term far below the rounding error of the value it is added to. Every input within the length limit (band tables within the largest array) has a result; temperatures below 0.001 K are evaluated at 0.001 K (ground state). The second pass takes a few times longer and twice the table memory. The read-out stores each unpaired run by its ends and only adds (suffix sums over the run end, then over the run start; O(n·L)), so small region probabilities keep their relative accuracy (down to about 1e−120 in the double pass); the whole-sequence routine takes a small `p_unpaired` from the same read-out instead of forming `1 − ΣP`. The special GGUC/CUGG total replaces its three stacks at every temperature (NNDB), as in structure evaluation. Above ≈ 45 K it is at least as stable as they are, so the recursions take it by their `min` / add the weight difference. Below, where the three separate stacks would be the more stable path, every dynamic program (MFE and traceback, stem assembly, pseudoknot helices, inside / outside, windows) excludes that path without subtracting: a motif cell is evaluated over V(i+2,j−2) without the stack to (i+3,j−3) and V(i+1,j−1) over that (outside: a second weight for those two restricted cells). No recursion term is negative. Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
 
 ### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
 

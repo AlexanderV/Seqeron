@@ -14,14 +14,14 @@ Identify heterochromatin regions by k-mer repeat content.
 
 ## Description
 
-Slides a window (step = windowSize/2) and marks windows whose k-mer repeat content ≥ `minRepeatContent`.
+Slides a window (step = windowSize/2, at least 1, up to the window that ends at the sequence end) and marks windows whose k-mer repeat content ≥ `minRepeatContent`.
 Contiguous marked windows are merged into a region and classified by its midpoint position:
 `Telomeric` near either end (< 5% or > 95%), `Centromeric` near the middle (45–55%), else
 `Constitutive`.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1545](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1545)
+- Source: [ChromosomeAnalyzer.cs#L930](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L930)
 
 ## Input Schema
 
@@ -50,4 +50,4 @@ Contiguous marked windows are merged into a region and classified by its midpoin
 
 ## References
 
-- [ChromosomeAnalyzer.FindHeterochromatinRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1545)
+- [ChromosomeAnalyzer.FindHeterochromatinRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L930)

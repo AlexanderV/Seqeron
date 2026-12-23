@@ -336,7 +336,7 @@ public static partial class OncologyAnalyzer
         Mutect2ReadLogLikelihoods(baseQuality, out double logMatch, out double logMismatch);
 
         double logHalf = Math.Log(0.5);
-        double hetPerRead = LogSumExp(logMatch, logMismatch) + logHalf; // symmetric for ref and alt reads
+        double hetPerRead = StatisticsHelper.LogAddExp(logMatch, logMismatch) + logHalf; // symmetric for ref and alt reads
         double homRef = refReads * logMatch + altReads * logMismatch;
         double het = (refReads + altReads) * hetPerRead;
         return (homRef - het) / Math.Log(10.0);
@@ -404,9 +404,9 @@ public static partial class OncologyAnalyzer
         double[] posterior, double logMatch, double logMismatch,
         out double refReadRef, out double refReadAlt, out double altReadRef, out double altReadAlt)
     {
-        double digammaSum = Digamma(posterior[0] + posterior[1]);
-        double logWeightRef = Digamma(posterior[0]) - digammaSum;
-        double logWeightAlt = Digamma(posterior[1]) - digammaSum;
+        double digammaSum = StatisticsHelper.Digamma(posterior[0] + posterior[1]);
+        double logWeightRef = StatisticsHelper.Digamma(posterior[0]) - digammaSum;
+        double logWeightAlt = StatisticsHelper.Digamma(posterior[1]) - digammaSum;
 
         (refReadRef, refReadAlt) = Softmax2(logWeightRef + logMatch, logWeightAlt + logMismatch);
         (altReadRef, altReadAlt) = Softmax2(logWeightRef + logMismatch, logWeightAlt + logMatch);
@@ -414,7 +414,7 @@ public static partial class OncologyAnalyzer
 
     private static (double First, double Second) Softmax2(double a, double b)
     {
-        double norm = LogSumExp(a, b);
+        double norm = StatisticsHelper.LogAddExp(a, b);
         return (Math.Exp(a - norm), Math.Exp(b - norm));
     }
 
@@ -433,37 +433,10 @@ public static partial class OncologyAnalyzer
         foreach (double p in parameters)
         {
             sum += p;
-            sumLogGamma += LogGamma(p);
+            sumLogGamma += StatisticsHelper.LogGamma(p);
         }
 
-        return LogGamma(sum) - sumLogGamma;
-    }
-
-    private static double LogSumExp(double a, double b)
-    {
-        double max = Math.Max(a, b);
-        return max + Math.Log(Math.Exp(a - max) + Math.Exp(b - max));
-    }
-
-    /// <summary>
-    /// Digamma ψ(x) for x &gt; 0: upward recurrence ψ(x) = ψ(x+1) − 1/x to x ≥ 6, then the asymptotic series
-    /// ψ(x) ≈ ln x − 1/(2x) − 1/(12x²) + 1/(120x⁴) − 1/(252x⁶) + 1/(240x⁸) − 1/(132x¹⁰)
-    /// (Abramowitz &amp; Stegun 6.3.18); absolute error &lt; 1e-12 in this range.
-    /// </summary>
-    private static double Digamma(double x)
-    {
-        double result = 0.0;
-        while (x < 6.0)
-        {
-            result -= 1.0 / x;
-            x += 1.0;
-        }
-
-        double inv = 1.0 / x;
-        double inv2 = inv * inv;
-        result += Math.Log(x) - 0.5 * inv
-            - inv2 * (1.0 / 12.0 - inv2 * (1.0 / 120.0 - inv2 * (1.0 / 252.0 - inv2 * (1.0 / 240.0 - inv2 / 132.0))));
-        return result;
+        return StatisticsHelper.LogGamma(sum) - sumLogGamma;
     }
 
     private static void ValidateBaseQuality(int baseQuality)
@@ -521,18 +494,20 @@ public static partial class OncologyAnalyzer
     /// margin = (z / (1 + z²/n)) · √( p̂(1−p̂)/n + z²/(4n²) )
     /// interval = center ± margin
     /// </code>
-    /// where z is the standard-normal quantile for the requested confidence (z = 1.96 for 95%). The
+    /// where z = Φ⁻¹(1 − (1 − confidence)/2) is the standard-normal quantile for the requested confidence
+    /// (<see cref="StatisticsHelper.NormalQuantile"/>; z = 1.959963984540054 for 95%), the same z as
+    /// <c>scipy.stats.binomtest(k, n).proportion_ci(confidence, method="wilson")</c>, statsmodels
+    /// <c>proportion_confint(method="wilson")</c> and R. The
     /// interval is bounded within [0, 1] (no overshoot) and has non-zero width even at p̂ = 0 or 1,
-    /// unlike the Wald interval. Source: Wilson E.B. (1927), JASA 22(158):209–212, via the Binomial
-    /// proportion confidence interval specification.
+    /// unlike the Wald interval; the lower bound is exactly 0 when altReads = 0 and the upper bound exactly 1 when
+    /// altReads = totalReads. Source: Wilson E.B. (1927), JASA 22(158):209–212.
     /// </summary>
     /// <param name="altReads">Reads supporting the alternate allele (≥ 0, ≤ <paramref name="totalReads"/>).</param>
     /// <param name="totalReads">Total covering reads at the locus (&gt; 0 for a defined interval).</param>
-    /// <param name="confidence">Two-sided confidence level in (0, 1); default 0.95 (z = 1.96).</param>
+    /// <param name="confidence">Two-sided confidence level in (0, 1); default 0.95.</param>
     /// <returns>The VAF point estimate with its Wilson score interval.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// A read count is invalid (see <see cref="CalculateVAF"/>), totalReads == 0, or confidence is outside (0, 1)
-    /// at a level other than the supported 0.95.
+    /// A read count is invalid (see <see cref="CalculateVAF"/>), totalReads == 0, or confidence is outside (0, 1).
     /// </exception>
     public static VafConfidenceInterval CalculateVAFConfidenceInterval(
         int altReads,
@@ -556,10 +531,10 @@ public static partial class OncologyAnalyzer
         double center = (pHat + z2 / (2.0 * n)) / denominator;
         double margin = (z / denominator) * Math.Sqrt(pHat * (1.0 - pHat) / n + z2 / (4.0 * n * n));
 
-        // The Wilson interval is mathematically within [0, 1]; clamp guards against floating-point drift
-        // at the exact boundaries p̂ = 0 (lower = 0) and p̂ = 1 (upper = 1).
-        double lower = Math.Max(0.0, center - margin);
-        double upper = Math.Min(1.0, center + margin);
+        // At p̂ = 0 / p̂ = 1 the bound is exactly 0 / 1 (center = margin algebraically; rounding must not leave
+        // 1e-17 residue), as scipy's Wilson interval does; the clamps guard the same drift elsewhere.
+        double lower = altReads == 0 ? 0.0 : Math.Max(0.0, center - margin);
+        double upper = altReads == totalReads ? 1.0 : Math.Min(1.0, center + margin);
 
         return new VafConfidenceInterval(vaf, lower, upper, confidence);
     }
@@ -582,6 +557,26 @@ public static partial class OncologyAnalyzer
     /// <returns>The purity/ploidy-corrected mutant fraction (multiplicity × CCF).</returns>
     /// <exception cref="ArgumentOutOfRangeException">vaf ∉ [0, 1], purity ∉ (0, 1], or ploidy ≤ 0.</exception>
     public static double AdjustVAFForPurity(double vaf, double purity, double ploidy)
+        => AdjustVAFForPurity(vaf, purity, ploidy, NormalDiploidCopyNumber);
+
+    /// <summary>
+    /// <see cref="AdjustVAFForPurity(double, double, double)"/> with an explicit copy number of the locus in the
+    /// normal cells (CN_n; 1 for the non-pseudoautosomal X and Y of an XY individual, 2 for autosomes):
+    /// <code>
+    /// adjusted = vaf · (CN_n·(1−π) + π·ploidy) / π
+    /// </code>
+    /// This is the mutation copy number n_mut = (f/p)·[p·CN_t + CN_n·(1−p)] of McGranahan et al. (2015),
+    /// <i>Sci. Transl. Med.</i> 7:283ra54 (also Dentro et al. 2017, with n_tot,n).
+    /// </summary>
+    /// <param name="vaf">Observed VAF in [0, 1].</param>
+    /// <param name="purity">Tumor purity π in (0, 1].</param>
+    /// <param name="ploidy">Tumor total copy number n_tot at the locus (&gt; 0).</param>
+    /// <param name="normalCopyNumber">Copy number of the locus in normal cells CN_n (&gt; 0).</param>
+    /// <returns>The purity/copy-number-corrected mutant copy number (multiplicity × CCF).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// vaf ∉ [0, 1], purity ∉ (0, 1], or a copy number is not a finite positive number.
+    /// </exception>
+    public static double AdjustVAFForPurity(double vaf, double purity, double ploidy, double normalCopyNumber)
     {
         if (double.IsNaN(vaf) || vaf < 0.0 || vaf > 1.0)
         {
@@ -594,13 +589,22 @@ public static partial class OncologyAnalyzer
                 nameof(purity), purity, "Purity must be in the range (0, 1]; correction divides by purity.");
         }
 
-        if (double.IsNaN(ploidy) || ploidy <= 0.0)
+        if (!double.IsFinite(ploidy) || ploidy <= 0.0)
         {
-            throw new ArgumentOutOfRangeException(nameof(ploidy), ploidy, "Ploidy (tumor total copy number) must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(ploidy), ploidy, "Ploidy (tumor total copy number) must be a finite positive number.");
         }
 
-        // Weighted average total copies per cell: 2(1−π) from normal cells + π·ploidy from tumor cells.
-        double averageCopiesPerCell = NormalDiploidCopyNumber * (1.0 - purity) + purity * ploidy;
+        if (!double.IsFinite(normalCopyNumber) || normalCopyNumber <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(normalCopyNumber), normalCopyNumber, "Normal copy number must be a finite positive number.");
+        }
+
+        // Average copies per cell CN_n(1−π) + π·ploidy, through the shared diploid-normal mixture; the second
+        // term is exactly 0 for CN_n = 2.
+        double averageCopiesPerCell = MixtureCopiesPerCell(purity, ploidy)
+            - (NormalDiploidCopyNumber - normalCopyNumber) * (1.0 - purity);
         return vaf * averageCopiesPerCell / purity;
     }
 
@@ -610,11 +614,15 @@ public static partial class OncologyAnalyzer
     /// the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot] reduces to v = π/2, so the per-variant
     /// purity is ρ = 2·v (Antonello et al. 2024, <i>Genome Biology</i> 25:38; CNAqc reports purity 60% ⇔ VAF 30%).
     /// The per-variant estimates are aggregated by their median, which is robust to subclonal / outlier VAFs.
+    /// A variant with no tumour coverage (totalReads = 0) has no VAF (0/0) and therefore no purity estimate; it is
+    /// left out of the median rather than counted as ρ = 0.
     /// </summary>
     /// <param name="variants">Observed clonal heterozygous somatic SNVs (each contributes ρ = 2·VAF).</param>
     /// <returns>Estimated tumor purity ρ ∈ [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="variants"/> is empty (purity is undefined).</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="variants"/> is empty or holds no variant with tumour coverage (purity is undefined).
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A variant has invalid read counts, or a VAF &gt; 0.5 (which would imply purity &gt; 1 under the diploid model).
     /// </exception>
@@ -626,15 +634,21 @@ public static partial class OncologyAnalyzer
         foreach (VariantObservation variant in variants)
         {
             double vaf = CalculateVAF(variant.TumorAltReads, variant.TumorTotalReads);
+            if (variant.TumorTotalReads == 0)
+            {
+                continue; // 0/0: no observation at this site.
+            }
+
             purities.Add(EstimatePurityFromVaf(vaf));
         }
 
         if (purities.Count == 0)
         {
-            throw new ArgumentException("Cannot estimate purity from an empty variant set.", nameof(variants));
+            throw new ArgumentException(
+                "Cannot estimate purity: no variant with tumour coverage.", nameof(variants));
         }
 
-        return Median(purities);
+        return StatisticsHelper.Median(purities);
     }
 
     /// <summary>
@@ -673,14 +687,17 @@ public static partial class OncologyAnalyzer
     /// π = 2·v / [m + v·(2 − n_tot)]
     /// </code>
     /// where m is the mutation multiplicity and n_tot the tumour total copy number (Antonello et al. 2024,
-    /// <i>Genome Biology</i> 25:38). The per-variant estimates are aggregated by their median.
+    /// <i>Genome Biology</i> 25:38). With CN_n copies of the locus in normal cells
+    /// (<see cref="PurityVariant.NormalCopyNumber"/>, default 2; 1 on the non-PAR X/Y of an XY individual) the
+    /// relation v = m·π / [CN_n(1−π) + π·n_tot] inverts to π = CN_n·v / [m + v·(CN_n − n_tot)].
+    /// The per-variant estimates are aggregated by their median.
     /// </summary>
     /// <param name="variants">Clonal somatic mutations with VAF, multiplicity m, and tumour total copy number n_tot.</param>
     /// <returns>Estimated tumor purity ρ ∈ [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="variants"/> is empty (purity is undefined).</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// A variant has vaf ∉ [0, 1], multiplicity &lt; 1, n_tot &lt; 1, multiplicity &gt; n_tot, or yields a purity
+    /// A variant has vaf ∉ [0, 1], multiplicity &lt; 1, n_tot &lt; 1, CN_n &lt; 1, multiplicity &gt; n_tot, or yields a purity
     /// outside [0, 1] (beyond a machine-ε rounding tolerance of (n_tot + 4)·ε, which is clamped to 1).
     /// </exception>
     public static double EstimatePurity(IEnumerable<PurityVariant> variants)
@@ -698,7 +715,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException("Cannot estimate purity from an empty variant set.", nameof(variants));
         }
 
-        return Median(purities);
+        return StatisticsHelper.Median(purities);
     }
 
     /// <summary>
@@ -735,8 +752,14 @@ public static partial class OncologyAnalyzer
                 "Multiplicity m cannot exceed the tumour total copy number n_tot (CNAqc: m ∈ 1..Major).");
         }
 
-        // π = 2v / [m + v(2 − n_tot)], the algebraic inverse of v = mπ / [2(1−π) + π·n_tot].
-        double denominator = variant.Multiplicity + variant.Vaf * (NormalDiploidCopyNumber - variant.TumorTotalCopyNumber);
+        if (variant.NormalCopyNumber < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(variant), variant.NormalCopyNumber, "Normal copy number CN_n must be at least 1.");
+        }
+
+        // π = CN_n·v / [m + v(CN_n − n_tot)], the algebraic inverse of v = mπ / [CN_n(1−π) + π·n_tot].
+        double denominator = variant.Multiplicity + variant.Vaf * (variant.NormalCopyNumber - variant.TumorTotalCopyNumber);
         if (denominator <= 0.0)
         {
             throw new ArgumentOutOfRangeException(
@@ -744,7 +767,7 @@ public static partial class OncologyAnalyzer
                 "The (VAF, multiplicity, copy-number) combination does not correspond to a purity in [0, 1].");
         }
 
-        double purity = NormalDiploidCopyNumber * variant.Vaf / denominator;
+        double purity = variant.NormalCopyNumber * variant.Vaf / denominator;
 
         // An exact clonal peak at π = 1 (v = m/n_tot) can round to 1 + a few ulp; the inversion error is
         // ≤ 0.47·(n_tot + 4)·ε for n_tot ≤ 2000, so accept up to (n_tot + 4)·ε and clamp to 1.
@@ -759,24 +782,14 @@ public static partial class OncologyAnalyzer
         return Math.Min(1.0, purity);
     }
 
-    /// <summary>Median of a non-empty list of values (lower-mid average for even counts). Does not mutate the input.</summary>
-    private static double Median(List<double> values)
-    {
-        double[] sorted = values.ToArray();
-        Array.Sort(sorted);
-        int n = sorted.Length;
-        int mid = n / 2;
-        return (n % 2 == 1) ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
-    }
-
     #endregion
 
 
     #region Helpers
 
     /// <summary>
-    /// Maps a two-sided confidence level to its standard-normal quantile z. Only the source-cited 95%
-    /// level (z = 1.96, Wilson 1927) is supported; other levels would require additional cited z values.
+    /// Maps a two-sided confidence level c ∈ (0, 1) to its standard-normal quantile z = Φ⁻¹(1 − (1 − c)/2),
+    /// evaluated as −Φ⁻¹((1 − c)/2) so that levels close to 1 keep their tail precision.
     /// </summary>
     private static double ZScoreFor(double confidence)
     {
@@ -786,14 +799,7 @@ public static partial class OncologyAnalyzer
                 nameof(confidence), confidence, "Confidence must be in the open interval (0, 1).");
         }
 
-        if (Math.Abs(confidence - DefaultVafConfidence) < 1e-12)
-        {
-            return ZScore95;
-        }
-
-        throw new ArgumentOutOfRangeException(
-            nameof(confidence), confidence,
-            "Only the 0.95 confidence level (z = 1.96) is supported by the cited source.");
+        return -StatisticsHelper.NormalQuantile((1.0 - confidence) / 2.0);
     }
 
     /// <summary>

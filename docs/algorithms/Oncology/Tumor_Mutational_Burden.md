@@ -6,16 +6,16 @@
 | Test Unit ID | ONCO-TMB-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
 Tumor mutational burden (TMB) is the number of somatic coding mutations per megabase of sequenced
 genomic region, reported in mutations/megabase (mut/Mb) [1]. It is a predictive biomarker for response
 to immune-checkpoint inhibitors: the FDA approved pembrolizumab for solid tumors with TMB ≥ 10 mut/Mb [2].
-This unit computes TMB as a simple, exact ratio (`mutationCount / targetRegionMb`) and classifies the
-result against the FDA TMB-High cutoff. The computation is deterministic and specification-driven; mutation
-filtering (germline / known-driver removal) is performed upstream by the somatic caller (ONCO-SOMATIC-001).
+This unit computes TMB as an exact ratio (`count / targetRegionMb`), optionally applying the published
+variant-counting filters to annotated variants, and classifies the result against the FDA TMB-High cutoff
+or the Foundation Medicine three-tier groups.
 
 ## 2. Scientific / Formal Basis
 
@@ -43,6 +43,17 @@ TMB-High  ⇔  TMB ≥ 10 mut/Mb   (inclusive)
 TMB-Low   ⇔  TMB < 10 mut/Mb
 ```
 
+Foundation Medicine report groups [4]: Low (< 6; published as 1–5), Intermediate (6–19, here 6 ≤ TMB < 20),
+High (≥ 20). Chalmers [1] instead designates "above 20" as high.
+
+Counting rules for annotated variants (germline and non-coding variants are excluded under all of them):
+
+| Rule set | Synonymous | Known/likely drivers | Minimum VAF | Source |
+|----------|-----------|----------------------|-------------|--------|
+| `FoundationOneCdx` (denominator 0.793 Mb) | counted | excluded | 5% | [5] |
+| `Chalmers2017` | counted | excluded (COSMIC known somatic, TSG truncations) | none stated | [1] |
+| `NonSynonymousExome` | not counted | counted | none | [2] |
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -51,6 +62,7 @@ TMB-Low   ⇔  TMB < 10 mut/Mb
 | INV-02 | TMB ≥ 0 for n ≥ 0, r > 0 | quotient of non-negatives |
 | INV-03 | TMB is non-decreasing in count (fixed r) and non-increasing in r (fixed count) | division monotonicity |
 | INV-04 | `ClassifyTMB(tmb) = High ⇔ tmb ≥ 10` | FDA inclusive cutoff [2] |
+| INV-05 | `ClassifyTmbTier` changes only at 6 and 20 (both inclusive) | report groups [4] |
 
 ### 2.5 Comparison with Related Methods
 
@@ -69,6 +81,8 @@ TMB-Low   ⇔  TMB < 10 mut/Mb
 | targetRegionMb | double | required | sequenced coding region in megabases | finite, > 0 |
 | calls | IEnumerable&lt;SomaticCall&gt; | required (overload) | classified somatic calls; only Somatic counted | non-null |
 | tmb | double | required | TMB value to classify | finite, ≥ 0 |
+| variants | IEnumerable&lt;TmbVariant&gt; | required (overload) | effect, tumor VAF, germline flag, driver flag | non-null, VAF in [0,1] |
+| rules | TmbCountingRules | required (overload) | minimum VAF, synonymous, driver exclusion | non-null |
 
 ### 3.2 Output / Return Value
 
@@ -76,6 +90,7 @@ TMB-Low   ⇔  TMB < 10 mut/Mb
 |-------|------|-------------|
 | (CalculateTMB) | double | TMB in mut/Mb (≥ 0) |
 | (ClassifyTMB) | TmbStatus | `High` (tmb ≥ 10) or `Low` (tmb < 10) |
+| (ClassifyTmbTier) | TmbTier | `Low` (< 6), `Intermediate` (< 20), `High` (≥ 20) |
 
 ### 3.3 Preconditions and Validation
 
@@ -107,24 +122,28 @@ positive real in megabases.
 |-----------|------|-------|-------|
 | CalculateTMB(int, double) | O(1) | O(1) | single division |
 | CalculateTMB(calls, double) | O(n) | O(1) | one pass to count Somatic calls |
+| CalculateTMB(variants, double, rules) | O(n) | O(1) | one filtering pass |
 | ClassifyTMB | O(1) | O(1) | single comparison |
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.TmbMsi.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs)
 
 - `OncologyAnalyzer.CalculateTMB(int, double)`: TMB = count / Mb.
 - `OncologyAnalyzer.CalculateTMB(IEnumerable<SomaticCall>, double)`: counts Somatic calls, delegates.
+- `OncologyAnalyzer.CalculateTMB(IEnumerable<TmbVariant>, double, TmbCountingRules)`: filters, delegates.
 - `OncologyAnalyzer.ClassifyTMB(double)`: TMB-High when tmb ≥ 10.
+- `OncologyAnalyzer.ClassifyTmbTier(double)`: three-tier group.
 
 ### 5.2 Current Behavior
 
 This is not a search/matching unit, so the repository suffix tree is not applicable (N/A) — the algorithm
-is an O(1) arithmetic ratio and an O(n) count, with no substring/occurrence search. Mutation filtering
-(germline, known-driver) is done upstream and not duplicated here; the count passed in is the already-
-filtered somatic count, consistent with Chalmers 2017's pre-count filtering [1].
+is an arithmetic ratio and an O(n) count, with no substring/occurrence search. The `SomaticCall` overload has
+no coding or driver annotation and counts every `Somatic` call, so it expects coding calls only. The
+`TmbVariant` overload applies the filters; the annotation itself (effect, germline and driver status) is
+supplied by the caller.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -133,24 +152,23 @@ filtered somatic count, consistent with Chalmers 2017's pre-count filtering [1].
 - TMB = somatic mutations per megabase of examined region (`count / Mb`) [1].
 - TMB-High classification at the FDA-approved inclusive cutoff of ≥ 10 mut/Mb [2].
 
-**Intentionally simplified:**
+- Three-tier report groups at 6 and 20 mut/Mb [4].
+- Published counting filters on annotated variants [1][2][5].
 
-- Two-tier (High/Low) classification only; **consequence:** no Low/Intermediate/High sub-banding — the
-  Registry's 6/20 boundaries have no retrieved authoritative source, so they are not implemented rather than
-  fabricated.
+**Intentionally simplified:** none.
 
 **Not implemented:**
 
-- Mutation filtering (COSMIC drivers, TSG truncations, dbSNP/ExAC germline, somatic-germline-zygosity) [1];
-  **users should rely on:** the upstream somatic caller (ONCO-SOMATIC-001) to produce the filtered count.
-- Panel-size / coding-region computation from a BED/target file; **users should rely on:** supplying the
-  Mb denominator directly.
+- Database lookups (COSMIC, dbSNP, ExAC) and the somatic-germline-zygosity model; the caller supplies the
+  resulting germline / driver flags.
+- Panel coding-region size from a BED/target file; the caller supplies the Mb denominator.
+- Cross-assay calibration to whole-exome TMB (Friends of Cancer Research calibration tool, fitted per assay).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Registry "Low <6 / Intermediate 6–20 / High >20" vs FDA ≥10 | Deviation | classification boundary | accepted | No source retrieved for 6/20; FDA ≥10 used (evidence-first). Checklist updated. |
+| 1 | Published tiers are whole numbers (1–5, 6–19, ≥20) | Assumption | fractional values and 0 | accepted | a value joins the group whose lower bound it has reached; 0 is Low |
 
 ## 6. Edge Cases and Limitations
 
@@ -167,7 +185,8 @@ filtered somatic count, consistent with Chalmers 2017's pre-count filtering [1].
 
 Below ~0.5 Mb of sequenced region, panel-based TMB deviates substantially from whole-exome TMB and is
 unreliable as a clinical estimate [1] — the value is returned but should be interpreted with caution. The
-unit does not validate that the supplied count was correctly filtered; it trusts the upstream caller.
+count and `SomaticCall` overloads do not filter beyond somatic status; the unit cannot verify the caller's
+annotations.
 
 ## 7. Examples and Related Material
 
@@ -193,3 +212,5 @@ OncologyAnalyzer.TmbStatus status = OncologyAnalyzer.ClassifyTMB(tmb);          
 1. Chalmers ZR, Connelly CF, Fabrizio D, et al. 2017. Analysis of 100,000 human cancer genomes reveals the landscape of tumor mutational burden. Genome Medicine 9:34. https://doi.org/10.1186/s13073-017-0424-2 (full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC5395719)
 2. Marcus L, Fashoyin-Aje LA, Donoghue M, et al. 2021. FDA Approval Summary: Pembrolizumab for the Treatment of Tumor Mutational Burden–High Solid Tumors. Clinical Cancer Research 27(17):4685–4689. https://doi.org/10.1158/1078-0432.CCR-21-0327 (full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC8416776/)
 3. Fancello L, Gandini S, Pelicci PG, Mazzarella L; Friends of Cancer Research TMB Harmonization Project (Merino DM, McShane LM, et al. 2020, J Immunother Cancer 8:e000147). Tumor Mutational Burden as a Predictive Biomarker in Solid Tumors. https://pmc.ncbi.nlm.nih.gov/articles/PMC7710563/
+4. Goodman AM, Kato S, Bazhenova L, et al. 2017. Tumor Mutational Burden as an Independent Predictor of Response to Immunotherapy in Diverse Cancers. Molecular Cancer Therapeutics 16(11):2598–2608. https://pmc.ncbi.nlm.nih.gov/articles/PMC5670009/
+5. FDA Summary of Safety and Effectiveness Data, PMA P170019/S016 (FoundationOne CDx). https://www.accessdata.fda.gov/cdrh_docs/pdf17/P170019S016B.pdf

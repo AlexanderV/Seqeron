@@ -2,7 +2,7 @@
 
 MCP server — **FASTA/FASTQ/GenBank/EMBL/GFF/BED/VCF parsing, conversion and quality utilities.**
 
-Exposes **41 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **47 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/parsers/`](../../../../docs/mcp/tools/parsers). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Parsers
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Parsers"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (41)
+## Tools (47)
 
 | Tool | Description |
 |------|-------------|
@@ -23,12 +23,14 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `bed_intersect` | Find intersecting regions between two BED datasets. |
 | `bed_merge` | Merge overlapping BED records into single intervals. |
 | `bed_parse` | Parse BED format content into genomic region records. |
+| `contig_assemble` | Build the sequence of GenBank CONTIG / EMBL CO records from supplied referenced sequences. |
 | `embl_features` | Extract features from EMBL records by feature type (gene, CDS, mRNA, etc.). |
 | `embl_parse` | Parse EMBL flat file format into structured records. |
 | `embl_statistics` | Calculate statistics for EMBL records. |
 | `fasta_format` | Format sequence(s) to FASTA string. |
 | `fasta_parse` | Parse FASTA format string into sequence entries. |
 | `fasta_write` | Write sequence(s) to a FASTA file. |
+| `fastq_combine_overlap` | Combine two aligned read-pair overlap segments (FLASH rule). |
 | `fastq_detect_encoding` | Detect quality score encoding from FASTQ quality string. |
 | `fastq_encode_quality` | Encode Phred quality scores to a quality string. |
 | `fastq_error_to_phred` | Convert error probability to Phred quality score. |
@@ -36,6 +38,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fastq_format` | Format a single FASTQ record to string format. |
 | `fastq_parse` | Parse FASTQ format string into sequence entries with quality scores. |
 | `fastq_phred_to_error` | Convert Phred quality score to error probability. |
+| `fastq_position_quality` | Per-position quality distribution (FastQC per-base statistics). |
 | `fastq_statistics` | Calculate quality statistics for FASTQ data. |
 | `fastq_trim_adapter` | Trim adapter sequences from FASTQ reads. |
 | `fastq_trim_quality` | Trim low-quality bases from both ends of FASTQ reads. |
@@ -45,6 +48,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `genbank_parse` | Parse GenBank flat file format into structured records. |
 | `genbank_parse_location` | Parse a GenBank feature location string into its components. |
 | `genbank_statistics` | Calculate statistics for GenBank records. |
+| `gff_convert` | Rewrite GFF/GTF as GFF3, GTF (gene_id/transcript_id from ID/Parent) or GFF2. |
+| `gff_document` | Parse a whole GFF3 document: directives, comments, features and ##FASTA. |
 | `gff_filter` | Filter GFF/GTF records by feature type, sequence ID, or genomic region. |
 | `gff_parse` | Parse GFF3/GTF format content into feature records. |
 | `gff_statistics` | Calculate statistics for GFF/GTF annotations. |
@@ -58,5 +63,6 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `vcf_is_snp` | Check if a variant is a SNP (Single Nucleotide Polymorphism). |
 | `vcf_parse` | Parse VCF (Variant Call Format) content into variant records. |
 | `vcf_statistics` | Calculate statistics for VCF variants. |
+| `vcf_validate` | Check VCF data lines against VCF 4.3. |
 | `vcf_variant_length` | Get the length difference of a variant (absolute difference between ref and alt lengths). |
 | `vcf_write` | Write VCF records to a file. |

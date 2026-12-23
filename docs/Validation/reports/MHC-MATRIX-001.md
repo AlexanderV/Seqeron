@@ -6,6 +6,8 @@
 - **Stage B verdict:** ✅ PASS
 - **State:** ✅ CLEAN
 
+> **Superseded in part (B26 review, 2026-12-23):** the SMM transform `IC50 = 50000^(1 − score)` stated below is the neural-network `log50k` target transform, not the SMM scale. IEDB's SMM reference code computes `IC50 = 10^(offset + Σ)` (nM); the PASS verdicts below are withdrawn for that part. See `docs/Validation/review-2026-09/B26.md` F2-F4 and `docs/Evidence/ONCO-MHC-001-Evidence.md`.
+
 ## Scope note
 
 No redistributable trained HLA coefficient matrix ships with the library (BIMAS CGI defunct; Parker 1994

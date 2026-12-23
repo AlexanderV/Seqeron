@@ -34,7 +34,7 @@ ORIGIN
         Assert.That(records, Has.Count.EqualTo(1));
         Assert.That(records[0].Id, Is.EqualTo("TEST001"));
         Assert.That(records[0].Accession, Is.EqualTo("TEST001"));
-        Assert.That(records[0].Description, Is.EqualTo("Test sequence for unit testing."));
+        Assert.That(records[0].Description, Is.EqualTo("Test sequence for unit testing"));
         Assert.That(records[0].Organism, Is.EqualTo("Test organism"));
     }
 
@@ -149,7 +149,8 @@ SQ   Sequence 100 BP;
 
         Assert.That(records, Has.Count.EqualTo(1));
         Assert.That(records[0].Id, Is.EqualTo("TEST001"));
-        Assert.That(records[0].Accession, Is.EqualTo("AC123456"));
+        // The first ID field is the primary accession (User Manual 3.4.1); Biopython 1.89 does the same.
+        Assert.That(records[0].Accession, Is.EqualTo("TEST001"));
         Assert.That(records[0].Organism, Is.EqualTo("Test organism"));
     }
 
@@ -529,6 +530,19 @@ Seq3      TTTTTTTTTT
         var sequences = SequenceIO.ParseClustal(reader).ToList();
 
         Assert.That(sequences.All(s => !s.Sequence.Contains('*')));
+    }
+
+    [Test]
+    public void ParseGenBank_FinalRecordWithoutTerminator_IsKept()
+    {
+        // B20 F74: same framing as GenBankParser (Biopython yields it too, with a "Premature end of file" warning).
+        var text = SampleGenBank.TrimEnd();
+        Assert.That(text, Does.EndWith("//"));
+
+        var records = SequenceIO.ParseGenBankString(text + "\n" + text[..^2]).ToList();
+
+        Assert.That(records, Has.Count.EqualTo(2));
+        Assert.That(records[1].Sequence, Is.EqualTo(records[0].Sequence));
     }
 
     #endregion

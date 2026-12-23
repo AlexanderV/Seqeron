@@ -267,7 +267,7 @@ Transversions (purine↔pyrimidine):
 1. **Position Invariant:** POS is always 1-based positive integer
 2. **Quality Invariant:** QUAL is non-negative when present, or null when "."
 3. **Filter Invariant:** FILTER "PASS" = record evaluated and passed all filters. FILTER "." = no filtering applied (record unevaluated). These are distinct states per VCF 4.3 spec and GATK documentation.
-4. **Variant Length Invariant:** |len(ALT) - len(REF)| gives indel length
+4. **Variant Length Invariant:** |len(ALT) - len(REF)| gives indel length for sequence alleles; symbolic alleles take it from SVLEN/END (§7)
 5. **Ti/Tv Ratio Invariant:** Typically 2.0-2.1 for whole genome, ~3.0 for exome in humans. Ti/Tv ratio must account for all ALT alleles at multi-allelic sites, not just the first.
 6. **Missing Genotype Invariant:** Allele value "." in GT field = missing data (Danecek 2011). Zygosity (het/hom) is indeterminate when any allele is missing.
 7. **Spanning Deletion Invariant:** ALT value "*" = upstream deletion spanning this position (VCF 4.3 §5.5). Classified as Symbolic, not SNP/indel.
@@ -316,3 +316,75 @@ Tests validated against real-world VCF sources:
 - **2026-03-11**: Spec-compliance audit — corrected 5 deviations: FILTER "." ≠ PASS distinction, missing allele zygosity, multi-allelic Ti/Tv, "*" spanning deletion, all 4 breakend forms. Updated Edge Cases, Invariants, and References sections.
 - **2026-02-05**: Added reference data tests from 1000 Genomes Project and ClinVar.
 - **2026-02-05**: Initial documentation.
+
+---
+
+## 7. Review 2026-09 (B20): specification and reference oracles (2026-12-23)
+
+Sources opened: VCF v4.3, v4.4, v4.5 LaTeX (`raw.githubusercontent.com/samtools/hts-specs/master/`); htslib
+`vcf.c` `bcf_set_variant_type`, `vcfutils.c` `bcf_gt_type`; bcftools `vcfstats.c`. Run: bcftools 1.19
+(htslib 1.19), pysam 0.24.1. The Wikipedia-derived classification rules above ("alt longer than ref" =
+insertion, etc.) are superseded by the htslib rules below.
+
+Spec §1.1 example (5 records):
+
+| Query | Result |
+|-------|--------|
+| `bcftools query -f '%TYPE'` | SNP, SNP, SNP, REF (`T .`), INDEL (`GTC G,GTCT`) |
+| `bcftools stats` | SNPs 3, MNPs 0, indels 1, others 0, no-ALTs 1; TSTV ts 2, tv 2, ts/tv 1.00 |
+| `+fill-tags` AC/AN | 3/6, 1/6, 2,4/6, ./6, 3,1/6 |
+
+Allele types (`%TYPE`): `GTC>GTCT` INDEL(ins); `GTC>G` INDEL(del); `AT>GT`, `TA>TG` SNP; `AC>GT` MNP; `A>TG`,
+`ACG>TG`, `A><DEL>`, breakend OTHER; `A><NON_REF>,<*>` REF; `N,*,C` SNP,OVERLAP. `view -v snps` and
+`-v indels` both select `A>AT,G`. `A>a`: htslib reports SNP for single bases differing only in case; here it is
+`Reference` because the spec makes allele case insignificant.
+
+Genotypes (`bcftools view -g`): hom = `0, 1, 0/0, 1/1, 2/2, 0/0/0, 1/1/1, 1|1`; het = `0/1, 1/2, 0/0/1, 0|1`;
+miss = `., ./0, ./1, ./.`.
+
+Ti/Tv: N is excluded (`do_snp_stats`: `bcf_acgt2int < 0`). `AT>GT` counts as a transition; `TA>TG` is skipped by
+bcftools 1.19 (it reads the first base of each allele) but counted here as A>G.
+
+Writer (pysam): QUAL 29 is written `29`; a record without FORMAT data in a file with samples is written with
+`.` in FORMAT and every sample column. `inf`, `-Infinity`, `nan` QUAL values are accepted; POS -5 is rejected.
+
+## Audit R1-WP4 (B20, 2026-12-23): record overlap, percent encoding, validation
+
+Sources: VCF 4.3 LaTeX (hts-specs; §1.2 percent encoding, §1.3 types, §1.6 columns, §5.4 breakends incl.
+telomere records `.[13:123457[`); htslib 1.24 `vcf.c` `get_rlen`, `hts_internal.h` `svlen_on_ref_for_vcf_alt`,
+`synced_bcf_reader.c` `_set_variant_boundaries`, `tbx.c` `tbx_parse1`. References run: pysam 0.24.1 (htslib /
+bcftools 1.24), EBI vcf-validator 0.10.2, vcftools 0.1.16 `vcf-validator`, vcfpy 0.14.2.
+
+- `bcftools view -r --regions-overlap 0|1|2` on indexed BCF, random records (indels, MNP, `.`, `*`, symbolic with
+  SVLEN/END, gVCF LEN): 8 seeds x 600 queries, 0 differences; `GetRecordEnd` = pysam `stop` on all records.
+- Same queries on tabix-indexed VCF.gz differ only for the last base of SVLEN-only symbolic alleles (`tbx.c`
+  lacks the `+1` of `get_rlen`).
+- `RejectedByHtslib` vs pysam reading: 4 x 700 one-record files, 0 differences.
+- Flagged/not flagged vs EBI (same files): the remaining differences are rules EBI adds beyond this scope
+  (padding-base warning, AF in [0,1], repeated ALT, `<*>` genotype warning), EBI counting `%3A` as three
+  characters, EBI rejecting the spec's telomere breakend form, and checks EBI skips (Flag with value, Float /
+  empty values in FORMAT, `0/`). The spec's example file has no diagnostics.
+- Percent decoding: pysam keeps the text; vcfpy decodes the same table but turns `%253A` into `:` (sequential
+  replacement); a single pass gives `%3A`.
+
+## Audit R1-WP7 (B20, 2026-12-23): BGZF, BCF2, tabix / CSI
+
+Sources opened: hts-specs `VCFv4.3.tex` §6 (BCF2), `SAMv1.tex` (BGZF, virtual offsets, EOF marker), `tabix.tex`,
+`CSIv1.tex`; htslib 1.24 `vcf.c` (`bcf_hdr_parse`, `bcf_hdr_register_hrec`, `bcf_read1_core`,
+`bcf_record_check`, `vcf_format`, `bcf_fmt_array`, `bcf_format_gt_v2`, `get_rlen`), `kstring.c` (`kputd`),
+`tbx.c` (`tbx_parse1`, `tbx_readrec`), `hts.c` (`hts_itr_query`), `hts_internal.h`.
+
+Differential runs on random files (random typed INFO/FORMAT of every Number, extreme integers and floats, 0-30
+samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31-2):
+
+- BCF text (header and records) vs pysam: 460 BCF files (about 117,000 records), 0 differences; further 180 files
+  (BGZF, uncompressed, `annotate -x` with IDX gaps; 46 sources written by bcftools 1.19), 0 differences.
+- `IndexedVcfReader` vs `bcftools view -r` 1.24: with at most 6 ALT alleles, 220 files x 2 formats x 60 regions,
+  0 differences on BCF; VCF.gz differs only where the region starts at the last base of a `SVLEN` allele (22 cases).
+  With up to 17 ALTs, 200 files: BCF 0 differences; all VCF.gz differences are that case (23) or htslib's
+  allele-bitmap error for ALT >= 8 (496 extra records of this reader).
+- `TabixReader` vs pysam `TabixFile.fetch` (BED, GFF, VCF, SAM, generic, skip lines, tbi and csi with
+  min_shift 12/14/16): 310 files, 24,800 queries, 0 differences; indexes built by `tabix` 1.19: 100 files,
+  8,000 queries, 0 differences.
+- 4,000 mutated or truncated BCF / CSI / TBI inputs: each run either succeeded or threw `InvalidDataException`.
+

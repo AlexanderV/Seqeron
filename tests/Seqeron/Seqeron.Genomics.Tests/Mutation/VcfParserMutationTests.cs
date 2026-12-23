@@ -135,10 +135,9 @@ public class VcfParserMutationTests
     }
 
     [Test]
-    public void IsHomAlt_RequiresExactlyDiploid()
+    public void IsHomAlt_AppliesToAnyPloidy()
     {
-        // A triploid 1/1/1 call is not classified hom-alt: the `alleles.Length == 2` clause must
-        // hold (kills `Length == 2 && [0]==[1]` → `||`, which would accept any all-equal ploidy).
+        // htslib bcf_gt_type: a triploid 1/1/1 call is GT_HOM_AA (`bcftools view -g hom` selects it).
         var fmt = new[] { "GT" };
         var samples = new IReadOnlyDictionary<string, string>[]
         {
@@ -147,7 +146,8 @@ public class VcfParserMutationTests
         var rec = new VcfRecord("c", 1, ".", "A", new[] { "G" }, null, new[] { "PASS" },
             new Dictionary<string, string>(), fmt, samples);
 
-        IsHomAlt(rec, 0).Should().BeFalse();
+        IsHomAlt(rec, 0).Should().BeTrue();
+        IsHet(rec, 0).Should().BeFalse();
     }
 
     [Test]
@@ -304,7 +304,7 @@ public class VcfParserMutationTests
         text.Should().Contain("##FILTER=<ID=q10,Description=\"Quality below 10\">");
         text.Should().Contain("\tFORMAT\tS1\tS2");
         // Exact data line incl. FORMAT + both sample columns (kills the sample-emitting logic):
-        text.Should().Contain("chr1\t100\trs1\tA\tG\t50.00\tPASS\tDP=30\tGT:DP\t0/1:15\t1/1:20");
+        text.Should().Contain("chr1\t100\trs1\tA\tG\t50\tPASS\tDP=30\tGT:DP\t0/1:15\t1/1:20");
 
         var (_, reparsedEnum) = ParseWithHeader(text);
         var reparsed = reparsedEnum.ToList();

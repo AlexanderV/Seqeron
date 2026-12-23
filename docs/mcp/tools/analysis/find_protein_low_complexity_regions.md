@@ -14,16 +14,24 @@ Low-complexity regions in a protein via the SEG algorithm.
 
 ## Description
 
-Finds **low-complexity regions** in a protein using the SEG algorithm (Wootton &
-Federhen 1993): a sliding-window Shannon entropy (bits/residue) with a two-pass
-trigger (`K1`) / extension (`K2`) scheme. Windows below `K1` seed a region that is
-then extended over neighbouring windows below `K2`. Each region reports start, end and
-its minimum complexity. Compositionally biased tracts (e.g. poly-Q) are the typical
-hits.
+Finds **low-complexity regions** in a protein with the two-stage SEG algorithm (Wootton &
+Federhen 1993, 1996). The regions are the ones NCBI `segmasker` masks.
+
+1. A window whose Shannon entropy (bits/residue) is at most `K1` triggers. It is extended over
+   the neighbouring windows with entropy at most `K2`.
+2. Each raw segment is reduced to its subsequence of lowest probability P0 (fewer than 50
+   residues are trimmed). Overlapping segments are merged.
+
+Each region reports its 0-based inclusive start and end, and the entropy of its whole
+composition (the `complexity=` value of `seg -l`). Only the 20 standard residues are counted; a
+window with more than two other symbols is not evaluated.
+
+To get the regions of the stand-alone `seg` program instead, pass `compatibility: "seg"`,
+`maxTrim: 100` and `maxNonStandardResidues: -1`.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1495](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1495)
+- Source: [ProteinMotifFinder.cs#L1285](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1285)
 
 ## Input Schema
 
@@ -33,12 +41,17 @@ hits.
 | `windowSize` | integer | No | Sliding window size W (default 12, ≥ 1) |
 | `triggerComplexity` | number | No | Trigger complexity K1 in bits/residue (default 2.2) |
 | `extensionComplexity` | number | No | Extension complexity K2 in bits/residue (default 2.5) |
+| `maxTrim` | integer | No | Trim limit in residues (`seg -t`): 50 as BLAST+ (default), 100 as the stand-alone `seg` |
+| `maxNonStandardResidues` | integer | No | Most non-standard symbols (X, B, Z, U, *, ...) in an evaluated window: 2 as BLAST+ (default), -1 = no limit as the stand-alone `seg` |
+| `minHighComplexityLength` | integer | No | Minimum length of a high-complexity segment (`seg -m`, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false |
+| `mergeOverlaps` | boolean | No | False: report overlapping segments one by one (`seg -o`). Default true |
+| `compatibility` | string | No | Program to reproduce exactly where SEG implementations disagree: none (default, keeps every segment), segmasker (BLAST+, loses some left-trim segments) or seg (stand-alone program; its defaults also need maxTrim 100 and maxNonStandardResidues -1) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Low-complexity regions: `{ start, end, complexity }` |
+| `items` | array | Low-complexity regions: `{ start, end, complexity }` (0-based inclusive; bits/residue) |
 
 ## Errors
 
@@ -46,6 +59,10 @@ hits.
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1002 | Window size must be at least 1 |
+| 1003 | Trim limit must be at least 0 |
+| 1004 | Limit on non-standard residues must be at least -1 |
+| 1005 | Minimum high-complexity length must be at least 0 |
+| 1006 | Compatibility must be 'none', 'segmasker' or 'seg' |
 
 ## Examples
 
@@ -64,9 +81,9 @@ hits.
 
 **Response:**
 ```json
-{ "items": [ { "start": 6, "end": 37, "complexity": 0.0 } ] }
+{ "items": [ { "start": 12, "end": 31, "complexity": 0.0 } ] }
 ```
-The SEG two-pass extension grows the zero-entropy poly-Q core into residues 6–37.
+The raw segment (residues 6–37) is trimmed to the poly-Q tract.
 
 ### Example 2: All distinct residues (high complexity)
 
@@ -89,10 +106,10 @@ All 20 residues distinct ⇒ maximal complexity, no region.
 
 ## Performance
 
-- **Time Complexity:** O(n · windowSize).
+- **Time Complexity:** O(n) for the window scan, plus at most `maxTrim` passes over each raw segment.
 - **Space Complexity:** O(number of regions).
 
 ## See Also
 
-- [predict_low_complexity_seg](predict_low_complexity_seg.md) — DisorderPredictor SEG variant
+- [predict_low_complexity_seg](predict_low_complexity_seg.md) — DisorderPredictor approximation of SEG
 - [find_low_complexity_regions](find_low_complexity_regions.md) — DNA low-complexity regions

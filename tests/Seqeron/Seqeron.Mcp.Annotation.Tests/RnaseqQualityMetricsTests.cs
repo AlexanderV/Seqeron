@@ -45,4 +45,11 @@ public class RnaseqQualityMetricsTests
             Assert.That(result.DetectedGenes, Is.EqualTo(0));
         });
     }
+
+    [Test]
+    public void RnaseqQualityMetrics_MinimumGeneReads()
+    {
+        var result = AnnotationTools.RnaseqQualityMetrics(1000, 900, 720, 45, GeneCounts(), minimumGeneReads: 5);
+        Assert.That(result.DetectedGenes, Is.EqualTo(2), "10 and 5");
+    }
 }

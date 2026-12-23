@@ -61,17 +61,18 @@ public class ProteinMotifFinderTests
 
     #region Disorder Prediction Tests
 
+    // The TOP-IDP scale and region rules are those of DisorderPredictor (DISORDER-PRED-001 / DISORDER-REGION-001).
     [Test]
-    public void PredictDisorderedRegions_DisorderProne_FindsRegions()
+    public void PredictDisorderedRegions_EqualsDisorderPredictor()
     {
-        // Disorder-promoting: P, E, K, S flanked by ordered residues
         string protein = "LLLLVVVV" + "PEKSPEKSPPEKSPEKS" + "LLLLVVVV";
-        var regions = PredictDisorderedRegions(protein, threshold: 0.4).ToList();
+        var reference = DisorderPredictor.PredictDisorderRegions(protein);
 
-        Assert.That(regions, Has.Count.EqualTo(1), "One disordered region expected");
-        Assert.That(regions[0].Start, Is.EqualTo(0));
-        Assert.That(regions[0].End, Is.EqualTo(22));
-        Assert.That(regions[0].Score, Is.EqualTo(0.6548).Within(0.01));
+        var regions = PredictDisorderedRegions(protein).ToList();
+
+        Assert.That(regions, Has.Count.EqualTo(1));
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(reference.DisorderedRegions.Select(r => (r.Start, r.End))));
+        Assert.That(regions[0].Score, Is.EqualTo(reference.ResiduePredictions.Max(r => r.DisorderScore)));
     }
 
     [Test]
@@ -154,7 +155,8 @@ public class ProteinMotifFinderTests
         {
             Assert.That(motifs, Has.Count.EqualTo(23), "Deterministic motif count for seed=42");
             Assert.That(tm, Is.Empty, "No TM helices in random sequence");
-            Assert.That(disorder, Has.Count.EqualTo(23), "Disordered regions in random sequence");
+            // TOP-IDP, window 21, cutoff 0.542, at least 5 residues: 44-56, 276-286, 289-320 (recomputed in Python).
+            Assert.That(disorder.Select(d => (d.Start, d.End)), Is.EqualTo(new[] { (44, 56), (276, 286), (289, 320) }));
             Assert.That(domains, Is.Empty, "No domains in random sequence");
         });
     }

@@ -4,10 +4,10 @@ using System.Text;
 namespace Seqeron.Genomics.IO;
 
 /// <summary>
-/// Parser for GFF3 (General Feature Format) and GTF (Gene Transfer Format) files.
+/// Parser for GFF3 (General Feature Format), GTF 2.2 (Gene Transfer Format) and GFF2 files.
 /// These formats describe gene annotations and other genomic features.
 /// </summary>
-public static class GffParser
+public static partial class GffParser
 {
     #region Records
 
@@ -18,9 +18,10 @@ public static class GffParser
     /// <paramref name="AttributeValues"/> to tell them apart.
     /// </param>
     /// <param name="AttributeValues">
-    /// GFF3 only: column 9 as tag → value list (the raw value is split on the unescaped ',' and each
-    /// value is percent-decoded separately; GFF3 Spec v1.26, column 9). <c>null</c> for GTF/GFF2 records
-    /// and for records built by hand.
+    /// Column 9 as tag → value list. GFF3: the raw value is split on the unescaped ',' and each value is
+    /// percent-decoded separately (GFF3 Spec v1.26, column 9). GTF / GFF2: one entry per value of
+    /// <c>tag value value…</c>; a repeated tag (GENCODE <c>tag "basic"; tag "CCDS";</c>) appends.
+    /// <c>null</c> for records built by hand.
     /// </param>
     public readonly record struct GffRecord(
         string Seqid,
@@ -58,11 +59,9 @@ public static class GffParser
     /// <summary>
     /// Parses GFF/GTF records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<GffRecord> ParseFile(string filePath, GffFormat format = GffFormat.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         using var reader = new StreamReader(filePath);
         foreach (var record in Parse(reader, format))
         {
@@ -121,10 +120,19 @@ public static class GffParser
     }
 
     private const string Gff3FastaDirective = "##FASTA";
+    private const string Gff3ResolutionDirective = "###";
 
+    /// <summary>
+    /// Line loop shared by every entry point. With <see cref="GffFormat.Auto"/> (and
+    /// <paramref name="lockFormat"/> false) the dialect is taken from <c>##gff-version</c> and, when the
+    /// document has none, from the column-9 syntax of the first feature line that shows one
+    /// (<see cref="DetectDialect"/>); until then lines are read as GFF3. An explicit format is never
+    /// overridden by the file's directive.
+    /// </summary>
     private static IEnumerable<GffRecord> ParseLines(IEnumerable<string> lines, GffFormat format, bool lockFormat)
     {
         var detectedFormat = format;
+        bool autoDetect = !lockFormat && format == GffFormat.Auto;
 
         foreach (var rawLine in lines)
         {
@@ -146,13 +154,10 @@ public static class GffParser
             // Handle directives
             if (line.StartsWith("##", StringComparison.Ordinal))
             {
-                if (!lockFormat && line.StartsWith("##gff-version", StringComparison.OrdinalIgnoreCase))
+                if (autoDetect && TryGetGffVersion(line, out var version))
                 {
-                    var versionPart = line.AsSpan("##gff-version".Length).Trim();
-                    if (versionPart.Length > 0 && versionPart[0] == '3')
-                        detectedFormat = GffFormat.GFF3;
-                    else
-                        detectedFormat = GffFormat.GFF2;
+                    detectedFormat = version.StartsWith('3') ? GffFormat.GFF3 : GffFormat.GFF2;
+                    autoDetect = false;
                 }
                 continue;
             }
@@ -161,6 +166,13 @@ public static class GffParser
             if (line[0] == '#')
                 continue;
 
+            if (autoDetect && DetectDialect(line) is { } dialect)
+            {
+                detectedFormat = dialect;
+                autoDetect = false;
+                gff3 = dialect == GffFormat.GFF3;
+            }
+
             if (gff3)
             {
                 if (TryParseGff3Line(line, out var gff3Record))
@@ -168,11 +180,50 @@ public static class GffParser
             }
             else
             {
-                var record = ParseLegacyLine(line, detectedFormat);
+                var record = ParseLegacyLine(line);
                 if (record.HasValue)
                     yield return record.Value;
             }
         }
+    }
+
+    private const string GffVersionDirective = "##gff-version";
+
+    private static bool TryGetGffVersion(string line, out string version)
+    {
+        version = "";
+        if (!line.StartsWith(GffVersionDirective, StringComparison.OrdinalIgnoreCase))
+            return false;
+        version = line[GffVersionDirective.Length..].Trim();
+        return version.Length > 0;
+    }
+
+    /// <summary>
+    /// Dialect shown by one feature line's column 9: GFF3 for <c>tag=value</c>; GTF for
+    /// <c>tag value</c> syntax with a <c>gene_id</c>/<c>transcript_id</c> tag; GFF2 for any other
+    /// <c>tag value</c> (or bare group name) syntax. <c>null</c> when the line carries no evidence
+    /// (fewer than nine columns, or an empty or "." column 9).
+    /// </summary>
+    private static GffFormat? DetectDialect(string line)
+    {
+        var fields = line.Split('\t');
+        if (fields.Length < 9)
+            return null;
+
+        string column = fields[8].Trim();
+        if (column.Length == 0 || column == UndefinedField)
+            return null;
+
+        int i = 0;
+        while (i < column.Length && !char.IsWhiteSpace(column[i]) && column[i] is not (';' or '=' or '"'))
+            i++;
+        if (i < column.Length && column[i] == '=')
+            return GffFormat.GFF3;
+
+        var tags = ParseLegacyAttributes(column);
+        return tags.ContainsKey("gene_id") || tags.ContainsKey("transcript_id")
+            ? GffFormat.GTF
+            : GffFormat.GFF2;
     }
 
     #region GFF3 line parser
@@ -304,79 +355,290 @@ public static class GffParser
 
     #region Legacy (GTF / GFF2) line parser
 
-    private static GffRecord? ParseLegacyLine(string line, GffFormat format)
+    private const string LegacyStrandSymbols = "+-.";
+
+    /// <summary>
+    /// One GTF 2.2 / GFF2 feature line. Columns 1–3 are literal (neither format has percent
+    /// escaping). start/end are positive integers with start ≤ end, score "." or a number, strand
+    /// one of <c>+ - .</c>, frame "." or 0/1/2 (GTF2.2 field definitions; UCSC format3/4). Column 9 may
+    /// be absent (GFF2 attributes are optional). Returns null for any other line.
+    /// </summary>
+    private static GffRecord? ParseLegacyLine(string line)
     {
         var fields = line.Split('\t');
         if (fields.Length < 8)
             return null;
 
-        var seqid = DecodeGff3Field(fields[0]);
-        var source = DecodeGff3Field(fields[1]);
-        var type = DecodeGff3Field(fields[2]);
-
-        if (!int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int start))
-            return null;
-        if (!int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int end))
+        var invariant = CultureInfo.InvariantCulture;
+        if (!int.TryParse(fields[3], NumberStyles.None, invariant, out int start) ||
+            !int.TryParse(fields[4], NumberStyles.None, invariant, out int end) ||
+            start < 1 || end < start)
             return null;
 
         double? score = null;
-        if (fields[5] != "." &&
-            double.TryParse(fields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double s))
-            score = s;
-
-        char strand = fields[6].Length > 0 ? fields[6][0] : '.';
-
-        int? phase = null;
-        if (fields[7] != "." && int.TryParse(fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out int p))
-            phase = p;
-
-        var attributes = fields.Length > 8
-            ? ParseLegacyAttributes(fields[8], format)
-            : new Dictionary<string, string>();
-
-        return new GffRecord(seqid, source, type, start, end, score, strand, phase, attributes);
-    }
-
-    private static Dictionary<string, string> ParseLegacyAttributes(string attrString, GffFormat format)
-    {
-        // GTF / GFF2 keep the historical lenient reading: case-insensitive tags.
-        var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        if (string.IsNullOrWhiteSpace(attrString))
-            return attributes;
-
-        var parts = attrString.Split(';', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var part in parts)
+        if (fields[5] != UndefinedField)
         {
-            if (format == GffFormat.GTF)
-            {
-                // GTF format: key "value"; key "value";
-                var trimmed = part.Trim();
-                var spaceIdx = trimmed.IndexOf(' ');
-                if (spaceIdx > 0)
-                {
-                    var key = trimmed[..spaceIdx].Trim();
-                    var value = trimmed[(spaceIdx + 1)..].Trim().Trim('"');
-                    attributes[key] = value;
-                }
-            }
-            else
-            {
-                // GFF2 as read so far: key=value
-                var eqIdx = part.IndexOf('=');
-                if (eqIdx > 0)
-                {
-                    var key = DecodeGff3Field(part[..eqIdx].Trim());
-                    var value = DecodeGff3Field(part[(eqIdx + 1)..].Trim());
-                    attributes[key] = value;
-                }
-            }
+            if (!double.TryParse(fields[5], NumberStyles.Float, invariant, out double parsedScore))
+                return null;
+            score = parsedScore;
         }
 
-        return attributes;
+        if (fields[6].Length != 1 || !LegacyStrandSymbols.Contains(fields[6][0]))
+            return null;
+
+        int? phase = null;
+        // A trailing "# comment" may follow the last present column (GTF2.2 "[comments]").
+        string frame = fields.Length == 8 ? fields[7].Split('#')[0].TrimEnd() : fields[7];
+        if (frame != UndefinedField)
+        {
+            if (frame.Length != 1 || frame[0] < '0' || frame[0] > '2')
+                return null;
+            phase = frame[0] - '0';
+        }
+
+        var attributeValues = ParseLegacyAttributes(fields.Length > 8 ? string.Join(' ', fields[8..]) : "");
+        var attributes = new Dictionary<string, string>(attributeValues.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var (tag, values) in attributeValues)
+            attributes[tag] = string.Join(',', values);
+
+        return new GffRecord(fields[0], fields[1], fields[2], start, end, score, fields[6][0], phase,
+            attributes, attributeValues);
+    }
+
+    /// <summary>
+    /// Column 9 of GTF 2.2 / GFF2: ';'-terminated <c>tag value [value…]</c> attributes, free text in
+    /// double quotes (which may contain ';' and '#'), '#' outside quotes starts a comment (GTF2.2;
+    /// same tokenisation as BioPerl <c>Bio::Tools::GFF</c>). A <c>tag=value</c> token (GFF3-style
+    /// attribute in a version-2 file) is read as a percent-decoded pair. Tags are case-insensitive.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<string>> ParseLegacyAttributes(string column)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        var tokens = new List<(string Text, bool Quoted)>();
+        var token = new StringBuilder();
+        if (column.Trim() == UndefinedField)
+            return result;
+
+        void EndToken()
+        {
+            if (token.Length > 0)
+                tokens.Add((token.ToString(), false));
+            token.Clear();
+        }
+
+        void EndAttribute()
+        {
+            EndToken();
+            if (tokens.Count == 0)
+                return;
+
+            string tag = tokens[0].Text;
+            IEnumerable<string> values = tokens.Skip(1).Select(t => t.Text);
+            int eq = tokens[0].Quoted ? -1 : tag.IndexOf('=');
+            if (eq > 0)
+            {
+                string first = tag[(eq + 1)..];
+                tag = DecodeGff3Field(tag[..eq]);
+                var rest = string.Join(' ', values.Prepend(first).Where(v => v.Length > 0));
+                values = new[] { DecodeGff3Field(rest) };
+            }
+
+            if (!result.TryGetValue(tag, out var list))
+                result[tag] = list = new List<string>();
+            ((List<string>)list).AddRange(values);
+            tokens.Clear();
+        }
+
+        int position = 0;
+        while (position < column.Length)
+        {
+            char c = column[position];
+            if (c == '"')
+            {
+                EndToken();
+                int close = column.IndexOf('"', position + 1);
+                if (close < 0)
+                    close = column.Length; // unterminated quote: the rest is the value
+                tokens.Add((column[(position + 1)..close], true));
+                position = close;
+            }
+            else if (c == '#')
+                break;
+            else if (c == ';')
+                EndAttribute();
+            else if (char.IsWhiteSpace(c))
+                EndToken();
+            else
+                token.Append(c);
+
+            position++;
+        }
+
+        EndAttribute();
+        return result;
     }
 
     #endregion
+
+    #endregion
+
+    #region Document (directives and ##FASTA section)
+
+    /// <summary>A <c>##sequence-region seqid start end</c> directive (GFF3 Spec v1.26).</summary>
+    public readonly record struct SequenceRegion(string Seqid, int Start, int End);
+
+    /// <summary>A whole GFF document: features plus the directives and sequences that accompany them.</summary>
+    /// <param name="Version">Text of <c>##gff-version</c>, or null.</param>
+    /// <param name="SequenceRegions">The well-formed <c>##sequence-region</c> directives.</param>
+    /// <param name="Directives">Every other <c>##</c> line, verbatim (<c>###</c> and <c>##FASTA</c> excluded).</param>
+    /// <param name="Records">The feature lines.</param>
+    /// <param name="Sequences">The sequences after <c>##FASTA</c> (or the implied one).</param>
+    public sealed record GffDocument(
+        string? Version,
+        IReadOnlyList<SequenceRegion> SequenceRegions,
+        IReadOnlyList<string> Directives,
+        IReadOnlyList<GffRecord> Records,
+        IReadOnlyList<FastaRecord> Sequences)
+    {
+        /// <summary>
+        /// The <c>#</c> comment lines and <c>###</c> directives of the annotation section, in file order,
+        /// each with its position among <see cref="Records"/>.
+        /// </summary>
+        public IReadOnlyList<GffDocumentLine> Comments { get; init; } = Array.Empty<GffDocumentLine>();
+    }
+
+    /// <summary>A <c>#</c> comment line or a <c>###</c> directive kept by <see cref="ParseDocument"/>.</summary>
+    /// <param name="RecordIndex">The line stands before <c>Records[RecordIndex]</c>; <c>Records.Count</c> = after the last record.</param>
+    /// <param name="Text">The line, verbatim without trailing white space; it begins with '#'.</param>
+    public readonly record struct GffDocumentLine(int RecordIndex, string Text);
+
+    /// <summary>
+    /// Parses a complete document. The <c>##FASTA</c> section (GFF3 Spec v1.26; a line beginning with
+    /// '&gt;' implies it) is read by <see cref="FastaParser"/> under <paramref name="alphabet"/>. Comment lines
+    /// and <c>###</c> directives are kept with their positions in <see cref="GffDocument.Comments"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The FASTA section holds a character outside the alphabet.</exception>
+    public static GffDocument ParseDocument(
+        string content,
+        GffFormat format = GffFormat.Auto,
+        SequenceAlphabet alphabet = SequenceAlphabet.IupacNucleotide)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        string? version = null;
+        var regions = new List<SequenceRegion>();
+        var directives = new List<string>();
+        var annotation = new List<string>();
+        var fasta = new StringBuilder();
+        bool inFasta = false;
+
+        using var reader = new StringReader(content);
+        foreach (var line in ReadLines(reader))
+        {
+            if (inFasta)
+            {
+                fasta.Append(line).Append('\n');
+            }
+            else if (line.StartsWith('>'))
+            {
+                inFasta = true;
+                fasta.Append(line).Append('\n');
+            }
+            else if (line.TrimEnd() == Gff3FastaDirective)
+            {
+                inFasta = true;
+            }
+            else
+            {
+                annotation.Add(line);
+                if (!line.StartsWith("##", StringComparison.Ordinal) || line.TrimEnd() == "###")
+                    continue; // comments and ### are positioned below
+
+                if (TryGetGffVersion(line, out var v))
+                    version = v;
+                else if (TryParseSequenceRegion(line, out var region))
+                    regions.Add(region);
+                else
+                    directives.Add(line.TrimEnd());
+            }
+        }
+
+        // ParseLines pulls one line at a time and yields its record before pulling the next, so the number
+        // of records collected when a comment is pulled is the comment's position.
+        var records = new List<GffRecord>();
+        var comments = new List<GffDocumentLine>();
+        IEnumerable<string> Positioned()
+        {
+            foreach (var line in annotation)
+            {
+                if (line.StartsWith('#') &&
+                    (!line.StartsWith("##", StringComparison.Ordinal) || line.TrimEnd() == Gff3ResolutionDirective))
+                    comments.Add(new GffDocumentLine(records.Count, line.TrimEnd()));
+                yield return line;
+            }
+        }
+
+        foreach (var record in ParseLines(Positioned(), format, lockFormat: false))
+            records.Add(record);
+
+        var sequences = FastaParser.Parse(fasta.ToString(), alphabet).ToList();
+        return new GffDocument(version, regions, directives, records, sequences) { Comments = comments };
+    }
+
+    private static bool TryParseSequenceRegion(string line, out SequenceRegion region)
+    {
+        region = default;
+        var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 4 || parts[0] != "##sequence-region" ||
+            !int.TryParse(parts[2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int start) ||
+            !int.TryParse(parts[3], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int end) ||
+            end < start)
+            return false;
+        region = new SequenceRegion(DecodeGff3Field(parts[1]), start, end);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a complete GFF3 document: version, <c>##sequence-region</c> lines, other directives,
+    /// features with the comments and <c>###</c> directives at their positions and, when present,
+    /// <c>##FASTA</c> with the sequences. A position beyond the last record is written after it.
+    /// </summary>
+    /// <exception cref="ArgumentException">A record or a comment line cannot be written.</exception>
+    public static void WriteDocument(TextWriter writer, GffDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(document);
+
+        writer.WriteLine($"{GffVersionDirective} {(document.Version?.StartsWith('3') == true ? document.Version : "3")}");
+        foreach (var region in document.SequenceRegions)
+            writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"##sequence-region {EncodeGff3Seqid(region.Seqid)} {region.Start} {region.End}"));
+        foreach (var directive in document.Directives)
+            writer.WriteLine(directive);
+        var comments = document.Comments.OrderBy(c => c.RecordIndex).ToList(); // stable
+        foreach (var comment in comments)
+        {
+            if (comment.Text is null || !comment.Text.StartsWith('#') || comment.Text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+                throw new ArgumentException($"'{comment.Text}' is not a comment or ### line.", nameof(document));
+        }
+
+        int next = 0;
+        for (int i = 0; i < document.Records.Count; i++)
+        {
+            while (next < comments.Count && comments[next].RecordIndex <= i)
+                writer.WriteLine(comments[next++].Text);
+            writer.WriteLine(FormatGff3Line(document.Records[i]));
+        }
+
+        while (next < comments.Count)
+            writer.WriteLine(comments[next++].Text);
+
+        if (document.Sequences.Count > 0)
+        {
+            writer.WriteLine(Gff3FastaDirective);
+            writer.Write(FastaParser.ToFasta(document.Sequences));
+        }
+    }
 
     #endregion
 
@@ -392,24 +654,29 @@ public static class GffParser
     }
 
     /// <summary>
-    /// Filters records by sequence ID.
+    /// Filters records by sequence ID. Sequence IDs are compared exactly (case-sensitive).
     /// </summary>
     public static IEnumerable<GffRecord> FilterBySeqid(IEnumerable<GffRecord> records, string seqid)
     {
-        return records.Where(r => r.Seqid.Equals(seqid, StringComparison.OrdinalIgnoreCase));
+        return records.Where(r => r.Seqid.Equals(seqid, StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// Filters records by genomic region.
+    /// Filters records by genomic region: features on <paramref name="seqid"/> (exact match) sharing at
+    /// least one base with the 1-based closed interval <c>[start, end]</c>.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="end"/> is below <paramref name="start"/>.</exception>
     public static IEnumerable<GffRecord> FilterByRegion(
         IEnumerable<GffRecord> records,
         string seqid,
         int start,
         int end)
     {
+        if (end < start)
+            throw new ArgumentException($"Region end {end} is below start {start}.", nameof(end));
+
         return records.Where(r =>
-            r.Seqid.Equals(seqid, StringComparison.OrdinalIgnoreCase) &&
+            r.Seqid.Equals(seqid, StringComparison.Ordinal) &&
             r.Start <= end && r.End >= start);
     }
 
@@ -441,92 +708,187 @@ public static class GffParser
 
     #region Gene Model Building
 
+    private static readonly HashSet<string> GeneTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gene", "ncRNA_gene", "protein_coding_gene", "pseudogene", "transposable_element_gene"
+    };
+
+    private static readonly HashSet<string> TranscriptTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mRNA", "transcript", "ncRNA", "rRNA", "tRNA", "lnc_RNA", "lncRNA", "miRNA", "snRNA", "snoRNA",
+        "scRNA", "SRP_RNA", "RNase_P_RNA", "pseudogenic_transcript", "primary_transcript", "guide_RNA",
+        "antisense_RNA", "telomerase_RNA", "Y_RNA", "vault_RNA", "piRNA", "tmRNA"
+    };
+
     /// <summary>
-    /// Builds hierarchical gene models from GFF records.
+    /// Builds gene → transcript → exon/CDS/UTR models.
+    /// <para>
+    /// GFF3: the <c>ID</c>/<c>Parent</c> graph (case-sensitive IDs). Every gene-level feature with an ID
+    /// is a model; its transcripts are the direct children that are SO transcript types or have children
+    /// of their own; exons, CDS and UTRs are collected from all descendants (an exon shared by two
+    /// transcripts is listed once per transcript). Lines repeating a gene ID are one gene.
+    /// </para>
+    /// <para>
+    /// GTF (features with <c>gene_id</c> and neither <c>ID</c> nor <c>Parent</c>): grouped by sequence
+    /// and <c>gene_id</c>, transcripts by <c>transcript_id</c>; a missing "gene" or "transcript" line is
+    /// inferred with the extent of its features (as gffutils does), source ".".
+    /// </para>
     /// </summary>
     public static IEnumerable<GeneModel> BuildGeneModels(IEnumerable<GffRecord> records)
     {
         var recordsList = records.ToList();
+        foreach (var model in BuildModelsFromParents(recordsList))
+            yield return model;
+        foreach (var model in BuildModelsFromGeneIds(recordsList))
+            yield return model;
+    }
 
-        // Index records by Parent attribute
-        var childrenByParent = new Dictionary<string, List<GffRecord>>(StringComparer.OrdinalIgnoreCase);
-        var recordsById = new Dictionary<string, GffRecord>(StringComparer.OrdinalIgnoreCase);
+    private static IEnumerable<string> ParentsOf(GffRecord record)
+    {
+        if (!record.Attributes.TryGetValue("Parent", out var parentValue))
+            return Array.Empty<string>();
 
-        foreach (var record in recordsList)
+        IEnumerable<string> parents =
+            record.AttributeValues is not null && record.AttributeValues.TryGetValue("Parent", out var list)
+                ? list
+                : parentValue.Split(',');
+        return parents.Select(p => p.Trim()).Distinct(StringComparer.Ordinal);
+    }
+
+    private static bool IsPart(string type) =>
+        type.Equals("exon", StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("CDS", StringComparison.OrdinalIgnoreCase) ||
+        type.Contains("utr", StringComparison.OrdinalIgnoreCase);
+
+    private static void AddPart(GffRecord record, List<GffRecord> exons, List<GffRecord> cds, List<GffRecord> utrs)
+    {
+        if (record.Type.Equals("exon", StringComparison.OrdinalIgnoreCase))
+            exons.Add(record);
+        else if (record.Type.Equals("CDS", StringComparison.OrdinalIgnoreCase))
+            cds.Add(record);
+        else if (record.Type.Contains("utr", StringComparison.OrdinalIgnoreCase))
+            utrs.Add(record);
+    }
+
+    private static IEnumerable<GeneModel> BuildModelsFromParents(List<GffRecord> records)
+    {
+        var childrenByParent = new Dictionary<string, List<GffRecord>>(StringComparer.Ordinal);
+        foreach (var record in records)
         {
-            if (record.Attributes.TryGetValue("ID", out var id))
+            foreach (var parent in ParentsOf(record))
             {
-                recordsById[id] = record;
-            }
-
-            if (record.Attributes.TryGetValue("Parent", out var parentValue))
-            {
-                IEnumerable<string> parents =
-                    record.AttributeValues is not null && record.AttributeValues.TryGetValue("Parent", out var parentList)
-                        ? parentList
-                        : parentValue.Split(',');
-                foreach (var parent in parents)
-                {
-                    var trimmed = parent.Trim();
-                    if (!childrenByParent.ContainsKey(trimmed))
-                        childrenByParent[trimmed] = new List<GffRecord>();
-                    childrenByParent[trimmed].Add(record);
-                }
+                if (!childrenByParent.TryGetValue(parent, out var children))
+                    childrenByParent[parent] = children = new List<GffRecord>();
+                children.Add(record);
             }
         }
 
-        // Find top-level genes
-        var genes = recordsList.Where(r =>
-            r.Type.Equals("gene", StringComparison.OrdinalIgnoreCase)).ToList();
+        var geneIds = new HashSet<string>(
+            records.Where(r => GeneTypes.Contains(r.Type) && r.Attributes.ContainsKey("ID"))
+                .Select(r => r.Attributes["ID"]),
+            StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var gene in genes)
+        foreach (var gene in records)
         {
-            if (!gene.Attributes.TryGetValue("ID", out var geneId))
+            if (!GeneTypes.Contains(gene.Type) ||
+                !gene.Attributes.TryGetValue("ID", out var geneId) ||
+                ParentsOf(gene).Any(geneIds.Contains) ||
+                !seen.Add(geneId))
                 continue;
 
             var transcripts = new List<GffRecord>();
             var exons = new List<GffRecord>();
             var cds = new List<GffRecord>();
             var utrs = new List<GffRecord>();
+            // Each ID is expanded once, so a part is listed once per Parent it names: no recursion (a Parent
+            // chain may be arbitrarily long) and no walk per path (shared ancestors), and a cycle ends.
+            var expanded = new HashSet<string>(StringComparer.Ordinal) { geneId };
 
-            // Get direct children of gene
+            void Visit(GffRecord root)
+            {
+                var pending = new Stack<GffRecord>();
+                pending.Push(root);
+                while (pending.TryPop(out var record))
+                {
+                    AddPart(record, exons, cds, utrs);
+                    if (record.Attributes.TryGetValue("ID", out var id) &&
+                        childrenByParent.TryGetValue(id, out var children) &&
+                        expanded.Add(id))
+                    {
+                        for (int i = children.Count - 1; i >= 0; i--)
+                            pending.Push(children[i]); // pre-order, children in file order
+                    }
+                }
+            }
+
             if (childrenByParent.TryGetValue(geneId, out var geneChildren))
             {
                 foreach (var child in geneChildren)
                 {
-                    var type = child.Type.ToLowerInvariant();
-
-                    if (type == "mrna" || type == "transcript" || type == "ncrna")
-                    {
+                    if (!IsPart(child.Type) &&
+                        (TranscriptTypes.Contains(child.Type) ||
+                         (child.Attributes.TryGetValue("ID", out var childId) && childrenByParent.ContainsKey(childId))))
                         transcripts.Add(child);
-
-                        // Get children of transcript
-                        if (child.Attributes.TryGetValue("ID", out var transcriptId) &&
-                            childrenByParent.TryGetValue(transcriptId, out var transcriptChildren))
-                        {
-                            foreach (var tChild in transcriptChildren)
-                            {
-                                var tType = tChild.Type.ToLowerInvariant();
-                                if (tType == "exon")
-                                    exons.Add(tChild);
-                                else if (tType == "cds")
-                                    cds.Add(tChild);
-                                else if (tType.Contains("utr"))
-                                    utrs.Add(tChild);
-                            }
-                        }
-                    }
-                    else if (type == "exon")
-                        exons.Add(child);
-                    else if (type == "cds")
-                        cds.Add(child);
-                    else if (type.Contains("utr"))
-                        utrs.Add(child);
+                    Visit(child);
                 }
             }
 
             yield return new GeneModel(gene, transcripts, exons, cds, utrs);
         }
+    }
+
+    private static IEnumerable<GeneModel> BuildModelsFromGeneIds(List<GffRecord> records)
+    {
+        var genes = records
+            .Where(r => !r.Attributes.ContainsKey("ID") && !r.Attributes.ContainsKey("Parent") &&
+                        !string.IsNullOrEmpty(GetAttribute(r, "gene_id")))
+            .GroupBy(r => (r.Seqid, GeneId: r.Attributes["gene_id"]));
+
+        foreach (var group in genes)
+        {
+            var features = group.ToList();
+            var transcripts = new List<GffRecord>();
+            var exons = new List<GffRecord>();
+            var cds = new List<GffRecord>();
+            var utrs = new List<GffRecord>();
+
+            foreach (var transcript in features
+                         .Where(r => !string.IsNullOrEmpty(GetAttribute(r, "transcript_id")))
+                         .GroupBy(r => r.Attributes["transcript_id"], StringComparer.Ordinal))
+            {
+                var members = transcript.ToList();
+                int explicitLine = members.FindIndex(r =>
+                    !IsPart(r.Type) && TranscriptTypes.Contains(r.Type));
+                transcripts.Add(explicitLine >= 0
+                    ? members[explicitLine]
+                    : InferFeature("transcript", members, "gene_id", "transcript_id", "gene_name"));
+            }
+
+            foreach (var feature in features)
+                AddPart(feature, exons, cds, utrs);
+
+            int geneLine = features.FindIndex(r => GeneTypes.Contains(r.Type));
+            var gene = geneLine >= 0
+                ? features[geneLine]
+                : InferFeature("gene", features, "gene_id", "gene_name");
+
+            yield return new GeneModel(gene, transcripts, exons, cds, utrs);
+        }
+    }
+
+    private static GffRecord InferFeature(string type, List<GffRecord> members, params string[] tags)
+    {
+        var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tag in tags)
+        {
+            if (members[0].Attributes.TryGetValue(tag, out var value))
+                attributes[tag] = value;
+        }
+
+        char strand = members.All(m => m.Strand == members[0].Strand) ? members[0].Strand : '.';
+        return new GffRecord(members[0].Seqid, UndefinedField, type,
+            members.Min(m => m.Start), members.Max(m => m.End), null, strand, null, attributes);
     }
 
     /// <summary>
@@ -602,54 +964,120 @@ public static class GffParser
     }
 
     /// <summary>
-    /// Writes GFF records to a TextWriter. GFF3 output goes through <see cref="FormatGff3Line(GffRecord)"/>
-    /// (spec-complete encoding; throws <see cref="ArgumentException"/> for a record that has no GFF3
-    /// representation).
+    /// Writes GFF records to a TextWriter.
+    /// <list type="bullet">
+    /// <item><description><see cref="GffFormat.GFF3"/> / <see cref="GffFormat.Auto"/>:
+    /// <c>##gff-version 3</c> and <see cref="FormatGff3Line(GffRecord)"/> lines.</description></item>
+    /// <item><description><see cref="GffFormat.GTF"/> (GTF 2.2): no header; <c>gene_id</c> and
+    /// <c>transcript_id</c> first, every value quoted and terminated by ';', one space between
+    /// attributes; a multi-valued tag is repeated. For records linked by GFF3 <c>ID</c>/<c>Parent</c> the two
+    /// identifiers are derived from that hierarchy as <c>gffread -T</c> does (the whole
+    /// <paramref name="records"/> sequence is read first), and a line with several parent transcripts is
+    /// written once per transcript; otherwise the record's own attributes are written ("" when absent).
+    /// A gene line without a <c>transcript_id</c> has none (Ensembl / GENCODE).
+    /// </description></item>
+    /// <item><description><see cref="GffFormat.GFF2"/>: <c>##gff-version 2</c>;
+    /// <c>tag "value" "value"; tag "value"</c>.</description></item>
+    /// </list>
+    /// GTF and GFF2 have no escaping and no '?' strand ('?' is written as ".").
     /// </summary>
+    /// <exception cref="ArgumentException">A record cannot be represented in the chosen format.</exception>
     public static void WriteToStream(TextWriter writer, IEnumerable<GffRecord> records, GffFormat format = GffFormat.GFF3)
     {
+        bool gff3 = format is GffFormat.GFF3 or GffFormat.Auto;
+
         // Write header
-        if (format == GffFormat.GFF3)
-            writer.WriteLine("##gff-version 3");
+        if (gff3)
+            writer.WriteLine($"{GffVersionDirective} 3");
+        else if (format == GffFormat.GFF2)
+            writer.WriteLine($"{GffVersionDirective} 2");
+
+        if (format == GffFormat.GTF)
+        {
+            var list = records.ToList();
+            var hierarchy = new GtfHierarchy(list);
+            foreach (var record in list)
+            {
+                foreach (var ids in hierarchy.Resolve(record))
+                    writer.WriteLine(FormatLegacyRecord(record, format, ids));
+            }
+
+            return;
+        }
 
         foreach (var record in records)
         {
-            writer.WriteLine(format == GffFormat.GFF3 || format == GffFormat.Auto
-                ? FormatGff3Line(record)
-                : FormatLegacyRecord(record, format));
+            writer.WriteLine(gff3 ? FormatGff3Line(record) : FormatLegacyRecord(record, format));
         }
     }
 
-    private static string FormatLegacyRecord(GffRecord record, GffFormat format)
+    private static string Literal(string value, string forbidden)
+    {
+        if (value.AsSpan().IndexOfAny(forbidden) >= 0)
+            throw new ArgumentException($"'{value}' cannot be written: GTF/GFF2 have no escaping.", nameof(value));
+        return value;
+    }
+
+    private static string FormatLegacyRecord(GffRecord record, GffFormat format, GtfIds ids = default)
     {
         var invariant = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder();
+        ArgumentException.ThrowIfNullOrEmpty(record.Seqid);
+        ArgumentException.ThrowIfNullOrEmpty(record.Type);
+        if (record.Start < 1 || record.End < record.Start)
+            throw new ArgumentException($"Interval {record.Start}..{record.End} is not a 1-based start <= end interval.", nameof(record));
+        if (record.Phase is < 0 or > 2)
+            throw new ArgumentException($"Frame {record.Phase} is not 0, 1 or 2.", nameof(record));
+        if (!Gff3StrandSymbols.Contains(record.Strand))
+            throw new ArgumentException($"Strand '{record.Strand}' is not allowed.", nameof(record));
 
-        sb.Append(EncodeGff3Field(record.Seqid)).Append('\t');
-        sb.Append(EncodeGff3Field(record.Source)).Append('\t');
-        sb.Append(EncodeGff3Field(record.Type)).Append('\t');
-        sb.Append(record.Start.ToString(invariant)).Append('\t');
-        sb.Append(record.End.ToString(invariant)).Append('\t');
-        sb.Append(record.Score?.ToString("G", invariant) ?? UndefinedField).Append('\t');
-        sb.Append(record.Strand).Append('\t');
-        sb.Append(record.Phase?.ToString(invariant) ?? UndefinedField).Append('\t');
+        var line = string.Join('\t',
+            Literal(record.Seqid, "\t\r\n"),
+            string.IsNullOrEmpty(record.Source) ? UndefinedField : Literal(record.Source, "\t\r\n"),
+            Literal(record.Type, "\t\r\n"),
+            record.Start.ToString(invariant),
+            record.End.ToString(invariant),
+            record.Score?.ToString("G", invariant) ?? UndefinedField,
+            record.Strand == '?' ? UndefinedField : record.Strand.ToString(),
+            record.Phase?.ToString(invariant) ?? UndefinedField);
 
-        if (record.Attributes.Count > 0)
+        var pairs = AttributePairs(record);
+        if (format == GffFormat.GTF)
+            pairs = GtfAttributePairs(record.Type, pairs, ids);
+
+        var attributes = new List<string>();
+        foreach (var (tag, values) in pairs)
         {
-            var attrs = new List<string>();
-            foreach (var (key, value) in record.Attributes)
-            {
-                if (format == GffFormat.GTF)
-                    attrs.Add($"{key} \"{value}\"");
-                else
-                    attrs.Add($"{EncodeGff3Field(key, attributeReserved: true)}={EncodeGff3Field(value, attributeReserved: true)}");
-            }
-            sb.Append(string.Join(format == GffFormat.GTF ? "; " : ";", attrs));
+            if (tag.Length == 0 || tag.Any(c => char.IsWhiteSpace(c) || c is ';' or '"' or '#' or '='))
+                throw new ArgumentException($"'{tag}' is not a valid GTF/GFF2 attribute name.", nameof(record));
+
+            var quoted = values.Select(v => $"\"{Literal(v, "\"\t\r\n")}\"").ToList();
             if (format == GffFormat.GTF)
-                sb.Append(';');
+                attributes.AddRange((quoted.Count == 0 ? new List<string> { "\"\"" } : quoted).Select(v => $"{tag} {v};"));
+            else
+                attributes.Add(string.Join(' ', quoted.Prepend(tag)) + ";");
         }
 
-        return sb.ToString();
+        return attributes.Count == 0 ? line : line + '\t' + string.Join(' ', attributes);
+    }
+
+    /// <summary>
+    /// The record's tags with their value lists: the list in <see cref="GffRecord.AttributeValues"/> when
+    /// its joined text still equals the tag's <see cref="GffRecord.Attributes"/> text, else that text.
+    /// </summary>
+    private static List<KeyValuePair<string, IReadOnlyList<string>>> AttributePairs(GffRecord record)
+    {
+        var pairs = new List<KeyValuePair<string, IReadOnlyList<string>>>();
+        foreach (var (tag, value) in record.Attributes)
+        {
+            if (record.AttributeValues is not null &&
+                record.AttributeValues.TryGetValue(tag, out var list) &&
+                list is not null && string.Join(',', list) == value)
+                pairs.Add(new(tag, list));
+            else
+                pairs.Add(new(tag, new[] { value }));
+        }
+
+        return pairs;
     }
 
     #endregion
@@ -664,22 +1092,9 @@ public static class GffParser
     /// with an empty value is omitted (the parser rejects it), and "." is written when no tag remains.
     /// </summary>
     /// <exception cref="ArgumentException">The record has no GFF3 representation (see the other overload).</exception>
-    public static string FormatGff3Line(GffRecord record)
-    {
-        var pairs = new List<KeyValuePair<string, IReadOnlyList<string>>>();
-        foreach (var (tag, value) in record.Attributes)
-        {
-            if (record.AttributeValues is not null &&
-                record.AttributeValues.TryGetValue(tag, out var list) &&
-                list is not null && string.Join(',', list) == value)
-                pairs.Add(new(tag, list));
-            else
-                pairs.Add(new(tag, new[] { value }));
-        }
-
-        return FormatGff3Line(record.Seqid, record.Source, record.Type, record.Start, record.End,
-            record.Score, record.Strand, record.Phase, pairs);
-    }
+    public static string FormatGff3Line(GffRecord record) =>
+        FormatGff3Line(record.Seqid, record.Source, record.Type, record.Start, record.End,
+            record.Score, record.Strand, record.Phase, AttributePairs(record));
 
     /// <summary>
     /// Formats one GFF3 feature line (Sequence Ontology GFF3 Spec v1.26).
@@ -795,74 +1210,94 @@ public static class GffParser
     #region Utility Methods
 
     /// <summary>
-    /// Extracts sequence for a feature from reference genome.
+    /// Extracts the sequence of a feature from its landmark sequence (1-based closed coordinates, clipped
+    /// to the reference). A '-' strand feature is reverse-complemented with the canonical IUPAC complement
+    /// and every base keeps its case, as <c>bedtools getfasta -s</c> does
+    /// (<see cref="BedParser.ExtractSequence(BedParser.BedRecord, string)"/>).
     /// </summary>
-    public static string ExtractSequence(GffRecord record, string referenceSequence)
+    public static string ExtractSequence(GffRecord record, string referenceSequence) =>
+        ExtractSequence(record, referenceSequence, circular: false);
+
+    /// <summary>
+    /// As <see cref="ExtractSequence(GffRecord, string)"/>; with <paramref name="circular"/> the landmark
+    /// is circular and a feature crossing the origin (GFF3: <c>end = origin-relative end + landmark
+    /// length</c>) wraps around.
+    /// </summary>
+    public static string ExtractSequence(GffRecord record, string referenceSequence, bool circular)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             return "";
 
-        int start = Math.Max(0, record.Start - 1); // GFF is 1-based
-        int end = Math.Min(referenceSequence.Length, record.End);
-
-        if (start >= end)
-            return "";
-
-        var sequence = referenceSequence[start..end];
-
-        // Reverse complement if on minus strand
-        if (record.Strand == '-')
+        int end = record.End;
+        if (circular && end > referenceSequence.Length && record.Start <= referenceSequence.Length)
         {
-            return new DnaSequence(sequence).ReverseComplement().Sequence;
+            // Append the wrapped part; a feature is at most one turn of the circle here.
+            int wrap = Math.Min(end - referenceSequence.Length, referenceSequence.Length);
+            referenceSequence += referenceSequence[..wrap];
         }
 
-        return sequence;
+        return BedParser.ExtractSequence(
+            new BedParser.BedRecord(record.Seqid, record.Start - 1, end, Strand: record.Strand),
+            referenceSequence);
     }
 
     /// <summary>
-    /// Merges overlapping features.
+    /// Merges overlapping and adjacent features (<c>bedtools merge</c> on the GFF intervals).
     /// </summary>
-    public static IEnumerable<GffRecord> MergeOverlapping(IEnumerable<GffRecord> records)
+    public static IEnumerable<GffRecord> MergeOverlapping(IEnumerable<GffRecord> records) =>
+        MergeOverlapping(records, maxDistance: 0, strandSpecific: false);
+
+    /// <summary>
+    /// Merges features the way <c>bedtools merge</c> does (same clustering as
+    /// <see cref="BedParser.MergeOverlapping(IEnumerable{BedParser.BedRecord}, int, bool)"/>).
+    /// </summary>
+    /// <param name="records">Input features.</param>
+    /// <param name="maxDistance">bedtools <c>-d</c>: maximum gap in bases between merged features
+    /// (0 = overlapping or adjacent).</param>
+    /// <param name="strandSpecific">bedtools <c>-s</c>: merge per strand; features not on '+' or '-' are left out.</param>
+    /// <returns>Sorted by sequence ID (ordinal) and start. A feature merged with nothing is returned
+    /// unchanged. A merged feature keeps what all members share: source (else "."), type (else
+    /// "region"), strand (else '.') and identical attributes; score and phase are undefined.</returns>
+    public static IEnumerable<GffRecord> MergeOverlapping(
+        IEnumerable<GffRecord> records,
+        int maxDistance,
+        bool strandSpecific = false)
     {
-        var sorted = records
-            .OrderBy(r => r.Seqid)
+        ArgumentNullException.ThrowIfNull(records);
+
+        var input = strandSpecific ? records.Where(r => r.Strand is '+' or '-') : records;
+        return input
+            .GroupBy(r => (r.Seqid, Strand: strandSpecific ? r.Strand : '.'))
+            .SelectMany(g => BedParser.ClusterIntervals(g, r => r.Start - 1, r => r.End, maxDistance))
+            .Select(Combine)
+            .OrderBy(r => r.Seqid, StringComparer.Ordinal)
             .ThenBy(r => r.Start)
-            .ToList();
+            .ThenBy(r => r.End)
+            .ThenBy(r => r.Strand);
+    }
 
-        if (sorted.Count == 0)
-            yield break;
+    private static GffRecord Combine((long Start, long End, List<GffRecord> Members) cluster)
+    {
+        var members = cluster.Members;
+        var first = members[0];
+        if (members.Count == 1)
+            return first;
 
-        var current = sorted[0];
+        var attributes = first.Attributes
+            .Where(kv => members.All(m => m.Attributes.TryGetValue(kv.Key, out var v) && v == kv.Value))
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
 
-        for (int i = 1; i < sorted.Count; i++)
-        {
-            var next = sorted[i];
-
-            if (next.Seqid == current.Seqid &&
-                next.Start <= current.End + 1)
-            {
-                // Merge
-                current = new GffRecord(
-                    current.Seqid,
-                    current.Source,
-                    current.Type,
-                    current.Start,
-                    Math.Max(current.End, next.End),
-                    null,
-                    current.Strand,
-                    null,
-                    current.Attributes);
-            }
-            else
-            {
-                yield return current;
-                current = next;
-            }
-        }
-
-        yield return current;
+        return new GffRecord(
+            first.Seqid,
+            members.All(m => m.Source == first.Source) ? first.Source : UndefinedField,
+            members.All(m => m.Type == first.Type) ? first.Type : "region",
+            (int)cluster.Start + 1,
+            (int)cluster.End,
+            null,
+            members.All(m => m.Strand == first.Strand) ? first.Strand : '.',
+            null,
+            attributes);
     }
 
     #endregion
 }
-

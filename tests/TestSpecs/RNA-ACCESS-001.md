@@ -40,6 +40,8 @@ Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibili
 - CONS: region(L=1 @ i) = per-base p_unpaired(i); both = Z_forbid(i)/Z.
 - D: deterministic.
 
+Numerical range (unit tests in `RnaSecondaryStructure_NumericLimits_Tests`): `CalculateWindowedPartition` returns a result for every input within the length limit (no range exception at any temperature), equal to the whole-sequence ensemble for W = L = n, including inputs only the extended-exponent pass can hold; constrained (region-unpaired) fills never pair a forbidden base, the GGUC/CUGG three-stack included. The special GGUC/CUGG total replaces its three stacks in every dynamic program at every temperature (brute force over structures at 30 / 5 / 1 K).
+
 ## 4. Cross-check / Differential Oracle
 
 - **Analytic two-state pins (hand-derived from Turner-2004):**

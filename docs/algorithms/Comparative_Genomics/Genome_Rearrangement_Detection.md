@@ -5,8 +5,8 @@
 | Algorithm Group | Comparative Genomics |
 | Test Unit ID | COMPGEN-REARR-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Implemented (per-boundary labels are exact for single operations only, §5.3) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -14,10 +14,9 @@ Genome rearrangement detection compares the gene order of two genomes and report
 positions where their order is disrupted. Given orthologous markers in genome-1 order, the
 algorithm builds the corresponding signed permutation, extends it with the standard sentinels
 `0` and `n+1`, and reports every consecutive pair that is not an identity adjacency as a
-*breakpoint* [1][3]. Each breakpoint marks a rearrangement boundary; the number of breakpoints
-is the breakpoint distance `d_BP = n − (common adjacencies)`, a lower bound on the reversal
-distance (`d ≥ b/2`) [2][3]. The procedure is exact and deterministic for the breakpoint model;
-it classifies each boundary as an inversion or a transposition from its local signed signature.
+*breakpoint* [1][3]. Each breakpoint marks a rearrangement boundary; the count `b` gives a lower
+bound on the reversal distance (`d ≥ b/2`) [3]. Multichromosomal, circular and mixed genomes are
+compared as sets of adjacencies and telomeres, with breakpoint distance `d_BP = n − a − e/2` [2].
 
 ## 2. Scientific / Formal Basis
 
@@ -41,7 +40,13 @@ adjacencies are exactly the pairs `(i, i+1)`, this reduces to the single signed 
 **`y ≠ x + 1`**: a reversal negates the signs of the block it reverses, so a reversed segment
 `+k, +(k+1)` becomes `−(k+1), −k`, for which `y = x + 1` still holds and no internal breakpoint
 is created [3]. The breakpoint count is `b(α)`, with `b(β) = 0` [3], and equals the breakpoint
-distance `d_BP(π₁, π₂) = n − sim(π₁, π₂)` where `sim` is the number of common adjacencies [2].
+distance (a chromosome with fixed ends). It is not the same number as `d_BP` below (e.g. the
+Hunter permutation: `b = 6`, `d_BP = 5`).
+
+**Multichromosomal / circular genomes [2].** A genome is a set of adjacencies of gene extremities
+(head, tail) and telomeres; chromosomes are linear or circular and unoriented. With `n` common
+markers, `a` common adjacencies and `e` common telomeres, `d_BP = n − a − e/2`; a fusion or fission
+counts 1. Published example: `(1 2 3 4 5)` against five one-gene linear chromosomes gives 4 [2].
 
 Operation signatures used for classification:
 - **Inversion (reversal):** `α[i,j] = (…, −α(j), …, −α(i), …)` reverses a block and **negates its
@@ -57,7 +62,8 @@ Operation signatures used for classification:
 | INV-01 | Identical signed gene order ⇒ 0 breakpoints. | `b(β) = 0` [3]. |
 | INV-02 | A pair `(x,y)` is a non-breakpoint iff `y = x + 1` (subsumes the `(x,y)` and `(−y,−x)` clauses). | Reversals negate signs [3]. |
 | INV-03 | The permutation is extended with `0` and `n+1`; boundary pairs participate. | Extended-permutation definition [1][3]. |
-| INV-04 | Breakpoint count ∈ `[0, n+1]` for `n` markers (n+1 internal pairs of the extended permutation). | n+1 consecutive pairs exist [3]. |
+| INV-04 | Breakpoint count ∈ `[0, n+1]` for `n` markers on one linear chromosome (n+1 internal pairs of the extended permutation). | n+1 consecutive pairs exist [3]. |
+| INV-06 | `0 ≤ d_BP ≤ n`; identical karyotypes (any chromosome order or reading direction, any rotation of a circle) give 0. | Genomes are sets of adjacencies and telomeres [2]. |
 | INV-05 | A boundary with a sign reversal ⇒ Inversion; an orientation-preserving discontinuity ⇒ Transposition. | Reversal negates signs [3]; transposition preserves orientation [1]. |
 
 ### 2.5 Comparison with Related Methods
@@ -77,22 +83,26 @@ Operation signatures used for classification:
 | `genome1Genes` | `IReadOnlyList<Gene>` | required | Genome-1 genes in chromosomal order. | Non-null; `Strand` ∈ {`'+'`,`'-'`}. |
 | `genome2Genes` | `IReadOnlyList<Gene>` | required | Genome-2 genes in chromosomal order (the reference/identity). | Non-null. |
 | `orthologMap` | `IReadOnlyDictionary<string,string>` | required | genome-1 gene id → genome-2 gene id (anchors). | Non-null. |
+| `circularChromosomes` | `IReadOnlyCollection<string>?` | `null` | `GenomeId` values of circular chromosomes. | Others are linear. |
 | `rearrangement` | `RearrangementEvent` | required | A breakpoint event for `ClassifyRearrangement`. | — |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| (return) | `IEnumerable<RearrangementEvent>` | One event per breakpoint, in genome-1 order. `Position` is the genome-1 `Start` of the marker just after the boundary; `Length` is `|x − y|` of the signed pair; `TargetPosition` is `"x->y"`. |
-| (return) | `RearrangementType` | `ClassifyRearrangement` returns Inversion or Transposition (per INV-05). |
+| (return) | `IEnumerable<RearrangementEvent>` | One event per breakpoint, in genome-1 order. `Position` is the genome-1 `Start` of the marker just after the boundary; `Length` is `|x − y|` of the signed pair; `TargetPosition` is `"x->y"`. Multichromosomal/circular comparisons: `TargetPosition` names the two genome-2 extremities (`"h1_h\|h4_t"`, `"h2_h\|telomere"`), `Length` is 1 (adjacency) or 0 (telomere). |
+| (return) | `double` | `CalculateBreakpointDistance`: `n − a − e/2`. |
+| (return) | `RearrangementType` | `ClassifyRearrangement`: Inversion or Transposition for `"x->y"` events (INV-05); otherwise the stored `Type` (which may be Translocation). |
 
 ### 3.3 Preconditions and Validation
 
 `DetectRearrangements` throws `ArgumentNullException` for any null argument (validated eagerly
 before iteration). Fewer than 2 mappable orthologs yields no events (no internal adjacency).
 Orthologs whose target gene is absent in genome 2 are skipped. Gene coordinates are taken as
-0-based `Start`/`End`; strand `'+'`/`'-'` maps to the permutation sign. Markers common to both
-genomes are relabelled to their genome-2 order rank (the relative permutation).
+0-based `Start`/`End`; strand `'-'` is reverse, anything else forward. `GenomeId` names the
+chromosome; list order is the gene order within it. Anchors must be one-to-one (each marker once
+per genome), otherwise `ArgumentException`. Markers common to both genomes form the induced
+genomes; all other genes are ignored.
 
 ## 4. Algorithm
 
@@ -100,11 +110,13 @@ genomes are relabelled to their genome-2 order rank (the relative permutation).
 
 1. Validate arguments (null checks).
 2. Index genome-2 genes by 1-based rank.
-3. Read genome-1 orthologs in order; for each, record `sign × rank` (sign from relative strand).
-4. If fewer than 2 markers, return no events.
-5. Relabel the markers to their genome-2 order positions `1..n` (relative signed permutation).
-6. Walk the extended sequence `[0, relabelled…, n+1]`; for each consecutive pair `(x, y)` with
-   `y ≠ x + 1`, emit a breakpoint event classified by its signed signature.
+3. Collect the common markers of both genomes (reject repeated markers).
+4. One linear chromosome on each side: relabel to genome-2 order positions `1..n` (sign from
+   relative strand), walk `[0, π, n+1]`, emit an event for each pair with `y ≠ x + 1`.
+5. Otherwise: build the adjacency/telomere sets of both genomes and emit an event for each genome-1
+   element absent from genome 2. Type: Translocation if the disrupted adjacency (for a telomere,
+   the genome-2 adjacency at that end) joins two chromosomes of the other genome; else Inversion if
+   the two markers' relative orientation differs between genomes; else Transposition.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -118,6 +130,7 @@ genomes are relabelled to their genome-2 order rank (the relative permutation).
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `DetectRearrangements` | O(n log n) | O(n) | n = common markers; the `log n` term is the relabelling sort, the walk is O(n). |
+| `CalculateBreakpointDistance` | O(n) | O(n) | plus O(N) to index genome 2. |
 | `ClassifyRearrangement` | O(1) | O(1) | parses the stored signed pair. |
 
 ## 5. Implementation Notes
@@ -127,6 +140,7 @@ genomes are relabelled to their genome-2 order rank (the relative permutation).
 **Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
 - `ComparativeGenomics.DetectRearrangements(genome1Genes, genome2Genes, orthologMap)`: returns one breakpoint event per disrupted adjacency.
+- `ComparativeGenomics.CalculateBreakpointDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `n − a − e/2` [2].
 - `ComparativeGenomics.ClassifyRearrangement(rearrangement)`: maps a breakpoint event to its `RearrangementType`.
 
 ### 5.2 Current Behavior
@@ -145,14 +159,15 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 - Extended signed permutation with sentinels `0` and `n+1` [1][3].
 - Breakpoint criterion `(x,y)` is a breakpoint iff neither `(x,y)` nor `(−y,−x)` is an identity adjacency, realised as `y ≠ x + 1` [3].
 - Inversion = sign-negating reversal; Transposition = orientation-preserving relocation [1][3].
+- Multichromosomal / circular breakpoint distance `n − a − e/2` [2].
 
 **Intentionally simplified:**
 
-- Classification uses the **local** signed signature of each boundary; **consequence:** a single multi-anchor scenario is reported as several per-boundary events rather than one global operation, so the user sees breakpoint boundaries, not a minimal rearrangement scenario.
+- Type labels use the **local** signature of each boundary; they are exact when a single reversal or transposition separates the genomes. With several operations a boundary alone does not determine the scenario: the output is breakpoint boundaries, not a minimal (DCJ / Hannenhalli–Pevzner) rearrangement scenario.
 
 **Not implemented:**
 
-- Translocation, Deletion, Insertion, Duplication classification; **users should rely on:** chromosome-aware or gene-set-difference methods (these require chromosome identifiers or marker-count differences not expressible in a single in-order signed permutation — Evidence Assumption 3). Reversal *distance* (minimum number of reversals) is the separate unit COMPGEN-REVERSAL-001 (`CalculateReversalDistance`).
+- Deletion, Insertion, Duplication: genes outside the one-to-one common set are ignored. Reversal *distance* (minimum number of reversals) is the separate unit COMPGEN-REVERSAL-001 (`CalculateReversalDistance`).
 
 ### 5.4 Deviations and Assumptions
 
@@ -160,7 +175,7 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 |---|------|------|--------|--------|-------|
 | 1 | Anchors supplied as ordered ortholog map | Assumption | anchor generation delegated to ortholog/synteny units | accepted | Evidence Assumption 1 |
 | 2 | `Gene.Strand` encodes the permutation sign | Assumption | strand drives inversion classification | accepted | Evidence Assumption 2 |
-| 3 | Only Inversion/Transposition classified | Deviation | other enum types out of scope for these methods | accepted | Evidence Assumption 3; §5.3 Not implemented |
+| 3 | Deletion/Insertion/Duplication not reported | Scope | models over a common one-to-one gene set | accepted | §5.3 Not implemented |
 
 ## 6. Edge Cases and Limitations
 
@@ -172,14 +187,14 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 | Fewer than 2 mappable orthologs | 0 events | no internal adjacency [3]. |
 | Ortholog target absent in genome 2 | anchor skipped, no crash | robustness; mirrors synteny unit. |
 | Null argument | `ArgumentNullException` | contract §3.3. |
+| Two anchors share a gene | `ArgumentException` on enumeration | single-copy marker model [2]. |
+| Circular chromosome rotated or read backwards | 0 events | unoriented cycle [2]. |
 | Empty genomes | 0 events, no exception | contract §3.3. |
 
 ### 6.2 Limitations
 
-Operates on a single (unichromosomal) in-order signed permutation of common markers. It does not
-distinguish translocations (needs chromosome ids), or indels/duplications (need marker-count
-differences); it reports breakpoint boundaries, not a minimum-length rearrangement scenario; and
-it assumes anchors are already 1:1 orthologs.
+Requires one-to-one markers. It reports breakpoint boundaries, not a minimum-length rearrangement
+scenario; a telomere-only fission is reported as Translocation (no Fusion/Fission type exists).
 
 ## 7. Examples and Related Material
 
@@ -210,5 +225,5 @@ Lecture 16 example [3].
 ## 8. References
 
 1. Bafna V, Pevzner PA. 1998. Sorting by Transpositions. *SIAM Journal on Discrete Mathematics* 11(2):224–240. https://doi.org/10.1137/S089548019528280X
-2. Tannier E, Zheng C, Sankoff D. 2009. Multichromosomal median and halving problems under different genomic distances. *BMC Bioinformatics* 10:120 — definitions via PMC "On the Complexity of Rearrangement Problems under the Breakpoint Distance": https://pmc.ncbi.nlm.nih.gov/articles/PMC3887456/
+2. Tannier E, Zheng C, Sankoff D. 2009. Multichromosomal median and halving problems under different genomic distances. *BMC Bioinformatics* 10:120. https://doi.org/10.1186/1471-2105-10-120 (section "The breakpoint distance").
 3. Hunter College CSCI Computational Biology. Lecture 16: Genome rearrangements, sorting by reversals (exposition of Hannenhalli–Pevzner / Bafna–Pevzner). https://www.cs.hunter.cuny.edu/~saad/courses/compbio/lectures/lecture16.pdf

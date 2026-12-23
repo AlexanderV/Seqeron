@@ -179,6 +179,20 @@ public class OncologyAnalyzer_ClassifyComplexRearrangement_Tests
         });
     }
 
+    // The tier counts contiguous segments that alternate between two states (Cortés-Ciriano 2020), not copy-number changes:
+    // the values equal ShatterSeek's max_number_oscillating_CN_segments_2_states (longest run of x[i] == x[i + 2], plus 2).
+    [TestCase(new[] { 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2 }, 2, Confidence.None)]        // staircase, 10 changes, no alternation
+    [TestCase(new[] { 2, 1, 2, 3, 2, 1, 2, 3, 2, 1, 2 }, 3, Confidence.None)]
+    [TestCase(new[] { 2, 3, 4, 5, 6, 7, 8, 9 }, 2, Confidence.None)]
+    [TestCase(new[] { 2, 1, 2, 1, 2, 5, 2, 1, 2, 1, 2 }, 5, Confidence.Low)]         // two interrupted runs of 5
+    [TestCase(new[] { 2, 2, 1, 1, 2, 1, 2, 2 }, 5, Confidence.Low)]                  // equal neighbours are one segment
+    [TestCase(new[] { 2, 2, 2, 2, 2, 2, 2, 2 }, 0, Confidence.None)]
+    public void ClassifyComplexRearrangement_ConfidenceUsesLongestTwoStateRun(int[] states, int segments, Confidence expected)
+    {
+        var r = OncologyAnalyzer.ClassifyComplexRearrangement(new Input(states, 12));
+        Assert.That((r.OscillatingSegmentCount, r.Confidence), Is.EqualTo((segments, expected)));
+    }
+
     // C4 — Null segment list inside the input is rejected.
     [Test]
     public void ClassifyComplexRearrangement_NullSegments_Throws()
@@ -240,6 +254,20 @@ public class OncologyAnalyzer_ClassifyComplexRearrangement_Tests
             Assert.That(r.CoefficientOfVariation, Is.EqualTo(0.5).Within(Tolerance),
                 "sd = 1, mean = 2 -> CV = 0.5 (population standard deviation).");
             Assert.That(r.IsClustered, Is.False, "CV = 0.5 < 1: not clustered.");
+        });
+    }
+
+    // CV > 1 alone is not evidence: about a third of random (exponential) samples exceed it. p = Kolmogorov limit (scipy kstest asymp; R ks.test prints 0.31513620, series stopped at 1e-6).
+    [Test]
+    public void TestBreakpointClustering_OverDispersedButNotSignificant_NotClustered()
+    {
+        long[] positions = { 0, 5, 10, 12, 52, 54 }; // gaps {5, 5, 2, 40, 2}
+        var r = OncologyAnalyzer.TestBreakpointClustering(positions);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.CoefficientOfVariation, Is.GreaterThan(1.0));
+            Assert.That(r.PValue, Is.EqualTo(0.315120836877717).Within(1e-10));
+            Assert.That(r.IsClustered, Is.False);
         });
     }
 

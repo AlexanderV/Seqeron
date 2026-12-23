@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **131 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **138 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -27,7 +27,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `annotate_svs` | Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW). |
 | `annotate_variant_on_transcripts` | VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts. |
 | `annotate_variants` | Call and annotate all variants between reference and query (effect + Ti/Tv classification). |
-| `assemble_breakpoint_sequence` | Heuristically assemble a breakpoint-junction sequence from split-read clipped fragments (returns null if no reads). |
+| `assemble_breakpoint_sequence` | Assemble the junction sequence from split-read clipped sequences (overlap-layout-consensus; null without sequences). |
 | `build_coexpression_network` | Build a gene co-expression network by emitting all gene pairs whose Pearson correlation magnitude meets or exceeds the threshold. |
 | `calculate_conservation` | Compute PhyloP-, PhastCons-, GERP-like conservation scores from per-position multi-species alleles. |
 | `calculate_randfold_pvalue` | randfold randomisation test (Bonnet, Wuyts, Rouze & Van de Peer 2004, Bioinformatics 20:2911; dinucleotide mode randfold -d): the input is MFE-folded (canonical Turner 2004 engine), `iterations` Altschul-Erickson dinucleotide shuffles are folded, and P = (1 + #{shuffle dG <= input dG}) / (iterations + 1) (\|diff\| <= 1e-7 counts |
@@ -52,8 +52,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `cpg_observed_expected` | Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG. |
 | `create_mirna` | Build a MiRna record (T→U normalized) with seed metadata. |
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
-| `detect_differential_splicing` | Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold. |
-| `detect_isoform_switching` | Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions. |
+| `detect_differential_splicing` | Select splicing events whose PSI differs between two conditions by at least the delta-PSI threshold (no significance test). |
+| `detect_isoform_switching` | Detect genes whose isoform usage fractions shift between two conditions (one isoform rises, another falls). |
 | `differential_expression` | Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR c… |
 | `enrichment_score` | Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list. |
 | `epigenetic_age` | Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs. |
@@ -70,7 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_cpg_sites` | Return all CpG dinucleotide start positions in a sequence. |
 | `find_deletions` | Detect only deletions between two DNA sequences. |
 | `find_discordant_pairs` | Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation). |
-| `find_dmrs` | Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window. |
+| `find_dmrs` | Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs. |
 | `find_dominant_isoforms` | For each gene, identify the most-expressed transcript isoform and report its share of the total per-gene expression. |
 | `find_donor_sites` | Find 5' (donor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score5; optional GC and U12 /RTATCCTY donors. |
 | `find_indels` | Detect insertions and deletions (indels) between two DNA sequences. |
@@ -85,9 +85,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_retained_intron_candidates` | Predicted introns that keep the reading frame open (length multiple of 3, no in-frame stop; Jacob & Smith 2017); optional Braunschweig 2014 filters. |
 | `find_ribosome_binding_sites` | Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs; score = motif length / 6 (default) or Prodigal log-odds trained on the input genome (`scoreMode`); `strand=both` also scans reverse-strand genes and reports each hit's strand. |
 | `find_similar_mirnas` | Find miRNAs in a database whose seed region is within `maxMismatches` Hamming distance of a query miRNA. |
-| `find_skipped_exon_events` | Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events. |
+| `find_skipped_exon_events` | Compute Percent Spliced In (PSI) of skipped-exon events from read counts, optionally length-normalized (rMATS). |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
 | `find_snps_direct` | Detect SNPs by direct positional comparison without alignment. |
+| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method). |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |
 | `find_targetscan_site_groups` | Port of targetscan_70.pl: finds 8mer / 7mer-m8 / 7mer-A1 / 6mer seed-match sites of a miRNA family in every species of a multi-species 3'UTR alignment (alignedUtrs: species identifier → aligned UTR with '-' gaps; lower-case letters flag ORF overlap; the first 14 nt of each UTR are masked as TargetScan does) and groups sites that |
 | `fold_mirna_duplex` | Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model): one contiguous duplex with internal loops and bulges up to maxLoopSize per side, scored with Turner 2004 nearest-neighbor parameters (kcal/mol, 37 °C). |
@@ -103,8 +104,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames (optional `translationTable` / `startCodons`). |
 | `maxent_score` | MaxEntScan (Yeo & Burge 2004) splice-site score in bits: Donor = score5 on the 9-nt window, Acceptor = score3 on the 23-nt window. |
 | `merge_overlapping_svs` | Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold. |
-| `methylation_from_bisulfite` | Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference. |
-| `methylation_profile` | Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation. |
+| `methylation_from_bisulfite` | Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). |
+| `methylation_profile` | Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012). |
 | `mirna_seed_sequence` | Extract the canonical seed region (positions 2-8) from a miRNA sequence. |
 | `normalize_variant` | Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; |
 | `over_representation_analysis` | Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation. |
@@ -113,6 +114,12 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pearson_correlation` | Compute the Pearson product-moment correlation coefficient between two expression vectors of equal length. |
 | `perform_pca` | Project samples onto the first two principal components computed from the most variable genes (approximate PCA). |
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
+| `learn_chromatin_model` | Learn a ChromHMM chromatin-state model from binarized marks (ChromHMM v1.28 `LearnModel`, Ernst & Kellis 2012). |
+| `reorder_chromatin_model` | Reorder the states of a ChromHMM model (ChromHMM `Reorder`). |
+| `compare_chromatin_models` | Best emission correlation between the states of models (ChromHMM `CompareModels`). |
+| `chromatin_overlap_enrichment` | Fold enrichment of chromatin states for external annotations (ChromHMM `OverlapEnrichment`). |
+| `chromatin_neighborhood_enrichment` | Fold enrichment of chromatin states around anchor positions (ChromHMM `NeighborhoodEnrichment`). |
+| `chromatin_browser_bed` | UCSC browser BED from a segmentation (ChromHMM `MakeBrowserFiles`). |
 | `predict_chromatin_state` | Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). |
 | `predict_drosha_dicer_cleavage` | Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). |
 | `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP (`startPosition`, `maxIntronLength`, `minDonorScore`, `minAcceptorScore`, `intronPenalty`; `allowUtrIntrons` also selects 5'/3' UTR introns). |
@@ -129,7 +136,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `score_target_site_grimson` | TargetScan 5.0 / Grimson et al. (2007, Mol Cell 27:91) context score of an 8mer, 7mer-m8 or 7mer-A1 site in a 3'UTR (index 0 = first nt after the stop codon): site type + 3' pairing + local AU + position contributions in log2 fold-change units (negative = repressed). |
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
 | `segment_copy_number` | Segment copy-number probe data into log-ratio plateaus (CBS-like). |
-| `simulate_bisulfite_conversion` | Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect. |
+| `simulate_bisulfite_conversion` | Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result). |
 | `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |
 | `to_gff3` | Serialize gene annotations to spec-valid GFF3 (header, CDS phase per gene, percent-encoding); rejects invalid strands and empty/inverted intervals. |

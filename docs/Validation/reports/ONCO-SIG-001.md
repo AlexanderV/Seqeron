@@ -116,3 +116,10 @@ branches + two validation branches untested), completely fixed this session. Log
   issue was a test-coverage gap (now closed with sourced exact-value tests).
 - **End-state: CLEAN** — gap fully fixed; build + full suite green (6637/0).
 - **Test-quality gate: PASS** (after fix).
+
+## Re-review B23 (2026-12-23)
+
+- Stage A: ⚠️ → ✅. The description did not state the channel order. `EnumerateSbs96Channels()` uses the substitution-major plot order of SigProfilerPlotting `plotSBS`; COSMIC reference files are in ordinal label order. Both orders are now documented and locked by test M11.
+- Stage B: ✅. A Python port of the fold in `SigProfilerMatrixGenerator/scripts/MutationMatrixGenerator.py` over all 192 (5', REF, ALT, 3') inputs equals `ClassifySbsContext` 192/192; the 96 labels equal the row labels of `COSMIC_v3.4_SBS_GRCh37.txt`.
+- No numeric change. The private `Complement` helper was replaced by the canonical `SequenceExtensions.GetComplementBase`.
+- The code now lives in `OncologyAnalyzer.Signatures.cs`; the `OncologyAnalyzer.cs` line numbers above are historical.

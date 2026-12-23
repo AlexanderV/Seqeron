@@ -1092,4 +1092,66 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
     }
 
     #endregion
+
+    #region R06-R08: undefined tree method, huge finite distances
+
+    [Test]
+    [Description("R06: an undefined TreeMethod value throws instead of silently building UPGMA")]
+    public void UndefinedTreeMethod_Throws()
+    {
+        var bad = (PhylogeneticAnalyzer.TreeMethod)99;
+        var seqs = new Dictionary<string, string> { ["a"] = "ACGT", ["b"] = "ACGA" };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.BuildTree(seqs, treeMethod: bad));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.BuildTree(seqs, (PhylogeneticAnalyzer.DistanceMethod)99));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.BuildTreeFromMatrix(
+                new[] { "a", "b" }, new double[,] { { 0, 1 }, { 1, 0 } }, bad));
+        });
+    }
+
+    [Test]
+    [Description("R07: NJ is linear in the distances: an additive 4-taxon matrix scaled by 1e307 (r sums overflow) recovers the scaled tree (branches 1,2,3,4, internal 5); was IndexOutOfRangeException")]
+    public void NeighborJoining_HugeFiniteDistances_ScalesExactly()
+    {
+        const double k = 1e307;
+        var taxa = new[] { "a", "b", "c", "d" };
+        var small = new double[,] { { 0, 3, 9, 10 }, { 3, 0, 10, 11 }, { 9, 10, 0, 7 }, { 10, 11, 7, 0 } };
+        var huge = new double[4, 4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                huge[i, j] = small[i, j] * k;
+
+        var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(taxa, huge, PhylogeneticAnalyzer.TreeMethod.NeighborJoining);
+
+        var lengths = PhylogeneticAnalyzer.GetLeaves(tree.Root).ToDictionary(l => l.Name, l => l.BranchLength / k);
+        Assert.Multiple(() =>
+        {
+            Assert.That(lengths["a"], Is.EqualTo(1).Within(1e-9));
+            Assert.That(lengths["b"], Is.EqualTo(2).Within(1e-9));
+            Assert.That(lengths["c"], Is.EqualTo(3).Within(1e-9));
+            Assert.That(lengths["d"], Is.EqualTo(4).Within(1e-9));
+            Assert.That(PhylogeneticAnalyzer.CalculateTreeLength(tree.Root) / k, Is.EqualTo(15).Within(1e-9));
+            Assert.That(tree.DistanceMatrix[0, 1], Is.EqualTo(3 * k), "input matrix is not rescaled");
+        });
+    }
+
+    [Test]
+    [Description("R08: UPGMA averaging of distances near double.MaxValue stays finite: heights d(a,b)/2 and 1.7e308/2")]
+    public void Upgma_HugeFiniteDistances_NoOverflow()
+    {
+        var m = new double[,] { { 0, 1e308, 1.7e308 }, { 1e308, 0, 1.7e308 }, { 1.7e308, 1.7e308, 0 } };
+
+        var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(new[] { "a", "b", "c" }, m);
+
+        var leaves = PhylogeneticAnalyzer.GetLeaves(tree.Root).ToDictionary(l => l.Name, l => l.BranchLength);
+        Assert.Multiple(() =>
+        {
+            Assert.That(leaves["a"], Is.EqualTo(0.5e308).Within(1e295));
+            Assert.That(leaves["b"], Is.EqualTo(0.5e308).Within(1e295));
+            Assert.That(leaves["c"], Is.EqualTo(0.85e308).Within(1e295));
+        });
+    }
+
+    #endregion
 }

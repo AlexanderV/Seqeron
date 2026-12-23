@@ -461,4 +461,49 @@ public class OncologyActionabilityFuzzTests
     }
 
     #endregion
+
+    // ──────────────── Tumour-type resolution: random curated rows ────────────────
+    // Invariants of the OncoKB rules: the result does not depend on the row order; a level is a curated level or a
+    // propagated 3B; resistance never leaves its tumour type; one entry per therapy, except R2 beside a higher level.
+
+    private const string SmallTree = """
+        [{"code":"LUNG","name":"Lung","mainType":"Lung Cancer","tissue":"Lung","parent":null,"level":1},
+         {"code":"NSCLC","name":"Non-Small Cell Lung Cancer","mainType":"Non-Small Cell Lung Cancer","tissue":"Lung","parent":"LUNG","level":2},
+         {"code":"LUAD","name":"Lung Adenocarcinoma","mainType":"Non-Small Cell Lung Cancer","tissue":"Lung","parent":"NSCLC","level":3},
+         {"code":"MEL","name":"Melanoma","mainType":"Melanoma","tissue":"Skin","parent":null,"level":2},
+         {"code":"CML","name":"Chronic Myelogenous Leukemia","mainType":"Myeloproliferative Neoplasms","tissue":"Myeloid","parent":null,"level":2}]
+        """;
+
+    [Test]
+    [CancelAfter(30000)]
+    public void Resolution_RandomCuratedRows_InvariantsHold()
+    {
+        var rng = new Random(118_2026);
+        var tree = OncoTree.Parse(SmallTree);
+        var types = tree.Subtypes.Concat(tree.MainTypes).Append(tree.AllTumors).Append(tree.AllSolidTumors).Append(tree.AllLiquidTumors).ToArray();
+        var curated = Enum.GetValues<Level>().Where(l => l != Level.Level3B).ToArray();
+
+        for (int trial = 0; trial < 2000; trial++)
+        {
+            var rows = Enumerable.Range(0, rng.Next(0, 8)).Select(_ => new OncologyAnalyzer.CuratedTherapyEvidence(
+                curated[rng.Next(curated.Length)],
+                new[] { types[rng.Next(types.Length)] },
+                new OncologyAnalyzer.CuratedTherapy("Drug" + rng.Next(3)))).ToArray();
+            var tumor = types[rng.Next(types.Length)];
+
+            var result = OncologyAnalyzer.AssessTumorTypeActionability("G", "V600E", rows, tumor);
+            var shuffled = OncologyAnalyzer.AssessTumorTypeActionability("G", "V600E", rows.OrderBy(_ => rng.Next()), tumor);
+
+            shuffled.Therapies.Select(t => (t.Therapy.Name, t.Level)).Should().Equal(result.Therapies.Select(t => (t.Therapy.Name, t.Level)));
+            AssertWellFormed(result.Assessment);
+            foreach (var therapy in result.Therapies)
+            {
+                bool covered = therapy.Evidence.TumorTypes[0].CoveredTypes().Contains(tumor);
+                therapy.Level.Should().Be(covered ? therapy.Evidence.Level : Level.Level3B);
+                (therapy.Evidence.Level is Level.R1 or Level.R2 && !covered).Should().BeFalse("resistance is not propagated");
+            }
+
+            result.Therapies.Where(t => t.Level != Level.R2).Select(t => t.Therapy.Name).Should().OnlyHaveUniqueItems();
+        }
+    }
 }

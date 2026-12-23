@@ -15,6 +15,7 @@ namespace Seqeron.Mcp.Phylogenetics;
 [JsonSerializable(typeof(Dictionary<string, string>))]
 // Result DTOs (tool outputs).
 [JsonSerializable(typeof(PhyloTreeBuildResult))]
+[JsonSerializable(typeof(NonFiniteDistance))]
 [JsonSerializable(typeof(DistanceMatrixResult))]
 [JsonSerializable(typeof(PairwiseDistanceResult))]
 [JsonSerializable(typeof(ToNewickResult))]
@@ -24,6 +25,8 @@ namespace Seqeron.Mcp.Phylogenetics;
 [JsonSerializable(typeof(TreeLengthResult))]
 [JsonSerializable(typeof(TreeDepthResult))]
 [JsonSerializable(typeof(RobinsonFouldsDistanceResult))]
+[JsonSerializable(typeof(UnrootedRobinsonFouldsDistanceResult))]
+[JsonSerializable(typeof(TransferBootstrapSupportResult))]
 [JsonSerializable(typeof(MrcaResult))]
 [JsonSerializable(typeof(PatristicDistanceResult))]
 [JsonSerializable(typeof(BootstrapSupportItem))]

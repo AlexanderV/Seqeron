@@ -24,7 +24,7 @@ Common VCF INFO flags:
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L835](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L835)
+- Source: [VcfParser.cs#L1066](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L1066)
 
 ## Input Schema
 

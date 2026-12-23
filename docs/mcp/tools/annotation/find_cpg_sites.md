@@ -20,7 +20,7 @@ substrate for DNA methylation in vertebrates and the building blocks of CpG isla
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L155](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L155)
+- Source: [EpigeneticsAnalyzer.cs#L195](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L195)
 
 ## Input Schema
 

@@ -5,7 +5,7 @@
 **Algorithm:** Chromatin State Prediction from histone modification marks
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-10-16 (B15 review: ChromHMM model/decoding/binarization, MACS3 peak calling, imprinting screens)
 
 ---
 
@@ -47,9 +47,14 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold)` | EpigeneticsAnalyzer | Canonical | Binary mark signature → ChromatinState |
-| `AnnotateHistoneModifications(modifications)` | EpigeneticsAnalyzer | Delegate | Per-region single-mark → state label |
-| `FindAccessibleRegions(signal, threshold, minWidth, maxGap)` | EpigeneticsAnalyzer | Delegate | Peak calling over an accessibility track |
+| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15`, or the legacy `SignatureTable` (39/64 agreement with Roadmap18) |
+| `AnnotateHistoneModifications(modifications, presenceThreshold, method)` | EpigeneticsAnalyzer | Delegate | Per-region single mark → state: the mark vector is decoded by the chosen `ChromatinStateMethod` (marks outside the model → LowSignal) |
+| `FindAccessibleRegions(signal, threshold, minWidth, maxGap[, binWidth])` | EpigeneticsAnalyzer | Canonical | MACS3 `bdgpeakcall` narrow-peak calling over a score track (verified against `macs3 bdgpeakcall` 3.1.0) |
+| `ChromHmmModel` (`Parse`, `Roadmap15CoreMarks`, `Roadmap18CoreK27ac`, `Posterior`, `DecodeStates`, `LocusPosterior`, `StationaryDistribution`) | EpigeneticsAnalyzer | Canonical | The published ChromHMM HMM with the Roadmap 15/18-state models embedded; verified against `ChromHMM.jar` v1.28 `MakeSegmentation` |
+| `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic` | EpigeneticsAnalyzer | Canonical | ChromHMM segmentation (max-posterior) / single-locus Roadmap 18-state call |
+| `BinarizeReadCounts` | EpigeneticsAnalyzer | Canonical | ChromHMM Poisson-background binarization (`BinarizeSignal`), verified against `ChromHMM.jar` |
+| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); the legacy `PredictImprintedGenes` (0.4, relative score) is declared library policy |
+| `FindAccessibleRegions(..., genes)` | EpigeneticsAnalyzer | Delegate | `PeakType` = `narrowPeak`; `NearbyGenes` = overlapping feature ids (`AnnotateDMRs` overlap rule) |
 
 ---
 
@@ -95,6 +100,23 @@
 | S3 | FindAccessibleRegions empty | empty signal | empty result | no regions |
 | S4 | AnnotateHistoneModifications empty | empty input | empty result | delegation |
 | S5 | FindAccessibleRegions sub-minWidth | region narrower than minWidth | excluded | width filter |
+
+### 4.2b Reference-oracle tests added by the B15 review
+
+| ID | Test Case | Expected Outcome | Oracle |
+|----|-----------|------------------|--------|
+| R1 | Roadmap 15/18-state model files parsed | shapes, mnemonics, published emission/transition values, stationary distribution (fixed point; numpy eigenvector) | verbatim `model_15_coreMarks.txt` / `model_18_core_K27ac.txt` |
+| R2 | `DecodeStates` / `Posterior` / `SegmentChromatinStates` on 2 × 500 simulated bins (3 % missing) | state per bin and segments identical to `*_statebyline.txt` / `*_segments.bed`; posteriors within the 4-decimal print precision | `ChromHMM.jar` v1.28 `MakeSegmentation -printposterior -printstatebyline` |
+| R3 | `BinarizeReadCounts` – 34 mark columns (no control, control w/u, `-p`, `-strictthresh`, `-f`, `-g`, missing = -1, all-zero mark, λ ≈ 1e-4) | identical 0/1/2 calls | `ChromHMM.jar` v1.28 `BinarizeSignal` |
+| R4 | `PredictRoadmapChromatinState` for 10 signatures | model argmax mnemonic + collapsed class | independent numpy evaluation of the emission table |
+| R5 | Signature table vs 18-state model over all 64 patterns | agree on 39, differ on 25 (declared); K9me3-only posterior ZNF/Rpts 0.4412 vs Het 0.4156 | numpy |
+| R6 | `FindAccessibleRegions` – 900-sample track, 10 (cutoff, min length, max gap) sets | peaks (start, end, summit) identical | `macs3 bdgpeakcall` 3.1.0 |
+| R7 | MACS boundaries (gap = maxGap, length = minWidth, cutoff inclusive), tied-maximum summit, `binWidth` = 1-bp expansion, eager validation | exact | MACS3 `BedGraph.call_peaks` source |
+| R8 | `PredictImprintedGenesFromAlleleCounts` – six tables | Fisher p, BH q, origin, selection | `scipy.stats.fisher_exact` + BH |
+| R9 | `PredictImprintedGenes` input-domain contract | fractions in [0,1], minDifference in (0,1] | contract |
+| R10 | `AnnotateHistoneModifications`: single-mark label = collapsed 18-state call (5 marks), K9me3 near tie, NaN signal absent, null mark/input, ASCII case fold | exact | numpy evaluation of the model; contract |
+
+Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_AccessibleRegions_Tests.cs` (15), `EpigeneticsAnalyzer_Imprinting_Tests.cs` (6), `EpigeneticsAnalyzer_HistoneAnnotation_Tests.cs` (11); oracles in `TestData/Epigenetics/chromhmm_*_oracle.tsv`, `macs3_bdgpeakcall_oracle.tsv`.
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -197,4 +219,33 @@
 
 ## 7. Open Questions / Decisions
 
-1. The exact ChromHMM emission/transition probabilities are learned per-dataset and are not reproducible as a fixed pure function; this unit implements the canonical *signature → state* mapping over binarized marks (the deterministic, source-defined core), with the binarization threshold exposed as a parameter. Recorded as Assumption 1.
+1. ~~The ChromHMM emission/transition probabilities are learned per dataset and are not obtainable.~~ **Resolved (B15 review):** the Roadmap Epigenomics 15- and 18-state joint models are published (`egg2.wustl.edu/.../model_15_coreMarks.txt`, `model_18_core_K27ac.txt`) and are embedded; `ChromHmmModel` implements the real ChromHMM decoding and `BinarizeReadCounts` its Poisson binarization (both oracle-checked against `ChromHMM.jar`). `PredictChromatinState` remains the nine-class *signature table* (Assumption 1, 2), which agrees with the 18-state model on 39/64 patterns (R5).
+2. ~~ChromHMM `LearnModel` not implemented.~~ **Resolved (audit A9/A10):** see section 9.
+
+---
+
+## 8. Audit A14 + A15 additions (B15, 2026-12-23)
+
+Tests: `EpigeneticsAnalyzer_PolicyValues_Tests` (Unit/Annotation). Oracles: independent numpy decode of the embedded Roadmap model files
+(stationary prior = leading left eigenvector of the transition matrix, Bernoulli emissions) over **all 64** six-mark patterns
+(`Roadmap18_AllSixtyFourPatterns_…`) and **all 32** five-mark patterns (`Roadmap15_AllThirtyTwoPatterns_…`, H3K27ac must not matter),
+single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), the legacy-table agreement (39/64), and per-method single-mark
+labels (`AnnotateHistoneModifications_SingleMark_ByMethod`). Court 2014 (≥ 3 probes, |Δ| > 0.3, normal β conditions) and Akbari 2022 Δ > 0.20
+criteria are locked with exactly representable fractions; `PeakType = narrowPeak`; `NearbyGenes` overlap boundaries (A,B,C overlap; D, E do not).
+Existing tests that locked the legacy table (K9me3 → Heterochromatin, H3K9ac → ActivePromoter, `Strong` peak label) were re-pointed to
+`method: SignatureTable` or to the sourced values (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
+
+---
+
+## 9. Audit A9 + A10 additions (ChromHMM learning and utilities)
+
+Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmmToolsTests` (MCP Annotation). Oracle:
+`ChromHMM.jar` v1.28 run on the files in `TestData/Epigenetics/ChromHmmLearn` (jar output committed verbatim).
+
+| Area | Cases |
+|------|-------|
+| `LearnChromHmmModel` | ten option sets (information, `-p`, random `-s 7`, load, `-pseudo`/transition order, `-nopseudolast`, `-many`, `-scalebeta`, `-n` sampling, `-z`): parameters, iterations, log-likelihood, mark order; `Write`/`Parse` round trip; unsupported state count; invalid input |
+| `OverlapEnrichment` | default, `-multicount`, `-center` (with p-values), `-center -multicount`, `-signal`, `-binres` |
+| `NeighborhoodEnrichment` | default, `-nostrand`, `-signal` |
+| `CompareModels`, `ReorderStates`, `ReorderSegments` | jar tables; marks matched by name; invalid input |
+| Browser BED | dense, expanded, labelled, `-n 18` colours; Roadmap colormaps |

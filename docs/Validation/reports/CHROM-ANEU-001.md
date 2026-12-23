@@ -71,3 +71,21 @@ None.
 - **Stage B: PASS** — code computes the validated formula exactly; tests lock the sourced values.
 - **State: CLEAN.** No defects. Build: 0 warnings/0 errors. Aneuploidy filter = 31 passed, 0 failed.
 - Accepted pre-documented limitation (not a defect): sex chromosomes are not baseline-adjusted, so a normal male X/Y could read as monosomic.
+
+---
+
+## Re-validation 2026-12-22 (review batch B19)
+
+Supersedes the CLEAN verdict above. **Stage A: PASS-WITH-NOTES. Stage B: FAIL → fixed. State: FIXED.**
+
+Stage A: the depth model is `cnvkit call -m clonal`; confirmed by running CNVkit 0.9.14 (`tools/review/oracles/B19/aneu_cnvkit_oracle.py`). Notes: the cap of 10 and the confidence score are repository choices; the 0.8 cutoff is that of Taylor et al. 2018, seen only as a search extract.
+
+Defects found in Stage B, all fixed (F13–F17 in `docs/Validation/review-2026-09/B19.md`):
+
+1. NaN and negative depths, and a NaN or infinite baseline, gave copy number 0 and so a "Nullisomy" call.
+2. `binSize = 0` threw `DivideByZeroException`; a negative one gave bins with Start > End; a negative position joined the first bin; the last bin of the `int` range ended at a negative coordinate.
+3. A normal male X/Y was always reported as a monosomy; ploidy and purity could not be stated.
+4. For `minFraction ≤ 0.5` a tie was decided by input order; `minFraction` was not validated.
+5. The MCP tool failed to serialise any result with a zero-depth bin (`LogRatio` −∞).
+
+Duplication: `CopyNumberMath.Log2RatioToAbsolute` and `GetAneuploidyTerm` replace the local copies.

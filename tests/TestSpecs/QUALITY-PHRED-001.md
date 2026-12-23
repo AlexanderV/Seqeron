@@ -3,9 +3,9 @@
 **Test Unit ID:** QUALITY-PHRED-001
 **Area:** Quality
 **Algorithm:** Phred Score Handling (FASTQ quality string parse / encode / Phred+33 ↔ Phred+64 conversion)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -203,3 +203,15 @@
 ## 8. F72 addendum (2026-12-22)
 
 One `QualityEncoding` and one `FastqRecord` serve the IO layer. `QualityStringToPhred` / `CharToPhred` / `PhredToChar` / `PhredToQualityString` are strict aliases of `ParseQualityString` / `ToQualityString` (out-of-range throws `ArgumentOutOfRangeException`); the non-validating decoder is the named `DecodeQualityStringLenient` (used by `CalculateStatistics`). Tests: `QualityEncoding_FastqRecord_Unification_Tests` (every valid character / score of both encodings, boundaries, round trips, `ConvertEncoding` Phred preservation, Biopython 1.88 oracle literals, lenient decoder agreement with the strict one on valid strings). The assumption table above is unchanged.
+
+## 9. Review addendum (2026-12-23, F57/F58)
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| M11 | Convert every fastq-solexa character to Sanger / Illumina / Solexa, and Phred 0–62 to Solexa | Byte-identical to Biopython 1.89 `SeqIO.convert` | Evidence addendum |
+| M12 | `SolexaToPhred` / `PhredToSolexa` | Biopython values within 1e-12 | Evidence addendum |
+| M13 | Solexa raw parse/encode and ranges (ASCII 59–126, Solexa −5..62, Phred ≤ 62 on write) | Exact values; `ArgumentOutOfRangeException` outside | Biopython `InvalidCharError` |
+| M14 | `FastqParser.Parse(..., Solexa64)` and clamped encoding | Phred scores, verbatim quality string | Biopython |
+| M15 | `PhredToErrorProbability` with a negative score | `ArgumentOutOfRangeException` | Phred Q ≥ 0; Biopython rejects negative PHRED |
+
+Tests: `QualityScoreAnalyzer_ParseQualityString_Tests` (Solexa and domain regions), `Seqeron.Mcp.Parsers.Tests/FastqUtilityTests.FastqTools_SolexaEncoding_ParsesAndEncodes`. Open question 1 of section 7 stands: Solexa is never auto-detected.

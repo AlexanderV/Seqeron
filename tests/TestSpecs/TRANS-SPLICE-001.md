@@ -5,7 +5,7 @@
 **Algorithm:** Alternative Splicing — Event Classification and Percent-Spliced-In (PSI)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -48,7 +48,17 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `CalculatePSI(inclusionReads, exclusionReads, inclusionEffectiveLength?, exclusionEffectiveLength?)` | TranscriptomeAnalyzer | Canonical | Ψ=I/(I+S); rMATS length-normalized when both lengths > 0 |
-| `DetectAlternativeSplicing(isoforms)` | TranscriptomeAnalyzer | Canonical | classifies isoform pairs of a gene into the 5 AS classes |
+| `FindAlternativeSplicingEvents(isoforms)` | TranscriptomeAnalyzer | Canonical | SUPPA strict events, 7 classes, transcripts and Ψ |
+| `DetectAlternativeSplicing(isoforms)` | TranscriptomeAnalyzer | Delegate | short record of the same events |
+| `CalculateEventPSI(event, expression)` | TranscriptomeAnalyzer | Canonical | SUPPA psiPerEvent |
+| `TestDifferentialSplicing(events, minimumDeltaPsi, window)` | TranscriptomeAnalyzer | Canonical | SUPPA2 diffSplice, empirical |
+| `FindAlternativeSplicingEvents(isoforms, Variable, tolerance)` | TranscriptomeAnalyzer | Canonical | SUPPA variable boundaries |
+| `TestDifferentialSplicingByRank` | TranscriptomeAnalyzer | Canonical | SUPPA2 diffSplice, classical |
+| `TestDifferentialSplicingByLikelihoodRatio` | TranscriptomeAnalyzer | Canonical | model of Shen et al. 2014 |
+| `TestIsoformSwitching` | TranscriptomeAnalyzer | Canonical | SUPPA2 transcript usage |
+| `StatisticsHelper.MannWhitneyUTest`, `.WilcoxonSignedRankTest` | StatisticsHelper | Canonical | scipy |
+| `FindSkippedExonEvents` (2 overloads) | TranscriptomeAnalyzer | Delegate | `CalculatePSI` per exon |
+| `DetectDifferentialSplicing`, `FindDominantIsoforms`, `DetectIsoformSwitching` | TranscriptomeAnalyzer | Canonical | effect-size filters |
 
 ---
 
@@ -77,9 +87,36 @@
 | M5 | PSI undefined | I=0,S=0 | NaN | Source 2 (INV-2) |
 | M6 | Classify SkippedExon | A=(1,100),(200,300),(400,500); B=(1,100),(400,500) | one event, SkippedExon | Source 1 |
 | M7 | Classify RetainedIntron | A=(1,100),(200,300); B=(1,300) | one event, RetainedIntron | Source 1 |
-| M8 | Classify AlternativeFivePrimeSS | A=(1,100),(200,300); B=(1,100),(200,350) | one event, AlternativeFivePrimeSS (shared START 200, different END 300/350 ⇒ alternative donor ⇒ A5SS) | Source 1; Source 4 (rMATS) |
+| M8 | Classify AlternativeFivePrimeSS | A=(1,100),(200,300),(400,500); B=(1,100),(200,350),(400,500) | one event, AlternativeFivePrimeSS (shared START 200, different END 300/350 ⇒ alternative donor ⇒ A5SS) | Source 1; Source 4 (rMATS) |
 | M9 | Classify AlternativeThreePrimeSS | A=(1,100),(200,300); B=(1,100),(150,300) | one event, AlternativeThreePrimeSS (shared END 300, different START 200/150 ⇒ alternative acceptor ⇒ A3SS) | Source 1; Source 4 (rMATS) |
 | M10 | Classify MutuallyExclusiveExons | A=(1,100),(200,300),(500,600); B=(1,100),(350,400),(500,600) | one event, MutuallyExclusiveExons | Source 1 |
+
+**Added 2026-12-23** (`TranscriptomeAnalyzer_SplicingEvents_Tests.cs`; expected values from the SUPPA code, see Evidence):
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| M11 | 7-isoform locus, + strand | the 11 SUPPA events with transcripts and Ψ | SUPPA `event.py` |
+| M12 | same locus, − strand | A5/A3 and AF/AL swapped | SUPPA `event.py` |
+| M13 | two differences in one pair | both events | SUPPA `event.py` |
+| M14 | same event in several pairs | reported once | SUPPA `event.py` |
+| M15 | other transcript end or start in a terminal exon; two exons skipped | no event | SUPPA; rMATS columns |
+| M16 | MXE with different flanks, equal sum | no event | definition; SUPPA defect |
+| M17 | isoforms on other strand or sequence | not compared | SUPPA gene model |
+| M18 | per-sample Ψ of an event | 0.75; NaN for zero or missing expression | SUPPA `psiCalculator.py` |
+| M19 | 12 events, 3 + 3 replicates | ΔΨ, p, adjusted p of SUPPA2 | SUPPA `diff_tools.py` |
+| M20 | event without expression or Ψ | NaN, others unchanged | SUPPA `diff_tools.py` |
+| M21 | effective lengths per exon | 80/2 vs 40/1 → 0.5 | rMATS formula |
+| M22 | invalid counts, Ψ, expression, thresholds, strand, exon | throw | contract |
+| M23 | equal or undefined Ψ at threshold 0 | not reported | contract |
+| M24 | isoform fractions of three isoforms | largest fall a, largest rise c, score 1.1 | definition of the isoform fraction |
+| M25 | 7-isoform locus, variable boundaries, tolerance 20 | the 15 SUPPA events | SUPPA `var_event.py` |
+| M26 | three neighbouring SE events, tolerance 5 and 10 | direct neighbours merged only | SUPPA `var_event.py`, documented difference |
+| M27 | rank test: unpaired, paired, median, missing values | ΔΨ, p, adjusted p of SUPPA2 | SUPPA `diff_tools.py`, scipy |
+| M28 | Mann-Whitney and Wilcoxon: exact, ties, zeros, large samples | scipy p-values | scipy 1.18.1 |
+| M29 | isoform switches of 7 genes, 3 + 3 replicates | SUPPA2 transcript usage p-values | SUPPA `diff_tools.py` |
+| M30 | likelihood-ratio test, unpaired and paired | means, deviations, statistic, p | `splice_lrt_oracle.py` (scipy), lme4 |
+| M31 | one replicate against one | binomial likelihood ratio | closed form |
+| M32 | likelihood-ratio test: threshold, swapped conditions or forms, empty and extreme counts | p rises to 1; same p; finite | model |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -103,7 +140,7 @@
 
 ### 5.1 Discovery Summary
 
-- No existing tests for `CalculatePSI` or `DetectAlternativeSplicing` (neither method existed before this unit). Sibling file `TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs` confirms conventions. Pre-existing `FindSkippedExonEvents`/`DetectDifferentialSplicing` are out of scope for this unit.
+- No existing tests for `CalculatePSI` or `DetectAlternativeSplicing` (neither method existed before this unit). Sibling file `TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs` confirms conventions. `FindSkippedExonEvents`, `DetectDifferentialSplicing`, `FindDominantIsoforms` and `DetectIsoformSwitching` joined the unit on 2026-12-23.
 
 ### 5.2 Coverage Classification
 
@@ -193,10 +230,11 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Length normalization is opt-in (both effective lengths > 0 switch to rMATS form); both forms source-backed | M2, C1 |
-| 2 | Exons are ordered 5′→3′ on one strand (ascending coordinates) | M6–M10 |
+| 2 | Exon coordinates lie on the forward axis; strand is given by the isoform (default +) | M6–M17 |
 
 ---
 
 ## 7. Open Questions / Decisions
 
 1. None. Both PSI forms and the five-class taxonomy are fully source-backed; the default (unnormalized) form matches the most widely cited definition.
+2. 2026-12-23: M8 formerly used a terminal exon with two ends, which is an alternative polyadenylation site, not an A5SS; a flanking exon was added.

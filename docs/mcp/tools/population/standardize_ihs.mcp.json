@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "standardize_ihs",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.StandardizeIHS",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Standardize unstandardized iHS values within equal-width derived-allele-frequency bins: (x - bin mean) / bin sample SD (Voight et al. 2006; rehh ihh2ihs). Input the values and frequencies returned by ihs_from_haplotypes for many SNPs. Output is aligned with the input; null where the input is null, or the SNP is alone in its bin or the bin has no spread.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "description": "One entry per SNP.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "unstandardized": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "derivedAlleleFrequency": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "derivedAlleleFrequency"
+          ]
+        }
+      },
+      "binCount": {
+        "type": "integer",
+        "description": "Number of frequency bins (default 20)."
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "standardized": {
+        "type": "array",
+        "description": "Aligned with the input.",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "standardized"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "Bin count must be at least 1."
+    },
+    {
+      "code": 2002,
+      "message": "Derived allele frequency must be in [0, 1]."
+    },
+    {
+      "code": 2003,
+      "message": "A score entry cannot be null."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One bin of three, one lone SNP",
+      "input": {
+        "scores": [
+          {
+            "unstandardized": 0.5,
+            "derivedAlleleFrequency": 0.52
+          },
+          {
+            "unstandardized": 1.5,
+            "derivedAlleleFrequency": 0.52
+          },
+          {
+            "unstandardized": 2.5,
+            "derivedAlleleFrequency": 0.52
+          },
+          {
+            "unstandardized": 1.0,
+            "derivedAlleleFrequency": 0.9
+          }
+        ]
+      },
+      "output": {
+        "standardized": [
+          -1.0,
+          0.0,
+          1.0,
+          null
+        ]
+      }
+    }
+  ]
+}

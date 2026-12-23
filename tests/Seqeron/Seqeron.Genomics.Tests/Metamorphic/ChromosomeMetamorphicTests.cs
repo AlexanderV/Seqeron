@@ -554,27 +554,17 @@ public class ChromosomeMetamorphicTests
     #region CHROM-ALPHASAT-001 / CHROM-HOR-001 — alpha-satellite & HOR
 
     private const int AlphaMonomerLen = ChromosomeAnalyzer.AlphaSatelliteMonomerLength; // 171
-    private const string CenpBBox = "CTTCGTTGGAAACGGGA"; // a valid CENP-B box (Y=C, R=A), 17 bp
-
-    private static string AtRichFiller(int length, int seed)
-    {
-        var rng = new Random(seed);
-        char[] atRich = { 'A', 'A', 'T', 'T', 'A', 'T', 'G', 'C', 'A', 'T' }; // 70% AT
-        var chars = new char[length];
-        for (int i = 0; i < length; i++) chars[i] = atRich[rng.Next(atRich.Length)];
-        return new string(chars);
-    }
 
     [Test]
-    [Description("INV: an AT-rich 171-bp monomer tandem is detected as alpha-satellite with a monomer period ≈ 171 bp.")]
+    [Description("INV: a tandem of a 171-bp alpha-satellite monomer is detected as alpha-satellite with a monomer period ≈ 171 bp.")]
     public void AlphaSat_Tandem171bpArray_DetectedAsAlphaSatellite()
     {
-        string monomer = CenpBBox + AtRichFiller(AlphaMonomerLen - CenpBBox.Length, seed: 7);
+        string monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == "D1").Sequence;
         string array = string.Concat(Enumerable.Repeat(monomer, 5));
 
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(array);
 
-        result.IsAlphaSatellite.Should().BeTrue(because: "a tandem AT-rich 171-bp monomer array is alpha-satellite");
+        result.IsAlphaSatellite.Should().BeTrue(because: "the array repeats an alpha-satellite monomer");
         result.BestPeriod.Should().BeInRange(AlphaMonomerLen - 5, AlphaMonomerLen + 5,
             because: "the detected monomer period is ≈ 171 bp");
     }
@@ -583,10 +573,9 @@ public class ChromosomeMetamorphicTests
     [Description("MON: adding a CENP-B box to more monomers raises the reported CENP-B box count while the AT-rich array stays alpha-satellite.")]
     public void AlphaSat_MoreCenpBBoxes_StrengthensCall()
     {
-        string tail = AtRichFiller(AlphaMonomerLen - CenpBBox.Length, seed: 11); // shared 154-bp tail
-        string plainHead = AtRichFiller(CenpBBox.Length, seed: 23);              // AT-rich, non-box head
-        string boxMonomer = CenpBBox + tail;
-        string plainMonomer = plainHead + tail;
+        string boxMonomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == "D1").Sequence;
+        int box = ChromosomeAnalyzer.FindCenpBBoxes(boxMonomer).Single();
+        string plainMonomer = boxMonomer.Remove(box + 13, 1).Insert(box + 13, "C"); // invariant CGGGA -> CCGGA
         const int total = 6;
 
         int previous = -1;

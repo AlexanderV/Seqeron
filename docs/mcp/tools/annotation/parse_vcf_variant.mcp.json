@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.ParseVcfVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1469",
-  "description": "Build a Variant record from VCF fields and classify its type.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Build a Variant record from VCF fields and classify its type (one ALT allele per call; symbolic/*/breakend ALT = Complex).",
   "inputSchema": {
     "type": "object",
     "properties": {

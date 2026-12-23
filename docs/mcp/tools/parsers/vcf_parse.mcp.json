@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.Parse",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L116",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L135",
   "description": "Parse VCF (Variant Call Format) content into variant records. Returns chromosome, position, reference/alternate alleles, quality, and filter status.",
   "inputSchema": {
     "type": "object",
@@ -14,7 +14,8 @@
         "type": "string",
         "description": "VCF format content to parse",
         "minLength": 1
-      }
+      },
+      "decodeValues": { "type": "boolean", "default": false, "description": "Also return infoValues: each INFO value list split and percent-decoded" }
     },
     "required": ["content"]
   },
@@ -41,7 +42,8 @@
         "qual": { "type": ["number", "null"] },
         "filter": { "type": "array", "items": { "type": "string" } },
         "info": { "type": "object" },
-        "variantType": { "type": "string" }
+        "variantType": { "type": "string" },
+        "infoValues": { "type": ["object", "null"], "description": "Decoded INFO value lists (only with decodeValues)" }
       },
       "required": ["chrom", "pos", "ref", "alt", "variantType"]
     }
