@@ -256,3 +256,7 @@ score ≈ 0.399608), confirming score monotonicity in dip depth (INV-05).
 5. Oldfield CJ, Cheng Y, Cortese MS, Romero P, Uversky VN, Dunker AK. 2005. Coupled folding and binding with α-helix-forming molecular recognition elements. Biochemistry 44(37):12454–12470. https://pubmed.ncbi.nlm.nih.gov/16156658/
 6. Mészáros B, Erdős G, Dosztányi Z. 2018. IUPred2A: context-dependent prediction of protein disorder as a function of redox state and protein binding. Nucleic Acids Res 46(W1):W329–W337. https://doi.org/10.1093/nar/gky384 ; reference code github.com/doszilab/iupred2a (`iupred2a/iupred2a_lib.py`, academic licence).
 7. Dosztányi Z, Csizmók V, Tompa P, Simon I. 2005. The pairwise energy content estimated from amino acid composition discriminates between folded and intrinsically unstructured proteins. J Mol Biol 347:827–839.
+
+## MCP exposure
+
+`PredictAnchor2` / `PredictMoRFsAnchor2` are the MCP tools `predict_anchor2` / `predict_morfs_anchor2` (caller-supplied IUPred2A tables).

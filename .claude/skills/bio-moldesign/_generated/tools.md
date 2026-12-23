@@ -54,6 +54,9 @@
 | `mrna_linker_catalogue` | MolTools | `MrnaLinkerLibrary.Catalogue` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | MolTools | `MrnaLinkerLibrary.Join` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_join.md) |
 | `mrna_linker_junction_kmers` | MolTools | `MrnaLinkerLibrary.GetJunctionKmers` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_junction_kmers.md) |
+| `mrna_modified_duplex_free_energy` | MolTools | `MrnaModifiedNucleosides.PredictDuplexFreeEnergy` | [doc](../../../../docs/mcp/tools/moltools/mrna_modified_duplex_free_energy.md) |
+| `mrna_modified_free_energy` | MolTools | `MrnaModifiedNucleosides.CalculateFreeEnergy` | [doc](../../../../docs/mcp/tools/moltools/mrna_modified_free_energy.md) |
+| `mrna_modified_substitute` | MolTools | `MrnaModifiedNucleosides.Substitute` | [doc](../../../../docs/mcp/tools/moltools/mrna_modified_substitute.md) |
 | `mrna_polya_analyze` | MolTools | `MrnaTailCap.AnalyzeTail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_analyze.md) |
 | `mrna_polya_build` | MolTools | `MrnaTailCap.BuildSegmentedPolyATail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_build.md) |
 | `mrna_signal_insert` | MolTools | `MrnaSignal.Insert` | [doc](../../../../docs/mcp/tools/moltools/mrna_signal_insert.md) |

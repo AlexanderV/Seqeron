@@ -343,4 +343,77 @@ public class OncologyAnalyzer_CalculateTMB_Tests
     }
 
     #endregion
+
+    #region CalculateCodingTargetSizeMb
+
+    private static Seqeron.Genomics.IO.BedParser.BedRecord Bed(string chrom, int start, int end, char? strand = null) =>
+        new(chrom, start, end, Strand: strand);
+
+    // Expected value confirmed with bedtools: merge(targets) ∩ merge(CDS), summed lengths = 290 bp.
+    // chr1: T=[100,300)+[250,400)+[500,600) -> [100,400),[500,600); C=[50,150)+[120,200)+[390,520)+[1000,1100)
+    // -> [50,200),[390,520),[1000,1100); overlap 100+10+20 = 130. chr2: [0,200)∩[40,200) = 160. chr3/chrX: none.
+    [Test]
+    public void CalculateCodingTargetSizeMb_OverlappingTargetsAndTranscripts_CountsEachBaseOnce()
+    {
+        var targets = new[]
+        {
+            Bed("chr1", 500, 600), Bed("chr1", 100, 300), Bed("chr1", 250, 400),
+            Bed("chr2", 0, 100), Bed("chr2", 100, 200), Bed("chr3", 0, 50),
+        };
+        var cds = new[]
+        {
+            Bed("chr1", 50, 150, '+'), Bed("chr1", 120, 200, '-'), Bed("chr1", 390, 520),
+            Bed("chr1", 1000, 1100), Bed("chr2", 40, 200), Bed("chr2", 40, 200), Bed("chrX", 0, 1000),
+        };
+
+        double mb = OncologyAnalyzer.CalculateCodingTargetSizeMb(targets, cds);
+
+        Assert.That(mb, Is.EqualTo(290 / 1_000_000.0).Within(1e-15));
+    }
+
+    // BED text -> Mb -> TMB: 1,100,000 coding bases on a panel -> 11 mutations = 10.0 mut/Mb.
+    [Test]
+    public void CalculateCodingTargetSizeMb_FromBedText_GivesTmbDenominator()
+    {
+        var targets = Seqeron.Genomics.IO.BedParser.Parse("chr7\t0\t2000000\n");
+        var cds = Seqeron.Genomics.IO.BedParser.Parse("chr7\t500000\t1600000\n");
+
+        double mb = OncologyAnalyzer.CalculateCodingTargetSizeMb(targets, cds);
+
+        Assert.That(mb, Is.EqualTo(1.1).Within(1e-12));
+        Assert.That(OncologyAnalyzer.CalculateTMB(11, mb), Is.EqualTo(10.0).Within(1e-12));
+    }
+
+    [Test]
+    public void CalculateCodingTargetSizeMb_NoOverlapOrEmpty_ReturnsZero()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateCodingTargetSizeMb(
+                new[] { Bed("chr1", 0, 100) }, new[] { Bed("1", 0, 100) }), Is.Zero);
+            Assert.That(OncologyAnalyzer.CalculateCodingTargetSizeMb(
+                new[] { Bed("chr1", 0, 100) }, new[] { Bed("chr1", 100, 200) }), Is.Zero);
+            Assert.That(OncologyAnalyzer.CalculateCodingTargetSizeMb(
+                Array.Empty<Seqeron.Genomics.IO.BedParser.BedRecord>(), new[] { Bed("chr1", 0, 100) }), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void CalculateCodingTargetSizeMb_InvalidInput_Throws()
+    {
+        var ok = new[] { Bed("chr1", 0, 100) };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.CalculateCodingTargetSizeMb(null!, ok));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.CalculateCodingTargetSizeMb(ok, null!));
+            Assert.Throws<ArgumentNullException>(() =>
+                OncologyAnalyzer.CalculateCodingTargetSizeMb(new[] { Bed(null!, 0, 1) }, ok));
+            Assert.Throws<ArgumentException>(() =>
+                OncologyAnalyzer.CalculateCodingTargetSizeMb(new[] { Bed("chr1", -1, 1) }, ok));
+            Assert.Throws<ArgumentException>(() =>
+                OncologyAnalyzer.CalculateCodingTargetSizeMb(ok, new[] { Bed("chr1", 10, 9) }));
+        });
+    }
+
+    #endregion
 }

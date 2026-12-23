@@ -44,11 +44,21 @@
   ],
   "examples": [
     {
-      "name": "Example 1",
+      "name": "A model compared with itself",
       "input": {
-        "referenceModel": "<model text>",
+        "referenceModel": "2\t2\tE\t-1.3862943613404384\t6\nprobinit\t1\t1.7351784435249117E-81\nprobinit\t2\t1\ntransitionprobs\t1\t1\t1\ntransitionprobs\t1\t2\t0\ntransitionprobs\t2\t1\t0.5\ntransitionprobs\t2\t2\t0.5\nemissionprobs\t1\t0\tH3K4me3\t0\t1\nemissionprobs\t1\t0\tH3K4me3\t1\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t0\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t1\t1\nemissionprobs\t2\t0\tH3K4me3\t0\t4.470130774978656E-143\nemissionprobs\t2\t0\tH3K4me3\t1\t1\nemissionprobs\t2\t1\tH3K36me3\t0\t1\nemissionprobs\t2\t1\tH3K36me3\t1\t4.470130774978656E-143\n",
         "models": [
-          "<model text>"
+          "2\t2\tE\t-1.3862943613404384\t6\nprobinit\t1\t1.7351784435249117E-81\nprobinit\t2\t1\ntransitionprobs\t1\t1\t1\ntransitionprobs\t1\t2\t0\ntransitionprobs\t2\t1\t0.5\ntransitionprobs\t2\t2\t0.5\nemissionprobs\t1\t0\tH3K4me3\t0\t1\nemissionprobs\t1\t0\tH3K4me3\t1\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t0\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t1\t1\nemissionprobs\t2\t0\tH3K4me3\t0\t4.470130774978656E-143\nemissionprobs\t2\t0\tH3K4me3\t1\t1\nemissionprobs\t2\t1\tH3K36me3\t0\t1\nemissionprobs\t2\t1\tH3K36me3\t1\t4.470130774978656E-143\n"
+        ]
+      },
+      "output": {
+        "bestCorrelation": [
+          [
+            1
+          ],
+          [
+            1
+          ]
         ]
       }
     }

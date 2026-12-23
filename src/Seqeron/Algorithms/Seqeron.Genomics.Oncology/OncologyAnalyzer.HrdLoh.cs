@@ -462,6 +462,331 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
+    #region LOH classes, arm-level LOH and genomic LOH (ONCO-LOH-001)
+
+    /// <summary>
+    /// Minimum fraction of a chromosome arm an LOH segment must exceed (strictly, after rounding to two
+    /// decimals) to be a whole-arm LOH call. Source: PureCN <c>callLOH(arm.cutoff = 0.9)</c>
+    /// (https://github.com/lima1/PureCN/blob/master/R/callLOH.R).
+    /// </summary>
+    public const double PureCnArmLohCutoff = 0.9;
+
+    /// <summary>
+    /// Fraction of a whole chromosome or chromosome arm at or above which an LOH segment is excluded from
+    /// percent genomic LOH. Source: FoundationOne CDx, FDA PMA P160018/S001 SSED and P170019 labelling —
+    /// "LOH segments spanning ≥ 90% of a whole chromosome or chromosome arm" are excluded.
+    /// </summary>
+    public const double GenomicLohExclusionCoverage = 0.9;
+
+    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg38), used only by <see cref="CallLoh"/>.</summary>
+    private static readonly Centromere GRCh38ChrXCentromere = new(58_100_000L, 63_800_000L);
+
+    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg19), used only by <see cref="CallLoh"/>.</summary>
+    private static readonly Centromere GRCh37ChrXCentromere = new(58_100_000L, 63_000_000L);
+
+    /// <summary>Allelic state of a segment with respect to loss of heterozygosity.</summary>
+    public enum LohCopyState
+    {
+        /// <summary>Both parental alleles are present (minor copy number &gt; 0): no LOH.</summary>
+        HeterozygosityRetained,
+
+        /// <summary>Total copy number 2, minor 0: copy-neutral LOH (PureCN <c>C == 2 &amp; M == 0</c>).</summary>
+        CopyNeutralLoh,
+
+        /// <summary>Total copy number 1, minor 0: hemizygous (copy-loss) LOH.</summary>
+        HemizygousLoh,
+
+        /// <summary>Total copy number ≥ 3, minor 0: amplified (copy-gain) LOH.</summary>
+        AmplifiedLoh,
+
+        /// <summary>Total copy number 0: both alleles lost; not counted as LOH by the FoundationOne rule
+        /// (<c>Ci ≠ 0</c>), though PureCN labels it "LOH" (<c>M == 0</c>).</summary>
+        HomozygousDeletion
+    }
+
+    /// <summary>Chromosome arm.</summary>
+    public enum ChromosomeArm
+    {
+        /// <summary>Short arm (before the centromere).</summary>
+        P,
+
+        /// <summary>Long arm (after the centromere).</summary>
+        Q
+    }
+
+    /// <summary>One row of the arm-resolved LOH table (PureCN <c>callLOH</c> output row).</summary>
+    /// <param name="Chromosome">Chromosome as given on the input segments.</param>
+    /// <param name="Start">Segment start clipped to the arm (inclusive, as in PureCN).</param>
+    /// <param name="End">Segment end clipped to the arm (inclusive).</param>
+    /// <param name="Arm">The chromosome arm.</param>
+    /// <param name="TotalCopyNumber">Total copy number C = major + minor.</param>
+    /// <param name="MinorCopyNumber">Minor-allele copy number M.</param>
+    /// <param name="State">LOH class of the segment.</param>
+    /// <param name="ArmFraction">(End − Start + 1) / arm size, rounded to two decimals (PureCN <c>fraction.arm</c>).</param>
+    /// <param name="IsWholeArm">A whole-arm LOH event: M = 0 and <paramref name="ArmFraction"/> &gt; cutoff
+    /// (PureCN's "WHOLE ARM" prefix).</param>
+    public readonly record struct LohSegmentCall(
+        string Chromosome,
+        long Start,
+        long End,
+        ChromosomeArm Arm,
+        long TotalCopyNumber,
+        int MinorCopyNumber,
+        LohCopyState State,
+        double ArmFraction,
+        bool IsWholeArm);
+
+    /// <summary>Result of a percent-genomic-LOH (gLOH) computation.</summary>
+    /// <param name="Percent">100 × <paramref name="LohLength"/> / <paramref name="AssessedLength"/>, or
+    /// <c>null</c> ("LOH unknown") when no autosomal length remains to assess.</param>
+    /// <param name="LohLength">Total length (bp) of non-excluded LOH segments.</param>
+    /// <param name="AssessedLength">Total length (bp) of non-excluded autosomal segments (the denominator).</param>
+    /// <param name="ExcludedRegions">Whole-chromosome / whole-arm LOH events removed from numerator and denominator.</param>
+    public readonly record struct GenomicLohResult(
+        double? Percent,
+        long LohLength,
+        long AssessedLength,
+        IReadOnlyList<LohRegion> ExcludedRegions);
+
+    /// <summary>
+    /// Classifies one allele-specific segment as heterozygosity retained, copy-neutral LOH, hemizygous
+    /// (copy-loss) LOH, amplified (copy-gain) LOH or homozygous deletion. Alleles may be given in either order.
+    /// Copy-neutral is total copy number 2 (PureCN <c>callLOH</c>), independently of the sample ploidy.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>The LOH class.</returns>
+    /// <exception cref="ArgumentException">The segment has non-positive length or a negative copy number.</exception>
+    public static LohCopyState ClassifyLohSegment(AlleleSpecificSegment segment)
+    {
+        var ordered = ValidateSegment(segment);
+        long total = (long)ordered.MajorCopyNumber + ordered.MinorCopyNumber;
+        if (total == 0)
+        {
+            return LohCopyState.HomozygousDeletion;
+        }
+
+        if (ordered.MinorCopyNumber != 0)
+        {
+            return LohCopyState.HeterozygosityRetained;
+        }
+
+        return total switch
+        {
+            1 => LohCopyState.HemizygousLoh,
+            2 => LohCopyState.CopyNeutralLoh,
+            _ => LohCopyState.AmplifiedLoh,
+        };
+    }
+
+    /// <summary>
+    /// Arm-resolved LOH calls following PureCN <c>callLOH</c> (R/callLOH.R): consecutive segments of a
+    /// chromosome with the same total and minor copy number are merged; each chromosome is split at the
+    /// centromere into a p arm (first segment start … centromere start) and a q arm (centromere end … last
+    /// segment end), an arm existing only when the data reach it; every segment is clipped to each arm it
+    /// overlaps (closed intervals, sizes End − Start + 1); and a segment with M = 0 covering more than
+    /// <paramref name="armCutoff"/> of its arm is a whole-arm call. Each output row also carries its LOH class
+    /// (<see cref="ClassifyLohSegment"/>).
+    /// <para>
+    /// Chromosomes 1–22 and X are reported (X as in PureCN; omit it for male samples, where a single X is not
+    /// LOH); other sequences have no centromere entry and are dropped, as in PureCN. Differences from PureCN:
+    /// arm extents come from the segments (PureCN: the SNP positions of its VCF), and centromeres are the UCSC
+    /// cytoBand <c>acen</c> bounds used elsewhere in this class.
+    /// </para>
+    /// </summary>
+    /// <param name="segments">Full allele-specific segmentation (heterozygous segments included). Must not be null.</param>
+    /// <param name="genome">Reference assembly supplying the centromeres (default GRCh38).</param>
+    /// <param name="armCutoff">Whole-arm cutoff, in [0, 1] (default <see cref="PureCnArmLohCutoff"/>).</param>
+    /// <returns>Rows ordered by chromosome (1…22, X), then arm (p, q), then start.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment is invalid or two segments of a chromosome overlap.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> or <paramref name="armCutoff"/> is invalid.</exception>
+    public static IReadOnlyList<LohSegmentCall> CallLoh(
+        IEnumerable<AlleleSpecificSegment> segments,
+        ReferenceGenome genome = ReferenceGenome.GRCh38,
+        double armCutoff = PureCnArmLohCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        if (!(armCutoff >= 0.0 && armCutoff <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(armCutoff), armCutoff, "Arm cutoff must be in [0, 1].");
+        }
+
+        _ = GetCentromeres(genome); // reject an unknown assembly even for empty input
+
+        var rows = new List<(int Number, LohSegmentCall Call)>();
+        foreach (var group in GroupValidatedByChromosome(segments))
+        {
+            string name = group[0].Chromosome;
+            Centromere centromere;
+            int number;
+            if (TryGetAutosomeNumber(name, out number))
+            {
+                centromere = GetCentromeres(genome)[number - 1];
+            }
+            else if (StripChrPrefix(name.AsSpan()) is "X" or "x" or "23")
+            {
+                number = 23;
+                centromere = genome == ReferenceGenome.GRCh37 ? GRCh37ChrXCentromere : GRCh38ChrXCentromere;
+            }
+            else
+            {
+                continue;
+            }
+
+            var merged = MergeAdjacentSameAlleleState(group);
+            foreach (var (arm, armStart, armEnd) in ObservedArms(merged, centromere))
+            {
+                long armSize = armEnd - armStart + 1;
+                foreach (var segment in merged)
+                {
+                    if (segment.Start > armEnd || segment.End < armStart)
+                    {
+                        continue;
+                    }
+
+                    long start = Math.Max(segment.Start, armStart);
+                    long end = Math.Min(segment.End, armEnd);
+                    double fraction = RoundTwoDecimalsAsR((double)(end - start + 1) / armSize);
+                    rows.Add((number, new LohSegmentCall(
+                        name,
+                        start,
+                        end,
+                        arm,
+                        (long)segment.MajorCopyNumber + segment.MinorCopyNumber,
+                        segment.MinorCopyNumber,
+                        ClassifyLohSegment(segment),
+                        fraction,
+                        segment.MinorCopyNumber == 0 && fraction > armCutoff)));
+                }
+            }
+        }
+
+        return rows.OrderBy(static r => r.Number).Select(static r => r.Call).ToList();
+    }
+
+    /// <summary>
+    /// Percent genomic LOH as defined for FoundationOne CDx (FDA PMA P160018/S001 SSED; the assay of
+    /// Swisher et al. 2017, Lancet Oncol 18:75): 100 × total length of non-excluded LOH regions ÷ total length
+    /// of non-excluded regions of the genome, over the 22 autosomes. LOH is total copy number ≠ 0 and minor
+    /// allele copy number 0. LOH segments spanning ≥ 90% (<see cref="GenomicLohExclusionCoverage"/>) of a whole
+    /// chromosome or chromosome arm are excluded from both numerator and denominator; regions where LOH is
+    /// ambiguous (too few heterozygous SNPs) are excluded by leaving them out of <paramref name="segments"/>.
+    /// <para>
+    /// Conventions not fixed by the source: an "LOH segment" here is a run of consecutive LOH segments of a
+    /// chromosome (any copy number, across unassessed gaps, as scarHRD merges LOH states), so an arm loss split
+    /// by copy number or segmentation is still one event; a homozygous deletion or heterozygous segment ends the
+    /// run. Chromosome and arm extents are those covered by the segments (p: first start … centromere start;
+    /// q: centromere end … last end), and lengths are End − Start. The segmentation must therefore be complete,
+    /// not LOH segments only.
+    /// </para>
+    /// </summary>
+    /// <param name="segments">Full allele-specific segmentation. Must not be null.</param>
+    /// <param name="genome">Reference assembly supplying the centromeres (default GRCh38).</param>
+    /// <returns>gLOH percent (null when nothing is assessable), the lengths used and the excluded events.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment is invalid or two segments of a chromosome overlap.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
+    public static GenomicLohResult CalculateGenomicLoh(
+        IEnumerable<AlleleSpecificSegment> segments,
+        ReferenceGenome genome = ReferenceGenome.GRCh38)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        _ = GetCentromeres(genome);
+
+        long loh = 0;
+        long assessed = 0;
+        var excluded = new List<LohRegion>();
+
+        foreach (var group in GroupValidatedByChromosome(segments))
+        {
+            if (!TryGetCentromere(group[0].Chromosome, genome, out Centromere centromere))
+            {
+                continue; // autosomes only.
+            }
+
+            var sorted = group.OrderBy(static s => s.Start).ToList();
+            var arms = ObservedArms(sorted, centromere).ToList();
+            long chromosomeLength = sorted[^1].End - sorted[0].Start;
+
+            for (int i = 0; i < sorted.Count;)
+            {
+                if (!IsLohSegment(sorted[i]))
+                {
+                    assessed += sorted[i].Length;
+                    i++;
+                    continue;
+                }
+
+                long runStart = sorted[i].Start;
+                long runEnd = runStart;
+                long runLength = 0;
+                for (; i < sorted.Count && IsLohSegment(sorted[i]); i++)
+                {
+                    runEnd = sorted[i].End;
+                    runLength += sorted[i].Length;
+                }
+
+                bool wholeEvent = Spans(runStart, runEnd, sorted[0].Start, sorted[0].Start + chromosomeLength)
+                    || arms.Any(a => Spans(runStart, runEnd, a.Start, a.End));
+                if (wholeEvent)
+                {
+                    excluded.Add(new LohRegion(group[0].Chromosome, runStart, runEnd, runEnd - runStart));
+                }
+                else
+                {
+                    loh += runLength;
+                    assessed += runLength;
+                }
+            }
+        }
+
+        double? percent = assessed == 0 ? null : 100.0 * loh / assessed;
+        return new GenomicLohResult(percent, loh, assessed, excluded);
+
+        static bool Spans(long runStart, long runEnd, long start, long end)
+            => Math.Min(runEnd, end) - Math.Max(runStart, start) >= GenomicLohExclusionCoverage * (end - start);
+    }
+
+    /// <summary>
+    /// The arms of a chromosome that the segmentation reaches (PureCN <c>.getArmLocations</c>): p = first
+    /// segment start … centromere start when data begin before it; q = centromere end … last segment end when
+    /// data extend past it.
+    /// </summary>
+    private static IEnumerable<(ChromosomeArm Arm, long Start, long End)> ObservedArms(
+        IReadOnlyList<AlleleSpecificSegment> chromosomeSegments, Centromere centromere)
+    {
+        long min = chromosomeSegments.Min(static s => s.Start);
+        long max = chromosomeSegments.Max(static s => s.End);
+        if (min < centromere.Start)
+        {
+            yield return (ChromosomeArm.P, min, centromere.Start);
+        }
+
+        if (max > centromere.End)
+        {
+            yield return (ChromosomeArm.Q, centromere.End, max);
+        }
+    }
+
+    /// <summary>R (≥ 4.0) <c>round(x, 2)</c>: the two-decimal neighbour closest to x, ties to the even one.</summary>
+    private static double RoundTwoDecimalsAsR(double value)
+    {
+        double scaled = value * 100.0;
+        double down = Math.Floor(scaled) / 100.0;
+        double up = Math.Ceiling(scaled) / 100.0;
+        double below = value - down;
+        double above = up - value;
+        if (below != above)
+        {
+            return below < above ? down : up;
+        }
+
+        return Math.Floor(scaled) % 2.0 == 0.0 ? down : up;
+    }
+
+    #endregion
+
+
     #region HRD-TAI and HRD-LST derivation from segments (ONCO-HRD-001)
 
     /// <summary>

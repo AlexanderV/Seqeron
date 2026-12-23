@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bgzf_compress",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BgzfWriter.CompressFile",
+  "docRef": "Seqeron.Genomics.IO/BgzfWriter.cs#L47",
+  "description": "Compress a file in BGZF, the block gzip format of bgzip (65280-byte blocks and the EOF marker), so that it can be indexed with tabix_index. Creates or overwrites the output file.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "inputPath": {
+        "description": "Path of the file to compress",
+        "type": "string"
+      },
+      "outputPath": {
+        "description": "Path of the BGZF file to write, e.g. input.vcf.gz",
+        "type": "string"
+      }
+    },
+    "required": [
+      "inputPath",
+      "outputPath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "outputPath": {
+        "type": "string",
+        "description": "File written"
+      },
+      "uncompressedBytes": {
+        "type": "integer",
+        "description": "Input size"
+      },
+      "compressedBytes": {
+        "type": "integer",
+        "description": "Output size"
+      }
+    },
+    "required": [
+      "outputPath",
+      "uncompressedBytes",
+      "compressedBytes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "outputPath must differ from the input file"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "inputPath": "genes.bed",
+        "outputPath": "genes.bed.gz"
+      },
+      "output": {
+        "outputPath": "genes.bed.gz",
+        "uncompressedBytes": 24,
+        "compressedBytes": 73
+      }
+    }
+  ]
+}

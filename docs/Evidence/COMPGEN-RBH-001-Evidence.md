@@ -89,7 +89,7 @@ A pair whose similarity score falls below `minIdentity`, or whose coverage falls
 
 ## Assumptions
 
-1. **ASSUMPTION: Alignment-free similarity score as the best-hit ranking metric.** Moreno-Hagelsieb (2008) ranks best hits by BLAST bit-score. The `ComparativeGenomics` class has no alignment-based bit-score available (the `Seqeron.Genomics.Alignment` project is not referenced), so candidates are ranked by a 5-mer Jaccard similarity, a monotone alignment-free similarity (cf. Mash, Ondov et al. 2016). This affects **which** pair wins only for near-identical ties; the RBH reciprocity rule, the deterministic tie-break, the ≥ 50% coverage gate, and the minimum-similarity gate (the correctness-critical parts) are source-backed. Identical sequences score 1.0, so the metric is order-preserving for the datasets above. The ≥ 50% coverage gate is mapped to "shared k-mers ≥ 50% of the smaller k-mer set."
+1. **ASSUMPTION: Alignment-free similarity score as the best-hit ranking metric.** Moreno-Hagelsieb (2008) ranks best hits by BLAST bit-score. `FindReciprocalBestHits` is the alignment-free method (the cited bit-score criterion is `FindOrthologsByAlignment`), so candidates are ranked by a 5-mer Jaccard similarity, a monotone alignment-free similarity (cf. Mash, Ondov et al. 2016). This affects **which** pair wins only for near-identical ties; the RBH reciprocity rule, the deterministic tie-break, the ≥ 50% coverage gate, and the minimum-similarity gate (the correctness-critical parts) are source-backed. Identical sequences score 1.0, so the metric is order-preserving for the datasets above. The ≥ 50% coverage gate is mapped to "shared k-mers ≥ 50% of the smaller k-mer set."
 
 ---
 
@@ -114,6 +114,12 @@ A pair whose similarity score falls below `minIdentity`, or whose coverage falls
 3. Ondov BD, et al. 2016. Mash: fast genome and metagenome distance estimation using MinHash. *Genome Biol.* 17:132. https://doi.org/10.1186/s13059-016-0997-x (basis for alignment-free k-mer similarity ranking; see Assumption 1)
 
 ---
+
+## Review 2026-12-23
+
+- **Cock et al. 2015 reference tool** — `tools/blast_rbh/blast_rbh.py` and `best_hits.py`, https://raw.githubusercontent.com/peterjc/galaxy_blast/master/tools/blast_rbh/ (GigaScience 4:39). Identity/coverage filters before best-hit selection; repeated identifiers within an input are an error; hits come only from BLAST output (no similarity, no hit); tied best hits to different sequences are dropped (this library instead breaks ties deterministically: Moreno-Hagelsieb & Latimer give bit score then E-value and no rule for a full tie).
+- NCBI BLAST+ 2.12.0: `blastn` reports no hit for poly-A vs poly-C.
+- Independent Python implementation of the k-mer contract, 20,000 random gene sets (8,016 pairs, random thresholds including 0, ties, indels, lower case): identical pairs and metrics.
 
 ## Change History
 
