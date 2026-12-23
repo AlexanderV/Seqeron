@@ -109,12 +109,12 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_centromere", Title = "Centromere — Analyze", ReadOnly = true)]
-    [Description("Locate the centromere region by alpha-satellite-like repeat content and classify its type per Levan et al. (1964).")]
+    [Description("Predict the centromere region as the largest region of the most abundant tandem repeat with a 100-200 bp monomer (Melters et al. 2013) and classify its type per Levan et al. (1964).")]
     public static SourceCa.CentromereResult AnalyzeCentromere(
         [Description("Chromosome name.")] string chromosomeName,
         [Description("Chromosome sequence.")] string sequence,
-        [Description("Scan window size in bp (default 100000).")] int windowSize = 100000,
-        [Description("Minimum alpha-satellite-like content (default 0.3).")] double minAlphaSatelliteContent = 0.3)
+        [Description("Shortest region reported, in bp (default 100000); arrays up to half of it apart are joined.")] int windowSize = 100000,
+        [Description("Minimum fraction of the region covered by the repeat, alpha satellite or not (default 0.3).")] double minAlphaSatelliteContent = 0.3)
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
