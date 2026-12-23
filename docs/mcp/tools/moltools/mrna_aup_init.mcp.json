@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_aup_init",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaStability.CalculateAupInit",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "description": "AUP_init,14 (Wayment-Steele 2021): the mean unpaired probability of the first 14 nucleotides of the coding sequence, evaluated in the McCaskill ensemble of the WHOLE construct (5'UTR + CDS + 3'UTR), so the UTRs shape it. A higher value means a more exposed ribosome initiation site and is expected to correlate with higher translation efficiency. The window must lie inside the construct (no clipping). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "construct": {
+        "type": "string",
+        "description": "The folded RNA, for example 5'UTR + CDS (+ 3'UTR) (DNA T read as U; A, C, G, U, T only)."
+      },
+      "cds_start": {
+        "type": "integer",
+        "description": "0-based index of the first CDS nucleotide (the start of the AUG)."
+      },
+      "window": {
+        "type": "integer",
+        "description": "Window length (default 14)."
+      }
+    },
+    "required": [
+      "construct",
+      "cds_start"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "aupInit": {
+        "type": "number",
+        "description": "Mean unpaired probability of the window in the ensemble of the whole construct."
+      },
+      "cdsStart": {
+        "type": "integer",
+        "description": "Echo of cds_start."
+      },
+      "window": {
+        "type": "integer",
+        "description": "Echo of window."
+      }
+    },
+    "required": [
+      "aupInit",
+      "cdsStart",
+      "window"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Construct cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Symbol outside A, C, G, U, T."
+    },
+    {
+      "code": 1003,
+      "message": "The window is not inside the construct, or shorter than 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "AUP_init,14 translation-initiation accessibility.",
+      "input": {
+        "construct": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "cds_start": 20
+      },
+      "output": {
+        "aupInit": 1.0,
+        "cdsStart": 20,
+        "window": 14
+      }
+    }
+  ]
+}

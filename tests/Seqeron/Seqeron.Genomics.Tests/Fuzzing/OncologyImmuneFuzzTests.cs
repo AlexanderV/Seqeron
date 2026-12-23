@@ -22,8 +22,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • a DivideByZeroException when the gene set / overlap is empty (the ssGSEA
 ///     "1/nMiss" miss-step, or a mean over zero genes);
 ///   • a silent NaN score that corrupts downstream purity when expression values
-///     are NaN — the score must stay finite because ssGSEA weights by integer
-///     RANK position, never by the raw expression value;
+///     are NaN — the score must stay finite because ssGSEA works on ranks and a
+///     NaN gene is "not measured" (not ranked), never a raw expression value in a sum;
 ///   • a KeyNotFoundException / NullReference when a signature gene is absent from
 ///     the expression profile (an "unknown gene");
 ///   • a log(0) / -inf or negative-mass crash on all-zero or negative expression;
@@ -277,10 +277,9 @@ public sealed class OncologyImmuneFuzzTests
     [Test]
     public void EstimateInfiltration_AllNaNExpression_DoesNotPropagateNaN()
     {
-        // ssGSEA weights hits by INTEGER RANK POSITION, not by the raw expression
-        // value (source ComputeSsGseaScore: hitWeight = rank^τ / totalHitWeight).
-        // Therefore an all-NaN profile can only perturb the (undefined) sort
-        // order — it must NOT leak a NaN into the score or corrupt tumor purity.
+        // A NaN expression value is a missing measurement: the gene takes no rank (it is
+        // not one of the N ranked genes). An all-NaN profile therefore ranks nothing and
+        // scores 0 — it must NOT leak a NaN into the score or corrupt tumor purity.
         var profile = new Dictionary<string, double>();
         foreach (var g in ImmuneMarkers) profile[g] = double.NaN;
         for (int i = 0; i < 15; i++) profile["x" + i] = double.NaN;
@@ -295,8 +294,8 @@ public sealed class OncologyImmuneFuzzTests
     [Test]
     public void EstimateInfiltration_InfinityExpression_DoesNotPropagateInfinity()
     {
-        // ±Infinity values, like NaN, only affect ordering — never the rank-based
-        // arithmetic. Result must remain finite and purity in [0, 1].
+        // ±Infinity values are ordinary extreme values: they only affect the ordering —
+        // the arithmetic works on average ranks. Result must remain finite and purity in [0, 1].
         var profile = new Dictionary<string, double>
         {
             ["CD2"] = double.PositiveInfinity,

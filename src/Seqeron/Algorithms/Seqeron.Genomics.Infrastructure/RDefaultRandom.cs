@@ -50,6 +50,14 @@ public sealed class RDefaultRandom
         return 1.0 - v <= 0.0 ? 1.0 - (0.5 * I2To32M1) : v;
     }
 
+    /// <summary>R <c>norm_rand()</c> with the default kind "Inversion": a standard normal deviate from two uniform ones.</summary>
+    public double NextNormal()
+    {
+        const double Big = 134217728; // 2^27
+        double u = Math.Floor(Big * NextUniform()) + NextUniform();
+        return StatisticsHelper.NormalQuantile(u / Big);
+    }
+
     /// <summary>R <c>R_unif_index(n)</c> (rejection sampling): an index in [0, n); 0 when n ≤ 0.</summary>
     /// <param name="n">Exclusive upper bound.</param>
     public int NextIndex(int n)

@@ -81,7 +81,7 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 - Z-scores standardise log2((k + 1)/(c + 1)) over the samples of the gene, with divisor n − 1 (Eq. 10).
 - Excluded samples take no part in the fit but are tested.
 
-Control for confounders (`ConfounderControl`), with the encoding dimension q given by the caller:
+Control for confounders (`ConfounderControl`), with the encoding dimension q given by the caller (see below for how to choose it):
 
 - **Autoencoder** (the method of the paper): c = s·exp(x̃·We·Wd + b), x̃ the gene-centred ln((k + 1)/s) (Eq. 2-6), a = 1. We and Wd start as the first q principal component loadings, θ by the method of moments. Encoder, decoder with bias, and θ (Brent's method on [0.01, 1000]) are fitted in turn by negative binomial likelihood, at most 15 times, until no step changes the average loss by 1e-5.
 - **Principal components**: c is the reconstruction from the first q components; a and θ are fitted per gene (Eq. 12).
@@ -89,6 +89,17 @@ Control for confounders (`ConfounderControl`), with the encoding dimension q giv
 The encoder and decoder steps use L-BFGS-B with the settings of R `optim` (`StatisticsHelper.MinimizeLbfgsb`: 5 corrections, relative reduction 1e7 times machine epsilon, at most 100 iterations). These settings are part of the method. The encoder has more weights than data; minimising each step to full accuracy (tried with Newton's method) gave 16 instead of 28 events in the 770 x 119 example table.
 
 **The autoencoder result is reproducible only within limits.** Rounding errors are amplified from step to step. When only the samples of that table are reordered, the original package itself finds 18 to 25 of its 28 events (FDR ≤ 0.05) again, and this implementation finds 20 to 23 of them; neither finds others. Events close to the cutoff should be treated with care.
+
+**Encoding dimension.** Two ways to choose q:
+
+- `EstimateEncodingDimension`: the number of singular values above the optimal hard threshold of Gavish and Donoho [18], ω(β)·median singular value, for the matrix of gene-wise z-scores of log2(k/s + 1); ω(β) = √(2(β + 1) + 8β/(β + 1 + √(β² + 14β + 1)))/√μ(β), β = smaller/larger matrix dimension, μ the median of the Marchenko-Pastur distribution. At least 2. This is the default of the package (since 1.26.2).
+- `SearchEncodingDimension`: the method of the paper. 1 % of the counts are replaced by outliers k = round(s·2^(u ± z·σ)) with u = log2(k/s + 1), σ its standard deviation over the samples and z log-normal (median 3, geometric standard deviation 1.6). The model is fitted for every candidate q (default 2, 4, ... 100), and the q with the largest area under the precision-recall curve of the p-values is taken.
+
+**Before and after the test.**
+
+- `SelectExpressedGenes`: genes with FPKM > 1 in at least 5 % of the samples (paper), as in the package: the 95 % quantile of the FPKM values exceeds 1. FPKM uses the size factor of the sample times the geometric mean of the read totals (DESeq2, robust).
+- `AdjustWithinGenesOfInterest`: Benjamini-Yekutieli within a set of genes given for each sample.
+- `FindAberrantEvents`: events with FDR ≤ 0.05 (and |z| above an optional cutoff).
 
 ### 2.3 Modeling Assumptions
 
@@ -182,6 +193,8 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 - `OncologyAnalyzer.CalculateOutlierSignificance`: outlier statistic of every gene with permutation p-values and FDR.
 - `OncologyAnalyzer.FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` ([OncologyAnalyzer.ExpressionOutlierSignificance.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ExpressionOutlierSignificance.cs)): gene pairs and their significance.
 - `OncologyAnalyzer.DetectAberrantExpression` ([OncologyAnalyzer.AberrantExpression.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.cs), [OncologyAnalyzer.AberrantExpression.Autoencoder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Autoencoder.cs)): expression outliers of single samples from read counts.
+- `OncologyAnalyzer.EstimateEncodingDimension`, `SearchEncodingDimension` ([OncologyAnalyzer.AberrantExpression.EncodingDimension.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.EncodingDimension.cs)): encoding dimension of the autoencoder.
+- `OncologyAnalyzer.SelectExpressedGenes`, `AdjustWithinGenesOfInterest`, `FindAberrantEvents` ([OncologyAnalyzer.AberrantExpression.Results.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Results.cs)): steps before and after the test.
 - `OncologyAnalyzer.CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore`: signature scores.
 
 ### 5.2 Current Behavior
@@ -197,6 +210,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 - Combined z-score a = (Σ z)/√k [4].
 - Missing reference values skipped; no z-score for a gene with σ = 0 or too few values, without affecting other genes [2].
 - Both cBioPortal cohort programs [2][12]; COPA, OS, ORT, MOST [6]-[9]; CORG [4]; GSVA combined z-score and ssGSEA [5][10]; singscore with up, down, undirected and stable-gene forms [11].
+- OUTRIDER: test, autoencoder and principal component control, choice of the encoding dimension, filter for expressed genes, FDR within genes of interest, list of events [16].
 
 **Intentionally simplified:**
 
@@ -204,7 +218,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 **Not implemented:**
 
-- Choice of the encoding dimension of OUTRIDER; **users should rely on:** the original package.
+- (none)
 
 ### 5.4 Deviations and Assumptions
 
@@ -219,6 +233,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 | 8 | Null values equal to the observed one | Deviation | count as at least as extreme | accepted | definition of the papers and of `qvalue::empPvals`; the code of its pooled branch counts them as smaller, which matters for OS and ORT (many zeros) |
 | 9 | θ without control for confounders, or after PCA | Deviation | limited to 1000 | accepted | the interval is that of the paper; the package has no upper limit in this step, so genes with (almost) Poisson counts get p-values that differ (largest difference 0.024 in 770 genes x 119 samples) |
 | 11 | First bias of the autoencoder | Deviation | mean of ln(k + 1), as in the package; the paper writes ln((k + 1)/s) | accepted | the first decoder step fits the bias |
+| 12 | μ(β) for the hard threshold | Deviation | exact to about 1e-12 | accepted | the package bisects to 0.001; ω differs by up to 5e-4 |
 | 10 | Upper tail of the negative binomial | Deviation | exact below 1e-16 | accepted | the package forms it as 1 − P(K ≤ k) + P(K = k) |
 | 7 | One gene, or one pair, left by the pair search | Deviation | empty list, or the pair | accepted | `copa()` stops with an indexing error |
 
@@ -259,7 +274,9 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 - Tests: [OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs) — cohort z-scores, outlier statistics, signature scores
 - Tests: [OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs) — outlier pairs, zero MAD, permutation significance
 - Tests: [OncologyAnalyzer_DetectAberrantExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectAberrantExpression_Tests.cs) — expression outliers from read counts
-- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`
+- Tests: [OncologyAnalyzer_EncodingDimension_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_EncodingDimension_Tests.cs) — encoding dimension
+- Tests: [OncologyAnalyzer_AberrantExpressionResults_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AberrantExpressionResults_Tests.cs) — filter, genes of interest, events
+- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`, `outrider_dimension_oracle.R`, `outrider_results_oracle.R`
 - Evidence: [ONCO-EXPR-001-Evidence.md](../../../docs/Evidence/ONCO-EXPR-001-Evidence.md)
 - Related algorithms: [Tumor_Heterogeneity_Analysis](./Tumor_Heterogeneity_Analysis.md)
 
@@ -282,3 +299,4 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 15. Storey JD, Tibshirani R. 2003. Statistical significance for genomewide studies. PNAS 100:9440-9445 (remark C). https://pmc.ncbi.nlm.nih.gov/articles/PMC170937/
 16. Brechtmann F, Mertes C, Matusevičiūtė A, Yépez VA, Avsec Ž, Herzog M, Bader DM, Prokisch H, Gagneur J. 2018. OUTRIDER: a statistical method for detecting aberrantly expressed genes in RNA sequencing data. Am J Hum Genet 103:907-917. https://pmc.ncbi.nlm.nih.gov/articles/PMC6288422/. The Bioconductor package OUTRIDER is licensed CC BY-NC 4.0; it was read and run for comparison, no code of it is included.
 17. Byrd RH, Lu P, Nocedal J, Zhu C. 1995. A limited memory algorithm for bound constrained optimization. SIAM J Sci Comput 16:1190-1208 (not opened; the algorithm was read in the source of R 4.3, `src/appl/lbfgsb.c`, the original Fortran program translated to C).
+18. Gavish M, Donoho DL. 2014. The optimal hard threshold for singular values is 4/√3. IEEE Trans Inf Theory 60:5040-5053. https://arxiv.org/abs/1305.5870

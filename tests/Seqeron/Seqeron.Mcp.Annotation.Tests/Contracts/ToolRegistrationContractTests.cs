@@ -163,6 +163,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "segment_copy_number",
         "simulate_bisulfite_conversion",
         "bisulfite_mbias",
+        "align_bisulfite_reads",
+        "methylation_from_bisulfite_reads",
         "call_peaks",
         "site_accessibility",
         "titv_ratio",
