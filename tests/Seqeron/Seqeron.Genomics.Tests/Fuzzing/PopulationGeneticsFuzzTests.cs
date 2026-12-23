@@ -116,12 +116,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
 ///       IEnumerable&lt;IReadOnlyList&lt;char&gt;&gt;)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 205–234). Documented validation/edge behavior
+///   ). Documented validation/edge behavior
 ///   (Diversity_Statistics.md §3.3, §6.1):
 ///     • n &lt; 2 sequences (0 or 1) → the explicit `seqList.Count &lt; 2` guard
-///       returns the DEFINED 0 BEFORE any pair loop; there is NO C(n,2) division
-///       (comparisons would be 0), so NO DivideByZeroException and NO NaN. This is
-///       the KEY 0-/1-sequence fuzz concern — the C(n,2) = 0 boundary.
+///       has no pair, so π is undefined: NaN (never a fabricated 0, never an
+///       exception). This is the KEY 0-/1-sequence fuzz concern.
 ///     • all sequences identical → every d_ij = 0 → totalDiff = 0 → π = 0 exactly,
 ///       independent of how many sequences or how long (INV-02).
 ///     • two sequences differing at every site → π = 1.0 (each of the L sites is
@@ -132,7 +131,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     • π is ALWAYS ≥ 0 and finite for valid aligned input (INV-01) — a count of
 ///       mismatches over a positive denominator can never be negative, NaN, or
 ///       ±Infinity.
-///   The implementation does NOT validate equal length (§5.4): callers must supply
+///   Unequal lengths throw ArgumentException (§5.4); callers must supply
 ///   aligned, equal-length sequences. For n ≥ 2 the denominator is C(n,2)·L; with
 ///   a positive common L this is &gt; 0, so the division is well-defined.
 ///
@@ -843,56 +842,50 @@ public class PopulationGeneticsFuzzTests
     /// <summary>
     /// BE / DivideByZero boundary: with 0 sequences the number of unordered pairs
     /// C(0,2) = 0 and there is no length to normalize by. The contract must NOT
-    /// divide by zero and must NOT return NaN — the explicit `seqList.Count &lt; 2`
-    /// guard returns the DEFINED 0 BEFORE the pair loop ever runs
-    /// (Diversity_Statistics.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 210–211). This is the single most important fuzz concern for this unit: an
-    /// unguarded C(n,2)·L denominator here is a 0/0 NaN (or DivideByZero) in
-    /// production.
+    /// throw; π is undefined there and is reported as NaN
+    /// (Diversity_Statistics.md §3.3, §6.1).
     /// </summary>
     [Test]
-    public void NucleotideDiversity_ZeroSequences_ReturnsDefinedZeroWithNoDivideByZero()
+    public void NucleotideDiversity_ZeroSequences_IsUndefinedNaN()
     {
-        double pi = double.NaN;
+        double pi = 0;
         var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
             Array.Empty<IReadOnlyList<char>>());
 
         act.Should().NotThrow<DivideByZeroException>(
             "the empty-sample boundary short-circuits before the C(n,2)·L denominator is used");
-        act.Should().NotThrow("0 sequences is a defined boundary input (returns 0), not an error");
+        act.Should().NotThrow("0 sequences is a boundary input, not an error");
 
-        pi.Should().Be(0.0, "no sequences → no pairwise differences → π is the defined 0 (§6.1)");
-        double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+        double.IsNaN(pi).Should().BeTrue("no sequence pair exists → π is undefined (§6.1)");
     }
 
     #endregion
 
-    #region BE — 1 sequence (no unordered pair exists → π = 0)
+    #region BE — 1 sequence (no unordered pair exists → π undefined)
 
     /// <summary>
     /// BE: a single sequence — the minimal-but-still-degenerate sample. There is no
     /// unordered pair (C(1,2) = 0), so pairwise diversity is undefined for n &lt; 2;
-    /// the contract returns the DEFINED 0 (Diversity_Statistics.md §3.3, §6.1).
+    /// the contract returns NaN (Diversity_Statistics.md §3.3, §6.1).
     /// Verified across a fixed-seed sweep of lengths so the single-sequence boundary
     /// returns 0 regardless of the sequence content or length, with no
     /// DivideByZero and no NaN.
     /// </summary>
     [Test]
-    public void NucleotideDiversity_SingleSequence_ReturnsDefinedZeroForAnyContent()
+    public void NucleotideDiversity_SingleSequence_IsUndefinedNaNForAnyContent()
     {
         for (int trial = 0; trial < 32; trial++)
         {
             int length = Rng.Next(1, 256);
             var single = new List<IReadOnlyList<char>> { RandomSeq(length) };
 
-            double pi = double.NaN;
+            double pi = 0;
             var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(single);
 
             act.Should().NotThrow<DivideByZeroException>(
                 "a single sequence has no pair, so the C(n,2) denominator is never reached");
             act.Should().NotThrow("one sequence is a defined boundary input, not an error");
-            pi.Should().Be(0.0, $"no unordered pair exists for n=1 (length {length}) → defined π = 0");
-            double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+            double.IsNaN(pi).Should().BeTrue($"no unordered pair exists for n=1 (length {length}) → π undefined");
         }
     }
 

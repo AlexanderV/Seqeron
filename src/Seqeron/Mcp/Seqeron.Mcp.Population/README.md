@@ -20,7 +20,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | Tool | Description |
 |------|-------------|
 | `allele_frequencies` | Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor). |
-| `diversity_statistics` | Compute combined diversity statistics (π, Watterson's θ, Tajima's D, segregating sites, observed/expected heterozygosity) from aligned se… |
+| `diversity_statistics` | Compute combined diversity statistics (π, Watterson's θ, Tajima's D, segregating sites, biased/unbiased expected heterozygosity) from aligned se… |
 | `estimate_ancestry` | Estimate per-individual ancestry proportions across reference populations via a simplified ADMIXTURE-like EM procedure. |
 | `f_statistics` | Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies. |
 | `filter_variants_by_maf` | Filter variants whose minor allele frequency lies within [minMAF, maxMAF]. |
@@ -35,5 +35,5 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pairwise_fst` | Compute pairwise Fst for a set of populations; |
 | `runs_of_homozygosity` | Identify runs of homozygosity (ROH) from per-SNP genotype calls (0/1/2) using minimum SNP count, minimum length, and maximum heterozygote… |
 | `scan_selection_signals` | Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. |
-| `tajimas_d` | Compute Tajima's D (Tajima 1989) from average pairwise differences k̂, segregating sites S, and sample size n (n ≥ 3 required). |
+| `tajimas_d` | Compute Tajima's D (Tajima 1989) from average pairwise differences k̂, segregating sites S, and sample size n, with normal and beta P-values (null when S = 0 or n < 4). |
 | `wattersons_theta` | Compute Watterson's θ estimator from segregating site count, sample size, and sequence length. |

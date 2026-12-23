@@ -70,14 +70,14 @@ public class PopGenCombinatorialTests
 
     private static double Theta(int s, int n, int len)
     {
-        if (n < 2 || len <= 0) return 0;
+        if (n < 2 || len <= 0) return double.NaN;
         double a1 = 0; for (int i = 1; i < n; i++) a1 += 1.0 / i;
         return (double)s / (a1 * len);
     }
 
     private static double TajimaD(double kHat, int s, int n)
     {
-        if (s == 0 || n < 3) return 0;
+        if (s == 0 || n < 4) return double.NaN;
         double a1 = 0, a2 = 0; for (int i = 1; i < n; i++) { a1 += 1.0 / i; a2 += 1.0 / (i * i); }
         double watterson = (double)s / a1;
         double b1 = (n + 1.0) / (3 * (n - 1));
@@ -86,7 +86,7 @@ public class PopGenCombinatorialTests
         double c2 = b2 - (n + 2.0) / (a1 * n) + a2 / (a1 * a1);
         double e1 = c1 / a1, e2 = c2 / (a1 * a1 + a2);
         double variance = e1 * s + e2 * s * (s - 1);
-        return variance <= 0 ? 0 : (kHat - watterson) / Math.Sqrt(variance);
+        return (kHat - watterson) / Math.Sqrt(variance);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -133,19 +133,20 @@ public class PopGenCombinatorialTests
                 break;
             default:
                 double kHat = Pi(pop) * seqLen;
-                stats.TajimasD.Should().BeApproximately(TajimaD(kHat, s, nSeqs), 1e-9);
-                stats.TajimasD.Should().Be(
-                    PopulationGeneticsAnalyzer.CalculateTajimasD(stats.NucleotideDiversity * seqLen, s, nSeqs));
+                Assert.That(stats.TajimasD, Is.EqualTo(TajimaD(kHat, s, nSeqs)).Within(1e-9));
+                Assert.That(stats.TajimasD, Is.EqualTo(
+                    PopulationGeneticsAnalyzer.CalculateTajimasD(stats.NucleotideDiversity * seqLen, s, nSeqs))
+                    .Within(1e-9));
                 break;
         }
     }
 
     /// <summary>
-    /// Interaction witness: a monomorphic sample has zero segregating sites, so π, θ and
-    /// Tajima's D are all zero regardless of sample size or length.
+    /// Interaction witness: a monomorphic sample has zero segregating sites, so π and θ
+    /// are zero and Tajima's D is undefined (0/0) regardless of sample size or length.
     /// </summary>
     [Test]
-    public void PopDiv_MonomorphicSample_AllZero()
+    public void PopDiv_MonomorphicSample_ZeroDiversity_UndefinedD()
     {
         var pop = Enumerable.Range(0, 5).Select(_ => new string('A', 30).ToCharArray()).ToList();
         var stats = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(pop);
@@ -153,7 +154,7 @@ public class PopGenCombinatorialTests
         stats.SegregratingSites.Should().Be(0);
         stats.NucleotideDiversity.Should().Be(0);
         stats.WattersonTheta.Should().Be(0);
-        stats.TajimasD.Should().Be(0);
+        double.IsNaN(stats.TajimasD).Should().BeTrue();
     }
 
     /// <summary>

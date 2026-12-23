@@ -72,17 +72,17 @@ public class PopulationTools
     // -------- Diversity Statistics --------
 
     [McpServerTool(Name = "nucleotide_diversity", Title = "Population — Nucleotide Diversity (π)", ReadOnly = true)]
-    [Description("Compute nucleotide diversity π — average pairwise per-site differences across an aligned set of equal-length sequences.")]
+    [Description("Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column.")]
     public static NucleotideDiversityResult NucleotideDiversity(
         [Description("Aligned sequences of equal length.")] string[] sequences)
     {
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs);
-        return new NucleotideDiversityResult(pi);
+        return new NucleotideDiversityResult(NullIfNaN(pi));
     }
 
     [McpServerTool(Name = "wattersons_theta", Title = "Population — Watterson's θ", ReadOnly = true)]
-    [Description("Compute Watterson's θ estimator from segregating site count, sample size, and sequence length.")]
+    [Description("Compute Watterson's θ per site, S / (a₁·L), from segregating site count, sample size and analysed length. Null when n < 2 or L = 0.")]
     public static WattersonsThetaResult WattersonsTheta(
         [Description("Number of segregating (polymorphic) sites S.")] int segregatingSites,
         [Description("Sample size n (number of sequences).")] int sampleSize,
@@ -90,36 +90,38 @@ public class PopulationTools
     {
         var theta = PopulationGeneticsAnalyzer.CalculateWattersonTheta(
             segregatingSites, sampleSize, sequenceLength);
-        return new WattersonsThetaResult(theta);
+        return new WattersonsThetaResult(NullIfNaN(theta));
     }
 
     [McpServerTool(Name = "tajimas_d", Title = "Population — Tajima's D", ReadOnly = true)]
-    [Description("Compute Tajima's D (Tajima 1989) from average pairwise differences k̂, segregating sites S, and sample size n (n ≥ 3 required).")]
+    [Description("Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero).")]
     public static TajimasDResult TajimasD(
         [Description("k̂ — average number of pairwise differences between sequences (NOT per-site).")] double averagePairwiseDifferences,
         [Description("Number of segregating sites S.")] int segregatingSites,
         [Description("Sample size n.")] int sampleSize)
     {
-        var d = PopulationGeneticsAnalyzer.CalculateTajimasD(
+        var test = PopulationGeneticsAnalyzer.TestTajimasD(
             averagePairwiseDifferences, segregatingSites, sampleSize);
-        return new TajimasDResult(d);
+        return new TajimasDResult(NullIfNaN(test.D), NullIfNaN(test.PValueNormal), NullIfNaN(test.PValueBeta));
     }
 
     [McpServerTool(Name = "diversity_statistics", Title = "Population — Diversity Statistics", ReadOnly = true)]
-    [Description("Compute combined diversity statistics (π, Watterson's θ, Tajima's D, segregating sites, observed/expected heterozygosity) from aligned sequences.")]
+    [Description("Compute π, Watterson's θ, Tajima's D, segregating sites and expected heterozygosity (biased and unbiased) from aligned sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Undefined statistics are null; observed heterozygosity is always null (haploid sequences).")]
     public static DiversityStatisticsResult DiversityStatistics(
         [Description("Aligned sequences of equal length.")] string[] sequences)
     {
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs);
         return new DiversityStatisticsResult(
-            NucleotideDiversity: s.NucleotideDiversity,
-            WattersonTheta: s.WattersonTheta,
-            TajimasD: s.TajimasD,
+            NucleotideDiversity: NullIfNaN(s.NucleotideDiversity),
+            WattersonTheta: NullIfNaN(s.WattersonTheta),
+            TajimasD: NullIfNaN(s.TajimasD),
             SegregatingSites: s.SegregratingSites,
             SampleSize: s.SampleSize,
-            HeterozygosityObserved: s.HeterozygosityObserved,
-            HeterozygosityExpected: s.HeterozygosityExpected);
+            HeterozygosityObserved: NullIfNaN(s.HeterozygosityObserved),
+            HeterozygosityExpected: NullIfNaN(s.HeterozygosityExpected),
+            HeterozygosityExpectedUnbiased: NullIfNaN(s.HeterozygosityExpectedUnbiased),
+            AnalyzedSites: s.AnalyzedSites);
     }
 
     // -------- Hardy-Weinberg --------

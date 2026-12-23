@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Population;
 
 /// <summary>
@@ -29,7 +31,17 @@ public static class PopulationGeneticsAnalyzer
         int SegregratingSites,
         int SampleSize,
         double HeterozygosityObserved,
-        double HeterozygosityExpected);
+        double HeterozygosityExpected,
+        double HeterozygosityExpectedUnbiased,
+        int AnalyzedSites);
+
+    /// <summary>
+    /// Tajima's D with its standard-normal and beta-distribution P-values.
+    /// </summary>
+    public readonly record struct TajimaTestResult(
+        double D,
+        double PValueNormal,
+        double PValueBeta);
 
     /// <summary>
     /// Represents F-statistics for population structure.
@@ -335,219 +347,301 @@ public static class PopulationGeneticsAnalyzer
 
     #region Diversity Statistics
 
+    // Missing data: all estimators use complete deletion (ape dist.dna pairwise.deletion = FALSE,
+    // the pegas nuc.div default): an alignment column is analysed only when every sequence has a
+    // determined state there. Tajima (1989) assumes the same n at every site, so S, k-hat, a1 and
+    // the variance constants all refer to the same columns and the same sample size.
+
     /// <summary>
-    /// Calculates nucleotide diversity (π).
+    /// Calculates nucleotide diversity π (Nei &amp; Li 1979): the average number of pairwise
+    /// differences per analysed site.
     /// </summary>
+    /// <param name="sequences">
+    /// Aligned sequences of equal length. A, C, G, T (U is read as T; case-insensitive) and the
+    /// digits 0–9 (coded alleles) are determined states. Any other character (gap, N, IUPAC
+    /// ambiguity code, '?') is missing data and removes the whole column (complete deletion).
+    /// </param>
+    /// <returns>
+    /// π per analysed site; <see cref="double.NaN"/> when there are fewer than two sequences or
+    /// no column is free of missing data.
+    /// </returns>
+    /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
     public static double CalculateNucleotideDiversity(
         IEnumerable<IReadOnlyList<char>> sequences)
     {
-        var seqList = sequences.ToList();
-
-        if (seqList.Count < 2)
-            return 0;
-
-        int n = seqList.Count;
-        int length = seqList[0].Count;
-        double totalDiff = 0;
-        int comparisons = 0;
-
-        for (int i = 0; i < n; i++)
-        {
-            for (int j = i + 1; j < n; j++)
-            {
-                int diffs = 0;
-                for (int k = 0; k < length; k++)
-                {
-                    if (seqList[i][k] != seqList[j][k])
-                        diffs++;
-                }
-                totalDiff += diffs;
-                comparisons++;
-            }
-        }
-
-        return totalDiff / (comparisons * length);
+        var sites = SummarizeSites(sequences);
+        return sites.SampleSize < 2 || sites.AnalyzedSites == 0
+            ? double.NaN
+            : sites.PairwiseDifferences / sites.AnalyzedSites;
     }
 
     /// <summary>
-    /// Calculates Watterson's theta estimator.
+    /// Calculates Watterson's (1975) estimator per site, θ = S / (a₁ · L) with
+    /// a₁ = Σ_{i=1}^{n−1} 1/i.
     /// </summary>
+    /// <param name="segregatingSites">S — number of polymorphic sites.</param>
+    /// <param name="sampleSize">n — number of sequences.</param>
+    /// <param name="sequenceLength">L — number of analysed sites (pass 1 for the per-locus θ).</param>
+    /// <returns>θ per site; <see cref="double.NaN"/> (undefined) when n &lt; 2 or L = 0.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A negative argument.</exception>
     public static double CalculateWattersonTheta(int segregatingSites, int sampleSize, int sequenceLength)
     {
-        if (sampleSize < 2 || sequenceLength <= 0)
-            return 0;
+        ArgumentOutOfRangeException.ThrowIfNegative(segregatingSites);
+        ArgumentOutOfRangeException.ThrowIfNegative(sampleSize);
+        ArgumentOutOfRangeException.ThrowIfNegative(sequenceLength);
 
-        // Harmonic number a1
-        double a1 = 0;
-        for (int i = 1; i < sampleSize; i++)
-        {
-            a1 += 1.0 / i;
-        }
+        if (sampleSize < 2 || sequenceLength == 0)
+            return double.NaN;
 
-        return (double)segregatingSites / (a1 * sequenceLength);
+        return segregatingSites / (HarmonicNumbers(sampleSize).A1 * sequenceLength);
     }
 
     /// <summary>
-    /// Calculates Tajima's D statistic.
-    /// Formula (Tajima 1989, Wikipedia):
-    ///   D = (k̂ − S/a₁) / √(e₁·S + e₂·S·(S−1))
-    /// where k̂ = average number of pairwise differences (NOT per-site).
+    /// Calculates Tajima's D (Tajima 1989, eq. 38):
+    ///   D = (k̂ − S/a₁) / √(e₁·S + e₂·S·(S−1)).
     /// </summary>
     /// <param name="averagePairwiseDifferences">
-    /// k̂ — average number of nucleotide differences per pair of sequences.
-    /// Equals π (per-site nucleotide diversity) × L (sequence length).
+    /// k̂ — average number of nucleotide differences per pair of sequences over all analysed
+    /// sites (NOT per site): π × L.
     /// </param>
     /// <param name="segregatingSites">S — number of polymorphic positions.</param>
-    /// <param name="sampleSize">n — number of sequences in the sample (requires n ≥ 3).</param>
+    /// <param name="sampleSize">n — number of sequences in the sample.</param>
+    /// <returns>
+    /// D; <see cref="double.NaN"/> where it is undefined: no segregating site, or n &lt; 4
+    /// (for n = 2, 3 the variance constants e₁ and e₂ are identically zero; pegas
+    /// <c>tajima.test</c> returns NaN in both cases).
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">A negative argument.</exception>
     public static double CalculateTajimasD(
         double averagePairwiseDifferences,
         int segregatingSites,
         int sampleSize)
     {
-        if (segregatingSites == 0 || sampleSize < 3)
-            return 0;
+        if (averagePairwiseDifferences < 0)
+            throw new ArgumentOutOfRangeException(nameof(averagePairwiseDifferences),
+                averagePairwiseDifferences, "The average number of differences cannot be negative.");
+        ArgumentOutOfRangeException.ThrowIfNegative(segregatingSites);
+        ArgumentOutOfRangeException.ThrowIfNegative(sampleSize);
 
-        int n = sampleSize;
+        if (segregatingSites == 0 || sampleSize < 4)
+            return double.NaN;
 
-        // Calculate harmonic numbers
-        double a1 = 0, a2 = 0;
-        for (int i = 1; i < n; i++)
-        {
-            a1 += 1.0 / i;
-            a2 += 1.0 / (i * i);
-        }
+        var (a1, e1, e2) = TajimaConstants(sampleSize);
+        double s = segregatingSites;
 
-        // Watterson estimate of expected pairwise differences: S / a₁
-        double wattersonEstimate = (double)segregatingSites / a1;
-
-        // Calculate constants (Tajima 1989)
-        double b1 = (n + 1.0) / (3 * (n - 1));
-        double b2 = 2.0 * (n * n + n + 3) / (9 * n * (n - 1));
-        double c1 = b1 - 1.0 / a1;
-        double c2 = b2 - (n + 2.0) / (a1 * n) + a2 / (a1 * a1);
-        double e1 = c1 / a1;
-        double e2 = c2 / (a1 * a1 + a2);
-
-        // Calculate variance of d = k̂ − S/a₁
-        double variance = e1 * segregatingSites + e2 * segregatingSites * (segregatingSites - 1);
-
-        if (variance <= 0)
-            return 0;
-
-        // Tajima's D = d / √V̂(d)
-        double d = averagePairwiseDifferences - wattersonEstimate;
-        return d / Math.Sqrt(variance);
+        return (averagePairwiseDifferences - s / a1) / Math.Sqrt(e1 * s + e2 * s * (s - 1));
     }
 
     /// <summary>
-    /// Calculates comprehensive diversity statistics.
+    /// Tajima's D with the two P-values of Tajima (1989) as computed by pegas
+    /// <c>tajima.test</c>: the standard-normal one and the one from the beta distribution
+    /// fitted on [D_min, D_max] (two-sided).
     /// </summary>
+    /// <returns>All three values are <see cref="double.NaN"/> where D is undefined.</returns>
+    public static TajimaTestResult TestTajimasD(
+        double averagePairwiseDifferences,
+        int segregatingSites,
+        int sampleSize)
+    {
+        double d = CalculateTajimasD(averagePairwiseDifferences, segregatingSites, sampleSize);
+
+        if (double.IsNaN(d))
+            return new TajimaTestResult(double.NaN, double.NaN, double.NaN);
+
+        var (a1, _, e2) = TajimaConstants(sampleSize);
+        double n = sampleSize;
+        double dMin = (2 / n - 1 / a1) / Math.Sqrt(e2);
+        double dMax = ((n + 1) / (2 * n) - 1 / a1) / Math.Sqrt(e2);
+        double product = 1 + dMin * dMax;
+        double range = dMax - dMin;
+        double shapeA = -product * dMax / range;
+        double shapeB = product * dMin / range;
+
+        // R pbeta is 0 below 0 and 1 above 1.
+        double x = Math.Clamp((d - dMin) / range, 0, 1);
+        double lower = StatisticsHelper.RegularizedIncompleteBeta(x, shapeB, shapeA);
+        double pBeta = lower < 0.5
+            ? 2 * lower
+            : 2 * StatisticsHelper.RegularizedIncompleteBeta(Math.Clamp((dMax - d) / range, 0, 1), shapeA, shapeB);
+
+        return new TajimaTestResult(d, StatisticsHelper.Erfc(Math.Abs(d) / Math.Sqrt(2)), pBeta);
+    }
+
+    /// <summary>
+    /// Calculates the observed heterozygosity of one locus: the fraction of genotyped
+    /// individuals carrying at least two different alleles (scikit-allel
+    /// <c>heterozygosity_observed</c>, pegas <c>H(observed = TRUE)</c>). It needs genotypes of
+    /// individuals; it cannot be derived from haploid sequences.
+    /// </summary>
+    /// <param name="genotypeCalls">
+    /// One call per individual: the allele indices it carries. A call that is empty or has a
+    /// negative (missing) allele is excluded.
+    /// </param>
+    /// <returns>Heterozygote fraction; <see cref="double.NaN"/> when no individual is genotyped.</returns>
+    public static double CalculateObservedHeterozygosity(IEnumerable<IReadOnlyList<int>> genotypeCalls)
+    {
+        ArgumentNullException.ThrowIfNull(genotypeCalls);
+
+        long called = 0, heterozygous = 0;
+
+        foreach (var call in genotypeCalls)
+        {
+            if (call is null)
+                throw new ArgumentException("A genotype call cannot be null.", nameof(genotypeCalls));
+            if (call.Count == 0 || call.Any(allele => allele < 0))
+                continue;
+            called++;
+            if (call.Any(allele => allele != call[0]))
+                heterozygous++;
+        }
+
+        return called == 0 ? double.NaN : (double)heterozygous / called;
+    }
+
+    /// <summary>
+    /// Calculates π, θ_W, Tajima's D, S and gene diversity from one alignment (complete
+    /// deletion, see <see cref="CalculateNucleotideDiversity"/>).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DiversityStatistics.HeterozygosityObserved"/> is always NaN: observed
+    /// heterozygosity is undefined for haploid sequences (use
+    /// <see cref="CalculateObservedHeterozygosity"/> on genotypes).
+    /// <see cref="DiversityStatistics.HeterozygosityExpected"/> is the per-site mean of
+    /// 1 − Σpᵢ²; <see cref="DiversityStatistics.HeterozygosityExpectedUnbiased"/> is Nei's
+    /// n/(n−1) · (1 − Σpᵢ²) (pegas <c>H</c>), which for aligned sequences equals π.
+    /// Statistics that are undefined for the input are <see cref="double.NaN"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
     public static DiversityStatistics CalculateDiversityStatistics(
         IEnumerable<IReadOnlyList<char>> sequences)
     {
-        var seqList = sequences.ToList();
+        var sites = SummarizeSites(sequences);
+        int n = sites.SampleSize;
+        int length = sites.AnalyzedSites;
 
-        if (seqList.Count < 2)
+        if (n < 2 || length == 0)
         {
-            return new DiversityStatistics(0, 0, 0, 0, seqList.Count, 0, 0);
+            return new DiversityStatistics(double.NaN, double.NaN, double.NaN, 0, n,
+                double.NaN, double.NaN, double.NaN, length);
         }
 
-        int n = seqList.Count;
-        int length = seqList[0].Count;
-
-        // Count segregating sites
-        int segregatingSites = 0;
-        for (int pos = 0; pos < length; pos++)
-        {
-            char first = seqList[0][pos];
-            if (seqList.Any(s => s[pos] != first))
-                segregatingSites++;
-        }
-
-        double pi = CalculateNucleotideDiversity(seqList);
-        double theta = CalculateWattersonTheta(segregatingSites, n, length);
-
-        // k̂ = average pairwise differences (unnormalized) = π × L
-        double kHat = pi * length;
-        double tajD = CalculateTajimasD(kHat, segregatingSites, n);
-
-        // Calculate heterozygosity
-        double hetObs = CalculateObservedHeterozygosity(seqList);
-        double hetExp = CalculateExpectedHeterozygosity(seqList);
+        double pi = sites.PairwiseDifferences / length;
 
         return new DiversityStatistics(
             NucleotideDiversity: pi,
-            WattersonTheta: theta,
-            TajimasD: tajD,
-            SegregratingSites: segregatingSites,
+            WattersonTheta: CalculateWattersonTheta(sites.SegregatingSites, n, length),
+            TajimasD: CalculateTajimasD(sites.PairwiseDifferences, sites.SegregatingSites, n),
+            SegregratingSites: sites.SegregatingSites,
             SampleSize: n,
-            HeterozygosityObserved: hetObs,
-            HeterozygosityExpected: hetExp);
+            HeterozygosityObserved: double.NaN,
+            HeterozygosityExpected: sites.GeneDiversitySum / length,
+            HeterozygosityExpectedUnbiased: pi,
+            AnalyzedSites: length);
     }
 
+    private readonly record struct SiteSummary(
+        int SampleSize,
+        int AnalyzedSites,
+        int SegregatingSites,
+        double PairwiseDifferences,
+        double GeneDiversitySum);
+
     /// <summary>
-    /// Nei's (1978) unbiased gene diversity per site, serving as the haploid analogue
-    /// of observed heterozygosity. Formula: (n/(n-1)) × (1 − Σp_i²) averaged over sites.
-    /// Source: Nei M. (1978) "Estimation of average heterozygosity and genetic distance
-    /// from a small number of individuals", Genetics 89(3):583–590.
+    /// Per-column allele counts over the complete-deletion sites: S, k̂ = Σ_sites
+    /// (differing pairs / all pairs) — equal to the mean over sequence pairs — and
+    /// Σ_sites (1 − Σpᵢ²).
     /// </summary>
-    private static double CalculateObservedHeterozygosity(List<IReadOnlyList<char>> sequences)
+    private static SiteSummary SummarizeSites(IEnumerable<IReadOnlyList<char>> sequences)
     {
-        if (sequences.Count < 2)
-            return 0;
+        ArgumentNullException.ThrowIfNull(sequences);
+        var seqList = sequences.ToList();
+        int n = seqList.Count;
 
-        int n = sequences.Count;
-        int length = sequences[0].Count;
-        double totalHet = 0;
+        if (seqList.Any(sequence => sequence is null))
+            throw new ArgumentException("A sequence cannot be null.", nameof(sequences));
+        if (n > 0 && seqList.Any(sequence => sequence.Count != seqList[0].Count))
+            throw new ArgumentException("Aligned sequences must have equal length.", nameof(sequences));
 
-        for (int pos = 0; pos < length; pos++)
+        int length = n == 0 ? 0 : seqList[0].Count;
+        int analyzed = 0, segregating = 0;
+        double differences = 0, geneDiversity = 0;
+        double pairs = n * (n - 1.0) / 2;
+        var counts = new int[128];
+        var observed = new List<char>(16);
+
+        for (int position = 0; position < length; position++)
         {
-            var alleleCounts = sequences
-                .GroupBy(s => s[pos])
-                .ToDictionary(g => g.Key, g => g.Count());
+            bool complete = true;
+            for (int i = 0; i < n && complete; i++)
+            {
+                char state = DeterminedState(seqList[i][position]);
+                if (state == '\0')
+                    complete = false;
+                else if (counts[state]++ == 0)
+                    observed.Add(state);
+            }
 
-            double sumPiSquared = alleleCounts.Values
-                .Select(c => (double)c / n)
-                .Select(p => p * p)
-                .Sum();
+            if (complete)
+            {
+                analyzed++;
+                if (observed.Count > 1)
+                {
+                    segregating++;
+                    double samePairs = 0, sumSquares = 0;
+                    foreach (char state in observed)
+                    {
+                        double count = counts[state];
+                        samePairs += count * (count - 1) / 2;
+                        sumSquares += count / n * (count / n);
+                    }
 
-            // Nei's unbiased estimator: n/(n-1) × (1 - Σp²)
-            totalHet += (double)n / (n - 1) * (1 - sumPiSquared);
+                    differences += (pairs - samePairs) / pairs;
+                    geneDiversity += 1 - sumSquares;
+                }
+            }
+
+            foreach (char state in observed)
+                counts[state] = 0;
+            observed.Clear();
         }
 
-        return totalHet / length;
+        return new SiteSummary(n, analyzed, segregating, differences, geneDiversity);
     }
 
-    /// <summary>
-    /// Basic gene diversity per site (expected heterozygosity).
-    /// Formula: (1 − Σp_i²) averaged over sites.
-    /// Source: Wikipedia — Zygosity, "Heterozygosity in population genetics".
-    /// H_e = 1 − Σ f_i² where f_i = allele frequency.
-    /// </summary>
-    private static double CalculateExpectedHeterozygosity(List<IReadOnlyList<char>> sequences)
+    /// <summary>Canonical state of an alignment character, or '\0' for missing data.</summary>
+    private static char DeterminedState(char c) => c switch
     {
-        if (sequences.Count < 2)
-            return 0;
+        'A' or 'a' => 'A',
+        'C' or 'c' => 'C',
+        'G' or 'g' => 'G',
+        'T' or 't' or 'U' or 'u' => 'T',
+        >= '0' and <= '9' => c,
+        _ => '\0'
+    };
 
-        int length = sequences[0].Count;
-        double totalHet = 0;
-
-        for (int pos = 0; pos < length; pos++)
+    private static (double A1, double A2) HarmonicNumbers(int sampleSize)
+    {
+        double a1 = 0, a2 = 0;
+        for (int i = 1; i < sampleSize; i++)
         {
-            var alleleCounts = sequences
-                .GroupBy(s => s[pos])
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            int n = sequences.Count;
-            double sumPiSquared = alleleCounts.Values
-                .Select(c => (double)c / n)
-                .Select(p => p * p)
-                .Sum();
-
-            totalHet += 1 - sumPiSquared;
+            a1 += 1.0 / i;
+            a2 += 1.0 / ((double)i * i);
         }
 
-        return totalHet / length;
+        return (a1, a2);
+    }
+
+    // Tajima (1989) eqs. 31-37. Floating-point n: n² and 9n(n−1) overflow Int32.
+    private static (double A1, double E1, double E2) TajimaConstants(int sampleSize)
+    {
+        var (a1, a2) = HarmonicNumbers(sampleSize);
+        double n = sampleSize;
+        double b1 = (n + 1) / (3 * (n - 1));
+        double b2 = 2 * (n * n + n + 3) / (9 * n * (n - 1));
+        double c1 = b1 - 1 / a1;
+        double c2 = b2 - (n + 2) / (a1 * n) + a2 / (a1 * a1);
+
+        return (a1, c1 / a1, c2 / (a1 * a1 + a2));
     }
 
     #endregion
