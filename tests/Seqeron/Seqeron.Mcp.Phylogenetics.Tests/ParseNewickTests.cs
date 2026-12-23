@@ -19,6 +19,9 @@ public class ParseNewickTests
         // Malformed (unbalanced parens / trailing garbage) → FormatException.
         Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A,B"));
         Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A,B);extra"));
+        // ':' without a numeric branch length (B13 F56).
+        Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A:,B);"));
+        Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A:1.2.3,B:e);"));
     }
 
     [Test]

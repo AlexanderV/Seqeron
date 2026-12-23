@@ -63,7 +63,7 @@ Serializer and parser both rely on the same core constructs: parentheses for int
 
 ### 3.3 Preconditions and Validation
 
-The parser trims the input string and strips a trailing semicolon if present. It then performs recursive descent over parentheses, commas, labels, and branch lengths. Only binary branch sets are supported by the current tree model because `PhyloNode` exposes only `Left` and `Right` children. Serializer-side internal-node label emission is restricted to valid unquoted labels; internal labels containing spaces or Newick metacharacters are omitted rather than quoted. `ParseNewick(...)` itself is more permissive: since B13 F52 (2026-12-21) it accepts whitespace (space, tab, CR, LF) between all tokens, so multi-line trees such as TargetScan `Tree.generic.txt` parse raw (PHYLIP Newick spec; Biopython 1.88 oracle); unquoted labels end at whitespace or the next structural delimiter, and single-quoted labels (`'...'`, `''` = a quote, inner blanks kept) are read as one label. It does not enforce Olsen-style unquoted-label restrictions beyond that.
+The parser trims the input string and strips a trailing semicolon if present. It then performs recursive descent over parentheses, commas, labels, and branch lengths. Only binary branch sets are supported by the current tree model because `PhyloNode` exposes only `Left` and `Right` children. Serializer-side internal-node label emission is restricted to valid unquoted labels; internal labels containing spaces or Newick metacharacters are omitted rather than quoted. `ParseNewick(...)` itself is more permissive: since B13 F52 (2026-12-21) it accepts whitespace (space, tab, CR, LF) between all tokens, so multi-line trees such as TargetScan `Tree.generic.txt` parse raw (PHYLIP Newick spec; Biopython 1.88 oracle); unquoted labels end at whitespace or the next structural delimiter, and single-quoted labels (`'...'`, `''` = a quote, inner blanks kept) are read as one label. It does not enforce Olsen-style unquoted-label restrictions beyond that. A `:` must be followed by a number (`Length -> empty | ":" number`; Olsen `branch_length ==> signed_number | unsigned_number`): an empty or unparsable length (`A:`, `A:1.2.3`, `A:e`) throws `FormatException`.
 
 ## 4. Algorithm
 
@@ -131,6 +131,7 @@ The current serializer always emits binary trees because the `PhyloNode` type co
 | Single-quoted label `'a b'`, `''` inside | Accepted; inner blanks kept, `''` = one quote (F52) | Olsen quoted_label grammar |
 | Root branch length after the subtree | Parsed into `root.BranchLength` | Dedicated post-root `:` handling in `ParseNewick` |
 | Scientific notation in branch lengths | Accepted | `ParseNumber` allows `e`, `E`, `+`, and `-` |
+| `:` not followed by a number, e.g. `"(A:,B);"`, `"(A:1.2.3,B:e);"`, `"(A,B):;"` | `FormatException` | Grammar requires a number after `:` (Felsenstein; Olsen). Biopython 1.88 is lenient (drops the colon / splits the token) |
 
 ### 6.2 Limitations
 
