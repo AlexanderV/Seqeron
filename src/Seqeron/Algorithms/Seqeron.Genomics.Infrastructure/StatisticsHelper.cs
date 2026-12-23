@@ -213,6 +213,71 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// ln C(n, k) = <see cref="LogGamma"/>(n+1) − LogGamma(k+1) − LogGamma(n−k+1); −∞ when k &lt; 0 or k &gt; n.
+        /// </summary>
+        public static double LogChoose(long n, long k)
+            => k < 0 || k > n
+                ? double.NegativeInfinity
+                : LogGamma(n + 1.0) - LogGamma(k + 1.0) - LogGamma(n - k + 1.0);
+
+        /// <summary>
+        /// Two-sided Fisher exact test p-value of the 2×2 table <c>[[a, b], [c, d]]</c>: the sum of the hypergeometric
+        /// probabilities of all tables with the same margins whose probability does not exceed that of the observed
+        /// table. The default tie rule is that of R <c>fisher.test</c> / <c>scipy.stats.fisher_exact</c>
+        /// (P ≤ P<sub>obs</sub>·(1 + 1e-7)). An empty table, or margins that admit a single table, give 1.
+        /// </summary>
+        /// <param name="a">Cell (row 1, column 1), ≥ 0.</param>
+        /// <param name="b">Cell (row 1, column 2), ≥ 0.</param>
+        /// <param name="c">Cell (row 2, column 1), ≥ 0.</param>
+        /// <param name="d">Cell (row 2, column 2), ≥ 0.</param>
+        /// <param name="logTieThreshold">
+        /// Optional replacement of the tie rule: maps ln P<sub>obs</sub> to the largest ln P still summed (GATK's
+        /// <c>FisherExactTest</c> uses <c>lnP_obs * (1 − 10e-7)</c>).
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        public static double FisherExactTwoSided(long a, long b, long c, long d, Func<double, double>? logTieThreshold = null)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(a);
+            ArgumentOutOfRangeException.ThrowIfNegative(b);
+            ArgumentOutOfRangeException.ThrowIfNegative(c);
+            ArgumentOutOfRangeException.ThrowIfNegative(d);
+
+            long rowOne = a + b;
+            long rowTwo = c + d;
+            long colOne = a + c;
+            long minA = Math.Max(0, colOne - rowTwo);
+            long maxA = Math.Min(rowOne, colOne);
+            if (maxA <= minA)
+                return 1.0;
+
+            double logDenominator = LogChoose(rowOne + rowTwo, colOne);
+            double LogProbability(long x) => LogChoose(rowOne, x) + LogChoose(rowTwo, colOne - x) - logDenominator;
+
+            double observed = LogProbability(a);
+            double threshold = logTieThreshold?.Invoke(observed) ?? observed + 1e-7;
+
+            double pValue = 0.0;
+            for (long x = minA; x <= maxA; x++)
+            {
+                double logProbability = LogProbability(x);
+                if (logProbability <= threshold)
+                    pValue += Math.Exp(logProbability);
+            }
+
+            return Math.Min(1.0, pValue);
+        }
+
+        /// <summary>
+        /// ln P(X = k) of the beta-binomial distribution with n trials and shape parameters α, β:
+        /// ln C(n, k) + ln B(k+α, n−k+β) − ln B(α, β) (Apache Commons Math <c>BetaBinomialDistribution</c>);
+        /// −∞ outside 0..n.
+        /// </summary>
+        public static double BetaBinomialLogPmf(long k, long n, double alpha, double beta)
+            => k < 0 || k > n
+                ? double.NegativeInfinity
+                : LogChoose(n, k) + LogBeta(k + alpha, n - k + beta) - LogBeta(alpha, beta);
+
+        /// <summary>
         /// Gamma density with the given shape and scale (R <c>dgamma(x, shape, scale = scale)</c>,
         /// <c>scipy.stats.gamma.pdf(x, shape, scale=scale)</c>); 0 for x &lt; 0, and at x = 0 ∞ / 1/scale / 0 for
         /// shape &lt; 1 / = 1 / &gt; 1.

@@ -6,11 +6,11 @@
 | Test Unit ID | ONCO-ANNOT-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Classifies a somatic sequence variant into the four-tier clinical-significance system of the AMP/ASCO/CAP 2017 guideline [1]: Tier I (strong clinical significance), Tier II (potential clinical significance), Tier III (unknown clinical significance), and Tier IV (benign / likely benign). The classification is specification-driven: it applies the decision criteria of Figure 2 / Tables 3–7 of the guideline [1] to caller-supplied evidence (assigned clinical evidence level, population minor allele frequency, and whether the variant has a published cancer association). It is used to interpret and report somatic variants found in tumor sequencing. The library does not reproduce curated knowledgebases (population, somatic, or germline databases); those facts are supplied by the caller, which is why the implementation status is **Framework**.
+Classifies a somatic sequence variant into the four-tier clinical-significance system of the AMP/ASCO/CAP 2017 guideline [1]: Tier I (strong clinical significance), Tier II (potential clinical significance), Tier III (unknown clinical significance), and Tier IV (benign / likely benign). The classification is specification-driven: it applies the decision criteria of Figure 2 / Tables 3–7 of the guideline [1] to caller-supplied evidence (assigned clinical evidence level, population minor allele frequency, whether the variant has a published cancer association, and whether benign evidence has been reported). It is used to interpret and report somatic variants found in tumor sequencing. The library does not reproduce curated knowledgebases (population, somatic, or germline databases); those facts are supplied by the caller, which is why the implementation status is **Framework**.
 
 ## 2. Scientific / Formal Basis
 
@@ -31,8 +31,8 @@ Tier assignment [1, Figure 2]:
 
 - **Tier I** — strong clinical significance: **Level A or B** evidence [1].
 - **Tier II** — potential clinical significance: **Level C or D** evidence [1].
-- **Tier III** — unknown clinical significance: not observed at a significant allele frequency, with no convincing published evidence of cancer association [1, Table 6].
-- **Tier IV** — benign / likely benign: observed at a significant allele frequency (**MAF ≥ 1%** in the general population), or with no published evidence of cancer association [1, Table 7, Figure 2].
+- **Tier III** — unknown clinical significance: not observed at a significant allele frequency, with no convincing published evidence of cancer association [1, Figure 2, Table 6]. This includes "variants in cancer genes that have not been reported in any cancers" [1, Tier III section].
+- **Tier IV** — benign / likely benign: observed at a significant allele frequency (**MAF ≥ 1%** in the general population, or high MAF in some ethnic populations), or with reported evidence supportive of benign / likely benign; no published evidence of cancer association [1, Table 7, Figure 2].
 
 The benign population-frequency cutoff is the guideline's recommended primary cutoff: "In the absence of paired normal tissue, the work group recommends using 1% (0.01) as a primary cutoff" for eliminating polymorphic/benign variants [1].
 
@@ -42,7 +42,7 @@ The benign population-frequency cutoff is the guideline's recommended primary cu
 |----|-----------|---------------|
 | INV-01 | Every variant maps to exactly one of the four tiers. | The four tiers are exhaustive and the decision rule is a total, deterministic cascade [1, Figure 2]. |
 | INV-02 | Level A/B ⇒ Tier I and Level C/D ⇒ Tier II, independent of MAF / cancer association. | The guideline categorizes by evidence level first [1, Figure 2]. |
-| INV-03 | With no evidence level, MAF ≥ 0.01 OR no cancer association ⇒ Tier IV; otherwise Tier III. | Tier IV criteria (MAF ≥ 1% / no cancer association) [1, Table 7, Figure 2]; Tier III otherwise [1, Table 6]. |
+| INV-03 | With no evidence level, MAF ≥ 0.01, OR benign evidence without a cancer association, ⇒ Tier IV; otherwise Tier III. | Tier IV criteria [1, Table 7, Figure 2]; Tier III otherwise [1, Figure 2, Table 6]. |
 
 ## 3. Contract
 
@@ -50,7 +50,7 @@ The benign population-frequency cutoff is the guideline's recommended primary cu
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| variant | `CancerVariantAnnotationInput` | required | Gene, protein change, evidence level, population MAF, cancer-association flag | `PopulationMaf ∈ [0, 1]` |
+| variant | `CancerVariantAnnotationInput` | required | Gene, protein change, evidence level, population MAF, cancer-association flag, optional `HasBenignEvidence` (init, default false) | `PopulationMaf ∈ [0, 1]`; defined `EvidenceLevel` |
 | variants | `IEnumerable<CancerVariantAnnotationInput>` | required | Batch of variant evidence records | non-null |
 | cosmicCatalog | `IReadOnlyDictionary<(string Gene, string ProteinChange), string>` | required | Caller-supplied COSMIC records (e.g. COSMIC IDs) | non-null |
 
@@ -64,27 +64,28 @@ The benign population-frequency cutoff is the guideline's recommended primary cu
 
 ### 3.3 Preconditions and Validation
 
-`PopulationMaf` must be a real number in `[0, 1]`; NaN, negative, or `> 1` throws `ArgumentOutOfRangeException`. Null `variants` or null `cosmicCatalog` throws `ArgumentNullException`. An empty `variants` batch returns an empty list. Gene / protein-change strings are compared by exact (ordinal) equality for the COSMIC lookup.
+`PopulationMaf` must be a real number in `[0, 1]`; NaN, negative, or `> 1`, and an undefined `EvidenceLevel`, throw `ArgumentOutOfRangeException`. Pass the highest relevant (sub)population MAF (0 when absent from population databases). Null `variants` or null `cosmicCatalog` throws `ArgumentNullException`. An empty `variants` batch returns an empty list. Gene / protein-change strings are compared by exact (ordinal) equality for the COSMIC lookup.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate `PopulationMaf ∈ [0, 1]`.
+1. Validate `PopulationMaf ∈ [0, 1]` and `EvidenceLevel`.
 2. If evidence level is A or B ⇒ Tier I.
 3. Else if evidence level is C or D ⇒ Tier II.
-4. Else (no evidence level): if `MAF ≥ 0.01` OR no cancer association ⇒ Tier IV.
+4. Else (no evidence level): if `MAF ≥ 0.01`, OR benign evidence without a cancer association ⇒ Tier IV.
 5. Else ⇒ Tier III.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures (Optional)
 
-| Evidence level | Population MAF | Cancer association | Tier |
-|----------------|----------------|--------------------|------|
-| A or B | any | any | Tier I [1, Fig 2] |
-| C or D | any | any | Tier II [1, Fig 2] |
-| None | ≥ 0.01 | any | Tier IV [1, Table 7] |
-| None | < 0.01 | false | Tier IV [1, Fig 2] |
-| None | < 0.01 | true | Tier III [1, Table 6] |
+| Evidence level | Population MAF | Benign evidence | Cancer association | Tier |
+|----------------|----------------|-----------------|--------------------|------|
+| A or B | any | any | any | Tier I [1, Fig 2] |
+| C or D | any | any | any | Tier II [1, Fig 2] |
+| None | ≥ 0.01 | any | any | Tier IV [1, Table 7] |
+| None | < 0.01 | true | false | Tier IV [1, Table 7, Fig 2] |
+| None | < 0.01 | true | true | Tier III (conflicting evidence) [1, Fig 2] |
+| None | < 0.01 | false | any | Tier III [1, Fig 2, Table 6] |
 
 Constant: `BenignPopulationMafThreshold = 0.01` (1% primary cutoff [1]).
 
@@ -100,7 +101,7 @@ Constant: `BenignPopulationMafThreshold = 0.01` (1% primary cutoff [1]).
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.DriversArtifactsAnnotation.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs)
 
 - `OncologyAnalyzer.ClassifyVariantTier(CancerVariantAnnotationInput)`: per-variant tier decision.
 - `OncologyAnalyzer.AnnotateCancerVariants(IEnumerable<CancerVariantAnnotationInput>)`: batch annotation, input order.
@@ -116,11 +117,11 @@ Clinical evidence (Tier I/II) is evaluated before the benign-frequency rule: a L
 
 - Four-tier system and Level→Tier mapping: Tier I = Level A/B, Tier II = Level C/D, Tier III = unknown, Tier IV = benign/likely benign [1, Figure 2].
 - Benign population cutoff MAF ≥ 1% (0.01) [1, Population Databases / Table 7].
-- Tier III vs Tier IV discrimination by population frequency and cancer association [1, Tables 6/7, Figure 2].
+- Tier III vs Tier IV discrimination by population frequency and reported benign evidence [1, Tables 6/7, Figure 2].
 
 **Intentionally simplified:**
 
-- Evidence level, population MAF, and cancer-association flag are reduced to a single caller-supplied record; **consequence:** the user must perform the underlying database/literature lookups (the guideline lists 12 evidence pieces [1]) and pass the resulting summary, rather than the library curating them.
+- Evidence level, population MAF, cancer-association and benign-evidence flags are reduced to a single caller-supplied record; **consequence:** the user must perform the underlying database/literature lookups (the guideline lists 12 evidence pieces [1]) and pass the resulting summary, rather than the library curating them.
 
 **Not implemented:**
 
@@ -131,7 +132,7 @@ Clinical evidence (Tier I/II) is evaluated before the benign-frequency rule: a L
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Caller-supplied evidence inputs | Assumption | User must supply database-derived facts | accepted | The guideline's tiering rule is applied verbatim to supplied evidence. |
-| 2 | Tier III/IV discriminator (MAF ≥ 0.01 OR no cancer assoc.) | Assumption | Determines III vs IV when no evidence level | accepted | Direct reading of Figure 2 boxes / Tables 6–7 [1]. |
+| 2 | Conflicting evidence (rare, benign report AND cancer association) ⇒ Tier III | Assumption | Narrow conflict case only | accepted | The Figure 2 Tier IV box requires "No existing published evidence of cancer association" [1]. |
 
 ## 6. Edge Cases and Limitations
 
@@ -142,7 +143,8 @@ Clinical evidence (Tier I/II) is evaluated before the benign-frequency rule: a L
 | Level A but high MAF | Tier I | Categorized by evidence level [1, Fig 2]. |
 | No evidence, MAF = 0.01 exactly | Tier IV | Cutoff is "≥ 1%" (inclusive) [1, Table 7]. |
 | No evidence, MAF = 0.0099, cancer assoc. | Tier III | Below cutoff, has association [1, Table 6]. |
-| No evidence, low MAF, no cancer assoc. | Tier IV | "No published evidence of cancer association" [1, Fig 2]. |
+| No evidence, low MAF, no cancer assoc. (novel variant) | Tier III | Never reported in cancer is still unknown significance [1, Fig 2, Tier III section]. |
+| No evidence, low MAF, benign evidence, no cancer assoc. | Tier IV | [1, Table 7]. |
 | MAF NaN / < 0 / > 1 | `ArgumentOutOfRangeException` | input validation. |
 | COSMIC catalog miss | `null` | external content; do not fabricate [2]. |
 
