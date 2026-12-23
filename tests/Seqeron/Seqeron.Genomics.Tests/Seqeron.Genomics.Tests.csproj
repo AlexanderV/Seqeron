@@ -58,6 +58,7 @@
     <!-- EPIGEN-CHROM-001 (B15 A9/A10): inputs and unmodified ChromHMM.jar v1.28 outputs of LearnModel, MakeSegmentation,
          OverlapEnrichment, NeighborhoodEnrichment, CompareModels, Reorder and MakeBrowserFiles. -->
     <EmbeddedResource Include="TestData\Epigenetics\ChromHmmLearn\*" />
+    <EmbeddedResource Include="TestData\Epigenetics\ChromHmmPrep\*" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />

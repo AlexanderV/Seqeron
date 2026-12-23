@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "binarize_chromatin_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.BinarizeReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186",
+  "description": "ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text with format \"sam\") and calls a mark present when the bin read count reaches the Poisson threshold (lambda = mean count, or the control-scaled local mean), byte-equal to ChromHMM.jar. Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), read counts, control counts and the binarized files.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomeLengths": {
+        "type": "array",
+        "description": "Chromosome-length table: {chromosome, length}"
+      },
+      "cellMarkTable": {
+        "type": "string",
+        "description": "Cell-mark-file table text: cell, mark, read file, optional control file (tab separated)"
+      },
+      "files": {
+        "type": "array",
+        "description": "Named text files: {name, text}"
+      },
+      "format": {
+        "type": "string",
+        "description": "bed (default) or sam"
+      },
+      "binSize": {
+        "type": "integer",
+        "description": "-b, default 200"
+      },
+      "shift": {
+        "type": "integer",
+        "description": "-n, default 100"
+      },
+      "center": {
+        "type": "boolean",
+        "description": "-center"
+      },
+      "offsetStart": {
+        "type": "integer",
+        "description": "-s"
+      },
+      "offsetEnd": {
+        "type": "integer",
+        "description": "-e, default 1"
+      },
+      "poissonThreshold": {
+        "type": "number",
+        "description": "-p, default 0.0001"
+      },
+      "foldThreshold": {
+        "type": "number",
+        "description": "-f"
+      },
+      "signalThreshold": {
+        "type": "number",
+        "description": "-g"
+      },
+      "strictThreshold": {
+        "type": "boolean",
+        "description": "-strictthresh"
+      },
+      "controlPseudocount": {
+        "type": "integer",
+        "description": "-u, default 1"
+      },
+      "controlFlankWidth": {
+        "type": "integer",
+        "description": "-w, default 5"
+      },
+      "peaks": {
+        "type": "boolean",
+        "description": "-peaks"
+      },
+      "addChr": {
+        "type": "boolean",
+        "description": "-addchr"
+      },
+      "stacked": {
+        "type": "boolean",
+        "description": "-stacked"
+      },
+      "columnFields": {
+        "type": "string",
+        "description": "BED only: -colfields (0-based chrom,start,end[,strand])"
+      },
+      "paired": {
+        "type": "boolean",
+        "description": "SAM only: -paired"
+      },
+      "mixed": {
+        "type": "boolean",
+        "description": "SAM only: -mixed"
+      },
+      "splitColumnsIndex": {
+        "type": "integer",
+        "description": "-splitcols -k"
+      },
+      "splitColumnsSize": {
+        "type": "integer",
+        "description": "-m, default 10"
+      },
+      "peaksRowSplitIndex": {
+        "type": "integer",
+        "description": "-peaks -i"
+      },
+      "splitRowsBins": {
+        "type": "integer",
+        "description": "-j; 0 = one file per chromosome"
+      }
+    },
+    "required": [
+      "chromosomeLengths",
+      "cellMarkTable",
+      "files"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "description": "cell, chromosome, marks, binary[bin][mark] (0/1/2), signal, controlSignal, binaryFiles"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Malformed table, BED/SAM line, strand or option combination (FormatException / ArgumentException); duplicate or missing file names"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand-checkable example",
+      "input": {
+        "chromosomeLengths": [
+          {
+            "chromosome": "c",
+            "length": 1000
+          }
+        ],
+        "cellMarkTable": "x\tK\tr.bed\n",
+        "files": [
+          {
+            "name": "r.bed",
+            "text": "c\t10\t46\t+\nc\t10\t46\t+\n"
+          }
+        ]
+      },
+      "output": "bins of 200 bp; counts per bin in `signal`, 0/1 calls in `binary`; `binaryFiles` hold the ChromHMM file text"
+    }
+  ]
+}

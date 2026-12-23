@@ -201,6 +201,11 @@
 | compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
 | refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
+| binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
+| merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L785 | 0/0 | – | – | Build-Ready |
+| convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L934 | 0/0 | – | – | Build-Ready |
+| prune_chromatin_states | Annotation | EpigeneticsAnalyzer.StatePruning | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42 | 0/0 | – | – | Build-Ready |
+| eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
 | calculate_size_factors | Annotation | TranscriptomeAnalyzer.CalculateSizeFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L34 | 2/2 | ✓ | ✓ | Ready |

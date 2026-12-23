@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "convert_gene_table",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L934",
+  "description": "ChromHMM ConvertGeneTable (v1.28): converts a UCSC RefSeq-style gene table (or bigGenePred) to TSS, TES, Gene, Exon and promoter-window BED files and TSS/TES anchor files, under the names ChromHMM uses (prefix + TSS/TES/Gene/Exon/TSS<w>kb + . + assembly).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "geneTable": {
+        "type": "string",
+        "description": "Gene table text"
+      },
+      "chromosomeLengths": {
+        "type": "array",
+        "description": "Chromosome-length table: {chromosome, length}"
+      },
+      "prefix": {
+        "type": "string",
+        "description": "Output file prefix"
+      },
+      "assembly": {
+        "type": "string",
+        "description": "Assembly name, default hg19"
+      },
+      "promoterWindow": {
+        "type": "integer",
+        "description": "-w, default 2000"
+      },
+      "noBin": {
+        "type": "boolean",
+        "description": "-nobin"
+      },
+      "noHeader": {
+        "type": "boolean",
+        "description": "-noheader"
+      },
+      "bigGenePred": {
+        "type": "boolean",
+        "description": "-biggenepred"
+      }
+    },
+    "required": [
+      "geneTable",
+      "chromosomeLengths"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "description": "Output files {name, text}"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown strand or chromosome, missing fields, incompatible options (FormatException / ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand-checkable example",
+      "input": {
+        "geneTable": "h\n0\tg1\tc\t+\t100\t900\t110\t890\t1\t100,\t900,\n",
+        "chromosomeLengths": [
+          {
+            "chromosome": "c",
+            "length": 1000
+          }
+        ],
+        "prefix": "p",
+        "assembly": "hg",
+        "promoterWindow": 150
+      },
+      "output": "file `pTSS150bp.hg.bed` contains `c\t0\t251`"
+    }
+  ]
+}

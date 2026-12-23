@@ -182,6 +182,7 @@
 | `assemble_breakpoint_sequence` | Annotation | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | [doc](../../../../docs/mcp/tools/annotation/assemble_breakpoint_sequence.md) |
 | `assess_hairpin_by_mfe` | Annotation | `MiRnaAnalyzer.AssessHairpinByMfe` | [doc](../../../../docs/mcp/tools/annotation/assess_hairpin_by_mfe.md) |
 | `assign_targetscan_utr_bin` | Annotation | `MiRnaAnalyzer.AssignTargetScanUtrBin` | [doc](../../../../docs/mcp/tools/annotation/assign_targetscan_utr_bin.md) |
+| `binarize_chromatin_reads` | Annotation | `EpigeneticsAnalyzer.BinarizeReads` | [doc](../../../../docs/mcp/tools/annotation/binarize_chromatin_reads.md) |
 | `binarize_read_counts` | Annotation | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../../../docs/mcp/tools/annotation/binarize_read_counts.md) |
 | `bisulfite_mbias` | Annotation | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../../../docs/mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | Annotation | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../../../docs/mcp/tools/annotation/bmiq_calibrate.md) |
@@ -220,6 +221,7 @@
 | `compute_mipred_features` | Annotation | `MiRnaAnalyzer.ComputeMiPredFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_mipred_features.md) |
 | `compute_ta_3utr` | Annotation | `MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr` | [doc](../../../../docs/mcp/tools/annotation/compute_ta_3utr.md) |
 | `compute_triplet_features` | Annotation | `MiRnaAnalyzer.ComputeTripletFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_triplet_features.md) |
+| `convert_gene_table` | Annotation | `EpigeneticsAnalyzer.ConvertGeneTable` | [doc](../../../../docs/mcp/tools/annotation/convert_gene_table.md) |
 | `count_model_likelihood_ratio_test` | Annotation | `TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest` | [doc](../../../../docs/mcp/tools/annotation/count_model_likelihood_ratio_test.md) |
 | `count_model_shrink_fold_changes` | Annotation | `TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges` | [doc](../../../../docs/mcp/tools/annotation/count_model_shrink_fold_changes.md) |
 | `count_model_wald_test` | Annotation | `TranscriptomeAnalyzer.CountModel.WaldTest` | [doc](../../../../docs/mcp/tools/annotation/count_model_wald_test.md) |
@@ -235,6 +237,7 @@
 | `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age.md) |
+| `eval_chromatin_subset` | Annotation | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../../../docs/mcp/tools/annotation/eval_chromatin_subset.md) |
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | Annotation | `GenomeAnnotator.CalculateFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_score.md) |
 | `filter_svs` | Annotation | `StructuralVariantAnalyzer.FilterSVs` | [doc](../../../../docs/mcp/tools/annotation/filter_svs.md) |
@@ -291,6 +294,7 @@
 | `log2_transform` | Annotation | `TranscriptomeAnalyzer.Log2Transform` | [doc](../../../../docs/mcp/tools/annotation/log2_transform.md) |
 | `longest_orfs_per_frame` | Annotation | `GenomeAnnotator.FindLongestOrfsPerFrame` | [doc](../../../../docs/mcp/tools/annotation/longest_orfs_per_frame.md) |
 | `maxent_score` | Annotation | `SpliceSitePredictor.CalculateMaxEntScore` | [doc](../../../../docs/mcp/tools/annotation/maxent_score.md) |
+| `merge_chromatin_binary` | Annotation | `EpigeneticsAnalyzer.MergeBinary` | [doc](../../../../docs/mcp/tools/annotation/merge_chromatin_binary.md) |
 | `merge_methylation_strands` | Annotation | `EpigeneticsAnalyzer.MergeStrands` | [doc](../../../../docs/mcp/tools/annotation/merge_methylation_strands.md) |
 | `merge_overlapping_svs` | Annotation | `StructuralVariantAnalyzer.MergeOverlappingSVs` | [doc](../../../../docs/mcp/tools/annotation/merge_overlapping_svs.md) |
 | `methylation_from_bisulfite` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite.md) |
@@ -318,6 +322,7 @@
 | `predict_roadmap_chromatin_state` | Annotation | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | [doc](../../../../docs/mcp/tools/annotation/predict_roadmap_chromatin_state.md) |
 | `predict_tf_binding_change` | Annotation | `VariantAnnotator.PredictTfBindingChange` | [doc](../../../../docs/mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | Annotation | `VariantCaller.PredictEffect` | [doc](../../../../docs/mcp/tools/annotation/predict_variant_effect.md) |
+| `prune_chromatin_states` | Annotation | `EpigeneticsAnalyzer.StatePruning` | [doc](../../../../docs/mcp/tools/annotation/prune_chromatin_states.md) |
 | `quantile_normalize` | Annotation | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../../../docs/mcp/tools/annotation/quantile_normalize.md) |
 | `refine_peak_summits` | Annotation | `EpigeneticsAnalyzer.RefinePeakSummits` | [doc](../../../../docs/mcp/tools/annotation/refine_peak_summits.md) |
 | `reorder_chromatin_model` | Annotation | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | [doc](../../../../docs/mcp/tools/annotation/reorder_chromatin_model.md) |

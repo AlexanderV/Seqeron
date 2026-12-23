@@ -732,7 +732,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.CalculateANI",
     "docPath": "docs/mcp/tools/analysis/calculate_ani.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1076"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Ani.cs"
   },
   {
     "tool": "can_pair",
@@ -1911,6 +1911,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L459"
   },
   {
+    "tool": "binarize_chromatin_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.BinarizeReads",
+    "docPath": "docs/mcp/tools/annotation/binarize_chromatin_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186"
+  },
+  {
     "tool": "binarize_read_counts",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
@@ -2177,6 +2184,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TripletSvm.cs#L107"
   },
   {
+    "tool": "convert_gene_table",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
+    "docPath": "docs/mcp/tools/annotation/convert_gene_table.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L934"
+  },
+  {
     "tool": "count_model_likelihood_ratio_test",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
@@ -2280,6 +2294,13 @@
     "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
     "docPath": "docs/mcp/tools/annotation/epigenetic_age.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1711"
+  },
+  {
+    "tool": "eval_chromatin_subset",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.EvalSubset",
+    "docPath": "docs/mcp/tools/annotation/eval_chromatin_subset.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341"
   },
   {
     "tool": "fickett_scan",
@@ -2674,6 +2695,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1695"
   },
   {
+    "tool": "merge_chromatin_binary",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.MergeBinary",
+    "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L785"
+  },
+  {
     "tool": "merge_methylation_strands",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeStrands",
@@ -2861,6 +2889,13 @@
     "methodId": "VariantCaller.PredictEffect",
     "docPath": "docs/mcp/tools/annotation/predict_variant_effect.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L313"
+  },
+  {
+    "tool": "prune_chromatin_states",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.StatePruning",
+    "docPath": "docs/mcp/tools/annotation/prune_chromatin_states.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42"
   },
   {
     "tool": "quantile_normalize",

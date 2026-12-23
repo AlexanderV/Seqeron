@@ -242,6 +242,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
 | `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
+| `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
+| `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |
+| `convert_gene_table` | A | ChromHMM ConvertGeneTable. | `EpigeneticsAnalyzer.ConvertGeneTable` |
+| `prune_chromatin_states` | A | ChromHMM StatePruning. | `EpigeneticsAnalyzer.StatePruning` |
+| `eval_chromatin_subset` | A | ChromHMM EvalSubset. | `EpigeneticsAnalyzer.EvalSubset` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
