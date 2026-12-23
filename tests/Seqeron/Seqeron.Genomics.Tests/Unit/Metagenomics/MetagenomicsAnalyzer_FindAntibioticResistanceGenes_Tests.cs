@@ -130,6 +130,36 @@ public class MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests
     }
 
     [Test]
+    public void FindAntibioticResistanceGenes_LongInsertion_ReportedAsBlastPieces()
+    {
+        // blastn X-drop: two HSPs (contig 21-80 / gene 1-60 and contig 381-440 / gene 61-120), which cgecore
+        // combines into one split gene with coverage 1.
+        var db = new[] { ("g", "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTCAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACGGTTCAATGCC", "geneC", "k") };
+        var contig = new[] { ("c", "GCGGTTAACGGGGATGGCAAGGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTGTACATTTTTTCGTAGATGTGCCTTGCTAACGAAAGTATTAAACACGTCCCTCACAATAGAATCATAGTTGGACGCGCGACGGCCGTTCCAGAAAATCTTTGAATACTCAATCCTGCGGGTTCGGTGACCTAAAACCCATTGATTGTGTTACCCAGTTCGAGCGCATAGGGAATTCAGGTCCACACATGGCTGGATCCCCATGATATTCAAGAACTATACATTAAGTTGAACCTCCAGAACACATGTTTCAGTCACGTAGTGCCATCATCGATCACGGAATGTAGCATCAATGATCGAGCCAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACGGTTCAATGCCCGTGGAAAAAACGTGACTCG") };
+
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contig, db).ToList();
+
+        Assert.That(hits, Has.Count.EqualTo(2));
+        AssertHit(hits[0], "geneC", 21, 80, 1.0, 1.0, 1, 60);
+        AssertHit(hits[1], "geneC", 381, 440, 1.0, 1.0, 61, 120);
+        Assert.That(hits.All(h => h.IsSplit), Is.True);
+    }
+
+    [Test]
+    public void FindAntibioticResistanceGenes_RepeatedSegmentHsps_ShareOneCgecoreEntry()
+    {
+        // blastn reports 31 HSPs of contig 41-70 against every 30-bp window of the gene. cgecore keys a hit by
+        // contig, query interval, gene and score, so only the last (gene 31-60, coverage 0.5) remains: cgecore
+        // 2.0.1 Blaster reports nothing at coverage 0.6 and that one hit at 0.5.
+        var db = new[] { ("g", new string('A', 60), "polyA", "k") };
+        var contig = new[] { ("c", new string('C', 40) + new string('A', 30)) };
+
+        Assert.That(MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contig, db), Is.Empty);
+        AssertHit(MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contig, db, coverageThreshold: 0.5).Single(),
+            "polyA", 41, 70, 1.0, 0.5, 31, 60);
+    }
+
+    [Test]
     public void FindAntibioticResistanceGenes_DefaultThresholds_MatchResFinderValues()
     {
         Assert.Multiple(() =>

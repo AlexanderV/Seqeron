@@ -22,7 +22,7 @@
 | 5 | Li H (2018), On the definition of sequence identity | 3 | https://lh3.github.io/2018/11/25/on-the-definition-of-sequence-identity | 2026-06-13 |
 | 6 | CARD RGI (McMaster) | 5 | https://card.mcmaster.ca/analyze/rgi | 2026-06-13 |
 
-Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`, ResFinder 4.7.3, arpcard/rgi `HomologModel.py`; values from `tools/review/oracles/B17/resistance_oracle.py`.
+Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`, ResFinder 4.7.3, arpcard/rgi `HomologModel.py`; values from `tools/review/oracles/B17/resistance_oracle.py`. The alignment search is `BlastNucleotideSearch` (NCBI `algo/blast/core`), values from BLAST+ 2.12.0 `blastn` (`blastn_oracle.py`).
 
 ---
 
@@ -32,7 +32,8 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 |--------|------|
 | `FindAntibioticResistanceGenes` | ResFinder search |
 | `FindResistanceGenesByProteinHomology` | RGI homolog model |
-| `FindResistanceGenes` | exact markers, delegates to `FindAntibioticResistanceGenes` |
+| `FindResistanceGenes` | exact markers (containment on either strand) |
+| `BlastNucleotideSearch.Database.Search` | `blastn` megablast alignment search |
 
 ## 3. Invariants
 
@@ -52,6 +53,9 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 | M2 | 3-bp deletion | gapped hit, identity = coverage = 0.975 |
 | M3 | contig edge 70 % / 50 % | reported / rejected by the 0.60 floor |
 | M4 | gene split by an insertion | two pieces, combined coverage 1 |
+| M4b | 300-bp insertion in a gene | the two `blastn` X-drop HSPs, one split gene |
+| M4c | HSPs sharing the cgecore hit key (repeated segment) | one entry; nothing at coverage 0.6, one hit at 0.5 (`Blaster`) |
+| M10 | `blastn` HSPs: mismatches, reverse strand with deletion, insertion split, ambiguous base, E-value / identity cut-offs, repeated segment | score, bit score, E-value, coordinates of `blastn` 2.12.0 |
 | M5 | overlapping alleles | best identity only |
 | M6 | identity threshold, lower case | sourced |
 | M7 | gene shorter than the word size | no hit; hit with smaller word |
@@ -63,5 +67,6 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`

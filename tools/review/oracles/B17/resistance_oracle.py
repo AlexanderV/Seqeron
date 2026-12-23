@@ -9,6 +9,7 @@ Needs: blastn/blastp/makeblastdb (verified 2.12.0), Biopython, and cgecore impor
 
 Usage (run Python with -I; CGECORE_DIR is read from argv):
     python -I resistance_oracle.py gen N SEED                         > cases.jsonl
+    dotnet run -c Release meta_blastp_driver.cs -- resfinder cases.jsonl results.jsonl
     python -I resistance_oracle.py check CGECORE_DIR cases.jsonl results.jsonl
     python -I resistance_oracle.py fixed CGECORE_DIR                  (values locked in the unit tests)
     python -I resistance_oracle.py genrgi N SEED                      > rgi.jsonl
@@ -117,7 +118,7 @@ def check(cgecore, cases, results):
     for i, (cl, rl) in enumerate(zip(open(cases), open(results), strict=True)):
         c, r = json.loads(cl), json.loads(rl)
         want = sorted(resfinder(cgecore, c["contigs"], c["genes"], c["coverage"], c["identity"]))
-        got = sorted(r["hits"], key=key)
+        got = sorted(r["hits"])
         hits += len(want)
         same = len(want) == len(got) and all(
             w[:4] == g[:4] and w[6:] == g[6:] and abs(w[4] - g[4]) < 1e-12 and abs(w[5] - g[5]) < 1e-12

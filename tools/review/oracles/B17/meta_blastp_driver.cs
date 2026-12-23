@@ -1,5 +1,5 @@
-// C# side of functional_prediction_oracle.py ("func") and resistance_oracle.py checkrgi ("rgi"):
-//   dotnet run -c Release meta_blastp_driver.cs -- func|rgi cases.jsonl results.jsonl
+// C# side of functional_prediction_oracle.py ("func") and resistance_oracle.py checkrgi ("rgi") / check ("resfinder"):
+//   dotnet run -c Release meta_blastp_driver.cs -- func|rgi|resfinder cases.jsonl results.jsonl
 #:project ../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/Seqeron.Genomics.Metagenomics.csproj
 #:property PublishAot=false
 #:property TreatWarningsAsErrors=false
@@ -11,6 +11,19 @@ using Seqeron.Genomics.Metagenomics;
 var results = File.ReadLines(args[1]).Select(line =>
 {
     var c = JsonDocument.Parse(line).RootElement;
+    if (args[0] == "resfinder")
+    {
+        var contigs = c.GetProperty("contigs").EnumerateArray().Select(q => (q[0].GetString()!, q[1].GetString()!)).ToList();
+        var genes = c.GetProperty("genes").EnumerateArray()
+            .Select(g => (g[0].GetString()!, g[1].GetString()!, g[0].GetString()!, "")).ToList();
+        return JsonSerializer.Serialize(new
+        {
+            hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, genes,
+                    c.GetProperty("identity").GetDouble(), c.GetProperty("coverage").GetDouble())
+                .Select(h => new object[] { h.ContigId, h.ResistanceGene, h.QueryStart, h.QueryEnd, h.PercentIdentity, h.Coverage, h.ReferenceStart, h.ReferenceEnd }),
+        });
+    }
+
     var queries = c.GetProperty("queries").EnumerateArray().Select(q => (q[0].GetString()!, q[1].GetString()!)).ToList();
     if (args[0] == "func")
     {

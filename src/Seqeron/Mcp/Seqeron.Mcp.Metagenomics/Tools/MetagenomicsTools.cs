@@ -264,7 +264,7 @@ public partial class MetagenomicsTools
     /// homolog model, depending on which database is supplied.
     /// </summary>
     [McpServerTool(Name = "find_resistance_genes", Title = "Metagenomics — Resistance Gene Search", ReadOnly = true)]
-    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: megablast-like alignment of both strands, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: blastp default search, every HSP classified Perfect / Strict (bit score >= model cut-off) / Loose, the best category per query reported).")]
+    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: blastn (megablast) alignment of both strands with E-value <= 10, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: blastp default search, every HSP classified Perfect / Strict (bit score >= model cut-off) / Loose, the best category per query reported).")]
     public static FindResistanceGenesResult FindResistanceGenes(
         [Description("Queries (gene/contig id + sequence): nucleotide, or protein with proteinModels.")] IReadOnlyList<GeneInput> genes,
         [Description("Exact marker entries (motif + name + antibiotic class).")] IReadOnlyList<ResistanceDatabaseEntry>? resistanceDatabase = null,

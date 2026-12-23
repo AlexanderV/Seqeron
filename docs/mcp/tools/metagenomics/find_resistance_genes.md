@@ -18,7 +18,8 @@ Supply exactly one database:
 
 - `resistanceDatabase` — exact marker motifs; a hit is a complete, difference-free occurrence on either strand
   (identity 1). Several motifs per gene are all reported.
-- `referenceGenes` — ResFinder acquired-gene search of nucleotide contigs (`FindAntibioticResistanceGenes`).
+- `referenceGenes` — ResFinder acquired-gene search of nucleotide contigs (`FindAntibioticResistanceGenes`):
+  the `blastn` megablast alignment (all HSPs with E-value <= 10) followed by the cgecore `Blaster` selection.
 - `proteinModels` — CARD RGI protein homolog model on protein queries
   (`FindResistanceGenesByProteinHomology`): `blastp` with default settings (as RGI); every HSP is classified Perfect,
   Strict (bit score >= the model cut-off) or Loose, and all HSPs of the best category per query are reported.

@@ -55,20 +55,27 @@ HSP; per protein only the best category present is kept (all of its HSPs); Loose
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
 `maxEValue` ≤ 0 → `ArgumentOutOfRangeException`. Sequences are compared case-insensitively; U is read as T; in the
-nucleotide search every other symbol never matches. References shorter than `wordSize` cannot be hit.
+nucleotide search an ambiguous base never counts as an identity (IUPAC scoring as BLAST). References shorter than `wordSize` cannot be hit.
 
 ## 4. Algorithm
 
-Nucleotide: reference words of length `wordSize` (both strands) are looked up in the contig; around each uncovered
-seed a window is aligned with the canonical Smith-Waterman (`SequenceAligner.LocalAlign`, 2 / −4 / gap −5 =
-megablast scores doubled), widening the window while the alignment touches its edge and cutting off a neighbouring
-copy that outscores the seeded one. Because megablast reports the longer of equally scoring alignments at the gene's
-start, a zero-score gapless extension is added on that side. Then the `Blaster` selection of §2.1.
+Nucleotide: `BlastNucleotideSearch` (`Seqeron.Genomics.Alignment`), the `blastn` megablast pipeline with the
+reference genes as subject database and each contig (both strands) as query: exact word hits met in the BLAST+
+subject-scan order; one-hit ungapped X-drop (20 bits); greedy gapped extension [4] with preliminary X-drop 25 bits and
+final X-drop 100 bits; containment, common-endpoint and ambiguity re-evaluation steps; percent-identity filter;
+Karlin-Altschul E-value ≤ 10 over the effective search space of the whole gene database (NCBI `algo/blast/core`:
+`na_ungapped.c`, `greedy_align.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_hits.c`, `blast_itree.c`). A contig
+therefore yields the HSPs `blastn` reports, e.g. two pieces for a gene interrupted by a long insertion. Then the
+`Blaster` selection of §2.1, including its hit key `contig:qstart..qend:gene:score` (HSPs sharing it are one entry, the
+later one replacing the earlier).
+
+`FindResistanceGenes` is a plain exact containment test on both strands (no seeding or E-value).
 
 Protein: `BlastProteinSearch` with the `blastp` defaults (composition-based statistics mode 2, no SEG) against the
 model database; every HSP of every model is classified.
 
-Complexity: O(total contig length + Σ seeded windows × reference length); protein: the `blastp` heuristic.
+Complexity: the `blastn` / `blastp` heuristics (indexing linear in database length; extension cost grows with the
+number of word hits).
 
 ## 5. Implementation Notes
 
@@ -77,17 +84,20 @@ The repository suffix tree is not used: seeds are fixed-length words of many ref
 
 ### 5.3 Conformance
 
-Oracle `tools/review/oracles/B17/resistance_oracle.py` (cgecore 2.0.1 `Blaster`, BLAST+ 2.12.0): on 1400 random
-cases 1382 are identical in every hit (contig/reference coordinates, identity, coverage); the rest differ by
-co-optimal gap placement or BLAST's X-drop heuristic. RGI rules over default `blastp`: 800 / 800 random cases
-identical (3635 HSPs: model, category, bit score, coordinates).
+Oracle `tools/review/oracles/B17/resistance_oracle.py` (cgecore 2.0.1 `Blaster`, BLAST+ 2.12.0): 3400 / 3400 random
+cases identical in every hit (contig/reference coordinates, identity, coverage; 7706 hits). The alignment search alone,
+`blastn_oracle.py` (all HSPs, scores, coordinates, identities, gaps, bit scores, E-values): 3000 / 3000 random cases
+without tandem repeats or query ambiguity codes identical (8995 HSPs); with 15 % of the cases carrying tandem repeats and
+ambiguity codes 2994 / 3000 and 599 / 600. RGI rules over default `blastp`: 800 / 800 random cases identical (3635
+HSPs: model, category, bit score, coordinates).
 
 ### 5.4 Deviations
 
 | # | Item | Effect |
 |---|------|--------|
-| 1 | No X-drop / E-value report cut-off (nucleotide) | An insertion-interrupted gene may be one gapped hit instead of two pieces; a weak alignment near the thresholds may differ by a few columns |
-| 2 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
+| 1 | Tandem repeats (nucleotide) | Among co-optimal or mutually redundant alignments inside a tandem repeat, a few HSPs can differ from `blastn` (gap placement, or which of two equivalent windows is kept) |
+| 2 | Ambiguity codes in a contig | BLAST+ packs the query into 2 bits for its exact word extension, so an R/Y/... code there can create or lose a seed depending on its position in the subject; here an ambiguous base never seeds |
+| 3 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 
 ## 6. Limitations
 

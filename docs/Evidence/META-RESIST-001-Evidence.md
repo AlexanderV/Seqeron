@@ -83,6 +83,8 @@
 - PyPI `cgecore` 2.0.1 `blaster/blaster.py` (ResFinder hit selection, identity and coverage formulas) and PyPI `resfinder` 4.7.3 (`run_resfinder.py`, `cge/resfinder.py`, `cge/config.py`: identity 0.8, coverage 0.6, `acq_overlap` 30).
 - arpcard/rgi `app/HomologModel.py`, `app/Base.py`, `app/Blast.py`, `app/Diamond.py`, `app/MainBase.py` (raw.githubusercontent.com).
 - Oracle `tools/review/oracles/B17/resistance_oracle.py` (runs `Blaster` with BLAST+ 2.12.0).
+- NCBI BLAST+ core sources (raw.githubusercontent.com, `ncbi-cxx-toolkit-public`, `src/algo/blast/core` and `api/blast_nucl_options.cpp`): `na_ungapped.c`, `blast_nalookup.c`, `blast_extend.c`, `greedy_align.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_engine.c`, `blast_hits.c`, `blast_itree.c`, `blast_parameters.c`, `blast_setup.c`, `blast_stat.c` (the megablast pipeline ported as `BlastNucleotideSearch`).
+- Oracle `tools/review/oracles/B17/blastn_oracle.py` (`blastn` 2.12.0, default task, `-dust no -subject`).
 - Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
 
 ## Documented Corner Cases and Failure Modes
@@ -119,7 +121,7 @@ coverage = window / reference-length), not from any hard-coded gene list.
 
 ## Assumptions
 
-None for the alignment model (gapped local alignment on both strands). Declared differences from the reference programs are listed in the algorithm document §5.4.
+None for the alignment model (the `blastn` megablast heuristic on both strands). Declared differences from the reference programs are listed in the algorithm document §5.4.
 
 ---
 

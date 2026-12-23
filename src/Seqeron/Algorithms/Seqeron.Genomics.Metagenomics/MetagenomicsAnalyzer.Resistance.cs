@@ -28,13 +28,6 @@ public static partial class MetagenomicsAnalyzer
     // (cgecore blaster.py: `cut_off and perc_coverage > 20`).
     private const double ResistancePreFilterPercentCoverage = 20.0;
 
-    // megablast reward 1, penalty -2, non-affine gap cost per position reward/2 - penalty = 2.5
-    // (Zhang et al. 2000), all doubled to stay integral.
-    // Bound of the equal-score end extension, in the doubled score units.
-    private const int MegablastXDrop = 40;
-
-    private static readonly ScoringMatrix MegablastScoring = new(Match: 2, Mismatch: -4, GapOpen: 0, GapExtend: -5);
-
     /// <summary>A detected acquired resistance gene.</summary>
     /// <param name="ContigId">Contig carrying the hit.</param>
     /// <param name="ResistanceGene">Name of the matched reference gene.</param>
@@ -82,18 +75,15 @@ public static partial class MetagenomicsAnalyzer
     /// (BLASTn database gene vs contig, then <c>cgecore</c> <c>Blaster</c> hit selection).
     /// </summary>
     /// <remarks>
-    /// <para>Alignment: both strands; candidate regions need an exact word of <paramref name="wordSize"/> A/C/G/T
-    /// (megablast seeding); each region is aligned by the canonical Smith-Waterman
-    /// (<see cref="SequenceAligner.LocalAlign(string, string, ScoringMatrix?)"/>) under the megablast scores
-    /// (reward 1, penalty −2, linear gap 2.5). Ambiguous bases never match. Comparison is case-insensitive.</para>
-    /// <para>Selection (cgecore 2.0.1 <c>blaster.py</c>): HSPs below the identity threshold or covering ≤ 20 % of the
-    /// reference are dropped; among hits of one contig overlapping by at least <paramref name="allowedOverlap"/>
-    /// the higher identity × coverage wins (same interval: higher identity; ties are all kept); extra pieces of an
-    /// already hit gene are combined (split genes); finally the coverage threshold applies. A contig can therefore
-    /// report several genes, one per locus.</para>
-    /// <para>Differences from running ResFinder: BLAST's X-drop heuristic and E-value report cut-off are not
-    /// applied, so a gene interrupted by a long insertion may be reported as one gapped alignment where BLAST
-    /// reports two pieces.</para>
+    /// <para>Alignment: <see cref="BlastNucleotideSearch"/>, the megablast task of <c>blastn</c> that ResFinder runs
+    /// (genes as the subject database, both strands of every contig, ungapped and gapped X-drop, percent-identity
+    /// filter, E-value ≤ 10, no DUST). A gene interrupted by a long insertion is therefore reported in the pieces
+    /// BLAST reports. Comparison is case-insensitive; an ambiguous base is never an identity.</para>
+    /// <para>Selection (cgecore 2.0.1 <c>blaster.py</c>): HSPs covering ≤ 20 % of the reference are dropped (the
+    /// identity threshold is applied by the alignment search); among hits of one contig overlapping by at least
+    /// <paramref name="allowedOverlap"/> the higher identity × coverage wins (same interval: higher identity; ties
+    /// are all kept); extra pieces of an already hit gene are combined (split genes); finally the coverage threshold
+    /// applies. A contig can therefore report several genes, one per locus.</para>
     /// </remarks>
     /// <param name="contigs">Assembled contigs (id, nucleotide sequence).</param>
     /// <param name="referenceGenes">Caller-supplied resistance genes (id, nucleotide sequence, gene name, class),
@@ -130,30 +120,8 @@ public static partial class MetagenomicsAnalyzer
         IEnumerable<ResistanceHit> Iterate()
         {
             var references = referenceGenes.Where(r => !string.IsNullOrEmpty(r.Sequence)).ToList();
-            var strands = new List<(int Reference, bool Reverse, string Sequence)>(references.Count * 2);
-            for (int r = 0; r < references.Count; r++)
-            {
-                string forward = MaskAmbiguous(references[r].Sequence, 'X');
-                strands.Add((r, false, forward));
-                strands.Add((r, true, MaskAmbiguous(DnaSequence.GetReverseComplementString(
-                    SequenceCase.ToUpperAscii(references[r].Sequence)), 'X')));
-            }
-
-            var words = new Dictionary<string, List<(int Strand, int Position)>>(StringComparer.Ordinal);
-            var lookup = words.GetAlternateLookup<ReadOnlySpan<char>>();
-            for (int s = 0; s < strands.Count; s++)
-            {
-                string sequence = strands[s].Sequence;
-                for (int i = 0; i + wordSize <= sequence.Length; i++)
-                {
-                    ReadOnlySpan<char> word = sequence.AsSpan(i, wordSize);
-                    if (word.Contains('X'))
-                        continue;
-                    if (!lookup.TryGetValue(word, out var list))
-                        lookup[word] = list = new List<(int, int)>();
-                    list.Add((s, i));
-                }
-            }
+            var database = new BlastNucleotideSearch.Database(references.Select(r => r.Sequence).ToList(), wordSize);
+            var options = new BlastNucleotideSearch.Options { PercentIdentity = 100.0 * identityThreshold };
 
             var selection = new ResFinderSelection(allowedOverlap);
             var contigIds = new List<string>();
@@ -165,20 +133,26 @@ public static partial class MetagenomicsAnalyzer
                 int contig = contigIds.Count;
                 contigIds.Add(contigId);
 
-                var hsps = FindContigHsps(contig, MaskAmbiguous(sequence, 'N'), strands, lookup, wordSize)
-                    .Where(h => h.Identities * 100.0 / h.Length >= 100.0 * identityThreshold)
-                    .ToList();
-                foreach (var h in hsps)
-                    h.Coverage = (h.Length - h.Gaps) / (double)references[h.Reference].Sequence.Length;
-
-                // blaster.py: database genes by their largest number of identities (BLAST order breaks ties),
-                // the HSPs of one gene in BLAST (score) order.
-                foreach (var gene in hsps.GroupBy(h => h.Reference)
-                             .OrderByDescending(g => g.Max(h => h.Identities))
-                             .ThenByDescending(g => g.Max(h => h.Score))
-                             .ThenBy(g => g.Key))
+                var hsps = database.Search(sequence, options).Select(h => new ResistanceHsp
                 {
-                    foreach (var h in gene.OrderByDescending(h => h.Score).ThenBy(h => h.QueryStart))
+                    Contig = contig,
+                    Reference = h.SubjectIndex,
+                    Reverse = h.IsReverseStrand,
+                    Identities = h.Identities,
+                    Gaps = h.Gaps,
+                    Length = h.Columns,
+                    QueryStart = h.QueryStart + 1,
+                    QueryEnd = h.QueryEnd + 1,
+                    SubjectStart = h.SubjectStart + 1,
+                    SubjectEnd = h.SubjectEnd + 1,
+                    Coverage = (h.Columns - h.Gaps) / (double)references[h.SubjectIndex].Sequence.Length,
+                });
+
+                // blaster.py: database genes by their largest number of identities (the stable sort keeps BLAST order
+                // for ties), the HSPs of one gene in BLAST order.
+                foreach (var gene in hsps.GroupBy(h => h.Reference).OrderByDescending(g => g.Max(h => h.Identities)))
+                {
+                    foreach (var h in gene)
                     {
                         if (h.Coverage * 100 > ResistancePreFilterPercentCoverage)
                             selection.Add(h);
@@ -211,9 +185,9 @@ public static partial class MetagenomicsAnalyzer
 
     /// <summary>
     /// Exact-marker search: reports every database motif that occurs completely and without differences in a
-    /// gene, on either strand. It is <see cref="FindAntibioticResistanceGenes"/> with identity and coverage 1 and
-    /// the whole motif as seed, one motif at a time, so overlapping motifs are all reported. For homology-based
-    /// detection with full reference genes use <see cref="FindAntibioticResistanceGenes"/>.
+    /// gene, on either strand (case-insensitive, U read as T, ambiguous bases never match). Overlapping motifs are
+    /// all reported. For homology-based detection with full reference genes use
+    /// <see cref="FindAntibioticResistanceGenes"/>.
     /// </summary>
     /// <returns>(gene id, hit name, antibiotic class, BLAST identity of the match = 1).</returns>
     /// <exception cref="ArgumentNullException">If an argument is null.</exception>
@@ -229,19 +203,25 @@ public static partial class MetagenomicsAnalyzer
 
         IEnumerable<(string, string, string, double)> Iterate()
         {
-            foreach (var gene in genes)
-            {
-                foreach (var entry in resistanceDatabase)
-                {
-                    if (string.IsNullOrEmpty(entry.Key))
-                        continue;
+            var motifs = resistanceDatabase
+                .Where(entry => !string.IsNullOrEmpty(entry.Key))
+                .Select(entry => (
+                    Forward: MaskAmbiguous(entry.Key, 'X'),
+                    Reverse: MaskAmbiguous(DnaSequence.GetReverseComplementString(SequenceCase.ToUpperAscii(entry.Key)), 'X'),
+                    entry.Value.Name,
+                    entry.Value.AntibioticClass))
+                .ToList();
 
-                    var hits = FindAntibioticResistanceGenes(
-                        new[] { gene },
-                        new[] { (entry.Key, entry.Key, entry.Value.Name, entry.Value.AntibioticClass) },
-                        identityThreshold: 1.0, coverageThreshold: 1.0, wordSize: entry.Key.Length);
-                    foreach (var hit in hits.Take(1))
-                        yield return (hit.ContigId, hit.ResistanceGene, hit.AntibioticClass, hit.PercentIdentity);
+            foreach (var (geneId, sequence) in genes)
+            {
+                if (string.IsNullOrEmpty(sequence))
+                    continue;
+
+                string gene = MaskAmbiguous(sequence, 'N');
+                foreach (var (forward, reverse, name, antibioticClass) in motifs)
+                {
+                    if (gene.Contains(forward, StringComparison.Ordinal) || gene.Contains(reverse, StringComparison.Ordinal))
+                        yield return (geneId, name, antibioticClass, 1.0);
                 }
             }
         }
@@ -262,164 +242,47 @@ public static partial class MetagenomicsAnalyzer
 
     private sealed class ResistanceHsp
     {
-        public int Contig, Reference, Score, Identities, Gaps, Length;
+        public int Contig, Reference, Identities, Gaps, Length;
         public int QueryStart, QueryEnd, SubjectStart, SubjectEnd;   // 1-based inclusive
         public bool Reverse;
         public double Coverage;
-    }
-
-    /// <summary>Seeded search of all reference strands in one contig; the alignment itself is the canonical aligner's.</summary>
-    private static List<ResistanceHsp> FindContigHsps(
-        int contigIndex, string contig,
-        List<(int Reference, bool Reverse, string Sequence)> strands,
-        Dictionary<string, List<(int Strand, int Position)>>.AlternateLookup<ReadOnlySpan<char>> words,
-        int wordSize)
-    {
-        var seeds = new List<(int Strand, int Contig, int Reference)>();
-        for (int i = 0; i + wordSize <= contig.Length; i++)
-        {
-            if (words.TryGetValue(contig.AsSpan(i, wordSize), out var list))
-            {
-                foreach (var (strand, position) in list)
-                    seeds.Add((strand, i, position));
-            }
-        }
-
-        var results = new List<ResistanceHsp>();
-        foreach (var group in seeds.GroupBy(s => s.Strand).OrderBy(g => g.Key))
-        {
-            var (referenceIndex, reverse, reference) = strands[group.Key];
-            int m = reference.Length;
-            var rectangles = new List<(int CStart, int CEnd, int RStart, int REnd)>(); // 0-based, end exclusive
-
-            foreach (var seed in group.OrderBy(s => s.Contig).ThenBy(s => s.Reference))
-            {
-                bool Covered() => rectangles.Any(r =>
-                    seed.Contig >= r.CStart && seed.Contig + wordSize <= r.CEnd
-                    && seed.Reference >= r.RStart && seed.Reference + wordSize <= r.REnd);
-                if (Covered())
-                    continue;
-
-                int diagonal = seed.Contig - seed.Reference;
-                int padding = m / 4 + 50;
-                int floor = 0, ceiling = contig.Length;
-                while (true)
-                {
-                    int low = Math.Max(floor, diagonal - padding);
-                    int high = Math.Min(ceiling, diagonal + m + padding);
-                    var alignment = SequenceAligner.LocalAlign(contig.Substring(low, high - low), reference, MegablastScoring);
-                    if (alignment.Score <= 0)
-                        break;
-
-                    int cStart = low + alignment.StartPosition1, cEnd = low + alignment.EndPosition1 + 1;
-                    // An alignment reaching a window edge that is not a contig end may continue beyond it.
-                    if ((cStart == low && low > floor) || (cEnd == high && high < ceiling))
-                    {
-                        padding *= 2;
-                        continue;
-                    }
-
-                    // Equal-score extension towards the gene start (see ZeroScoreExtension).
-                    int rStart = alignment.StartPosition2, rEnd = alignment.EndPosition2 + 1;
-                    int left = reverse ? 0 : ZeroScoreExtension(contig, cStart - 1, reference, rStart - 1, -1);
-                    int right = reverse ? ZeroScoreExtension(contig, cEnd, reference, rEnd, 1) : 0;
-                    int extensionMatches = CountMatches(contig, cStart - left, reference, rStart - left, left)
-                        + CountMatches(contig, cEnd, reference, rEnd, right);
-                    cStart -= left;
-                    rStart -= left;
-                    cEnd += right;
-                    rEnd += right;
-
-                    var rectangle = (cStart, cEnd, rStart, rEnd);
-                    if (!rectangles.Contains(rectangle))
-                    {
-                        rectangles.Add(rectangle);
-                        var statistics = SequenceAligner.CalculateStatistics(alignment, MegablastScoring);
-                        results.Add(new ResistanceHsp
-                        {
-                            Contig = contigIndex,
-                            Reference = referenceIndex,
-                            Reverse = reverse,
-                            Score = alignment.Score,
-                            Identities = statistics.Matches + extensionMatches,
-                            Gaps = statistics.Gaps,
-                            Length = statistics.AlignmentLength + left + right,
-                            QueryStart = cStart + 1,
-                            QueryEnd = cEnd,
-                            SubjectStart = reverse ? m - rEnd + 1 : rStart + 1,
-                            SubjectEnd = reverse ? m - rStart : rEnd,
-                        });
-                    }
-
-                    // The window's best alignment lies beside the seed (another copy): cut it off and realign.
-                    if (cEnd <= seed.Contig)
-                        floor = cEnd;
-                    else if (cStart >= seed.Contig + wordSize)
-                        ceiling = cStart;
-                    else
-                        break;
-                }
-            }
-        }
-
-        return results;
-    }
-
-    /// <summary>Length of the longest gapless extension from (<paramref name="i"/>, <paramref name="j"/>) in
-    /// direction <paramref name="step"/> that leaves the score unchanged (a higher one cannot follow a local
-    /// maximum). Of equally scoring alignments megablast reports the longer one at the gene's start and the
-    /// shorter one at its end; Smith-Waterman reports the shorter one at both.</summary>
-    private static int ZeroScoreExtension(string contig, int i, string reference, int j, int step)
-    {
-        int score = 0, best = 0;
-        for (int length = 1;
-             i >= 0 && i < contig.Length && j >= 0 && j < reference.Length && score > -MegablastXDrop;
-             length++, i += step, j += step)
-        {
-            score += contig[i] == reference[j] ? MegablastScoring.Match : MegablastScoring.Mismatch;
-            if (score == 0)
-                best = length;
-        }
-
-        return best;
-    }
-
-    private static int CountMatches(string contig, int i, string reference, int j, int length)
-    {
-        int matches = 0;
-        for (int k = 0; k < length; k++)
-        {
-            if (contig[i + k] == reference[j + k])
-                matches++;
-        }
-
-        return matches;
     }
 
     /// <summary>Port of the hit selection of cgecore <c>Blaster</c> (<c>compare_results</c>,
     /// <c>calculate_new_length</c> and the final coverage filter).</summary>
     private sealed class ResFinderSelection(int allowedOverlap)
     {
-        private readonly List<ResistanceHsp> _results = new();                  // insertion-ordered gene_results
-        private readonly Dictionary<int, List<ResistanceHsp>> _split = new();   // gene_split
+        // blaster.py hit_id "contig:qstart..qend:gene:score%f": HSPs sharing it are one entry, and the later one
+        // replaces the earlier in place (megablast reports such copies for repeated gene segments).
+        private readonly record struct HitId(int Contig, int QueryStart, int QueryEnd, int Reference, string Score);
+
+        private readonly OrderedDictionary<HitId, ResistanceHsp> _results = new();   // gene_results
+        private readonly Dictionary<int, List<HitId>> _split = new();                // gene_split
+
+        private static double PercentIdentityOf(ResistanceHsp hit) => 100.0 * hit.Identities / hit.Length;
+
+        private static double ScoreOf(ResistanceHsp hit) => PercentIdentityOf(hit) * hit.Coverage;
 
         public void Add(ResistanceHsp hit)
         {
+            var id = new HitId(hit.Contig, hit.QueryStart, hit.QueryEnd, hit.Reference,
+                ScoreOf(hit).ToString("F6", System.Globalization.CultureInfo.InvariantCulture));
             bool save = true;
-            foreach (var old in _results.ToArray())
+            foreach (var (oldId, old) in _results.ToArray())
             {
                 bool removeOld = false;
                 if (hit.Reference == old.Reference)
                 {
                     if (old.Contig != hit.Contig)
                     {
-                        if (_split.ContainsKey(hit.Reference))
-                            AddSplit(hit.Reference, hit);
+                        ExtendSplit(hit.Reference, id);
                     }
                     else if (hit.SubjectStart < old.SubjectStart || hit.SubjectEnd > old.SubjectEnd)
                     {
-                        AddSplit(old.Reference, hit);
-                        AddSplit(old.Reference, old);
+                        if (!_split.TryGetValue(old.Reference, out var pieces))
+                            _split[old.Reference] = pieces = new List<HitId>();
+                        AddOnce(pieces, id);
+                        AddOnce(pieces, oldId);
                     }
                 }
 
@@ -430,78 +293,53 @@ public static partial class MetagenomicsAnalyzer
                     if (lengths - union < allowedOverlap)
                         continue;
 
-                    double newScore = 100.0 * hit.Identities / hit.Length * hit.Coverage;
-                    double oldScore = 100.0 * old.Identities / old.Length * old.Coverage;
-
                     if (old.QueryStart == hit.QueryStart && old.QueryEnd == hit.QueryEnd)
                     {
-                        double newIdentity = 100.0 * hit.Identities / hit.Length;
-                        double oldIdentity = 100.0 * old.Identities / old.Length;
-                        if (newIdentity > oldIdentity)
-                        {
-                            removeOld = true;
-                            if (_split.ContainsKey(hit.Reference))
-                                AddSplit(hit.Reference, hit);
-                        }
-                        else if (newIdentity == oldIdentity)
-                        {
-                            if (_split.ContainsKey(hit.Reference))
-                                AddSplit(hit.Reference, hit);
-                        }
-                        else
+                        if (PercentIdentityOf(hit) < PercentIdentityOf(old))
                         {
                             save = false;
-                            RemoveSplit(hit.Reference, hit);
+                            RemoveSplit(hit.Reference, id);
                             break;
                         }
+
+                        removeOld = PercentIdentityOf(hit) > PercentIdentityOf(old);
+                        ExtendSplit(hit.Reference, id);
                     }
                     else if (union <= lengths)
                     {
-                        if (newScore > oldScore)
+                        if (ScoreOf(hit) < ScoreOf(old))
                         {
-                            removeOld = true;
-                            if (_split.ContainsKey(hit.Reference))
-                                AddSplit(hit.Reference, hit);
-                        }
-                        else if (newScore == oldScore)
-                        {
-                            if ((int)(hit.Coverage * 100) == (int)(old.Coverage * 100))
-                            {
-                                if (hit.Length > old.Length)
-                                    removeOld = true;
-                                else if (old.Length > hit.Length)
-                                    save = false;
-                            }
-
-                            if (_split.ContainsKey(hit.Reference))
-                                AddSplit(hit.Reference, hit);
-                        }
-                        else
-                        {
-                            RemoveSplit(hit.Reference, hit);
+                            RemoveSplit(hit.Reference, id);
                             save = false;
                             break;
                         }
+
+                        bool sameCoverage = (int)(hit.Coverage * 100) == (int)(old.Coverage * 100);
+                        if (ScoreOf(hit) > ScoreOf(old) || (sameCoverage && hit.Length > old.Length))
+                            removeOld = true;
+                        else if (sameCoverage && old.Length > hit.Length)
+                            save = false;
+                        ExtendSplit(hit.Reference, id);
                     }
                 }
 
                 if (removeOld)
                 {
-                    _results.Remove(old);
-                    RemoveSplit(old.Reference, old);
+                    _results.Remove(oldId);
+                    RemoveSplit(old.Reference, oldId);
                 }
             }
 
             if (save)
-                _results.Add(hit);
+                _results[id] = hit;
             else
-                RemoveSplit(hit.Reference, hit);
+                RemoveSplit(hit.Reference, id);
         }
 
         public List<(ResistanceHsp Hsp, double Coverage, bool Split)> Finish(double minPercentCoverage, Func<int, int> referenceLength)
         {
             var kept = new List<(ResistanceHsp, double, bool)>();
-            foreach (var hit in _results.ToArray())
+            foreach (var (id, hit) in _results.ToArray())
             {
                 double coverage = hit.Coverage;
                 bool split = false;
@@ -509,8 +347,10 @@ public static partial class MetagenomicsAnalyzer
                 {
                     int length = 0, start = 0, end = 0;
                     bool first = true;
-                    foreach (var piece in pieces.Where(_results.Contains))
+                    foreach (var pieceId in pieces)
                     {
+                        if (!_results.TryGetValue(pieceId, out var piece))
+                            continue;
                         if (first)
                         {
                             (length, start, end) = (piece.Length, piece.SubjectStart, piece.SubjectEnd);
@@ -544,7 +384,7 @@ public static partial class MetagenomicsAnalyzer
                 }
                 else
                 {
-                    _results.Remove(hit);
+                    _results.Remove(id);
                     _split.Remove(hit.Reference);
                 }
             }
@@ -552,18 +392,23 @@ public static partial class MetagenomicsAnalyzer
             return kept;
         }
 
-        private void AddSplit(int reference, ResistanceHsp hit)
-        {
-            if (!_split.TryGetValue(reference, out var list))
-                _split[reference] = list = new List<ResistanceHsp>();
-            if (!list.Contains(hit))
-                list.Add(hit);
-        }
-
-        private void RemoveSplit(int reference, ResistanceHsp hit)
+        // A gene already recorded as split gains this piece.
+        private void ExtendSplit(int reference, HitId id)
         {
             if (_split.TryGetValue(reference, out var list))
-                list.Remove(hit);
+                AddOnce(list, id);
+        }
+
+        private static void AddOnce(List<HitId> list, HitId id)
+        {
+            if (!list.Contains(id))
+                list.Add(id);
+        }
+
+        private void RemoveSplit(int reference, HitId id)
+        {
+            if (_split.TryGetValue(reference, out var list))
+                list.Remove(id);
         }
     }
 
