@@ -17,6 +17,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "alignment_statistics",
+        "bwa_mem",
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
@@ -50,6 +51,13 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "abyss_pop_bubbles",
         "abyss_scaffold",
         "abyss_filter_graph",
+        "abyss_pe",
+        "abyss_adj_list",
+        "abyss_convert_graph",
+        "abyss_merge_contigs",
+        "abyss_map",
+        "abyss_overlap",
+        "abyss_simple_graph",
         "sspace_scaffold",
         "estimate_insert_size",
         "find_all_overlaps",

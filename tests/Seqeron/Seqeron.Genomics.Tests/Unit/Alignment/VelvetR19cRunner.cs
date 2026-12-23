@@ -183,8 +183,8 @@ internal static class VelvetR19cRunner
         var report = new VelvetRunReport { ExportFiles = true, ReferenceHeaders = refs.Count > 0 ? refIdx.Select(i => all.Names[i]).ToList() : null };
         var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, row.GetProperty("k").GetInt32(),
             expCov.ValueKind == JsonValueKind.String ? null : expCov.GetDouble(),
-            minPairCount: (int?)Num(vg, "min_pair") ?? 5, minContigLength: vg.GetProperty("minlen").GetInt32(), cleanGraph: true,
-            coverageCutoff: cut == "auto" ? 0 : double.Parse(cut, System.Globalization.CultureInfo.InvariantCulture), autoCoverageCutoff: cut == "auto", coverageMask: vg.GetProperty("mask").GetInt32(),
+            minPairCount: (int?)Num(vg, "min_pair") ?? 5, minContigLength: vg.GetProperty("minlen").GetInt32(),
+            coverageCutoff: cut == "auto" ? null : double.Parse(cut, System.Globalization.CultureInfo.InvariantCulture), autoCoverageCutoff: cut == "auto", coverageMask: vg.GetProperty("mask").GetInt32(),
             longReads: longs.Count > 0 ? longs : null, longMultCutoff: (int?)Num(vg, "long_mult") ?? 2, longCoverageCutoff: Num(vg, "long_cov") ?? -1,
             references: refs.Count > 0 ? refs : null, longReadLibrary: longLib, report: report, emulatePackagedVelvetgUnguardedRead: true, readOrder: order, velvethHashLength: row.GetProperty("k").GetInt32() % 2 == 0,
             readMappings: sam?.Mappings.Select(m => (IReadOnlyList<(int ReferenceId, long Position)>?)m).ToList());
@@ -213,9 +213,9 @@ internal static class VelvetR19cRunner
 
     /// <summary>
     /// The Rock Band default-route gate (F1654, flipped in R21a): for a row of one unpaired short library and <c>-long</c> reads with a numeric <c>-exp_cov</c> and <c>-cov_cutoff</c> and no mask, whether
-    /// <see cref="SequenceAssembler.ResolveRepeatsWithLongReads"/> with its default route (no <c>velvetGraph</c> argument) gives the contigs of the real velvetg, and whether the explicit <c>velvetGraph: true</c> does; null = row not eligible.
+    /// <see cref="SequenceAssembler.ResolveRepeatsWithLongReads"/> gives the contigs of the real velvetg; null = row not eligible.
     /// </summary>
-    internal static (bool DefaultRoute, bool NodeRoute, bool NumericOptions)? RockBandRoutes(JsonElement row)
+    internal static (bool DefaultRoute, bool NumericOptions)? RockBandRoutes(JsonElement row)
     {
         var files = row.GetProperty("files").EnumerateArray().ToList();
         var vg = row.GetProperty("vg");
@@ -232,16 +232,14 @@ internal static class VelvetR19cRunner
         int minLength = vg.GetProperty("minlen").GetInt32();
         double? expCov = vg.GetProperty("exp_cov").ValueKind == JsonValueKind.String ? null : vg.GetProperty("exp_cov").GetDouble();
         string cutText = vg.GetProperty("cov_cutoff").GetString()!;
-        double cutoff = cutText == "auto" ? 0 : double.Parse(cutText, System.Globalization.CultureInfo.InvariantCulture);
+        double? cutoff = cutText == "auto" ? null : double.Parse(cutText, System.Globalization.CultureInfo.InvariantCulture);
         int mult = (int?)Num(vg, "long_mult") ?? 2;
         double longCov = Num(vg, "long_cov") ?? -1;
-        bool Run(bool explicitNode)
+        bool Run()
         {
             try
             {
-                var got = explicitNode
-                    ? SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, cleanGraph: true, velvetGraph: true, autoCoverageCutoff: cutText == "auto")
-                    : SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, cleanGraph: true, autoCoverageCutoff: cutText == "auto");
+                var got = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, autoCoverageCutoff: cutText == "auto", coverageMask: 0, minPairCount: (int?)Num(vg, "min_pair") ?? 5);
                 return CanonSorted(got).SequenceEqual(want);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
@@ -250,7 +248,7 @@ internal static class VelvetR19cRunner
             }
         }
 
-        return (Run(false), Run(true), numeric);
+        return (Run(), numeric);
     }
 
     internal static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));

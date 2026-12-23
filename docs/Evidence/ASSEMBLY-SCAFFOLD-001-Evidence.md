@@ -484,3 +484,38 @@ The `-scaffolding` gap jumps (`shortReadPairs.c` `pushNeighbours` `force_jumps`,
 **Duplication removed / avoided:** the contiguity statistics reuse `CalculateAbyssContiguity` (one shared core `AbyssContiguityOf`); the graph model is `PoGraph` of the PathOverlap port (now implements the shared `IAbyssGraph`, with `RemoveEdge` added) and `ScGraph` (distance-estimate edge property) implements the same interface, so `depthFirstSearch`, `assembleDFS`, transitive edges, `constrainedSearch` and bubble discovery exist once; the NW aligner is shared by PathConsensus and PopBubbles; `ReverseComplementKeepCase`, `AbyssAmbiguityOr` / `AbyssAmbiguityToBitmask` of the MergeContigs port are reused.
 
 **Not done / limitations (each with the reason):** `AdjList`, `Overlap`, `SimpleGraph` (the stage tests feed the real files); `MergeContigs` as a whole-graph tool (F1372 spells paths only); `abyss-scaffold` FASTA / GFA / ASQG / SAM graph inputs and `--db`; graph formats other than ADJ (and dot for MergePaths / abyss-scaffold) of the other tools; verbose output; `MergePaths -j > 1` (edge insertion order depends on thread scheduling; the oracle runs `-j1`); PopBubbles with more than 16 branches (libstdc++ `std::sort` is unstable there; the port keeps the input order of equal coverage); `removeSubsumedPaths` reads `end()->first` of the `std::map` when the last erased id is the last element (undefined behaviour in the binary; treated as no match, no corpus row differs). No default flipped.
+
+## R24c addendum (F2260-F2261, F2280, F2285)
+
+Sources: apt `sspace` 2.1.1+dfsg-7 (`SSPACE_Basic_v2.0.pl`, `bin/ExtendOrFormatContigs.pl`, read as text) with apt `bowtie` 1.3.1; apt `abyss` 2.3.7 `PopBubbles`; apt `bowtie2` 2.5.2.
+
+- **F2260.** `BuildScaffoldLinksFromPairs` default = the SSPACE mapping step (was the Bowtie 2 heuristic: 69/80 runs differ). Real `.final.evidence` equal on 80/80 (`sspace_real_oracle`) and 64/64 (`sspace_default_links_real_oracle`, 16 cases x 4 option sets: `-g` 0-2, `-z 300`, reads with N, mismatch rate 0-2 %). Bowtie 2 stays the explicit mode `ReadPlacementOptions.EndToEnd` (case 0: 44 links against 42).
+- **F2261.** `-z` removes contigs before the mapping (`ExtendOrFormatContigs.pl` `FormatContigs`), so they take no part in `-m 1`; mapping first and filtering the pairs afterwards gives other links on the new corpus. The former MCP `sspace` placement filtered afterwards.
+- **F2280.** `PopBubbles` orders branches with `std::sort`; above 16 branches a stable sort differs on ties. 80 real graphs (17-120 branches, `abyss_popbubbles_real_oracle.py many`) equal.
+- **F2285.** `b10-binaries-handoff/compare-driver`: passes read name, qualities and `--ignore-quals` to `AlignRead`; local run of the bowtie2 stage with apt bowtie2 2.5.2: 600/600 reads equal (POS, strand, CIGAR, AS, XS, MAPQ) in each of end-to-end, local, end-to-end `--ignore-quals`.
+
+## R25a addendum: ABySS 2.3.7 `AdjList`, `MergeContigs`, `abyss-map`, `Overlap`, `SimpleGraph`, graph formats and `abyss-pe` (F2300-F2306)
+
+Binaries: apt `abyss` 2.3.7-2ubuntu3 (`/usr/bin/abyss-pe`, `/usr/lib/abyss/*`), run as root with `OMPI_ALLOW_RUN_AS_ROOT`. Source read as text only, raw files of tag 2.3.7: `Assembly/{DBG,SequenceCollection,AssembleAlgorithm,LoadAlgorithm,BubbleAlgorithm,ErodeAlgorithm,TrimAlgorithm}.h`, `ABYSS/abyss.cc`, `Common/{Kmer,city,SuffixArray,ContigProperties,Estimate,ContigNode}`, `AdjList/AdjList.cpp`, `MergePaths/MergeContigs.cpp`, `Map/map.cc`, `FMIndex/FMIndex.h`, `Overlap/Overlap.cpp`, `SimpleGraph/SimpleGraph.cpp`, `DistanceEst/DistanceEst.cpp`, `DataLayer/{FastaReader.cpp,FastaIndex.h}`, `Graph/{GraphIO,AdjIO,DotIO,GfaIO,AsqgIO,SAMIO,FastaIO,DistIO,ContigGraph,ContigGraphAlgorithms}.h`; the google sparsehash 2.0.3 headers of the apt package `libsparsehash-dev`; `/usr/bin/abyss-pe` itself.
+
+Reference numbers (real binary = port unless noted):
+
+| Oracle rows | Result |
+|-------------|--------|
+| `ABYSS` contig file `x-1.fa`, 64 libraries (ids, lengths, k-mer coverage, order, orientation) | 64 / 64 byte-equal |
+| `abyss-pe`, 64 + 120 libraries, all output files | 184 / 184 equal (140 succeed, 44 abort in both) |
+| `AdjList` (6 formats, k 5-31, m, SS, IUPAC) | 181 equal, 39 abort in both |
+| `abyss-todot` (6 inputs x 7 outputs) | 238 equal, 22 abort in both |
+| `MergeContigs` | 204 equal, 30 abort in both |
+| `abyss-map` | 160 / 160 |
+| `Overlap` (dist and dot estimates) | 240 / 240 |
+| `SimpleGraph` | 233 equal, 7 abort in both |
+| `abyss-scaffold` with GFA1 / GFA2 / ASQG / SAM / FASTA / dot graph inputs | 136 equal, 24 abort in both |
+
+Observed binary behaviour (all reproduced): `abyss-pe` without `np=`/`B=` but with explicit goals runs the serial `ABYSS`; with `np=1` it runs `ABYSS-P` (different contig order, not compared). `DistanceEst` writes nothing for a single contig. `graph=asqg` fails (`MergeContigs: unrecognized option '--asqg'`).
+
+## R25b addendum: SSPACE TAB libraries, evidence, `-p`, `-T` (F2350-F2353)
+
+Sources opened (text of apt sspace 2.1.1+dfsg-7): `SSPACE_Basic.pl`, `bin/readLibFiles.pl`, `bin/ExtendOrFormatContigs.pl`, `bin/PairingAndScaffolding.pl` (`parseTabFile`, `parseEvidenceFile`, `updateContigs`, `pairContigs`, `readBowtieMultThread`), `dotlib/DotLib.pm`.
+
+Oracle: `tools/review/oracles/B10/sspace_tab_real_oracle.py` (real sspace 2.1.1 + bowtie 1.3.1), frozen `TestData/Assembly/sspace_tab_real_oracle.jsonl.gz`: 150 runs (50 cases, 1-3 libraries, TAB and read libraries, orientations FR/RF/FF/RR, `-k 1-5`, `-a 0.3-0.9`, `-n 10-40`, `-T 2/4`, `-p 1`, `-x 1`). Port: final scaffolds, `.final.evidence`, `.dot` and the nine "READ PAIRS STATS" numbers per library equal on 150/150. `-T`: 96 further real runs of read libraries with `-T 2`/`-T 4` give the same files as `-T 1`.

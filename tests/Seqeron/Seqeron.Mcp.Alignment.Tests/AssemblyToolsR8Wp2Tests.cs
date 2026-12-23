@@ -29,9 +29,9 @@ public class AssemblyToolsR8Wp2Tests
     {
         string g = "ACGTTGCAAGGCTTACCGATAGCGCATTAGGCCTAATCGGATCCAGTCAGGTTCAAGCTA";
         string asqg = $"HT\tVN:i:1\tER:f:0\tOL:i:5\tTE:i:0\nVT\tA\t{g[0..30]}\nVT\tB\t{g[10..40]}\nVT\tC\t{g[25..55]}\nED\tA B 10 29 30 0 19 30 0 0\nED\tB C 15 29 30 0 14 30 0 0\n";
-        var plain = AlignmentTools.ProcessSgaAsqg(asqg);
-        var dto = AlignmentTools.ProcessSgaAsqg(asqg, simplify: true);
-        var core = SequenceAssembler.ProcessSgaAsqg(asqg, simplify: true);
+        var plain = AlignmentTools.ProcessSgaAsqg(asqg, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false);
+        var dto = AlignmentTools.ProcessSgaAsqg(asqg, exactMode: false, simplify: true, smoothingRounds: 0, fullAssemble: false);
+        var core = SequenceAssembler.ProcessSgaAsqg(asqg, exactMode: false, simplify: true, smoothingRounds: 0, fullAssemble: false);
         Assert.Multiple(() =>
         {
             Assert.That(plain.Graph.Vertices, Has.Length.EqualTo(3));
@@ -47,8 +47,8 @@ public class AssemblyToolsR8Wp2Tests
     {
         string g = "ACGTTGCAAGGCTTACCGATAGCGCATTAGGCCTAATCGGATCCAGTCAGGTTCAAGCTA";
         string asqg = $"HT\tVN:i:1\tER:f:0\tOL:i:5\tTE:i:0\nVT\tA\t{g[0..30]}\nVT\tB\t{g[10..40]}\nVT\tC\t{g[25..55]}\nED\tA B 10 29 30 0 19 30 0 0\nED\tB C 15 29 30 0 14 30 0 0\n";
-        var dto = AlignmentTools.ProcessSgaAsqg(asqg, smoothingRounds: 3);
-        var core = SequenceAssembler.ProcessSgaAsqg(asqg, smoothingRounds: 3);
+        var dto = AlignmentTools.ProcessSgaAsqg(asqg, exactMode: false, smoothingRounds: 3, fullAssemble: false);
+        var core = SequenceAssembler.ProcessSgaAsqg(asqg, exactMode: false, smoothingRounds: 3, fullAssemble: false);
         Assert.Multiple(() =>
         {
             Assert.That(dto.Graph.Vertices, Has.Length.EqualTo(1));

@@ -229,7 +229,7 @@ public static partial class SequenceAssembler
 
         private static readonly Bowtie2SearchOptions DefaultHeuristic = new();
 
-        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults with the Bowtie 2 heuristic search (also the default placement of <c>CalculateCoverage</c>, <c>PlaceReadPairs</c> and <c>BuildScaffoldLinksFromPairs</c>).</summary>
+        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults with the Bowtie 2 heuristic search (also the default placement of <c>CalculateCoverage</c> and <c>PlaceReadPairs</c>; <c>BuildScaffoldLinksFromPairs</c> maps as SSPACE does unless this model is passed).</summary>
         public static ReadPlacementOptions EndToEnd { get; } = new();
 
         /// <summary>The exhaustive end-to-end model (the default before R21b): the best score-model alignment inside the pigeonhole windows; see <see cref="ExhaustiveSearch"/>.</summary>
@@ -248,7 +248,7 @@ public static partial class SequenceAssembler
         /// <summary>
         /// Whole-read exact placement (minimum alignment score 0), the model of Bowtie 1 <c>-v 0</c> that SSPACE-Basic maps with by default (<c>bowtie -v $gaps -m 1</c>, <c>-g 0</c>); pair it
         /// with <c>uniqueOnly</c> (<c>-m 1</c>) in <see cref="PlaceReadPairs"/> / <see cref="BuildScaffoldLinksFromPairs"/>. Against the real sspace 2.1.1 it gives the same links and gaps on
-        /// every frozen run (R16-WP8); the Bowtie 2 end-to-end default also places reads with mismatches and so counts pairs SSPACE does not.
+        /// every frozen run (R16-WP8); the Bowtie 2 end-to-end model also places reads with mismatches and so counts pairs SSPACE does not.
         /// </summary>
         public static ReadPlacementOptions Bowtie1Exact { get; } = new() { ScoreMin = new BowtieFunction('C', 0, 0), ExhaustiveSearch = true };
 

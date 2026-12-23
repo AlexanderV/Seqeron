@@ -33,7 +33,7 @@ public class SequenceAssembler_PebbleVelvetResidual_Tests
     private static IReadOnlyList<string> Run(JsonElement row, bool local = true) =>
         ResolveRepeatsWithLibraries(Reads(row), Libraries(row), row.GetProperty("k").GetInt32(), Nullable(row, "expCov"),
             row.GetProperty("minPair").GetInt32(), row.GetProperty("frac").GetDouble(), 0,
-            row.GetProperty("single").GetBoolean(), row.GetProperty("jumps").GetBoolean(), localCorrection: local);
+            row.GetProperty("single").GetBoolean(), row.GetProperty("jumps").GetBoolean(), cleanGraph: false, localCorrection: local, coverageMask: 0); // uncleaned graph (explicit mode since R24a)
 
     // ---------------- F641: estimateLibraryInsertLength ----------------
 
@@ -49,7 +49,7 @@ public class SequenceAssembler_PebbleVelvetResidual_Tests
             if (libs.Count != 1 || libs[0].GetProperty("ins").ValueKind != JsonValueKind.Null || Nullable(row, "expCov") is null)
                 continue;
             compared++;
-            var withTrue = ResolveRepeatsWithLibraries(Reads(row), [new PebbleLibrary(Libraries(row)[0].Pairs, 140, 12)], row.GetProperty("k").GetInt32(), Nullable(row, "expCov"));
+            var withTrue = ResolveRepeatsWithLibraries(Reads(row), [new PebbleLibrary(Libraries(row)[0].Pairs, 140, 12)], row.GetProperty("k").GetInt32(), Nullable(row, "expCov"), cleanGraph: false, autoCoverageCutoff: false, coverageMask: 0);
             if (withTrue.SequenceEqual(Run(row))) same++;
         }
 

@@ -75,7 +75,7 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         double? Nullable(string n) => c.GetProperty(n).ValueKind == JsonValueKind.Null ? null : c.GetProperty(n).GetDouble();
-        return AssembleDeBruijnSpades(reads, ks, Nullable("ecBound"), Nullable("meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, library);
+        return AssembleDeBruijnSpades(reads, ks, Nullable("ecBound"), Nullable("meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, library, disableRepeatResolution: true);
     }
 
     private static string[] Strings(JsonElement c, string name) => c.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -152,9 +152,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         // L = G[0,250), R = G[238,500): the tips overlap by 12 bases, k = 15 -> gap 3; two pairs span it (weight 2 >= weight_threshold 2.0)
         var reads = TwoSegmentPairs(spanning: 2);
         var lib = new SpadesPairedLibrary(150, 15);
-        var with = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, lib);
+        var with = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, lib, disableRepeatResolution: true);
         Assert.That(with.Contigs, Is.EqualTo(new[] { Canonical(Genome) }), "the closed gap makes one contig of the whole genome");
-        var without = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false });
+        var without = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
         Assert.That(without.Contigs.Select(c => c.Length).OrderBy(x => x), Is.EqualTo(new[] { 250, 262 }), "two tips (|L| = 250, |R| = 262) without the library");
     }
 
@@ -164,9 +164,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var reads = TwoSegmentPairs(spanning: 1);
         var lib = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs.Select(c => c.Length).OrderBy(x => x), Is.EqualTo(new[] { 250, 262 }));
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs.Select(c => c.Length).OrderBy(x => x), Is.EqualTo(new[] { 250, 262 }));
         var one = options with { GapCloser = new SpadesGapCloserOptions { WeightThreshold = 1.0 } };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, one, lib).Contigs, Is.EqualTo(new[] { Canonical(Genome) }), "weight_threshold 1.0 accepts one pair");
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, one, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }), "weight_threshold 1.0 accepts one pair");
     }
 
     [Test]
@@ -176,9 +176,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var reads = TwoSegmentPairs(spanning: 3, overlap: 8);
         var lib = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Has.Count.EqualTo(2));
         var lenient = options with { GapCloser = new SpadesGapCloserOptions { MinimalIntersection = 5 } };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, lenient, lib).Contigs, Is.EqualTo(new[] { Canonical(Genome) }), "minimal_intersection 5 reaches overlap 8");
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, lenient, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }), "minimal_intersection 5 reaches overlap 8");
     }
 
     [Test]
@@ -189,9 +189,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         string genome = Genome[..236] + new string('A', 14) + Genome[250..];
         var lib = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        var got = AssembleDeBruijnSpades(TwoSegmentPairs(spanning: 3, overlap: 14, genome: genome), new[] { 15 }, 0.0, 0.0, false, 0, options, lib);
+        var got = AssembleDeBruijnSpades(TwoSegmentPairs(spanning: 3, overlap: 14, genome: genome), new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true);
         Assert.That(got.Contigs, Has.Count.EqualTo(2));
-        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(spanning: 3, overlap: 14), new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs,
+        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(spanning: 3, overlap: 14), new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs,
             Is.EqualTo(new[] { Canonical(Genome) }), "the same overlap length with a complex sequence closes");
     }
 
@@ -208,8 +208,8 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var lib = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
         string g11 = Poly(11), g10 = Poly(10);
-        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(3, 12, g11), new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs, Has.Count.EqualTo(2));
-        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(3, 12, g10), new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs, Is.EqualTo(new[] { Canonical(g10) }));
+        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(3, 12, g11), new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AssembleDeBruijnSpades(TwoSegmentPairs(3, 12, g10), new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(g10) }));
     }
 
     [Test]
@@ -217,9 +217,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
     {
         var reads = TwoSegmentPairs(spanning: 5);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, disableRepeatResolution: true).Contigs, Has.Count.EqualTo(2));
         var disabled = options with { GapCloser = new SpadesGapCloserOptions { Enabled = false } };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, disabled, new SpadesPairedLibrary(150)).Contigs, Has.Count.EqualTo(2), "gap_closer_enable false");
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, disabled, new SpadesPairedLibrary(150), disableRepeatResolution: true).Contigs, Has.Count.EqualTo(2), "gap_closer_enable false");
     }
 
     [Test]
@@ -229,7 +229,7 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var reads = TwoSegmentPairs(spanning: 3);
         var lib = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false, GapCloser = new SpadesGapCloserOptions { MaxDistToTip = 0 } };
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
     }
 
     [Test]
@@ -245,8 +245,8 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         }
 
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        var fr = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15));
-        var rr = AssembleDeBruijnSpades(swapped, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15, SpadesLibraryOrientation.ReverseForward));
+        var fr = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15), disableRepeatResolution: true);
+        var rr = AssembleDeBruijnSpades(swapped, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15, SpadesLibraryOrientation.ReverseForward), disableRepeatResolution: true);
         Assert.That(fr.Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
         // reverse-complementing both mates of every pair turns forward-reverse into reverse-forward: after the orientation changer the pairs are the same strand pairs
         Assert.That(rr.Contigs, Is.EqualTo(fr.Contigs));
@@ -261,7 +261,7 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         // original pair p = (2p, 2p + 1) now sits at (n - 1 - 2p, n - 2 - 2p)
         var explicitPairs = Enumerable.Range(0, n / 2).Select(p => (n - 1 - 2 * p, n - 2 - 2 * p)).ToList();
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        var got = AssembleDeBruijnSpades(reversed, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15, SpadesLibraryOrientation.ForwardReverse, explicitPairs));
+        var got = AssembleDeBruijnSpades(reversed, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150, 15, SpadesLibraryOrientation.ForwardReverse, explicitPairs), disableRepeatResolution: true);
         Assert.That(got.Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
     }
 
@@ -278,8 +278,8 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var plain = new SpadesSimplificationOptions { CorrectMismatches = false };
         var early = plain with { EarlyTipClipper = true };
         var lib = new SpadesPairedLibrary(100, 10);
-        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, early, lib).Contigs,
-            Is.EqualTo(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, plain, lib).Contigs), "early clipper off while the gap closer is enabled");
+        Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, early, lib, disableRepeatResolution: true).Contigs,
+            Is.EqualTo(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, plain, lib, disableRepeatResolution: true).Contigs), "early clipper off while the gap closer is enabled");
         // F1221: gap_closer_enable (not the presence of a library) gates the stage - the single k is the last k
         Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early), Is.Empty);
         Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early with { GapCloser = new SpadesGapCloserOptions { Enabled = false } }), Is.EqualTo(new[] { 15 }));
@@ -291,7 +291,7 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         // GapCloser constructor: VERIFY(min_intersection_ < g_.k()) - reached once the tip area is not empty
         var reads = TwoSegmentPairs(spanning: 2);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false, GapCloser = new SpadesGapCloserOptions { MinimalIntersection = 15 } };
-        Assert.Throws<InvalidOperationException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150)));
+        Assert.Throws<InvalidOperationException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150), disableRepeatResolution: true));
     }
 
     [Test]
@@ -299,30 +299,30 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
     {
         var reads = TwoSegmentPairs(spanning: 2);
         var ok = new SpadesPairedLibrary(150, 15);
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(0)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(double.NaN)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, -1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, (SpadesLibraryOrientation)9)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (0, reads.Count) })));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (-1, 0) })));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(0), disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(double.NaN), disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, -1), disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, (SpadesLibraryOrientation)9), disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (0, reads.Count) }), disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (-1, 0) }), disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
-            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { BeforeRawSimplify = true, BeforeSimplify = true } }, ok));
+            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { BeforeRawSimplify = true, BeforeSimplify = true } }, ok, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
-            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { MinimalIntersection = -1 } }, ok));
+            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { MinimalIntersection = -1 } }, ok, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
-            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { MaxDistToTip = -1 } }, ok));
+            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { MaxDistToTip = -1 } }, ok, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
-            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { WeightThreshold = double.NaN } }, ok));
+            new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { WeightThreshold = double.NaN } }, ok, disableRepeatResolution: true));
     }
 
     [Test]
     public void AssembleDeBruijnSpades_PairedLibraryOnEmptyOrOddInput_IsHandled()
     {
         var lib = new SpadesPairedLibrary(150, 15);
-        Assert.That(AssembleDeBruijnSpades(Array.Empty<string>(), new[] { 15 }, 0, 0, false, 0, null, lib).Contigs, Is.Empty);
+        Assert.That(AssembleDeBruijnSpades(Array.Empty<string>(), new[] { 15 }, 0, 0, false, 0, null, lib, disableRepeatResolution: true).Contigs, Is.Empty);
         var odd = TwoSegmentPairs(spanning: 2);
         odd.Add(Genome[..60]);                                              // an unpaired last read is ignored as a mate
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        Assert.That(AssembleDeBruijnSpades(odd, new[] { 15 }, 0, 0, false, 0, options, lib).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
+        Assert.That(AssembleDeBruijnSpades(odd, new[] { 15 }, 0, 0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
     }
 }

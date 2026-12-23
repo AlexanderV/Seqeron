@@ -22,13 +22,13 @@ public class SequenceAssembler_VelvetLeftovers_R16Wp15_Tests
 
     private static List<JsonElement> PolyARows() => OracleData.ReadRows("velvet_strand_polya_real_oracle.jsonl");
 
-    private static (List<PebbleLibrary> Libraries, double Cutoff, bool Auto) Setup(JsonElement r, int readCount)
+    private static (List<PebbleLibrary> Libraries, double? Cutoff, bool Auto) Setup(JsonElement r, int readCount)
     {
         var libs = r.GetProperty("paired").GetBoolean()
             ? [new PebbleLibrary(Enumerable.Range(0, readCount / 2).Select(i => (2 * i, 2 * i + 1)).ToList(), r.GetProperty("ins").GetInt32(), r.GetProperty("sd").GetInt32())]
             : new List<PebbleLibrary>();
         string cut = r.GetProperty("cut").GetString()!;
-        return (libs, cut == "auto" ? 0 : double.Parse(cut), cut == "auto");
+        return (libs, cut == "auto" ? null : double.Parse(cut), cut == "auto");
     }
 
     /// <summary>Rows where two nodes of the pre-graph spell the same k-mer (A^k beside its twin T^k): the case that made 3 of 6 rows of F1255 differ.</summary>
@@ -91,7 +91,7 @@ public class SequenceAssembler_VelvetLeftovers_R16Wp15_Tests
         {
             var reads = Strings(r.GetProperty("reads"));
             var (libs, cut, auto) = Setup(r, reads.Count);
-            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, coverageCutoff: cut, autoCoverageCutoff: auto,
+            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, coverageCutoff: cut, autoCoverageCutoff: auto, coverageMask: 0,
                 strandSpecific: true, emulatePackagedVelvetgUnguardedRead: emulateUnguardedRead);
             Assert.That(CanonSorted(contigs), Is.EqualTo(CanonSorted(Strings(r.GetProperty("contigs")))), r.GetProperty("name").GetString());
         }
@@ -113,7 +113,7 @@ public class SequenceAssembler_VelvetLeftovers_R16Wp15_Tests
             "AAAAAAAAAAAAAAAAAGCAGATGTGATCCTTTGGTCCTCGTTGTTTCTGGAGATAGCTACCATACCAAATTCTGCCAGTGATTTCCCGGAA",
         ];
         var libs = new List<PebbleLibrary> { new(Enumerable.Range(0, 4).Select(i => (2 * i, 2 * i + 1)).ToList(), 200, 20) };
-        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 17, null, cleanGraph: true, autoCoverageCutoff: true, strandSpecific: true);
+        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 17, null, autoCoverageCutoff: true, strandSpecific: true);
         Assert.That(contigs, Has.Count.EqualTo(1));
         Assert.That(CanonSorted(contigs)[0], Has.Length.EqualTo(80));
     }
@@ -132,14 +132,14 @@ public class SequenceAssembler_VelvetLeftovers_R16Wp15_Tests
             var reads = Strings(r.GetProperty("reads"));
             int k = r.GetProperty("k").GetInt32();
             var real = CanonSorted(Strings(r.GetProperty("contigs")));
-            var emulated = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0, emulatePackagedVelvetgUnguardedRead: true);
-            var published = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0);
+            var emulated = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0, emulatePackagedVelvetgUnguardedRead: true);
+            var published = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0, emulatePackagedVelvetgUnguardedRead: false);
             Assert.That(CanonSorted(emulated), Is.EqualTo(real), "F1190 emulation, " + r.GetProperty("name").GetString());
             if (!CanonSorted(published).SequenceEqual(real))
                 differing++;
         }
 
-        Assert.That(differing, Is.EqualTo(41), "F1190: rows where the published guarded text differs from the packaged velvetg (open by design, default = published text)");
+        Assert.That(differing, Is.EqualTo(41), "F1190: rows where the published guarded text differs from the packaged velvetg (explicit published-text mode; the default is the packaged binary since R24a)");
     }
 
     // ------------------------------------------------------------------ F1482

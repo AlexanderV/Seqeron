@@ -26,8 +26,8 @@ public class SequenceAssembler_VelvetFiles_R15b_Tests
         var longs = Strings(r.GetProperty("longs"));
         string cut = r.GetProperty("cut").GetString()!;
         var report = new VelvetRunReport { ExportFiles = true, ReferenceHeaders = refs.Count > 0 ? Strings(r.GetProperty("refheaders")) : null };
-        SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, minContigLength: r.GetProperty("minlen").GetInt32(), cleanGraph: true,
-            coverageCutoff: cut == "auto" ? 0 : double.Parse(cut), autoCoverageCutoff: cut == "auto", references: refs.Count > 0 ? refs : null, longReads: longs.Count > 0 ? longs : null,
+        SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, minContigLength: r.GetProperty("minlen").GetInt32(),
+            coverageCutoff: cut == "auto" ? null : double.Parse(cut), autoCoverageCutoff: cut == "auto", references: refs.Count > 0 ? refs : null, longReads: longs.Count > 0 ? longs : null,
             report: report, emulatePackagedVelvetgUnguardedRead: true);
         return report;
     }
