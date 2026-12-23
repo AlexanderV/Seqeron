@@ -14,7 +14,7 @@ Trim low-quality bases from FASTQ reads.
 
 ## Description
 
-Trims low-quality bases from both ends of FASTQ reads. The algorithm removes consecutive bases from the 5' and 3' ends that fall below the specified quality threshold.
+Trims low-quality bases from both ends of FASTQ reads (Trimmomatic `LEADING:q` + `TRAILING:q`). The algorithm removes consecutive bases from the 5' and 3' ends that fall below the specified quality threshold; as in Trimmomatic an `N` base counts as quality 0.
 
 Trimming process:
 1. Scan from 5' end, removing bases until quality >= threshold
@@ -25,7 +25,7 @@ Reads that become empty after trimming are returned with empty sequence and qual
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L264](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L264)
+- Source: [FastqParser.cs#L335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L335)
 
 ## Input Schema
 
@@ -33,7 +33,7 @@ Reads that become empty after trimming are returned with empty sequence and qual
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to trim |
 | `minQuality` | integer | No | `20` | Minimum quality score threshold |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -72,15 +72,15 @@ Reads that become empty after trimming are returned with empty sequence and qual
   "entries": [
     {
       "id": "read1",
-      "sequence": "TGC",
-      "qualityString": "III",
-      "length": 3
+      "sequence": "GCAA",
+      "qualityString": "IIII",
+      "length": 4
     }
   ],
   "count": 1,
   "originalBases": 11,
-  "trimmedBases": 3,
-  "trimmedPercentage": 72.7
+  "trimmedBases": 4,
+  "trimmedPercentage": 63.6
 }
 ```
 

@@ -48,10 +48,10 @@ public class AnnotateVariantOnTranscriptsTests
     [Test]
     public void AnnotateVariantOnTranscripts_MissenseVariant_ReturnsMissenseModerate()
     {
-        // chr1:1450 A>G inside coding exon [1400,1500] -> MissenseVariant / Moderate.
+        // chr1:1448 A>G inside coding exon [1400,1500], all-A reference: AAA -> GAA, MissenseVariant / Moderate.
         var ts = new List<TranscriptDto> { Transcript() };
 
-        var result = AnnotationTools.AnnotateVariantOnTranscripts(Snv(1450), ts);
+        var result = AnnotationTools.AnnotateVariantOnTranscripts(Snv(1448), ts, new string('A', 2000));
 
         Assert.That(result.Annotations, Has.Count.EqualTo(1));
         var a = result.Annotations[0];

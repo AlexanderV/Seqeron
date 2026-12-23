@@ -21,6 +21,14 @@
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
+    <!-- EPIGEN-BISULF-001: Bismark methylation_call over aligned reads (perl, unmodified), Bismark coverage2cytosine merge_CpG mode (perl, unmodified), methylpy non-conversion rate (python, verbatim). -->
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_bisulfite_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_merge_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
+    <!-- EPIGEN-CHROM-001: ChromHMM.jar v1.28 (unmodified) MakeSegmentation (Viterbi/posterior, Roadmap 15/18-state models) and BinarizeSignal oracles. -->
+    <EmbeddedResource Include="TestData\Epigenetics\chromhmm_decode_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\chromhmm_binarize_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
          (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->

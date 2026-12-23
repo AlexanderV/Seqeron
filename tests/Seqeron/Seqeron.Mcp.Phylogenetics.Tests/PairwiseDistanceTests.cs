@@ -48,9 +48,10 @@ public class PairwiseDistanceTests
             Assert.That(PhylogeneticsTools.PairwiseDistance("ACGT", "CCGT", "Kimura2Parameter").Distance,
                 Is.EqualTo(0.31713).Within(1e-4));
 
-            // JC saturation: all-different (p=1.0) → +Infinity (PHYLO-DIST-001 M13).
-            Assert.That(double.IsPositiveInfinity(
-                PhylogeneticsTools.PairwiseDistance("AAAA", "CCCC", "JukesCantor").Distance), Is.True);
+            // JC saturation: all-different (p=1.0) → library +Infinity (PHYLO-DIST-001 M13), JSON null.
+            var saturated = PhylogeneticsTools.PairwiseDistance("AAAA", "CCCC", "JukesCantor");
+            Assert.That(saturated.Distance, Is.Null);
+            Assert.That(saturated.Status, Is.EqualTo("saturated"));
 
             // Identical sequences → 0 for all methods (PHYLO-DIST-001 M01).
             Assert.That(PhylogeneticsTools.PairwiseDistance("ACGTACGT", "ACGTACGT", "JukesCantor").Distance,

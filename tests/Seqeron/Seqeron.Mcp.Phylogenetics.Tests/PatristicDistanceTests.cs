@@ -31,8 +31,9 @@ public class PatristicDistanceTests
                 Is.EqualTo(0.0));
 
             // Non-existent taxon → NaN (PD-M04).
-            Assert.That(double.IsNaN(
-                PhylogeneticsTools.PatristicDistance("(A:1,B:2);", "A", "Z").Distance), Is.True);
+            var missing = PhylogeneticsTools.PatristicDistance("(A:1,B:2);", "A", "Z");
+            Assert.That(missing.Distance, Is.Null);
+            Assert.That(missing.Status, Is.EqualTo("undefined"));
         });
 
         // Polytomy tree ((A:0.1,B:0.2,C:0.3):0.0,(D:0.4,E:0.5):0.6):

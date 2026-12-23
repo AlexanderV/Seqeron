@@ -1,7 +1,6 @@
 # predict_pathogenicity
 
-ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and
-functional evidence.
+ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, ClinVar and functional evidence. ConfidenceScore is the posterior probability of pathogenicity.
 
 ## Overview
 
@@ -15,17 +14,15 @@ functional evidence.
 
 ## Description
 
-Applies a simplified ACMG-style scoring scheme. It accumulates pathogenic and benign points from the
-annotation's impact (PVS1 for high impact), population frequency (PM2 for rare, BA1/BS1 for common),
-computational scores (PP3/BP4 from SIFT/PolyPhen), conservation, ClinVar significance (PP5/BP6), and
-functional evidence (PS3 for LOF). The net score maps to a `classification` (Pathogenic /
-LikelyPathogenic / UncertainSignificance / LikelyBenign / Benign), with a `confidenceScore`, the
-list of `evidenceCriteria` applied, and an `isActionable` flag (true for pathogenic / likely
-pathogenic).
+Points: supporting 1, moderate 2, strong 4, very strong 8. Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5,
+Likely benign -1 to -6, Benign <= -7; BA1 (AF > 5%) is stand-alone. PVS1 only for null variants when loss of function
+is a known mechanism; PM2_Supporting only for AF = 0; BS1 only above `maxCredibleAlleleFrequency`; PP3/BP4 need at
+least two agreeing computational lines; PP5/BP6 are supporting; BP7 for synonymous variants without a splice term
+at a position not known to be conserved.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L1004](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1004)
+- Source: [VariantAnnotator.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs)
 
 ## Input Schema
 
@@ -33,10 +30,12 @@ pathogenic).
 |-----------|------|----------|-------------|
 | `annotation` | object | Yes | Variant annotation (one transcript) |
 | `populationFrequency` | number | No | Population allele frequency (0..1) |
-| `conservationScore` | number | No | Conservation score (e.g. PhyloP) |
+| `conservationScore` | number | No | GERP++ rejected-substitution score (conserved > 2) |
 | `inClinvar` | boolean | No | Whether variant is present in ClinVar |
 | `clinvarSignificance` | string | No | ClinVar clinical significance string |
 | `functionalEvidence` | array | No | Functional evidence labels (e.g. 'LOF confirmed') |
+| `lossOfFunctionIsKnownMechanism` | boolean | No | Required for PVS1 (default false) |
+| `maxCredibleAlleleFrequency` | number | No | Enables BS1 |
 
 ## Output Schema
 
@@ -52,22 +51,20 @@ pathogenic).
 
 ## Examples
 
-### Example 1: High-impact rare variant
+### Example 1: Null variant absent from controls
 
-A `StopGained` (High impact) variant at AF 0.00001 → likely pathogenic and actionable (PVS1 applied).
+`StopGained`, AF 0, `lossOfFunctionIsKnownMechanism` true: PVS1 + PM2_Supporting = 9 points.
 
-**Response:**
 ```json
 { "prediction": { "classification": "LikelyPathogenic", "isActionable": true } }
 ```
 
 ### Example 2: Common synonymous variant
 
-A `SynonymousVariant` (Low impact) at 10% AF → likely benign (BA1 + BP7), not actionable.
+`SynonymousVariant` at 10% AF: BA1 stand-alone.
 
-**Response:**
 ```json
-{ "prediction": { "classification": "LikelyBenign", "isActionable": false } }
+{ "prediction": { "classification": "Benign", "isActionable": false } }
 ```
 
 ## Performance

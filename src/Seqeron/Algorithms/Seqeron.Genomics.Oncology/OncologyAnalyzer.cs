@@ -44,14 +44,6 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public const double DefaultNormalVafThreshold = 0.01;
 
-    /// <summary>
-    /// Standard-normal quantile z for a two-sided 95% confidence level used by the Wilson score interval.
-    /// Source: Wilson E.B. (1927), via the Binomial proportion confidence interval specification, which
-    /// states z₀.₀₅ = 1.96 for a 95% interval
-    /// (https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval).
-    /// </summary>
-    private const double ZScore95 = 1.96;
-
     /// <summary>Default confidence level (0.95) for <see cref="CalculateVAFConfidenceInterval"/>.</summary>
     public const double DefaultVafConfidence = 0.95;
 
@@ -185,7 +177,14 @@ public static partial class OncologyAnalyzer
     /// <param name="Vaf">Observed variant allele frequency v ∈ [0, 1] of a clonal somatic mutation.</param>
     /// <param name="Multiplicity">Mutation multiplicity m: number of tumour-genome copies carrying the mutant allele (≥ 1).</param>
     /// <param name="TumorTotalCopyNumber">Tumour total copy number n_tot = n_A + n_B at the locus (≥ 1).</param>
-    public readonly record struct PurityVariant(double Vaf, int Multiplicity, int TumorTotalCopyNumber);
+    public readonly record struct PurityVariant(double Vaf, int Multiplicity, int TumorTotalCopyNumber)
+    {
+        /// <summary>
+        /// Copy number CN_n of the locus in the normal cells (default 2, autosomes; 1 for the non-PAR X and Y of an
+        /// XY individual).
+        /// </summary>
+        public int NormalCopyNumber { get; init; } = 2;
+    }
 
     #endregion
 

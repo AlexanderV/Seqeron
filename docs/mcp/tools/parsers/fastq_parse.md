@@ -19,18 +19,19 @@ Parses FASTQ format string into individual sequence entries with quality scores.
 Supports multiple quality encodings:
 - **Phred+33** (Sanger/Illumina 1.8+): ASCII offset 33, scores 0-93
 - **Phred+64** (Illumina 1.3-1.7): ASCII offset 64, scores 0-62
+- **Solexa+64** (`solexa`): pre-1.3 Solexa scores -5..62 (ASCII 59-126), returned as rounded Phred scores
 - **Auto**: Automatically detects encoding based on quality characters
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L21](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L21)
+- Source: [FastqParser.cs#L70](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L70)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to parse |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -50,7 +51,7 @@ Supports multiple quality encodings:
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
-| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto' |
+| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', 'solexa', or 'auto' |
 
 ## Examples
 

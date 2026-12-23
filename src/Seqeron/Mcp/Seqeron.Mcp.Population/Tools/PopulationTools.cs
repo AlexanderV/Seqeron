@@ -15,8 +15,8 @@ public class PopulationTools
 
     #region PopulationGeneticsAnalyzer
 
-    // JSON has no NaN: an undefined statistic is returned as null.
-    private static double? NullIfNaN(double value) => double.IsNaN(value) ? null : value;
+    // JSON has no NaN / Infinity: an undefined (NaN) or overflowing statistic is returned as null.
+    private static double? NullIfNotFinite(double value) => double.IsFinite(value) ? value : null;
 
     // -------- Allele Frequency --------
 
@@ -36,7 +36,7 @@ public class PopulationTools
 
         var (major, minor) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(
             homozygousMajor, heterozygous, homozygousMinor);
-        return new AlleleFrequenciesResult(NullIfNaN(major), NullIfNaN(minor));
+        return new AlleleFrequenciesResult(NullIfNotFinite(major), NullIfNotFinite(minor));
     }
 
     [McpServerTool(Name = "minor_allele_frequency", Title = "Population — Minor Allele Frequency", ReadOnly = true)]
@@ -45,7 +45,7 @@ public class PopulationTools
         [Description("Genotype vector with values in {0,1,2}; negative = missing.")] int[] genotypes)
     {
         var maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
-        return new MinorAlleleFrequencyResult(NullIfNaN(maf));
+        return new MinorAlleleFrequencyResult(NullIfNotFinite(maf));
     }
 
     [McpServerTool(Name = "filter_variants_by_maf", Title = "Population — Filter Variants by MAF", ReadOnly = true)]
@@ -78,7 +78,7 @@ public class PopulationTools
     {
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs);
-        return new NucleotideDiversityResult(NullIfNaN(pi));
+        return new NucleotideDiversityResult(NullIfNotFinite(pi));
     }
 
     [McpServerTool(Name = "wattersons_theta", Title = "Population — Watterson's θ", ReadOnly = true)]
@@ -90,11 +90,11 @@ public class PopulationTools
     {
         var theta = PopulationGeneticsAnalyzer.CalculateWattersonTheta(
             segregatingSites, sampleSize, sequenceLength);
-        return new WattersonsThetaResult(NullIfNaN(theta));
+        return new WattersonsThetaResult(NullIfNotFinite(theta));
     }
 
     [McpServerTool(Name = "tajimas_d", Title = "Population — Tajima's D", ReadOnly = true)]
-    [Description("Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero).")]
+    [Description("Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero), or when a value exceeds the double range.")]
     public static TajimasDResult TajimasD(
         [Description("k̂ — average number of pairwise differences between sequences (NOT per-site).")] double averagePairwiseDifferences,
         [Description("Number of segregating sites S.")] int segregatingSites,
@@ -102,7 +102,7 @@ public class PopulationTools
     {
         var test = PopulationGeneticsAnalyzer.TestTajimasD(
             averagePairwiseDifferences, segregatingSites, sampleSize);
-        return new TajimasDResult(NullIfNaN(test.D), NullIfNaN(test.PValueNormal), NullIfNaN(test.PValueBeta));
+        return new TajimasDResult(NullIfNotFinite(test.D), NullIfNotFinite(test.PValueNormal), NullIfNotFinite(test.PValueBeta));
     }
 
     [McpServerTool(Name = "diversity_statistics", Title = "Population — Diversity Statistics", ReadOnly = true)]
@@ -113,30 +113,40 @@ public class PopulationTools
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs);
         return new DiversityStatisticsResult(
-            NucleotideDiversity: NullIfNaN(s.NucleotideDiversity),
-            WattersonTheta: NullIfNaN(s.WattersonTheta),
-            TajimasD: NullIfNaN(s.TajimasD),
+            NucleotideDiversity: NullIfNotFinite(s.NucleotideDiversity),
+            WattersonTheta: NullIfNotFinite(s.WattersonTheta),
+            TajimasD: NullIfNotFinite(s.TajimasD),
             SegregatingSites: s.SegregratingSites,
             SampleSize: s.SampleSize,
-            HeterozygosityObserved: NullIfNaN(s.HeterozygosityObserved),
-            HeterozygosityExpected: NullIfNaN(s.HeterozygosityExpected),
-            HeterozygosityExpectedUnbiased: NullIfNaN(s.HeterozygosityExpectedUnbiased),
+            HeterozygosityObserved: NullIfNotFinite(s.HeterozygosityObserved),
+            HeterozygosityExpected: NullIfNotFinite(s.HeterozygosityExpected),
+            HeterozygosityExpectedUnbiased: NullIfNotFinite(s.HeterozygosityExpectedUnbiased),
             AnalyzedSites: s.AnalyzedSites);
     }
 
     // -------- Hardy-Weinberg --------
 
     [McpServerTool(Name = "hardy_weinberg_test", Title = "Population — Hardy-Weinberg Test", ReadOnly = true)]
-    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant via chi-square goodness-of-fit (1 df) on observed AA/Aa/aa counts.")]
+    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p, as PLINK --hardy.")]
     public static HardyWeinbergTestResult HardyWeinbergTest(
         [Description("Variant identifier.")] string variantId,
-        [Description("Observed homozygous-AA count.")] int observedAA,
-        [Description("Observed heterozygous-Aa count.")] int observedAa,
-        [Description("Observed homozygous-aa count.")] int observedaa,
-        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05)
+        [Description("Observed homozygous-major (AA) count.")] int observedHomozygousMajor,
+        [Description("Observed heterozygous (Aa) count.")] int observedHeterozygous,
+        [Description("Observed homozygous-minor (aa) count.")] int observedHomozygousMinor,
+        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
+        [Description("P-value method: chisquare (default), exact or midp. chiSquare is reported for every method.")] string method = "chisquare")
     {
+        var hweMethod = (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" or "chisquare" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare,
+            "exact" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact,
+            "midp" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP,
+            _ => throw new ArgumentException($"Unknown method '{method}': expected chisquare, exact or midp.", nameof(method)),
+        };
+
         var r = PopulationGeneticsAnalyzer.TestHardyWeinberg(
-            variantId, observedAA, observedAa, observedaa, significanceLevel);
+            variantId, observedHomozygousMajor, observedHeterozygous, observedHomozygousMinor,
+            significanceLevel, hweMethod);
         return new HardyWeinbergTestResult(
             r.VariantId, r.ObservedAA, r.ObservedAa, r.Observedaa,
             r.ExpectedAA, r.ExpectedAa, r.Expectedaa,
@@ -145,22 +155,24 @@ public class PopulationTools
 
     // -------- F-statistics --------
 
-    [McpServerTool(Name = "fst", Title = "Population — Wright's Fst", ReadOnly = true)]
-    [Description("Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965).")]
+    [McpServerTool(Name = "fst", Title = "Population — Fst", ReadOnly = true)]
+    [Description("Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the sample-size-corrected Hudson estimator (Bhatia et al. 2013); ratio of sums over loci. null when undefined (no variation).")]
     public static FstResult Fst(
         [Description("Per-variant {alleleFreq, sampleSize} for population 1.")] AlleleItem[] population1,
-        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2)
+        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2,
+        [Description("Estimator: wright (default) or hudson; case-insensitive.")] string? estimator = "wright")
     {
         var p1 = population1.Select(a => (a.AlleleFreq, a.SampleSize));
         var p2 = population2.Select(a => (a.AlleleFreq, a.SampleSize));
-        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2);
-        return new FstResult(fst);
+        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2, ParseFstEstimator(estimator));
+        return new FstResult(NullIfNotFinite(fst));
     }
 
     [McpServerTool(Name = "pairwise_fst", Title = "Population — Pairwise Fst Matrix", ReadOnly = true)]
-    [Description("Compute pairwise Fst for a set of populations; returns the population id list and the symmetric Fst matrix.")]
+    [Description("Compute pairwise Fst (wright or hudson, see the fst tool) for a set of populations; returns the population id list and the symmetric Fst matrix (diagonal 0; null when undefined).")]
     public static PairwiseFstResult PairwiseFst(
-        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations)
+        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations,
+        [Description("Estimator: wright (default) or hudson; case-insensitive.")] string? estimator = "wright")
     {
         var input = populations.Select(p =>
             (p.PopulationId,
@@ -168,15 +180,15 @@ public class PopulationTools
                  .Select(v => (v.AlleleFreq, v.SampleSize))
                  .ToList()));
 
-        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input);
+        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input, ParseFstEstimator(estimator));
 
         int n = populations.Length;
-        var rows = new List<IReadOnlyList<double>>(n);
+        var rows = new List<IReadOnlyList<double?>>(n);
         for (int i = 0; i < n; i++)
         {
-            var row = new double[n];
+            var row = new double?[n];
             for (int j = 0; j < n; j++)
-                row[j] = matrix[i, j];
+                row[j] = NullIfNotFinite(matrix[i, j]);
             rows.Add(row);
         }
 
@@ -185,43 +197,80 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "f_statistics", Title = "Population — F-statistics (Fis, Fit, Fst)", ReadOnly = true)]
-    [Description("Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies.")]
+    [Description("Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. Heterozygote counts must be possible for the frequency (integer genotype counts with |c/2n - p| <= 0.0005; none at p = 0 or 1). null when undefined (no variation).")]
     public static FStatisticsResult FStatistics(
         [Description("Population 1 name.")] string pop1Name,
         [Description("Population 2 name.")] string pop2Name,
-        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData)
+        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData,
+        [Description("Estimator: wright (default) or weir_cockerham; case-insensitive.")] string? estimator = "wright")
     {
+        var fEstimator = NormalizeOption(estimator) switch
+        {
+            "" or "wright" => PopulationGeneticsAnalyzer.FStatisticsEstimator.Wright,
+            "weircockerham" => PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham,
+            _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or weir_cockerham.", nameof(estimator)),
+        };
         var data = variantData.Select(v =>
             (v.HetObs1, v.N1, v.HetObs2, v.N2, v.AlleleFreq1, v.AlleleFreq2));
-        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data);
-        return new FStatisticsResult(r.Fst, r.Fis, r.Fit, r.Population1, r.Population2);
+        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data, fEstimator);
+        return new FStatisticsResult(NullIfNotFinite(r.Fst), NullIfNotFinite(r.Fis), NullIfNotFinite(r.Fit), r.Population1, r.Population2);
     }
+
+    // Option strings are matched ignoring case, surrounding blanks, '-' and '_'; null means the default.
+    private static string NormalizeOption(string? value) =>
+        (value ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+
+    private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string? estimator) => NormalizeOption(estimator) switch
+    {
+        "" or "wright" => PopulationGeneticsAnalyzer.FstEstimator.Wright,
+        "hudson" => PopulationGeneticsAnalyzer.FstEstimator.Hudson,
+        _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or hudson.", nameof(estimator)),
+    };
 
     // -------- Linkage Disequilibrium --------
 
     [McpServerTool(Name = "linkage_disequilibrium", Title = "Population — Linkage Disequilibrium", ReadOnly = true)]
-    [Description("Compute pairwise linkage disequilibrium (D' and r²) between two variants from diploid genotype pairs (0/1/2 encoding). Uses Hill & Robertson (1968) and Lewontin (1964) normalizations.")]
+    [Description("Pairwise linkage disequilibrium from unphased diploid genotypes (0/1/2, negative = missing). D, |D'| and haplotypeRSquared use maximum-likelihood haplotype frequencies; rSquared is the squared allele-count correlation (PLINK --r2). Undefined values (monomorphic variant, no data) are null.")]
     public static LinkageDisequilibriumResult LinkageDisequilibrium(
         [Description("Variant 1 identifier.")] string variant1Id,
         [Description("Variant 2 identifier.")] string variant2Id,
-        [Description("Per-individual genotype pairs at the two variants (0/1/2).")] GenotypePairItem[] genotypes,
+        [Description("Per-individual genotype pairs at the two variants (0/1/2, negative = missing).")] GenotypePairItem[] genotypes,
         [Description("Genomic distance between variants (e.g., bp).")] int distance)
     {
         var pairs = genotypes.Select(g => (g.Geno1, g.Geno2));
         var ld = PopulationGeneticsAnalyzer.CalculateLD(variant1Id, variant2Id, pairs, distance);
         return new LinkageDisequilibriumResult(
-            ld.Variant1, ld.Variant2, ld.DPrime, ld.RSquared, ld.Distance);
+            ld.Variant1, ld.Variant2, NullIfNotFinite(ld.DPrime), NullIfNotFinite(ld.RSquared), ld.Distance,
+            NullIfNotFinite(ld.D), NullIfNotFinite(ld.HaplotypeRSquared));
     }
 
     [McpServerTool(Name = "haplotype_blocks", Title = "Population — Haplotype Blocks", ReadOnly = true)]
-    [Description("Detect haplotype blocks via adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. 2002).")]
+    [Description("Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block. Variants of one chromosome.")]
     public static HaplotypeBlocksResult HaplotypeBlocks(
-        [Description("Variants with positions and per-individual genotypes (0/1/2).")] VariantGenotypesItem[] variants,
-        [Description("Minimum r² to extend a block (default 0.7).")] double ldThreshold = 0.7)
+        [Description("Variants with positions and per-individual genotypes (0/1/2, negative = missing).")] VariantGenotypesItem[] variants,
+        [Description("Ignore variants with a smaller minor allele frequency (default 0.05).")] double minMaf = 0.05,
+        [Description("Lower D' confidence bound for strong LD (default 0.70).")] double strongLowCi = 0.70,
+        [Description("Upper D' confidence bound for strong LD (default 0.98).")] double strongHighCi = 0.98,
+        [Description("Upper D' confidence bound below which a pair shows recombination (default 0.90).")] double recombinationHighCi = 0.90,
+        [Description("Strong-LD share of informative pairs that must be exceeded (default 0.95).")] double informativeFraction = 0.95,
+        [Description("Maximum block span in bp (default 200000).")] int maxSpan = 200_000,
+        [Description("Limit 2-variant blocks to 20 kb and 3-variant blocks to 30 kb (default true).")] bool limitSmallBlockSpan = true,
+        [Description("Haplotypes of a block with a smaller estimated frequency are not reported (default 0.01).")] double minHaplotypeFrequency = 0.01)
     {
         var input = variants.Select(v => (v.VariantId, v.Position, (IReadOnlyList<int>)v.Genotypes.ToArray()));
+        var options = new PopulationGeneticsAnalyzer.HaplotypeBlockOptions
+        {
+            MinMaf = minMaf,
+            StrongLowCi = strongLowCi,
+            StrongHighCi = strongHighCi,
+            RecombinationHighCi = recombinationHighCi,
+            InformativeFraction = informativeFraction,
+            MaxSpan = maxSpan,
+            LimitSmallBlockSpan = limitSmallBlockSpan,
+            MinHaplotypeFrequency = minHaplotypeFrequency,
+        };
         var blocks = PopulationGeneticsAnalyzer
-            .FindHaplotypeBlocks(input, ldThreshold)
+            .FindHaplotypeBlocks(input, options)
             .Select(b => new HaplotypeBlockItem(
                 b.Start,
                 b.End,
@@ -234,18 +283,18 @@ public class PopulationTools
     // -------- Selection --------
 
     [McpServerTool(Name = "integrated_haplotype_score", Title = "Population — Integrated Haplotype Score (iHS)", ReadOnly = true)]
-    [Description("Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) by trapezoidal integration of EHH curves over genomic positions.")]
+    [Description("Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) (derived over ancestral; selscan / scikit-allel sign) by trapezoidal integration of precomputed EHH curves over genomic positions. Null when an integrated area is zero; invalid curves are an error.")]
     public static IhsResult IntegratedHaplotypeScore(
         [Description("EHH values for the ancestral (0) allele, aligned with positions.")] double[] ehh0,
         [Description("EHH values for the derived (1) allele, aligned with positions.")] double[] ehh1,
         [Description("Genomic positions corresponding to ehh0/ehh1 entries.")] int[] positions)
     {
         var ihs = PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions);
-        return new IhsResult(ihs);
+        return new IhsResult(NullIfNotFinite(ihs));
     }
 
     [McpServerTool(Name = "scan_selection_signals", Title = "Population — Scan Selection Signals", ReadOnly = true)]
-    [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region.")]
+    [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution).")]
     public static ScanSelectionSignalsResult ScanSelectionSignals(
         [Description("Regions with precomputed Tajima's D, Fst, and iHS scores.")] RegionItem[] regions,
         [Description("Tajima's D threshold for negative-D selection signal (default -2.0).")] double tajimaDThreshold = -2.0,
@@ -256,22 +305,31 @@ public class PopulationTools
         var signals = PopulationGeneticsAnalyzer
             .ScanForSelection(input, tajimaDThreshold, fstThreshold, ihsThreshold)
             .Select(s => new SelectionSignalItem(
-                s.Region, s.Start, s.End, s.Score, s.TestType, s.PValue, s.Interpretation))
+                s.Region, s.Start, s.End, s.Score, s.TestType, NullIfNotFinite(s.PValue), s.Interpretation))
             .ToList();
         return new ScanSelectionSignalsResult(signals);
     }
 
     [McpServerTool(Name = "estimate_ancestry", Title = "Population — Estimate Ancestry", ReadOnly = true)]
-    [Description("Estimate per-individual ancestry proportions across reference populations via a simplified ADMIXTURE-like EM procedure.")]
+    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.")]
     public static EstimateAncestryResult EstimateAncestry(
-        [Description("Individuals with per-SNP genotypes (0/1/2).")] IndividualItem[] individuals,
-        [Description("Reference populations with per-SNP allele frequencies (alt allele).")] RefPopItem[] referencePops,
-        [Description("Maximum EM iterations (default 100).")] int maxIterations = 100)
+        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). An individual whose genotype count differs from the panels is skipped.")] IndividualItem[] individuals,
+        [Description("Reference populations with per-SNP allele-1 frequencies in [0,1].")] RefPopItem[] referencePops,
+        [Description("Maximum iterations per individual (default 100).")] int maxIterations = 100,
+        [Description("Optimizer: block (default; ADMIXTURE block relaxation) or em (FRAPPE EM, converges slowly).")] string algorithm = "block",
+        [Description("Stop when the log-likelihood gain is below this value (default 1e-4).")] double tolerance = 1e-4)
     {
+        var ancestryAlgorithm = (algorithm ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" or "block" => PopulationGeneticsAnalyzer.AncestryAlgorithm.BlockRelaxation,
+            "em" => PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm,
+            _ => throw new ArgumentException($"Unknown algorithm '{algorithm}': expected block or em.", nameof(algorithm)),
+        };
+
         var ind = individuals.Select(i => (i.IndividualId, (IReadOnlyList<int>)i.Genotypes.ToArray()));
         var refs = referencePops.Select(r => (r.PopulationId, (IReadOnlyList<double>)r.AlleleFrequencies.ToArray()));
         var items = PopulationGeneticsAnalyzer
-            .EstimateAncestry(ind, refs, maxIterations)
+            .EstimateAncestry(ind, refs, maxIterations, ancestryAlgorithm, tolerance)
             .Select(a => new AncestryProportionItem(
                 a.IndividualId,
                 a.Proportions.ToDictionary(kv => kv.Key, kv => kv.Value)))
@@ -282,29 +340,42 @@ public class PopulationTools
     // -------- Inbreeding / ROH --------
 
     [McpServerTool(Name = "inbreeding_from_roh", Title = "Population — Inbreeding from ROH", ReadOnly = true)]
-    [Description("Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength.")]
+    [Description("Estimate the genomic inbreeding coefficient F_ROH = Σ(end − start) / genomeLength (McQuillan et al. 2008). null when genomeLength is not positive.")]
     public static InbreedingFromRohResult InbreedingFromRoh(
-        [Description("Runs of homozygosity as {start, end} segments.")] RohSegmentItem[] rohSegments,
-        [Description("Total assayed genome length.")] int genomeLength)
+        [Description("Autosomal runs of homozygosity as {start, end} segments; each contributes end − start.")] RohSegmentItem[] rohSegments,
+        [Description("SNP-covered autosomal genome length L_AUTO in bp.")] long genomeLength)
     {
         var segs = rohSegments.Select(s => (s.Start, s.End));
         var f = PopulationGeneticsAnalyzer.CalculateInbreedingFromROH(segs, genomeLength);
-        return new InbreedingFromRohResult(f);
+        return new InbreedingFromRohResult(NullIfNotFinite(f));
     }
 
     [McpServerTool(Name = "runs_of_homozygosity", Title = "Population — Runs of Homozygosity", ReadOnly = true)]
-    [Description("Identify runs of homozygosity (ROH) from per-SNP genotype calls (0/1/2) using minimum SNP count, minimum length, and maximum heterozygote tolerance.")]
+    [Description("Identify runs of homozygosity (ROH) on one chromosome from per-SNP genotype calls: PLINK --homozyg scanning window (default) or the consecutive-runs method (detectRUNS).")]
     public static RunsOfHomozygosityResult RunsOfHomozygosity(
-        [Description("Per-SNP {position, genotype} entries (genotype: 0=hom-ref, 1=het, 2=hom-alt).")] GenotypePositionItem[] genotypes,
-        [Description("Minimum number of SNPs in a run (default 50).")] int minSnps = 50,
+        [Description("Per-SNP {position, genotype} entries of one chromosome (genotype: 0=hom-ref, 1=het, 2=hom-alt, negative=missing).")] GenotypePositionItem[] genotypes,
+        [Description("Minimum number of SNPs in a run (default 100).")] int minSnps = 100,
         [Description("Minimum run length in bp (default 1,000,000).")] int minLength = 1_000_000,
-        [Description("Maximum tolerated heterozygous calls per run (default 1).")] int maxHeterozygotes = 1)
+        [Description("Maximum heterozygotes in a run (default: unlimited for plink, 0 for consecutive).")] int? maxHeterozygotes = null,
+        [Description("Maximum distance in bp between neighbouring SNPs of a run (default 1,000,000).")] int maxGap = 1_000_000,
+        [Description("Detection method: plink (default) or consecutive.")] string method = "plink",
+        [Description("plink only: scanning window size in SNPs (default 50).")] int windowSnps = 50,
+        [Description("plink only: heterozygotes allowed in a window hit (default 1).")] int windowMaxHeterozygotes = 1,
+        [Description("plink only: missing calls allowed in a window hit (default 5).")] int windowMaxMissing = 5,
+        [Description("plink only: minimum window hit rate, in (0, 1] (default 0.05).")] double windowThreshold = 0.05,
+        [Description("plink only: maximum bp per SNP of a run (default 50,000).")] int maxBpPerSnp = 50_000,
+        [Description("consecutive only: missing calls allowed in a run (default 0).")] int maxMissing = 0)
     {
         var input = genotypes.Select(g => (g.Position, g.Genotype));
-        var items = PopulationGeneticsAnalyzer
-            .FindROH(input, minSnps, minLength, maxHeterozygotes)
-            .Select(r => new RohRegionItem(r.Start, r.End, r.SnpCount))
-            .ToList();
+        var runs = (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "plink" => PopulationGeneticsAnalyzer.FindROH(input, minSnps, minLength, maxHeterozygotes, maxGap,
+                windowSnps, windowMaxHeterozygotes, windowMaxMissing, windowThreshold, maxBpPerSnp),
+            "consecutive" => PopulationGeneticsAnalyzer.FindROHConsecutive(input, minSnps, minLength,
+                maxHeterozygotes ?? 0, maxGap, maxMissing),
+            _ => throw new ArgumentException($"Unknown method '{method}': expected plink or consecutive.", nameof(method)),
+        };
+        var items = runs.Select(r => new RohRegionItem(r.Start, r.End, r.SnpCount)).ToList();
         return new RunsOfHomozygosityResult(items);
     }
 

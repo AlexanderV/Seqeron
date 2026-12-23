@@ -142,7 +142,7 @@ where $S$ is the proportion of transitions and $V$ is the proportion of transver
 
 ### 3.3 Preconditions and Validation
 
-Pairwise comparison is case-insensitive because the implementation uppercases each site before inspection. Only standard DNA bases `A/C/G/T` are comparable; gaps, ambiguous IUPAC symbols, `U` and any other character are skipped by pairwise deletion (the same rule as ape `dist.dna(pairwise.deletion = TRUE)` and scikit-bio's canonical-alphabet distances). If no comparable sites remain (empty, all-gap or all-ambiguous pair), `Hamming` returns `0` (no difference counted) while `PDistance`, `JukesCantor` and `Kimura2Parameter` return `NaN`, because `p = 0/0` is undefined — exactly as ape (`dist_dna.c`, `p = Nd/L` with `L = 0`) and scikit-bio 0.7.4 (`pdist`/`jc69`/`k2p`) do. A `0` would falsely assert identity on zero evidence. `CalculatePairwiseDistance` throws `ArgumentException` when the two sequences have different lengths, and `CalculateDistanceMatrix` relies on that pairwise routine for its sequence pairs.
+Pairwise comparison is case-insensitive because the implementation uppercases each site before inspection. Only standard bases `A/C/G/T` are comparable, and `U` is read as `T` (so RNA or mixed DNA/RNA input gives the DNA distances; EMBOSS `Ebases.iub` codes U as T and scikit-bio compares RNA U like any base, whereas ape does not map U and drops such columns); gaps, ambiguous IUPAC symbols and any other character are skipped by pairwise deletion (the same rule as ape `dist.dna(pairwise.deletion = TRUE)` and scikit-bio's canonical-alphabet distances). If no comparable sites remain (empty, all-gap or all-ambiguous pair), `Hamming` returns `0` (no difference counted) while `PDistance`, `JukesCantor` and `Kimura2Parameter` return `NaN`, because `p = 0/0` is undefined — exactly as ape (`dist_dna.c`, `p = Nd/L` with `L = 0`) and scikit-bio 0.7.4 (`pdist`/`jc69`/`k2p`) do. A `0` would falsely assert identity on zero evidence. `CalculatePairwiseDistance` throws `ArgumentException` when the two sequences have different lengths, and `CalculateDistanceMatrix` relies on that pairwise routine for its sequence pairs.
 
 ## 4. Algorithm
 
@@ -305,7 +305,7 @@ The repository performs one shared pairwise scan regardless of the requested met
 
 ### 6.2 Limitations
 
-The current implementation supports only four simple nucleotide-distance models and uses pairwise deletion for gaps and ambiguous symbols. It does not provide richer substitution models (F81, F84, TN93, LogDet), gamma rate-heterogeneity correction, variance estimates, complete-deletion mode, codon-aware distances, or ambiguity-code matching beyond site exclusion. RNA input is not normalised: `U` is not comparable, so pass DNA (T) alignments. Callers that feed the matrix into tree construction must handle `NaN` entries (non-overlapping pairs).
+The current implementation supports only four simple nucleotide-distance models and uses pairwise deletion for gaps and ambiguous symbols. It does not provide richer substitution models (F81, F84, TN93, LogDet), gamma rate-heterogeneity correction, variance estimates, complete-deletion mode, codon-aware distances, or ambiguity-code matching beyond site exclusion. Callers that feed the matrix into tree construction must handle `NaN` entries (non-overlapping pairs).
 
 ## 7. Examples and Related Material
 

@@ -34,7 +34,8 @@ public class EstimateAncestryTests
         var oneIter = PopulationTools.EstimateAncestry(
             new[] { Ind("IND1", 2, 0) },
             new[] { Ref("A", 0.8, 0.2), Ref("B", 0.2, 0.8) },
-            maxIterations: 1);
+            maxIterations: 1,
+            algorithm: "em");
 
         Assert.Multiple(() =>
         {
@@ -55,6 +56,19 @@ public class EstimateAncestryTests
         {
             Assert.That(converged.Items[0].Proportions["A"], Is.EqualTo(1.0).Within(1e-3));
             Assert.That(converged.Items[0].Proportions["B"], Is.EqualTo(0.0).Within(1e-3));
+        });
+    }
+
+    [Test]
+    public void EstimateAncestry_InvalidInput_Throws()
+    {
+        var panel = new[] { Ref("A", 0.8), Ref("B", 0.2) };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PopulationTools.EstimateAncestry(
+                new[] { Ind("IND1", -1) }, panel));
+            Assert.Throws<ArgumentException>(() => PopulationTools.EstimateAncestry(
+                new[] { Ind("IND1", 2) }, panel, algorithm: "newton"));
         });
     }
 

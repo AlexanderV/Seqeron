@@ -1,5 +1,9 @@
 # Validation Report: POP-ANCESTRY-001 — Ancestry Estimation (supervised / projection ADMIXTURE)
 
+> **Superseded in part (2026-12-23, review B16):** the Stage B PASS below missed that plain EM with ε = 1e-4 stops far from
+> the maximum on realistic panels, that an allele absent from every panel made Σq < 1, and that inputs were not validated.
+> See `docs/Validation/review-2026-09/B16.md`.
+
 - **Validated:** 2026-06-15   **Area:** PopGen
 - **Canonical method(s):** `PopulationGeneticsAnalyzer.EstimateAncestry(individuals, referencePops, maxIterations)` (private helpers `EstimateIndividualAncestry`, `AncestryLogLikelihood`)
 - **Stage A verdict:** PASS

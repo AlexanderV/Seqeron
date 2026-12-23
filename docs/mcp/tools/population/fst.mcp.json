@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateFst",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L609",
-  "description": "Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L893",
+  "description": "Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the Hudson estimator (Bhatia et al. 2013).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -26,19 +26,20 @@
         "type": "array",
         "description": "Per-variant {alleleFreq, sampleSize} for population 2 (same locus count as population 1).",
         "items": { "$ref": "#/inputSchema/properties/population1/items" }
-      }
+      },
+      "estimator": { "type": "string", "enum": ["wright", "hudson"], "default": "wright", "description": "Fst estimator." }
     },
     "required": ["population1", "population2"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "fst": { "type": "number", "description": "Wright's Fst = σ²_S / p̄(1−p̄), in [0, 1]" }
+      "fst": { "type": ["number", "null"], "description": "Fst; null when undefined (no variation)" }
     },
     "required": ["fst"]
   },
   "errors": [
-    { "code": 1001, "message": "The two populations' per-locus allele frequency counts must match." }
+    { "code": 1001, "message": "The two populations' per-locus allele frequency counts must match; negative sample size, frequency outside [0, 1], or unknown estimator." }
   ],
   "examples": [
     {

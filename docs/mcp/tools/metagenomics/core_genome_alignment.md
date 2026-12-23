@@ -14,14 +14,16 @@ Build a per-genome core-genome alignment block.
 
 ## Description
 
-For the requested genome, concatenates — in cluster order — the sequence of the first member
-gene that the genome contributes to each supplied core cluster. This produces the genome's row
-of a concatenated core-genome alignment (as used for core-genome phylogenies). If the genome id
-is not present, an empty string is returned.
+Each supplied core cluster is aligned across all genomes (centre-star: longest member as centre,
+pairwise global affine alignment, BLASTN scores) and the per-cluster alignments are concatenated in
+cluster order; the requested genome's row is returned (Roary `MergeMultifastaAlignments`). A genome
+without a gene of a cluster gets gaps of that cluster's width; clusters with two or more genes of one
+genome (paralogs) or with unresolvable gene ids are left out. All genomes' rows have the same length.
+An unknown genome id yields an empty string.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L824](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L824)
+- Source: [PanGenomeAnalyzer.cs#L1562](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562)
 
 ## Input Schema
 
@@ -35,7 +37,7 @@ is not present, an empty string is returned.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `result` | string | Concatenated core-cluster sequences (`""` if the genome is absent). |
+| `result` | string | The genome's row of the concatenated core alignment (`""` if the genome is absent). |
 
 ## Errors
 

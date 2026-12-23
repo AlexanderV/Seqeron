@@ -1,184 +1,129 @@
-# Linkage Disequilibrium
+# Linkage Disequilibrium and Haplotype Blocks
 
 | Field | Value |
 |-------|-------|
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-LD-001 |
-| Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Linkage disequilibrium (LD) measures the non-random association of alleles at different loci within a population.[1][2][5] This file covers the classical disequilibrium coefficient `D`, Lewontin's normalized `D'`, the squared correlation `r^2`, and the repository's haplotype-block helper.[1][2][3][5] In the repository, `PopulationGeneticsAnalyzer.CalculateLD(...)` reports `DPrime` and `RSquared` for one variant pair, and `FindHaplotypeBlocks(...)` groups consecutive variants whose adjacent-pair LD exceeds a threshold.[6][7][8][9] The block caller is intentionally simplified relative to the full Gabriel et al. procedure.[3][6][8][9]
+`PopulationGeneticsAnalyzer.CalculateLD` computes pairwise linkage disequilibrium (LD) between two biallelic
+variants from unphased diploid genotypes: `D`, `|D'|`, the haplotype `r^2` and the genotype-count `r^2`.
+`FindHaplotypeBlocks` calls haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002)
+in the form implemented by Haploview and PLINK 1.9 `--blocks`, and reports EM haplotype frequencies per block.
 
-## 2. Scientific / Formal Basis
+## 2. Formal Basis
 
-### 2.1 Domain Context
+### 2.1 Quantities
 
-Two loci are in linkage disequilibrium when allele combinations occur together more or less often than expected under random association.[1][5] Haplotype blocks are genomic regions with high internal LD and comparatively limited historical recombination, so neighboring variants tend to be inherited together.[3][6]
+With haplotype frequency `p_AB` and allele frequencies `p_A`, `p_B` (`q = 1 - p`):
 
-### 2.2 Core Model
+- `D = p_AB - p_A p_B`
+- `D' = D / D_max`, `D_max = min(p_A q_B, q_A p_B)` if `D >= 0`, else `min(p_A p_B, q_A q_B)` (Lewontin 1964)
+- `r^2 = D^2 / (p_A q_A p_B q_B)` (Hill and Robertson 1968)
 
-The classical disequilibrium coefficient is:[1][5]
+### 2.2 Unphased genotypes
 
-$$
-D = p_{AB} - p_A p_B
-$$
+The phase of every genotype combination is known except the double heterozygote. With `h` double heterozygotes,
+`x` of them in the `AB/ab` phase, and `n11, n12, n21, n22` the certain haplotype counts, the likelihood
+stationary points solve the cubic `x (P + Q) = h P`, `P = (n11 + x)(n22 + x)`,
+`Q = (n12 + h - x)(n21 + h - x)` (Hill 1974; Gaunt, Rodriguez and Day 2007). The root (or end of `[0, h]`)
+of largest likelihood gives `p_AB`; with two equal maxima the smaller `x` is taken.
 
-where `p_AB` is the haplotype frequency of the `AB` combination and `p_A`, `p_B` are the marginal allele frequencies.[1][5]
+`RSquared` is instead the squared Pearson correlation of the allele counts 0/1/2, which needs no phasing
+(Rogers and Huff 2009; PLINK `--r2`; scikit-allel `rogers_huff_r`). It equals the haplotype `r^2` in
+expectation under random mating, not sample by sample. `D = Cov/2` is **not** used: it assumes Hardy-Weinberg
+proportions and can exceed `D_max`.
 
-Lewontin's normalized coefficient is:[1][5]
+### 2.3 D' confidence bounds
 
-$$
-D' = \frac{D}{D_{max}}
-$$
+The likelihood of `D'` is evaluated at 0, 0.01, ..., 1 with the allele frequencies fixed (at 1 the zero
+haplotype frequency is floored at 1e-10) and normalised to sum 1. The lower bound is one grid step below the
+first value where the cumulative likelihood from 0 exceeds 0.05; the upper bound is one step above the
+corresponding value counted from 1 (Wall and Pritchard 2003; Haploview).
 
-In practice, many summaries report the magnitude `|D'|`; the repository's public `DPrime` field exposes that non-negative form, so observable outputs lie in `[0, 1]`.[6][9]
+### 2.4 Block definition
 
-with
+1. Variants with minor allele frequency below `MinMaf` (0.05) are ignored.
+2. A pair is in **strong LD** when `low > 0.70` and `high >= 0.98`; shows **recombination** when
+   `high < 0.90`; otherwise it is uninformative.
+3. Candidate blocks are variant ranges (within `MaxSpan`, 200 kb) whose outermost pair has `low >= 0.70`
+   (the Haploview inclusive quirk) and `high >= 0.98`.
+4. Candidates are processed longest first; one whose first or last variant already lies in an accepted block is
+   skipped.
+5. A candidate is accepted when enough pairs are informative and `strong / (strong + recombination) > 0.95`:
 
-$$
-D_{max} = \begin{cases}
-\min(p_A p_B, q_A q_B), & D < 0 \\
-\min(p_A q_B, q_A p_B), & D \ge 0
-\end{cases}
-$$
+| Variants | Strong lower bound | Informative pairs needed | Largest span |
+|----------|--------------------|--------------------------|--------------|
+| 2 | > 0.80 | 1 | 20 kb |
+| 3 | > 0.50 | 3 | 30 kb |
+| 4 | > 0.50 | 6 | MaxSpan |
+| 5 or more | > 0.70 | 6 | MaxSpan |
 
-and `q_A = 1 - p_A`, `q_B = 1 - p_B`.[1][5]
+### 2.5 Haplotype frequencies
 
-The squared correlation measure is:[2][5]
-
-$$
-r^2 = \frac{D^2}{p_A q_A p_B q_B}
-$$
-
-with `0 <= r^2 <= 1`.[2][5] The current document also recorded the common practical convention that `r^2 >= 0.8` is often treated as strong LD.[5][6]
-
-### 2.4 Properties and Invariants
-
-| ID | Invariant | Holds because |
-|----|-----------|---------------|
-| INV-01 | `D = 0` under random association | `p_AB` then equals `p_A p_B` by definition.[1][5] |
-| INV-02 | `0 <= r^2 <= 1` | `r^2` is a squared correlation measure.[2][5][6] |
-| INV-03 | `0 <= |D'| <= 1` | `D'` normalizes `D` by its theoretical maximum magnitude.[1][5][6] |
-| INV-04 | A haplotype block must contain at least two variants | One marker cannot define a multi-locus association block.[3][6] |
+EM of Excoffier and Slatkin (1995), from equal frequencies of every compatible haplotype. Above 2^20 compatible
+haplotype pairs, loci are inserted one at a time and vanishing haplotypes dropped (progressive insertion, as in
+haplo.stats); that path is a search heuristic and may end in a local maximum, as any EM may.
 
 ## 3. Contract
 
-### 3.1 Inputs and Parameters
+| Input | Meaning |
+|-------|---------|
+| `genotypes` / `Genotypes` | Count of one (the same) allele per individual: 0, 1, 2; negative = missing; above 2 throws `ArgumentOutOfRangeException` |
+| `distance` | Copied to the result |
+| `options` | `HaplotypeBlockOptions`: `MinMaf` 0.05, `StrongLowCi` 0.70, `StrongHighCi` 0.98, `RecombinationHighCi` 0.90, `InformativeFraction` 0.95, `MaxSpan` 200000, `LimitSmallBlockSpan` true, `MinHaplotypeFrequency` 0.01 |
 
-| Name | Type | Default | Description | Constraints |
-|------|------|---------|-------------|-------------|
-| `[CalculateLD] variant1Id` | `string` | required | Identifier for the first variant | Preserved in the output record.[7][9] |
-| `[CalculateLD] variant2Id` | `string` | required | Identifier for the second variant | Preserved in the output record.[7][9] |
-| `[CalculateLD] genotypes` | `IEnumerable<(int Geno1, int Geno2)>` | required | Paired genotype values for the two loci | The repository documents `0 = homozygous major`, `1 = heterozygous`, `2 = homozygous minor`.[6][7][9] |
-| `[CalculateLD] distance` | `int` | required | Physical distance between the two loci | Copied into the returned record as `Distance`.[7][9] |
-| `[FindHaplotypeBlocks] variants` | `IEnumerable<(string VariantId, int Position, IReadOnlyList<int> Genotypes)>` | required | Variant metadata plus genotype vectors | Fewer than two variants produce no blocks.[6][7][9] |
-| `[FindHaplotypeBlocks] ldThreshold` | `double` | `0.7` | Minimum adjacent-pair `r^2` required to keep extending a block | The repository default is `0.7`.[6][7][9] |
+| Output | Meaning |
+|--------|---------|
+| `D`, `DPrime`, `HaplotypeRSquared` | Maximum-likelihood values; `D` is signed (counted alleles), `DPrime` is `abs(D')` |
+| `RSquared` | Genotype-count correlation squared |
+| `HaplotypeBlock.Start/End/Variants` | Positions of the outer variants; ids of the variants that passed the MAF filter |
+| `HaplotypeBlock.Haplotypes` | `(string, frequency)`, one `0`/`1` character per variant (`1` = counted allele), most frequent first |
 
-### 3.2 Output / Return Value
+Assumptions: unrelated individuals (PLINK uses founders), autosomal variants, one chromosome per call, the same
+individual order in every genotype list (lists of different length throw). Missing calls are deleted pairwise for
+LD; in the haplotype EM a missing call is compatible with either allele.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `LinkageDisequilibrium.Variant1` | `string` | Identifier of the first input variant.[7][9] |
-| `LinkageDisequilibrium.Variant2` | `string` | Identifier of the second input variant.[7][9] |
-| `LinkageDisequilibrium.DPrime` | `double` | Normalized non-negative LD summary returned by the repository.[7][9] |
-| `LinkageDisequilibrium.RSquared` | `double` | Squared correlation summary for the input genotype pair sequence.[2][7][9] |
-| `LinkageDisequilibrium.Distance` | `double` | Distance copied from the input `distance` value.[7][9] |
-| `HaplotypeBlock.Start` | `int` | Start position of one detected block.[7][9] |
-| `HaplotypeBlock.End` | `int` | End position of one detected block.[7][9] |
-| `HaplotypeBlock.Variants` | `IReadOnlyList<string>` | Variant IDs included in the block.[7][9] |
-| `HaplotypeBlock.Haplotypes` | `IReadOnlyList<(string Haplotype, double Frequency)>` | Haplotype list placeholder returned by the record type; the current block finder leaves it empty.[9] |
+A monomorphic variant, or no individual typed at both, gives `NaN` for all four statistics (the MCP tool returns
+`null`). `RSquared` alone is `NaN` when a variant is polymorphic only through heterozygotes in every individual.
 
-### 3.3 Preconditions and Validation
+## 4. Complexity
 
-`CalculateLD` returns `DPrime = 0` and `RSquared = 0` for an empty genotype-pair sequence while preserving the variant IDs and distance.[7][9] Monomorphic loci are protected from division-by-zero in the `r^2` computation by returning `0` when either genotype variance is zero.[7][9] `FindHaplotypeBlocks` sorts variants by position before analysis and returns no blocks when fewer than two variants are available.[6][7][9] The current implementation assumes the documented `0/1/2` genotype encoding and does not perform additional validation of genotype values.[9]
+| Operation | Time | Space |
+|-----------|------|-------|
+| `CalculateLD` | O(n) | O(1) |
+| Block search, `m` variants, `w` within `MaxSpan` | O(m w (n + 101)) for the pairs, plus O(k^2) for each candidate of fewer than 5 variants | O(m w) |
+| Haplotype EM | O(iterations x compatible pairs) | O(haplotypes) |
 
-## 4. Algorithm
+## 5. Verification
 
-### 4.1 High-Level Steps
+- 7368 random variant pairs (missing calls included): `DPrime`, `HaplotypeRSquared` equal PLINK 1.9 `--r2 dprime`
+  and `RSquared` equals `--r2`, to the six printed digits.
+- 4000 random data sets (5768 blocks): block membership identical to PLINK 1.9 `--blocks` at the default
+  informative fraction.
+- 150 blocks: haplotype frequencies equal `haplo.stats::haplo.em` within 2e-7.
 
-1. For `CalculateLD`, materialize the paired genotype sequence.
-2. Estimate locus-wise allele frequencies from the genotype values.
-3. Compute the LD summary statistics for that variant pair and return them with the input IDs and distance.
-4. For `FindHaplotypeBlocks`, sort the input variants by genomic position.
-5. Compute LD for each adjacent variant pair and extend the current block while the adjacent-pair `RSquared` value stays at or above `ldThreshold`.
-6. Emit only blocks containing at least two variants.
+PLINK 1.9 differs from Haploview when `InformativeFraction` is changed (for 3 and 4 variants PLINK counts strong
+pairs only, without requiring the informative minimum); this implementation follows Haploview.
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+## 6. Location
 
-The repository's public contract uses genotype values as diploid allele-count encodings (`0`, `1`, `2`) and a default block-extension threshold of `0.7`.[6][7][9] Block membership is therefore based on runs of adjacent pairs whose returned `RSquared` meets that threshold, not on a separate haplotype-frequency table.[7][9]
+[PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs);
+tests in [PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Population/PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests.cs);
+[Evidence](../../Evidence/POP-LD-001.md); [TestSpec](../../../tests/TestSpecs/POP-LD-001.md).
 
-### 4.3 Complexity
+## 7. References
 
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| `CalculateLD` | `O(n)` | `O(n)` | Materializes `n` paired genotypes into a list before computing means, covariance, and variances.[7][9] |
-| `FindHaplotypeBlocks` | `O(v log v + v * g)` | `O(v + g)` | `v` = number of variants and `g` = genotype-vector length per adjacent comparison; the method sorts variants and then zips each adjacent genotype pair once.[9] |
-
-## 5. Implementation Notes
-
-### 5.1 Location and Entry Points
-
-**Implementation location:** [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
-
-- `PopulationGeneticsAnalyzer.CalculateLD(string, string, IEnumerable<(int Geno1, int Geno2)>, int)`: Computes `DPrime` and `RSquared` for one variant pair.
-- `PopulationGeneticsAnalyzer.FindHaplotypeBlocks(IEnumerable<(string VariantId, int Position, IReadOnlyList<int> Genotypes)>, double)`: Detects simplified haplotype blocks from adjacent-pair LD.
-
-### 5.2 Current Behavior
-
-`CalculateLD` computes `RSquared` as the squared Pearson correlation of genotype values `0`, `1`, and `2`, and it estimates `D` from diploid genotype covariance using `D = Cov(X1, X2) / 2`.[6][9] `DPrime` is returned as a non-negative quantity because the implementation uses `abs(D) / DMax` and clamps the result to `1.0`.[7][9] `FindHaplotypeBlocks` sorts input variants by position, considers only adjacent pairs, and builds blocks from contiguous runs whose adjacent `RSquared` values satisfy the threshold.[7][9] The returned `HaplotypeBlock.Haplotypes` lists are always empty, and genotype vectors of unequal length are truncated to their shared prefix because the method pairs them with `Zip(...)`.[9]
-
-### 5.3 Conformance to Theory / Spec
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- Pairwise LD summaries based on `r^2` and normalized `D'`.[1][2][6][9]
-- Haplotype blocks emitted only when at least two variants remain in a high-LD run.[3][6][7][9]
-
-**Intentionally simplified:**
-
-- `D` is inferred from diploid genotype covariance rather than from phased haplotype counts; **consequence:** the API works on unphased genotype vectors but does not expose haplotype frequencies.
-- Block detection uses only adjacent-pair `RSquared >= ldThreshold`; **consequence:** non-adjacent LD evidence and the full Gabriel confidence-interval procedure are not part of the result.
-- `HaplotypeBlock.Haplotypes` is left empty; **consequence:** callers receive block membership and boundaries, not haplotype composition.
-
-**Not implemented:**
-
-- Phased haplotype estimation and explicit haplotype-frequency reporting; **users should rely on:** no current alternative.
-- Full Gabriel confidence-interval block calling; **users should rely on:** no current alternative.
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Diploid genotype covariance is used as the practical proxy for haplotype disequilibrium | Deviation | `DPrime` and `RSquared` are available from unphased genotype vectors, but explicit haplotype frequencies are not | accepted | Confirmed in the source and evidence documents.[6][9] |
-| 2 | Haplotype blocks are defined from adjacent-pair thresholding only | Deviation | Long-range evidence and full Gabriel confidence intervals do not affect block boundaries | accepted | The method calls `CalculateLD` only for consecutive position-sorted variants.[7][9] |
-
-## 6. Edge Cases and Limitations
-
-### 6.1 Edge Cases
-
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Empty genotype sequence | Returns `RSquared = 0` and `DPrime = 0` | The implementation special-cases empty input.[7][9] |
-| Monomorphic locus | Returns `RSquared = 0` | The method suppresses division by zero when either genotype variance is zero.[7][9] |
-| Perfect LD with identical genotype vectors | Returns `RSquared = 1` and `DPrime = 1` | Identical vectors have perfect correlation in the test suite and source rationale.[6][7] |
-| Balanced independent design | Returns `RSquared = 0` and `DPrime = 0` | The tests use a covariance-zero construction to represent no LD.[6][7] |
-| Single variant in block detection | Returns no blocks | A block requires at least two variants.[3][6][7] |
-
-### 6.2 Limitations
-
-The repository does not infer phased haplotypes, does not report haplotype frequencies, and does not implement the full Gabriel block-definition procedure.[3][6][9] Block detection only considers adjacent pairs, so non-adjacent LD relationships do not influence block boundaries.[7][9]
-
-## 8. References
-
-1. Lewontin, R. C. 1964. The interaction of selection and linkage. Genetics 49(1):49-67.
-2. Hill, W. G., and A. Robertson. 1968. Linkage disequilibrium in finite populations. Theoretical and Applied Genetics 38(6):226-231.
-3. Gabriel, S. B., et al. 2002. The Structure of Haplotype Blocks in the Human Genome. Science 296(5576):2225-2229.
-4. Wikipedia contributors. Linkage disequilibrium. https://en.wikipedia.org/wiki/Linkage_disequilibrium
-5. Wikipedia contributors. Haplotype block. https://en.wikipedia.org/wiki/Haplotype_block
-6. [POP-LD-001.md](../../../docs/Evidence/POP-LD-001.md)
-7. [POP-LD-001.md](../../../tests/TestSpecs/POP-LD-001.md)
-8. [PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Population/PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests.cs)
-9. [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
+1. Lewontin, R. C. 1964. Genetics 49(1):49-67.
+2. Hill, W. G., and A. Robertson. 1968. Theor. Appl. Genet. 38:226-231.
+3. Hill, W. G. 1974. Heredity 33:229-239.
+4. Excoffier, L., and M. Slatkin. 1995. Mol. Biol. Evol. 12:921-927.
+5. Gabriel, S. B., et al. 2002. Science 296:2225-2229.
+6. Wall, J. D., and J. K. Pritchard. 2003. Am. J. Hum. Genet. 73:502-515.
+7. Gaunt, T. R., S. Rodriguez, and I. N. Day. 2007. BMC Bioinformatics 8:428.
+8. Rogers, A. R., and C. Huff. 2009. Genetics 182:839-844.
+9. PLINK 1.9 LD documentation: https://www.cog-genomics.org/plink/1.9/ld
+10. PLINK 1.07 `blox.cpp` (port of Haploview `FindBlocks.java`): https://sources.debian.org/src/plink/1.07%2Bdfsg-5/blox.cpp
