@@ -18,6 +18,11 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 |---|---|---|---|
 | `predict_disorder` ⚠ | `DisorderPredictor.PredictDisorder` | TOP-IDP per-residue disorder + IDRs (`start,end,meanScore,confidence,regionType`) + `overallDisorderContent`. **Confidence guarded (DISORDER-REGION-001).** | `predict_disorder.md` |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | Molecular-recognition features within disordered context (`minLength`/`maxLength`). | `predict_morfs.md` |
+| `classify_disorder_flavor` | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. | `classify_disorder_flavor.md` |
+| `disorder_flavor_subregions` | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. | `disorder_flavor_subregions.md` |
+| `predict_iupred2_long` | `DisorderPredictor.PredictIupred2Long` | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). | `predict_iupred2_long.md` |
+| `predict_anchor2` | `DisorderPredictor.PredictAnchor2` | ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. | `predict_anchor2.md` |
+| `predict_morfs_anchor2` | `DisorderPredictor.PredictMoRFsAnchor2` | Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). | `predict_morfs_anchor2.md` |
 | `disorder_propensity` | `DisorderPredictor.GetDisorderPropensity` | TOP-IDP normalized propensity of a single amino-acid letter. | `disorder_propensity.md` |
 | `is_disorder_promoting` | `DisorderPredictor.IsDisorderPromoting` | Whether a single amino-acid letter is disorder-promoting. | `is_disorder_promoting.md` |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | Protein SEG low-complexity (trigger/extension entropy thresholds) — from the disorder engine. | `predict_low_complexity_seg.md` |

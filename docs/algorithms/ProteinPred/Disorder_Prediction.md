@@ -165,3 +165,7 @@ The prediction tests use homopolymeric anchor sequences to verify the normalizat
 5. [DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
 6. [DisorderPredictor_DisorderPrediction_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderPrediction_Tests.cs)
 7. [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)
+
+## MCP exposure
+
+`PredictIupred2Long` is the MCP tool `predict_iupred2_long` (caller-supplied IUPred2A tables: `parametersDirectory` or `SEQERON_IUPRED2A_DATA`).

@@ -264,6 +264,22 @@ public static partial class EpigeneticsAnalyzer
         }
 
         /// <summary>
+        /// The most probable state of one locus without genomic context: the arg max (lowest index on ties) of
+        /// <see cref="LocusPosterior"/> and its posterior probability.
+        /// </summary>
+        /// <param name="observation">One 0/1/2 observation per mark, in <see cref="MarkNames"/> order.</param>
+        /// <param name="prior">The context-free state prior (default: <see cref="ChromHmmPrior.Stationary"/>).</param>
+        public (int StateIndex, double Posterior) DecodeLocus(
+            IReadOnlyList<int> observation, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        {
+            double[] post = LocusPosterior(observation, prior);
+            int best = 0;
+            for (int s = 1; s < post.Length; s++)
+                if (post[s] > post[best]) best = s;
+            return (best, post[best]);
+        }
+
+        /// <summary>
         /// Posterior probability of every state at one locus without genomic context: P(s | x) ∝ prior(s) · Π_k P(x_k | s)
         /// (the length-1 case of the ChromHMM forward-backward posterior with the chosen prior).
         /// </summary>
@@ -537,12 +553,9 @@ public static partial class EpigeneticsAnalyzer
         var obs = new int[model.MarkNames.Count];
         for (int k = 0; k < obs.Length; k++)
             obs[k] = signal[model.MarkNames[k]] >= presenceThreshold ? 1 : 0;
-        double[] post = model.LocusPosterior(obs, prior);
-        int best = 0;
-        for (int s = 1; s < post.Length; s++)
-            if (post[s] > post[best]) best = s;
+        var (best, posterior) = model.DecodeLocus(obs, prior);
         string name = model.StateNames[best];
-        return new RoadmapStateCall(best, name, post[best], collapse(name));
+        return new RoadmapStateCall(best, name, posterior, collapse(name));
     }
 
     #endregion

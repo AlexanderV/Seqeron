@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_imprinted_genes_from_allele_counts",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1514",
+  "description": "Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and |maternal - paternal fraction| > minDifference (defaults 0.001 and 0.20, Akbari et al. 2022). imprintingScore is |Δ|; parentalOrigin the more methylated allele.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "description": "Per-gene methylated / unmethylated read counts of the maternal and paternal alleles",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "maternalMethylated": {
+              "type": "integer"
+            },
+            "maternalUnmethylated": {
+              "type": "integer"
+            },
+            "paternalMethylated": {
+              "type": "integer"
+            },
+            "paternalUnmethylated": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "geneId",
+            "start",
+            "end",
+            "maternalMethylated",
+            "maternalUnmethylated",
+            "paternalMethylated",
+            "paternalUnmethylated"
+          ]
+        }
+      },
+      "maxQValue": {
+        "description": "q-value cutoff in (0, 1], strict",
+        "type": "number",
+        "default": 0.001
+      },
+      "minDifference": {
+        "description": "Minimum |Δ| in [0, 1], strict",
+        "type": "number",
+        "default": 0.2
+      }
+    },
+    "required": [
+      "genes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "imprinted": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "imprintingScore": {
+              "type": "number"
+            },
+            "parentalOrigin": {
+              "type": "string"
+            },
+            "hasDMR": {
+              "type": "boolean"
+            },
+            "pValue": {
+              "type": "number"
+            },
+            "qValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "geneId",
+            "start",
+            "end",
+            "imprintingScore",
+            "parentalOrigin",
+            "hasDMR",
+            "pValue",
+            "qValue"
+          ]
+        }
+      }
+    },
+    "required": [
+      "imprinted"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Read counts must be non-negative"
+    },
+    {
+      "code": 1001,
+      "message": "maxQValue must lie in (0, 1]"
+    },
+    {
+      "code": 1001,
+      "message": "minDifference must lie in [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One allelic gene",
+      "input": {
+        "genes": [
+          {
+            "geneId": "G1",
+            "start": 0,
+            "end": 10,
+            "maternalMethylated": 90,
+            "maternalUnmethylated": 10,
+            "paternalMethylated": 10,
+            "paternalUnmethylated": 90
+          }
+        ]
+      },
+      "output": {
+        "imprinted": [
+          {
+            "geneId": "G1",
+            "start": 0,
+            "end": 10,
+            "imprintingScore": 0.8,
+            "parentalOrigin": "Maternal",
+            "hasDMR": true,
+            "pValue": 6.69917528422386e-33,
+            "qValue": 6.69917528422386e-33
+          }
+        ]
+      }
+    }
+  ]
+}

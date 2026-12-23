@@ -14,7 +14,7 @@ Reorder the states of a ChromHMM model (ChromHMM `Reorder`).
 
 ## Description
 
-Permutes states by an explicit order or by ChromHMM's greedy emission-correlation / transition ordering. Checked against the jar.
+Permutes states by an explicit order or by ChromHMM's greedy emission-correlation / transition ordering. Checked against the jar. With `segments`, their state numbers are relabelled to the new order (`EpigeneticsAnalyzer.ReorderSegments`).
 
 ## Core Documentation Reference
 
@@ -28,6 +28,7 @@ Permutes states by an explicit order or by ChromHMM's greedy emission-correlatio
 | `model` | string | Yes | ChromHMM model file text |
 | `stateOrder` | integer[] | No | Element k is the old 1-based state placed at position k+1 |
 | `stateOrdering` | string | No | `emission` (default) or `transition`; used without `stateOrder` |
+| `segments` | array or null | No | Segmentation (chromosome, start, end, 1-based state) of the old model to relabel |
 
 ## Output Schema
 
@@ -40,6 +41,7 @@ Permutes states by an explicit order or by ChromHMM's greedy emission-correlatio
 | `logLikelihood` | null |  |
 | `iterations` | null |  |
 | `markDisplayOrder` | string[] | Correlation ordering of the marks |
+| `segments` | object[] | Relabelled segments (only when `segments` is given) |
 
 ## Errors
 
@@ -49,9 +51,14 @@ Permutes states by an explicit order or by ChromHMM's greedy emission-correlatio
 
 ### Example 1
 
-**Request:**
+**Request** (`model` is the text returned by [learn_chromatin_model](learn_chromatin_model.md), abbreviated here):
 ```json
-{"model": "<ChromHMM model file text>", "stateOrder": [2, 1]}
+{"model": "<model text>", "stateOrder": [2, 1], "segments": [{"chromosome": "chr1", "start": 0, "end": 200, "state": 1}]}
+```
+
+**Response** (excerpt):
+```json
+{"segments": [{"chromosome": "chr1", "start": 0, "end": 200, "state": 2}]}
 ```
 
 ## Performance

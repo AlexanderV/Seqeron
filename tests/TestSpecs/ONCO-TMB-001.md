@@ -47,6 +47,7 @@
 | `ClassifyTMB(double tmb)` | OncologyAnalyzer | Canonical | High when tmb ≥ 10 mut/Mb (FDA), else Low |
 | `ClassifyTmbTier(double tmb)` | OncologyAnalyzer | Canonical | Low <6, Intermediate <20, High ≥20 |
 | `CalculateTMB(IEnumerable<TmbVariant>, double, TmbCountingRules)` | OncologyAnalyzer | Canonical | published counting filters, then delegate |
+| `CalculateCodingTargetSizeMb(targets, cds)` | OncologyAnalyzer | Canonical | size of union(targets) ∩ union(CDS), in Mb |
 
 ---
 
@@ -87,6 +88,9 @@
 | S0c | Chalmers rules | same set / 1.1 Mb | 7 / 1.1 | Chalmers 2017 Methods |
 | S0d | Non-synonymous exome rules | same set / 30 Mb | 6 / 30 | Marcus 2021 |
 | S0e | Annotated-overload validation | null, bad VAF, bad effect, bad threshold, 0 Mb | throws | input contract |
+| S0f | Coding target size | overlapping targets and CDS on 2 chromosomes, unmatched chromosomes | 290 bp = 0.00029 Mb | bedtools 2.31.1 `merge` + `intersect` |
+| S0g | BED text to TMB | 2 Mb target, 1.1 Mb CDS inside, 11 mutations | 1.1 Mb; 10.0 mut/Mb | Chalmers 2017 |
+| S0h | Coding size: no overlap / invalid input | mismatched names, book-ended, empty; null, negative start, end < start | 0; throws | input contract |
 | S1 | Small panel < 0.5 Mb | 2 / 0.3 Mb | ≈ 6.6667 mut/Mb (defined, no throw) | Chalmers 2017: value defined; instability documented, not an error |
 | S2 | Negative mutation count | -1 / 1.0 | throws ArgumentOutOfRangeException | counts are non-negative |
 | S3 | Negative / NaN region | 5 / -1.0; 5 / NaN | throws ArgumentOutOfRangeException | region must be > 0 and finite |
@@ -122,7 +126,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_CalculateTMB_Tests.cs` | Canonical | 16 (2026-06-14) + S0a–S0e (2026-12-23) |
+| `OncologyAnalyzer_CalculateTMB_Tests.cs` | Canonical | 16 (2026-06-14) + S0a–S0h (2026-12-23) |
 
 ### 5.5 Phase 7 Work Queue
 

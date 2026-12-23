@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictChromatinState",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1220",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1002",
   "description": "Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1): default method Roadmap18 decodes the locus with the published Roadmap 18-state ChromHMM model (stationary prior); Roadmap15 uses the 15-state model; SignatureTable is the legacy hand-written rule (39/64 agreement with the 18-state model).",
   "inputSchema": {
     "type": "object",

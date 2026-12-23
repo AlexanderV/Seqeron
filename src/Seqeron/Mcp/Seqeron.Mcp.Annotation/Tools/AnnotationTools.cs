@@ -1102,14 +1102,7 @@ public partial class AnnotationTools
         if (bisulfiteReads is null || bisulfiteReads.Count == 0)
             throw new ArgumentException("Bisulfite reads cannot be null or empty", nameof(bisulfiteReads));
 
-        var contextSet = new HashSet<EpigeneticsAnalyzer.MethylationType>();
-        foreach (var name in contexts is { Count: > 0 } ? contexts : new[] { "CpG" })
-        {
-            if (!Enum.TryParse<EpigeneticsAnalyzer.MethylationType>(name, ignoreCase: true, out var type)
-                || type is not (EpigeneticsAnalyzer.MethylationType.CpG or EpigeneticsAnalyzer.MethylationType.CHG or EpigeneticsAnalyzer.MethylationType.CHH))
-                throw new ArgumentException($"Unknown context '{name}'. Expected CpG, CHG or CHH.", nameof(contexts));
-            contextSet.Add(type);
-        }
+        var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
 
         var reads = bisulfiteReads.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand));
         IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites =
@@ -1128,17 +1121,30 @@ public partial class AnnotationTools
         [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count (or give controlSites)")] double? nonConversionRate = null,
         [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with a non-conversion rate (default 0.01)")] double fdr = 0.01,
         [Description("Measured cytosines of an unmethylated control (lambda, chloroplast, ...); the non-conversion rate is Σ methylated reads / Σ coverage. Not together with nonConversionRate")] IReadOnlyList<MethylationSiteDto>? controlSites = null,
-        [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate or controlSites; default false")] bool subtractNonConversionRate = false)
+        [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate, controlSites or controlReads; default false")] bool subtractNonConversionRate = false,
+        [Description("Reference sequence of an unmethylated control (e.g. lambda); with controlReads, instead of nonConversionRate / controlSites")] string? controlReference = null,
+        [Description("Bisulfite reads aligned to controlReference; the rate is Σ methylated / Σ informative calls over both strands")] IReadOnlyList<BisulfiteReadDto>? controlReads = null,
+        [Description("Contexts counted in the control reads: any of CpG, CHG, CHH; default all three")] IReadOnlyList<string>? controlContexts = null)
     {
         ArgumentNullException.ThrowIfNull(sites);
         if (controlSites is { Count: > 0 } && nonConversionRate is not null)
             throw new ArgumentException("Give either nonConversionRate or controlSites, not both.", nameof(controlSites));
-        if (subtractNonConversionRate && nonConversionRate is null && controlSites is not { Count: > 0 })
-            throw new ArgumentException("subtractNonConversionRate needs nonConversionRate or controlSites.", nameof(subtractNonConversionRate));
+        bool hasControlReads = controlReads is { Count: > 0 };
+        if (hasControlReads != !string.IsNullOrEmpty(controlReference))
+            throw new ArgumentException("controlReference and controlReads must be given together.", nameof(controlReads));
+        if (hasControlReads && (nonConversionRate is not null || controlSites is { Count: > 0 }))
+            throw new ArgumentException("Give only one of nonConversionRate, controlSites and controlReads.", nameof(controlReads));
+        if (subtractNonConversionRate && nonConversionRate is null && controlSites is not { Count: > 0 } && !hasControlReads)
+            throw new ArgumentException("subtractNonConversionRate needs nonConversionRate, controlSites or controlReads.", nameof(subtractNonConversionRate));
 
         double? rate = nonConversionRate;
         if (controlSites is { Count: > 0 })
             rate = EpigeneticsAnalyzer.EstimateNonConversionRate(controlSites.Select(FromDto));
+        else if (hasControlReads)
+            rate = EpigeneticsAnalyzer.EstimateNonConversionRate(
+                controlReference!,
+                controlReads!.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand)),
+                controlContexts is { Count: > 0 } ? ParseCytosineContexts(controlContexts, nameof(controlContexts)) : null);
 
         var domainSites = sites.Select(FromDto);
         var profile = rate is { } r
@@ -1349,30 +1355,76 @@ public partial class AnnotationTools
         return new PredictImprintedGenesResult(imprinted);
     }
 
-    /// <summary>Estimate epigenetic age (Horvath-clock-style) from CpG methylation.</summary>
+    /// <summary>Estimate epigenetic age from CpG methylation with a caller table or an embedded clock.</summary>
     [McpServerTool(Name = "epigenetic_age", Title = "Epigenetics — Epigenetic Age", ReadOnly = true)]
-    [Description("Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs.")]
+    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).")]
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
-        [Description("Clock coefficients (CpG ID → coefficient); required — caller supplies the published clock table")] Dictionary<string, double> coefficients,
-        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0,
-        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing)")] bool normalizeBmiq = false)
+        [Description("Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks")] Dictionary<string, double>? coefficients = null,
+        [Description("Model intercept added to the weighted sum (custom models only)")] double intercept = 0.0,
+        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only")] bool normalizeBmiq = false,
+        [Description("'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage'")] string model = "custom",
+        [Description("Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks")] string? missingCpGHandling = null,
+        [Description("Reference mean β per CpG for imputation (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
+        [Description("Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn)")] string referenceSet = "clock")
     {
         if (methylationAtClockCpGs is null || methylationAtClockCpGs.Count == 0)
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
-        if (coefficients is null || coefficients.Count == 0)
+        var clock = ParseDmrChoice(model, nameof(model),
+            ("custom", ClockModel.Custom), ("custom_linear", ClockModel.CustomLinear), ("horvath2013", ClockModel.Horvath2013),
+            ("skin_blood", ClockModel.SkinBlood), ("phenoage", ClockModel.PhenoAge));
+        bool custom = clock is ClockModel.Custom or ClockModel.CustomLinear;
+        if (custom && (coefficients is null || coefficients.Count == 0))
             throw new ArgumentException("Clock coefficient table cannot be null or empty", nameof(coefficients));
+        if (!custom && (coefficients is not null || intercept != 0.0))
+            throw new ArgumentException($"model '{model}' has its own coefficients and intercept; do not supply them.", nameof(coefficients));
+        if (normalizeBmiq && clock is not (ClockModel.Custom or ClockModel.Horvath2013))
+            throw new ArgumentException("normalizeBmiq is the normalisation step of Horvath's calculator; use it with 'custom' or 'horvath2013'.", nameof(normalizeBmiq));
+
+        var handling = custom
+            ? EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip
+            : EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans;
+        if (missingCpGHandling is not null)
+            handling = ParseDmrChoice(missingCpGHandling, nameof(missingCpGHandling),
+                ("ImputeReferenceMeans", EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
+                ("Throw", EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
+                ("Skip", EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip));
+        IReadOnlyDictionary<string, double>? reference = referenceMeans ?? ParseDmrChoice<IReadOnlyDictionary<string, double>?>(
+            referenceSet, nameof(referenceSet), ("clock", null), ("sesame450k", EpigeneticsAnalyzer.Sesame450kClockMedians));
 
         IReadOnlyDictionary<string, double> methylation = normalizeBmiq
             ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)
             : methylationAtClockCpGs;
-        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients, intercept);
+        double age = clock switch
+        {
+            ClockModel.Custom => EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients!, intercept, handling, reference),
+            ClockModel.CustomLinear => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, coefficients!, intercept, handling, reference),
+            ClockModel.Horvath2013 => EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, handling, reference),
+            ClockModel.SkinBlood => EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation, handling, reference),
+            _ => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, handling, reference)
+        };
         return new EpigeneticAgeResult(age);
     }
+
+    private enum ClockModel { Custom, CustomLinear, Horvath2013, SkinBlood, PhenoAge }
 
     // ================================
     // EpigeneticsAnalyzer mapping helpers
     // ================================
+
+    private static HashSet<EpigeneticsAnalyzer.MethylationType> ParseCytosineContexts(IReadOnlyList<string> contexts, string parameter)
+    {
+        var contextSet = new HashSet<EpigeneticsAnalyzer.MethylationType>();
+        foreach (var name in contexts)
+        {
+            if (!Enum.TryParse<EpigeneticsAnalyzer.MethylationType>(name, ignoreCase: true, out var type)
+                || type is not (EpigeneticsAnalyzer.MethylationType.CpG or EpigeneticsAnalyzer.MethylationType.CHG or EpigeneticsAnalyzer.MethylationType.CHH))
+                throw new ArgumentException($"Unknown context '{name}'. Expected CpG, CHG or CHH.", parameter);
+            contextSet.Add(type);
+        }
+
+        return contextSet;
+    }
 
     private static MethylationSiteDto ToDto(EpigeneticsAnalyzer.MethylationSite s) =>
         new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);

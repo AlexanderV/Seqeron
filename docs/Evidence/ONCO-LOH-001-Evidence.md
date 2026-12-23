@@ -180,3 +180,34 @@ Fixed table (1,0) 0–30 Mb, (0,0) 30–40, (1,1) 40–90, (4,0) 90–100: facet
 Overlaps: duplicated `(0–20 Mb, 1|0)` + `(20–60 Mb, 1|1)` gave 0.5 instead of 1/3; `(0–20, 1|0)`, `(0–20, 1|1)`,
 `(20–40, 1|0)` gave HRD-LOH 2 or 1 depending on input order. Overlaps now raise `ArgumentException` (also in
 HRD TAI / LST, which share the grouping). ASCAT / FACETS segmentations do not overlap.
+
+---
+
+## 2026-12 audit WP4 (B22): LOH classes, arm-level LOH, percent genomic LOH
+
+### Sources opened (2026-12-23)
+
+- PureCN `R/callLOH.R` (raw.githubusercontent.com/lima1/PureCN/master, version 2.21.1): `type` = "COPY-NEUTRAL LOH"
+  (`C == 2 & M == 0`), else "LOH" (`M == 0`); "WHOLE ARM" when `fraction.arm > arm.cutoff` (0.9);
+  `.getArmLocations`, `size = end - start + 1`.
+- Ryland et al. 2015, BMC Med Genomics (abstract, bmcmedgenomics.biomedcentral.com): copy-number-loss vs
+  copy-number-neutral LOH.
+- FDA P160018/S001 SSED (pdf16/P160018S001b.pdf): "A segment is determined to have LOH if Ci ≠ 0 and Mi = 0. Two
+  types of LOH segments are excluded ...: (1) LOH segments spanning ≥ 90% of a whole chromosome or chromosome arm ...
+  and (2) regions in which LOH inference is ambiguous"; "100 times the total length of non-excluded LOH regions
+  divided by the total length of non-excluded regions of the genome"; LOH high ≥ 16.
+- FoundationOne CDx Technical Information (pdf17/P170019S043C.pdf) and Milbury et al. 2022, PLoS ONE 17:e0264138:
+  same exclusion rule; PLoS ONE repeats the formula.
+- Swisher ARIEL2 accepted manuscript (discovery.ucl.ac.uk/id/eprint/10049690): gLOH by the Foundation Medicine
+  assay, cut-off ≥ 14; the definition itself is in the supplementary appendix, which was not opened.
+
+### Numerical cross-check
+
+- R 4.3.3 + GenomicRanges, `callLOH.R` run on a stubbed `runAbsoluteCN` result; 3 × 3000 random segmentations
+  (chr 1, 13, 17, 21, X; hg19 and hg38; centromere-touching, 0.905-type and gap cases): 29,642 + 30,088 + 29,225
+  rows, 0 differences. One harness-only edit: `pArms$arm <- rep("p", nrow(pArms))` (upstream errors when no chromosome
+  in the sample has a p arm). Two samples with no arm data: upstream stops ("Centromere positions not available or
+  matching"), `CallLoh` returns no rows.
+- gLOH: independent Python implementation (integer test `10·overlap ≥ 9·length`), 8,972 samples, 0 differences in
+  percent (9 decimals), lengths and excluded-event counts (about 6,800 samples had an exclusion).
+- `round(181/200, 2)` = 0.9 in R (not > 0.9): locked as a test.
