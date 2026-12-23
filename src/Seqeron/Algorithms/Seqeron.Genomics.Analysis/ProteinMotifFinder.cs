@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Analysis;
@@ -1079,25 +1080,38 @@ public static partial class ProteinMotifFinder
     private const int DefaultTransmembraneWindow = 19;
 
     /// <summary>
-    /// Default hydropathy threshold: a window whose mean Kyte-Doolittle score exceeds 1.6 is
-    /// considered part of a transmembrane segment (Kyte &amp; Doolittle 1982; Davidson background page).
+    /// Default hydropathy threshold. Kyte &amp; Doolittle (1982), p. 119: a 19-residue segment whose hydropathy
+    /// "averages greater than +1.6" is probably a membrane-spanning sequence.
     /// </summary>
     private const double DefaultTransmembraneThreshold = 1.6;
+
+    /// <summary>
+    /// Scale values have one decimal, so window means often equal the threshold exactly (sum 30.4 over 19 residues).
+    /// Rounding error must not decide such a window; means of different sums are at least 0.1 / window apart.
+    /// </summary>
+    private const double TransmembraneTieTolerance = 1e-9;
 
     /// <summary>
     /// Minimum span (residues) a candidate region must cover to be reported as a transmembrane helix.
     /// A single α-helix needs ≈18–21 residues to cross the ≈30 Å lipid bilayer, matching the
     /// 19-residue scanning window (each residue rises ≈1.5 Å along the helix axis). Set to the
-    /// window width so that any region containing at least one above-threshold window qualifies.
+    /// default window width, so at that width or wider any above-threshold window qualifies; a narrower
+    /// window needs a run of adjacent windows covering 19 residues.
     /// </summary>
     private const int MinTransmembraneHelixLength = DefaultTransmembraneWindow;
 
     /// <summary>
     /// Predicts transmembrane α-helices with the Kyte &amp; Doolittle (1982) hydropathy method:
     /// the mean hydropathy is computed over a sliding window of <paramref name="windowSize"/>
-    /// residues, and each maximal run of windows whose mean exceeds <paramref name="threshold"/>
+    /// residues, and each maximal run of windows whose mean is greater than <paramref name="threshold"/>
     /// is reported as a candidate transmembrane segment.
     /// </summary>
+    /// <remarks>
+    /// The profile is <see cref="SequenceStatistics.CalculateHydrophobicityProfile(string, int, double)"/>: the divisor is
+    /// always <paramref name="windowSize"/>, and a letter without a Kyte-Doolittle value (B, Z, X, *) adds 0, as
+    /// Biopython <c>protein_scale</c> does at the window centre. Neighbouring helices whose windows all pass are
+    /// reported as one segment; <see cref="PredictMembraneTopology"/> separates them and predicts the orientation.
+    /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
     /// <param name="windowSize">Sliding-window width; defaults to 19 (Kyte &amp; Doolittle 1982).</param>
     /// <param name="threshold">Mean-hydropathy cutoff; defaults to 1.6 (Kyte &amp; Doolittle 1982).</param>
@@ -1114,10 +1128,8 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || windowSize <= 0 || proteinSequence.Length < windowSize)
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Calculate hydropathy profile
-        var hydropathy = CalculateHydropathyProfile(upper, windowSize);
+        // Letters without a scale value (B, Z, X, *) add 0 and keep their place in the divisor.
+        List<double> hydropathy = SequenceStatistics.CalculateHydrophobicityProfile(proteinSequence, windowSize).ToList();
 
         // Find regions above threshold
         int? regionStart = null;
@@ -1125,7 +1137,7 @@ public static partial class ProteinMotifFinder
 
         for (int i = 0; i < hydropathy.Count; i++)
         {
-            if (hydropathy[i] >= threshold)
+            if (hydropathy[i] - threshold > TransmembraneTieTolerance)
             {
                 if (regionStart == null)
                 {
@@ -1147,7 +1159,7 @@ public static partial class ProteinMotifFinder
 
                 if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
                 {
-                    yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                    yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
                 }
 
                 regionStart = null;
@@ -1163,289 +1175,41 @@ public static partial class ProteinMotifFinder
 
             if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
             {
-                yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
             }
         }
-    }
-
-    /// <summary>
-    /// Kyte-Doolittle hydropathy scale (Kyte &amp; Doolittle 1982, J Mol Biol 157:105-132).
-    /// Values verified against QIAGEN CLC Genomics Workbench "Hydrophobicity scales" reference.
-    /// </summary>
-    private static readonly Dictionary<char, double> HydropathyScale = new()
-    {
-        {'A', 1.8}, {'R', -4.5}, {'N', -3.5}, {'D', -3.5}, {'C', 2.5},
-        {'Q', -3.5}, {'E', -3.5}, {'G', -0.4}, {'H', -3.2}, {'I', 4.5},
-        {'L', 3.8}, {'K', -3.9}, {'M', 1.9}, {'F', 2.8}, {'P', -1.6},
-        {'S', -0.8}, {'T', -0.7}, {'W', -0.9}, {'Y', -1.3}, {'V', 4.2}
-    };
-
-    /// <summary>
-    /// Computes the Kyte-Doolittle sliding-window hydropathy profile as the arithmetic mean of the
-    /// per-residue scores in each window (Biopython <c>protein_scale</c> with edge weight 1.0).
-    /// Non-standard residues (X, B, Z, *) carry no scale value and are excluded from the mean.
-    /// </summary>
-    private static List<double> CalculateHydropathyProfile(string sequence, int windowSize)
-    {
-        var profile = new List<double>();
-
-        for (int i = 0; i <= sequence.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (HydropathyScale.TryGetValue(sequence[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            profile.Add(count > 0 ? sum / count : 0);
-        }
-
-        return profile;
     }
 
     #endregion
 
     #region Disorder Prediction
 
+    // Maximum-likelihood cutoff of the normalized TOP-IDP scale: Campen et al. (2008) Protein Pept Lett 15:956-963.
+    private const double DefaultDisorderThreshold = 0.542;
+
     /// <summary>
-    /// Predicts intrinsically disordered regions.
+    /// Predicts intrinsically disordered regions with the TOP-IDP scale (Campen et al. 2008). Shorthand for
+    /// <see cref="DisorderPredictor.PredictDisorderRegions(string, int, double, int)"/>, which defines the score, the
+    /// windows at the chain ends and the minimum region length.
     /// </summary>
+    /// <param name="proteinSequence">One-letter amino-acid sequence (case-insensitive).</param>
+    /// <param name="windowSize">Window centred on each residue (default 21).</param>
+    /// <param name="threshold">Cutoff on the normalized TOP-IDP score (default 0.542).</param>
+    /// <returns>0-based inclusive <c>Start</c>/<c>End</c> and the highest per-residue score of each region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictDisorderedRegions(
         string proteinSequence,
         int windowSize = 21,
-        double threshold = 0.5)
+        double threshold = DefaultDisorderThreshold)
     {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Disorder-promoting amino acids
-        var disorderPropensity = new Dictionary<char, double>
-        {
-            {'A', 0.06}, {'R', 0.18}, {'N', 0.23}, {'D', 0.19}, {'C', -0.02},
-            {'Q', 0.23}, {'E', 0.24}, {'G', 0.17}, {'H', 0.10}, {'I', -0.49},
-            {'L', -0.34}, {'K', 0.26}, {'M', -0.23}, {'F', -0.42}, {'P', 0.41},
-            {'S', 0.14}, {'T', 0.04}, {'W', -0.49}, {'Y', -0.31}, {'V', -0.39}
-        };
-
-        var profile = new List<double>();
-
-        for (int i = 0; i <= upper.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (disorderPropensity.TryGetValue(upper[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            double avgPropensity = count > 0 ? sum / count : 0;
-            // Normalize to 0-1 range
-            double normalized = (avgPropensity + 0.5) / 1.0;
-            profile.Add(Math.Max(0, Math.Min(1, normalized)));
-        }
-
-        // Find regions above threshold
-        int? regionStart = null;
-        double maxScore = 0;
-
-        for (int i = 0; i < profile.Count; i++)
-        {
-            if (profile[i] >= threshold)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = i;
-                    maxScore = profile[i];
-                }
-                else
-                {
-                    maxScore = Math.Max(maxScore, profile[i]);
-                }
-            }
-            else if (regionStart != null)
-            {
-                int start = regionStart.Value;
-                int end = i - 1 + windowSize / 2;
-
-                if (end - start >= 10)
-                {
-                    yield return (start, end, maxScore);
-                }
-
-                regionStart = null;
-                maxScore = 0;
-            }
-        }
-
-        if (regionStart != null)
-        {
-            int start = regionStart.Value;
-            int end = profile.Count - 1 + windowSize / 2;
-
-            if (end - start >= 10)
-            {
-                yield return (start, Math.Min(end, upper.Length - 1), maxScore);
-            }
-        }
-    }
-
-    #endregion
-
-    #region Coiled-Coil Prediction
-
-    // --- Coiled-coil heptad-repeat constants (all source-traceable) ---
-
-    // Heptad repeat is denoted (abcdefg)n; the hydrophobic core positions are a and d.
-    // Lupas A, Van Dyke M, Stock J (1991) Science 252:1162-1164; Mason JM, Arndt KM (2004)
-    // ChemBioChem 5(2):170-176.
-    private const int HeptadLength = 7;          // a,b,c,d,e,f,g
-    private const int HeptadPositionA = 0;        // core position a
-    private const int HeptadPositionD = 3;        // core position d
-
-    // Hydrophobic-core residues at positions a and d: "isoleucine, leucine, or valine"
-    // (Wikipedia "Coiled coil", citing Mason & Arndt 2004).
-    private static readonly char[] CoiledCoilCoreResidues = { 'I', 'L', 'V' };
-
-    // Default scoring window = 28 residues (4 heptads) and 7 candidate registers per Lupas (1991):
-    // "a window can be assigned seven different heptad repeat frames ... 28 positions in a gliding window".
-    private const int DefaultCoiledCoilWindow = 28;
-
-    // Default threshold = 0.5: a window is coiled-coil if MORE THAN HALF (>= 50%) of its a/d positions
-    // are occupied by hydrophobic-core residues ("predominantly hydrophobic at a and d", Mason & Arndt 2004).
-    private const double DefaultCoiledCoilThreshold = 0.5;
-
-    // Minimum reported region length = 21 residues (3 heptads): naturally occurring coiled coils are
-    // built from multiple heptads, (abcdefg)1-(abcdefg)2-(abcdefg)3... (Mason & Arndt 2004).
-    private const int MinCoiledCoilRegion = 3 * HeptadLength;
-
-    /// <summary>
-    /// Predicts coiled-coil regions by heptad-repeat analysis. For every residue window the score is the
-    /// fraction of its heptad a/d core positions occupied by a hydrophobic core residue (I, L or V),
-    /// maximised over the seven possible heptad registers (frames); contiguous windows scoring at or above
-    /// <paramref name="threshold"/> form a region. This is the fully-specified heptad a/d occupancy model
-    /// (Lupas 1991; Mason &amp; Arndt 2004); it deliberately does NOT use the COILS position-specific
-    /// scoring matrix, whose weights were not available from authoritative sources.
-    /// </summary>
-    /// <param name="proteinSequence">Amino-acid sequence (case-insensitive).</param>
-    /// <param name="windowSize">Sliding-window length in residues (default 28 = 4 heptads).</param>
-    /// <param name="threshold">Minimum a/d hydrophobic-core occupancy fraction in [0,1] (default 0.5).</param>
-    /// <returns>Non-overlapping regions (Start, End inclusive 0-based; Score = peak occupancy fraction).</returns>
-    public static IEnumerable<(int Start, int End, double Score)> PredictCoiledCoils(
-        string proteinSequence,
-        int windowSize = DefaultCoiledCoilWindow,
-        double threshold = DefaultCoiledCoilThreshold)
-    {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-        var coreResidues = new HashSet<char>(CoiledCoilCoreResidues);
-
-        int windowCount = upper.Length - windowSize + 1;
-        var profile = new double[windowCount];
-        for (int i = 0; i < windowCount; i++)
-        {
-            profile[i] = BestHeptadOccupancy(upper, i, windowSize, coreResidues);
-        }
-
-        // Group contiguous above-threshold windows into regions; a window at profile index i covers
-        // residues [i, i + windowSize - 1]. Region score = peak window occupancy in the run.
-        int? regionStart = null;
-        double peak = 0;
-
-        for (int i = 0; i < profile.Length; i++)
-        {
-            if (profile[i] >= threshold)
-            {
-                if (regionStart is null)
-                {
-                    regionStart = i;
-                    peak = profile[i];
-                }
-                else
-                {
-                    peak = Math.Max(peak, profile[i]);
-                }
-            }
-            else if (regionStart is not null)
-            {
-                var region = BuildRegion(regionStart.Value, i - 1, windowSize, peak);
-                if (region.HasValue)
-                    yield return region.Value;
-                regionStart = null;
-                peak = 0;
-            }
-        }
-
-        if (regionStart is not null)
-        {
-            var region = BuildRegion(regionStart.Value, profile.Length - 1, windowSize, peak);
-            if (region.HasValue)
-                yield return region.Value;
-        }
-    }
-
-    /// <summary>
-    /// Returns the maximum, over the seven heptad registers, of the fraction of a/d core positions in the
-    /// window starting at <paramref name="windowStart"/> that are occupied by a hydrophobic core residue.
-    /// </summary>
-    private static double BestHeptadOccupancy(
-        string upper, int windowStart, int windowSize, HashSet<char> coreResidues)
-    {
-        double best = 0;
-        for (int register = 0; register < HeptadLength; register++)
-        {
-            int coreCount = 0;
-            int hydrophobicCount = 0;
-            for (int j = 0; j < windowSize; j++)
-            {
-                int index = windowStart + j;
-                int heptadPosition = IntegerMath.NonNegativeRemainder(index - register, HeptadLength);
-                if (heptadPosition != HeptadPositionA && heptadPosition != HeptadPositionD)
-                    continue;
-
-                coreCount++;
-                if (coreResidues.Contains(upper[index]))
-                    hydrophobicCount++;
-            }
-
-            if (coreCount == 0)
-                continue;
-
-            double occupancy = (double)hydrophobicCount / coreCount;
-            if (occupancy > best)
-                best = occupancy;
-        }
-
-        return best;
-    }
-
-    /// <summary>
-    /// Maps a run of above-threshold window indices [<paramref name="firstWindow"/>,
-    /// <paramref name="lastWindow"/>] to a residue region, keeping it only if it spans at least
-    /// <see cref="MinCoiledCoilRegion"/> residues.
-    /// </summary>
-    private static (int Start, int End, double Score)? BuildRegion(
-        int firstWindow, int lastWindow, int windowSize, double peak)
-    {
-        int start = firstWindow;
-        int end = lastWindow + windowSize - 1;
-        if (end - start + 1 < MinCoiledCoilRegion)
-            return null;
-        return (start, end, peak);
+        var prediction = DisorderPredictor.PredictDisorderRegions(proteinSequence, windowSize, threshold);
+        return prediction.DisorderedRegions.Select(region => (
+            region.Start,
+            region.End,
+            prediction.ResiduePredictions
+                .Skip(region.Start)
+                .Take(region.End - region.Start + 1)
+                .Max(residue => residue.DisorderScore)));
     }
 
     #endregion
@@ -1453,45 +1217,53 @@ public static partial class ProteinMotifFinder
     #region Low Complexity Regions
 
     /// <summary>
-    /// Default SEG sliding-window length W. Source: NCBI SEG man page ("Trigger window length
-    /// [Default 12]") and NCBI blast_seg.c (<c>kSegWindow = 12</c>).
+    /// Default SEG trigger-window length W: <c>kSegWindow = 12</c> (blast_seg.c), "Trigger window length [Default 12]"
+    /// (seg.doc).
     /// </summary>
     private const int DefaultSegWindow = 12;
 
     /// <summary>
-    /// Default SEG trigger complexity K1 (locut), in bits/residue. A window with complexity ≤ K1
-    /// triggers a low-complexity segment. Source: NCBI SEG man page ("Trigger complexity [Default 2.2]")
-    /// and blast_seg.c (<c>kSegLocut = 2.2</c>).
+    /// Default SEG trigger complexity K1 (locut), bits/residue: <c>kSegLocut = 2.2</c> (blast_seg.c, seg.doc).
     /// </summary>
     private const double DefaultSegTriggerComplexity = 2.2;
 
     /// <summary>
-    /// Default SEG extension complexity K2 (hicut), in bits/residue. A triggered segment is extended
-    /// over neighbouring windows whose complexity is ≤ K2. Source: NCBI SEG man page
-    /// ("Extension complexity [Default 2.5]") and blast_seg.c (<c>kSegHicut = 2.5</c>).
+    /// Default SEG extension complexity K2 (hicut), bits/residue: <c>kSegHicut = 2.5</c> (blast_seg.c, seg.doc).
     /// </summary>
     private const double DefaultSegExtensionComplexity = 2.5;
 
     /// <summary>
-    /// Finds low-complexity regions in a protein sequence using the SEG algorithm of
-    /// Wootton &amp; Federhen (1993). Local complexity is the Shannon entropy of the residue
-    /// composition in a sliding window, measured in bits per residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), with maximum log₂(20) ≈ 4.322 for the 20 amino acids.
-    /// A window with complexity ≤ <paramref name="triggerComplexity"/> (K1) triggers a
-    /// low-complexity segment, which is then extended over adjacent windows whose complexity
-    /// is ≤ <paramref name="extensionComplexity"/> (K2).
-    /// References: Wootton &amp; Federhen (1993) Comput. Chem. 17:149–163, eq. (3);
-    /// NCBI SEG (ncbi-seg) man page; NCBI blast_seg.c (s_Entropy).
+    /// Finds low-complexity regions of a protein with the two-stage SEG algorithm of Wootton &amp; Federhen (1993, 1996),
+    /// as NCBI BLAST+ runs it (<c>blast_seg.c</c>; the regions are those <c>segmasker</c> masks).
     /// </summary>
+    /// <remarks>
+    /// <para><b>Stage 1, raw segments.</b> The complexity of a length-W window is the Shannon entropy of its residue
+    /// composition, K = −Σ pᵢ·log₂ pᵢ (bits/residue, at most log₂ 20 ≈ 4.322). A window with K ≤
+    /// <paramref name="triggerComplexity"/> (K1) triggers; it is extended in both directions over the neighbouring
+    /// windows with K ≤ <paramref name="extensionComplexity"/> (K2).</para>
+    /// <para><b>Stage 2, optimisation.</b> Each raw segment is reduced to its subsequence of lowest probability
+    /// P₀ = Ω·F / 20^L (Ω = L!/Πnᵢ! sequences per composition, F compositions per complexity state). Fewer than
+    /// 50 residues are trimmed (<c>maxtrim</c>). The part trimmed off the left is searched again when it holds the
+    /// trigger window. Overlapping segments are merged.</para>
+    /// <para>Only the 20 standard residues enter the composition. A window with more than two other symbols
+    /// (B, J, O, U, X, Z, *, -, anything else) is not evaluated (<c>maxbogus = 2</c>).</para>
+    /// <para>The stand-alone <c>seg</c> program differs in two settings: its trim limit is 100 residues and it has no limit on
+    /// non-standard residues, so raw segments longer than 50 residues, or rich in X, can end elsewhere.</para>
+    /// <para>The segmentation itself is <see cref="BlastSeg.FindSegments"/>.</para>
+    /// </remarks>
     /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
-    /// <param name="windowSize">Sliding-window length W (default 12).</param>
-    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2).</param>
-    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5).</param>
+    /// <param name="windowSize">Trigger-window length W (default 12).</param>
+    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2); a negative value acts as 0.</param>
+    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5); a value below K1 is raised
+    /// to K1.</param>
     /// <returns>
-    /// 0-based, inclusive low-complexity regions as <c>(Start, End, Complexity)</c>, where
-    /// <c>Complexity</c> is the minimum window complexity (bits/residue) observed inside the region.
-    /// Empty if the sequence is null/empty or shorter than the window.
+    /// 0-based, inclusive, non-overlapping regions ordered by start. <c>Complexity</c> is the Shannon entropy
+    /// (bits/residue) of the composition of the whole region, the <c>complexity=</c> value of the <c>seg -l</c> header.
+    /// It can exceed K2 for a long region, because K2 limits each window and not the region. Empty if the sequence is
+    /// null, empty or shorter than the window.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive, or a complexity cut-off
+    /// is NaN.</exception>
     public static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegions(
         string proteinSequence,
         int windowSize = DefaultSegWindow,
@@ -1500,6 +1272,11 @@ public static partial class ProteinMotifFinder
     {
         if (windowSize <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be positive.");
+        if (double.IsNaN(triggerComplexity))
+            throw new ArgumentOutOfRangeException(nameof(triggerComplexity), "Trigger complexity must be a number.");
+        if (double.IsNaN(extensionComplexity))
+            throw new ArgumentOutOfRangeException(nameof(extensionComplexity), "Extension complexity must be a number.");
+
         return FindLowComplexityRegionsCore(proteinSequence, windowSize, triggerComplexity, extensionComplexity);
     }
 
@@ -1509,73 +1286,46 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-        int windowCount = upper.Length - windowSize + 1;
+        var segments = BlastSeg.FindSegments(
+            BlastCompositionAdjustment.Encode(proteinSequence), windowSize, triggerComplexity, extensionComplexity);
 
-        // Per-window SEG complexity (bits/residue) for every window start position.
-        var windowComplexity = new double[windowCount];
-        for (int i = 0; i < windowCount; i++)
-            windowComplexity[i] = CalculateSegComplexity(upper.AsSpan(i, windowSize));
-
-        // SEG pass 1: find trigger windows (complexity ≤ K1); pass 2: extend over adjacent
-        // windows with complexity ≤ K2. Windows form a contiguous run; the residue span of the
-        // run is [firstStart, lastStart + W - 1] (0-based inclusive).
-        int i2 = 0;
-        while (i2 < windowCount)
-        {
-            if (windowComplexity[i2] > extensionComplexity)
-            {
-                i2++;
-                continue;
-            }
-
-            // Start of a maximal run of windows with complexity ≤ K2.
-            int runStart = i2;
-            double minComplexity = windowComplexity[i2];
-            bool triggered = windowComplexity[i2] <= triggerComplexity;
-            int runEnd = i2;
-            while (runEnd + 1 < windowCount && windowComplexity[runEnd + 1] <= extensionComplexity)
-            {
-                runEnd++;
-                if (windowComplexity[runEnd] < minComplexity)
-                    minComplexity = windowComplexity[runEnd];
-                if (windowComplexity[runEnd] <= triggerComplexity)
-                    triggered = true;
-            }
-
-            // Only emit the run if at least one window actually triggered (complexity ≤ K1).
-            if (triggered)
-                yield return (runStart, runEnd + windowSize - 1, minComplexity);
-
-            i2 = runEnd + 1;
-        }
+        foreach (var (start, end) in MergeOverlappingSegments(segments))
+            yield return (start, end, CalculateSegComplexity(proteinSequence.AsSpan(start, end - start + 1)));
     }
 
     /// <summary>
-    /// Computes the SEG local complexity of a residue window as Shannon entropy in bits/residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), where pᵢ is the fraction of the window occupied by residue type i.
-    /// A homopolymer window yields 0; a window of W distinct residues yields log₂(W).
-    /// Source: Wootton &amp; Federhen (1993) eq. (3); NCBI blast_seg.c s_Entropy; SeqComplex `ce`.
+    /// Merges segments that share a residue (blast_seg.c <c>s_MergeSegs</c> with its fixed <c>hilenmin = 0</c>); segments
+    /// that only touch stay separate, as in <c>seg</c> and <c>segmasker</c>.
     /// </summary>
-    private static double CalculateSegComplexity(ReadOnlySpan<char> window)
+    private static List<(int Start, int End)> MergeOverlappingSegments(List<(int Begin, int End)> segments)
     {
-        Span<int> counts = stackalloc int[char.MaxValue + 1];
-        foreach (char c in window)
-            counts[c]++;
-
-        double length = window.Length;
-        double entropy = 0.0;
-        foreach (char c in window)
+        var merged = new List<(int Start, int End)>(segments.Count);
+        foreach (var (begin, end) in segments.OrderBy(segment => segment.Begin))
         {
-            // Visit each distinct residue once: tally on the first occurrence only.
-            if (counts[c] == 0)
-                continue;
-            double p = counts[c] / length;
-            entropy -= p * Math.Log2(p);
-            counts[c] = 0; // mark consumed so duplicates are not double-counted
+            if (merged.Count > 0 && begin <= merged[^1].End)
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
+            else
+                merged.Add((begin, end));
         }
 
-        return entropy;
+        return merged;
+    }
+
+    /// <summary>
+    /// SEG complexity of a residue span: Shannon entropy (bits/residue) over its standard residues; other symbols are left
+    /// out, as in the SEG state vector. The entropy is the canonical <see cref="SequenceComplexity.ShannonEntropyBits"/>.
+    /// </summary>
+    private static double CalculateSegComplexity(ReadOnlySpan<char> residues)
+    {
+        var counts = new int[MatrixResidues.Length];
+        foreach (char residue in residues)
+        {
+            int index = MatrixResidues.IndexOf(SequenceCase.ToUpperAscii(residue));
+            if (index >= 0)
+                counts[index]++;
+        }
+
+        return SequenceComplexity.ShannonEntropyBits(counts);
     }
 
     #endregion

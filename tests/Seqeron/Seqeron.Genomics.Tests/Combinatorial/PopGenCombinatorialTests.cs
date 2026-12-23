@@ -325,8 +325,9 @@ public class PopGenCombinatorialTests
     // Dimensions: nLoci(3) × nSamples(3) × metric(2: D'/r²). Grid 3×3×2 = 18.
     //
     // Model (Lewontin 1964 D'; Hill & Robertson 1968 r²): from diploid genotypes (0/1/2)
-    // CalculateLD reports r² = Cor(X₁,X₂)² and D' = |Cov/2| / D_max, both in [0,1]. They are
-    // distinct measures — D' can be 1 (complete LD) while r² < 1 when allele frequencies differ.
+    // CalculateLD reports r² = Cor(X₁,X₂)² and D' = |D| / D_max with D from the maximum-likelihood
+    // haplotype frequencies, both in [0,1]. They are distinct measures — D' can be 1 (complete LD)
+    // while r² < 1 when allele frequencies differ.
     //
     // The combinatorial point: number of loci, sample size and metric choice interact, yet
     // each reported statistic stays in [0,1] and equals its closed-form definition for every
@@ -345,18 +346,8 @@ public class PopGenCombinatorialTests
         return Math.Clamp(r2, 0, 1);
     }
 
-    private static double IndepDPrime(int[] x, int[] y)
-    {
-        int n = x.Length;
-        double p1 = x.Sum() / (2.0 * n), p2 = y.Sum() / (2.0 * n), q1 = 1 - p1, q2 = 1 - p2;
-        double mx = x.Average(), my = y.Average();
-        double cov = 0; for (int i = 0; i < n; i++) cov += (x[i] - mx) * (y[i] - my);
-        cov /= n;
-        double d = cov / 2;
-        double dMax = d >= 0 ? Math.Min(p1 * q2, q1 * p2) : Math.Min(p1 * p2, q1 * q2);
-        double dp = dMax > 1e-10 ? Math.Abs(d) / dMax : 0;
-        return Math.Min(dp, 1.0);
-    }
+    // PLINK --r2 dprime: the loci (i + l) mod 3 are either identical (D' = 1) or shifted (D' = 1/3).
+    private static double PlinkDPrime(int offset) => offset % 3 == 0 ? 1.0 : 1.0 / 3.0;
 
     [Test, Combinatorial]
     public void PopLd_StatisticsInRangeAndMatchFormula(
@@ -382,7 +373,7 @@ public class PopGenCombinatorialTests
                 else
                 {
                     ld.DPrime.Should().BeInRange(0.0, 1.0);
-                    ld.DPrime.Should().BeApproximately(IndepDPrime(loci[a], loci[b]), 1e-9);
+                    ld.DPrime.Should().BeApproximately(PlinkDPrime(b - a), 1e-9);
                 }
                 ld.Distance.Should().Be(b - a);
             }
@@ -408,16 +399,17 @@ public class PopGenCombinatorialTests
 
     /// <summary>
     /// Interaction witness: D' and r² are distinct metrics — complete LD with unequal allele
-    /// frequencies gives D' = 1 but r² = 0.5.
+    /// frequencies gives D' = 1 but r² < 1 (PLINK: D' = 1, --r2 = 0.470588, haplotype r² = 0.28).
     /// </summary>
     [Test]
     public void PopLd_DPrimeAndRSquared_Differ()
     {
-        int[] x = { 0, 1, 2, 1 }, y = { 0, 2, 2, 0 };
+        int[] x = { 0, 0, 0, 0, 1, 1 }, y = { 0, 0, 1, 1, 2, 1 };
         var ld = PopulationGeneticsAnalyzer.CalculateLD("a", "b", x.Zip(y, (g1, g2) => (g1, g2)), 1);
 
         ld.DPrime.Should().BeApproximately(1.0, 1e-9, "complete LD");
-        ld.RSquared.Should().BeApproximately(0.5, 1e-9, "but r² < 1 under unequal frequencies");
+        ld.RSquared.Should().BeApproximately(0.470588, 1e-6, "but r² < 1 under unequal frequencies");
+        ld.HaplotypeRSquared.Should().BeApproximately(0.28, 1e-9);
     }
 
     // ═══════════════════════════════════════════════════════════════════════

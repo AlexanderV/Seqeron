@@ -18,7 +18,7 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 
 ## Core Documentation Reference
 
-- Source: [GffParser.cs#L215](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L215)
+- Source: [GffParser.cs#L603](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L603)
 
 ## Input Schema
 
@@ -45,6 +45,8 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
+| 1002 | A region filter needs seqid, regionStart and regionEnd together |
+| 1002 | Region end is below start |
 
 ## Examples
 
@@ -129,6 +131,10 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
   }
 }
 ```
+
+## Behaviour note (B20)
+
+`seqid` is matched exactly (case-sensitive). An incomplete or inverted region is an error (before, it was ignored). `auto` reads header-less GTF / GFF2.
 
 ## Performance
 

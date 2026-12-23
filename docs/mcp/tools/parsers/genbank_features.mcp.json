@@ -49,7 +49,8 @@
         "isComplement": { "type": "boolean" },
         "isJoin": { "type": "boolean" },
         "rawLocation": { "type": "string" },
-        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } }
+        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "qualifierValues": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
       }
     }
   },

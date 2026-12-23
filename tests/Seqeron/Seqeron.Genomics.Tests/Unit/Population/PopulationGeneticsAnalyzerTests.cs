@@ -59,6 +59,20 @@ public class PopulationGeneticsAnalyzerTests
         Assert.That(signals.Any(s => s.TestType == "TajimasD"), Is.True);
     }
 
+    /// <summary>
+    /// The two-sided normal tail of the signal p-value goes through <c>StatisticsHelper.Erfc</c>:
+    /// 2·scipy.stats.norm.sf(10) = 1.5239706048320995e-23 (the former 2·(1 − Φ) gave 0).
+    /// </summary>
+    [Test]
+    public void ScanForSelection_ExtremeScore_PValueDoesNotCancelToZero()
+    {
+        var regions = new List<(string, int, int, double, double, double)> { ("R", 0, 1, -10.0, 0.0, 0.0) };
+
+        var signal = PopulationGeneticsAnalyzer.ScanForSelection(regions).Single();
+
+        Assert.That(signal.PValue, Is.EqualTo(1.5239706048320995e-23).Within(1e-33));
+    }
+
     [Test]
     public void ScanForSelection_HighFst_DetectsSignal()
     {

@@ -59,7 +59,7 @@ public class GenBankParserMutationTests
         rec.Division.Should().Be("PLN");
         rec.Date.Should().Be(new System.DateTime(1999, 6, 21, 0, 0, 0, System.DateTimeKind.Unspecified));
 
-        rec.Definition.Should().Be("Saccharomyces cerevisiae TCP1-beta gene.");
+        rec.Definition.Should().Be("Saccharomyces cerevisiae TCP1-beta gene");
         rec.Accession.Should().Be("U49845");
         rec.Version.Should().Be("U49845.1");
         rec.Keywords.Should().Equal("beta", "TCP1");
@@ -153,32 +153,33 @@ public class GenBankParserMutationTests
     // ── TranslateCDS delegates to the canonical Translator (review 2026-09, B02 for B20) ──────
     // The private 64-codon switch this replaced returned 'X' for every codon it did not list, so
     // resolvable ambiguous codons and RNA spelling were lost and invalid codons passed silently.
-    // Oracle: Biopython 1.89 Bio.Seq.Seq(...).translate(), NCBI Table 1.
+    // Oracle: Biopython 1.89 Bio.SeqFeature.SeqFeature(type="CDS").translate(), NCBI Table 1: like a
+    // /translation qualifier, the final stop codon is not part of the protein.
 
     [Test]
     public void TranslateCDS_ResolvesUnambiguousIupacCodons()
     {
-        // Biopython: Seq("ATGGGNAAYTAA").translate() == "MGN*" — GGN is Gly whatever N is,
+        // Biopython: CDS translate("ATGGGNAAYTAA") == "MGN" — GGN is Gly whatever N is,
         // AAY (AAT/AAC) is Asn. The old private switch gave "MXX*".
         GenBankParser.TranslateCDS(BuildCdsRecord("ATGGGNAAYTAA"), BuildCds("ATGGGNAAYTAA"))
-            .Should().Be("MGN*");
+            .Should().Be("MGN");
     }
 
     [Test]
     public void TranslateCDS_GivesXForAGenuinelyAmbiguousCodon()
     {
-        // Biopython: Seq("ATGNNNTAA").translate() == "MX*" — NNN spans several amino acids.
+        // Biopython: CDS translate("ATGNNNTAA") == "MX" — NNN spans several amino acids.
         GenBankParser.TranslateCDS(BuildCdsRecord("ATGNNNTAA"), BuildCds("ATGNNNTAA"))
-            .Should().Be("MX*");
+            .Should().Be("MX");
     }
 
     [Test]
     public void TranslateCDS_TranslatesRnaSpelling()
     {
-        // Biopython: Seq("AUGGGCUAA").translate() == "MG*". The old switch listed only T-spelled
+        // Biopython: CDS translate("AUGGGCUAA") == "MG". The old switch listed only T-spelled
         // codons, so every U-containing codon became 'X'.
         GenBankParser.TranslateCDS(BuildCdsRecord("AUGGGCUAA"), BuildCds("AUGGGCUAA"))
-            .Should().Be("MG*");
+            .Should().Be("MG");
     }
 
     [Test]

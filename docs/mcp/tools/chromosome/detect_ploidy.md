@@ -23,7 +23,7 @@ confidence 0.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L434](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L434)
+- Source: [ChromosomeAnalyzer.cs#L458](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L458)
 
 ## Input Schema
 
@@ -56,4 +56,4 @@ Depths `[2.0, 2.0, 2.0]` → `{ "ploidyLevel": 4, "confidence": 1.0 }`.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectPloidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L434)
+- [ChromosomeAnalyzer.DetectPloidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L458)

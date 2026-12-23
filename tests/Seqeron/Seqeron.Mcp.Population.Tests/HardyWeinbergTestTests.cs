@@ -49,4 +49,22 @@ public class HardyWeinbergTestTests
             Assert.That(r.InEquilibrium, Is.False);
         });
     }
+
+    [Test]
+    public void HardyWeinbergTest_Method_SelectsExactAndMidP()
+    {
+        // PLINK 1.9 --hardy [midp] for 46/49/5: 0.09571 / 0.07388; scipy chi2.sf: 0.07503.
+        var chi = PopulationTools.HardyWeinbergTest("v", 46, 49, 5);
+        var exact = PopulationTools.HardyWeinbergTest("v", 46, 49, 5, method: "Exact");
+        var midp = PopulationTools.HardyWeinbergTest("v", 46, 49, 5, method: "midp");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chi.PValue, Is.EqualTo(0.07503308464166027).Within(1e-12));
+            Assert.That(exact.PValue, Is.EqualTo(0.09570899752040483).Within(1e-12));
+            Assert.That(midp.PValue, Is.EqualTo(0.07387909984970976).Within(1e-12));
+            Assert.That(exact.ChiSquare, Is.EqualTo(chi.ChiSquare));
+            Assert.That(() => PopulationTools.HardyWeinbergTest("v", 1, 1, 1, method: "fisher"), Throws.ArgumentException);
+        });
+    }
 }

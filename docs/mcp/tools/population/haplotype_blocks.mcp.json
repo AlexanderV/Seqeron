@@ -5,27 +5,71 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L787",
-  "description": "Detect haplotype blocks by grouping consecutive variants whose adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. 2002).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1412",
+  "description": "Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "variants": {
         "type": "array",
-        "description": "Variants with positions and per-individual genotypes (0/1/2).",
+        "description": "Variants with positions and per-individual genotypes (0/1/2, negative = missing).",
         "items": {
           "type": "object",
           "properties": {
-            "variantId": { "type": "string" },
-            "position": { "type": "integer" },
-            "genotypes": { "type": "array", "items": { "type": "integer" } }
+            "variantId": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "genotypes": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
           },
-          "required": ["variantId", "position", "genotypes"]
+          "required": [
+            "variantId",
+            "position",
+            "genotypes"
+          ]
         }
       },
-      "ldThreshold": { "type": "number", "description": "Minimum adjacent-pair r² to extend a block (default 0.7).", "default": 0.7 }
+      "minMaf": {
+        "type": "number",
+        "description": "Ignore variants with a smaller minor allele frequency (default 0.05).",
+        "default": 0.05
+      },
+      "strongLowCi": {
+        "type": "number",
+        "description": "Lower D' bound for strong LD (default 0.70).",
+        "default": 0.7
+      },
+      "strongHighCi": {
+        "type": "number",
+        "description": "Upper D' bound for strong LD (default 0.98).",
+        "default": 0.98
+      },
+      "recombinationHighCi": {
+        "type": "number",
+        "description": "Upper D' bound below which a pair shows recombination (default 0.90).",
+        "default": 0.9
+      },
+      "informativeFraction": {
+        "type": "number",
+        "description": "Strong share of informative pairs to exceed (default 0.95).",
+        "default": 0.95
+      },
+      "maxSpan": {
+        "type": "integer",
+        "description": "Maximum block span, bp (default 200000).",
+        "default": 200000
+      }
     },
-    "required": ["variants"]
+    "required": [
+      "variants"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -35,57 +79,367 @@
         "items": {
           "type": "object",
           "properties": {
-            "start": { "type": "integer", "description": "Position of the first variant in the block." },
-            "end": { "type": "integer", "description": "Position of the last variant in the block." },
-            "variants": { "type": "array", "items": { "type": "string" } },
+            "start": {
+              "type": "integer",
+              "description": "Position of the first variant in the block."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the last variant in the block."
+            },
+            "variants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "haplotypes": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "haplotype": { "type": "string" },
-                  "frequency": { "type": "number" }
+                  "haplotype": {
+                    "type": "string"
+                  },
+                  "frequency": {
+                    "type": "number"
+                  }
                 },
-                "required": ["haplotype", "frequency"]
+                "required": [
+                  "haplotype",
+                  "frequency"
+                ]
               }
             }
           },
-          "required": ["start", "end", "variants", "haplotypes"]
+          "required": [
+            "start",
+            "end",
+            "variants",
+            "haplotypes"
+          ]
         }
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [],
   "examples": [
     {
-      "name": "Three fully-correlated variants form one block",
+      "name": "Three identical variants form one block",
       "input": {
         "variants": [
-          { "variantId": "V1", "position": 100, "genotypes": [0, 0, 1, 1, 2, 2] },
-          { "variantId": "V2", "position": 200, "genotypes": [0, 0, 1, 1, 2, 2] },
-          { "variantId": "V3", "position": 300, "genotypes": [0, 0, 1, 1, 2, 2] }
-        ],
-        "ldThreshold": 0.7
+          {
+            "variantId": "V1",
+            "position": 100,
+            "genotypes": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "V2",
+            "position": 200,
+            "genotypes": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "V3",
+            "position": 300,
+            "genotypes": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              1,
+              1,
+              2,
+              2
+            ]
+          }
+        ]
       },
-      "output": { "items": [{ "start": 100, "end": 300, "variants": ["V1", "V2", "V3"], "haplotypes": [] }] }
+      "output": {
+        "items": [
+          {
+            "start": 100,
+            "end": 300,
+            "variants": [
+              "V1",
+              "V2",
+              "V3"
+            ],
+            "haplotypes": [
+              {
+                "haplotype": "000",
+                "frequency": 0.5
+              },
+              {
+                "haplotype": "111",
+                "frequency": 0.5
+              }
+            ]
+          }
+        ]
+      }
     },
     {
-      "name": "Two blocks separated by an LD break",
+      "name": "An independent variant separates two blocks",
       "input": {
         "variants": [
-          { "variantId": "V1", "position": 100, "genotypes": [0, 0, 0, 1, 1, 1, 2, 2, 2] },
-          { "variantId": "V2", "position": 200, "genotypes": [0, 0, 0, 1, 1, 1, 2, 2, 2] },
-          { "variantId": "V3", "position": 300, "genotypes": [0, 1, 2, 0, 1, 2, 0, 1, 2] },
-          { "variantId": "V4", "position": 400, "genotypes": [0, 0, 0, 1, 1, 1, 2, 2, 2] },
-          { "variantId": "V5", "position": 500, "genotypes": [0, 0, 0, 1, 1, 1, 2, 2, 2] }
-        ],
-        "ldThreshold": 0.7
+          {
+            "variantId": "V1",
+            "position": 100,
+            "genotypes": [
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "V2",
+            "position": 200,
+            "genotypes": [
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "V3",
+            "position": 300,
+            "genotypes": [
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2
+            ]
+          },
+          {
+            "variantId": "V4",
+            "position": 400,
+            "genotypes": [
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "V5",
+            "position": 500,
+            "genotypes": [
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              2,
+              2,
+              2
+            ]
+          }
+        ]
       },
-      "output": { "items": [
-        { "start": 100, "end": 200, "variants": ["V1", "V2"], "haplotypes": [] },
-        { "start": 400, "end": 500, "variants": ["V4", "V5"], "haplotypes": [] }
-      ] }
+      "output": {
+        "items": [
+          {
+            "start": 100,
+            "end": 200,
+            "variants": [
+              "V1",
+              "V2"
+            ],
+            "haplotypes": [
+              {
+                "haplotype": "00",
+                "frequency": 0.5
+              },
+              {
+                "haplotype": "11",
+                "frequency": 0.5
+              }
+            ]
+          },
+          {
+            "start": 400,
+            "end": 500,
+            "variants": [
+              "V4",
+              "V5"
+            ],
+            "haplotypes": [
+              {
+                "haplotype": "00",
+                "frequency": 0.5
+              },
+              {
+                "haplotype": "11",
+                "frequency": 0.5
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

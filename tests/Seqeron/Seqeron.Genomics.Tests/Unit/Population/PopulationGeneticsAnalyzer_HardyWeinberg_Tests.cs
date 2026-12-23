@@ -673,4 +673,112 @@ public class PopulationGeneticsAnalyzer_HardyWeinberg_Tests
     }
 
     #endregion
+
+    #region P-value tail, exact test, input validation
+
+    /// <summary>
+    /// HW-M18: the χ²(1) upper tail is computed directly (not as 1 − CDF).
+    /// Reference: scipy.stats.chi2.sf(x, 1), SciPy 1.18.1 (x = 100 gives 1.5e-23, not 0).
+    /// </summary>
+    [TestCase(1469, 138, 5, 0.3619984934750926)]
+    [TestCase(46, 49, 5, 0.07503308464166027)]
+    [TestCase(10, 80, 10, 1.9731752900753933e-09)]
+    [TestCase(57, 14, 50, 3.014593522131853e-17)]
+    [TestCase(0, 100, 0, 1.5239706048320995e-23)]
+    public void TestHardyWeinberg_ChiSquarePValue_MatchesScipySurvivalFunction(int aa, int ab, int bb, double expected)
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", aa, ab, bb);
+
+        Assert.That(result.PValue, Is.EqualTo(expected).Within(expected * 1e-10));
+    }
+
+    /// <summary>
+    /// HW-M19/M20: exact and mid-p values (Wigginton et al. 2005).
+    /// Reference: PLINK 1.9 <c>--hardy</c> / <c>--hardy midp</c> (same digits to the 4 it prints) and an exact
+    /// rational-arithmetic enumeration in Python (values below). (3,2,1) and (2,4,0) have two tied most
+    /// probable configurations, so mid-p subtracts half of both.
+    /// </summary>
+    [TestCase(1469, 138, 5, 0.38251866746268326, 0.3181306516737047)]
+    [TestCase(10, 80, 10, 2.1122455998432185e-09, 1.4511896882790715e-09)]
+    [TestCase(0, 100, 0, 1.51139082730558e-29, 8.114066226818625e-30)]
+    [TestCase(57, 14, 50, 5.562047311095335e-19, 3.0108546124527274e-19)]
+    [TestCase(46, 49, 5, 0.09570899752040483, 0.07387909984970976)]
+    [TestCase(3, 4, 0, 1.0, 0.7202797202797203)]
+    [TestCase(3, 2, 1, 1.0, 0.5151515151515151)]
+    [TestCase(2, 4, 0, 1.0, 0.5151515151515151)]
+    [TestCase(0, 1, 0, 1.0, 0.5)]
+    [TestCase(100, 0, 0, 1.0, 0.5)]
+    [TestCase(0, 0, 0, 1.0, 0.5)]
+    public void TestHardyWeinberg_ExactAndMidP_MatchPlinkAndRationalEnumeration(
+        int aa, int ab, int bb, double exact, double midP)
+    {
+        var e = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var m = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP);
+        var swapped = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", bb, ab, aa, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var chi = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", aa, ab, bb);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(e.PValue, Is.EqualTo(exact).Within(exact * 1e-10));
+            Assert.That(m.PValue, Is.EqualTo(midP).Within(midP * 1e-10));
+            Assert.That(swapped.PValue, Is.EqualTo(e.PValue), "allele labels do not matter");
+            Assert.That(e.ChiSquare, Is.EqualTo(chi.ChiSquare), "the statistic does not depend on the method");
+            Assert.That(e.InEquilibrium, Is.EqualTo(exact >= 0.05));
+        });
+    }
+
+    /// <summary>
+    /// HW-M21: large samples (no factorials, no overflow). Reference: PLINK 1.9 (4 significant digits).
+    /// </summary>
+    [TestCase(250000, 500000, 250000, 1.0, 5e-4)]
+    [TestCase(1000000, 3, 2, 2.625e-11, 2e-14)]
+    [TestCase(10, 3, 999999, 1.132e-51, 1e-54)]
+    [TestCase(400000, 200000, 100000, 0.0, 0.0)]
+    public void TestHardyWeinberg_Exact_LargeSample_MatchesPlink(int aa, int ab, int bb, double expected, double tolerance)
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+
+        Assert.That(result.PValue, Is.EqualTo(expected).Within(tolerance));
+    }
+
+    /// <summary>
+    /// HW-M22: negative counts are rejected (as in Wigginton et al.'s SNPHWE code), as are a
+    /// significance level outside [0, 1] and an undefined method.
+    /// </summary>
+    [Test]
+    public void TestHardyWeinberg_InvalidArguments_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", -1, 2, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, -2, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, -3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, 3, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, 3, 1.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg(
+                    "v", 1, 2, 3, method: (PopulationGeneticsAnalyzer.HardyWeinbergMethod)7));
+        });
+    }
+
+    /// <summary>
+    /// HW-S04: genotype counts whose sum exceeds <see cref="int.MaxValue"/> do not overflow (exact 1:2:1 proportions).
+    /// </summary>
+    [Test]
+    public void TestHardyWeinberg_SampleSizeAboveInt32_DoesNotOverflow()
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1_000_000_000, 2_000_000_000, 1_000_000_000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ExpectedAa, Is.EqualTo(2e9));
+            Assert.That(result.ChiSquare, Is.EqualTo(0));
+            Assert.That(result.PValue, Is.EqualTo(1));
+        });
+    }
+
+    #endregion
 }
