@@ -51,8 +51,11 @@ public sealed class FitPurityPloidyTests
 
     // ONCO-ASCAT-001 M2 dataset: each planted segment on its own chromosome, (logR, BAF) synthesised forward from
     // rho0 = 0.80 and psi0 = 2.2 by the ASCAT forward equations
-    //   r = log2((rho * (nA + nB) + 2 * (1 - rho)) / psi),  b = (rho * nB + (1 - rho)) / (rho * (nA + nB) + 2(1 - rho))
-    // (Van Loo et al. 2010). The MCP tool receives the resulting summaries, not the planting parameters.
+    //   total = rho * (nA + nB) + 2 * (1 - rho);  D = rho * psi + 2 * (1 - rho)
+    //   r = log2(total / D),  b = (rho * nB + (1 - rho)) / total
+    // (Van Loo et al. 2010: the logR denominator is the sample's average total copy number, the tumour ploidy psi
+    // mixed with the diploid normal, not psi alone - ascat.runAscat.R nA / nB). The MCP tool receives the resulting
+    // summaries, not the planting parameters.
     private static AlleleSpecificSegmentSummaryItem[] PlantedSegments()
     {
         (string Chrom, int NA, int NB)[] planted =
@@ -66,7 +69,8 @@ public sealed class FitPurityPloidyTests
         return planted.Select((p, i) =>
         {
             double total = Rho * (p.NA + p.NB) + 2.0 * (1.0 - Rho);
-            double r = Math.Log2(total / Psi);
+            double d = Rho * Psi + 2.0 * (1.0 - Rho);
+            double r = Math.Log2(total / d);
             double b = (Rho * p.NB + (1.0 - Rho)) / total;
             return new AlleleSpecificSegmentSummaryItem(p.Chrom, 1000L, 5000L, 5, r, b);
         }).ToArray();
