@@ -19,7 +19,7 @@
 | 2 | Natera Signatera analytical-validation white paper (2020) | 3 | https://www.natera.com/wp-content/uploads/2020/11/Oncology-Clinical-A-personalized-tumor-informed-approach-to-detect-molecular-residual-disease-SGN_SR_WP.pdf | 2026-06-15 |
 | 3 | Wan et al. (2020), Sci Transl Med 12(548):eaaz8084 (INVAR/IMAF) | 1 | https://www.science.org/doi/10.1126/scitranslmed.aaz8084 | 2026-06-15 |
 | 4 | Tumor-informed ctDNA MRD review, Table 1 (quotes Reinert/Signatera rule) | 4 | https://pmc.ncbi.nlm.nih.gov/articles/PMC9265001/ | 2026-06-15 |
-| 5 | Avanzini et al. (2020), Sci Adv 6(50):eabc4308 (Poisson p=1−e^(−λ)) | 1 | DOI:10.1126/sciadv.abc4308 | 2026-06-15 |
+| 5 | Avanzini et al. (2020), Sci Adv 6(50):eabc4308 (Poisson distributed mutant genomes; the closed form is from [2] and US 11,085,084) | 1 | DOI:10.1126/sciadv.abc4308 | 2026-06-15 |
 | 6 | INVAR2 reference implementation (nrlab-CRUK), detectionFunctions.R / generalisedLikelihoodRatioTest.R | 3 | https://github.com/nrlab-CRUK/INVAR2 | 2026-06-23 |
 | 7 | López-Ratón et al. (2014), J. Stat. Softw. 61(8) (OptimalCutpoints, `MaxSpSe`) | 3 | https://doi.org/10.18637/jss.v061.i08 | 2026-12-22 |
 | 8 | Silverman (1986), Density Estimation for Statistics and Data Analysis (Gaussian kernel eq. 2.2a, bandwidth eq. 3.31) | 1 | https://ned.ipac.caltech.edu/level5/March02/Silverman/paper.pdf | 2026-06-24 |

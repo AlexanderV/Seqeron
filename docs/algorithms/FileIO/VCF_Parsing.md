@@ -221,10 +221,17 @@ end open (breakend, other symbolic allele, no SVLEN or LEN). VCF 4.5 local allel
 indices, precedes every FORMAT key but GT, is given when a `Number=LA`/`LR`/`LG` field has a value, and fixes the
 number of values of those fields.
 
+VCF 4.5 base modifications (`Number=M`; keys `M<ChEBI>[ACGTUN]`, `DPM..`, `ADM..` and aliases): the ID ends with
+A, C, G, T, U or N (`InvalidMetaValue`); a sample with values needs GT (`InvalidGenotype`); one value for every base
+of the GT allele values, in order, that can carry the modification on either strand (U = T; N keys count both
+strands of every base), where unphased repeats of an allele are counted once and missing alleles, `*` and symbolic
+alleles count nothing (`ValueCount`); `M..` fractions lie in 0..1 (`ValueOutOfRange`). The count is not told, and
+not checked, for reference blocks (the values cover the whole block), breakend alleles and alleles holding `N`
+(for a key other than N).
+
 Not checked: a literal `=` in an INFO value other than AA (the specification excludes it, but vcf-validator's
 passing corpus has one and htslib reads it); END of precise records that do not say `IMPRECISE=0` (the same corpus
-has SNVs with `END=0` and `END=2184`, and a 4.4 `<CNV:TR>` with END different from POS + SVLEN); the number of
-`Number=M` base-modification values (4.5); non-ASCII INFO values are accepted as UTF-8, which vcf-validator refuses.
+has SNVs with `END=0` and `END=2184`, and a 4.4 `<CNV:TR>` with END different from POS + SVLEN); non-ASCII INFO values are accepted as UTF-8, which vcf-validator refuses.
 
 Not rules (no requirement in the text and none enforced by vcf-validator, or not testable): the order of META and
 PEDIGREE fields (the specification's examples write `Type` before `Number` and `Mother` before `Father`, which
@@ -273,6 +280,15 @@ than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, ba
 - `ParseFile` / `ParseFileWithHeader` / `ValidateFile` read plain and gzip/BGZF (`.vcf.gz`) text and BCF2 (all
   detected from the content; a BCF is read as the VCF text of 5.4). A truncated or corrupt gzip, BGZF or BCF file
   is an `InvalidDataException`, never a shorter result (see 5.4).
+- The file readers stream (memory does not grow with the file size). `ParseFile` / `ParseFileWithHeader` open the
+  file and raise open errors at the call (missing file, BGZF without its marker, bad BCF header); errors further on,
+  truncation included, are raised during enumeration. Each enumeration reads the file anew, so do not write the
+  records back over the file being read. `ValidateFile` reads line by line, once; it holds the header, the
+  diagnostics and the variants at or after the current position (earlier ones go to a temporary file, read back if a
+  CHROM turns out unsorted, which then costs memory in proportion to that CHROM).
+- Pipes, FIFOs and `/dev/stdin` are read as files are (all path readers of FASTA, FASTQ, BED, GFF, GenBank, EMBL and
+  VCF). `ParseFile` / `ParseFileWithHeader` open such a path once, so its records can be enumerated once; a second
+  enumeration throws `InvalidOperationException`.
 - Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
 - `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
 - INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
@@ -302,6 +318,11 @@ nothing but another member or zero padding may follow (`gzip -dc`). A BGZF file 
 `BgzfReader`, which verifies a block before it hands out its bytes, and must end with the end-of-file marker block
 (SAMv1 4.1.2), as `bcftools view` and pysam require; `bgzip -t`, `gzip -t` and `tabix` accept a file cut on a block
 boundary. `IndexedVcfReader` and `TabixReader` look for the marker when they open.
+
+Input that cannot seek is read front to back: plain text and BGZF are streamed (a missing end-of-file marker is
+reported when the end is reached, not at open, and BGZF errors do not name the file), other gzip input is first
+copied to a temporary file (deleted on close) and verified there. `IndexedVcfReader`, `TabixReader`,
+`BigBedReader` and `BgzfReader.SeekVirtual` need a seekable file.
 
 | Type | Purpose |
 |------|---------|

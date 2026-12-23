@@ -38,6 +38,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- TRANS-*: licence texts of SUPPA and PyDESeq2 (MIT), which must accompany redistributions. -->
+    <None Include="Data\TranscriptomeAnalyzer.LICENSE.md" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- SPLICE-ACCEPTOR-001: MaxEntScan score3ss precomputed maximum-entropy tables
          (Yeo & Burge 2004). Data file from the MIT-licensed maxentpy port; full provenance
          and licence in Data/maxent_score3.LICENSE.md. -->

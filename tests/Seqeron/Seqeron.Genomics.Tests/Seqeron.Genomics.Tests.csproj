@@ -41,6 +41,10 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_bisulfite_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_merge_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_genome.fa" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_calls_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
     <!-- EPIGEN-AGE-001 (B15 A12): 450K beta values of GEO sample GSM4137709 (GSE139307) on the 21,368 BMIQ gold-standard probes, 6 dp. -->
     <EmbeddedResource Include="TestData\Epigenetics\bmiq_gse139307_gsm4137709.csv.gz" />
@@ -57,6 +61,9 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
          (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->
@@ -495,6 +502,8 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_chain_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP17): executed Arriba v2.5.1 from GTF file and chimeric alignments to events (run17.sh, harness17.cpp, select17.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_find_fusions_oracle.txt.gz" />
+    <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
+    <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
@@ -595,5 +604,5 @@
     <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Oncology\Seqeron.Genomics.Oncology.csproj" />
   </ItemGroup>
 
-  <ItemGroup><Compile Remove="Unit\MolTools\MrnaStab*.cs;Unit\Annotation\MrnaConstructAssembler*.cs;Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
 </Project>

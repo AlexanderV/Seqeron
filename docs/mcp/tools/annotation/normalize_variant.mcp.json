@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VariantAnnotator.NormalizeVariant",
   "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
-  "description": "Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.",
+  "description": "Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.",
   "inputSchema": {
     "type": "object",
     "properties": {

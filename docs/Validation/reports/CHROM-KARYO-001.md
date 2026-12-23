@@ -16,7 +16,7 @@
 > 5. New `EstimatePloidyFromSegmentedDepth` (Ginkgo sum-of-squares) for depth profiles without a diploid calibration,
 >    where `DetectPloidy` always returns 2; checked against a numpy transcription of Ginkgo `process.R`.
 > 6. All ten sequence folds of `ChromosomeAnalyzer` are ASCII-only (`SequenceCase.ToUpperAscii`).
->    `DetectHigherOrderRepeat` and `AssignSuprachromosomalFamily` still read U+017F as S through `SequenceAligner.GlobalAlign` (open B09 item).
+>    Symbols that are no nucleotide code reach `SequenceAligner.GlobalAlign` as N, so its invariant fold (open B09 item) has no effect here.
 >
 > End state: **FIXED** for the karyotype and ploidy methods. Line numbers below refer to the 2026-06-24 code.
 
@@ -84,3 +84,8 @@ None.
 - **Stage A: PASS**, **Stage B: PASS**, **State: CLEAN.** No code changed.
 - Cross-check categories independently confirmed: aneuploidy nomenclature by absolute copy count (Disomy=2 … Pentasomy=5) per Wikipedia Aneuploidy; ploidy/depth-ratio mapping per Wikipedia Ploidy; seven DetectPloidy ratio/ploidy/confidence values hand-recomputed.
 - Process note: the prompt's Levan arm-ratio framing applies to **CHROM-CENT-001**, not this unit; validate that separately.
+
+## Review 2026-12-23 (campaign B19, item A33)
+
+46,YY was reported as normal because only the total number of sex chromosomes was judged. A Y without an X (W without a Z) now adds
+`Nullisomy chrX` (`chrZ`) for ploidy 2 or more. Source: PMC9784364, "46, YY embryos are presumed to be non-viable".

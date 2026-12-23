@@ -11,13 +11,24 @@
     "type": "object",
     "properties": {
       "lossOfFunctionIsKnownMechanism": {"type": "boolean", "description": "Required for PVS1", "default": false},
+      "transcript": { "type": ["object", "null"], "description": "Transcript model (with referenceSequence, decides the PVS1 strength)" },
+      "referenceSequence": { "type": ["string", "null"], "description": "Forward-strand reference covering every exon" },
+      "sequenceStart": { "type": "integer", "description": "1-based genomic position of referenceSequence[0]", "default": 1 },
+      "criticalProteinRegions": { "type": ["array", "null"], "items": { "type": "object" }, "description": "PVS1: protein intervals {start,end} critical to function" },
+      "lofVariantsFrequentInExon": { "type": "boolean", "default": false },
+      "exonAbsentFromRelevantTranscripts": { "type": "boolean", "default": false },
+      "alternativeStartTranscript": { "type": "boolean", "default": false },
+      "pathogenicProteinPositions": { "type": ["array", "null"], "items": { "type": "integer" }, "description": "PVS1 initiation codon: known pathogenic residues" },
       "maxCredibleAlleleFrequency": {"type": ["number", "null"], "description": "Maximum credible allele frequency for the disorder (enables BS1)"},
       "annotation": { "type": "object", "description": "Variant annotation (one transcript), including consequence and impact" },
       "populationFrequency": { "type": ["number", "null"], "description": "Population allele frequency (0..1)" },
       "conservationScore": {"type": ["number", "null"], "description": "GERP++ rejected-substitution score (conserved > 2)"},
       "inClinvar": { "type": "boolean", "description": "Whether variant is present in ClinVar", "default": false },
-      "clinvarSignificance": { "type": ["string", "null"], "description": "ClinVar clinical significance string" },
-      "functionalEvidence": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Functional evidence labels (e.g. 'LOF confirmed')" }
+      "clinvarSignificance": { "type": ["string", "null"], "description": "ClinVar germline classification, exact term or CLNSIG spelling" },
+      "functionalEvidence": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Removed: a non-empty list is rejected; use functionalStudyResult" },
+      "functionalStudyResult": { "type": ["string", "null"], "description": "Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive" },
+      "functionalStudyStrength": { "type": ["string", "null"], "description": "Supporting, Moderate, Strong (default) or VeryStrong" },
+      "useReputableSourceCriteria": { "type": "boolean", "description": "Apply PP5/BP6 (retired by ClinGen SVI)", "default": false }
     },
     "required": ["annotation"]
   },
@@ -39,7 +50,8 @@
     "required": ["prediction"]
   },
   "errors": [
-    { "code": 1001, "message": "Annotation cannot be null" }
+    { "code": 1001, "message": "Annotation cannot be null" },
+    { "code": 1002, "message": "Free-text functional evidence, unknown study result or strength" }
   ],
   "examples": []
 }

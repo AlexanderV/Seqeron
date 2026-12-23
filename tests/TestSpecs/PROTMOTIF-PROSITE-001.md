@@ -173,6 +173,15 @@ the two example profiles of the freely copyable syntax document, and 17 syntheti
 
 ---
 
+### ps_scan options -b, -a, -f and FTREP (`ProteinMotifFinder_PrositeOptions_Tests`, `ScanPrositeDatabaseTests`)
+
+| ID | Test | Expected (ps_scan) |
+|----|------|--------------------|
+| O1 | 10 profile option sets (`-l`, `--nopp`, `-a`, `-f`, `-p`, FTREP, PP order) on synthetic data | ps_scan.pl 1.93 hits, levels, tags, scores |
+| O2 | `-b` with `-l`, `-s` on synthetic patterns and mini-profiles | ps_scan.pl 1.93 hits and `(0)`/`(-1)` tags, same order |
+| O3 | Untagged hits (no `-b`, no mini-profile, `SKIP-FLAG`) | `LevelTag` null |
+| O4 | `-f` group (both directions, transitive), unknown accession, evaluator without profiles, FTREP without maximal score | group / exceptions |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Coverage Classification

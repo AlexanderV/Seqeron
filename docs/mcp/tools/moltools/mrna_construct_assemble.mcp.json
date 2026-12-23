@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_construct_assemble",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaConstructAssembler.Assemble",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153",
+  "description": "Assembles the complete mRNA of a polyepitope (string-of-beads) construct: cap analogue + leader + 5'UTR + [signal peptide] + epitope string joined by linkers [+ MITD] + stop codon(s) + 3'UTR + poly(A) tail (rules R1-R13 of MRNA-ASSEMBLE-001; BNT162b2 element table of WHO INN 11889 reproduced exactly, Nature 2026 Methods architecture, Schubert & Kohlbacher 2016 junctions). The assembler only composes the validated units: linker/signal/MITD protein, codons (CodonOptimizer with the forbidden sites designed away, joint codon/structure design, or a supplied CDS validated against the plan and never repaired), the leader nucleotide required by the cap initiator, the T7 IVT template with a unique scarless type IIS linearisation site, round-trip translation check (ATG start, no stop before the terminal stop run, protein equal to the plan), restriction-site screen of the transcript (a site in a fixed element or supplied CDS is an Error issue naming element and 0-based position), uORF/Kozak analysis, GC window report (Warning only), junction neo-epitope windows (report only), cap/tail/linearisation reports and the innate-immune-sensing profile with the modified-nucleoside fraction. The epitope order is an input (never reordered). No immunogenicity, cleavage or expression prediction. Large outputs: the full transcript, template and CDS are returned inline. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "epitopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Planned epitopes in construct order (non-empty, the 20 standard amino acids; lower case accepted)."
+      },
+      "linkers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "One linker per junction (N-1 entries); 'None' or '' = no spacer. Omit to use uniform_linker (default (GGGGS)2 = GGGGSGGGGS)."
+      },
+      "uniform_linker": {
+        "type": "string",
+        "description": "The same linker at every junction ('None' or '' = no spacer). Omit when linkers is given. Default GGGGSGGGGS."
+      },
+      "signal_peptide": {
+        "type": "string",
+        "description": "Signal peptide in front of the epitopes: none | tPA | IgKappa | SEC (default none; a start Met is then added when the first epitope does not start with M)."
+      },
+      "add_mitd": {
+        "type": "boolean",
+        "description": "Append the MHC class I trafficking domain (MITD) behind the epitopes (default true)."
+      },
+      "five_prime_utr": {
+        "type": "string",
+        "description": "5'UTR library id (e.g. BNT162b2_5UTR, mRNA-1273_5UTR, HBA1_5UTR; default BNT162b2_5UTR). Mutually exclusive with five_prime_utr_sequence."
+      },
+      "five_prime_utr_sequence": {
+        "type": "string",
+        "description": "Custom 5'UTR sequence (A/C/G/T/U). Mutually exclusive with five_prime_utr."
+      },
+      "three_prime_utr": {
+        "type": "string",
+        "description": "3'UTR library id (e.g. BNT162b2_3UTR, HBA1_3UTR; default BNT162b2_3UTR). Mutually exclusive with three_prime_utr_sequence."
+      },
+      "three_prime_utr_sequence": {
+        "type": "string",
+        "description": "Custom 3'UTR sequence (A/C/G/T/U). Mutually exclusive with three_prime_utr."
+      },
+      "cap": {
+        "type": "string",
+        "description": "Cap analogue: none | arca | cleancap_ag | cleancap_ag_3ome | bnt162b2 | trinucleotide (default bnt162b2, initiator AG). Fixes the leader nucleotide(s) in front of the 5'UTR."
+      },
+      "first_nucleotide": {
+        "type": "string",
+        "description": "First nucleotide N (A, C, G, T/U) of a trinucleotide m7GpppN(m)pG; required when cap = trinucleotide."
+      },
+      "with_2ome": {
+        "type": "boolean",
+        "description": "Trinucleotide with a 2'-O-methylated first nucleotide (Cap1; default true)."
+      },
+      "poly_a_tail": {
+        "type": "string",
+        "description": "Poly(A) tail in RNA/DNA spelling (default the BNT162b2 tail A30-GCAUAUGACU-A70, 110 nt)."
+      },
+      "stop_codons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Terminal stop codons, each TAA, TAG or TGA (default [\"TGA\"]; BNT162b2 uses [\"TGA\",\"TGA\"])."
+      },
+      "codon_mode": {
+        "type": "string",
+        "description": "Source of the codons: optimizer (default) | joint_structure (LinearDesign class, coding region at most 4000 nt) | supplied."
+      },
+      "supplied_cds": {
+        "type": "string",
+        "description": "Coding sequence WITHOUT stop codons for codon_mode = supplied; it must start with ATG and translate to the planned protein exactly."
+      },
+      "target_organism": {
+        "type": "string",
+        "description": "Host codon usage of the designed modes: EColiK12 | Yeast | Human (default Human)."
+      },
+      "joint_lambda": {
+        "type": "number",
+        "description": "Weight lambda of the codon-adaptation term of codon_mode = joint_structure (default 0)."
+      },
+      "forbidden_enzymes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Cloning enzymes whose recognition sites must not occur in the transcript (REBASE names, e.g. EcoRI, BsaI)."
+      },
+      "linearization_enzyme": {
+        "type": "string",
+        "description": "Linearisation enzyme of the IVT template (default BspQI; a unique site after the poly(A) is placed so that the run-off ends at the tail)."
+      },
+      "linearization_spacer": {
+        "type": "string",
+        "description": "Preferred spacer between the poly(A) and the reverse linearisation site (default C; non-A)."
+      },
+      "modified_uridine_fraction": {
+        "type": "number",
+        "description": "Fraction f in [0, 1] of modified nucleosides, recorded and passed to the immunostimulation profile (default 0)."
+      },
+      "modified_nucleoside": {
+        "type": "string",
+        "description": "Modified nucleoside whose positions are listed: none | Pseudouridine | N1MethylPseudouridine | FiveMethylcytidine | FiveMethoxyuridine (default none)."
+      },
+      "junction_k": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "k of the junction neo-epitope windows (each >= 1; default [9])."
+      },
+      "gc_window": {
+        "type": "integer",
+        "description": "GC window in nucleotides (default 50)."
+      },
+      "gc_min": {
+        "type": "number",
+        "description": "Lower GC bound of every window (default 0.30)."
+      },
+      "gc_max": {
+        "type": "number",
+        "description": "Upper GC bound of every window (default 0.70)."
+      }
+    },
+    "required": [
+      "epitopes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "plannedProtein": {
+        "type": "string",
+        "description": "Signal + epitopes + linkers + MITD (start Met added when needed)."
+      },
+      "usedOrder": {
+        "type": "array",
+        "description": "Epitope order used (permutation of 0..N-1)."
+      },
+      "epitopeSpans": {
+        "type": "array",
+        "description": "0-based end-exclusive epitope spans in the planned protein."
+      },
+      "linkerSpans": {
+        "type": "array",
+        "description": "Linker spans in the planned protein."
+      },
+      "startMethionineAdded": {
+        "type": "boolean",
+        "description": "True when a start Met was prepended."
+      },
+      "cds": {
+        "type": "string",
+        "description": "Coding sequence with the terminal stop run (DNA)."
+      },
+      "leader": {
+        "type": "string",
+        "description": "Leader nucleotide(s) required by the cap initiator."
+      },
+      "transcriptRna": {
+        "type": "string",
+        "description": "leader + 5'UTR + CDS + 3'UTR + poly(A), RNA."
+      },
+      "transcriptDna": {
+        "type": "string",
+        "description": "The same transcript, DNA alphabet."
+      },
+      "layout": {
+        "type": "object",
+        "description": "Nucleotide spans of every element in the transcript."
+      },
+      "template": {
+        "type": "string",
+        "description": "T7 core + transcript + spacer + reverse-complemented linearisation site."
+      },
+      "polyAEndInTemplate": {
+        "type": "integer",
+        "description": "Template index just past the poly(A) tail."
+      },
+      "roundTrip": {
+        "type": "object",
+        "description": "Round-trip translation report."
+      },
+      "cap": {
+        "type": "object",
+        "description": "Cap and start compatibility."
+      },
+      "tail": {
+        "type": "object",
+        "description": "Poly(A) analysis."
+      },
+      "linearization": {
+        "type": "object",
+        "description": "Linearisation assessment of the template."
+      },
+      "fivePrimeUtr": {
+        "type": "object",
+        "description": "5'UTR analysis (Kozak, upstream AUGs, structure)."
+      },
+      "immunostim": {
+        "type": "object",
+        "description": "Immunostimulation profile of the transcript."
+      },
+      "gc": {
+        "type": "object",
+        "description": "GC report of the CDS."
+      },
+      "junctions": {
+        "type": "array",
+        "description": "Junction k-mers (protein coordinates)."
+      },
+      "modifiedUridineFraction": {
+        "type": "number",
+        "description": "Requested modified fraction."
+      },
+      "modifications": {
+        "type": "array",
+        "description": "Positions of the modified nucleoside."
+      },
+      "sites": {
+        "type": "array",
+        "description": "Restriction sites of the screened enzymes with element and 0-based position."
+      },
+      "issues": {
+        "type": "array",
+        "description": "Error and Warning issues."
+      },
+      "isValid": {
+        "type": "boolean",
+        "description": "True when no issue has severity Error."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Epitopes cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Linker count must be N-1, or provide at most one of linkers / uniform_linker."
+    },
+    {
+      "code": 1003,
+      "message": "Unknown cap, signal peptide, UTR element, codon mode, nucleoside or enzyme."
+    },
+    {
+      "code": 1004,
+      "message": "A supplied CDS must start with ATG, contain no stop codons and translate to the planned protein."
+    },
+    {
+      "code": 1005,
+      "message": "Modified fraction outside [0, 1] or junction k below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Assemble a three-epitope construct with a tPA signal peptide and the BNT162b2 UTRs.",
+      "input": {
+        "epitopes": [
+          "KLLEEVLLL",
+          "ALADGVQKV",
+          "SVASTTTGV"
+        ],
+        "linkers": [
+          "HDH",
+          "HH"
+        ],
+        "signal_peptide": "tPA"
+      },
+      "output": {
+        "plannedProtein": "MDAMKRGLCCVLLLCGAVFVSPKLLEEVLLLHDHALADGVQKVHHSVASTTTGVIVGIVAGLAVLAVVVIGAVVATVMCRRKSSGGKGGSYSQAASSDSAQGSDVSLTA (109 residues)",
+        "leader": "A",
+        "cds": "330 nt",
+        "template": "813 nt",
+        "roundTrip": {
+          "matches": true
+        },
+        "isValid": true
+      }
+    }
+  ]
+}

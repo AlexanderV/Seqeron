@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "methylation_from_bisulfite_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535",
+  "description": "The Bismark chain for single-end reads: align_bisulfite_reads, then the methylation_call and methylation-extractor stages of methylation_from_bisulfite on the uniquely aligned reads, per chromosome (top and bottom strand, contexts default CpG, ignoreFivePrime / ignoreThreePrime end trimming, minBaseQuality). Gapped alignments are called on Bismark's read-aligned context (deleted reference bases omitted, inserted and soft-clipped read bases shown as X), so a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The calls of the chain (5,565 cytosines / 6,623 calls non-directional, 3,942 / 4,400 directional, 2,101 / 2,241 PBAT, over the 714 simulated reads) are identical to bismark + bismark_methylation_extractor v0.24.2. Scope as for align_bisulfite_reads (single-end, small references).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "minItems": 1,
+        "description": "Reference chromosomes (unique names)"
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Phred+33 qualities"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "description": "Single-end reads (name, sequence, optional Phred+33 qualities)"
+      },
+      "library": {
+        "type": "string",
+        "default": "Directional",
+        "enum": [
+          "Directional",
+          "NonDirectional",
+          "Pbat"
+        ],
+        "description": "Library: Directional (default), NonDirectional or Pbat"
+      },
+      "contexts": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]"
+      },
+      "scoreMinIntercept": {
+        "type": "number",
+        "default": 0.0,
+        "description": "Bismark --score_min intercept of L,intercept,slope; default 0"
+      },
+      "scoreMinSlope": {
+        "type": "number",
+        "default": -0.2,
+        "description": "Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)"
+      },
+      "ignoreFivePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 5' end of every read (Bismark --ignore); default 0"
+      },
+      "ignoreThreePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0"
+      },
+      "minBaseQuality": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off"
+      }
+    },
+    "required": [
+      "chromosomes",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "sites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "integer"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "context": {
+                    "type": "string"
+                  },
+                  "methylationLevel": {
+                    "type": "number"
+                  },
+                  "coverage": {
+                    "type": "integer"
+                  },
+                  "reverseStrand": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "position",
+                  "type",
+                  "context",
+                  "methylationLevel",
+                  "coverage"
+                ]
+              }
+            }
+          },
+          "required": [
+            "chromosome",
+            "sites"
+          ]
+        }
+      },
+      "report": {
+        "type": "object",
+        "properties": {
+          "sequences": {
+            "type": "integer"
+          },
+          "uniqueBest": {
+            "type": "integer"
+          },
+          "unaligned": {
+            "type": "integer"
+          },
+          "ambiguous": {
+            "type": "integer"
+          },
+          "contextUnavailable": {
+            "type": "integer"
+          },
+          "originalTop": {
+            "type": "integer"
+          },
+          "originalBottom": {
+            "type": "integer"
+          },
+          "complementaryToOriginalTop": {
+            "type": "integer"
+          },
+          "complementaryToOriginalBottom": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequences",
+          "uniqueBest",
+          "unaligned",
+          "ambiguous",
+          "contextUnavailable"
+        ]
+      }
+    },
+    "required": [
+      "chromosomes",
+      "report"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Give at least one reference chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "library must be one of: 'Directional', 'NonDirectional', 'Pbat'"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid chromosome name / sequence, read name / sequence / qualities or score_min"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Chain on the same reads (CpG calls of the top- and bottom-strand read)",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "chrT",
+            "sequence": "TTGACTCAGTTAGGCATCGATCCAGTACGTTAACGGATCAGTCATGACCTTAGGCAATCGACTAGCTTAGGATACGCATTCGAACTGATCAGGTCATTCGGACTAACGTAGCATGGTCCAATGCAGATTCGTACCAGTAGGCTTACAAGCTATGGCCATAGTCAGTTCAGGATCGTACAG"
+          }
+        ],
+        "reads": [
+          {
+            "name": "top",
+            "sequence": "TTTAGTACGTTAATGGATCAGTTATGATTTTAGGTAATTGATTAGTTTAG"
+          },
+          {
+            "name": "bottom",
+            "sequence": "GTTTGTAAGTTTATTGGTATGAATTTGTATTGGATTATGTTATGTTAGTT"
+          },
+          {
+            "name": "junk",
+            "sequence": "ACGTACGTTTGCAGCATCGACGGGATTACACATACG"
+          }
+        ]
+      },
+      "output": {
+        "chromosomes": [
+          {
+            "chromosome": "chrT",
+            "sites": [
+              {
+                "position": 27,
+                "type": "CpG",
+                "context": "CGT",
+                "methylationLevel": 1,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 33,
+                "type": "CpG",
+                "context": "CGG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 58,
+                "type": "CpG",
+                "context": "CGA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 107,
+                "type": "CpG",
+                "context": "CGT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": true
+              },
+              {
+                "position": 130,
+                "type": "CpG",
+                "context": "CGA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": true
+              }
+            ]
+          }
+        ],
+        "report": {
+          "sequences": 3,
+          "uniqueBest": 2,
+          "unaligned": 1,
+          "ambiguous": 0,
+          "contextUnavailable": 0,
+          "originalTop": 1,
+          "originalBottom": 1,
+          "complementaryToOriginalTop": 0,
+          "complementaryToOriginalBottom": 0
+        }
+      }
+    }
+  ]
+}

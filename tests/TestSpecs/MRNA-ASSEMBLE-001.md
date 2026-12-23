@@ -3,9 +3,9 @@
 **Test Unit ID:** MRNA-ASSEMBLE-001
 **Area:** mRNA construct design (integration unit; class placed in the Annotation module, see section 2)
 **Algorithm:** Full mRNA construct assembly from a planned epitope list: cap analogue + 5'UTR + (signal peptide) + epitope string joined by linkers (+ MITD) + stop + 3'UTR + poly(A) tail; round-trip translation check; restriction / start / linearisation / UTR / GC / immunostimulation / junction screens; optional modified-nucleoside fraction
-**Status:** ☐ In Progress (phases U1-U3: sources, oracle, spec; no code yet)
+**Status:** ✅ Complete (U1-U8: sources, oracle, spec, tests, implementation, independent check U8g; 166 unit tests + 10 MCP tests)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-23 (U8g)
 
 Research-grade, alpha, not for clinical or diagnostic use. Evidence: `docs/Evidence/MRNA-ASSEMBLE-001-Evidence.md` (rules R1-R13, datasets D1-D4, assumptions A1-A8). Oracle: `tools/review/oracles/B32/mrna_assemble_oracle.py` -> `tests/Seqeron/Seqeron.Genomics.Tests/TestData/MrnaAssemble/mrna_assemble_oracle.jsonl.gz` (embedded; load with `Helpers/OracleData.ReadRows("mrna_assemble_oracle.jsonl")`; row kinds `bnt162b2_reference`, `worked_example` x 5, `negative_controls`, `junction_count_formula`, `enzyme_sites`). The oracle is an independent Python / Biopython 1.89 re-assembly; no expected value is taken from C# output.
 
@@ -136,13 +136,13 @@ Test classes (one file per method): `MrnaConstructAssembler_Assemble_Tests.cs` (
 
 ### 5.1 Discovery Summary
 
-- No tests exist (`MrnaConstructAssembler` does not exist). The csproj carries the placeholder `Compile Remove="Unit\MolTools\MrnaAssem*.cs"` (assumes a MolTools placement; see section 2). Sibling files for the shape: `Unit/MolTools/MrnaIvtTemplate_*_Tests.cs`, `Unit/Annotation/MrnaUtrDesign_*_Tests.cs` (if present), `Unit/Oncology/OncologyAnalyzer_CalculateTMB_Tests.cs`.
+- At U3 no tests existed. Final state: six unit test files under `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/` (the oracle row loader `MrnaConstructAssembler_OracleRows.cs` holds no tests) and `tests/Seqeron/Seqeron.Mcp.MolTools.Tests/MrnaConstructAssemblerToolsTests.cs`. The csproj placeholder `Compile Remove="Unit\MolTools\MrnaAssem*.cs"` does not affect the Annotation placement.
 
 ### 5.2 Coverage Classification
 
 | Area / Test Case ID | Status | Notes |
 |---------------------|--------|-------|
-| M1-M16, S1-S9, C1-C3 | ❌ Missing | new unit |
+| M1-M16, S1-S9, C1-C3 | ❌ Missing at U3 -> ✅ Covered | new unit; every ID has at least one test, see 5.6 |
 
 ### 5.3 Consolidation Plan
 
@@ -152,24 +152,85 @@ Test classes (one file per method): `MrnaConstructAssembler_Assemble_Tests.cs` (
 
 | File | Role | Test Count |
 |------|------|------------|
-| `MrnaConstructAssembler_Assemble_Tests.cs` | Canonical | filled in U4 |
-| `MrnaConstructAssembler_VerifyRoundTrip_Tests.cs` | Canonical | filled in U4 |
-| `MrnaConstructAssembler_ScreenJunctions_Tests.cs` | Canonical | filled in U4 |
-| `MrnaConstructAssembler_AnalyzeGc_Tests.cs` | Canonical | filled in U4 |
-| `MrnaConstructAssembler_Oracle_Tests.cs` | Differential (oracle corpus) | filled in U4 |
+| `MrnaConstructAssembler_Assemble_Tests.cs` | Canonical | 96 (94 at U5 + 2 U8g) |
+| `MrnaConstructAssembler_VerifyRoundTrip_Tests.cs` | Canonical | 15 |
+| `MrnaConstructAssembler_ScreenJunctions_Tests.cs` | Canonical | 23 |
+| `MrnaConstructAssembler_AnalyzeGc_Tests.cs` | Canonical | 17 (13 at U5 + 4 U8g) |
+| `MrnaConstructAssembler_Oracle_Tests.cs` | Differential (oracle corpus) | 12 |
+| `MrnaConstructAssembler_Stability_Tests.cs` | Opt-in Stability slot | 3 |
+| `MrnaConstructAssemblerToolsTests.cs` (Mcp.MolTools.Tests) | MCP layer, 4 tools | 10 |
+
+Unit total 166 (NUnit, `--filter FullyQualifiedName~MrnaConstructAssembler`, all pass; the longest, the dsRNA-fold case on the 4 283-nt BNT162b2 transcript, takes several minutes on a loaded machine). Added by the independent check U8g: `NonAsciiLookAlike_IsRejectedAndQuotedAsWritten`, `AssessStability_ShortCds_FailsBeforeTheImmunostimFold`, `AnalyzeGc_EqualsTheCanonicalWindowedGcContent` x4.
 
 ### 5.5 Phase 7 Work Queue
 
 | # | Test Case ID | §5.2 Status | Action Taken | Final Status |
 |---|-------------|-------------|--------------|--------------|
-| 1-28 | M1-M16, S1-S9, C1-C3 | ❌ Missing | to be implemented in U4 | pending |
+| 1 | M1 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 2 | M2 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 3 | M3 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 4 | M4 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 5 | M5 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 6 | M6 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 7 | M7 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 8 | M8 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 9 | M9 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 10 | M10 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 11 | M11 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 12 | M12 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 13 | M13 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 14 | M14 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 15 | M15 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 16 | M16 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 17 | S1 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 18 | S2 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 19 | S3 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 20 | S4 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 21 | S5 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 22 | S6 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 23 | S7 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 24 | S8 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 25 | S9 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 26 | C1 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 27 | C2 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
+| 28 | C3 | ❌ Missing | Implemented (U4/U5) | ✅ Done |
 
 **Total items:** 28
-**✅ Done:** 0 | **⛔ Blocked:** 0 | **Remaining:** 28 (filled in U4/U5)
+**✅ Done:** 28 | **⛔ Blocked:** 0 | **Remaining:** 0
 
 ### 5.6 Post-Implementation Coverage
 
-(filled after U5)
+| Area / Test Case ID | Status | Resolution |
+|---------------------|--------|------------|
+| M1 | ✅ | Assemble_Bnt162b2Parts_ReproducesWhoTranscriptAndOffsets |
+| M2 | ✅ | Assemble_SchubertDatasetA_PlannedProteinAndSpans |
+| M3 | ✅ | Assemble_Supplied_RoundTripEqualsOracleTranslation, Assemble_Designed_RoundTripEqualsOracleProtein, VerifyRoundTrip_ValidCds_MatchesWithoutIssue (+3) |
+| M4 | ✅ | VerifyRoundTrip_NonSynonymousCodon_IsProteinMismatch, VerifyRoundTrip_InternalStop_ReportedAtCodonIndex, VerifyRoundTrip_NonAtgStart_IsNoStartAtg (+2) |
+| M5 | ✅ | VerifyRoundTrip_SynonymousSwap_StillMatches |
+| M6 | ✅ | Assemble_CdsShape_LengthStartAndNoEarlyStop |
+| M7 | ✅ | Assemble_LeaderRule_ShortestPrefixOfTheInitiator |
+| M8 | ✅ | Assemble_Template_Geometry |
+| M9 | ✅ | Assemble_Linearization_UniqueTypeIisSiteGivesScarlessRunOff |
+| M10 | ✅ | Assemble_ForbiddenSitesInFixedUtrs_AreErrorsNamingElementAndPosition, Assemble_ForbiddenEnzymesWithNoSite_ProduceNoSiteIssue, Assemble_DesignedCds_AvoidsForbiddenSiteTheArbitraryBackTranslationHas |
+| M11 | ✅ | Assemble_LibraryFivePrimeUtrs_AreUorfFree, Assemble_InsertedUpstreamAtg_IsReported, Assemble_KozakContext_EqualsOracle |
+| M12 | ✅ | ScreenJunctions_FormulaCases_MatchTheOracleCounts, ScreenJunctions_HandAnchors, ScreenJunctions_WorkedExamples_WindowsEqualTheOracle (+3) |
+| M13 | ✅ | Assemble_SingleEpitope_HasNoLinkerAndNoJunction, ScreenJunctions_W4_WindowRecreatingAnEpitopeIsFlagged, ScreenJunctions_W4_K8_TwoWindowsAreFlagged (+2) |
+| M14 | ✅ | Assemble_W1_ReportsAreTheDelegatesOwnOutput, Assemble_Bnt162b2WithFullModification_RecordsFractionAndPassesItOn |
+| M15 | ✅ | Assemble_Bnt162b2Prefix_AgreesWithGenBankRecordExceptOneIupacPosition |
+| M16 | ✅ | Assemble_NullEpitopes_Throws, Assemble_SuppliedCdsThatDoesNotTranslateToThePlan_Throws (+ argument-contract cases) |
+| S1 | ✅ | Assemble_NoSignal_PrependsStartMethionineOnlyWhenNeeded |
+| S2 | ✅ | AnalyzeGc_WorkedExamples_EqualTheOracle, AnalyzeGc_Bnt162b2Cds_MatchesPublishedSequenceStatistics, AnalyzeGc_BreachFlag_FollowsTheBounds (+1) |
+| S3 | ✅ | Assemble_StopCodonOption_DeterminesTheTerminalRun |
+| S4 | ✅ | Assemble_LinkerSpellings_GiveTheSameProteinWhenEffectiveLinkersAreEqual |
+| S5 | ✅ | Assemble_Designed_IsDeterministic |
+| S6 | ✅ | Assemble_Orderer_UsesThePermutationAndKeepsTheRoundTrip |
+| S7 | ✅ | Assemble_SignalVariants_ProteinAndSpansFollowMrnaSignal |
+| S8 | ✅ | Assemble_PyrimidineFirstTrinucleotide_KeepsCappingWarning, Assemble_CapVariants_LeaderFollowsTheRequiredInitiator |
+| S9 | ✅ | Assemble_OtherTypeIisEnzyme_OneSiteAndExtraBasesWarning |
+| C1 | ✅ | Assemble_EcoRiAfterTail_FiveExtraBasesAndWarning |
+| C2 | ✅ | Assemble_JointStructure_ShortProteinRoundTripsAndLongOneIsRefused |
+| C3 | ✅ | Assemble_Metamorphic_PermutationAndAppendLawsHold |
+| U8g | ✅ | NonAsciiLookAlike_IsRejectedAndQuotedAsWritten (F1), AssessStability_ShortCds_FailsBeforeTheImmunostimFold (F2), AnalyzeGc_EqualsTheCanonicalWindowedGcContent (F3) |
 
 ---
 
@@ -195,8 +256,8 @@ Also recorded in the Evidence file (same eight items).
 ## 7. Open Questions / Decisions
 
 1. **Placement.** The class lives in `Seqeron.Genomics.Annotation` (project-cycle argument, section 2); the MCP tools live in `Seqeron.Mcp.MolTools`. The csproj `Compile Remove` placeholder for `Unit\MolTools\MrnaAssem*.cs` should be removed by whoever lands the first assembler test.
-2. **Cross-unit observation (candidate defect of MRNA-IVT-001, not fixed here).** `FindT7Promoters(template, 0)` requires `+1 = G` (core `TAATACGACTCACTATAG`); AG-initiated templates (BNT162b2, CleanCap AG) have `+1 = A`; `AnalyzeTemplate` then reports "No T7 promoter" and the circular extra-base arithmetic loses `plusOne`. The assembler avoids the problem (17-nt promoter of `MrnaTailCap`, linear assessment). The IVT owner should decide whether the core is `TAATACGACTCACTATA` + `G|A`.
-3. **MRNA-STABILITY-001** (`MrnaStability`) is not on the branch: the report slot `Stability` stays null; a later additive change wires it (no stability number is produced by this unit).
+2. **Cross-unit observation (MRNA-IVT-001) - resolved upstream, judged in U8g.** `FindT7Promoters(template, 0)` requires `+1 = G`; AG-initiated templates (BNT162b2, CleanCap AG) have `+1 = A`. The IVT owner merged `FindT7PromoterCores` (17-nt upstream part, +1 purine) and `AssessLinearization` / `AnalyzeTemplate` now use it. The assembler keeps the 17-nt core of `MrnaTailCap` (= `MrnaIvtTemplate.T7PromoterUpstream`) for its one-promoter check and the linear `AssessLinearization` for the geometry: both are already correct for AG starts, `AnalyzeTemplate` would add only termination-signal warnings (scope extension), and `FindT7PromoterCores` would turn a pyrimidine +1 (uncapped, custom 5'UTR) into a missing-promoter Error although `MrnaTailCap.AnalyzeTranscriptionStart` classifies it as the Warning `START_NOT_PURINE`. Not switched.
+3. **MRNA-STABILITY-001** (`MrnaStability`): the report slot `Stability` is filled by `MrnaStability.AssessStability` only when `MrnaConstructOptions.AssessStability` is set (default off; a second cubic fold). Tests: `MrnaConstructAssembler_Stability_Tests.cs` (default null, hand sizes, differential against the unit). No stability number is produced by this unit itself.
 4. **MRNA-EPITOPE-ORDER-001 WAITS on NEO-RANK-001 (B31).** The assembler takes the order as input; `IEpitopeOrderer` is the only coupling point.
 5. **Epitope validity:** only the 20 standard amino acids (as `MrnaLinkerLibrary`); selenocysteine / `X` are refused.
 6. **Heuristic scope:** no scoring of immunogenicity, no cleavage prediction, no expression prediction; every issue code is a rule check with its Evidence row.

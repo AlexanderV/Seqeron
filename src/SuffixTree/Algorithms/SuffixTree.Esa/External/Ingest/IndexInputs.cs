@@ -23,6 +23,9 @@ internal abstract class PackedSource : IDisposable
     /// <summary>The record table made by <see cref="Scan"/>, or null (the input has no records, or none were asked for).</summary>
     internal virtual DocMapTable? Table => null;
 
+    /// <summary>The collection that pass 1 made of a FASTA input with <see cref="FastaOptions.Separator"/> (work package S3.6: the letter and the number of documents), or null (no separator, or no record).</summary>
+    internal virtual CollectionInfo? Collection => null;
+
     /// <summary>Which file pass 1 read (work package S2.17: a FASTA file scanned with <see cref="PackedTextWriterOptions.RecordInput"/>), or null.</summary>
     internal virtual SesaInputBinding? Identity => null;
 
@@ -106,8 +109,11 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
 {
     private DocMapTable? _table;
     private SesaInputBinding? _identity;
+    private CollectionInfo? _collection;
 
     internal override DocMapTable? Table => _table;
+
+    internal override CollectionInfo? Collection => _collection;
 
     internal override SesaInputBinding? Identity => _identity;
 
@@ -121,6 +127,7 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
         _identity = null;
         _table?.Dispose();
         _table = null;
+        _collection = null;
         DocMapTable? table = null;
         try
         {
@@ -149,6 +156,7 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
                 table.Complete(info.N);
                 _table = table;
                 table = null;
+                if (fasta.Separator is { } separator) _collection = new CollectionInfo(separator, reader.Records);
             }
             return info;
         }
@@ -204,9 +212,12 @@ internal sealed class StreamSource(Stream stream, FastaOptions? fasta, IngestCon
     private long _spoolBytes;
     private IoCounters? _counters;
     private DocMapTable? _table;
+    private CollectionInfo? _collection;
     private bool _spoolReleased;
 
     internal override DocMapTable? Table => _table;
+
+    internal override CollectionInfo? Collection => _collection;
 
     internal override long SpoolBytes => _spoolBytes;
 
@@ -257,6 +268,7 @@ internal sealed class StreamSource(Stream stream, FastaOptions? fasta, IngestCon
                 table.Complete(info.N);
                 _table = table;
                 table = null;
+                if (fasta?.Separator is { } separator) _collection = new CollectionInfo(separator, records);
             }
             return info;
         }

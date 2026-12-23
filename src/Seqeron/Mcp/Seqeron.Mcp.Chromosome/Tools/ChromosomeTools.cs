@@ -11,7 +11,7 @@ namespace Seqeron.Mcp.Chromosome.Tools;
 /// MCP tools for chromosome operations.
 /// </summary>
 [McpServerToolType]
-public class ChromosomeTools
+public partial class ChromosomeTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private ChromosomeTools() { }
@@ -19,7 +19,7 @@ public class ChromosomeTools
     #region ChromosomeAnalyzer tools
 
     [McpServerTool(Name = "analyze_karyotype", Title = "Karyotype — Analyze", ReadOnly = true)]
-    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and whole-chromosome aneuploidies by absolute copy count (e.g. Trisomy chr21; sex chromosomes by total number, e.g. 45,X = Monosomy chrX).")]
+    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and whole-chromosome aneuploidies by absolute copy count (e.g. Trisomy chr21; sex chromosomes by total number, e.g. 45,X = Monosomy chrX; chrY without chrX, e.g. 46,YY, adds Nullisomy chrX, likewise W without Z).")]
     public static SourceCa.Karyotype AnalyzeKaryotype(
         [Description("Chromosomes (name, length, isSexChromosome).")] IReadOnlyList<ChromosomeInput> chromosomes,
         [Description("Expected ploidy level (default 2).")] int expectedPloidyLevel = 2,
@@ -195,7 +195,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "detect_aneuploidy", Title = "Aneuploidy — Detect from depth", ReadOnly = true)]
-    [Description("Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.")]
+    [Description("Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method) and for GC content (lowess of ln depth against GC). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.")]
     public static CopyNumberStatesResult DetectAneuploidy(
         [Description("Read-depth samples (position >= 0; depth finite, >= 0). Leave out assembly gaps: zero depth is copy number 0.")] IReadOnlyList<DepthSample> depthData,
         [Description("Depth of a chromosome with 'ploidy' copies, usually the autosomal median depth.")] double medianDepth,
@@ -203,7 +203,9 @@ public class ChromosomeTools
         [Description("Copies at medianDepth (default 2).")] int ploidy = 2,
         [Description("Fraction of cells carrying the aberrations, in (0, 1] (default 1); copy numbers are then those of these cells.")] double purity = 1.0,
         [Description("Copies in the normal cells where different from ploidy, e.g. {\"chrX\":1,\"chrY\":1} for a male; used only when purity < 1.")] Dictionary<string, int>? expectedCopyNumbers = null,
-        [Description("Largest reported copy number (default 10); higher values are capped.")] int maxCopyNumber = 10)
+        [Description("Largest reported copy number (default 10); higher values are capped.")] int maxCopyNumber = 10,
+        [Description("GC fraction (0-1) of every bin per chromosome, bin 0 first, e.g. {\"chr1\":[0.41,0.39]}; \"NaN\" for a bin without bases. Turns GC correction on (default: no correction).")] Dictionary<string, IReadOnlyList<double>>? binGcContent = null,
+        [Description("Fraction of the bins in each local fit of the GC correction, in (0, 1] (default 0.05); must cover at least 10 bins.")] double gcSpan = 0.05)
     {
         if (depthData is null)
             throw new ArgumentException("Depth data cannot be null", nameof(depthData));
@@ -214,7 +216,8 @@ public class ChromosomeTools
 
         var tuples = depthData.Select(d => (d.Chromosome, d.Position, d.Depth));
         return new(SourceCa.DetectAneuploidy(
-            tuples, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber).ToList());
+            tuples, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber,
+            binGcContent, gcSpan).ToList());
     }
 
     [McpServerTool(Name = "identify_whole_chromosome_aneuploidy", Title = "Aneuploidy — Whole-chromosome", ReadOnly = true)]

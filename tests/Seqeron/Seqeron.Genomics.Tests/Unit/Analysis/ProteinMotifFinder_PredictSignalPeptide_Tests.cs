@@ -3,6 +3,7 @@
 // TestSpec: tests/TestSpecs/PROTMOTIF-SP-001.md
 // Source:   von Heijne G (1986) Nucleic Acids Res 14(11):4683-4690; EMBOSS 6.6.0 sigcleave (data/Esig.euk, sigcleave.c).
 
+using System.Globalization;
 using static Seqeron.Genomics.Analysis.ProteinMotifFinder;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
@@ -424,6 +425,66 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
             Assert.That(() => PredictSignalPeptide(Ach2Drome, null!), NUnit.Framework.Throws.ArgumentNullException);
             Assert.That(FindSignalPeptideCleavageSites(null!), Is.Empty);
             Assert.That(FindSignalPeptideCleavageSites("MKTLLLTLVVVTLV"), Is.Empty);
+        });
+    }
+
+    // M19 — opt-in truncated windows: complete reports of the sigcleave binary for short sequences (oracle script, command `truncated`).
+    // sigcleave lists scores above, we list scores at or above the threshold; hence the smallest positive number for its -minweight 0.
+    [Test]
+    public void FindSignalPeptideCleavageSites_TruncatedWindows_EqualsSigcleaveReport()
+    {
+        using var stream = typeof(ProteinMotifFinder_PredictSignalPeptide_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.SignalPeptide.sigcleave_truncated_windows.tsv")!;
+        using var reader = new StreamReader(stream);
+        int reports = 0, truncated = 0;
+        Assert.Multiple(() =>
+        {
+            while (reader.ReadLine() is { } line)
+            {
+                string[] f = line.Split('\t');
+                var expected = f[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(hit => hit.Split(':')).Select(hit => (Site: int.Parse(hit[0], CultureInfo.InvariantCulture), Score: double.Parse(hit[1], CultureInfo.InvariantCulture)))
+                    .ToList();
+                var options = new SignalPeptideScanOptions(f[1] == "pro", MinWeight: float.Epsilon, TruncatedWindows: true);
+                var actual = FindSignalPeptideCleavageSites(f[0], options);
+
+                // Sites with equal scores: sigcleave's sort leaves them in no particular order, except that the best site is the first of them.
+                Assert.That(actual.Select(h => h.CleavagePosition), Is.EquivalentTo(expected.Select(h => h.Site)), line);
+                Assert.That(actual.Select(h => h.Score), Is.EqualTo(expected.Select(h => h.Score)).Within(5.1e-4), line);
+                if (expected.Count > 0)
+                {
+                    Assert.That(actual[0].CleavagePosition, Is.EqualTo(expected[0].Site), line);
+                    Assert.That(PredictSignalPeptide(f[0], options), Is.EqualTo(actual[0]), line);
+                }
+
+                reports++;
+                truncated += expected.Count(h => h.Site < 14);
+            }
+        });
+        Assert.That((reports, truncated), Is.EqualTo((990, 1299)));
+    }
+
+    // M20 — the three rules of sigcleave.c: the best site may be a truncated one, then the truncated ones after it are listed too (and not
+    // those before it); otherwise none is. Values: sigcleave, FASTA of these sequences, -minweight 0.
+    [Test]
+    public void FindSignalPeptideCleavageSites_TruncatedWindows_ListedFromTheBestSiteOn()
+    {
+        var options = new SignalPeptideScanOptions(MinWeight: 0, TruncatedWindows: true);
+
+        var bestIsTruncated = FindSignalPeptideCleavageSites("LLLAADEKRSTNQGHPDEKR", options);
+        var bestIsComplete = FindSignalPeptideCleavageSites("MLLLLLLAAAAADAKKKKDEDEDEDEDEK", options);
+        var firstResidue = FindSignalPeptideCleavageSites("LWDDDDDDDDDDDDDDDDDDDDD", options);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bestIsTruncated.Select(h => (h.CleavagePosition, Math.Round(h.Score, 3))), Is.EqualTo(new[] { (4, 5.635), (5, 3.449), (6, 1.146) }));
+            Assert.That((bestIsTruncated[0].SignalSequence, bestIsTruncated[0].WindowSequence), Is.EqualTo(("LLL", "LLLAA")));
+            Assert.That(bestIsComplete.Select(h => (h.CleavagePosition, Math.Round(h.Score, 3))), Is.EqualTo(new[] { (15, 13.339) }));
+            Assert.That(firstResidue.Select(h => (h.CleavagePosition, Math.Round(h.Score, 3), h.SignalSequence, h.WindowSequence)),
+                Is.EqualTo(new[] { (1, 2.280, "", "LW"), (2, 0.094, "L", "LWD") }));
+            Assert.That(FindSignalPeptideCleavageSites("LLLAADEKRSTNQGHPDEKR"), Is.Empty, "off by default");
+            Assert.That(PredictSignalPeptide("LLLAADEKRSTNQGHPDEKR", options with { SearchLength = 3 })!.Value.CleavagePosition, Is.LessThanOrEqualTo(3));
+            Assert.That(PredictSignalPeptide("", options), Is.Null);
         });
     }
 

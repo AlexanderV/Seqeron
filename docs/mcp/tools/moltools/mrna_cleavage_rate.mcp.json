@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_cleavage_rate",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "description": "First-order hydrolysis rate of an RNA, k = k_unpaired x N x AUP, half-life ln2 / k (Wayment-Steele 2021, eq. 7): longer RNAs degrade faster in proportion to length and structure (smaller AUP) slows hydrolysis. Give k_unpaired (per nucleotide per minute) or the name of one of the six published in-solution conditions of Table 1 (cold chain, cold chain SAM RNA, cold chain pKa shifted, temperature excursion, manufacturing IVT, physiological), whose k_unpaired is derived from the printed rows; the list is returned. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "Number of nucleotides (>= 0)."
+      },
+      "aup": {
+        "type": "number",
+        "description": "Average unpaired probability, 0..1."
+      },
+      "k_unpaired_per_nt_per_min": {
+        "type": "number",
+        "description": "Cleavage constant of an unpaired nucleotide, per nt per minute (>= 0). Omit when condition is given."
+      },
+      "condition": {
+        "type": "string",
+        "description": "Name of a published condition (case-insensitive substring match of the Table 1 names). Omit when k_unpaired_per_nt_per_min is given."
+      }
+    },
+    "required": [
+      "length",
+      "aup"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "kCleavagePerMinute": {
+        "type": "number",
+        "description": "k = k_unpaired x N x AUP (min^-1)."
+      },
+      "halfLifeMinutes": {
+        "type": "number",
+        "description": "ln2 / k; null when k = 0."
+      },
+      "halfLifeDays": {
+        "type": "number",
+        "description": "Half-life in days; null when k = 0."
+      },
+      "kUnpairedPerNtPerMin": {
+        "type": "number",
+        "description": "The constant used."
+      },
+      "condition": {
+        "type": "string",
+        "description": "Name of the published condition, if one was used."
+      },
+      "publishedConditions": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "The six Table 1 conditions with their derived k_unpaired."
+      }
+    },
+    "required": [
+      "kCleavagePerMinute",
+      "halfLifeMinutes",
+      "halfLifeDays",
+      "kUnpairedPerNtPerMin",
+      "condition",
+      "publishedConditions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Provide exactly one of k_unpaired_per_nt_per_min or condition / unknown condition."
+    },
+    {
+      "code": 1003,
+      "message": "length < 0, aup outside [0, 1] or k < 0."
+    }
+  ],
+  "examples": [
+    {
+      "name": "In-solution cleavage rate and half-life from AUP.",
+      "input": {
+        "length": 4000,
+        "aup": 0.4,
+        "condition": "cold chain"
+      },
+      "output": {
+        "kCleavagePerMinute": 5.1e-07,
+        "condition": "cold chain"
+      }
+    }
+  ]
+}

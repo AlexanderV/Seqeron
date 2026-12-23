@@ -34,6 +34,28 @@ public class MrnaIvtToolsTests
         Assert.That((rev.Start, rev.IsForwardStrand), Is.EqualTo((6, false)));
     }
 
+    // AG-initiated template (TriLink CleanCap AG: TAATACGACTCACTATA, +1 = A, +2 = G): found with the plus_one_purine option, with 0 mismatches.
+    [Test]
+    public void MrnaIvtFindPromoters_PlusOnePurine_FindsAgInitiatedTemplate()
+    {
+        const string ag = "TAATACGACTCACTATAAGGCCACC";
+
+        Assert.That(MolToolsTools.mrna_ivt_find_promoters(ag).Promoters, Is.Empty, "default: 18-nt core with +1 = G (backward compatible)");
+        var hit = MolToolsTools.mrna_ivt_find_promoters(ag, 0, plus_one_purine: true).Promoters.Single();
+        Assert.That((hit.Start, hit.TranscriptionStart, hit.IsForwardStrand, hit.Mismatches, hit.PlusOneBase), Is.EqualTo((0, 17, true, 0, "A")));
+    }
+
+    [Test]
+    public void MrnaIvtTemplateCheck_AgInitiatedTemplate_ReportsPromoter()
+    {
+        string plasmid = "TAATACGACTCACTATAAG" + "GAGAAAAACGACCGTAACTAGTCCATGGATGCATCAGCTTGATCAACGTT" + new string('A', 40) + "T" + "GAAGAGC" + "TTCGAACCGG";
+
+        var r = MolToolsTools.mrna_ivt_template_check(plasmid, 19 + 50 + 40);
+
+        Assert.That(r.Promoters.Single().PlusOneBase, Is.EqualTo("A"));
+        Assert.That(r.Warnings, Has.None.Contains("No T7 promoter"));
+    }
+
     [Test]
     public void MrnaIvtTerminationSignals_Schema_ValidatesCorrectly()
     {

@@ -54,6 +54,8 @@
 | `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
 | `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
 | `CalculateOutlierSignificance` | OncologyAnalyzer | Canonical | SAM FDR, pooled and gene-specific p-values; tests P7–P9 |
+| `SelectExpressedGenes`, `AdjustWithinGenesOfInterest`, `FindAberrantEvents` | OncologyAnalyzer | Canonical | OUTRIDER; tests O15–O18 |
+| `EstimateEncodingDimension`, `SearchEncodingDimension` | OncologyAnalyzer | Canonical | OUTRIDER; tests O10–O14 |
 | `DetectAberrantExpression` | OncologyAnalyzer | Canonical | OUTRIDER; tests O1–O5 |
 | `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
@@ -152,6 +154,21 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 | O3 | two-sided p in both tails, down to 1e-84 | `pnbinom` of R, relative 1e-9 |
 | O4 | counts without overdispersion; caller's interval | θ at the limit |
 | O5 | invalid arguments | exceptions |
+| O6 | principal components, q = 2; same with two excluded samples | a, θ, c, p, z of the package |
+| O7 | autoencoder, q = 2 | loss of every step, θ, c, p, FDR, z of the package |
+| O8 | autoencoder with two excluded samples | loss of the first steps, θ within 1 % |
+| O9 | iteration limit and threshold; invalid control options | number of steps; exceptions |
+| O10 | ω(β) of the hard threshold (`OncologyAnalyzer_EncodingDimension_Tests`) | published table within 5e-4, 25-digit evaluation within 1e-10 |
+| O11 | encoding dimension by hard threshold, 30 x 15 and 16 x 12 | dimension and singular values of the package |
+| O12 | area under the precision-recall curve, with ties | `PRROC` |
+| O13 | search with added outliers, two directions; defaults | outliers and best dimension of the package; dimensions 2, 4, ... |
+| O14 | invalid arguments of both methods | exceptions |
+| O15 | expressed genes, two shares of samples; gene without reads (`OncologyAnalyzer_AberrantExpressionResults_Tests`) | genes of the package; not expressed |
+| O16 | FDR within genes of interest; sample without such genes | values of the package; NaN |
+| O17 | events with a z-score cutoff | events and values of the package |
+| O18 | cutoff inclusive, given adjusted p-values, order; invalid arguments | stated events; exceptions |
+
+`StatisticsHelper.MinimizeLbfgsb` is tested in `StatisticsHelper_Lbfgsb_Tests` against R `optim` (no active bound, optimum at a bound, 24 of 25 variables at a bound, start outside the bounds, iteration limit, other settings).
 
 ---
 

@@ -61,7 +61,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Reciprocal best hits (stricter orthology) | `find_reciprocal_best_hits` / `ComparativeGenomics.FindReciprocalBestHits` |
 | Syntenic blocks (collinear ortholog runs) from an ortholog map | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` |
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
-| Lower-bound reversal (inversion) distance of two permutations | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
+| Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
 | Dot-plot: matching k-mer coordinates of two sequences | `generate_dot_plot` / `ComparativeGenomics.GenerateDotPlot` |
 | End-to-end two-genome comparison (RBH+synteny+rearrangements+core/dispensable) | `compare_genomes` / `ComparativeGenomics.CompareGenomes` |
@@ -94,7 +94,7 @@ Caveat: alpha — validate before use.
 1. Build an ortholog map (gene1 id → gene2 id) from pipeline (b)'s RBH pairs.
 2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize?=5, maxGap?=25, maxEValue?=1e-5) → MCScanX blocks `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity,score,eValue}` (needs real gene coordinates; an isolated collinear run needs ≥7 pairs to pass the E-value).
 3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap) → breakpoint events `{type=Inversion|Transposition, genomeId, position, ...}`.
-4. **[MCP]** quantify: `reversal_distance`(permutation1, permutation2) → `distance = ⌈breakpoints/2⌉` (lower bound, Bafna & Pevzner 1998).
+4. **[MCP]** quantify: `reversal_distance`(permutation1, permutation2, signed) → exact reversal distance (`signed=true`: Hannenhalli–Pevzner; unsigned is NP-hard and fails with bounds when too large).
 - **[C# API]** `.FindSyntenicBlocks(...)` → `.DetectRearrangements(...)` → `.CalculateReversalDistance(...)`.
 - **Route to [`bio-chromosome`](../bio-chromosome/SKILL.md)** instead if you need del/dup/translocation calls or chromosome-scale blocks (see scope table).
 ```
@@ -102,7 +102,7 @@ Provenance
 1) orthologMap from RBH (pipeline b)
 2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=5,maxGap=25) → blocks
 3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → Inversion/Transposition breakpoints
-4) reversal_distance(perm1,perm2) → ⌈breakpoints/2⌉ (lower bound)
+4) reversal_distance(perm1,perm2,signed) → exact reversal distance
 Caveat: alpha — validate before use.
 ```
 
@@ -111,15 +111,15 @@ Caveat: alpha — validate before use.
 - **[C# API]** `ComparativeGenomics.CompareGenomes(...)`. Wraps (b)+(c); for >2 genomes / Heaps' law use `bio-metagenomics`.
 
 ### (e) Conserved gene clusters across ≥2 genomes
-1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=2) → `clusters` (each a sorted list of ortholog-group ids; common intervals, Heber & Stoye 2001). Needs ≥2 genomes; strict gap-free model (`maxGap` retained for compat only).
-- **[C# API]** `ComparativeGenomics.FindConservedClusters(...)`.
+1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=0) → `clusters` (each a sorted list of ortholog-group ids). `maxGap`=0: all common intervals (Heber & Stoye 2001); `maxGap`>0: gene teams, maximal max-gap clusters (He & Goldwasser 2005). Needs ≥2 genomes.
+- **[C# API]** `ComparativeGenomics.FindConservedClusters(...)` / `FindGeneTeams(...)`.
 
 ## Envelope
 
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (ungapped fragment placement, ≥70% fragment coverage); orthology is
-**5-mer Jaccard**, not full alignment; `reversal_distance` is a **lower bound** (unsigned breakpoint
+**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; no sorting scenario
 bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation** across chromosomes; `genomeId` = chromosome) and does not report
 del/dup (→ `bio-chromosome`).
@@ -131,14 +131,14 @@ same species and describe how their gene order rearranged.
 1. `calculate_ani`(g1, g2, fragmentSize=1000) → `ani`; is it ≥ ~0.95? (`ComparativeGenomics.CalculateANI`)
 2. `find_reciprocal_best_hits`(g1Genes, g2Genes, minIdentity=0.3) → RBH pairs; build `orthologMap`. (`.FindReciprocalBestHits`)
 3. `find_syntenic_blocks`(g1Genes, g2Genes, orthologMap) → collinear blocks + `isInverted`. (`.FindSyntenicBlocks`)
-4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → Inversion/Transposition breakpoints; then `reversal_distance`(perm1, perm2) → lower-bound reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
+4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → Inversion/Transposition breakpoints; then `reversal_distance`(perm1, perm2) → exact reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
 ```
 Provenance
 1) calculate_ani(g1,g2,fragmentSize=1000) → ani (ANIb; ~0.95 species boundary)
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
 3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
-4) detect_rearrangements(...,orthologMap) → Inversion/Transposition; reversal_distance(perm1,perm2) → ⌈bp/2⌉ (lower bound)
-Model floors: ANIb; Jaccard orthology; reversal distance is a lower bound; no del/dup/transloc here (→ bio-chromosome).
+4) detect_rearrangements(...,orthologMap) → Inversion/Transposition; reversal_distance(perm1,perm2) → exact reversal count
+Model floors: ANIb; Jaccard orthology; reversal distance assumes linear genomes; no del/dup/transloc here (→ bio-chromosome).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ONCO-CTDNA-001-Evidence.md
 // TestSpec: tests/TestSpecs/ONCO-CTDNA-001.md
 // Source: Newman et al. (2014). Nat Med 20(5):548-554 (CAPP-Seq; detection range, mean-VAF reporters).
-//         Avanzini et al. (2020). Sci Adv 6(50):eabc4308 / US Patent 11,085,084 B2 (Poisson p = 1 - e^(-ndk)).
+//         US Patent 11,085,084 B2 (Poisson p = 1 - e^(-ndk)).
 //         Devonshire et al. (2014) PMC4182654 (3.3 pg/haploid genome); Alcaide et al. (2020) Sci Rep 10:12564.
 //         Antonello et al. (2024). Genome Biology 25:38 (clonal het diploid: tumour fraction = 2 * VAF).
 //         Pessoa et al. (2023) PMC10314661 (n=15000, d=0.001 => 15 mutant molecules).

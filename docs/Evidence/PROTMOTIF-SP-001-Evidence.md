@@ -184,5 +184,6 @@ Computed by the `accuracy` command of the oracle script (queries in its header).
 
 ## Change History
 
+- **2026-12-23 (B14 R2-9)**: opt-in `TruncatedWindows`; complete `sigcleave` 6.6.0 reports reproduced for 87,572 sequences, both matrices, `-minweight` 0 and 3.5 (`signal_peptide_sigcleave_oracle.py verify`).
 - **2026-12-23**: `sigcleave` binary run as oracle; original 1986 procedure (first 40 positions, 1/N) and PSORT threshold documented; error rates measured; +2 column and truncated-window statements corrected.
 - **2026-06-14**: Initial documentation. Resolves the prior ⛔ block: the von Heijne (1986) weight matrix and the deterministic single-site selection model were retrieved in text form from the EMBOSS reference implementation (data files + `sigcleave.c`), and the worked example was independently reproduced.

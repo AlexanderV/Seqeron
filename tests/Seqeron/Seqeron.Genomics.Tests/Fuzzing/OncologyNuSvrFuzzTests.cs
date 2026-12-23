@@ -7,18 +7,17 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// deconvolution — IMMUNE-NUSVR-001 (the ν-SVR half of ONCO-IMMUNE-001).
 /// The unit under test is
 /// <see cref="ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr(IReadOnlyDictionary{string,double}, IReadOnlyDictionary{string,IReadOnlyDictionary{string,double}}?, IReadOnlyList{double}?)"/>
-/// in src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs (~line 658), with its
-/// SMO solver <c>SolveNuSvrLinear</c> (~line 1082), the <c>Standardize</c> / <c>StandardizeColumns</c>
-/// z-score helpers (~line 991 / 1023), and the <see cref="ImmuneAnalyzer.NuSvrDeconvolutionResult"/>
-/// record (~line 371).
+/// in src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs, with its LIBSVM-port solver
+/// (<c>LibSvmNuSvr</c>, LibSvmNuSvr.cs), the <c>Standardize</c> / <c>StandardizeMatrix</c> z-score helpers
+/// and the <see cref="ImmuneAnalyzer.NuSvrDeconvolutionResult"/> record.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// What fuzzing verifies (docs/ADVANCED_TESTING_CHECKLIST.md §8 "Fuzzing")
 /// ───────────────────────────────────────────────────────────────────────────
 /// Fuzzing feeds degenerate / boundary / malformed mixtures and signature matrices and asserts the
-/// ν-SVR deconvolution NEVER fails in an undisciplined way: it must not hang (the SMO solver has a
-/// <c>maxIterations = 200·ℓ</c> cap and must always terminate — pinned with [CancelAfter]); it must not
-/// throw an unhandled runtime exception (DivideByZero in the std-=0 z-score branch, KeyNotFound on a
+/// ν-SVR deconvolution NEVER fails in an undisciplined way: it must not hang (the LIBSVM solver has its
+/// <c>max_iter</c> cap and must always terminate — pinned with [CancelAfter]); it must not
+/// throw an unhandled runtime exception (DivideByZero in the sd = 0 z-score branch, KeyNotFound on a
 /// gene present in the signature but not the profile, NullReference); and it must never emit
 /// out-of-contract output — a cell fraction &lt; 0 or &gt; 1, fractions not summing to 1 when there is
 /// positive post-clip mass, or a NaN / Infinity leaking into a contracted-finite field. Every input
@@ -33,8 +32,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     NO genes; partial overlap fits on the intersection, zero overlap → the documented all-zero
 ///     branch (§6.1: all fractions 0, BestNu 0, Correlation 0, Rmse 0, OverlappingGenes 0).
 ///   • "all-zero mixture" (BE) — every overlapping expression value is 0 ⇒ the mixture has zero
-///     variance, so <c>Standardize</c> hits its <c>sd &lt; 1e-15</c> guard and returns all-zeros (no
-///     DivideByZero); the SMO target is all-zero ⇒ weights 0 ⇒ defined result, no NaN.
+///     variance, so <c>Standardize</c> returns all-zeros (R would give 0/0 = NaN; no DivideByZero
+///     here); the SMO target is all-zero ⇒ weights 0 ⇒ defined result, no NaN.
 ///   • "empty matrix" / empty profile (BE) — an empty signature matrix (0 cell types) or empty profile
 ///     (0 overlap) → the documented all-zero / no-overlap branch, never a crash.
 ///   • "negative expression" (MC) — log2-transformed expression legitimately goes negative; standardise
@@ -47,9 +46,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The documented contract under test (independently re-derived from §2.C / §4.C, NOT read off code)
 /// ───────────────────────────────────────────────────────────────────────────
 /// Immune_Infiltration_Estimation.md §2.C / §4.C / §6.1:
-///   • The mixture vector m and each column of the signature matrix B are z-score STANDARDISED, then a
-///     linear-kernel ν-SVR is solved for each ν ∈ {0.25, 0.5, 0.75}; the ν minimising the reconstruction
-///     RMSE is selected; negative weights are zero-clipped and the remainder normalised to sum 1.
+///   • The mixture vector m is z-score STANDARDISED (own mean / sample sd) and the signature matrix B with ONE
+///     mean and ONE sample sd for the whole matrix (CIBERSORT), then a linear-kernel ν-SVR is solved for
+///     each ν ∈ {0.25, 0.5, 0.75}; negative weights are zero-clipped and the remainder normalised to sum 1;
+///     the ν minimising the RMSE of that reconstruction (standardised scale) is selected.
 ///   • INV-NUSVR-01: reported cell fractions are non-negative (negative weights clipped to 0).
 ///   • INV-NUSVR-02: fractions sum to 1 when total post-clip mass is positive (else all-zero).
 ///   • INV-NUSVR-03: BestNu ∈ {0.25, 0.5, 0.75} when a fit was performed (0 in the no-overlap branch).
@@ -58,16 +58,14 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     result — the SMO solver is deterministic, no shared RNG).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
-/// CRITICAL standardisation-conditioning note (do NOT over-claim recovery)
+/// CRITICAL conditioning note (do NOT over-claim recovery)
 /// ───────────────────────────────────────────────────────────────────────────
-/// ν-SVR z-score-standardises EACH signature column before regression. That is only well-posed with an
-/// adequate marker-gene count (CIBERSORT/LM22 = 547 genes). On a degenerate 2–4-gene toy mixture,
-/// standardisation fills disjoint-support zeros with large negatives and DESTROYS the columns'
-/// orthogonality, so dominant-component recovery is NOT guaranteed and can fully invert — that is
-/// CORRECT behaviour for this conditioning, not a defect. These fuzz tests therefore assert ONLY robust
-/// invariants that hold regardless of conditioning (fractions ∈ [0,1], sum to 1 or all-zero, finite
-/// metrics, termination, determinism) and DELIBERATELY do not assert that ν-SVR recovers the planted /
-/// dominant cell type on a tiny mixture.
+/// The ν-SVR is only well-posed with an adequate marker-gene count (CIBERSORT/LM22 = 547 genes). On a
+/// degenerate 2–4-gene toy mixture the regression is badly conditioned, so dominant-component recovery
+/// is NOT guaranteed and can fully invert — that is CORRECT behaviour for this conditioning, not a
+/// defect. These fuzz tests therefore assert ONLY robust invariants that hold regardless of
+/// conditioning (fractions ∈ [0,1], sum to 1 or all-zero, finite metrics, termination, determinism) and
+/// DELIBERATELY do not assert that ν-SVR recovers the planted / dominant cell type on a tiny mixture.
 ///
 /// All randomness is LOCALLY seeded (new Random(seed)); no shared static Rng. The assembly bootstrap
 /// (LimitationPolicyTestBootstrap, ModuleInitializer) sets DefaultMode = Permissive, so the

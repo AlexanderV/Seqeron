@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the generators and the executed Arriba v2.5.1 code behind the arriba_*, eml4_alk_* and fusion_transcripts_* files of this directory and compares the result with the stored file (see README.md).
 # Usage: run_arriba_oracles.sh <checkout of suhrig/arriba at v2.5.1> <work directory> <oracle> ...
-# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release from $PFAM_GFF3.
+# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain pipeline frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release
+# from $PFAM_GFF3, pipeline takes the source directories of htslib 1.22.1 and hat-trie 0.6.0 from $HTSLIB and $HAT_TRIE.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); arriba=$(cd "$1" && pwd); mkdir -p "$2"; work=$(cd "$2" && pwd); shift 2; cd "$work"
 py() { python3 -I "$here/$1" "${@:2}"; }
@@ -47,6 +48,10 @@ for oracle in "$@"; do case "$oracle" in
 		"$here/run17.sh" "$arriba" lib 0 1350 | py select17.py arriba_find_fusions_oracle.txt.gz 9 20 39 46 196 690 862 1065 1278; compare arriba_find_fusions_oracle.txt.gz ;;
 	chain)
 		"$here/run15.sh" "$arriba" lib 0 400 small | py select15.py 14 arriba_chain_oracle.txt.gz; compare arriba_chain_oracle.txt.gz ;;
+	pipeline)
+		(for range in "0 1000" "2944 1" "1000000 1"; do "$here/run18.sh" "$arriba" "${HTSLIB:?source directory of htslib 1.22.1}" "${HAT_TRIE:?source directory of hat-trie 0.6.0}" lib18 $range; done) | py select18.py arriba_pipeline_oracle.txt.gz \
+			63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 798 821 872 907 962 982 994 2944 1000000
+		compare arriba_pipeline_oracle.txt.gz ;;
 	frames) # vectors in OncologyAnalyzer_ArribaFrameOracle_Tests.cs
 		transcript_objects; harness harness5.cpp original.o
 		for seed in 3 4 5; do py gen5.py $seed 4000 frames$seed; ./harness5 frames$seed > frames$seed/out.tsv; done

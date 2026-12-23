@@ -144,4 +144,6 @@
 ## Deviations and Assumptions
 
 - The confidence of `DetectPloidy` is a distance-to-integer score without a published source; it is documented as such.
-- The composition of the sex chromosomes is not judged (46,YY is not reported).
+- Y without X (46,YY) is reported as `Nullisomy chrX`. Source: PMC9784364 (doi:10.2478/raon-2022-0038), full text read through Europe PMC
+  2026-12-23: "46, YY embryos are presumed to be non-viable". The analogous rule for W without Z is an inference (the ZW
+  homogametic parent always gives Z), not a quotation.
