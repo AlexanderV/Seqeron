@@ -72,31 +72,93 @@ TABLE1 = [
 ]
 
 
+# ---------------------------------------------------------------- the other modified-base parameter sets of ViennaRNA 2.8.0
+# Key format decoded from the reference implementation (src/ViennaRNA/constraints/sc_cb_mod_parser.c, parse_stacks /
+# parse_terminal, read in the sdist): a 4-character stacking key "abcd" is the doublet 5'-ab-3' over 3'-cd-5' (pair (a,c)
+# 5' side, pair (b,d) 3' side; the parser stores ptypes[a][c] x [d][b], i.e. the inner pair reversed as ViennaRNA's
+# stack[][] expects), a 2-character terminal key "ab" is the closing pair (a, b) with a at the 5' side.  Written here
+# in the same "ab/cd" notation as TABLE3 / WC above.  These sets are the data shipped with the engine (rank 3,
+# reference implementation); the papers they name were NOT opened (see the Evidence Unreachable table).
+def _load_set(attr, one_letter=None):
+    mb = json.loads(getattr(RNA, "parameter_set_rna_mod_" + attr))["modified_base"]
+    out = {
+        "attr": attr,
+        "name": mb["name"],
+        "code": mb["one_letter_code"],
+        "unmodified": mb["unmodified"],
+        "pairing_partners": mb["pairing_partners"],
+        "fallback": mb["fallback"],
+        "sources": mb["sources"],
+        "stacks": {k[:2] + "/" + k[2:]: v for k, v in mb.get("stacking_energies", {}).items()},
+        "stack_dH": {k[:2] + "/" + k[2:]: v for k, v in mb.get("stacking_enthalpies", {}).items()},
+        "terminal": dict(mb.get("terminal_energies", {})),
+        "terminal_dH": dict(mb.get("terminal_enthalpies", {})),
+        "mismatch": dict(mb.get("mismatch_energies", {})),
+        "dangle5": dict(mb.get("dangle5_energies", {})),
+        "dangle3": dict(mb.get("dangle3_energies", {})),
+        "duplexes": dict(mb.get("duplexes", {})),
+    }
+    if one_letter:
+        assert out["code"] == one_letter, (attr, out["code"])
+    return out
+
+
+MODSETS = {
+    "Hudson2013": _load_set("pseudouridine", "P"),
+    "Shabangu2025": _load_set("pseudouridine_shabangu", "P"),
+    "Dutta2024": _load_set("n1methylpseudouridine_dutta", "1"),
+    "Kierzek2026": _load_set("n1methylpseudouridine_kierzek", "1"),
+    "Hopfinger2020": _load_set("m5C", "?"),
+}
+# which set a nucleoside uses when the caller asks for no particular one
+DEFAULT_SET = {"P": "Hudson2013", "1": "Dutta2024", "?": "Hopfinger2020"}
+PARENT_OF_CODE = {"P": "U", "1": "U", "?": "C"}
+MOD_CODES = "P1?"
+
+
 def pair_key(p):
     """pair = (top, bottom) -> canonical tuple."""
     return p
 
 
-def doublet_value(p1, p2):
+def active_tables(sets):
+    """sets: {code: set name} -> merged stacking table and per-code terminal table of the chosen sets."""
+    stacks, terminal = {}, {}
+    for code, name in sets.items():
+        s = MODSETS[name]
+        assert s["code"] == code, (name, code)
+        stacks.update(s["stacks"])
+        terminal[code] = s["terminal"]
+    return stacks, terminal
+
+
+PSI_SETS = {"P": "Hudson2013"}
+
+
+def doublet_value(p1, p2, stacks=None):
     """Free energy of the stack of two adjacent pairs p1 (5' side) and p2, each (base on strand 1, base on strand 2).
-    Returns (dG, kind) with kind in {'psi','wc','none'}; Psi.A stacks from Table 3, WC from Hopfinger, else none."""
+    Returns (dG, kind) with kind in {'psi','wc','none'}; modified stacks from the chosen parameter set(s)
+    (Psi.A Table 3 by default), WC from Hopfinger, else none."""
+    if stacks is None:
+        stacks = {k: v[2] for k, v in TABLE3.items()}
+
     def key(a, b):  # strand-1 doublet a, strand-2 partners b
         return a[0] + a[1] + "/" + b[0] + b[1]
     cands = [((p1[0], p2[0]), (p1[1], p2[1])),                    # as written
              ((p2[1], p1[1]), (p2[0], p1[0]))]                    # read from the other strand
     for top, bot in cands:
         k = key(top, bot)
-        if k in TABLE3:
-            return TABLE3[k][2], "psi"
+        if k in stacks:
+            return stacks[k], "psi"
     for top, bot in cands:
         k = key(top, bot)
-        if "P" not in k and k in WC:
+        if not any(c in k for c in MOD_CODES) and k in WC:
             return WC[k], "wc"
     return None, "none"
 
 
 def is_psi_pair(p):
-    return "P" in p
+    return any(c in p for c in MOD_CODES)
 
 
 def duplex_dg(top):

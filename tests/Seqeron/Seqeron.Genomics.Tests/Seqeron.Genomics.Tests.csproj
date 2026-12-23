@@ -61,6 +61,10 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_modes_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
@@ -513,6 +517,7 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_find_fusions_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
@@ -554,6 +559,7 @@
 
     <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
          (tools/review/oracles/B29/data_resources_oracle.py). -->
+    <EmbeddedResource Include="TestData\RnaStructure\*.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->

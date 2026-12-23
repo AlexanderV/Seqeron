@@ -231,8 +231,24 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
   `PairedEndTrack.py` (callpeak stages; the paired-end control sum is held in an integer). CLI `macs3 bdgpeakcall` / `callpeak` used as oracle
   on generated data: 10 float32 cases and 21 callpeak parameter sets, all equal.
 
+## Audit R2-A3 (B15): remaining callpeak modes, parsers, bdgcmp, refinepeak
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Signal/CallPeakUnit.py`
+  (`__close_peak_with_subpeaks`, `call_broadpeaks`, `__pre_computes`), `Signal/SignalProcessing.py` (`maxima`, `savitzky_golay_order2_deriv1`,
+  `enforce_peakyness`), `IO/PeakIO.py` (narrowPeak/broadPeak/gappedPeak writers, `filter_fc`), `Signal/PeakDetect.py` (broad levels),
+  `Signal/FixWidthTrack.py` / `PairedEndTrack.py` (`sample_percent`), `IO/Parser.py` (BED/BEDPE/SAM), `Commands/callpeak_cmd.py`,
+  `Commands/bdgcmp_cmd.py`, `Signal/BedGraph.py` (`make_ScoreTrackII_for_macs`), `Signal/ScoreTrack.py` (`compute_*`, `make_pq_table`),
+  `Signal/Prob.py`, `Commands/refinepeak_cmd.py` (`find_summit`), `Signal/FixWidthTrack.py` (`compute_region_tags_from_peaks`).
+- numpy 2.5.3 `RandomState.shuffle` / `random_interval` (legacy Fisher-Yates), checked on seeds 7, 0, 123 and `MT19937(SeedSequence(5))`.
+- Oracles: `macs3 callpeak` (27 mode runs, 6 parser runs), `macs3 bdgcmp` (7 track pairs, 40 method outputs), `macs3 refinepeak` (4 sets);
+  generators `macs3_callpeak_modes_simulate.py`, `macs3_callpeak_parsers_simulate.py`, `macs3_bdgcmp_simulate.py`, `macs3_refinepeak_simulate.py`
+  under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+- Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
+  semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
+
 ## Change History
 
+- **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

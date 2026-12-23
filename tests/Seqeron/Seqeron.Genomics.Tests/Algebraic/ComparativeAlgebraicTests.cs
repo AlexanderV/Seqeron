@@ -75,35 +75,34 @@ public class ComparativeAlgebraicTests
     //                 COMM — ANI symmetric on shared content.
     // ═══════════════════════════════════════════════════════════════════════
 
-    private static Arbitrary<string> DnaArbitrary(int minLen) =>
-        Gen.Elements('A', 'C', 'G', 'T').ArrayOf().Where(a => a.Length >= minLen)
-            .Select(a => new string(a)).ToArbitrary();
+    private static Arbitrary<string> FixedDna(int len) =>
+        Gen.Elements('A', 'C', 'G', 'T').ArrayOf(len).Select(a => new string(a)).ToArbitrary();
 
     /// <summary>ID: a genome compared to itself has ANI = 1.0 (max self-identity).</summary>
-    [FsCheck.NUnit.Property]
+    [FsCheck.NUnit.Property(MaxTest = 25)]
     public Property Ani_Identity_SelfIsOne()
     {
-        return Prop.ForAll(DnaArbitrary(minLen: 40), seq =>
+        return Prop.ForAll(FixedDna(300), seq =>
         {
-            double ani = ComparativeGenomics.CalculateANI(seq, seq, fragmentLength: 20);
+            double ani = ComparativeGenomics.CalculateANI(seq, seq, fragmentLength: 100);
             return (Math.Abs(ani - 1.0) < 1e-9).Label($"ANI(self)={ani} for len={seq.Length}");
         });
     }
 
     /// <summary>
     /// COMM: ANI is symmetric on shared content — two genomes built from the same
-    /// 20-mer blocks in swapped order are each other's perfect match, so
+    /// 100-mer blocks in swapped order are each other's perfect match, so
     /// ANI(A,B) = ANI(B,A).
     /// </summary>
     [Test]
     public void Ani_Commutative_Symmetric()
     {
-        string x = "ACGTACGTACGTACGTACGT";
-        string y = "TTTTGGGGCCCCAAAATTTT";
+        const string x = "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCATGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA";
+        const string y = "TTGACCGTAGGCAATCCGATTACGCTAGGTACCATGGACTTAACGCGTTACGGATATCCAGTGGTCAACTGACGTTAGGCCTAAGCTTCGCAATGGCTAG";
         string a = x + y;
         string b = y + x;
-        double ab = ComparativeGenomics.CalculateANI(a, b, fragmentLength: 20);
-        double ba = ComparativeGenomics.CalculateANI(b, a, fragmentLength: 20);
+        double ab = ComparativeGenomics.CalculateANI(a, b, fragmentLength: 100);
+        double ba = ComparativeGenomics.CalculateANI(b, a, fragmentLength: 100);
         ab.Should().BeApproximately(ba, 1e-9);
         ab.Should().BeApproximately(1.0, 1e-9);
     }

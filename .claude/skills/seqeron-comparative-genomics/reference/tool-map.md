@@ -13,7 +13,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `calculate_ani` | `ComparativeGenomics.CalculateANI` | ANIb (Goris 2007): genome-1 cut into `fragmentSize`-nt fragments, each placed by best ungapped match on genome 2; a fragment counts if identity > `minFragmentIdentity` **and** ≥70% of it aligns. Mean of qualifying fragments → fraction; ~0.95 = species boundary; **0** if empty / nothing qualifies. | `calculate_ani.md` |
+| `calculate_ani` | `ComparativeGenomics.CalculateANI` | ANIb (Goris 2007): genome-1 cut into `fragmentSize`-nt fragments, each searched in genome 2 (BLASTN-style, both strands, E ≤ 1e-15); a match counts if identity over the fragment > `minFragmentIdentity` **and** ≥70% of the fragment aligns. Mean BLAST identity of qualifying matches → fraction; ~0.95 = species boundary; **0** if empty / nothing qualifies. | `calculate_ani.md` |
 
 ## Orthology
 

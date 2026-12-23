@@ -917,10 +917,10 @@ public partial class AnnotationTools
 
     /// <summary>Find regulatory regions overlapping a variant.</summary>
     [McpServerTool(Name = "annotate_regulatory_elements", Title = "Variant Annotator — Annotate Regulatory Elements", ReadOnly = true)]
-    [Description("Find regulatory regions overlapping a variant.")]
+    [Description("Find regulatory regions overlapping a variant, with the Ensembl VEP consequence terms: regulatory_region_variant / ablation / amplification, or TF_binding_site_variant / TFBS_ablation / amplification for regions of type motif_feature, MotifFeature or TFBS.")]
     public static AnnotateRegulatoryElementsResult AnnotateRegulatoryElements(
         [Description("Variant to annotate")] AnnotatorVariantDto variant,
-        [Description("Regulatory regions (promoter/enhancer/silencer/etc.)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
+        [Description("Regulatory regions (promoter/enhancer/silencer/etc.; type motif_feature or TFBS for TF motifs)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
     {
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(regulatoryRegions);
@@ -930,7 +930,8 @@ public partial class AnnotationTools
 
         var annotations = VariantAnnotator.AnnotateRegulatoryElements(FromDto(variant), input)
             .Select(a => new RegulatoryAnnotationDto(
-                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList()))
+                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList(),
+                a.Consequences.Select(c => c.ToString()).ToList()))
             .ToList();
         return new AnnotateRegulatoryElementsResult(annotations);
     }
@@ -1045,7 +1046,9 @@ public partial class AnnotationTools
         {
             CdsPhase = t.CdsPhase,
             CdsStartNotFound = t.CdsStartNotFound,
-            CdsEndNotFound = t.CdsEndNotFound
+            CdsEndNotFound = t.CdsEndNotFound,
+            Biotype = t.Biotype,
+            MatureMirnaRegions = t.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
         };
     }
 
@@ -3120,21 +3123,28 @@ public partial class AnnotationTools
 
     /// <summary>Annotate SVs with overlapping genes and exons and a coarse impact level.</summary>
     [McpServerTool(Name = "annotate_svs", Title = "SV — Annotate SVs", ReadOnly = true)]
-    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER). Pathogenicity is not assessed (isPathogenic is always false).")]
+    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP structural-variant consequence terms (strand, CDS and UTR aware; upstream / downstream within 5 kb) and IMPACT. A gene without cdsStart / cdsEnd is treated as non-coding. Pathogenicity is not assessed (isPathogenic is always false).")]
     public static AnnotateSvsResult AnnotateSvs(
         [Description("Structural variants to annotate")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Gene models with exon intervals")] IReadOnlyList<SvGeneInputDto> genes)
+        [Description("Gene models (one transcript each): exon intervals, strand, optional CDS bounds")] IReadOnlyList<SvGeneInputDto> genes)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(genes);
 
-        var geneInput = genes.Select(g =>
-            (g.GeneId, g.Chromosome, g.Start, g.End,
-             (IReadOnlyList<(int Start, int End)>)((g.Exons ?? Array.Empty<SvExonIntervalDto>())
-                 .Select(e => (e.Start, e.End)).ToList())));
+        var transcripts = genes.Select(g => new VariantAnnotator.Transcript(
+            g.GeneId, g.GeneId, g.GeneId, g.Chromosome, g.Start, g.End, g.Strand,
+            (g.Exons ?? Array.Empty<SvExonIntervalDto>()).Select(e => (e.Start, e.End)).ToList(),
+            Array.Empty<(int Start, int End)>(), g.CdsStart, g.CdsEnd)
+        {
+            CdsPhase = g.CdsPhase,
+            CdsStartNotFound = g.CdsStartNotFound,
+            CdsEndNotFound = g.CdsEndNotFound,
+            Biotype = g.Biotype,
+            MatureMirnaRegions = g.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
+        });
 
         var annotations = StructuralVariantAnalyzer
-            .AnnotateSVs(variants.Select(FromDto), geneInput)
+            .AnnotateSVs(variants.Select(FromDto), transcripts)
             .Select(ToDto)
             .ToList();
         return new AnnotateSvsResult(annotations);

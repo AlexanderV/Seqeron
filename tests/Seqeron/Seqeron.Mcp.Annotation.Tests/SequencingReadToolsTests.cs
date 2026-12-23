@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Seqeron.Genomics.Annotation;
 using Seqeron.Mcp.Annotation.Tools;
 
 namespace Seqeron.Mcp.Annotation.Tests;
@@ -66,5 +67,61 @@ public class SequencingReadToolsTests
         Assert.That(result.Track, Is.Not.Empty);
         Assert.That(AnnotationTools.CallPeaks(reads, noModel: true).Track, Is.Null);
         Assert.Throws<InvalidOperationException>(() => AnnotationTools.CallPeaks(reads));
+    }
+
+    [Test]
+    public void CallPeaks_BroadAndCutoffAnalysis_Delegate()
+    {
+        var reads = Enumerable.Range(0, 3).Select(_ => new ReadIntervalDto("chr1", 1000, 1036)).ToList();
+        var result = AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100,
+            noLambda: true, keepAllDuplicates: true, broad: true, broadCutoff: 0.5, cutoffAnalysis: true);
+
+        var broad = result.BroadPeaks!.Single();
+        Assert.That((broad.Start, broad.End, broad.ThickStart, broad.ThickEnd), Is.EqualTo((1000, 1100, 1000, 1100)));
+        Assert.That(broad.BlockSizes, Is.EqualTo(new[] { 100 }));
+        // MACS3 lists, descending, only the cutoffs 0.3, 0.6, ... below the peak's p-score 5.41 that still give a peak
+        Assert.That(result.CutoffAnalysis![0].PValueScore, Is.EqualTo(5.4).Within(1e-9));
+        Assert.That(result.CutoffAnalysis.Select(r => r.PValueScore), Is.Ordered.Descending);
+        Assert.That(result.CutoffAnalysis.All(r => r.PeakCount == 1 && r.TotalLength == 100), Is.True);
+        Assert.That(result.UsedTreatmentTotal, Is.EqualTo(3));
+        Assert.That(AnnotationTools.CallPeaks(reads, noModel: true, noLambda: true, effectiveGenomeSize: 3000, keepAllDuplicates: true).BroadPeaks, Is.Null);
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, noLambda: true, broad: true, callSummits: true));
+    }
+
+    [Test]
+    public void ParseAlignmentReads_Bed_Bedpe_Sam()
+    {
+        var bed = AnnotationTools.ParseAlignmentReads("chr1\t100\t136\tr1\t0\t+\nchr1\t300\t340\tr2\t0\t-\n", "BED");
+        Assert.That(bed.Reads, Is.EqualTo(new[] { new ReadIntervalDto("chr1", 100, 136), new ReadIntervalDto("chr1", 300, 340, true) }));
+        Assert.That((bed.TagSize, bed.PairedEnd), Is.EqualTo((38, false)));
+
+        var bedpe = AnnotationTools.ParseAlignmentReads("chr1\t100\t300\nchr1\t200\t450\n", "BEDPE");
+        Assert.That((bedpe.PairedEnd, bedpe.Count, bedpe.TagSize), Is.EqualTo((true, 2, 225)));
+
+        var sam = AnnotationTools.ParseAlignmentReads("@SQ\tSN:chr1\tLN:1000\nr1\t0\tchr1\t101\t60\t4M\t*\t0\t0\tACGT\tIIII\n", "SAM");
+        Assert.That(sam.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr1", 100, 104)));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ParseAlignmentReads("x", "BAM"));
+    }
+
+    [Test]
+    public void CompareBedGraphs_Fe_Subtract_AndErrors()
+    {
+        const string t = "chr1\t0\t10\t4\nchr1\t10\t30\t1\n", c = "chr1\t0\t20\t1\nchr1\t20\t30\t3\n";
+        var fe = AnnotationTools.CompareBedGraphs(t, c, "FE", 1.0);
+        Assert.That(fe.Select(r => (r.Start, r.End, r.Value)), Is.EqualTo(new[] { (0, 10, 2.5), (10, 20, 1.0), (20, 30, 0.5) }));
+        Assert.That(AnnotationTools.CompareBedGraphs(t, c, "subtract").Select(r => r.Value), Is.EqualTo(new[] { 3.0, 0.0, -2.0 }));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CompareBedGraphs(t, c, "bogus"));
+    }
+
+    [Test]
+    public void RefinePeakSummits_DelegatesToLibrary()
+    {
+        var reads = new[] { 480, 490, 490, 500, 505 }.Select(x => new ReadIntervalDto("chr1", x, x + 36))
+            .Concat(new[] { 560, 570, 575, 580, 590 }.Select(x => new ReadIntervalDto("chr1", x, x + 36, true))).ToList();
+        var summits = AnnotationTools.RefinePeakSummits(reads, "chr1\t450\t650\tpeak1\n", 50, 1.0);
+        var expected = EpigeneticsAnalyzer.RefinePeakSummits(
+            reads.Select(r => new EpigeneticsAnalyzer.ReadInterval(r.Chromosome, r.Start, r.End, r.ReverseStrand)),
+            [new EpigeneticsAnalyzer.PeakRegion("chr1", 450, 650, "peak1")], 50, 1.0).Single();
+        Assert.That(summits.Single(), Is.EqualTo(new RefinedSummitDto("chr1", expected.Position, "peak1_R", expected.Score)));
     }
 }

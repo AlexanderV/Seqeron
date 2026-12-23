@@ -70,6 +70,42 @@ public sealed class NumPyRandom
     /// <summary><c>random()</c> / <c>random_sample()</c>: a uniform double in [0, 1).</summary>
     public double NextDouble() => _bits.NextDouble();
 
+    /// <summary>
+    /// <c>RandomState.shuffle(x)</c> of a one-dimensional array, in place: Fisher–Yates from the end, each swap partner drawn by
+    /// <c>random_interval(i)</c> (32-bit words masked to the next power of two minus one, rejected while above <c>i</c>).
+    /// Only the legacy <c>RandomState</c> sources shuffle this way.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The source is a <c>Generator</c> (its shuffle uses another bounded-integer routine).</exception>
+    public void Shuffle<T>(T[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (!_legacy)
+        {
+            throw new NotSupportedException("Shuffle follows RandomState.shuffle; create the source with RandomState().");
+        }
+
+        for (int i = values.Length - 1; i >= 1; i--)
+        {
+            uint mask = (uint)i;
+            mask |= mask >> 1;
+            mask |= mask >> 2;
+            mask |= mask >> 4;
+            mask |= mask >> 8;
+            mask |= mask >> 16;
+            uint j;
+            do
+            {
+                j = _bits.NextUInt32() & mask;
+            }
+            while (j > (uint)i);
+
+            if (j != i)
+            {
+                (values[i], values[j]) = (values[j], values[i]);
+            }
+        }
+    }
+
     /// <summary><c>binomial(n, p)</c>.</summary>
     public long Binomial(long n, double p) => NumPyDistributions.Binomial(n, p, _uniform, _legacy);
 

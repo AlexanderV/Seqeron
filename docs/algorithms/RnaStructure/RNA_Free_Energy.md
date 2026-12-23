@@ -133,6 +133,12 @@ integer truncation of ViennaRNA per term; `RnaSecondaryStructure_Temperature_Tes
 `CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking` also take `temperature`; the NNDB-only terms are locked against the
 NNDB (ΔG₃₇, ΔH) pairs in `RnaSecondaryStructure_NnndbTermsTemperature_Tests` (audit A5). Pseudoknot energies are not part of this unit.
 
+### 6.3 Other parameter sets
+
+`CalculateFreeEnergy`, `CalculateLoopEnergy` and `LoopEvaluator` accept an `RnaEnergyParameters` argument (Turner 1999
+or a ViennaRNA parameter file); see [Minimum_Free_Energy.md](Minimum_Free_Energy.md) §5.6. The single-term functions of
+this document stay Turner 2004.
+
 ## 7. References
 
 1. NNDB, Turner 2004 RNA parameters: https://rna.urmc.rochester.edu/NNDB/ (pages 1–10 and parameter tables).

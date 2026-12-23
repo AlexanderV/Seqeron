@@ -45,6 +45,7 @@ stored file. The seeds are in the script.
 | `find_fusions` | `arriba_find_fusions_oracle.txt.gz` | `run17.sh`, `harness17.cpp`, `select17.py` |
 | `chain` | `arriba_chain_oracle.txt.gz` | `run15.sh`, `harness15.cpp`, `select15.py` |
 | `pipeline` | `arriba_pipeline_oracle.txt.gz` | `run18.sh`, `harness18.cpp`, `select18.py` |
+| `output` | `arriba_output_oracle.txt.gz` | `run18.sh ... rows`, `harness18.cpp`, `select19.py` |
 | `frames` | `OncologyAnalyzer_ArribaFrameOracle_Tests.cs` | `gen5.py`, `harness5.cpp`, `select5.py` |
 | `biopython` | `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests.cs` | `bio5.py` (Biopython, not Arriba) |
 | `transcripts` | `fusion_transcripts_arriba_agfusion_oracle.tsv.gz` | `gen13.py`, `harness13.cpp`, `agf13.py`, `select13.py`, `combine13.py` |
@@ -54,8 +55,10 @@ stored file. The seeds are in the script.
 - `pfam` and `eml4_alk` read gene models and sequences from https://rest.ensembl.org, which serves the current release only. The stored files hold release 116; with a later release they differ.
 - `chain` runs with a fixed address space layout (`setarch -R`), because Arriba orders genes and exons by their addresses in some places. The other harnesses do not depend on it, or order by id
   (`transcripts`: four maps of `output_fusions.cpp` are replaced by maps that are ordered by transcript id), or allocate ascending addresses (`find_fusions`, `pipeline`).
-- `pipeline` runs the whole program, `main()` included, on files: random genomes, GTF, SAM, `Chimeric.out.sam`, blacklist, known fusions and structural variants, random command lines. With `rows` as last argument `run18.sh` also prints the
-  lines of `fusions.tsv` and `fusions.discarded.tsv` (`ROW`, `DROW`); they are not stored. Case 1000000 is the worked example of `docs/algorithms/Oncology/Fusion_Gene_Detection.md`; `from18 match` in the build directory prints the cases of `is_interesting_contig`.
+- `pipeline` runs the whole program, `main()` included, on files: random genomes, GTF, SAM, `Chimeric.out.sam`, blacklist, known fusions and structural variants, random command lines. Case 1000000 is the worked example of `docs/algorithms/Oncology/Fusion_Gene_Detection.md`; `from18 match` in the build directory prints the cases of `is_interesting_contig`, `from18 types` those of `get_fusion_type`.
+- `output` is the same program with `rows` as last argument: lists of tags (`-t`) and protein domains (`-p`), the options `-X` and `-I`, and the lines of `fusions.tsv` and `fusions.discarded.tsv` (`ROW`, `DROW`). The cases from 2000000 on are made for these files. For 28 cases of `pipeline` the stored file holds only
+  what `rows` adds; `ArribaPipelineOracle.cs` puts both together. The allocator of the harness leaves a gap between two blocks here, because `get_fusion_transcript_sequence` compares the iterators of two lists.
+  Of the cases from 2000000 on only those are offered to `select19.py` in which the variant that is ordered by transcript id (see `transcripts`) writes the same lines as the unmodified program.
 - `find_fusions` and `pipeline` print the events in the order of Arriba's `unordered_map`, i.e. that of the C++ library of GCC.
 
 ## deconstructSigs

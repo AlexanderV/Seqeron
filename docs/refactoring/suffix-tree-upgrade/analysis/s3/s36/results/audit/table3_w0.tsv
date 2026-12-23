@@ -1,0 +1,9 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C06	a collection of no document is accepted	CollectionSection.cs	SURVIVED	2	-		123
+C20	two sections of kind 16 are not refused	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	66
+D01	a legacy container is given a separator	DocumentMap.cs	BUILD-FAIL	-	-	S3358	23
+D21	the registration of Of is dropped	DocumentMap.cs	SURVIVED	2	-		109
+R02	a member of the map does not register with the reader gate (occurrence 2)	DocumentMap.cs	killed	1	no	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	67
+R04	a member of the map does not register with the reader gate (occurrence 4)	DocumentMap.cs	killed	1	no	hang	44
+R06	a member of the map does not register with the reader gate (occurrence 6)	DocumentMap.cs	killed	1	no	hang	42
+R08	a member of the map does not register with the reader gate (occurrence 8)	DocumentMap.cs	killed	1	no	hang	41

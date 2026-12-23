@@ -13,34 +13,45 @@ namespace Seqeron.Genomics.Tests.Metamorphic;
 ///
 /// API under test (ComparativeGenomics.CalculateANI):
 ///   The query genome is cut into consecutive fragments of fragmentLength; each fragment is
-///   ungapped-best-placed in the reference; ANI is the mean identity of the qualifying fragments,
+///   searched against the reference with BLASTN; ANI is the mean identity of the qualifying matches,
 ///   reported as a fraction in [0, 1] (1.0 ≡ 100 %).
 ///
 /// Relations (derived from the ANIb definition, NOT from output):
-///   • INV  (self-identity is maximal): every fragment of a genome is a perfect substring of
-///          itself, so ANI(A,A)=1.0 regardless of fragmentation.
-///   • MON  (more mutations ⇒ lower ANI): each substituted base lowers the matching count of its
-///          fragment, so adding substitutions monotonically lowers ANI.
-///   • SYM  (reciprocal symmetry under equal-length, full-length alignment): ANIb is asymmetric in
-///          general because only the query is fragmented (Goris 2007 / pyani). For equal-length
-///          genomes aligned as a single full-length fragment, the only placement is the diagonal
-///          (offset 0), so both directions count the same matched positions and ANI(A,B)=ANI(B,A).
+///   • INV  (self-identity is maximal): every fragment of a genome has an exact full-length hit in
+///          itself, so ANI(A,A)=1.0.
+///   • MON  (more mutations ⇒ lower ANI): each interior substitution turns one identical column of the
+///          match into a mismatch.
+///   • SYM  (symmetry): ANIb is asymmetric in general because only the query is fragmented; for one
+///          full-length fragment and substitution-only differences both directions align the same columns.
 /// ───────────────────────────────────────────────────────────────────────────
 /// </summary>
 [TestFixture]
 [Category("Metamorphic")]
 public class ComparativeMetamorphicTests
 {
-    // A fixed pseudo-genome over {A,C,G,T}; its own .Length is used as the full-length fragment size.
-    private const string Genome = "ACGTTGCAACGTGGATCCGTACGATCGATTACAGGCATTAGCATCGTA";
+    // A fixed pseudo-genome over {A,C,G,T} (linear congruential generator, seed 5).
+    private static readonly string Genome = BuildGenome(480, 5);
 
-    // Substitutes the first <paramref name="count"/> bases with a guaranteed-different base,
-    // producing a copy that differs from the original at exactly <paramref name="count"/> positions.
+    private static string BuildGenome(int length, uint x)
+    {
+        var chars = new char[length];
+        for (int i = 0; i < length; i++)
+        {
+            x = unchecked(x * 1103515245u + 12345u) & 0x7FFFFFFF;
+            chars[i] = "ACGT"[(int)((x >> 16) & 3)];
+        }
+        return new string(chars);
+    }
+
+    // Substitutes <paramref name="count"/> evenly spaced interior bases with a different base.
     private static string Substitute(string seq, int count)
     {
         char[] arr = seq.ToCharArray();
-        for (int i = 0; i < count; i++)
-            arr[i] = arr[i] == 'A' ? 'C' : 'A';
+        for (int i = 1; i <= count; i++)
+        {
+            int pos = i * seq.Length / (count + 1);
+            arr[pos] = arr[pos] == 'A' ? 'C' : 'A';
+        }
         return new string(arr);
     }
 
@@ -50,8 +61,8 @@ public class ComparativeMetamorphicTests
     [Description("INV: every fragment of a genome is a perfect substring of itself, so ANI(A,A)=1.0 (the [0,1] form of 100 %), here exercised over multiple fragments.")]
     public void Ani_IdenticalGenomes_IsOne()
     {
-        // fragmentLength 12 over the length-48 genome → 4 fragments, each a perfect self-match.
-        ComparativeGenomics.CalculateANI(Genome, Genome, fragmentLength: 12).Should().Be(1.0,
+        // fragmentLength 120 over the length-480 genome → 4 fragments, each a perfect self-match.
+        ComparativeGenomics.CalculateANI(Genome, Genome, fragmentLength: 120).Should().Be(1.0,
             because: "each consecutive fragment occurs verbatim in the genome, so every per-fragment identity is 1.0 and so is their mean");
     }
 
@@ -66,9 +77,10 @@ public class ComparativeMetamorphicTests
         double previous = double.MaxValue;
         foreach (int mutations in new[] { 0, 1, 3, 6 })
         {
-            // Full-length single fragment: ANI = (L − mutations)/L exactly, so the trend is strict.
+            // Full-length single fragment: ANI = (L − mutations)/L exactly.
             double ani = ComparativeGenomics.CalculateANI(Genome, Substitute(Genome, mutations), fragmentLength: Genome.Length);
-            ani.Should().BeLessThan(previous, because: $"{mutations} substitutions leave fewer matched bases than {previous} did");
+            ani.Should().BeApproximately((Genome.Length - mutations) / (double)Genome.Length, 1e-12);
+            ani.Should().BeLessThan(previous, because: $"{mutations} substitutions leave fewer identical columns");
             previous = ani;
         }
     }

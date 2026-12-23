@@ -193,6 +193,18 @@ public static partial class VariantAnnotator
         /// <summary>The stop codon of the CDS is not annotated (Ensembl attribute <c>cds_end_NF</c>): the last bases
         /// of the CDS are not treated as a stop codon.</summary>
         public bool CdsEndNotFound { get; init; }
+
+        /// <summary>
+        /// Ensembl / GENCODE transcript biotype (GFF3 <c>biotype</c> or <c>transcript_type</c>). Null: a transcript
+        /// with a CDS is <c>protein_coding</c>, one without is non-coding.
+        /// <c>nonsense_mediated_decay</c> adds <c>NMD_transcript_variant</c>; <c>miRNA</c> enables
+        /// <c>mature_miRNA_variant</c>; <c>non_coding_transcript(_exon)_variant</c> are never called for
+        /// <c>protein_coding</c>, and <c>coding_transcript_variant</c> only for it (ensembl-variation).
+        /// </summary>
+        public string? Biotype { get; init; }
+
+        /// <summary>Genomic closed intervals of the mature miRNA(s) of a <c>miRNA</c> transcript.</summary>
+        public IReadOnlyList<(int Start, int End)>? MatureMirnaRegions { get; init; }
     }
 
     /// <summary>
@@ -270,7 +282,11 @@ public static partial class VariantAnnotator
         string FeatureType,
         string? CellType,
         double? Score,
-        IReadOnlyList<string> TranscriptionFactors);
+        IReadOnlyList<string> TranscriptionFactors)
+    {
+        /// <summary>Ensembl VEP terms of the variant against this feature, most severe first.</summary>
+        public IReadOnlyList<ConsequenceType> Consequences { get; init; } = [];
+    }
 
     #endregion
 
@@ -498,7 +514,7 @@ public static partial class VariantAnnotator
                 continue;
 
             any = true;
-            var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+            var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
             yield return new VariantAnnotation(
                 variant,
                 transcript.TranscriptId,
@@ -652,8 +668,9 @@ public static partial class VariantAnnotator
 
         var code = geneticCode ?? StandardCode;
         CheckReferenceAllele(variant, referenceSequence, sequenceStart);
-        var effect = Evaluate(variant, new TranscriptModel(transcript, referenceSequence, sequenceStart, code), code);
-        var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+        var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
+        var effect = Evaluate(variant, model, code);
+        var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
 
         string? codons = effect.RefCodon is null || effect.AltCodon is null
             ? null
@@ -1177,6 +1194,11 @@ public static partial class VariantAnnotator
     /// The variant interval is that of <see cref="PredictFunctionalImpact"/>: <c>"-"</c> is an empty allele and
     /// padded indel alleles are trimmed (VEP <c>minimise_alleles</c>). An insertion has
     /// <c>start = end + 1</c>, so it overlaps a region only when both bases flanking it lie inside.
+    /// <para><see cref="RegulatoryAnnotation.Consequences"/> holds the VEP terms of ensembl-variation: a region
+    /// whose type is <c>motif_feature</c>, <c>MotifFeature</c> or <c>TFBS</c> (an Ensembl MotifFeature) gives
+    /// <c>TF_binding_site_variant</c>, every other region (RegulatoryFeature) <c>regulatory_region_variant</c>;
+    /// a deletion covering the whole feature adds <c>TFBS_ablation</c> / <c>regulatory_region_ablation</c>, a
+    /// tandem copy gain covering it <c>…_amplification</c>.</para>
     /// </remarks>
     /// <param name="variant">1-based position; alleles as for <see cref="PredictFunctionalImpact"/>.</param>
     /// <param name="regulatoryRegions">Regions with closed 1-based coordinates.</param>
@@ -1191,22 +1213,27 @@ public static partial class VariantAnnotator
         ArgumentNullException.ThrowIfNull(variant.Alternate);
         ArgumentNullException.ThrowIfNull(regulatoryRegions);
 
-        var (position, reference, _) = MinimiseAlleles(variant);
-        return OverlappingRegions(variant.Chromosome, position, position + reference.Length - 1, regulatoryRegions);
+        var (position, reference, alternate) = MinimiseAlleles(variant);
+        return OverlappingRegions(
+            variant.Chromosome, position, reference, alternate, TandemCopyInterval(variant), regulatoryRegions);
     }
 
     private static IEnumerable<RegulatoryAnnotation> OverlappingRegions(
         string chromosome,
         int variantStart,
-        int variantEnd,
+        string reference,
+        string alternate,
+        (int Start, int End)? copied,
         IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
     {
+        int variantEnd = variantStart + reference.Length - 1;
         foreach (var region in regulatoryRegions)
         {
             if (region.Chromosome != chromosome)
                 continue;
 
-            if (Overlaps(variantStart, variantEnd, region.Start, region.End))
+            if (Overlaps(variantStart, variantEnd, region.Start, region.End) ||
+                (copied is var (from, to) && from <= region.Start && to >= region.End))
             {
                 yield return new RegulatoryAnnotation(
                     region.Chromosome,
@@ -1215,9 +1242,32 @@ public static partial class VariantAnnotator
                     region.Type,
                     region.CellType,
                     region.Score,
-                    region.TFs);
+                    region.TFs)
+                {
+                    Consequences = RegulatoryTerms(
+                        region.Type,
+                        deleted: alternate.Length < reference.Length &&
+                                 variantStart <= region.Start && variantEnd >= region.End,
+                        amplified: copied is var (first, last) && first <= region.Start && last >= region.End)
+                };
             }
         }
+    }
+
+    // VariationEffect.pm feature_ablation / feature_amplification / within_(regulatory|motif)_feature; all three
+    // are tier 2 in Constants.pm, so the …_variant term accompanies ablation and amplification.
+    private static List<ConsequenceType> RegulatoryTerms(string? type, bool deleted, bool amplified)
+    {
+        bool motif = type is not null && (type.Equals("motif_feature", StringComparison.OrdinalIgnoreCase) ||
+                                          type.Equals("MotifFeature", StringComparison.OrdinalIgnoreCase) ||
+                                          type.Equals("TFBS", StringComparison.OrdinalIgnoreCase));
+        var terms = new List<ConsequenceType>();
+        if (deleted)
+            terms.Add(motif ? ConsequenceType.TfbsAblation : ConsequenceType.RegulatoryRegionAblation);
+        if (amplified)
+            terms.Add(motif ? ConsequenceType.TfbsAmplification : ConsequenceType.RegulatoryRegionAmplification);
+        terms.Add(motif ? ConsequenceType.TfBindingSiteVariant : ConsequenceType.RegulatoryRegionVariant);
+        return terms;
     }
 
     /// <summary>

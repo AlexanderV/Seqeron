@@ -55,7 +55,10 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `aimer_get_bin` | `EpigeneticsAnalyzer.CallAimerBin` | AIMER get_bin for one bin (Luo 2024): two-group Bernoulli-mixture EM over per-read CpG counts (m1, m2, a1, group read counts, diff). Window sliding / read-to-bin assignment are the caller's. | `aimer_get_bin.md` |
 | `aimer_bin_extension` | `EpigeneticsAnalyzer.ExtendAimerBins` | AIMER bin_extension: valid bins (|diff| > 0.85, minor fraction > 0.3) chained at gap <= 700, region filters 0.9 / 10 / 0.4, longest per chromosome. | `aimer_bin_extension.md` |
 | `aimer_get_amr` | `EpigeneticsAnalyzer.ScoreAimerRegions` | AIMER get_amr: logistic imprinting-like probability (coefficients caller-supplied, unpublished), TSS/known-DMR/tissue annotation and exclusion. | `aimer_get_amr.md` |
-| `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | MACS3 3.1.0 `callpeak` from read/fragment intervals (model or `noModel`, control, local lambda, p/q scores, summits); no broad peaks or summit splitting. | `call_peaks.md` |
+| `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | MACS3 3.1.0 `callpeak` from read/fragment intervals (model or `noModel`, control, local lambda, p/q scores; `--call-summits`, `--broad` (broadPeak/gappedPeak), `--cutoff-analysis`, `--down-sample --seed`); no `--ratio`/`--SPMR`/BAM. | `call_peaks.md` |
+| `parse_alignment_reads` | `EpigeneticsAnalyzer.ParseBedReads` / `ParseBedpeFragments` / `ParseSamReads` | MACS3 BED / BEDPE / SAM text parsers -> `call_peaks` intervals + tag size. | `parse_alignment_reads.md` |
+| `compare_bedgraphs` | `EpigeneticsAnalyzer.CompareBedGraphs` | MACS3 `bdgcmp`: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max of two bedGraphs. | `compare_bedgraphs.md` |
+| `refine_peak_summits` | `EpigeneticsAnalyzer.RefinePeakSummits` | MACS3 `refinepeak`: strand-balance summit refinement (`_R` / `_F`). | `refine_peak_summits.md` |
 
 ## Chromatin state / accessibility
 
