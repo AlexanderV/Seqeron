@@ -50,8 +50,7 @@
         "type": [
           "integer",
           "null"
-        ],
-        "default": 200000
+        ]
       },
       "discardIntegrationAtBorder": {
         "type": "boolean"

@@ -18,6 +18,7 @@ public class SelectionScanTests
     private static readonly double[] SelscanUnphasedLog10 = new[] { double.NaN, 0.251313, 0.141345, 0.27779, 0.437578, 0.689513, -0.290921, double.NaN, double.NaN, double.NaN, double.NaN, -0.469577, 0.0413927, 0.883965, 0.23515, -0.220722, double.NaN, -0.563148 };
     private static readonly double[] SelscanIhh12 = new[] { double.NaN, 0.0130124, 0.0128175, 0.0155333, 0.0197184, 0.0198985, 0.0308891, double.NaN, double.NaN, double.NaN, double.NaN, 0.0276686, 0.0200603, 0.0146934, 0.01653, 0.01653, double.NaN, 0.0131611 };
     private static readonly double[] SelscanXpEhhLog10 = new[] { double.NaN, -0.123753, -0.118414, -0.147988, -0.162346, -0.170911, 0.0049154, -0.0258959, double.NaN, 0.0847124, 0.323032, 0.278514, 0.234829, 0.06733, 0.264239, 0.252645, 0.148715, 0.213141 };
+    private static readonly double[] SelscanNslA = new[] { double.NaN, -0.330067, 0.00194553, -0.255365, -0.136411, 0.0704386, -0.0763216, double.NaN, double.NaN, double.NaN, double.NaN, 0.289614, -0.111632, -0.0220521, -0.146124, 0.146124, double.NaN, 0.146124 };
     private static readonly double[] AllelNsl = new[] { double.NaN, -0.5923424814379799, 0.06899287148695142, -0.5091435375830059, -0.11421796949188724, 0.38738143267486885, -0.3473725512764188, double.NaN, double.NaN, double.NaN, double.NaN, 0.3950664008872658, -0.4837236939881992, 0.04652001563489291, -0.3127020172873009, 0.31270201728730096, double.NaN, -0.042501256039975156 };
     private static readonly double[] AllelXpEhh = new[] { -0.2436949586074245, -0.27958329691880585, -0.2651039840495358, -0.333540962173154, -0.37904934336557133, -0.40011824697363657, 0.00319424905121528, -0.06888994881922009, -0.021886805820345575, 0.20515184668838507, 0.7587107898526289, 0.6704358129257209, 0.5837109971096416, 0.1477085160341542, 0.7623691644522158, 0.7306599000365676, 0.46990747122122123, 0.6621779295685347 };
     private static readonly double[] RehhPhasedIhhFirst = new[] { 0.0, 22904.6, 10871.6, 22904.6, 9100.97625, 16427.4333333333, 41521.4571428571, 30303.8272727273, 25801.7060606061, 25801.7060606061, 25801.7060606061, 24268.3857142857, 32473.85, 10149.5875, 28827.3, 10560.4614583333, 0.0, 10560.4614583333 };
@@ -98,6 +99,26 @@ public class SelectionScanTests
         var r = PopulationTools.NslFromHaplotypes(Pop1, 1, minMaf: 0);
         Assert.That(Math.Log(r.SlDerived!.Value / r.SlAncestral!.Value), Is.EqualTo(r.UnstandardizedNsl!.Value).Within(1e-12));
         Assert.Throws<ArgumentOutOfRangeException>(() => PopulationTools.NslFromHaplotypes(Pop1, 0, missingAlleles: "0"));
+    }
+
+    [Test]
+    public void NslFromHaplotypes_SelscanConvention_MatchesSelscan()
+    {
+        // selscan 3.2.0 --nsl --maf 0.1 --trunc-ok --max-extend-nsl 0 (log10 -> ln)
+        for (int m = 0; m < Positions.Length; m++)
+        {
+            var r = OrNull(() => PopulationTools.NslFromHaplotypes(Pop1, m, minMaf: 0.1, missingAlleles: "?", convention: "selscan",
+                positions: Positions, includeEdges: true, maxExtend: null).UnstandardizedNsl);
+            AssertNullable(SelscanNslA[m] * Math.Log(10), r, 2e-6, false, $"marker {m}");
+        }
+    }
+
+    [Test]
+    public void NslFromHaplotypes_SelscanConvention_Rules()
+    {
+        Assert.Throws<ArgumentException>(() => PopulationTools.NslFromHaplotypes(Pop1, 1, convention: "selscan"), "positions are required");
+        Assert.Throws<ArgumentException>(() => PopulationTools.NslFromHaplotypes(Pop1, 1, convention: "bogus"));
+        Assert.That(PopulationTools.NslFromHaplotypes(Pop1, 1, minMaf: 0, positions: Positions).UnstandardizedNsl, Is.EqualTo(AllelNsl[1]).Within(1e-12), "scikit-allel convention ignores positions");
     }
 
     [Test]
