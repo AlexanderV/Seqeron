@@ -18,7 +18,7 @@ Evaluates a single guide RNA and returns a candidate record: overall GC%, seed-r
 
 ## Core Documentation Reference
 
-- Source: [CrisprDesigner.cs#L322](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CrisprDesigner.cs#L322)
+- Source: [CrisprDesigner.cs#L323](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CrisprDesigner.cs#L323)
 
 ## Input Schema
 

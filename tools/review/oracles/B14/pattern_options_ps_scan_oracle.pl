@@ -22,7 +22,9 @@ for my $name (qw(scanPattern prositeToRegexp)) {
 my @patterns = (
     'A-x(1,3)-C', 'L-x(2,3)-L', '[ST]-x-[RK]', 'N-{P}-[ST]-{P}', '[DE](2,4)-x-K', 'A(1,3)-[ST]',
     '[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]', 'C-x(2,4)-C-x(0,3)-H', '<x(0,3)-[ST]-A', '<{C}*>',
-    'A-x*-C', 'L-A(2,3)>', 'S-[GA>]', 'B-x(0,2)-Z', '{B}(1,2)-G', '[ST]*-K');
+    'A-x*-C', 'L-A(2,3)>', 'S-[GA>]', 'B-x(0,2)-Z', '{B}(1,2)-G', '[ST]*-K',
+    # terminus inside a bracket: ps_scan resumes on the cut sequence, whose first residue satisfies '<'
+    '[<A]-C', '[<A]-x(0,2)-C', '[<GA]-S', '[<A]-x-[C>]', 'x(0,2)-[<A]-S');
 my @alphabets = ('ACDEFGHIKLMNPQRSTVWY', 'ACLSTX', 'NDBQEZKXSTPG', 'LIVFMAX', 'CHASX');
 
 for my $n (1 .. 120) {

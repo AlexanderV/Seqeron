@@ -28,7 +28,7 @@ window with more than two other symbols is not evaluated.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1266](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1266)
+- Source: [ProteinMotifFinder.cs#L1283](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1283)
 
 ## Input Schema
 
