@@ -25,7 +25,7 @@ Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `cds` | string | Yes | Coding sequence (A, C, G, U/T; at least 14 nt together with the 5'UTR). |
+| `cds` | string | Yes | Coding sequence (A, C, G, U/T; at least 14 nt: the AUP_init,14 window is its first 14 nucleotides). |
 | `codon_usage` | CodonUsageTableInput | Yes | Codon usage of the host for CAI: preset id (EColiK12 | Yeast | Human) or inline custom table. |
 | `utr5` | string | No | 5'UTR (optional). |
 | `utr3` | string | No | 3'UTR (optional). |
@@ -46,7 +46,7 @@ Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore
 |------|---------|
 | 1001 | CDS cannot be null or empty. |
 | 1002 | Unknown codon-usage preset / symbol outside A, C, G, U, T. |
-| 1003 | 5'UTR + CDS shorter than the 14-nt window. |
+| 1003 | CDS shorter than the 14-nt AUP_init,14 window. |
 
 ## Examples
 
@@ -67,7 +67,7 @@ Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore
 
 ## Performance
 
-- **Time Complexity:** O(N^3) in the construct length (two folds: construct and 5'UTR + CDS).
+- **Time Complexity:** O(N^3) in the construct length (one fold of the whole construct serves the profile, DegScore and AUP_init,14).
 
 ## See Also
 

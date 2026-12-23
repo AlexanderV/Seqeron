@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Annotation;
 
 // Shrinkage of log fold changes: the normal prior of Love, Huber & Anders (2014, Genome Biology 15:550, "Shrinkage estimation of
 // logarithmic fold changes"; lfcShrink type "normal" of DESeq2) and the Cauchy prior of Zhu, Ibrahim & Love (2019, Bioinformatics 35:2084; apeglm).
-// Written from the papers, the manual pages of DESeq2 and PyDESeq2 0.7.0 (MIT licence). Oracles:
+// Written from the papers, the manual pages of DESeq2 and PyDESeq2 0.7.0 (MIT licence, see Data/TranscriptomeAnalyzer.LICENSE.md). Oracles:
 // tools/review/oracles/B19/diff_design_oracle.R and diff_design_oracle.py.
 public static partial class TranscriptomeAnalyzer
 {

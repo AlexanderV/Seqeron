@@ -19,6 +19,7 @@ catalogs; nothing else depends on the data. Rights holders can reach the maintai
 
 Other bundled data of the repository (resources of the Annotation, Epigenetics, Metagenomics and Oncology libraries) have
 their own provenance and licence notes next to the data (`src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/Data/*.LICENSE.md`,
+`src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/Resources/*.md`, `src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/*.LICENSE.md`,
 `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/Resources/*_NOTICE.txt`).
 
 ## miRNA module (`MiRnaAnalyzer`)
