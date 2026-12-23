@@ -20,6 +20,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "diversity_statistics",
         "ehh_decay",
         "estimate_ancestry",
+        "estimate_ancestry_unsupervised",
         "f_statistics",
         "filter_variants_by_maf",
         "fst",
