@@ -9,7 +9,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 
 - `find_discordant_pairs`: `expectedInsertSize` = 400, `insertSizeStdDev` = 50, `maxInsertSize` = 10000
   (discordant if interchromosomal, non-FR, `|insert − mean| > 3·sd`, or `> maxInsertSize`).
-- `cluster_discordant_pairs`: `clusterDistance` = 500, `minSupport` = 3.
+- `cluster_discordant_pairs`: `clusterDistance` = 500, `minSupport` = 2.
 - `find_split_reads`: `minClipLength` = 20 · `cluster_split_reads`: `clusterDistance` = 10, `minSupport` = 2.
 - `assemble_breakpoint_sequence`: `minOverlap` = 10 (reserved; longest-clip heuristic today).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
@@ -24,7 +24,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 1. **[MCP]** `find_discordant_pairs`(readPairs, expectedInsertSize=400, insertSizeStdDev=50, maxInsertSize=10000)
    → discordant `pairs[]` (each `isDiscordant=true`): interchromosomal → translocation; large span → deletion;
    small span → insertion; same-strand (non-FR) → inversion/duplication.
-2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=3)
+2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=2)
    → SV `variants[]` (id, chromosome, start/end, type, length, quality, supportingReads). SV type from signature.
 3. Cross-check: a real event should also leave a split-read breakpoint (pipeline 2) inside the SV span.
 
@@ -33,7 +33,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50,maxInsertSize=10000) → discordant pairs
-2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=3) → SV variants (type,span,support,quality)
+2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → SV variants (type,span,support,quality)
 Cross-check: SV span should contain an independent split-read breakpoint (pipeline 2).
 Envelope: NO guarded unit. Model floor: Simplified signature-then-cluster (SV-DETECT-001); not exhaustive assembly.
 Caveat: alpha — validate before use.
