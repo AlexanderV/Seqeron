@@ -252,3 +252,31 @@ partner's coding-start phase so codons remain in phase.
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+
+---
+
+## Review 2026-09 (B23) — original source code opened and executed
+
+**Opened (raw.githubusercontent.com, neutral User-Agent):** `STAR-Fusion/STAR-Fusion/master/STAR-Fusion` (v1.15.2 driver),
+`.../util/STAR-Fusion.filter` (`remove_fusions_with_insufficient_support`, `score_fusion`, `sort_fusions`),
+`FusionFilter/FusionFilter/master/util/promiscuity_filter.pl`, `.../util/blast_filter.pl`, `.../blast_and_promiscuity_filter.pl`,
+`STAR-Fusion/util/filter_by_min_FFPM.pl`, `util/incorporate_FFPM_into_final_report.pl`;
+`suhrig/arriba/master/source/{annotate_protein_domains.cpp, filter_proximal_read_through.cpp, filter_marginal_read_through.cpp,
+filter_min_support.cpp, filter_short_anchor.cpp, filter_homologs.cpp, common.hpp, output_fusions.cpp}` and the wiki pages
+`05-Output-files`, `07-Command-line-options`, `11-Internal-algorithm`. Not obtainable: `AnnotFilterRule.pm` (organism-specific
+file inside the CTAT genome lib, not in any public repo path tried).
+
+**Findings.** (1) STAR-Fusion.filter applies, in order: `J+S < min_sum` drop; non-ref splice `J < 3` drop; `J < min_J` drop unless
+`fusion_has_junction_reads_exception`; `J < 0.5 && S < min_spanning_frags_only` drop. The driver passes `--min_junction_reads 1`, so at defaults
+J = 0 never survives; MIN_SPANNING_FRAGS_ONLY = 5 acts only with min_junction_reads = 0. (2) Ranking is `score = 4J + S`, x0.5 for a non-reference
+splice. (3) FFPM = sprintf("%.4f", J/N*1e6) + sprintf("%.4f", S/N*1e6), kept if >= 0.1 and only when N > 0. (4) Promiscuity: partners counted over
+both orientations; genes with > 10 partners lose pairs below 20 % of the best partner support (`%.1f`), then any remaining promiscuous pair
+(re-counted per 100 kb locus when gene spans exist). (5) Arriba reading frame is peptide based (`is_in_frame`); `stop-codon` exists;
+`.` when the 5' breakpoint has no coding exon. (6) Arriba `min_support`, `read_through` (-R 10000), `marginal_read_through` as ported.
+
+**Numerical confirmation.** `is_in_frame` copied verbatim into a C++ harness (g++), 69 random peptides: 36 in-frame, 15 out-of-frame, 7 stop-codon,
+12 `.`; the Arriba expressions of `is_read_through`, `breakpoint_overlaps_both_genes`, `filter_marginal_read_through` (float constants kept) and
+`filter_min_support` / `filter_proximal_read_through` compiled likewise (60 + 50 vectors). The Perl subs of STAR-Fusion.filter / promiscuity_filter.pl
+were extracted and executed (perl 5.38) on 60 candidates with three parameter sets (38, 39, 1 survivors). FFPM: perl gives 0.6666 for J=1,S=1,N=3e6
+(rounded terms) and 2.5 for J=3,S=2,N=2e6. All vectors are embedded in `OncologyAnalyzer_DetectFusions_Reference_Tests.cs`.

@@ -12,24 +12,96 @@ public static partial class OncologyAnalyzer
     public const int DefaultMinJunctionReads = 1;
 
     /// <summary>
-    /// Default minimum total fusion support = (junction reads + spanning/discordant fragments), applied
-    /// when at least one junction read is present.
-    /// Source: STAR-Fusion source, default <c>my $MIN_SUM_FRAGS = 2;</c> ("requires at least one junction
-    /// read"). https://raw.githubusercontent.com/STAR-Fusion/STAR-Fusion/master/STAR-Fusion
+    /// Default minimum total fusion support = (junction reads + spanning/discordant fragments).
+    /// Source: STAR-Fusion source, default <c>my $MIN_SUM_FRAGS = 2;</c>; applied to every candidate in
+    /// <c>remove_fusions_with_insufficient_support</c> of <c>util/STAR-Fusion.filter</c> (<c>$sum &lt; $min_sum</c> → filtered).
+    /// https://raw.githubusercontent.com/STAR-Fusion/STAR-Fusion/master/STAR-Fusion
     /// </summary>
     public const int DefaultMinSumFrags = 2;
 
     /// <summary>
     /// Default minimum number of spanning (discordant) fragments required when there are NO junction reads.
-    /// Source: STAR-Fusion source, default <c>my $MIN_SPANNING_FRAGS_ONLY = 5;</c>
+    /// Source: STAR-Fusion source, default <c>my $MIN_SPANNING_FRAGS_ONLY = 5;</c>; the rule is
+    /// <c>if ($J &lt; 0.5 &amp;&amp; $S &lt; $min_spanning_frags_only) → filtered</c> in <c>util/STAR-Fusion.filter</c>.
     /// https://raw.githubusercontent.com/STAR-Fusion/STAR-Fusion/master/STAR-Fusion
     /// </summary>
     public const int DefaultMinSpanningFragsOnly = 5;
+
+    /// <summary>STAR-Fusion <c>$MIN_FFPM = 0.1</c> (minimum fusion fragments per million RNA-seq fragments).</summary>
+    public const double DefaultMinFfpm = 0.1;
+
+    /// <summary>STAR-Fusion <c>$MAX_PROMISCUITY = 10</c> (maximum number of partners allowed for a gene).</summary>
+    public const int DefaultMaxPromiscuity = 10;
+
+    /// <summary>STAR-Fusion <c>$MIN_PCT_DOM_PROM = 20</c> (minimum % of the dominant partner's support kept for a promiscuous gene).</summary>
+    public const int DefaultMinPctDominantPromiscuity = 20;
+
+    /// <summary>STAR-Fusion <c>$MIN_NOVEL_JUNCTION_SUPPORT = 3</c>.</summary>
+    public const int DefaultMinNovelJunctionSupport = 3;
+
+    /// <summary>STAR-Fusion <c>$NON_REF_SPLICE_SCORE_PENALTY_FACTOR = 0.5</c>.</summary>
+    public const double NonReferenceSpliceScorePenalty = 0.5;
+
+    /// <summary>Arriba <c>-S</c> / <c>min_support</c> default (<c>Default: 2</c> in the command-line options page).</summary>
+    public const int DefaultArribaMinSupport = 2;
+
+    /// <summary>Arriba <c>-R</c> read-through distance default (<c>Default: 10000</c>).</summary>
+    public const int DefaultReadThroughDistance = 10000;
 
     /// <summary>Number of nucleotides per codon (reading frame is read in triplets).
     /// Source: Wikipedia "Reading frame" (Badger &amp; Olsen 1999; Lodish 6th ed.):
     /// a reading frame reads nucleotides "as a sequence of triplets". https://en.wikipedia.org/wiki/Reading_frame</summary>
     private const int CodonLength = 3;
+
+    /// <summary>Genomic orientation of a breakpoint (Arriba <c>direction1</c>/<c>direction2</c> column).</summary>
+    public enum BreakpointDirection
+    {
+        /// <summary>The partner is fused at a coordinate lower than the breakpoint (split reads are left-clipped).</summary>
+        Upstream,
+
+        /// <summary>The partner is fused at a coordinate higher than the breakpoint (split reads are right-clipped).</summary>
+        Downstream
+    }
+
+    /// <summary>
+    /// Genomic geometry of a fusion in Arriba's own gene1/gene2 convention (gene1 carries the lower "first"
+    /// breakpoint; <b>not</b> necessarily the 5' gene). Needed by the Arriba read-through rules
+    /// (<c>is_read_through</c>, <c>breakpoint_overlaps_both_genes</c>, <c>filter_marginal_read_through</c>) which are
+    /// defined in these terms. Source: arriba <c>source/common.hpp</c>, <c>source/filter_marginal_read_through.cpp</c>.
+    /// </summary>
+    public readonly record struct FusionBreakpointGeometry(
+        string Contig1,
+        long Breakpoint1,
+        BreakpointDirection Direction1,
+        long Gene1Start,
+        long Gene1End,
+        bool Gene1OnForwardStrand,
+        string Contig2,
+        long Breakpoint2,
+        BreakpointDirection Direction2,
+        long Gene2Start,
+        long Gene2End,
+        bool Gene2OnForwardStrand,
+        int Coverage1 = -1,
+        int Coverage2 = -1,
+        bool Gene1IsIntergenic = false,
+        bool Gene2IsIntergenic = false)
+    {
+        /// <summary>
+        /// Arriba <c>fusion_t::is_read_through()</c>: <c>contig1 == contig2 &amp;&amp; breakpoint2 - breakpoint1 &lt; 400000
+        /// &amp;&amp; direction1 == DOWNSTREAM &amp;&amp; direction2 == UPSTREAM</c> (a deletion shorter than 400 kb).
+        /// </summary>
+        public bool IsReadThrough =>
+            string.Equals(Contig1, Contig2, StringComparison.Ordinal)
+            && Breakpoint2 - Breakpoint1 < 400000
+            && Direction1 == BreakpointDirection.Downstream
+            && Direction2 == BreakpointDirection.Upstream;
+
+        /// <summary>Arriba <c>fusion_t::breakpoint_overlaps_both_genes()</c>.</summary>
+        public bool BreakpointOverlapsBothGenes =>
+            (Breakpoint1 >= Gene2Start && Breakpoint1 <= Gene2End)
+            || (Breakpoint2 >= Gene1Start && Breakpoint2 <= Gene1End);
+    }
 
     /// <summary>
     /// A candidate gene-fusion breakpoint with its per-class supporting-read counts.
@@ -43,6 +115,11 @@ public static partial class OncologyAnalyzer
     /// <param name="DiscordantMates">Discordant (spanning/bridge) mate-pairs supporting the fusion (Arriba discordant_mates).</param>
     /// <param name="FivePrimeCodingBases">Coding bases the 5' partner contributes upstream of the breakpoint (for the reading-frame test); -1 if unknown.</param>
     /// <param name="ThreePrimeStartPhase">Coding-start phase (0, 1, or 2) of the 3' partner at the breakpoint; -1 if unknown.</param>
+    /// <param name="Site5Prime">Optional Arriba <c>site1</c> category of the 5' breakpoint; refines the frame call (see <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>).</param>
+    /// <param name="Site3Prime">Optional Arriba <c>site2</c> category of the 3' breakpoint.</param>
+    /// <param name="FusionPeptide">Optional Arriba <c>peptide_sequence</c> (junction marked <c>|</c>, in-frame residues upper case); when given the frame is classified with Arriba's <c>is_in_frame</c> (<see cref="ClassifyFusionPeptide"/>).</param>
+    /// <param name="Geometry">Optional genomic geometry used by the Arriba read-through rules and the <see cref="FusionCall.IsReadThrough"/> flag.</param>
+    /// <param name="NonReferenceSplice">The breakpoint is a non-reference splice (STAR-Fusion <c>SpliceType = INCL_NON_REF_SPLICE</c>): needs <c>min_novel_junction_support</c> junction reads and its score is halved.</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -50,13 +127,18 @@ public static partial class OncologyAnalyzer
         int SplitReads3Prime,
         int DiscordantMates,
         int FivePrimeCodingBases = -1,
-        int ThreePrimeStartPhase = -1);
+        int ThreePrimeStartPhase = -1,
+        BreakpointSite? Site5Prime = null,
+        BreakpointSite? Site3Prime = null,
+        string? FusionPeptide = null,
+        FusionBreakpointGeometry? Geometry = null,
+        bool NonReferenceSplice = false);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
     /// </summary>
     /// <param name="MinJunctionReads">Minimum junction (split) reads required (STAR-Fusion min_junction_reads).</param>
-    /// <param name="MinSumFrags">Minimum total support when ≥1 junction read present (STAR-Fusion min_sum_frags).</param>
+    /// <param name="MinSumFrags">Minimum total support (junction reads + spanning fragments; STAR-Fusion min_sum_frags).</param>
     /// <param name="MinSpanningFragsOnly">Minimum discordant fragments required when there are no junction reads (STAR-Fusion min_spanning_frags_only).</param>
     // S3427: the explicit parameterless ctor deliberately overlaps the positional ctor's all-defaults
     // call — that overlap is the fix (it restores the STAR-Fusion defaults that `new()`/default(T) would
@@ -75,6 +157,46 @@ public static partial class OncologyAnalyzer
         {
         }
     }
+
+    /// <summary>Genomic span of a gene, used by STAR-Fusion's locus re-assessment of promiscuous genes.</summary>
+    /// <param name="Chromosome">Chromosome / contig name.</param>
+    /// <param name="Start">Left coordinate (<c>lend</c>).</param>
+    /// <param name="End">Right coordinate (<c>rend</c>).</param>
+    public readonly record struct GeneSpan(string Chromosome, long Start, long End);
+
+    /// <summary>
+    /// Additional STAR-Fusion / Arriba filters applied by <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>
+    /// after the minimum-support rule. Defaults reproduce a default STAR-Fusion run.
+    /// </summary>
+    /// <param name="TotalRnaSeqFragments">Total RNA-seq fragments of the sample; FFPM is evaluated only when &gt; 0 (STAR-Fusion: <c>$num_total_rnaseq_frags &gt; 0</c>).</param>
+    /// <param name="MinFfpm">STAR-Fusion <c>--min_FFPM</c> (default 0.1; 0 disables).</param>
+    /// <param name="MaxPromiscuity">STAR-Fusion <c>--max_promiscuity</c> (default 10).</param>
+    /// <param name="MinPctDominantPromiscuity">STAR-Fusion <c>--min_pct_dom_promiscuity</c> (default 20).</param>
+    /// <param name="JunctionReadsException">STAR-Fusion <c>AnnotFilterRule::fusion_has_junction_reads_exception</c> (organism-specific genome-lib list): called with <c>GeneA--GeneB</c>; true exempts the candidate from <c>min_junction_reads</c>.</param>
+    /// <param name="ArePartnersParalogs">Sequence-homology oracle (STAR-Fusion <c>blast_filter.pl</c> / Arriba <c>homologs</c>): true removes the fusion. Requires the reference genome, hence caller-supplied.</param>
+    /// <param name="GeneSpanLookup">Gene spans for STAR-Fusion's chromosomal-locus re-count of genes with more than <see cref="MaxPromiscuity"/> partners (<c>reassess_loci_count</c>); when null the plain partner count is used.</param>
+    /// <param name="MinNovelJunctionSupport">STAR-Fusion <c>$MIN_NOVEL_JUNCTION_SUPPORT = 3</c>: junction reads required for a non-reference splice.</param>
+    /// <param name="ArribaMinSupport">Arriba <c>min_support</c> filter (<see cref="DefaultArribaMinSupport"/> in Arriba; 0 = disabled).</param>
+    /// <param name="ApplyArribaMarginalReadThrough">Apply Arriba <c>marginal_read_through</c> to candidates that carry <see cref="FusionCandidate.Geometry"/>.</param>
+    public readonly record struct FusionFilterOptions(
+        long TotalRnaSeqFragments = 0,
+        double MinFfpm = DefaultMinFfpm,
+        int MaxPromiscuity = DefaultMaxPromiscuity,
+        int MinPctDominantPromiscuity = DefaultMinPctDominantPromiscuity,
+        Func<string, bool>? JunctionReadsException = null,
+        Func<string, string, bool>? ArePartnersParalogs = null,
+        Func<string, GeneSpan?>? GeneSpanLookup = null,
+        int ArribaMinSupport = 0,
+        bool ApplyArribaMarginalReadThrough = false,
+        int MinNovelJunctionSupport = DefaultMinNovelJunctionSupport)
+    {
+        /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
+        public FusionFilterOptions()
+            : this(0, DefaultMinFfpm, DefaultMaxPromiscuity, DefaultMinPctDominantPromiscuity,
+                MinNovelJunctionSupport: DefaultMinNovelJunctionSupport)
+        {
+        }
+    }
 #pragma warning restore S3427
 
     /// <summary>Reading-frame status of the 3' partner across the fusion junction.</summary>
@@ -87,7 +209,10 @@ public static partial class OncologyAnalyzer
         OutOfFrame,
 
         /// <summary>Coding-phase information was not supplied, so frame could not be determined.</summary>
-        Unknown
+        Unknown,
+
+        /// <summary>Arriba <c>stop-codon</c>: a stop codon precedes the junction, so the 3' end is not translated.</summary>
+        StopCodon
     }
 
     /// <summary>A detected (passing) gene fusion with its supporting evidence.</summary>
@@ -97,13 +222,19 @@ public static partial class OncologyAnalyzer
     /// <param name="DiscordantMates">Discordant (spanning) mate-pairs.</param>
     /// <param name="TotalSupport">Total supporting reads = SplitReads5Prime + SplitReads3Prime + DiscordantMates (Arriba).</param>
     /// <param name="ReadingFrame">In-frame / out-of-frame / unknown status of the junction.</param>
+    /// <param name="Score">STAR-Fusion ranking score <c>J*4 + S</c>, times 0.5 for a non-reference splice (<c>score_fusion</c> in <c>util/STAR-Fusion.filter</c>).</param>
+    /// <param name="Ffpm">FFPM (<c>J/N*1e6 + S/N*1e6</c>, each term rounded to 4 decimals) or NaN when no fragment total was supplied.</param>
+    /// <param name="IsReadThrough">Arriba read-through flag (<see cref="FusionBreakpointGeometry.IsReadThrough"/>); false without geometry.</param>
     public readonly record struct FusionCall(
         string Gene5Prime,
         string Gene3Prime,
         int JunctionReads,
         int DiscordantMates,
         int TotalSupport,
-        FusionReadingFrame ReadingFrame);
+        FusionReadingFrame ReadingFrame,
+        double Score = 0,
+        double Ffpm = double.NaN,
+        bool IsReadThrough = false);
 
     /// <summary>
     /// Total supporting reads for a candidate = split_reads1 + split_reads2 + discordant_mates.
@@ -119,6 +250,10 @@ public static partial class OncologyAnalyzer
     /// A fusion is in-frame iff the coding bases the 5' partner contributes upstream of the breakpoint,
     /// taken modulo 3 relative to the 3' partner's coding-start phase, keep the downstream codons in phase:
     /// <c>(fivePrimeCodingBases - threePrimeStartPhase) mod 3 == 0</c>.
+    /// This is the closed form of Arriba's peptide-based rule (<c>is_in_frame</c> in
+    /// <c>source/annotate_protein_domains.cpp</c>: a fusion is in-frame when residues in both partners are translated
+    /// in their own CDS frame, i.e. the 5' gene's codon position at the junction equals the 3' gene's) — see
+    /// <see cref="ClassifyFusionPeptide"/> for the full Arriba classification including <c>stop-codon</c>.
     /// Source: Genomics England exon-phase rule ("if one exon finishes after the second letter of a triplet
     /// (end phase 2), the next one should start with the third letter") +
     /// reading frames read in triplets / modulo 3 (Wikipedia "Reading frame", Badger &amp; Olsen 1999).
@@ -147,34 +282,250 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// Arriba's reading-frame classification of a fusion peptide: a verbatim port of <c>is_in_frame()</c> in
+    /// <c>source/annotate_protein_domains.cpp</c>. The peptide marks the junction with <c>|</c>; residues translated in the
+    /// frame of their own CDS are upper case, all others lower case (<c>get_fusion_peptide_sequence</c>).
+    /// Result: <see cref="FusionReadingFrame.Unknown"/> (Arriba <c>.</c>) when the peptide is <c>.</c>, empty, has no
+    /// junction, or ends at the junction; <see cref="FusionReadingFrame.StopCodon"/> when a stop codon precedes the junction
+    /// with no start codon (<c>m</c>/<c>M</c>) in between (or there is no in-frame residue after the stop); otherwise
+    /// <see cref="FusionReadingFrame.InFrame"/> iff at least one upper-case residue exists on each side of the junction.
+    /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/annotate_protein_domains.cpp
+    /// </summary>
+    /// <param name="fusionPeptide">Arriba <c>peptide_sequence</c> column value.</param>
+    public static FusionReadingFrame ClassifyFusionPeptide(string? fusionPeptide)
+    {
+        if (string.IsNullOrEmpty(fusionPeptide) || fusionPeptide == "."
+            || fusionPeptide[^1] == '|' || fusionPeptide.IndexOf('|') < 0)
+        {
+            return FusionReadingFrame.Unknown;
+        }
+
+        string pep = fusionPeptide;
+        int junction = pep.LastIndexOf('|');
+        const int npos = int.MaxValue;
+
+        // size_t rfind('*', junction): last '*' at or before the junction (npos when absent).
+        int lastStop = pep.LastIndexOf('*', junction);
+        if (lastStop < 0)
+        {
+            lastStop = npos;
+        }
+
+        int firstStart = FindFrom(pep, 'm', lastStop);
+        if (firstStart >= junction)
+        {
+            firstStart = FindFrom(pep, 'M', lastStop);
+        }
+
+        if (lastStop < junction && firstStart >= junction)
+        {
+            return FusionReadingFrame.StopCodon;
+        }
+
+        // In-frame amino acids before a stop codon require in-frame amino acids after it, otherwise the
+        // breakpoint is probably in the 3' UTR.
+        if (lastStop < junction)
+        {
+            bool inFrameBeforeStop = false;
+            for (int i = 0; i < lastStop && !inFrameBeforeStop; i++)
+            {
+                inFrameBeforeStop = IsUpper(pep[i]);
+            }
+
+            if (inFrameBeforeStop)
+            {
+                bool inFrameAfterStop = false;
+                for (int i = lastStop + 1; i < junction && !inFrameAfterStop; i++)
+                {
+                    inFrameAfterStop = IsUpper(pep[i]);
+                }
+
+                if (!inFrameAfterStop)
+                {
+                    return FusionReadingFrame.StopCodon;
+                }
+            }
+        }
+
+        bool inFrame5 = false;
+        for (int i = lastStop < junction ? lastStop + 1 : 0; i < junction && !inFrame5; i++)
+        {
+            inFrame5 = IsUpper(pep[i]);
+        }
+
+        bool inFrame3 = false;
+        for (int i = junction + 1; i < pep.Length && !inFrame3; i++)
+        {
+            inFrame3 = IsUpper(pep[i]);
+        }
+
+        return inFrame5 && inFrame3 ? FusionReadingFrame.InFrame : FusionReadingFrame.OutOfFrame;
+
+        static bool IsUpper(char c) => c >= 'A' && c <= 'Z';
+
+        // std::string::find(c, pos): npos when pos is past the end.
+        static int FindFrom(string s, char c, int pos)
+        {
+            if (pos >= s.Length)
+            {
+                return npos;
+            }
+
+            int idx = s.IndexOf(c, pos);
+            return idx < 0 ? npos : idx;
+        }
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_proximal_read_through</c> (the <c>read_through</c> filter, parameter <c>-R</c>, default 10 kb): a
+    /// fragment is removed when it is a proper pair that could arise from canonical splicing and one mate lies
+    /// within <paramref name="minDistance"/> of the other mate's gene
+    /// (<c>forward_mate-&gt;end &gt;= reverse_gene_start - min_distance || reverse_mate-&gt;start &lt;= forward_gene_end + min_distance</c>).
+    /// Gene bounds are those of the biggest gene overlapped by each mate; -1 when the mate overlaps no gene (Arriba's
+    /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original).
+    /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_proximal_read_through.cpp
+    /// </summary>
+    /// <param name="isSplitRead">True for a split read (supplementary alignment), false for discordant mates.</param>
+    /// <param name="matesOnSameStrand">Forward and reverse alignments are on the same strand.</param>
+    /// <param name="sameContig">Both alignments are on the same contig.</param>
+    /// <param name="forwardMateEnd">End coordinate of the forward-strand alignment.</param>
+    /// <param name="reverseMateStart">Start coordinate of the reverse-strand alignment.</param>
+    /// <param name="forwardGeneEnd">End of the biggest gene overlapped by the forward alignment (-1 if none).</param>
+    /// <param name="reverseGeneStart">Start of the biggest gene overlapped by the reverse alignment (-1 if none).</param>
+    /// <param name="minDistance">Read-through distance (<see cref="DefaultReadThroughDistance"/>).</param>
+    public static bool IsProximalReadThroughFragment(
+        bool isSplitRead,
+        bool matesOnSameStrand,
+        bool sameContig,
+        long forwardMateEnd,
+        long reverseMateStart,
+        long forwardGeneEnd,
+        long reverseGeneStart,
+        int minDistance = DefaultReadThroughDistance)
+    {
+        // Only proper pairs can be read-through fragments (strands differ for mates, are equal for split reads).
+        bool properPair = sameContig && forwardMateEnd < reverseMateStart
+            && (isSplitRead ? matesOnSameStrand : !matesOnSameStrand);
+        if (!properPair)
+        {
+            return false;
+        }
+
+        return forwardMateEnd >= reverseGeneStart - minDistance
+            || reverseMateStart <= forwardGeneEnd + minDistance;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_marginal_read_through</c>: a read-through fusion (<see cref="FusionBreakpointGeometry.IsReadThrough"/>)
+    /// is discarded when both breakpoints lie within the outer 1 % margins of their genes (position &gt; 1 - 0.01 along the
+    /// donor and the acceptor) and the supporting reads make up less than 7 % of the coverage
+    /// (<c>supporting_reads &lt; 0.07 * max(coverage1, coverage2)</c>). Fusions with both breakpoints intergenic are never filtered.
+    /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_marginal_read_through.cpp
+    /// </summary>
+    public static bool IsMarginalReadThrough(FusionBreakpointGeometry g, int supportingReads)
+    {
+        if (!g.IsReadThrough)
+        {
+            return false;
+        }
+
+        // C++ uses float constants: `1-margin` is a float promoted to double, `min_vaf * max(cov)` is float arithmetic.
+        const float margin = 0.01f;
+        const float minVaf = 0.07f;
+        float upperLimitF = 1f - margin;
+        double upperLimit = upperLimitF;
+
+        double donor = 1;
+        double acceptor = 1;
+        if (!g.Gene1IsIntergenic && g.Gene1OnForwardStrand && g.Direction1 == BreakpointDirection.Downstream)
+        {
+            donor = 1.0 * (g.Breakpoint1 - g.Gene1Start) / (g.Gene1End - g.Gene1Start);
+        }
+        else if (!g.Gene2IsIntergenic && !g.Gene2OnForwardStrand && g.Direction2 == BreakpointDirection.Upstream)
+        {
+            donor = 1.0 * (g.Gene2End - g.Breakpoint2) / (g.Gene2End - g.Gene2Start);
+        }
+        else if (!g.Gene1IsIntergenic && !g.Gene1OnForwardStrand && g.Direction1 == BreakpointDirection.Downstream)
+        {
+            acceptor = 1.0 * (g.Breakpoint1 - g.Gene1Start) / (g.Gene1End - g.Gene1Start);
+        }
+        else if (!g.Gene2IsIntergenic && g.Gene2OnForwardStrand && g.Direction2 == BreakpointDirection.Upstream)
+        {
+            acceptor = 1.0 * (g.Gene2End - g.Breakpoint2) / (g.Gene2End - g.Gene2Start);
+        }
+        else
+        {
+            return false;
+        }
+
+        float coverageLimit = minVaf * Math.Max(g.Coverage1, g.Coverage2);
+        return donor > upperLimit && acceptor > upperLimit && (float)supportingReads < coverageLimit;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_min_support</c>: discards a fusion with fewer than <paramref name="minSupport"/> supporting reads
+    /// (split reads + discordant mates), and — when a breakpoint lies inside the other gene — with fewer than
+    /// <paramref name="minSupport"/> split reads alone. Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_min_support.cpp
+    /// </summary>
+    public static bool PassesArribaMinSupport(FusionCandidate candidate, int minSupport = DefaultArribaMinSupport)
+    {
+        int split = candidate.SplitReads5Prime + candidate.SplitReads3Prime;
+        bool overlapsBoth = candidate.Geometry is { BreakpointOverlapsBothGenes: true };
+        return !(ComputeTotalSupport(candidate) < minSupport || (overlapsBoth && split < minSupport));
+    }
+
+    /// <summary>
     /// Detects candidate gene fusions from breakpoint supporting-read counts using the STAR-Fusion
-    /// minimum-support rule, and reports each passing fusion with its total support and reading-frame status.
+    /// filtering cascade, and reports each passing fusion with its support, score and reading-frame status.
     /// </summary>
     /// <remarks>
-    /// A candidate is reported as a fusion iff:
-    /// <list type="bullet">
-    /// <item><description>gene5p ≠ gene3p (a gene is not fused with itself — Registry invariant); and</description></item>
-    /// <item><description>when junction (split) reads ≥ 1: junctionReads ≥ MinJunctionReads AND totalSupport ≥ MinSumFrags
-    /// (STAR-Fusion min_junction_reads / min_sum_frags); OR</description></item>
-    /// <item><description>when there are no junction reads: discordantMates ≥ MinSpanningFragsOnly
-    /// (STAR-Fusion min_spanning_frags_only).</description></item>
+    /// The cascade is that of STAR-Fusion's <c>util/STAR-Fusion.filter</c> (<c>remove_fusions_with_insufficient_support</c>),
+    /// FusionFilter's <c>promiscuity_filter.pl</c> and <c>filter_by_min_FFPM.pl</c>, in this order:
+    /// <list type="number">
+    /// <item><description>gene5p ≠ gene3p (a gene is not fused with itself).</description></item>
+    /// <item><description><c>J + S &lt; min_sum_frags</c> → filtered (all candidates).</description></item>
+    /// <item><description>non-reference splice with <c>J &lt; min_novel_junction_support</c> (3) → filtered.</description></item>
+    /// <item><description><c>J &lt; min_junction_reads</c> → filtered, unless <see cref="FusionFilterOptions.JunctionReadsException"/> exempts <c>A--B</c>.
+    /// With the defaults (min_junction_reads = 1) a spanning-only candidate is therefore removed, exactly as in STAR-Fusion;
+    /// lower <c>MinJunctionReads</c> to 0 (as <c>--max_sensitivity</c> does) to enable the spanning-only rule.</description></item>
+    /// <item><description><c>J = 0 &amp;&amp; S &lt; min_spanning_frags_only</c> → filtered.</description></item>
+    /// <item><description>Optional paralog oracle, then Arriba <c>min_support</c> / <c>marginal_read_through</c> when enabled.</description></item>
+    /// <item><description>Promiscuity: a gene with more than <c>max_promiscuity</c> distinct partners (re-counted by 100 kb loci when
+    /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
+    /// and any pair still promiscuous afterwards.</description></item>
+    /// <item><description>FFPM: with a fragment total, <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) must reach <c>min_FFPM</c>.</description></item>
     /// </list>
-    /// Results are returned ordered by descending total support (STAR-Fusion scores fusions by the
-    /// abundance of supporting reads), with the gene pair as a deterministic tie-breaker.
+    /// J is junction reads (split reads of both partners), S the discordant (spanning) fragments. Results are ordered by the
+    /// STAR-Fusion score <c>J*4 + S</c> (descending), then total support, then gene pair (deterministic).
+    /// Reading frame: <see cref="FusionCandidate.FusionPeptide"/> via <see cref="ClassifyFusionPeptide"/> when given; else the
+    /// breakpoint site (a 5' breakpoint in a 5'UTR, non-coding exon or intergenic region → <see cref="FusionReadingFrame.Unknown"/>,
+    /// Arriba <c>.</c>; in the 5' gene's 3'UTR → <see cref="FusionReadingFrame.StopCodon"/>; a 3' breakpoint in the 3'UTR →
+    /// <see cref="FusionReadingFrame.OutOfFrame"/>, no coding residue downstream); else the codon-phase rule of <see cref="IsInFrame"/>.
     /// </remarks>
     /// <param name="candidates">Candidate breakpoints with per-class supporting-read counts.</param>
     /// <param name="thresholds">Optional support thresholds; defaults to STAR-Fusion defaults.</param>
-    /// <returns>Detected fusions ordered by descending total support.</returns>
+    /// <returns>Detected fusions ordered by descending score.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="candidates"/> is null.</exception>
     /// <exception cref="ArgumentException">A candidate has a negative supporting-read count.</exception>
     public static IReadOnlyList<FusionCall> DetectFusions(
         IEnumerable<FusionCandidate> candidates,
         FusionDetectionThresholds? thresholds = null)
+        => DetectFusions(candidates, thresholds, null);
+
+    /// <inheritdoc cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?)"/>
+    /// <param name="candidates">Candidate breakpoints with per-class supporting-read counts.</param>
+    /// <param name="thresholds">Optional support thresholds; defaults to STAR-Fusion defaults.</param>
+    /// <param name="options">Optional additional filters (FFPM, promiscuity, paralogs, Arriba rules); defaults to a default STAR-Fusion run.</param>
+    public static IReadOnlyList<FusionCall> DetectFusions(
+        IEnumerable<FusionCandidate> candidates,
+        FusionDetectionThresholds? thresholds,
+        FusionFilterOptions? options)
     {
         ArgumentNullException.ThrowIfNull(candidates);
 
         FusionDetectionThresholds t = thresholds ?? new FusionDetectionThresholds();
-        var calls = new List<FusionCall>();
+        FusionFilterOptions o = options ?? new FusionFilterOptions();
+        var passing = new List<(FusionCandidate Candidate, int J, int S)>();
 
         foreach (FusionCandidate candidate in candidates)
         {
@@ -190,39 +541,235 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            int junctionReads = candidate.SplitReads5Prime + candidate.SplitReads3Prime;
-            int totalSupport = ComputeTotalSupport(candidate);
-
-            bool passes = junctionReads >= t.MinJunctionReads
-                ? totalSupport >= t.MinSumFrags
-                // No junction reads: fall back to the spanning-fragments-only rule.
-                : candidate.DiscordantMates >= t.MinSpanningFragsOnly;
-
-            if (!passes)
+            int j = candidate.SplitReads5Prime + candidate.SplitReads3Prime;
+            int s = candidate.DiscordantMates;
+            if (!PassesStarFusionSupport(candidate, j, s, t, o))
             {
                 continue;
             }
 
-            FusionReadingFrame frame = ResolveReadingFrame(candidate);
+            if (o.ArePartnersParalogs is { } paralogs && paralogs(candidate.Gene5Prime, candidate.Gene3Prime))
+            {
+                continue;
+            }
+
+            if (o.ArribaMinSupport > 0 && !PassesArribaMinSupport(candidate, o.ArribaMinSupport))
+            {
+                continue;
+            }
+
+            if (o.ApplyArribaMarginalReadThrough && candidate.Geometry is { } geometry
+                && IsMarginalReadThrough(geometry, ComputeTotalSupport(candidate)))
+            {
+                continue;
+            }
+
+            passing.Add((candidate, j, s));
+        }
+
+        var kept = RemovePromiscuousFusions(passing, o);
+        var calls = new List<FusionCall>(kept.Count);
+        bool computeFfpm = o.TotalRnaSeqFragments > 0;
+        foreach (var (candidate, j, s) in kept)
+        {
+            double ffpm = double.NaN;
+            if (computeFfpm)
+            {
+                ffpm = ComputeFfpmTerm(j, o.TotalRnaSeqFragments) + ComputeFfpmTerm(s, o.TotalRnaSeqFragments);
+                if (o.MinFfpm > 0 && ffpm < o.MinFfpm)
+                {
+                    continue;
+                }
+            }
+
             calls.Add(new FusionCall(
                 candidate.Gene5Prime,
                 candidate.Gene3Prime,
-                junctionReads,
-                candidate.DiscordantMates,
-                totalSupport,
-                frame));
+                j,
+                s,
+                ComputeTotalSupport(candidate),
+                ResolveReadingFrame(candidate),
+                (j * 4 + s) * (candidate.NonReferenceSplice ? NonReferenceSpliceScorePenalty : 1.0),
+                ffpm,
+                candidate.Geometry is { IsReadThrough: true }));
         }
 
-        // INV-4: order by descending total support (abundance of supporting reads), deterministic ties.
+        // STAR-Fusion sort_fusions: descending score = J*4 + S; deterministic ties.
         return calls
-            .OrderByDescending(c => c.TotalSupport)
+            .OrderByDescending(c => c.Score)
+            .ThenByDescending(c => c.TotalSupport)
             .ThenBy(c => c.Gene5Prime, StringComparer.Ordinal)
             .ThenBy(c => c.Gene3Prime, StringComparer.Ordinal)
             .ToArray();
     }
 
+    // util/STAR-Fusion.filter :: remove_fusions_with_insufficient_support (integer J/S: `$J < 0.5` ⇔ J == 0).
+    private static bool PassesStarFusionSupport(
+        FusionCandidate candidate, int j, int s, FusionDetectionThresholds t, FusionFilterOptions o)
+    {
+        if (j + s < t.MinSumFrags)
+        {
+            return false;
+        }
+
+        if (candidate.NonReferenceSplice && j < o.MinNovelJunctionSupport)
+        {
+            return false;
+        }
+
+        if (j < t.MinJunctionReads)
+        {
+            string name = candidate.Gene5Prime + "--" + candidate.Gene3Prime;
+            if (o.JunctionReadsException is not { } exception || !exception(name))
+            {
+                return false;
+            }
+        }
+
+        return !(j == 0 && s < t.MinSpanningFragsOnly);
+    }
+
+    // incorporate_FFPM_into_final_report.pl :: compute_FFPM  (sprintf "%.4f").
+    private static double ComputeFfpmTerm(int fragments, long totalFragments)
+        => double.Parse(
+            ((double)fragments / totalFragments * 1e6).ToString("F4", System.Globalization.CultureInfo.InvariantCulture),
+            System.Globalization.CultureInfo.InvariantCulture);
+
+    // FusionFilter util/promiscuity_filter.pl :: remove_promiscuous_fusions.
+    private static List<(FusionCandidate Candidate, int J, int S)> RemovePromiscuousFusions(
+        List<(FusionCandidate Candidate, int J, int S)> fusions, FusionFilterOptions o)
+    {
+        // Stage 1: filter_promiscuous_low_pct_prom_dom — partner counts and per-gene maximum support are
+        // taken over the full input list, then low-percentage promiscuous pairs are dropped.
+        Dictionary<string, HashSet<string>> partners = CountPartners(fusions);
+        var maxSupport = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var f in fusions)
+        {
+            int sum = f.J + f.S;
+            foreach (string gene in new[] { GeneKey(f.Candidate.Gene5Prime), GeneKey(f.Candidate.Gene3Prime) })
+            {
+                if (!maxSupport.TryGetValue(gene, out int cur) || cur < sum)
+                {
+                    maxSupport[gene] = sum;
+                }
+            }
+        }
+
+        var stage1 = new List<(FusionCandidate Candidate, int J, int S)>();
+        foreach (var f in fusions)
+        {
+            string a = GeneKey(f.Candidate.Gene5Prime);
+            string b = GeneKey(f.Candidate.Gene3Prime);
+            if (partners[a].Count > o.MaxPromiscuity || partners[b].Count > o.MaxPromiscuity)
+            {
+                int maxPartnerSupport = Math.Max(maxSupport[a], maxSupport[b]);
+                double pct = double.Parse(
+                    ((double)(f.J + f.S) / maxPartnerSupport * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                    System.Globalization.CultureInfo.InvariantCulture);
+                if (pct < o.MinPctDominantPromiscuity)
+                {
+                    continue;
+                }
+            }
+
+            stage1.Add(f);
+        }
+
+        // Stage 2: filter_remaining_promiscuous_fusions — partners re-counted on the survivors, optionally
+        // re-assessed by chromosomal loci (100 kb bins of the gene midpoint), then any still-promiscuous pair is dropped.
+        partners = CountPartners(stage1);
+        var result = new List<(FusionCandidate Candidate, int J, int S)>();
+        foreach (var f in stage1)
+        {
+            string a = GeneKey(f.Candidate.Gene5Prime);
+            string b = GeneKey(f.Candidate.Gene3Prime);
+            int na = partners[a].Count;
+            int nb = partners[b].Count;
+            if (o.GeneSpanLookup is { } lookup && (na > o.MaxPromiscuity || nb > o.MaxPromiscuity))
+            {
+                if (na > o.MaxPromiscuity)
+                {
+                    na = CountLoci(partners[a], lookup);
+                }
+
+                if (nb > o.MaxPromiscuity)
+                {
+                    nb = CountLoci(partners[b], lookup);
+                }
+            }
+
+            if (na > o.MaxPromiscuity || nb > o.MaxPromiscuity)
+            {
+                continue;
+            }
+
+            result.Add(f);
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, HashSet<string>> CountPartners(
+        List<(FusionCandidate Candidate, int J, int S)> fusions)
+    {
+        var partners = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var f in fusions)
+        {
+            string a = GeneKey(f.Candidate.Gene5Prime);
+            string b = GeneKey(f.Candidate.Gene3Prime);
+            if (!partners.TryGetValue(a, out var setA)) partners[a] = setA = new HashSet<string>(StringComparer.Ordinal);
+            if (!partners.TryGetValue(b, out var setB)) partners[b] = setB = new HashSet<string>(StringComparer.Ordinal);
+            setA.Add(b);
+            setB.Add(a);
+        }
+
+        return partners;
+    }
+
+    // Malformed (null) symbols must not crash dictionary keying; a sentinel keeps them distinct from "".
+    private static string GeneKey(string? gene) => gene ?? "\0null";
+
+    // promiscuity_filter.pl :: reassess_loci_count — distinct "chr:int(midpoint / 1e5)" tokens.
+    private static int CountLoci(IEnumerable<string> genes, Func<string, GeneSpan?> lookup)
+    {
+        var loci = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string gene in genes)
+        {
+            if (lookup(gene) is { } span)
+            {
+                double midpoint = (span.Start + span.End) / 2.0;
+                loci.Add(span.Chromosome + ":" + (long)Math.Truncate(midpoint / 1e5));
+            }
+        }
+
+        return loci.Count;
+    }
+
     private static FusionReadingFrame ResolveReadingFrame(FusionCandidate candidate)
     {
+        // Arriba: when the peptide is available its classification is authoritative.
+        if (candidate.FusionPeptide is not null)
+        {
+            return ClassifyFusionPeptide(candidate.FusionPeptide);
+        }
+
+        // Arriba get_reading_frame(): a 5' breakpoint that precedes/misses the 5' CDS gives no peptide ('.');
+        // one inside the 5' gene's 3'UTR translates the whole CDS including its stop → "stop-codon".
+        switch (candidate.Site5Prime)
+        {
+            case BreakpointSite.FivePrimeUtr:
+            case BreakpointSite.Intergenic:
+                return FusionReadingFrame.Unknown;
+            case BreakpointSite.ThreePrimeUtr:
+                return FusionReadingFrame.StopCodon;
+        }
+
+        // A 3' breakpoint in the 3' gene's 3'UTR leaves no residue translated in the 3' CDS frame → out-of-frame.
+        if (candidate.Site3Prime == BreakpointSite.ThreePrimeUtr)
+        {
+            return FusionReadingFrame.OutOfFrame;
+        }
+
         if (candidate.FivePrimeCodingBases < 0 || candidate.ThreePrimeStartPhase < 0
             || candidate.ThreePrimeStartPhase >= CodonLength)
         {

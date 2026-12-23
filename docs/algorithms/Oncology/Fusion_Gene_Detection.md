@@ -5,8 +5,8 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-14 |
+| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates) |
+| Last Reviewed | 2026-09 (B23 review) |
 
 ## 1. Overview
 
@@ -35,11 +35,20 @@ and discordant mate-pairs (`discordant_mates`):
 
 - **Total support** = `split_reads1 + split_reads2 + discordant_mates` [5].
 - **Junction reads** = `split_reads1 + split_reads2` (the split/junction-spanning class) [2].
-- **Detection rule** (STAR-Fusion defaults) [3]:
-  - if `junction_reads ≥ 1`: report iff `junction_reads ≥ MIN_JUNCTION_READS (=1)` **and**
-    `total_support ≥ MIN_SUM_FRAGS (=2)`;
-  - if `junction_reads = 0`: report iff `discordant_mates ≥ MIN_SPANNING_FRAGS_ONLY (=5)`.
-- **Reading frame** [6][7]: the junction is in-frame iff
+- **Detection rule** (STAR-Fusion `util/STAR-Fusion.filter`, defaults MIN_JUNCTION_READS=1, MIN_SUM_FRAGS=2, MIN_SPANNING_FRAGS_ONLY=5) [3]
+  with J = junction reads, S = spanning fragments; a candidate is dropped when, in this order:
+  1. `J + S < MIN_SUM_FRAGS`;
+  2. non-reference splice and `J < MIN_NOVEL_JUNCTION_SUPPORT (3)`;
+  3. `J < MIN_JUNCTION_READS` (unless the genome-lib junction-reads exception lists `A--B`; caller predicate);
+  4. `J = 0` and `S < MIN_SPANNING_FRAGS_ONLY`.
+  At the defaults a junction-free candidate is therefore always dropped; the spanning-only floor acts only with `MinJunctionReads = 0`.
+  Then: paralog predicate, optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
+  (max 10 partners, 20 % of dominant support, 100 kb locus re-count when gene spans are supplied) and FFPM >= 0.1 (only when the fragment total is known;
+  FFPM = round4(J/N*1e6) + round4(S/N*1e6)).
+- **Score / order**: `4J + S` (x0.5 for a non-reference splice), descending.
+- **Reading frame** [5][6][7]: Arriba classifies the fusion peptide (`ClassifyFusionPeptide`, port of `is_in_frame`: `stop-codon`,
+  `in-frame` iff an in-CDS-frame residue exists on both sides, else `out-of-frame`, `.` = unknown). Without a peptide the closed form is used:
+  the junction is in-frame iff
   `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`, i.e. the 3' partner stays in codon phase
   across the breakpoint (codons are read in triplets; three reading frames exist, selected modulo 3).
 
@@ -49,8 +58,8 @@ and discordant mate-pairs (`discordant_mates`):
 |----|-----------|---------------|
 | INV-01 | Reported fusions have gene5p ≠ gene3p | A gene is not fused with itself (Registry invariant; same-gene candidates are skipped) |
 | INV-02 | TotalSupport = split_reads1 + split_reads2 + discordant_mates | Arriba total-support definition [5] |
-| INV-03 | Reported ⇒ (junction ≥ MIN_JUNCTION_READS ∧ total ≥ MIN_SUM_FRAGS) ∨ (junction = 0 ∧ discordant ≥ MIN_SPANNING_FRAGS_ONLY) | STAR-Fusion thresholds [3] |
-| INV-04 | Results ordered by descending TotalSupport | STAR-Fusion scores by abundance of supporting reads [1][2] |
+| INV-03 | Reported ⇒ total ≥ MIN_SUM_FRAGS ∧ junction ≥ MIN_JUNCTION_READS ∧ (junction > 0 ∨ discordant ≥ MIN_SPANNING_FRAGS_ONLY) | `remove_fusions_with_insufficient_support` [3] |
+| INV-04 | Results ordered by descending STAR-Fusion score 4J+S (x0.5 non-reference splice) | `score_fusion` / `sort_fusions` [3] |
 | INV-05 | InFrame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0 | Codon-phase / modulo-3 reading frame [6][7] |
 
 ### 2.5 Comparison with Related Methods (Optional)
@@ -58,8 +67,8 @@ and discordant mate-pairs (`discordant_mates`):
 | Aspect | This unit (rule-based count threshold) | Full STAR-Fusion / Arriba |
 |--------|----------------------------------------|----------------------------|
 | Input | Pre-grouped per-candidate read counts | Raw chimeric alignments from a BAM |
-| FFPM/abundance normalization | Not applied (count thresholds only) | Applies min_FFPM and artifact filters |
-| Frame call | Codon phase only | Phase + premature-stop-codon scan |
+| FFPM/abundance normalization | Optional (needs fragment total) | min_FFPM, promiscuity, blast filters |
+| Frame call | Arriba peptide rule if peptide given, else codon phase | Peptide from assembled transcript |
 
 ## 3. Contract
 
@@ -143,12 +152,12 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 - In-frame iff codon phase preserved across the junction (modulo 3) [6][7].
 - gene5p ≠ gene3p (a gene is not fused with itself).
 
-**Intentionally simplified:**
+**Caller-supplied (cannot be computed from per-candidate counts):**
 
-- Frame call: codon phase only; **consequence:** a junction whose frame is numerically preserved but which
-  has a premature stop codon (Arriba "stop-codon" value) is still reported InFrame here.
-- Abundance normalization: STAR-Fusion's min_FFPM and artifact filters are not applied; **consequence:**
-  count thresholds alone gate detection.
+- Genome-lib junction-reads exception (`AnnotFilterRule.pm`, organism specific, not publicly retrievable) — `FusionFilterOptions.JunctionReadsException`.
+- Paralog / sequence-homology removal (STAR-Fusion `blast_filter.pl`, Arriba `homologs`: need the reference genome / BLAST) — `ArePartnersParalogs`.
+- Gene spans for the promiscuity locus re-count — `GeneSpanLookup`.
+- Arriba peptide (`FusionPeptide`) requires the assembled fusion transcript; the closed-form phase rule is the fallback.
 
 **Not implemented:**
 
@@ -162,7 +171,8 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Input is per-candidate counts, not raw reads | Assumption | Limits unit to post-grouping stage | accepted | Mirrors Arriba output schema [5] |
-| 2 | No premature-stop-codon detection | Assumption | InFrame may overstate translatability | accepted | Deferred to ONCO-FUSION-003 |
+| 2 | Stop codon needs the peptide | Input | StopCodon only via `FusionPeptide` or a 5' breakpoint in the 3'UTR | accepted | Arriba `is_in_frame` ported |
+| 3 | Spanning-only candidates dropped at default min_junction_reads=1 | Fidelity | Matches STAR-Fusion.filter (earlier version accepted S>=5) | fixed (F15) | |
 
 ## 6. Edge Cases and Limitations
 
@@ -179,9 +189,7 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 
 ### 6.2 Limitations
 
-Prokaryote/eukaryote agnostic on counts; does not detect read-through false positives beyond the
-distinct-gene rule, does not normalize by library size (FFPM), and does not reconstruct the fusion
-transcript (so premature stop codons are not detected). Reciprocal fusions are treated as distinct
+Arriba read-through (`IsReadThrough`, `IsMarginalReadThrough`, `IsProximalReadThroughFragment`) needs genomic geometry/fragment coordinates supplied by the caller. Reciprocal fusions are treated as distinct
 candidates (different 5'/3' assignment).
 
 ## 7. Examples and Related Material (Optional)
@@ -199,7 +207,8 @@ var candidates = new[]
 };
 
 IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
-// calls[0] = EML4-ALK, TotalSupport 9, ReadingFrame InFrame; CD74-ROS1 also present; NCOA4-RET absent.
+// calls[0] = EML4-ALK, TotalSupport 9, Score 24, ReadingFrame InFrame; with default thresholds CD74-ROS1 (J=0) is dropped
+// (J < min_junction_reads=1); pass new FusionDetectionThresholds(MinJunctionReads: 0) to apply the spanning-only floor (CD74-ROS1 kept, NCOA4-RET dropped).
 ```
 
 ### 7.3 Related Tests, Evidence, or Documents

@@ -87,7 +87,7 @@ public sealed class OncologyFusionDetectionFuzzTests
     // non-negative, the partners are DISTINCT (INV-01), and the STAR-Fusion
     // pass-rule (INV-03) genuinely held. This is what stops a fuzz test from
     // rubber-stamping a mislabelled / impossible call green.
-    private static void AssertWellFormedCall(FusionCall c)
+    private static void AssertWellFormedCall(FusionCall c, int minJunctionReads = MinJunctionReads)
     {
         c.JunctionReads.Should().BeGreaterThanOrEqualTo(0, "junction reads is a count");
         c.DiscordantMates.Should().BeGreaterThanOrEqualTo(0, "discordant mates is a count");
@@ -99,9 +99,10 @@ public sealed class OncologyFusionDetectionFuzzTests
             .Should().BeFalse("a reported fusion needs two distinct partner genes (INV-01)");
 
         // INV-03: the STAR-Fusion threshold rule genuinely passed.
-        bool passes = c.JunctionReads >= MinJunctionReads
-            ? c.TotalSupport >= MinSumFrags
-            : c.DiscordantMates >= MinSpanningFragsOnly;
+        // STAR-Fusion.filter: J+S >= min_sum AND J >= min_J AND (J > 0 OR S >= min_spanning_frags_only).
+        bool passes = c.TotalSupport >= MinSumFrags
+            && c.JunctionReads >= minJunctionReads
+            && (c.JunctionReads > 0 || c.DiscordantMates >= MinSpanningFragsOnly);
         passes.Should().BeTrue("a reported fusion must satisfy the STAR-Fusion rule (INV-03)");
     }
 
@@ -110,8 +111,9 @@ public sealed class OncologyFusionDetectionFuzzTests
     {
         for (int i = 1; i < calls.Count; i++)
         {
-            calls[i - 1].TotalSupport.Should().BeGreaterThanOrEqualTo(calls[i].TotalSupport,
-                "results are ordered by descending TotalSupport (INV-04, §2.4)");
+            (calls[i - 1].JunctionReads * 4 + calls[i - 1].DiscordantMates).Should()
+                .BeGreaterThanOrEqualTo(calls[i].JunctionReads * 4 + calls[i].DiscordantMates,
+                    "results are ordered by descending STAR-Fusion score J*4+S (INV-04, §2.4)");
         }
     }
 
@@ -127,11 +129,12 @@ public sealed class OncologyFusionDetectionFuzzTests
         var candidates = new[]
         {
             Cand("EML4", "ALK", 3, 2, 4, 300, 0),  // junction=5, total=9, in-frame
-            Cand("CD74", "ROS1", 0, 0, 5),          // spanning-only, total=5 → detected
+            Cand("CD74", "ROS1", 0, 0, 5),          // spanning-only, total=5 → detected with min_junction_reads=0
             Cand("NCOA4", "RET", 0, 0, 4),          // spanning-only, 4 < 5 → rejected
         };
 
-        var calls = DetectFusions(candidates);
+        // min_junction_reads=0 (STAR-Fusion --max_sensitivity style) enables the spanning-only branch.
+        var calls = DetectFusions(candidates, new FusionDetectionThresholds(MinJunctionReads: 0));
 
         calls.Should().HaveCount(2, "two candidates pass the STAR-Fusion rule, one is sub-threshold");
         calls.Select(c => (c.Gene5Prime, c.Gene3Prime))
@@ -151,7 +154,7 @@ public sealed class OncologyFusionDetectionFuzzTests
         AssertDescendingSupport(calls);
         foreach (var c in calls)
         {
-            AssertWellFormedCall(c);
+            AssertWellFormedCall(c, minJunctionReads: 0);
         }
     }
 
@@ -159,7 +162,7 @@ public sealed class OncologyFusionDetectionFuzzTests
     [TestCase(1, 0, 0, false, TestName = "Junction=1 total=1 < MIN_SUM_FRAGS(2) → rejected")]
     [TestCase(1, 1, 0, true,  TestName = "Junction=1 total=2 == MIN_SUM_FRAGS(2) → detected")]
     [TestCase(0, 0, 4, false, TestName = "Spanning-only 4 < MIN_SPANNING_FRAGS_ONLY(5) → rejected")]
-    [TestCase(0, 0, 5, true,  TestName = "Spanning-only 5 == MIN_SPANNING_FRAGS_ONLY(5) → detected")]
+    [TestCase(0, 0, 5, false, TestName = "Spanning-only 5 at default min_junction_reads(1): J=0 < 1 → rejected (STAR-Fusion.filter)")]
     public void DetectFusions_AtAndBelowSupportThreshold_CallsIffRuleSatisfied(
         int split5, int split3, int discordant, bool expectCalled)
     {
@@ -167,6 +170,13 @@ public sealed class OncologyFusionDetectionFuzzTests
 
         calls.Should().HaveCount(expectCalled ? 1 : 0,
             "the STAR-Fusion threshold rule decides detection (INV-03)");
+        if (split5 + split3 == 0)
+        {
+            // With min_junction_reads=0 the spanning-only floor (5) is the deciding rule.
+            DetectFusions(new[] { Cand("A", "B", split5, split3, discordant) },
+                    new FusionDetectionThresholds(MinJunctionReads: 0))
+                .Should().HaveCount(discordant >= 5 ? 1 : 0, "MIN_SPANNING_FRAGS_ONLY=5 at min_junction_reads=0");
+        }
         foreach (var c in calls)
         {
             AssertWellFormedCall(c);

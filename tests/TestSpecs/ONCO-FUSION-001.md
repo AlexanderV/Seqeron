@@ -61,8 +61,8 @@
 |----|-----------|------------|----------|
 | INV-1 | Every reported fusion has gene5p ≠ gene3p | Yes | Registry invariant + fusion nomenclature |
 | INV-2 | TotalSupport = split_reads1 + split_reads2 + discordant_mates | Yes | Arriba output spec [4] |
-| INV-3 | A reported fusion satisfies: junctionReads ≥ minJunctionReads(=1) AND totalSupport ≥ minSumFrags(=2); OR (junctionReads==0 AND discordant ≥ minSpanningFragsOnly(=5)) | Yes | STAR-Fusion source [2] |
-| INV-4 | Results are ordered by descending TotalSupport | Yes | STAR-Fusion scoring by abundance [1][2] |
+| INV-3 | A reported fusion satisfies: totalSupport ≥ minSumFrags(=2) AND junctionReads ≥ minJunctionReads(=1) AND (junctionReads>0 OR discordant ≥ minSpanningFragsOnly(=5)) | Yes | STAR-Fusion.filter [2] |
+| INV-4 | Results are ordered by descending STAR-Fusion score 4J+S | Yes | score_fusion [2] |
 | INV-5 | In-frame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0 | Yes | exon-phase [5] + modulo-3 [6] |
 
 ---
@@ -74,7 +74,7 @@
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
 | M1 | Junction+sum pass | C1 EML4-ALK split1=3,split2=2,disc=4 | DETECTED, TotalSupport=9 | [2][4] |
-| M2 | Spanning-only pass | C4 CD74-ROS1 split=0,disc=5 | DETECTED, TotalSupport=5 | [2] MIN_SPANNING_FRAGS_ONLY=5 |
+| M2 | Spanning-only pass (min_junction_reads=0) | C4 CD74-ROS1 split=0,disc=5 | DETECTED, TotalSupport=5; at default min_junction_reads=1 REJECTED (M2b) | [2] MIN_SPANNING_FRAGS_ONLY=5 |
 | M3 | Spanning-only fail | C5 NCOA4-RET split=0,disc=4 | REJECTED (4<5) | [2] |
 | M4 | Sum<2 fail | C6 KIF5B-RET split1=1,disc=0 (junc=1,total=1) | REJECTED (1<2) | [2] MIN_SUM_FRAGS=2 |
 | M5 | Junc=1,sum=2 pass | C3 TMPRSS2-ERG split1=1,disc=1 | DETECTED, TotalSupport=2 | [2] |
@@ -83,7 +83,7 @@
 | M8 | In-frame phase 0 | F1 fivePrimeCodingBases=300, phase=0 | InFrame=true | [5][6] |
 | M9 | Out-of-frame phase 1 | F2 fivePrimeCodingBases=301, phase=0 | InFrame=false | [5][6] |
 | M10 | In-frame nonzero phase | F4 fivePrimeCodingBases=301, phase=1 | InFrame=true | [5][6] |
-| M11 | Ordering by support | mixed candidates | descending TotalSupport order | INV-4 [1][2] |
+| M11 | Ordering by score | mixed candidates | descending 4J+S order | INV-4 [2] |
 | M12 | Null candidates | DetectFusions(null) | ArgumentNullException | sibling convention |
 | M13 | Negative count | candidate split1=-1 | ArgumentException | sibling convention |
 | M14 | Empty input | DetectFusions(empty) | empty result | trivial |
@@ -92,7 +92,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Custom thresholds | min_spanning_frags_only=3, disc=4,split=0 | DETECTED | STAR-Fusion params configurable [2] |
+| S1 | Custom thresholds | min_junction_reads=0, min_spanning_frags_only=3, disc=4,split=0 | DETECTED | STAR-Fusion params configurable [2] |
 | S2 | Junction boundary | junc=0, disc=5 exactly | DETECTED (≥5) | boundary of MIN_SPANNING_FRAGS_ONLY |
 | S3 | Sum boundary | junc=1,total=2 exactly | DETECTED | boundary of MIN_SUM_FRAGS |
 | S4 | In-frame phase 2 | fivePrimeCodingBases=302, phase=0 | InFrame=false | [5][6] |
@@ -196,3 +196,10 @@
 
 1. Class placement: the session prompt mandates class `OncologyAnalyzer` (the Registry names a future `FusionDetector` class; per the prompt's hard requirement the methods are added to `OncologyAnalyzer`, consistent with the area's existing analyzer). Recorded.
 2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are out of the canonical-threshold scope of this unit and are not implemented here; the count-based decision rule is the formally defined, source-backed core.
+
+
+## Review 2026-09 (B23) additions
+
+Reference-vector tests (`OncologyAnalyzer_DetectFusions_Reference_Tests.cs`): Arriba `is_in_frame` (69 vectors), `is_read_through` /
+`breakpoint_overlaps_both_genes` / `filter_marginal_read_through` / `filter_min_support` (60), `filter_proximal_read_through` (50), STAR-Fusion.filter +
+promiscuity_filter.pl Perl cascade (3 parameter sets over 60 candidates), FFPM rounding, non-reference splice, paralog predicate, locus re-count.

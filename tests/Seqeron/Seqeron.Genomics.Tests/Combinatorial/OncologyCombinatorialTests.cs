@@ -1165,15 +1165,16 @@ public class OncologyCombinatorialTests
         [Values] FusionStringency stringency)
     {
         var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates);
-        OncologyAnalyzer.FusionDetectionThresholds? thresholds = stringency == FusionStringency.Relaxed
-            ? new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3)
-            : null; // STAR-Fusion defaults
+        // min_junction_reads=0 so that the spanning-only floor is reachable (default min_junction_reads=1 drops J=0).
+        var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(
+            MinJunctionReads: 0, MinSpanningFragsOnly: stringency == FusionStringency.Relaxed ? 3 : 5);
 
         // Independent ground truth.
         int spanningOnlyFloor = stringency == FusionStringency.Relaxed ? 3 : 5;
         int junction = splitReads;
         int totalSupport = splitReads + discordantMates;
-        bool expectedDetected = junction >= 1 ? totalSupport >= 2 : discordantMates >= spanningOnlyFloor;
+        // STAR-Fusion.filter: J+S >= 2 AND (J >= 1 OR S >= min_spanning_frags_only).
+        bool expectedDetected = totalSupport >= 2 && (junction >= 1 || discordantMates >= spanningOnlyFloor);
 
         var calls = OncologyAnalyzer.DetectFusions(new[] { candidate }, thresholds);
 
@@ -1198,8 +1199,9 @@ public class OncologyCombinatorialTests
     {
         var candidate = new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 4);
 
-        OncologyAnalyzer.DetectFusions(new[] { candidate }).Should().BeEmpty("4 < default spanning floor 5");
-        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3))
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0))
+            .Should().BeEmpty("4 < default spanning floor 5");
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0, MinSpanningFragsOnly: 3))
             .Should().ContainSingle("4 ≥ relaxed spanning floor 3");
     }
 
@@ -1221,7 +1223,7 @@ public class OncologyCombinatorialTests
         var calls = OncologyAnalyzer.DetectFusions(candidates);
 
         calls.Should().HaveCount(2, "[INV-1] the ALK-ALK self-fusion is excluded");
-        calls.Select(c => c.TotalSupport).Should().BeInDescendingOrder("[INV-4] ordered by descending support");
+        calls.Select(c => c.Score).Should().BeInDescendingOrder("[INV-4] ordered by descending STAR-Fusion score J*4+S");
         calls[0].TotalSupport.Should().Be(9);
     }
 

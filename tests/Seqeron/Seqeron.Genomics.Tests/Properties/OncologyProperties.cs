@@ -5772,10 +5772,10 @@ public class OncologyProperties
     // Theory (STAR-Fusion Haas 2017/2019; Arriba Uhrig 2021; exon-phase rule):
     //   • TotalSupport = split_reads1 + split_reads2 + discordant_mates.            (Arriba; INV-2)
     //   • JunctionReads = split_reads1 + split_reads2.                              (Arriba)
-    //   • A candidate is CALLED iff gene5p ≠ gene3p (distinct genes; INV-1) AND     (STAR-Fusion;
-    //       - junctionReads ≥ minJunctionReads AND total ≥ minSumFrags, OR           INV-3)
-    //       - junctionReads == 0 AND discordant ≥ minSpanningFragsOnly.
-    //   • Calls are ordered by descending TotalSupport (abundance of support).      (INV-4)
+    //   • A candidate is CALLED iff gene5p ≠ gene3p (distinct genes; INV-1) AND     (STAR-Fusion.filter;
+    //       total ≥ minSumFrags AND junctionReads ≥ minJunctionReads AND            INV-3)
+    //       (junctionReads > 0 OR discordant ≥ minSpanningFragsOnly).
+    //   • Calls are ordered by descending STAR-Fusion score J*4+S.                  (INV-4)
     //   • In-frame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0.      (INV-5)
     //
     // The detection predicate, support sums and frame rule are reconstructed here
@@ -5826,9 +5826,11 @@ public class OncologyProperties
 
         int junction = c.SplitReads5Prime + c.SplitReads3Prime;
         int total = c.SplitReads5Prime + c.SplitReads3Prime + c.DiscordantMates;
-        return junction >= t.MinJunctionReads
-            ? total >= t.MinSumFrags
-            : c.DiscordantMates >= t.MinSpanningFragsOnly;
+        // STAR-Fusion util/STAR-Fusion.filter remove_fusions_with_insufficient_support (J = junction, S = spanning):
+        //   J+S < min_sum → drop;  J < min_J → drop;  J < 0.5 && S < min_spanning_frags_only → drop.
+        return total >= t.MinSumFrags
+            && junction >= t.MinJunctionReads
+            && (junction > 0 || c.DiscordantMates >= t.MinSpanningFragsOnly);
     }
 
     /// <summary>
@@ -5895,7 +5897,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-4 (M, checklist "more reads → higher confidence"): the calls are returned ordered by
-    /// non-increasing TotalSupport, so the most strongly supported fusion ranks first. (STAR-Fusion scoring)
+    /// non-increasing STAR-Fusion score (<c>J*4 + S</c>, util/STAR-Fusion.filter score_fusion), so the most strongly
+    /// supported fusion ranks first; the score is recomputed independently from the call's J and S.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectFusions_Results_AreOrderedByDescendingTotalSupport()
@@ -5906,10 +5909,11 @@ public class OncologyProperties
             bool ordered = true;
             for (int i = 1; i < calls.Count; i++)
             {
-                ordered &= calls[i].TotalSupport <= calls[i - 1].TotalSupport;
+                ordered &= calls[i].JunctionReads * 4 + calls[i].DiscordantMates
+                    <= calls[i - 1].JunctionReads * 4 + calls[i - 1].DiscordantMates;
             }
 
-            return ordered.Label($"not descending by support: [{string.Join(",", calls.Select(c => c.TotalSupport))}]");
+            return ordered.Label($"not descending by score: [{string.Join(",", calls.Select(c => c.JunctionReads * 4 + c.DiscordantMates))}]");
         });
     }
 
@@ -6018,21 +6022,25 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// Anchor (INV-3 spanning-only boundary): a junction-free candidate is called iff its discordant
-    /// fragments reach MIN_SPANNING_FRAGS_ONLY (=5): exactly 5 passes, 4 is rejected. (STAR-Fusion default)
+    /// Anchor (INV-3 spanning-only boundary): STAR-Fusion's default min_junction_reads=1 rejects every junction-free
+    /// candidate (<c>J &lt; min_J</c>); with min_junction_reads=0 (--max_sensitivity style) the spanning-only rule
+    /// MIN_SPANNING_FRAGS_ONLY (=5) applies: exactly 5 passes, 4 is rejected.
     /// </summary>
     [Test]
     [Category("Property")]
     public void DetectFusions_SpanningOnlyBoundary_FiveDetected_FourRejected()
     {
-        var passing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) });
-        var failing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4) });
+        var t = new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0);
+        var passing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) }, t);
+        var failing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4) }, t);
+        var byDefault = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) });
 
         Assert.Multiple(() =>
         {
-            Assert.That(passing, Has.Count.EqualTo(1), "0 junction reads, 5 discordant ≥ MIN_SPANNING_FRAGS_ONLY (5) ⇒ detected.");
+            Assert.That(passing, Has.Count.EqualTo(1), "min_J=0, 0 junction reads, 5 discordant ≥ MIN_SPANNING_FRAGS_ONLY (5) ⇒ detected.");
             Assert.That(passing[0].TotalSupport, Is.EqualTo(5), "Total support = discordant = 5.");
-            Assert.That(failing, Is.Empty, "0 junction reads, 4 discordant < 5 ⇒ rejected.");
+            Assert.That(failing, Is.Empty, "min_J=0, 0 junction reads, 4 discordant < 5 ⇒ rejected.");
+            Assert.That(byDefault, Is.Empty, "Default min_junction_reads=1: J=0 < 1 ⇒ rejected even with 5 spanning fragments (STAR-Fusion.filter).");
         });
     }
 
