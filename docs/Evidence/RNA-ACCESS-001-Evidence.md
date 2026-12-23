@@ -107,6 +107,15 @@ The TargetScan SA path of `MiRnaAnalyzer` (B13) now calls it: `WindowedRegionUnp
 
 Extended-exponent pass vs the public method on 400 random inputs (n ≤ 510, 200-500 K): max difference 1.1e−13.
 
+The whole-sequence routines use the same two passes (they previously retried other `sfact` values and then silently returned the ground state):
+
+| Case | Before | After | Reference |
+|------|--------|-------|-----------|
+| `A`×700 `G`×298 `GAAA` `C`×298, `CalculatePartitionFunction` | ln Z 1566.262 (= −MFE/RT, P(MFE) = 1) | ln Z 1566.527 | `A` + helix (only the 5'-dangling A matters) |
+| `GGGAAACCC`, region 1-3, T = 4.9e−324 K, ΔG_open | NaN | 25.6 = −MFE | ground state |
+
+500 random inputs (n ≤ 460, 200-500 K), extended pass vs public: ln Z 1.2e−15 (relative), P 7.6e−15, ln P_open 1.1e−13 (relative). Normal inputs (n 300-2500) return the same digits as before at the same speed.
+
 ## 6. Reproduction
 
 Windowed: `RNA.params_load(nndb.par)`; `RNA.cvar.temperature = T`; `RNA.pfl_fold_up(seq, u, W, L)[end+1][u]` and `{(p.i-1, p.j-1): p.p for p in RNA.pfl_fold(seq, W, L, 0.0)}`; per-window exact: `fold_compound(window + flanks, md(max_bp_span = L))` with `hc_add_up` on the flanks (and region), `exp(-(G_c - G)/kT)` averaged over the windows containing the region.

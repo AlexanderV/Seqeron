@@ -282,4 +282,20 @@ public class FastqUtilityTests
                 File.Delete(tempFile);
         }
     }
+
+    // ========================
+    // Solexa+64 encoding (F57); expected values from Biopython 1.89
+    // ========================
+
+    [Test]
+    public void FastqTools_SolexaEncoding_ParsesAndEncodes()
+    {
+        var parsed = ParsersTools.FastqParse("@r\nACGTA\n+\n;@Ih~\n", "solexa");
+        Assert.That(parsed.Entries[0].QualityScores, Is.EqualTo(new[] { 1, 3, 10, 40, 62 }));
+
+        // Phred 0, 10, 20, 30, 40 -> Solexa -5, 10, 20, 30, 40.
+        Assert.That(ParsersTools.FastqEncodeQuality(new List<int> { 0, 10, 20, 30, 40 }, "solexa").QualityString,
+            Is.EqualTo(";JT^h"));
+        Assert.Throws<ArgumentException>(() => ParsersTools.FastqEncodeQuality(new List<int> { 1 }, "auto"));
+    }
 }

@@ -238,4 +238,109 @@ public class OncologyAnalyzer_CalculateTMB_Tests
             "chr1", 100, "A", "T", 10, 20, 0, 20);
         return new OncologyAnalyzer.SomaticCall(variant, 0.5, 0.0, status, 0.5);
     }
+
+    #region ClassifyTmbTier (Goodman 2017: low 1-5, intermediate 6-19, high >= 20)
+
+    [TestCase(0.0, OncologyAnalyzer.TmbTier.Low)]
+    [TestCase(5.0, OncologyAnalyzer.TmbTier.Low)]
+    [TestCase(5.99, OncologyAnalyzer.TmbTier.Low)]
+    [TestCase(6.0, OncologyAnalyzer.TmbTier.Intermediate)]
+    [TestCase(10.0, OncologyAnalyzer.TmbTier.Intermediate)]
+    [TestCase(19.0, OncologyAnalyzer.TmbTier.Intermediate)]
+    [TestCase(19.99, OncologyAnalyzer.TmbTier.Intermediate)]
+    [TestCase(20.0, OncologyAnalyzer.TmbTier.High)]
+    [TestCase(45.2, OncologyAnalyzer.TmbTier.High)]
+    public void ClassifyTmbTier_FoundationMedicineBoundaries(double tmb, OncologyAnalyzer.TmbTier expected)
+    {
+        Assert.That(OncologyAnalyzer.ClassifyTmbTier(tmb), Is.EqualTo(expected));
+    }
+
+    [TestCase(-0.1)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void ClassifyTmbTier_InvalidValue_Throws(double tmb)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.ClassifyTmbTier(tmb));
+    }
+
+    #endregion
+
+    #region CalculateTMB(IEnumerable<TmbVariant>, double, TmbCountingRules)
+
+    private static OncologyAnalyzer.TmbVariant V(
+        OncologyAnalyzer.TmbVariantEffect effect, double vaf, bool germline = false, bool driver = false) =>
+        new(effect, vaf, germline, driver);
+
+    private static OncologyAnalyzer.TmbVariant[] AnnotatedSet()
+    {
+        const OncologyAnalyzer.TmbVariantEffect n = OncologyAnalyzer.TmbVariantEffect.NonSynonymous;
+        const OncologyAnalyzer.TmbVariantEffect s = OncologyAnalyzer.TmbVariantEffect.Synonymous;
+        const OncologyAnalyzer.TmbVariantEffect c = OncologyAnalyzer.TmbVariantEffect.NonCoding;
+        return new[]
+        {
+            V(n, 0.30), V(n, 0.05), V(n, 0.049), V(s, 0.20), V(s, 0.02),
+            V(n, 0.40, driver: true), V(s, 0.25, driver: true),
+            V(n, 0.50, germline: true), V(s, 0.50, germline: true),
+            V(c, 0.30), V(n, 0.10), V(n, 0.60),
+        };
+    }
+
+    // F1CDx (SSED P170019/S016): VAF >= 5%, syn + non-syn, no germline / driver / non-coding
+    // -> 0.30, 0.05, syn 0.20, 0.10, 0.60 = 5 variants over 0.793 Mb.
+    [Test]
+    public void CalculateTMB_FoundationOneCdxRules_AppliesPublishedFilters()
+    {
+        double tmb = OncologyAnalyzer.CalculateTMB(
+            AnnotatedSet(),
+            OncologyAnalyzer.FoundationOneCdxCodingRegionMb,
+            OncologyAnalyzer.TmbCountingRules.FoundationOneCdx);
+
+        Assert.That(tmb, Is.EqualTo(5 / 0.793).Within(1e-12));
+    }
+
+    // Chalmers 2017: as above without a VAF threshold -> 7 variants over 1.1 Mb.
+    [Test]
+    public void CalculateTMB_Chalmers2017Rules_CountsSynonymousExcludesDrivers()
+    {
+        double tmb = OncologyAnalyzer.CalculateTMB(
+            AnnotatedSet(), 1.1, OncologyAnalyzer.TmbCountingRules.Chalmers2017);
+
+        Assert.That(tmb, Is.EqualTo(7 / 1.1).Within(1e-12));
+    }
+
+    // Marcus 2021 WES: non-synonymous SNVs/indels -> 0.30, 0.05, 0.049, driver 0.40, 0.10, 0.60 = 6 over 30 Mb.
+    [Test]
+    public void CalculateTMB_NonSynonymousExomeRules_DropsSynonymousKeepsDrivers()
+    {
+        double tmb = OncologyAnalyzer.CalculateTMB(
+            AnnotatedSet(), 30.0, OncologyAnalyzer.TmbCountingRules.NonSynonymousExome);
+
+        Assert.That(tmb, Is.EqualTo(6 / 30.0).Within(1e-12));
+    }
+
+    [Test]
+    public void CalculateTMB_AnnotatedVariants_InvalidInput_Throws()
+    {
+        var rules = OncologyAnalyzer.TmbCountingRules.FoundationOneCdx;
+        var ns = OncologyAnalyzer.TmbVariantEffect.NonSynonymous;
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+                OncologyAnalyzer.CalculateTMB((IEnumerable<OncologyAnalyzer.TmbVariant>)null!, 1.0, rules));
+            Assert.Throws<ArgumentNullException>(() =>
+                OncologyAnalyzer.CalculateTMB(AnnotatedSet(), 1.0, null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                OncologyAnalyzer.CalculateTMB(new[] { V(ns, 1.01) }, 1.0, rules));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                OncologyAnalyzer.CalculateTMB(new[] { V(ns, double.NaN) }, 1.0, rules));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                OncologyAnalyzer.CalculateTMB(new[] { V((OncologyAnalyzer.TmbVariantEffect)99, 0.5) }, 1.0, rules));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                OncologyAnalyzer.CalculateTMB(AnnotatedSet(), 1.0, rules with { MinimumVaf = 5.0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                OncologyAnalyzer.CalculateTMB(AnnotatedSet(), 0.0, rules));
+        });
+    }
+
+    #endregion
 }

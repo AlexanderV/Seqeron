@@ -80,8 +80,8 @@ public static partial class ChromosomeAnalyzer
     /// Nucleic Acids Res. 40:e49).
     /// </summary>
     /// <remarks>
-    /// Corresponds to <c>MCScanX -b 2</c>, where the first genome is the one whose chromosome names sort first. Blocks inside one
-    /// genome (<c>-b 1</c>) are not covered. MCScanX counts gaps over all annotated genes: pass them as
+    /// Corresponds to <c>MCScanX -b 2</c>, where the first genome is the one whose chromosome names sort first. For blocks inside
+    /// one genome (<c>-b 1</c>) see <see cref="FindCollinearBlocksWithinGenome"/>. MCScanX counts gaps over all annotated genes: pass them as
     /// <paramref name="species1Genes"/> and <paramref name="species2Genes"/>, otherwise only the genes with an ortholog count.
     /// </remarks>
     /// <param name="orthologPairs">Homologous gene pairs with their positions in both genomes.</param>
@@ -102,12 +102,64 @@ public static partial class ChromosomeAnalyzer
         ArgumentNullException.ThrowIfNull(orthologPairs);
         options ??= new CollinearityChainer.Options();
 
-        var orthologs = new RankedOrthologs(orthologPairs, species1Genes, species2Genes);
-        return orthologs.ByChromosomePair()
-            .SelectMany(members => orthologs.Chain(members, options))
+        return ToCollinearBlocks(new RankedOrthologs(orthologPairs, species1Genes, species2Genes), options, isOneGenome: false);
+    }
+
+    /// <summary>
+    /// Finds collinear blocks inside one genome, that is duplicated segments, with the algorithm and the default cutoffs of
+    /// MCScanX (Wang et al. 2012, Nucleic Acids Res. 40:e49).
+    /// </summary>
+    /// <remarks>
+    /// Corresponds to <c>MCScanX -b 1</c>. A pair can have its genes in any order and can occur more than once; a gene paired with
+    /// itself is ignored. In the result the first chromosome is the one whose name sorts first, or the first segment on the same
+    /// chromosome. A chain whose two segments overlap is a tandem array and is not reported. MCScanX also drops some inverted
+    /// blocks on one chromosome that do not overlap (<see cref="CollinearityChainer.FindChains"/>); here they are reported.
+    /// </remarks>
+    /// <param name="paralogPairs">Homologous gene pairs with the positions of both genes.</param>
+    /// <param name="genes">All genes of the genome; without them only the genes with a paralog count as gaps.</param>
+    /// <param name="options">Scores and cutoffs; default: those of MCScanX.</param>
+    /// <returns>Blocks grouped by chromosome pair, first the '+' blocks, then the '-' blocks.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="paralogPairs"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    /// <exception cref="ArgumentException">A gene ends before it starts.</exception>
+    public static IReadOnlyList<CollinearBlock> FindCollinearBlocksWithinGenome(
+        IEnumerable<(string Chr1, int Start1, int End1, string Gene1,
+                    string Chr2, int Start2, int End2, string Gene2)> paralogPairs,
+        IEnumerable<(string Chromosome, int Start, string Gene)>? genes = null,
+        CollinearityChainer.Options? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(paralogPairs);
+        options ??= new CollinearityChainer.Options();
+
+        var pairs = paralogPairs
+            .Select(p => CompareGenes((p.Chr1, p.Start1, p.Gene1), (p.Chr2, p.Start2, p.Gene2)) <= 0
+                ? p
+                : (Chr1: p.Chr2, Start1: p.Start2, End1: p.End2, Gene1: p.Gene2, Chr2: p.Chr1, Start2: p.Start1, End2: p.End1, Gene2: p.Gene1))
+            .Where(p => CompareGenes((p.Chr1, p.Start1, p.Gene1), (p.Chr2, p.Start2, p.Gene2)) != 0)
+            .DistinctBy(p => (p.Chr1, p.Start1, p.Gene1, p.Chr2, p.Start2, p.Gene2))
+            .OrderBy(p => p.Chr1, StringComparer.Ordinal).ThenBy(p => p.Chr2, StringComparer.Ordinal)
+            .ToList();
+        var allGenes = pairs.SelectMany(p => new[] { (p.Chr1, p.Start1, p.Gene1), (p.Chr2, p.Start2, p.Gene2) })
+            .Concat(genes ?? []).ToHashSet();
+        return ToCollinearBlocks(new RankedOrthologs(pairs, allGenes, allGenes), options, isOneGenome: true);
+    }
+
+    private static List<CollinearBlock> ToCollinearBlocks(
+        RankedOrthologs orthologs, CollinearityChainer.Options options, bool isOneGenome) =>
+        orthologs.ByChromosomePair()
+            .SelectMany(members => orthologs.Chain(
+                members, options, isOneGenome && orthologs[members[0]].Chr1 == orthologs[members[0]].Chr2))
             .Select(chain => new CollinearBlock(
                 orthologs.ToBlock(chain.Pairs, chain.IsInverted), chain.Score, chain.EValue, orthologs.GenesOf(chain.Pairs)))
             .ToList();
+
+    // Order of the genes in MCScanX.
+    private static int CompareGenes(
+        (string Chromosome, int Start, string Gene) a, (string Chromosome, int Start, string Gene) b)
+    {
+        int order = string.CompareOrdinal(a.Chromosome, b.Chromosome);
+        if (order == 0) order = a.Start.CompareTo(b.Start);
+        return order != 0 ? order : string.CompareOrdinal(a.Gene, b.Gene);
     }
 
     // A forward and an inverted chain can cross in one pair. It stays where the next gene of the chain is closer.
@@ -230,11 +282,11 @@ public static partial class ChromosomeAnalyzer
         public IEnumerable<int[]> ByChromosomePair() =>
             Enumerable.Range(0, _pairs.Count).GroupBy(ChromosomesOf).Select(group => group.ToArray());
 
-        public List<OrthologChain> Chain(int[] members, CollinearityChainer.Options options)
+        public List<OrthologChain> Chain(int[] members, CollinearityChainer.Options options, bool isSelfComparison = false)
         {
             var anchors = Array.ConvertAll(members, i => new CollinearityChainer.Anchor(
                 _rank1[i], _rank2[i], _pairs[i].Start1, _pairs[i].End1, _pairs[i].Start2, _pairs[i].End2));
-            return CollinearityChainer.FindChains(anchors, options)
+            return CollinearityChainer.FindChains(anchors, options, isSelfComparison)
                 .Select(c => new OrthologChain(c.Anchors.Select(a => members[a]).ToList(), c.IsInverted, c.Score, c.EValue))
                 .ToList();
         }

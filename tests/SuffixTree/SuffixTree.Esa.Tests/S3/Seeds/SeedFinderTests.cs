@@ -63,7 +63,7 @@ internal static class SeedChecks
             foreach (StrandMode mode in new[] { StrandMode.Reverse, StrandMode.Both })
             {
                 var sink = new SeedListSink([]);
-                var error = Assert.Throws<ArgumentException>(() => SeedFinder.Find(tree, query, options, mode, alphabet, ref sink));
+                var error = Assert.Throws<ArgumentException>(() => new SeedFinder(tree, options).Find(query, mode, alphabet, ref sink));
                 if (!StrandSupport.NamesTheLetter(error!.Message, query, bad) || sink.List.Count != 0) tally.Differ($"{c} {mode}: refused without the letter's name, or after {sink.List.Count} seeds: {error.Message}");
                 tally.Count(1, 1, 1);
             }
@@ -212,7 +212,7 @@ public class SeedFinderTests
     [Test]
     public void ReseedRule_EqualsTheBruteForce()
     {
-        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0];
+        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0, 1.6, 1.9];
         var tally = new Tally();
         var container = new Tally();
         long reseeds = 0;

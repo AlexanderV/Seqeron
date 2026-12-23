@@ -74,21 +74,21 @@ public class SeedCostTests
         return Stopwatch.GetElapsedTime(t).TotalSeconds;
     }
 
-    private static SeedSumSink Sweep(EsaSuffixTree tree, char[][] reads, SeedOptions options, int first, int step)
+    private static SeedSumSink Sweep(SeedFinder finder, char[][] reads, int first, int step)
     {
         var sink = new SeedSumSink();
-        for (int i = first; i < reads.Length; i += step) SeedFinder.Find(tree, reads[i], options, ref sink);
+        for (int i = first; i < reads.Length; i += step) finder.Find(reads[i], ref sink);
         return sink;
     }
 
-    private static SeedSumSink OnThreads(EsaSuffixTree tree, char[][] reads, SeedOptions options)
+    private static SeedSumSink OnThreads(SeedFinder finder, char[][] reads)
     {
         var sinks = new SeedSumSink[Threads];
         var threads = new Thread[Threads];
         for (int t = 0; t < Threads; t++)
         {
             int id = t;
-            threads[t] = new Thread(() => sinks[id] = Sweep(tree, reads, options, id, Threads));
+            threads[t] = new Thread(() => sinks[id] = Sweep(finder, reads, id, Threads));
             threads[t].Start();
         }
 
@@ -110,36 +110,53 @@ public class SeedCostTests
         (EsaSuffixTree tree, char[][] reads) = Setup();
         using (tree)
         {
-            var options = new SeedOptions(19);
+            var finder = new SeedFinder(tree, new SeedOptions(19));
             var page = new long[1024];
             SeedSumSink plain = default;
             SeedPositionsSink located = default;
-            void Seeds() => plain = Sweep(tree, reads, options, 0, 1);
+            void Seeds() => plain = Sweep(finder, reads, 0, 1);
             void Positions()
             {
                 var sink = new SeedPositionsSink(tree, page);
-                foreach (char[] read in reads) SeedFinder.Find(tree, read, options, ref sink);
+                foreach (char[] read in reads) finder.Find(read, ref sink);
                 located = sink;
+            }
+
+            // the positions alone: the Locate calls over the seeds that the reads have, collected once
+            var kept = new SeedListSink([]);
+            foreach (char[] read in reads) finder.Find(read, ref kept);
+            long listed = 0;
+            void Locate()
+            {
+                long count = 0;
+                foreach (Seed seed in kept.List)
+                {
+                    for (long skip = 0, written; (written = MatchingStatistics.Locate(tree, seed.Lo, seed.Hi, skip, page)) != 0; skip += written) count += written;
+                }
+
+                listed = count;
             }
 
             Seeds();
             var a = new List<double>();
             var a2 = new List<double>();
             var b = new List<double>();
+            var c = new List<double>();
             for (int round = -WarmUp; round < Rounds; round++)
             {
-                double ta, ta2, tb;
-                if ((round & 1) == 0) { ta = Time(Seeds); tb = Time(Positions); ta2 = Time(Seeds); }
-                else { ta2 = Time(Seeds); tb = Time(Positions); ta = Time(Seeds); }
+                double ta, ta2, tb, tc;
+                if ((round & 1) == 0) { ta = Time(Seeds); tb = Time(Positions); ta2 = Time(Seeds); tc = Time(Locate); }
+                else { tc = Time(Locate); ta2 = Time(Seeds); tb = Time(Positions); ta = Time(Seeds); }
                 if (round < 0) continue;
-                a.Add(ta); a2.Add(ta2); b.Add(tb);
+                a.Add(ta); a2.Add(ta2); b.Add(tb); c.Add(tc);
             }
 
             double rate = Reads / Median(a);
             TestContext.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"S35-COST size=1e8 threads=1 reads_per_s={rate:F0} null_reads_per_s={Reads / Median(a2):F0} null_ratio={Median(a2) / Median(a):F3} with_positions_reads_per_s={Reads / Median(b):F0} positions_us_per_read={(Median(b) - Median(a)) / Reads * 1e6:F3} " +
+                $"S35-COST size=1e8 threads=1 reads_per_s={rate:F0} null_reads_per_s={Reads / Median(a2):F0} null_ratio={Median(a2) / Median(a):F3} with_positions_reads_per_s={Reads / Median(b):F0} with_positions_minus_without_us_per_read={(Median(b) - Median(a)) / Reads * 1e6:F3} locate_us_per_read={Median(c) / Reads * 1e6:F4} " +
                 $"seeds_per_read={plain.Seeds / (double)Reads:F2} occurrences_per_read={plain.SumCount / (double)Reads:F2} positions_per_read={located.Positions / (double)Reads:F2} mean_seed_length={plain.SumLength / (double)plain.Seeds:F1} s3_0_reference_reads_per_s=17060 ratio_to_s3_0={rate / 17060:F3} rounds={Rounds}"));
             Assert.That(located.Positions, Is.EqualTo(plain.SumCount), "every occurrence of every seed was read");
+            Assert.That(listed, Is.EqualTo(plain.SumCount), "the locate-only arm read them all too");
             Assert.That(rate, Is.GreaterThanOrEqualTo(10_000), "reads per second on one thread");
         }
     }
@@ -150,10 +167,10 @@ public class SeedCostTests
         (EsaSuffixTree tree, char[][] reads) = Setup();
         using (tree)
         {
-            var options = new SeedOptions(19);
+            var finder = new SeedFinder(tree, new SeedOptions(19));
             SeedSumSink one = default, four = default;
-            void One() => one = Sweep(tree, reads, options, 0, 1);
-            void Four() => four = OnThreads(tree, reads, options);
+            void One() => one = Sweep(finder, reads, 0, 1);
+            void Four() => four = OnThreads(finder, reads);
             Four();
             var a = new List<double>();
             var a2 = new List<double>();

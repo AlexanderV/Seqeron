@@ -173,3 +173,14 @@ Defects found in Stage B, all reproduced with the old code and fixed:
 7. Invalid coordinates, thresholds and strands were accepted.
 
 MCScanX with its own cutoffs is now available as `FindCollinearBlocks`; its output equals MCScanX on both sample datasets (857 and 384 blocks).
+
+### Follow-up of the same batch
+
+Compared with published SyRI output (SyRI itself not run): 920 of 961 and 953 of 1026 rearrangements of two Arabidopsis comparisons are the same; numbers and reasons in the evidence file, section 10. This led to further changes of `DetectRearrangements`:
+
+1. Neighbouring translocated or duplicated blocks are merged, as in SyRI.
+2. Overlapping candidates are chosen as a set (exhaustively up to 49) instead of longest first.
+3. The factor 2 is a parameter, and distances on both sides can be reported as `DivergedRegion`, which is SyRI's rule.
+4. Tandem copies were one base short, and distances between blocks counted one base too many.
+
+MCScanX within one genome, its multiple alignment of blocks and its tandem pairs are available as `FindCollinearBlocksWithinGenome`, `AlignCollinearBlocks` and `FindTandemPairs`; the output equals MCScanX on both sample datasets (evidence file, 9.4).

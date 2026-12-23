@@ -42,7 +42,7 @@ internal static class SeedRun
         switch (variant)
         {
             case MsVariant.Public:
-                SeedFinder.Find(tree, query, options, ref sink);
+                new SeedFinder(tree, options).Find(query, ref sink);
                 break;
             case MsVariant.Narrow:
                 SeedFinder.Run(MsNavigators.Narrow(tree.Index), tree.Index, new SpanQuery(query), options, Strand.Forward, ref sink);
@@ -58,7 +58,7 @@ internal static class SeedRun
     internal static List<Seed> Strands(EsaSuffixTree tree, string query, SeedOptions options, StrandMode mode, StrandAlphabet alphabet)
     {
         var sink = new SeedListSink([]);
-        SeedFinder.Find(tree, query, options, mode, alphabet, ref sink);
+        new SeedFinder(tree, options).Find(query, mode, alphabet, ref sink);
         return sink.List;
     }
 

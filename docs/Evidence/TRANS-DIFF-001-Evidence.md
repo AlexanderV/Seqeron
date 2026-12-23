@@ -141,6 +141,24 @@ The exact df here is ν=4 (equal variances and sizes). The two-sided p-value 0.0
 
 Derivation (R order: descending p, multiply by n/i for i=m..1, cummin, clamp): products are (0.04,0.04,0.04,0.04); running minimum keeps 0.04; all clamp < 1. Hence every adjusted p = 0.04. A second example with separated p-values: raw (0.001, 0.4, 0.5, 0.9) → products from largest down: 4/4·0.9=0.9, 4/3·0.5=0.6667, 4/2·0.4=0.8→cummin keeps 0.6667, 4/1·0.001=0.004; cummin sequence (0.9, 0.6667, 0.6667, 0.004) → restore ascending order → adjusted (0.004, 0.6667, 0.6667, 0.9). Monotone non-decreasing in p-order.
 
+### Datasets: reference programs (2026-12-23)
+
+Printed by the scripts in `tools/review/oracles/B19/`; the GPL programs were run, not read.
+
+| Quantity | Input | Value | Program |
+|----------|-------|-------|---------|
+| Moderated t p-values | 6 genes, 3 vs 3 | 6.2519e-5, 0.265347, 0.321537, 8.2443e-6, 0.923173, 0.00149708; d₀ = 0.63976, s₀² = 0.00534869 | limma 3.58.1 |
+| Moderated t, equal variances | 3 genes | 0.00325398, 0.245650, 0.553019; d₀ = ∞, s₀² = 1.006667 (mean variance) | limma 3.58.1 |
+| Hypergeometric tail k/N/M/n | 5/100/20/10; 3/1000/5/5; 60/20000/200/500 | 0.025464546427; 5.99994091e-7; 6.6363938525e-48 | R `phyper` |
+| Enrichment score, exact p, exact NES | 12 genes, set {0,1,3,6} | 0.8602941; 2/45; 1.5301248 | enumeration (gseapy: 0.860294; 0.0458; 1.5306) |
+| Clustering, PCA, LOWESS | see script | partitions k = 1..5; scores, loadings, variances; 10 fitted values | R `hclust`, `prcomp`, `lowess` |
+| Count model | 60 genes 3 vs 3; 40 genes 8 vs 7 | base mean, log2FC, SE, dispersion, p, adjusted p of every gene | PyDESeq2 0.7.0 |
+
+Larger comparisons: 500 Welch tests (relative difference ≤ 2e-14), 2000 moderated tests (≤ 1e-13), 2905 random hypergeometric
+tails (≤ 3e-13), 12 random clusterings of 28–141 genes (identical), 4 PCAs (≤ 2e-12), 4 LOWESS fits (≤ 2e-14), 120 simulated
+count matrices of 40–60 genes (114 agree to 5e-5 in every p-value; in the other six the largest difference is 0.003 to 0.21, explained in the script) and 5 of 800–3000 genes
+(largest difference of a p-value 1.5e-3, the same significant genes except for one).
+
 ---
 
 ## Assumptions
@@ -177,3 +195,4 @@ Derivation (R order: descending p, multiply by n/i for i=m..1, cummin, clamp): p
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: Moderated t-test, count model, over-representation, GSEA, clustering and PCA added.

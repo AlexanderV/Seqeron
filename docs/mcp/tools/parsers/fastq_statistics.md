@@ -18,14 +18,14 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L344](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L344)
+- Source: [FastqParser.cs#L391](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L391)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to analyze |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -39,14 +39,14 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
 | `maxReadLength` | integer | Maximum read length |
 | `q20Percentage` | number | Percentage of bases with Q >= 20 |
 | `q30Percentage` | number | Percentage of bases with Q >= 30 |
-| `gcContent` | number | GC content as fraction (0.0-1.0) |
+| `gcContent` | number | (G+C)/(A+C+G+T+U) as fraction (0.0-1.0); N and other non-nucleotide symbols are excluded from the denominator (FastQC `%GC`, Biopython `gc_fraction(..., "remove")`) |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
-| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto' |
+| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', 'solexa', or 'auto' |
 
 ## Examples
 
@@ -76,7 +76,7 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
   "maxReadLength": 8,
   "q20Percentage": 100.0,
   "q30Percentage": 100.0,
-  "gcContent": 0.5
+  "gcContent": 0.714
 }
 ```
 
@@ -120,7 +120,7 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
 
 - **Q20**: 1% error rate (99% accuracy)
 - **Q30**: 0.1% error rate (99.9% accuracy)
-- **GC Content**: Fraction of G and C bases, useful for detecting contamination
+- **GC Content**: Fraction of G and C among A/C/G/T/U bases, useful for detecting contamination
 
 ## See Also
 

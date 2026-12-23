@@ -6,7 +6,7 @@ Same rule as `sync_moltools_docref.py` (whose `declarations` / `best` / `camel` 
 `public static` declaration of the method named by `methodId` (the overload whose parameter names overlap most with the
 tool's input properties); the .md `Source:` / `Algorithm source:` / `[Class.Method](...)` links and the tool's
 `docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*`,
-`GenomeAssemblyAnalyzer.*` or `ProteinMotifFinder.*` method are handled.
+`GenomeAssemblyAnalyzer.*`, `ProteinMotifFinder.*` or (annotation server) `EpigeneticsAnalyzer.*` method are handled.
 
   python3 scripts/docs/sync_assembly_docref.py          # report drift, exit 1 when there is any
   python3 scripts/docs/sync_assembly_docref.py --fix    # rewrite json, md and traceability.md
@@ -33,6 +33,7 @@ SERVERS = {  # server dir -> (project, class prefix handled)
     'alignment': ('Seqeron.Genomics.Alignment', 'SequenceAssembler'),
     'chromosome': ('Seqeron.Genomics.Chromosome', 'GenomeAssemblyAnalyzer'),
     'analysis': ('Seqeron.Genomics.Analysis', 'ProteinMotifFinder'),
+    'annotation': ('Seqeron.Genomics.Annotation', 'EpigeneticsAnalyzer'),  # B15: EpigeneticsAnalyzer*.cs partials
 }
 ANCHOR = re.compile(r'^(?P<project>[\w.]+)/(?P<file>[\w.]+\.cs)(?:#L(?P<line>\d+))?$')
 
