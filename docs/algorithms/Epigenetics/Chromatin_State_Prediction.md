@@ -272,3 +272,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 12. Zhang Y et al. 2008. Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137; MACS3 3.1.0 `bdgpeakcall` (`MACS3/Signal/BedGraph.py`).
 13. Akbari V et al. 2022. Genome-wide detection of imprinted differentially methylated regions using nanopore sequencing. eLife 11:e77898 (allelic DMR p < 0.001, |Δ| > 0.20).
 14. Court F et al. 2014. Genome-wide parent-of-origin DNA methylation analysis reveals the intricacies of human imprinting. Genome Research 24:554–569.
+
+## MCP exposure
+
+MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.

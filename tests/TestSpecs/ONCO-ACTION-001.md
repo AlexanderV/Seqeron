@@ -55,7 +55,7 @@
 | `AssessTumorTypeActionability(...)` | OncologyAnalyzer | Canonical | Curated rows → levels in one tumor type. |
 | `GetDefaultPropagationLevel`, `ToFdaEvidenceLevel` | OncologyAnalyzer | Canonical | Single rules. |
 | `AssessDiagnosticImplications`, `AssessPrognosticImplications` | OncologyAnalyzer | Canonical | Dx / Px axes. |
-| `AssessSampleActionability(...)` | OncologyAnalyzer | Canonical | Sample level. |
+| `AssessSampleActionability(...)`, `GetStructuralVariantName(...)` | OncologyAnalyzer | Canonical | Sample level. |
 | `Parse`, `FindByName`, `FindMainType`, `BroaderTypes`, `CoveredTypes` | OncoTree, OncoTreeTumorType | Canonical | Tumor-type relations. |
 
 ---
@@ -111,6 +111,7 @@
 | T6 | 3B ties, order by priority and name, KIT order, no tumor type | EvidenceUtils, IndicatorUtils |
 | T7 | FDA mapping, Dx/Px, sample summary | FdaAlterationUtils, test_fda.tsv, process_clinical_data |
 | T8 | Invalid input | contract |
+| T9 | Sample lists of oncogenic, germline pathogenic and resistance variants; structural-variant names | annotator run, `action_annotator_sample_oracle.py` |
 | S7 | Equal levels keep the input order (60 rows) | annotator columns |
 | S8 | Undefined level ranks as None | `LevelUtils.compareLevel` |
 | F1 | 2 000 random row sets: order independence, INV-07, INV-08 (`OncologyActionabilityFuzzTests`) | rules above |

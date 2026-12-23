@@ -19,7 +19,8 @@ public record ChromatinAnchorDto(string Chromosome, int Position, string Strand 
 /// <summary>Result of learn_chromatin_model / reorder_chromatin_model.</summary>
 public record ChromatinModelResult(
     string Model, IReadOnlyList<string> Marks, double[][] Emissions, double[][] Transitions,
-    double? LogLikelihood, int? Iterations, IReadOnlyList<string> MarkDisplayOrder);
+    double? LogLikelihood, int? Iterations, IReadOnlyList<string> MarkDisplayOrder,
+    IReadOnlyList<ChromatinSegmentDto>? Segments = null);
 
 /// <summary>Result of chromatin_overlap_enrichment.</summary>
 public record ChromatinOverlapEnrichmentResult(
@@ -58,7 +59,13 @@ public partial class AnnotationTools
         [Description("Add pseudocounts (-pseudo)")] bool pseudocounts = false,
         [Description("State ordering: 'emission' (default), 'transition' or 'fixed'")] string stateOrdering = "emission",
         [Description("Smoothing of the information initialisation (-h)")] double informationSmoothing = 0.02,
-        [Description("Eliminate transitions below 10^-z (-z)")] int zeroTransitionPower = 8)
+        [Description("Eliminate transitions below 10^-z (-z)")] int zeroTransitionPower = 8,
+        [Description("Emission smoothing of a loaded model (-e; initialization 'load')")] double loadSmoothEmission = 0.02,
+        [Description("Transition smoothing of a loaded model (-t; initialization 'load')")] double loadSmoothTransition = 0.5,
+        [Description("Sequences sampled for the information initialisation and each standard-EM pass (-n; 0 = all)")] int sequencesPerIteration = 0,
+        [Description("With pseudocounts: none for the initial probabilities and the last mark (-nopseudolast)")] bool noPseudocountForLastMark = false,
+        [Description("Rescale emission products mark by mark (-many; very many marks)")] bool scaleEmissions = false,
+        [Description("Normalise the backward variables and floor alpha/beta (-scalebeta)")] bool scaleBeta = false)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         ArgumentNullException.ThrowIfNull(markNames);
@@ -77,7 +84,13 @@ public partial class AnnotationTools
             Pseudocounts = pseudocounts,
             StateOrdering = ordering,
             InformationSmoothing = informationSmoothing,
-            ZeroTransitionPower = zeroTransitionPower
+            ZeroTransitionPower = zeroTransitionPower,
+            LoadSmoothEmission = loadSmoothEmission,
+            LoadSmoothTransition = loadSmoothTransition,
+            SequencesPerIteration = sequencesPerIteration,
+            NoPseudocountForLastMark = noPseudocountForLastMark,
+            ScaleEmissions = scaleEmissions,
+            ScaleBeta = scaleBeta
         };
         var data = sequences.Select(s => (IReadOnlyList<IReadOnlyList<int>>)s!).ToList();
         var result = EpigeneticsAnalyzer.LearnChromHmmModel(data, markNames, numStates, options);
@@ -86,17 +99,24 @@ public partial class AnnotationTools
 
     /// <summary>ChromHMM Reorder.</summary>
     [McpServerTool(Name = "reorder_chromatin_model", Title = "Epigenetics — Reorder Chromatin State Model", ReadOnly = true)]
-    [Description("Reorder the states of a ChromHMM model (ChromHMM Reorder): by an explicit order (stateOrder[newPosition] = old 1-based state) or by the emission-correlation / transition ordering. Returns the reordered model text, emissions and transitions.")]
+    [Description("Reorder the states of a ChromHMM model (ChromHMM Reorder): by an explicit order (stateOrder[newPosition] = old 1-based state) or by the emission-correlation / transition ordering. Returns the reordered model text, emissions and transitions; an optional segmentation of the old model is relabelled with the new state numbers.")]
     public static ChromatinModelResult ReorderChromatinModel(
         [Description("ChromHMM model file text")] string model,
         [Description("Explicit order: element k is the old (1-based) state placed at position k+1")] int[]? stateOrder = null,
-        [Description("Used without stateOrder: 'emission' (default) or 'transition'")] string stateOrdering = "emission")
+        [Description("Used without stateOrder: 'emission' (default) or 'transition'")] string stateOrdering = "emission",
+        [Description("Segmentation (chromosome, start, end, 1-based state) of the old model to relabel")] IReadOnlyList<ChromatinSegmentDto>? segments = null)
     {
         var parsed = ParseChromHmm(model);
         var ordering = ParseStateOrdering(stateOrdering);
         int[] order = stateOrder?.Select(s => s - 1).ToArray() ?? parsed.ComputeStateOrder(ordering);
         var reordered = parsed.ReorderStates(order);
-        return ToModelResult(reordered, stateOrder == null ? ordering : null, null, null, reordered.ComputeMarkOrder());
+        var result = ToModelResult(reordered, stateOrder == null ? ordering : null, null, null, reordered.ComputeMarkOrder());
+        if (segments == null)
+            return result;
+        var relabelled = EpigeneticsAnalyzer.ReorderSegments(ToSegments(segments), order)
+            .Select(s => new ChromatinSegmentDto(s.Chromosome, s.Start, s.End, s.StateIndex + 1))
+            .ToList();
+        return result with { Segments = relabelled };
     }
 
     /// <summary>ChromHMM CompareModels.</summary>

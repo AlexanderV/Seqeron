@@ -286,3 +286,7 @@ levels 1.0 (coverage 10) and 0.0 (coverage 30) give weighted CpG methylation
 5. Krueger F. Bismark v0.24.2 `bismark` script, subroutine `methylation_call` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/bismark), run unmodified as oracle.
 6. methylpy 1.4.7 (PyPI sdist), `methylpy/call_mc_se.py` `calculate_non_conversion_rate` (non-conversion = Σ mc / Σ total over the control chromosome or range).
 7. Krueger F. Bismark v0.24.2 `coverage2cytosine`, `--merge_CpG` / `--discordance` (`combine_CpGs_to_single_CG_entity`), run unmodified as oracle.
+
+## MCP exposure
+
+MCP: `merge_methylation_strands`.

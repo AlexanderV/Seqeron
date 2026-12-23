@@ -34,7 +34,7 @@ be passed as signals. Whole-chromosome decoding with the transition matrix is `S
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.csPredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs)
+- Source: [EpigeneticsAnalyzer.cs#L1002PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1002)
 
 ## Input Schema
 
