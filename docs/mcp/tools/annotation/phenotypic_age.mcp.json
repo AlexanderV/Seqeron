@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "phenotypic_age",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculatePhenotypicAge",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PhenoAgeClock.cs#L634",
+  "description": "Clinical (blood-chemistry) Phenotypic Age of Levine et al. 2018 and its 10-year all-cause mortality score (Gompertz model) from nine biomarkers and chronological age. This is the target of the DNAm PhenoAge methylation clock, not the clock itself.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ageYears": {
+        "description": "Chronological age, years",
+        "type": "number"
+      },
+      "albuminGPerL": {
+        "description": "Serum albumin, g/L",
+        "type": "number"
+      },
+      "creatinineUmolPerL": {
+        "description": "Serum creatinine, umol/L",
+        "type": "number"
+      },
+      "glucoseMmolPerL": {
+        "description": "Serum glucose, mmol/L",
+        "type": "number"
+      },
+      "cReactiveProteinMgPerDl": {
+        "description": "C-reactive protein, mg/dL (> 0)",
+        "type": "number"
+      },
+      "lymphocytePercent": {
+        "description": "Lymphocyte percentage, %",
+        "type": "number"
+      },
+      "meanCellVolumeFl": {
+        "description": "Mean cell volume, fL",
+        "type": "number"
+      },
+      "redCellDistributionWidthPercent": {
+        "description": "Red cell distribution width, %",
+        "type": "number"
+      },
+      "alkalinePhosphataseUPerL": {
+        "description": "Alkaline phosphatase, U/L",
+        "type": "number"
+      },
+      "whiteBloodCellCount1000PerUl": {
+        "description": "White blood cell count, 1000 cells/uL",
+        "type": "number"
+      }
+    },
+    "required": [
+      "ageYears",
+      "albuminGPerL",
+      "creatinineUmolPerL",
+      "glucoseMmolPerL",
+      "cReactiveProteinMgPerDl",
+      "lymphocytePercent",
+      "meanCellVolumeFl",
+      "redCellDistributionWidthPercent",
+      "alkalinePhosphataseUPerL",
+      "whiteBloodCellCount1000PerUl"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "phenotypicAge": {
+        "type": "number"
+      },
+      "mortalityScore": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "phenotypicAge",
+      "mortalityScore"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A value is not finite, or C-reactive protein is not positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "45-year-old",
+      "input": {
+        "ageYears": 45,
+        "albuminGPerL": 42,
+        "creatinineUmolPerL": 80,
+        "glucoseMmolPerL": 5,
+        "cReactiveProteinMgPerDl": 0.3,
+        "lymphocytePercent": 30,
+        "meanCellVolumeFl": 90,
+        "redCellDistributionWidthPercent": 13,
+        "alkalinePhosphataseUPerL": 70,
+        "whiteBloodCellCount1000PerUl": 6.5
+      },
+      "output": {
+        "phenotypicAge": 39.96928174607777,
+        "mortalityScore": 0.018934196045738205
+      }
+    }
+  ]
+}

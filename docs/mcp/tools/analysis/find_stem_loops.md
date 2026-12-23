@@ -53,12 +53,13 @@ GGUC/CUGG 3-stack, 1-nt bulge degeneracy).
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
-| 1001 | `maxInternalLoopSize` is negative |
-| 1001 | `minStemLength` is less than 1 |
-| 1001 | `maxInternalLoopSize` > 0 and the sequence is longer than 46340 nt |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | minStemLength ('{value}') must be a non-negative and non-zero value. | minStemLength < 1 |
+| 1002 | maxInternalLoopSize ('{value}') must be a non-negative value. | maxInternalLoopSize < 0 |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | maxInternalLoopSize > 0 and sequence longer than 46340 nt |
 
 ## Examples
 

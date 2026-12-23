@@ -45,9 +45,10 @@ repeats: `find_inverted_repeats_scored`.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | maxMismatches ('{value}') must be a non-negative value. | maxMismatches < 0 |
 
 ## Examples
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.SimulateBisulfiteConversion",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L632",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L648",
   "description": "Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result).",
   "inputSchema": {
     "type": "object",

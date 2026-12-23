@@ -3,7 +3,7 @@
 **Test Unit ID:** IO-FAIDX-001
 **Area:** IO
 **Algorithm:** Indexed FASTA / FASTQ (`.fai` build, write, read; 1-based region fetch; reverse complement) - research-grade, alpha, not for clinical or diagnostic use
-**Status:** ☐ In Progress
+**Status:** ☑ Complete (U5 green; independent Stage A/B review pending)
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-12-23
 
@@ -62,7 +62,7 @@ Proposed public API (`src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs
 | `ReadFai(string)` / `ReadFai(TextReader)` -> `IReadOnlyList<FaiEntry>` | `IndexedFasta` | **Canonical** | `FormatException` on malformed lines |
 | `Fetch(string name, long start, long end, bool reverseComplement = false)` | `IndexedFasta` (instance over `Stream` + entries) | **Canonical** | 1-based inclusive; clamped; `KeyNotFoundException` for unknown name |
 | `Fetch(string region, bool reverseComplement = false)` | `IndexedFasta` | **Canonical** | region grammar of `hts_parse_region` (samtools convention) |
-| `TryParseRegion(string, IReadOnlyDictionary names..., out ...)` | `IndexedFasta` | **Canonical** (only if made public; otherwise Internal) | ambiguity / braces / commas |
+| region parser | `IndexedFasta` | **Internal** (private) | ambiguity / braces / commas; tested through `Fetch(region)` |
 | `FaiEntry(string Name, long Length, long Offset, int LineBases, int LineWidth, long? QualOffset)` | record | **Internal** | value record; equality tested through the others |
 | reverse complement | `SequenceExtensions.ReverseComplementKeepingCase` (canonical, B01) | **Delegate** | reused per DUP_MAP section 8; 1-2 tests prove delegation and the samtools table (M8) |
 
@@ -111,7 +111,7 @@ Oracle file: `OracleData.ReadRows("samtools_faidx_oracle.jsonl")` (rows `row="ca
 | M14 | Clamping and empty | `chr1:20-100` -> `TACG`; `chr1:24-30` -> empty string; `s:19-25` -> `GT` | equal oracle | faidx.c `fai_get_val`; oracle |
 | M15 | Unknown name / start > end | `chrX`, `chrX:1-5`, `chr1:5-3` | `KeyNotFoundException` for unknown names, `ArgumentException` for start > end (oracle status `error`) | faidx.c point 12; hts.c `*beg >= *end` |
 | M16 | Region grammar | `chr1:5` -> to end `ACGTACGTACGTACGTACG`; `chr1:-5` -> `ACGTA`; `chr1:5-` -> to end; `chr1:1,0-1,5` -> `CGTACG`; `{chr1}:2-4` -> `CGT` | equal oracle (samtools CLI rows) | hts.c / hts.h; oracle |
-| M17 | Ambiguous name | `ambiguous_names`: `chr1:100-200` -> `FormatException`/`ArgumentException`; `{chr1:100-200}` -> `TTTTGGGG`; `{chr1}:100-200` -> empty (start beyond 8); `chr1` -> `ACGTACGT` | equal oracle | hts.c ambiguity branch; faidx.h |
+| M17 | Ambiguous name | `ambiguous_names`: `chr1:100-200` -> `FormatException`; `{chr1:100-200}` -> `TTTTGGGG`; `{chr1}:100-200` -> empty (start beyond 8); `chr1` -> `ACGTACGT` | equal oracle | hts.c ambiguity branch; faidx.h |
 | M18 | Reverse complement table | `revcomp_table` fetch with rc | equal oracle `.../rc` seq (the whole 55-character string is read from the oracle file; it starts `.*-zxqpoljifeZXQPOLJIFErwbsynkmdhvaa`) | samtools faidx.c `comp_base`; oracle |
 | M19 | Reverse complement of regions | every ok rc fetch row of M13's cases | equal oracle (`chr1:1-1/rc` -> `T`, `chr2:1-15` rc -> `GTTTTCCGGGGAAAA`, `m:1-4` rc -> `acgt` ...) | samtools; INV-3 |
 | M20 | Case, N, IUPAC preserved | `case_iupac` forward fetch | `acgtNNNNnnACGTRYKMSWbdhvBDHVu` | oracle |
@@ -122,22 +122,26 @@ Oracle file: `OracleData.ReadRows("samtools_faidx_oracle.jsonl")` (rows `row="ca
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | `ReadFai` malformed | line with 3 columns, non-numeric column, 5-column line read as FASTQ | `FormatException` | faidx.c point 13 |
-| S2 | `ReadFai` skips nothing silently | name taken up to first whitespace; extra TABs | per faidx.c | sscanf behaviour |
-| S3 | Fetch on truncated file | index claims more bases than the stream has | `InvalidDataException`/`EndOfStreamException` (documented) | `fai_retrieve` "unexpected end of file" |
+| S1 | `ReadFai` malformed | line with 4 columns, non-numeric column, 5-column line inside a 6-column (FASTQ) index (the format is that of the first line: there is no format argument) | `FormatException` | faidx.c point 13 |
+| S2 | `ReadFai` whitespace | `a\t\t4\t3\t4\t5\n` (doubled TAB) | one entry `a 4 3 4 5` | faidx.c `fai_read` (`sscanf`); samtools 1.19 fetches with that index |
+| S3 | Fetch on truncated file | index claims more bases than the stream has | `InvalidDataException` | `fai_retrieve` "unexpected end of file" |
 | S4 | Start 0 / negative start | `chr1:0-5`, `Fetch("chr1",0,5)` | `ArgumentOutOfRangeException` | ASSUMPTION A2 (deviation from tool quirk) |
 | S5 | FASTQ fetch | `r1:3-7` -> `GTACG` via sequence offsets | equal oracle | oracle `fastq_basic` |
 | S6 | bgzip case | `.fai` of `bgzf_basic` equals that of the text; text-stream Fetch uses it | equal oracle rows | oracle; ASSUMPTION A5 |
 | S7 | INV-1..INV-3 on all oracle cases | substring law over every (a,b) of a 23-base record | equal | invariants |
-| S8 | Mixed `>` / `@` | file with `>` then `@` | `FormatException` | faidx.c point 8 |
+| S8 | Mixed `>` / `@` | `>a`, `AC`, blank line, `@b` FASTQ record (the blank line matters: a `@` line directly after a sequence line is read as sequence) | `FormatException` | faidx.c point 8 |
 | S9 | Stream reuse | two successive fetches give independent results | equal | determinism |
+| S10 | UTF-8 byte offsets | non-ASCII header: `>\u00e9 x` / `>b` | `\u00e9 4 6 4 5`, `b 2 14 2 3` | faidx.5 OFFSET in bytes; samtools 1.19.2 |
+| S11 | Six-column line in a FASTA index | first line 5 columns, a later one 6 | accepted, sixth column ignored | faidx.c `fai_read` (`sscanf` reads 4 for FASTA); samtools 1.19.2 |
+| S12 | `hts_parse_decimal` number forms | `s:1e1`, `s:2-0.005k`, `s:1k`, `s:`, `s:-0` | equal samtools 1.19.2 | hts.c |
+| S13 | Malformed range text | `chr1:2-3x`, `chr1:abc`, `chr1:5-abc`, `{chr1` | `FormatException` | hts.c `hts_parse_region` |
 
 ### 4.3 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | 100 kb synthetic | seeded sequence, width 60 and 61 (CRLF), hand-derived offsets | `Offset`, `Length` match arithmetic; windows equal substrings | seeded |
-| C2 | Whitespace-only lines inside sequence | spaces are not bases (`isgraph`) | LENGTH counts graphic bytes only; LINEWIDTH counts all bytes | faidx.c point 3 (no oracle row; written-out hand computation) |
+| C2 | Whitespace-only lines inside sequence | spaces are not bases (`isgraph`) | LENGTH counts graphic bytes only; LINEWIDTH counts all bytes | faidx.c point 3; `>a\nAC GT\nAC GT\nA\n` -> `a 9 3 4 6` (hand computation, confirmed with samtools 1.19 on 2026-12-23) |
 | C3 | Width differs between records | record A width 4, record B width 7 | both indexed | faidx.5 |
 | C4 | Name with colon | `HLA-DRB1*12:17`-style name present in index | `name` fetch works, `name:1-3` splits at the last colon | hts.c point 5 (hand-built) |
 
@@ -153,7 +157,7 @@ New unit. No existing test file touches `.fai` or indexed FASTA (grep `faidx|\.f
 
 | Area / Test Case ID | Status | Notes |
 |---------------------|--------|-------|
-| M1-M22, S1-S9, C1-C4 | ❌ Missing | to be written in U4 (red first) |
+| M1-M22, S1-S13, C1-C4 | ✅ Covered | written in U4 (red), green in U5; S10-S13 added in U5 |
 
 ### 5.3 Consolidation Plan
 
@@ -164,22 +168,23 @@ New unit. No existing test file touches `.fai` or indexed FASTA (grep `faidx|\.f
 
 | File | Role | Test Count |
 |------|------|------------|
-| IndexedFasta_BuildIndex_Tests.cs | build/refusals | filled in U4 |
-| IndexedFasta_Fai_Tests.cs | write/read | filled in U4 |
-| IndexedFasta_Fetch_Tests.cs | region fetch + rc | filled in U4 |
+| IndexedFasta_BuildIndex_Tests.cs | build/refusals | 25 test cases |
+| IndexedFasta_Fai_Tests.cs | write/read | 11 test cases |
+| IndexedFasta_Fetch_Tests.cs | region fetch + rc | 40 test cases |
 
 ### 5.5 Phase 7 Work Queue
 
 | # | Test Case ID | §5.2 Status | Action Taken | Final Status |
 |---|-------------|-------------|--------------|--------------|
-| 1 | all | ❌ | U4 | pending |
+| 1 | all | ❌ | U4 tests, U5 `IndexedFasta.cs` | ✅ Done |
 
 **Total items:** 1
-**✅ Done:** 0 | **⛔ Blocked:** 0 | **Remaining:** 1 (to be resolved in U4-U5)
+**✅ Done:** 1 | **⛔ Blocked:** 0 | **Remaining:** 0
 
 ### 5.6 Post-Implementation Coverage
 
-To be filled after U5.
+All M, S and C rows are covered; 0 failing, 0 skipped (targeted filter `FullyQualifiedName~IndexedFasta_`: TOTAL passed).
+In addition (not a committed test) a seeded differential run in U5 compared `BuildIndex` with `samtools faidx` / `fqidx` 1.19.2 on 4000 random small inputs (2852 indexed, 1148 refused) and `Fetch(region)` on 738 regions: no difference outside the ASSUMPTION A2 region starts (`name:0`, `name:0-N`, `name:-`).
 
 ---
 
@@ -190,7 +195,7 @@ To be filled after U5.
 | # | Assumption | Used In |
 |---|-----------|---------|
 | A1 | C# API names, `ArgumentNullException` for null (the sources define no C# API) | M22, section 2 |
-| A2 | start < 1 rejected (htslib 1.19 returns an empty sequence for `chr:0-N`) | S4 |
+| A2 | start < 1 rejected (htslib 1.19 returns an empty sequence for `chr:0-N` and `chr:-`, and the whole sequence for `chr:0`) | S4 |
 | A3 | empty middle record omitted / empty last record refused, mirroring htslib 1.19 and the bundled 1.24 | M7, M8 |
 | A5 | BGZF/.gzi random access not implemented; text streams only | S6 |
 | A4 | beyond-the-end gives empty string without exception (tool exit 0) | M14 |

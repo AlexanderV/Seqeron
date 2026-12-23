@@ -5,17 +5,18 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-ENERGY-001-Evidence.md
 sources:
   - docs/Evidence/RNA-ENERGY-001-Evidence.md
-source_commit: faf3e9b47
+source_commit: 06bbc2f83
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Evidence: RNA-ENERGY-001
 
 The validation-evidence artifact for test unit **RNA-ENERGY-001** — **Free Energy Calculation**, the
 **thermodynamic (energy) layer of the RNA secondary-structure family** (`CalculateStemEnergy`,
-`CalculateHairpinLoopEnergy`, `CalculateStackingEnergy`, `CalculateMinimumFreeEnergy` on
+`CalculateHairpinLoopEnergy`, `CalculateMinimumFreeEnergy` (the Evidence's `CalculateStackingEnergy` row has no method in code;
+stacks are scored by `CalculateStemEnergy`) on
 `RnaSecondaryStructure`, extended in the 2026-11 B12 review by one public evaluator per remaining NNDB term and `CalculateFreeEnergy` / MCP `rna_structure_energy`). It is one instance of the templated per-algorithm
 [[algorithm-validation-evidence|evidence artifact]] pattern; the synthesizing concept is
 [[rna-free-energy-turner-model]]. [[test-unit-registry]] tracks the unit.

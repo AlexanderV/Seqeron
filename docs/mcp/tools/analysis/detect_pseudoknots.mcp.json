@@ -48,7 +48,7 @@
     "required": ["items"]
   },
   "errors": [
-    { "code": 1002, "message": "Unknown base pair type" }
+    {"code": 1001, "message": "Unknown base pair type: {type}", "condition": "a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical"}
   ],
   "examples": [
     {

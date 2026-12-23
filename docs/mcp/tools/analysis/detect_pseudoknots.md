@@ -43,9 +43,9 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | Unknown base pair type: … |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
 
 ## Examples
 

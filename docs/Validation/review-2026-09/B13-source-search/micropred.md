@@ -46,3 +46,6 @@ shipped 21-feature vectors within tolerance + same SVM labels on the 6 shipped *
 3. Triplet-SVM (F42) and MiPred (F47) are already done; HuntMi/miRBoost/MiRPara/DeepMir: no retrievable model found (not re-tried beyond F42/F49 list).
 Sources opened: SMIRP README, microPred.pl, melt.pl, format1.java, HuntMi micropred_features.py + results/data files above, GitHub code-search listings,
 CRAN miRNAss page/archive listing. Not opened: Gan/Pasquali/Schlick 2003, Fera 2004, RAG papers (not fetched), UNAfold *.DH contents, Bioconductor.
+
+## Outcome (2026-12-23, F58)
+Owner approved the port (separate assembly/licence is the owner's decision; the code is MIT clean-room). dF: the three residual classes of the table above were resolved (lone pair between (0,1)+(0,1) / (1,0)+(1,0) / (1,0)+(1,1) removed; outermost lone pair at position 0 kept; merged stems made only of lone pairs removed) -> 1973/1973 exact in C# (`MiRnaAnalyzer.CalculateMicroPredFiedlerValue`). dS / dS/L: NNDB Turner 1999 pages list ΔG only, so the library's Turner 2004 enthalpies (NNDB / Lu 2006, already in `TurnerModel`) were used, ΔH = temperature derivative of the rescaled energy; agreement with the shipped dS Pearson 0.929 (median relative 10 %), dS/L Pearson 0.39. No UNAfold material used. Details: B13.md F58.

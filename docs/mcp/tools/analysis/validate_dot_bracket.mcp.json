@@ -22,7 +22,7 @@
     "required": ["result"]
   },
   "errors": [
-    { "code": 1001, "message": "Dot-bracket string cannot be null or empty" }
+    {"code": 1001, "message": "Dot-bracket string cannot be null or empty", "condition": "dotBracket is null or empty (MCP layer; the library itself returns true for an empty structure)"}
   ],
   "examples": [
     {
