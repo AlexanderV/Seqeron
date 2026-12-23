@@ -211,19 +211,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     ("Newick string is empty.", ParseNewick line 645) — a documented, intentional
 ///     rejection, never a NullReference (Newick_Format.md §3.1, §6.1; N6).
 ///
-/// THE INJECTION / DEEP-NESTING PROBE (INJ — DoS / StackOverflow, KEY): ParseNewick is
-/// recursive descent, so each level of nested parentheses consumes one call-stack frame.
-/// An UNGUARDED parser overflows the stack on a deeply nested payload — an UNCATCHABLE
-/// StackOverflowException that terminates the process (a denial-of-service bug). The source
-/// is depth-guarded: PhylogeneticAnalyzer.MaxParseDepth caps the nesting and a payload
-/// deeper than the cap is rejected with a catchable FormatException rather than overflowing
-/// (ParseNewickRecursive depth guard). The fuzz test asserts that a payload FAR beyond the
-/// cap (here 50 000 nested "(") is GRACEFULLY rejected — no StackOverflow, no hang under
-/// [CancelAfter] — and that the deepest still-accepted depth (MaxParseDepth) parses. NOTE: a
-/// StackOverflowException cannot be asserted with Throws — it kills the runner — so the test
-/// stays strictly on the guarded side of the cap. FINDING: the unguarded parser was measured
-/// to overflow at ≈3000 frames on a default 1 MB thread stack; the cap was set conservatively
-/// below that (and the guard added to the source) precisely so this DoS vector is closed.
+/// THE INJECTION / DEEP-NESTING PROBE (INJ — DoS / StackOverflow, KEY): a recursive parser or
+/// tree traversal consumes one call-stack frame per nesting level and overflows the stack on a
+/// deeply nested payload (an UNCATCHABLE StackOverflowException that terminates the process).
+/// ParseNewick, ToNewick and the tree statistics therefore use explicit stacks: any depth is
+/// processed in linear memory, and an unbalanced deep payload is rejected with a catchable
+/// FormatException. The fuzz test pins both.
 ///
 /// THE ROUND-TRIP POSITIVE SANITY (N2/N3/N4): a hand-written valid Newick string with branch
 /// lengths parses to the EXACT expected leaf set, and ToNewick(ParseNewick(s)) re-parses to a
@@ -1154,40 +1147,25 @@ public class PhylogeneticFuzzTests
     #region INJ — Deep nesting (StackOverflow / DoS) + null bytes + unicode
 
     /// <summary>
-    /// KEY injection probe — recursive-descent StackOverflow / DoS: ParseNewick recurses once per
-    /// nested "(", so an unbounded depth would overflow the call stack (an UNCATCHABLE
-    /// StackOverflowException that kills the process). The source is depth-guarded
-    /// (PhylogeneticAnalyzer.MaxParseDepth): a payload deeper than the cap is rejected with a
-    /// catchable FormatException instead of overflowing. We assert a payload FAR beyond the cap
-    /// (50 000 nested "(") is GRACEFULLY rejected — no StackOverflow, no hang under [CancelAfter]
-    /// — and that the deepest still-accepted depth (MaxParseDepth) parses to a single leaf.
-    /// (A StackOverflowException cannot be asserted with Throws, so the test stays on the guarded
-    /// side of the cap; the guard was added precisely because the unguarded parser overflowed at
-    /// ≈3000 frames on a default 1 MB thread stack.)
+    /// KEY injection probe — StackOverflow / DoS: 200 000 nested "(" (far beyond what recursion
+    /// survives on a 1 MB thread stack, ≈3000 frames) must be read without recursion, and the
+    /// same payload left unclosed must be rejected with a catchable FormatException.
     /// </summary>
     [Test]
     [CancelAfter(15_000)]
-    public void DeepNesting_RejectedGracefully_NoStackOverflowNoHang()
+    public void DeepNesting_HandledWithoutStackOverflow_NoHang()
     {
-        int cap = PhylogeneticAnalyzer.MaxParseDepth;
+        const int depth = 200_000;
 
-        // FAR beyond the cap: must be rejected with a catchable FormatException, never overflow.
-        int deep = Math.Max(cap * 5, 50_000);
-        string overDeep = new string('(', deep) + "A" + new string(')', deep) + ";";
-        Action act = () => PhylogeneticAnalyzer.ParseNewick(overDeep);
-        act.Should().Throw<FormatException>(
-            "nesting beyond MaxParseDepth ({0}) must be rejected gracefully, never StackOverflow", cap);
+        var tree = PhylogeneticAnalyzer.ParseNewick(new string('(', depth) + "A" + new string(')', depth) + ";");
+        PhylogeneticAnalyzer.GetTreeDepth(tree).Should().Be(depth);
+        PhylogeneticAnalyzer.GetLeaves(tree).Select(l => l.Name).Should().Equal("A");
+        PhylogeneticAnalyzer.CalculateTreeLength(tree).Should().Be(0);
+        PhylogeneticAnalyzer.ToNewick(tree, includeBranchLengths: false)
+            .Should().Be(new string('(', depth) + "A" + new string(')', depth) + ";");
 
-        // Just over the cap → also rejected (boundary of the guard).
-        string justOver = new string('(', cap + 1) + "A" + new string(')', cap + 1) + ";";
-        Action overByOne = () => PhylogeneticAnalyzer.ParseNewick(justOver);
-        overByOne.Should().Throw<FormatException>("depth cap + 1 is over the limit");
-
-        // At the cap → still accepted (the deepest legal depth parses to its single leaf).
-        string atCap = new string('(', cap) + "A" + new string(')', cap) + ";";
-        var atCapTree = PhylogeneticAnalyzer.ParseNewick(atCap);
-        CollectLeaves(atCapTree).Select(l => l.Name).Should().Equal(new[] { "A" },
-            "nesting exactly at MaxParseDepth is the deepest accepted tree (single leaf A)");
+        Action unclosed = () => PhylogeneticAnalyzer.ParseNewick(new string('(', depth) + "A;");
+        unclosed.Should().Throw<FormatException>("unbalanced parentheses are rejected at any depth");
     }
 
     /// <summary>

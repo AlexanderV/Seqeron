@@ -943,12 +943,17 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
     }
 
     [Test]
-    [Description("MUST: MaxParseDepth guard unchanged with whitespace between parentheses")]
-    public void ParseNewick_DepthGuard_WithWhitespace()
+    [Description("MUST: any nesting depth is read, with whitespace between parentheses (PHYLIP grammar has no depth limit)")]
+    public void ParseNewick_DeepNesting_WithWhitespace_Parses()
     {
-        string deep = string.Concat(Enumerable.Repeat("( ", PhylogeneticAnalyzer.MaxParseDepth + 5)) + "A" +
-                      string.Concat(Enumerable.Repeat(" )", PhylogeneticAnalyzer.MaxParseDepth + 5)) + ";";
-        Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(deep));
+        const int depth = 5000;
+        string deep = string.Concat(Enumerable.Repeat("( ", depth)) + "A" +
+                      string.Concat(Enumerable.Repeat(" )", depth)) + ";";
+
+        var tree = PhylogeneticAnalyzer.ParseNewick(deep);
+
+        Assert.That(PhylogeneticAnalyzer.GetTreeDepth(tree), Is.EqualTo(depth));
+        Assert.That(PhylogeneticAnalyzer.GetLeaves(tree).Single().Name, Is.EqualTo("A"));
     }
 
     // TargetScan 7 kit PCT_parameters/Tree.generic.txt (first subtree, raw: LF after each comma, no blanks).
