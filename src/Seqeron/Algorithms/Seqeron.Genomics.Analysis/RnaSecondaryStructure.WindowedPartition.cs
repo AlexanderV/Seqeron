@@ -85,7 +85,7 @@ public static partial class RnaSecondaryStructure
     /// <paramref name="windowSize"/> or <paramref name="maxBasePairSpan"/> &lt; 2, <paramref name="maxUnpairedLength"/> negative or
     /// larger than <paramref name="windowSize"/>, or <paramref name="temperature"/> is not a positive finite number.
     /// </exception>
-    /// <exception cref="ArgumentException">The band tables (n × L, n × W) would exceed the largest array.</exception>
+    /// <exception cref="ArgumentException">The band tables (n × L, n × W, n × u) would exceed the largest array.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static WindowedPartitionResult CalculateWindowedPartition(
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
