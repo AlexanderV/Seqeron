@@ -6,11 +6,11 @@
 | Test Unit ID | ONCO-DRIVER-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Driver mutation detection separates the few mutations that "drive" tumorigenesis from the many neutral passenger mutations. This unit implements the **20/20 rule** of Vogelstein et al. (2013) [1]: a heuristic that classifies a gene as an **oncogene** when more than 20% of its mutations are missense at recurrent positions, or as a **tumor suppressor gene** when more than 20% of its mutations are inactivating (truncating) [1][2]. A mutation is then called a driver if it lies in a so-classified gene or at a caller-supplied known hotspot. The method is a deterministic heuristic over a gene's mutation spectrum, not a trained pathogenicity model; curated gene/hotspot catalogs are caller-supplied inputs.
+Driver mutation detection separates the few mutations that "drive" tumorigenesis from the many neutral passenger mutations. This unit implements the **20/20 rule** of Vogelstein et al. (2013) [1]: a gene is a **tumor suppressor** or **oncogene** according to the fractions of its mutations that are inactivating or recurrent [1][5]. A *mutation* is a driver only if it makes up that score (driver genes also carry passengers [1]) or lies at a caller-supplied known hotspot. It is a deterministic ratiometric rule, not a trained pathogenicity model.
 
 ## 2. Scientific / Formal Basis
 
@@ -20,17 +20,23 @@ Across cancer genomes a small number of genes are altered in many tumors ("mount
 
 ### 2.2 Core Model
 
-For a gene with `N` recorded coding mutations, define two fractions:
+For a gene with `N` recorded coding mutations:
 
-- **Recurrent-missense fraction** `f_OG = (# missense mutations at recurrent positions) / N`, where a position is *recurrent* if it carries at least 2 missense mutations [4].
-- **Truncating fraction** `f_TSG = (# inactivating mutations) / N`, where inactivating = nonsense (stop gain/loss), frameshift indel, or splice donor/acceptor mutation [2][3][4].
+- **Oncogene score** `f_OG` = (missense + in-frame indel mutations at recurrent codons) / `N`; a codon is *recurrent* when it carries at least 2 such mutations [4][5].
+- **TSG score** `f_TSG` = (inactivating mutations) / `N`; inactivating = nonsense / stop-loss, frameshift, splice site, translation start site [3][5][6].
 
-The 20/20 rule [1][2]:
+Rule [1] ("we simply require that >20% of the recorded mutations in the gene are at recurrent positions and are missense … we analogously require that >20% … are inactivating"), with the table S2A tie-break as reproduced by [5][6]:
 
-- Gene is an **oncogene** if `f_OG > 0.20`.
-- Gene is a **tumor suppressor** if `f_TSG > 0.20`.
+| `f_OG` | `f_TSG` | Role |
+|--------|---------|------|
+| > 0.20 | ≤ 0.05 | Oncogene |
+| > 0.20 | > 0.05 | TumorSuppressor ("oncogenes rarely harbour inactivating mutations" [5]) |
+| ≤ 0.20 | > 0.20 | TumorSuppressor |
+| ≤ 0.20 | ≤ 0.20 | Ambiguous |
 
-Tokheim & Karchin (2020) restate it verbatim: "OGs have >20% mutations causing missense changes at recurrent positions and TSGs have >20% mutations causing inactivating changes" [2]. The threshold comparison is strict (`>`) per the "more than 20%" wording [1][2].
+**Count floors (optional).** For the COSMIC-wide analysis (404,863 mutations) at least 10 recurrent mutations were required for an oncogene and 7 inactivating for a TSG [6][7]. `DriverGeneRuleOptions.VogelsteinCountThresholds` applies them as `vogelstein_classifier.py` does; the default applies none (main-text rule), because these floors are calibrated to that database size.
+
+**Driver mutations.** "Driver genes may also contain passenger gene mutations" [1]. Following the "functional mutations" definition of [5]: oncogene → recurrent mutations; TSG → inactivating mutations; a TSG that also passes the oncogene criterion (the TP53 pattern, for which [5] considers both) → both.
 
 ### 2.3 Modeling Assumptions
 
@@ -45,10 +51,10 @@ Tokheim & Karchin (2020) restate it verbatim: "OGs have >20% mutations causing m
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-01 | Returned driver mutations ⊆ input mutations | `IdentifyDriverMutations` only filters the input list, never synthesizes entries |
-| INV-02 | Oncogene ⟺ `f_OG > 0.20` (and, on a dual pass, `f_OG ≥ f_TSG`) | Direct encoding of [1][2] with the dominant-fraction tie-break |
-| INV-03 | TumorSuppressor ⟺ `f_TSG > 0.20` (and, on a dual pass, `f_TSG > f_OG`) | Direct encoding of [1][2] |
+| INV-02 | Oncogene ⟺ `f_OG > 0.20` and `f_TSG ≤ 0.05` (default options) | §2.2 [1][5][6] |
+| INV-03 | TumorSuppressor ⟺ (`f_OG > 0.20` and `f_TSG > 0.05`) or (`f_OG ≤ 0.20` and `f_TSG > 0.20`) | §2.2 |
 | INV-04 | `0 ≤ ScoreDriverPotential ≤ 1` | It is `max` of two fractions of counts over `N` |
-| INV-05 | A recurrent missense position requires ≥ 2 missense at the same position | Miller et al. (2017) hotspot definition [4] |
+| INV-05 | A recurrent codon requires ≥ 2 missense / in-frame mutations | [4][5] |
 
 ## 3. Contract
 
@@ -58,6 +64,7 @@ Tokheim & Karchin (2020) restate it verbatim: "OGs have >20% mutations causing m
 |------|------|---------|-------------|-------------|
 | `mutations` | `IEnumerable<GeneMutation>` | required | Coding mutations (gene, 1-based protein position, consequence) | non-null; for `ClassifyGene` should be one gene's mutations |
 | `knownHotspots` | `IReadOnlySet<(string,int)>?` | null (→ empty) | Caller-supplied (gene, position) hotspot catalog | null treated as empty |
+| `options` | `DriverGeneRuleOptions` | `Default` | Count floors (0/0; preset 10/7) and recurrent-codon minimum (2) | floors ≥ 0, recurrence ≥ 2 |
 
 ### 3.2 Output / Return Value
 
@@ -67,28 +74,30 @@ Tokheim & Karchin (2020) restate it verbatim: "OGs have >20% mutations causing m
 | `DriverGeneClassification.TruncatingFraction` | `double` | `f_TSG` in [0, 1] |
 | `DriverGeneClassification.RecurrentMissenseFraction` | `double` | `f_OG` in [0, 1] |
 | `ScoreDriverPotential` | `double` | `max(f_TSG, f_OG)` in [0, 1] |
-| `IdentifyDriverMutations` | `IReadOnlyList<GeneMutation>` | Input subset in driver genes or at known hotspots, in input order |
+| `IdentifyDriverMutations` | `IReadOnlyList<GeneMutation>` | Score-forming mutations of driver genes, plus non-`Other` mutations at known hotspots, in input order |
 
 ### 3.3 Preconditions and Validation
 
-Null `mutations`/`knownHotspots` throw `ArgumentNullException`. Empty mutation list → `Ambiguous` with both fractions 0. Protein position is 1-based and used only for recurrence/hotspot equality. Gene symbols are matched with ordinal (case-sensitive) comparison.
+Null `mutations` / `options` (and a null hotspot set in `MatchCancerHotspots`) throw `ArgumentNullException`. `ClassifyGene` / `ScoreDriverPotential` throw `ArgumentException` for mutations of more than one gene. Empty mutation list → `Ambiguous` with both fractions 0. Protein position is 1-based and used only for recurrence/hotspot equality. Gene symbols are matched with ordinal (case-sensitive) comparison.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. Group mutations by gene.
-2. For each gene compute `f_TSG` (truncating count / N) and `f_OG` (recurrent-missense count / N).
-3. Apply the 20/20 rule: `f_OG > 0.20` → Oncogene, `f_TSG > 0.20` → TumorSuppressor, else Ambiguous; on a dual pass take the dominant fraction (exact tie → Ambiguous).
-4. A mutation is a driver if its gene is Oncogene/TumorSuppressor or its (gene, position) is in the hotspot set.
+2. Find recurrent codons; compute `f_OG` and `f_TSG`.
+3. Apply the table in §2.2 (plus count floors when configured).
+4. Select driver mutations (§2.2) and add non-`Other` mutations at known hotspots.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 | Constant | Value | Source |
 |----------|-------|--------|
-| Driver fraction threshold (strict `>`) | 0.20 | Vogelstein 2013 [1]; Tokheim 2020 [2] |
-| Recurrent-position min count | 2 | Miller 2017 [4] |
-| Truncating consequences | Nonsense, Frameshift, SpliceSite | Schroeder 2014 [3]; Miller 2017 [4] |
+| Driver fraction threshold (strict `>`) | 0.20 | Vogelstein 2013 [1] |
+| Max inactivating fraction for an oncogene (`≤`) | 0.05 | [5][6] |
+| Recurrent-codon min count | 2 | [4][5] |
+| Count floors (preset only) | 10 oncogene / 7 TSG | [6][7] |
+| Inactivating consequences | Nonsense, Frameshift, SpliceSite, TranslationStartSite | [3][5][6] |
 
 ### 4.3 Complexity
 
@@ -101,40 +110,35 @@ Null `mutations`/`knownHotspots` throw `ArgumentNullException`. Empty mutation l
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.DriversArtifactsAnnotation.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs)
 
-- `OncologyAnalyzer.ClassifyGene(mutations)`: 20/20-rule role + criterion fractions for one gene.
+- `OncologyAnalyzer.ClassifyGene(mutations[, options])`: 20/20-rule role + criterion fractions for one gene.
 - `OncologyAnalyzer.ScoreDriverPotential(mutations)`: `max(f_TSG, f_OG)` driver-signal score.
 - `OncologyAnalyzer.MatchCancerHotspots(mutation, knownHotspots)`: caller-supplied hotspot membership.
-- `OncologyAnalyzer.IdentifyDriverMutations(mutations, knownHotspots)`: per-gene classification + hotspot match → driver subset.
+- `OncologyAnalyzer.IdentifyDriverMutations(mutations, knownHotspots[, options])`: per-gene classification + hotspot match → driver mutations.
 
 ### 5.2 Current Behavior
 
-Recurrence is detected by counting missense mutations per protein position in a dictionary; positions with ≥ 2 missense contribute their full count to `f_OG`. Hotspot catalogs are not embedded — `MatchCancerHotspots`/`IdentifyDriverMutations` consult a caller-supplied set so no unverifiable curated list is hardcoded. **Search reuse:** the repository suffix tree was evaluated and is not used — there is no substring/sequence search here; the "lookup" is set membership on (gene, position) keys (O(1) hash), for which a suffix tree is not applicable.
+Recurrence is detected by grouping missense / in-frame mutations per codon. `MatchCancerHotspots` is a position-only set lookup; `IdentifyDriverMutations` additionally ignores `Other` (silent etc.) mutations at hotspot codons. **Search reuse:** there is no substring search here; the repository suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
-
-- Oncogene if `f_OG > 0.20` (recurrent missense) and TumorSuppressor if `f_TSG > 0.20` (truncating), strict threshold [1][2].
-- Truncating = nonsense + frameshift + splice site [3][4]; recurrent = same position ≥ 2 times [4].
-
-**Intentionally simplified:**
-
-- `ScoreDriverPotential`: returns the 20/20 driver-signal fraction `max(f_TSG, f_OG)` instead of a trained CADD/SIFT/PolyPhen score; **consequence:** the score is the rule's own evidence strength, not an external pathogenicity probability.
-- Dual-criterion genes: resolved by the dominant fraction (tie → Ambiguous); **consequence:** the source does not prescribe a single label for a gene passing both, so an atypical dual pass may differ from a curated catalog.
+**Implemented:** the §2.2 rule, optional count floors, and driver-mutation selection.
 
 **Not implemented:**
 
-- Curated driver-gene lists and hotspot catalogs (COSMIC, OncoKB, Cancer Hotspots, ClinVar); **users should rely on:** supplying `knownHotspots` (and pre-filtered mutations) from those databases as inputs.
-- Statistical driver tests (MutSigCV, 20/20+ random forest, OncodriveFML); **users should rely on:** dedicated external tools — the 20/20 rule is a deterministic heuristic only.
+- The manual curation Vogelstein et al. applied to genes with few mutations (noted in [6]); not reproducible.
+- Gene-specific knowledge such as "only APC truncations in the N-terminal 1600 residues are drivers" [1].
+- 20/20+ (random forest on external features such as VEST and conservation scores) [2], MutSigCV, OncodriveFML, CADD/SIFT/PolyPhen: use the external tools. `ScoreDriverPotential` returns `max(f_OG, f_TSG)`, the rule's own evidence strength.
+- Curated hotspot catalogs: supply `knownHotspots`.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Strict `>` vs `≥` 0.20 | Assumption | Boundary genes at exactly 20% | accepted | Vogelstein/Tokheim "more than 20%" [1][2]; OncodriveROLE writes "≥" [3] — see ASM/Assumption #2 |
-| 2 | Dual-pass tie-break by dominant fraction | Assumption | Atypical genes passing both criteria | accepted | Source silent; deterministic resolution |
+| 1 | Strict `>` 0.20 | Source choice | Genes at exactly 20% | accepted | Main text ">20%" [1]; [3][6][7] use `≥` |
+| 2 | 5% ceiling, count floors | Secondary sources | Table S2A of [1] could not be opened; values are those reproduced by [5][6][7] | accepted | — |
+| 3 | TP53-pattern driver selection | Generalisation | A TSG passing both criteria keeps recurrent mutations too | accepted | [5] states it for TP53 |
 
 ## 6. Edge Cases and Limitations
 
@@ -144,6 +148,8 @@ Recurrence is detected by counting missense mutations per protein position in a 
 |------|-------------------|-----------|
 | Empty mutation list | Ambiguous, fractions 0 | No evidence to classify |
 | Truncating fraction exactly 0.20 | Not a TumorSuppressor | Strict `>` per "more than 20%" [1] |
+| TSG score exactly 0.05 with `f_OG > 0.20` | Oncogene | [5][6] |
+| Singleton missense in a driver gene | Not a driver mutation | [1][5] |
 | Single missense at a position | Not recurrent (`f_OG` unaffected) | Recurrence needs ≥ 2 [4] |
 | Null inputs | `ArgumentNullException` | Contract |
 
@@ -180,3 +186,6 @@ DriverGeneClassification c = ClassifyGene(idh1);
 2. Tokheim C, Karchin R. 2020. Somatic selection distinguishes oncogenes and tumor suppressor genes. Bioinformatics 36(6):1712–1719. https://doi.org/10.1093/bioinformatics/btz759
 3. Schroeder MP, Rubio-Perez C, Tamborero D, Gonzalez-Perez A, Lopez-Bigas N. 2014. OncodriveROLE classifies cancer driver genes in loss of function and activating mode of action. Bioinformatics 30(17):i549–i555. https://doi.org/10.1093/bioinformatics/btu467
 4. Miller ML, Reznik E, Gauthier NP, et al. 2017. Identification and analysis of mutational hotspots in oncogenes and tumour suppressors. Oncotarget 8(20):33321–33333. https://doi.org/10.18632/oncotarget.15514
+5. Pereira B, et al. 2016. The somatic mutation profiles of 2,433 breast cancers refine their genomic and transcriptomic landscapes. Nat Commun 7:11479. https://doi.org/10.1038/ncomms11479
+6. KarchinLab/2020plus, `src/classify/python/vogelstein_classifier.py` and `src/features/python/feature_utils.py`. https://github.com/KarchinLab/2020plus
+7. Van den Eynden J, Fierro AC, Verbeke LPC, Marchal K. 2015. SomInaClust. BMC Bioinformatics 16:125. https://doi.org/10.1186/s12859-015-0555-7

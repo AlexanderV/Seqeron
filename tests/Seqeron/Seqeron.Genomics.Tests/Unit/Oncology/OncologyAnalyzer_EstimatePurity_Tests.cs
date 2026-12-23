@@ -105,6 +105,44 @@ public class OncologyAnalyzer_EstimatePurity_Tests
             "Null variant collection is invalid");
     }
 
+    // A site with no coverage has no VAF (0/0): it must not enter the median as ρ = 0.
+    [Test]
+    public void EstimatePurityFromVAF_UncoveredSites_AreExcludedFromMedian()
+    {
+        double purity = OncologyAnalyzer.EstimatePurityFromVAF(new[] { Het(40, 100), Het(0, 0), Het(0, 0) });
+
+        Assert.That(purity, Is.EqualTo(0.8).Within(1e-12));
+    }
+
+    [Test]
+    public void EstimatePurityFromVAF_OnlyUncoveredSites_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimatePurityFromVAF(new[] { Het(0, 0) }));
+    }
+
+    // CN_n = 1 (non-PAR X of an XY individual): v = mπ / [(1−π) + π·n_tot], so π = v / [m + v(1 − n_tot)].
+    // π=0.6,m=1,n=1: v = 0.6 ; π=0.7,m=2,n=3: v = 1.4/2.4 = 7/12 ; π=1,m=1,n=5: v = 0.2.
+    [TestCase(0.6, 1, 1, 0.6)]
+    [TestCase(0.5833333333333334, 2, 3, 0.7)]
+    [TestCase(0.2, 1, 5, 1.0)]
+    public void EstimatePurity_NormalCopyNumberOne_RecoversPurity(double vaf, int m, int n, double expected)
+    {
+        var variant = new OncologyAnalyzer.PurityVariant(vaf, m, n) { NormalCopyNumber = 1 };
+
+        Assert.That(OncologyAnalyzer.EstimatePurity(new[] { variant }), Is.EqualTo(expected).Within(1e-12));
+    }
+
+    [Test]
+    public void EstimatePurity_NormalCopyNumber_DefaultsToDiploidAndRejectsZero()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(new OncologyAnalyzer.PurityVariant(0.3, 1, 2).NormalCopyNumber, Is.EqualTo(2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.EstimatePurity(
+                new[] { new OncologyAnalyzer.PurityVariant(0.3, 1, 2) { NormalCopyNumber = 0 } }));
+        });
+    }
+
     #endregion
 
     #region EstimatePurity (allele-specific, π = 2v / [m + v(2 − n_tot)])

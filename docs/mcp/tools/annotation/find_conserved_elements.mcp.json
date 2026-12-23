@@ -5,11 +5,12 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.FindConservedElements",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1222",
-  "description": "Identify conserved genomic elements from per-position conservation scores (runs above threshold).",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.",
   "inputSchema": {
     "type": "object",
     "properties": {
+      "maxGap": {"type": "integer", "description": "Maximum distance between joined positions", "default": 10},
       "scores": {
         "type": "array",
         "minItems": 1,
