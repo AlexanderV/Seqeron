@@ -20,7 +20,7 @@ Returns whether an amino acid belongs to Dunker's disorder-promoting set `{A, R,
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L876](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L876)
+- Source: [DisorderPredictor.cs#L1470](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1470)
 
 ## Input Schema
 

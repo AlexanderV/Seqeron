@@ -2839,7 +2839,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_propensity", Title = "Disorder — TOP-IDP Propensity", ReadOnly = true)]
-    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008).")]
+    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues.")]
     public static DisorderPropensityResult DisorderPropensity(
         [Description("Single amino acid letter (length-1 string).")] string aminoAcid)
     {

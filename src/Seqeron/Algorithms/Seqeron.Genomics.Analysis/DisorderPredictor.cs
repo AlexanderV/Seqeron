@@ -14,8 +14,9 @@ namespace Seqeron.Genomics.Analysis;
 /// are used.</para>
 ///
 /// <para><b>Expected accuracy.</b>
-/// Single-scale predictors such as TOP-IDP achieve AUC ≈ 0.65-0.72 on DisProt
-/// benchmarks (Campen et al. 2008, PMC2676888). For comparison:
+/// TOP-IDP is a single-residue scale: Campen et al. (2008, PMC2676888) report an area-ratio value
+/// (ARV) of 0.761 for order/disorder discrimination on 21-residue windows, against 0.687 for the
+/// best of 517 previously published scales (the paper reports no AUC). For comparison:
 /// IUPred2A (Mészáros et al. 2018, NAR 46:W315-W320, PMID 29860432) — AUC ≈ 0.75-0.80;
 /// flDPnn (Hu et al. 2021, NAR 49:e80, PMID 34023900) — AUC ≈ 0.85-0.90;
 /// Critical Assessment of Intrinsic Disorder (CAID) benchmark
@@ -55,7 +56,9 @@ public static class DisorderPredictor
     // Source: Campen et al. (2008) "TOP-IDP-Scale: A New Amino Acid Scale Measuring
     //   Propensity for Intrinsic Disorder" Protein Pept Lett 15(9):956-963.
     //   PMC2676888, PMID 18991772, Table 2.
-    // Ranking (order→disorder): W,F,Y,I,M,L,V,N,C,T,A,G,R,D,H,Q,S,K,E,P
+    // Ranking by value (order→disorder): W,F,Y,I,M,L,V,N,C,T,A,G,R,D,H,Q,S,K,E,P.
+    // The abstract's rank string and Table 2's column order print "Q,K,S"; Figure 2A plots
+    // Q,S,K with normalized bar heights S ≈ 0.655, K ≈ 0.786, confirming S = 0.341, K = 0.586.
     private static readonly Dictionary<char, double> DisorderPropensity = new()
     {
         ['A'] = 0.060,
@@ -81,7 +84,8 @@ public static class DisorderPredictor
     };
 
     // Disorder-promoting amino acids — Dunker et al. (2001) J Mol Graph Model 19:26-59.
-    // PMID 11381529. Confirmed by Campen et al. (2008) TOP-IDP ranking.
+    // PMID 11381529. The order- and disorder-promoting residues are restated in the
+    // Introduction of Campen et al. (2008), PMC2676888.
     private static readonly HashSet<char> DisorderPromotingSet =
         new() { 'A', 'R', 'G', 'Q', 'S', 'P', 'E', 'K' };
 
@@ -94,13 +98,13 @@ public static class DisorderPredictor
     private static readonly HashSet<char> AmbiguousSet =
         new() { 'H', 'M', 'T', 'D' };
 
-    // Pre-sorted cached lists for public API.
+    // Pre-sorted cached read-only lists for public API (not castable to a mutable List<char>).
     private static readonly IReadOnlyList<char> CachedDisorderPromoting =
-        new List<char>(DisorderPromotingSet.OrderBy(c => c));
+        DisorderPromotingSet.OrderBy(c => c).ToList().AsReadOnly();
     private static readonly IReadOnlyList<char> CachedOrderPromoting =
-        new List<char>(OrderPromotingSet.OrderBy(c => c));
+        OrderPromotingSet.OrderBy(c => c).ToList().AsReadOnly();
     private static readonly IReadOnlyList<char> CachedAmbiguous =
-        new List<char>(AmbiguousSet.OrderBy(c => c));
+        AmbiguousSet.OrderBy(c => c).ToList().AsReadOnly();
 
     // TOP-IDP normalization constants — Campen et al. (2008) Table 2.
     private const double TopIdpMin = -0.884;  // W (most order-promoting)
@@ -296,7 +300,7 @@ public static class DisorderPredictor
         double disorderThreshold,
         int minRegionLength)
     {
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Calculate per-residue disorder scores
         var residuePredictions = CalculatePerResidueScores(sequence, windowSize, disorderThreshold);
@@ -611,7 +615,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(regionSequence))
             throw new ArgumentException("Region sequence must be non-empty.", nameof(regionSequence));
 
-        return ClassifyFlavorWindow(regionSequence.ToUpperInvariant(), lowComplexity: false);
+        return ClassifyFlavorWindow(SequenceCase.ToUpperAscii(regionSequence), lowComplexity: false);
     }
 
     /// <summary>
@@ -732,7 +736,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         int length = seq.Length;
 
         var regions = disorderedRegions?.ToList() ?? new List<(int Start, int End)> { (0, length - 1) };
@@ -886,7 +890,7 @@ public static class DisorderPredictor
     private static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegionsCore(
         string sequence, int triggerWindow, double triggerThreshold, double extensionThreshold, int minLength)
     {
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         if (sequence.Length < triggerWindow)
             yield break;
 
@@ -1008,7 +1012,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<(int, int, double)>();
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Per-residue disorder scores (normalized TOP-IDP, higher = more disordered).
         // Uses the unguarded core: MoRFs need only the per-residue scores, not the uncalibrated
@@ -1168,7 +1172,7 @@ public static class DisorderPredictor
             {
                 if (fields.Length < 3 || fields[1].Length != 1)
                     throw new FormatException("ANCHOR2 interface-composition line must be 'index AA fraction'.");
-                composition.Add((char.ToUpperInvariant(fields[1][0]), ParseDouble(fields[2])));
+                composition.Add((SequenceCase.ToUpperAscii(fields[1][0]), ParseDouble(fields[2])));
             }
 
             return new Iupred2aParameters(iupredMatrix, histogram.ToArray(), hMin, hMax, anchorMatrix, composition.ToArray());
@@ -1201,7 +1205,7 @@ public static class DisorderPredictor
             {
                 if (fields.Length < 3 || fields[0].Length != 1 || fields[1].Length != 1)
                     throw new FormatException("IUPred2A energy-matrix line must be 'AA1 AA2 value'.");
-                char a = char.ToUpperInvariant(fields[0][0]), b = char.ToUpperInvariant(fields[1][0]);
+                char a = SequenceCase.ToUpperAscii(fields[0][0]), b = SequenceCase.ToUpperAscii(fields[1][0]);
                 if (a >= 128 || b >= 128)
                     throw new FormatException("IUPred2A energy-matrix residue codes must be ASCII letters.");
                 matrix[a, b] = ParseDouble(fields[2]);
@@ -1250,7 +1254,7 @@ public static class DisorderPredictor
         ArgumentNullException.ThrowIfNull(parameters);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<double>();
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         return Iupred2LongCore(seq, parameters);
     }
 
@@ -1307,7 +1311,7 @@ public static class DisorderPredictor
         ArgumentNullException.ThrowIfNull(parameters);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<double>();
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         int n = seq.Length;
 
         var iupred = SmoothIupred(Iupred2LongCore(seq, parameters), Anchor2IupredWindow);
@@ -1443,11 +1447,18 @@ public static class DisorderPredictor
     #region Utility Methods
 
     /// <summary>
-    /// Gets disorder propensity for an amino acid.
+    /// Gets the raw (unnormalized) TOP-IDP disorder propensity of an amino acid —
+    /// Campen et al. (2008), Table 2: W = −0.884 (most order-promoting) … P = 0.987.
     /// </summary>
+    /// <remarks>
+    /// Case-insensitive for ASCII letters. The paper defines values for the 20 standard residues
+    /// only; every other character returns 0, which is a placeholder and not a scale value
+    /// (use <see cref="DisorderPromotingAminoAcids"/> and its sibling lists to test whether a
+    /// residue is one of the 20).
+    /// </remarks>
     public static double GetDisorderPropensity(char aminoAcid)
     {
-        return DisorderPropensity.GetValueOrDefault(char.ToUpperInvariant(aminoAcid), 0);
+        return DisorderPropensity.GetValueOrDefault(SequenceCase.ToUpperAscii(aminoAcid), 0);
     }
 
     /// <summary>
@@ -1458,7 +1469,7 @@ public static class DisorderPredictor
     /// </summary>
     public static bool IsDisorderPromoting(char aminoAcid)
     {
-        return DisorderPromotingSet.Contains(char.ToUpperInvariant(aminoAcid));
+        return DisorderPromotingSet.Contains(SequenceCase.ToUpperAscii(aminoAcid));
     }
 
     /// <summary>
