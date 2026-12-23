@@ -65,6 +65,106 @@ public class RnaSecondaryStructure_NumericLimits_Tests
         Assert.That(CalculateRegionUnpairedProbability("GGGAAACCC", 2, 3, temperature: t), Is.EqualTo(0.0).Within(1e-9));
     }
 
+    // The GGUC/CUGG three-stack term reads only V(i+3,j−3): its two middle pairs must still respect the constraint.
+    // ViennaRNA at 10 K, positions 1-2 unpaired: MFE −53.51 → −37.56, ΔG_open = 15.95 (and P = 0 to double precision).
+    [Test]
+    public void RegionAccessibility_GgucCuggMiddlePairsForbidden_ConstrainedMfe_MatchesViennaRNA()
+    {
+        const string s = "GGUCGCGAAAGCGGGUC";
+        Assert.That(CalculateRegionOpeningEnergy(s, 2, 2, temperature: 10), Is.EqualTo(15.95).Within(0.05));
+    }
+
+    private static string Tile(string unit, int length)
+        => string.Concat(Enumerable.Repeat(unit, length / unit.Length + 1))[..length];
+
+    // The full window's scaled partition function is ≈ 1e−270 at the default pf_scale. L < n, so the reference is
+    // ViennaRNA 2.7.2 probs_window (PROBS_WINDOW_UP, u = 1) with W = 1100, L = 100.
+    [Test]
+    public void WindowedPartition_PeriodicGcHairpinsFullWindow_MatchesViennaRNA()
+    {
+        var r = CalculateWindowedPartition(Tile("GGGGGGGGCGAAAGCCCCCCCC", 1100), 1100, 100, 1);
+        foreach (var (y, expected) in new[]
+                 {
+                     (0, 0.0947391), (4, 0.0936750), (8, 0.0775056), (11, 1.0), (14, 1.585e-5), (550, 6.26e-5),
+                     (1099, 0.8905627),
+                 })
+            Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(expected).Within(2e-3), $"position {y}");
+    }
+
+    // Above ≈ 62 °C the default per-nucleotide scale is 1, so the ensemble of a long GC helix overflows a double. W = L = n
+    // is the whole-sequence ensemble, the reference here (ViennaRNA's default file lacks the NNDB bulge degeneracy term,
+    // which dominates a homopolymer helix, so its numbers differ).
+    [TestCase(248)]
+    [TestCase(498)]
+    public void WindowedPartition_LongGcHelixHighTemperature_EqualsWholeSequence(int arm)
+    {
+        string s = new string('G', arm) + "GAAA" + new string('C', arm);
+        const double t = 343.15;
+        var r = CalculateWindowedPartition(s, s.Length, s.Length, 1, temperature: t);
+        var whole = CalculatePartitionFunction(s, temperature: t);
+
+        for (int y = 0; y < s.Length; y++)
+            Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(whole.UnpairedProbabilities[y]).Within(1e-7), $"position {y}");
+        foreach (var (pair, p) in whole.BasePairProbabilities.Where(kv => kv.Value > 1e-6))
+            Assert.That(r.BasePairProbabilities[pair], Is.EqualTo(p).Within(1e-7), $"pair {pair}");
+    }
+
+    // No single pf_scale holds both the A-only windows and the GC-helix windows. A region's value depends only on the
+    // windows containing it, so shortening the A run must not change it; the A-only positions are certainly unpaired.
+    [Test]
+    public void WindowedPartition_ARichAndGcRichWindows_IsComputed()
+    {
+        string stem = new string('G', 298) + "GAAA" + new string('C', 298);
+        var r = CalculateWindowedPartition(new string('A', 700) + stem, 600, 600, 1);
+        var shorter = CalculateWindowedPartition(new string('A', 650) + stem, 600, 600, 1);
+
+        Assert.That(r.UnpairedProbabilities[0][0], Is.EqualTo(1.0).Within(1e-9));
+        Assert.That(r.UnpairedProbabilities[99][0], Is.EqualTo(1.0).Within(1e-9));
+        for (int y = 600; y < 1300; y += 7)
+        {
+            Assert.That(r.UnpairedProbabilities[y][0], Is.InRange(0.0, 1.0), $"position {y}");
+            if (y >= 650 + 599) // every window containing y lies within both sequences' common suffix
+                Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(shorter.UnpairedProbabilities[y - 50][0]).Within(1e-7),
+                    $"position {y}");
+        }
+        Assert.That(r.UnpairedProbabilities[1001][0], Is.GreaterThan(0.99)); // the GAAA loop
+    }
+
+    // Below 200 K the windowed recursions run in extended-exponent arithmetic; W = L = n must reproduce the
+    // double-precision whole-sequence ensemble (the sequences include a GGUC/CUGG three-stack).
+    [TestCase("GGUCGCGAAAGCGGGUC", 150.0)]
+    [TestCase("GGUCGCGAAAGCGCUGGAAAGGGGAAACCCC", 199.0)]
+    [TestCase("GCGCUAGCUAGGCGAUCGAUGCGCAUGCUAGCUAGGGCCCGAAAGGGCCCUAGC", 100.0)]
+    public void WindowedPartition_ExtendedArithmetic_EqualsWholeSequence(string s, double t)
+    {
+        var r = CalculateWindowedPartition(s, s.Length, s.Length, 3, temperature: t);
+        var whole = CalculatePartitionFunction(s, temperature: t);
+        for (int y = 0; y < s.Length; y++)
+        {
+            Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(whole.UnpairedProbabilities[y]).Within(1e-9), $"position {y}");
+            if (y >= 2)
+                Assert.That(r.UnpairedProbabilities[y][2],
+                    Is.EqualTo(CalculateRegionUnpairedProbability(s, y, 3, temperature: t)).Within(1e-9), $"region at {y}");
+        }
+        foreach (var (pair, p) in whole.BasePairProbabilities.Where(kv => kv.Value > 1e-9))
+            Assert.That(r.BasePairProbabilities[pair], Is.EqualTo(p).Within(1e-9), $"pair {pair}");
+    }
+
+    // T → 0: every window is its ground state, for GGGAAACCC the 2-pair ((....)). (ViennaRNA at −269 °C: −25.26, next
+    // state −25.17, a Boltzmann factor of 2e−5).
+    [TestCase(4.15)]
+    [TestCase(1e-12)]
+    [TestCase(double.Epsilon)]
+    public void WindowedPartition_NearZeroTemperature_GroundState(double t)
+    {
+        var r = CalculateWindowedPartition("GGGAAACCC", 9, 9, 1, temperature: t);
+        Assert.That(r.Temperature, Is.EqualTo(t));
+        Assert.That(r.BasePairProbabilities.Where(kv => kv.Value > 1e-4).Select(kv => kv.Key),
+            Is.EquivalentTo(new[] { (0, 7), (1, 6) }));
+        for (int y = 0; y < 9; y++)
+            Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(y is 0 or 1 or 6 or 7 ? 0.0 : 1.0).Within(1e-4));
+    }
+
     [TestCase(int.MaxValue)]
     [TestCase(int.MaxValue - 1)]
     [TestCase(int.MaxValue - 8)]
