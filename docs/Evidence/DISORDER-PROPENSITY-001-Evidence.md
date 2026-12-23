@@ -56,6 +56,16 @@
 
 ---
 
+### Campen et al. (2008) — author manuscript full text (primary, re-checked 2026-12-23)
+
+**URL:** https://scholarworks.indianapolis.iu.edu/server/api/core/bitstreams/f32a416a-0cda-46bb-95e6-84a3569f36f7/content (PDF, NIH author manuscript; downloaded and read in full)
+
+- Table 2 "Top-IDP" row: all 20 values equal the dataset below.
+- Introduction: order-promoting = W, Y, F, I, L, V, C, N; disorder-promoting = A, R, G, Q, S, P, E, K (cites Dunker et al. 2001 among others) — the primary confirmation of both 8-residue sets.
+- Figure 2A (scales min-max normalized to [0,1]; extracted with `pdfimages`, black bar heights measured, 0–1.0 = 410.5 px): x-axis order W F Y I M L V N C T A G R D H Q **S K** E P. All 19 non-zero bars equal (value + 0.884)/1.871 within 0.0017 (S 0.655, K 0.787; a swap would differ by 0.131).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Campen et al. (2008)
@@ -65,7 +75,7 @@
 ### From the implementation contract (GetValueOrDefault)
 
 1. **Unknown residue → 0.0:** `GetDisorderPropensity` returns 0.0 for any character not in the 20-residue scale (lookup default). This is an implementation contract, not a value defined by the source — recorded as an assumption.
-2. **Case handling:** input is upper-cased before lookup, so 'p' and 'P' return the same value.
+2. **Case handling:** ASCII letters are upper-cased before lookup, so 'p' and 'P' return the same value; non-ASCII characters are not folded (U+017F is not serine).
 
 ---
 
@@ -113,7 +123,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Unknown-residue propensity = 0.0** — Campen (2008) defines values only for the 20 standard residues; returning 0.0 for any out-of-scale character is an implementation contract (`GetValueOrDefault(..., 0)`), not a source-defined value. Tested as a documented contract, not against the source.
-2. **ASSUMPTION: Ranking-vs-value discrepancy for S/K** — the Campen (2008) and Wikipedia rendered ranking strings place "...Q, K, S, E, P", whereas the per-residue Table 2 values give S=0.341 < K=0.586 (so by value the order is Q, S, K, E, P). The numeric Table 2 values are authoritative and are what the implementation and tests use; the ranking string is a presentation-order artifact. No correctness impact on the four scope methods (which use values and set membership, not the rank string).
+2. **Resolved (2026-12-23): ranking-vs-value discrepancy for S/K** — the abstract ranking and the Table 2 column order print "...Q, K, S, E, P" while the values give S=0.341 < K=0.586. Figure 2A of the paper settles it (see below): no assumption remains.
 
 ---
 
@@ -139,3 +149,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: B15 re-review — primary full text and Figure 2A check; S/K discrepancy resolved.

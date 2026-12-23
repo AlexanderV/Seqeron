@@ -45,4 +45,19 @@ public class PredictSignalPeptideTests
             Assert.That(sp.IsLikelySignalPeptide, Is.True);
         });
     }
+
+    // sigcleave: 12.135 at mature start 39 is the best site within the first 40 positions (von Heijne 1986 range).
+    [Test]
+    public void PredictSignalPeptide_ForwardsThresholdAndSearchLength()
+    {
+        var sp = AnalysisTools.PredictSignalPeptide(Ach2Drome, minWeight: 13.0, searchLength: 40);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(39));
+            Assert.That(sp.Score, Is.EqualTo(12.135281025149874).Within(1e-9));
+            Assert.That(sp.IsLikelySignalPeptide, Is.False);
+            Assert.That(() => AnalysisTools.PredictSignalPeptide(Ach2Drome, searchLength: 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+        });
+    }
 }

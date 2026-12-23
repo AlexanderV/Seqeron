@@ -188,6 +188,8 @@ per exterior end, specific-heat smoothing) — the exact Boltzmann sum over `eva
 | `temperature ≤ 0`, NaN, ∞ | `ArgumentOutOfRangeException` |
 | very cold (< ≈ 5 K) | ground state: `G = MFE`, `P(MFE) = 1` |
 | very long / cold | `Z = +∞`, `LogPartitionFunction` finite |
+| > 46340 nt | `ArgumentException` (the n×n tables would exceed the largest .NET array) |
+| `minLoopSize` ≥ length | open chain (no overflow for any `int`) |
 
 ### 6.2 Limitations
 

@@ -60,8 +60,9 @@ public class PopulationSnapshotTests
             TajimasD = Math.Round(stats.TajimasD, 4),
             stats.SegregratingSites,
             stats.SampleSize,
-            HetObs = Math.Round(stats.HeterozygosityObserved, 4),
-            HetExp = Math.Round(stats.HeterozygosityExpected, 4)
+            HetExpUnbiased = Math.Round(stats.HeterozygosityExpectedUnbiased, 4),
+            HetExp = Math.Round(stats.HeterozygosityExpected, 4),
+            stats.AnalyzedSites
         });
     }
 

@@ -137,10 +137,10 @@ public class ProteinMotifFinderMutationTests
     public void FindMotifByPattern_SingleResidues_ExactInformationContent()
     {
         // "RGD": three fully-specified positions ⇒ IC = 3·log₂(20/1) = 3·log₂(20).
-        // E-value = (N − L + 1)·2^(−IC) = 5 · 20⁻³ = 5/8000.
+        // E-value = (N − L + 1)·p(R)·p(G)·p(D), Swiss-Prot frequencies (Nevill-Manning et al. 1998).
         var match = FindMotifByPattern("AARGDAA", "RGD").Single();
         Assert.That(match.Score, Is.EqualTo(3 * Math.Log2(20)).Within(Tol));
-        Assert.That(match.EValue, Is.EqualTo(5.0 / 8000.0).Within(1e-12));
+        Assert.That(match.EValue, Is.EqualTo(5 * 0.0540978 * 0.0695071 * 0.0535222).Within(1e-15));
     }
 
     [Test]

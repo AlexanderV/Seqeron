@@ -10,8 +10,8 @@ public class NucleotideDiversityTests
     public void NucleotideDiversity_Schema_ValidatesCorrectly()
     {
         Assert.DoesNotThrow(() => PopulationTools.NucleotideDiversity(new[] { "AAAA", "TTTT" }));
-        // Single sequence is valid input; returns 0.
-        Assert.DoesNotThrow(() => PopulationTools.NucleotideDiversity(new[] { "ACGT" }));
+        // Single sequence is valid input; π is undefined (null).
+        Assert.That(PopulationTools.NucleotideDiversity(new[] { "ACGT" }).Pi, Is.Null);
     }
 
     [Test]

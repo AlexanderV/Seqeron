@@ -49,7 +49,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `compute_ta_3utr` | TargetScan context++ feature TA_3UTR (Garcia et al. 2011; Agarwal et al. 2015): TA = log10(N), N = total number of non-overlapping canonical 8mer + 7mer-m8 + 7mer-A1 sites of the miRNA seed (nt 2-8) across the supplied 3'UTRs (bare 6mers and offset 6mers are not counted; scan is left-to-right greedy). |
 | `cpat_coding_probability` | CPAT (Wang et al. 2013): ORF candidates scored by transcript length, ORF length, Fickett TESTCODE and hexamer score; logistic coding probability. |
 | `cpat_train` | Train a CPAT model (Wang et al. 2013) from supplied sequences: hexamer tables (make_hexamer_tab text), logistic coefficients (R glm binomial IRLS), TG-ROC cutoff, deviance, sensitivity / specificity. |
-| `cpg_observed_expected` | Compute CpG observed/expected ratio for a sequence. |
+| `cpg_observed_expected` | Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG. |
 | `create_mirna` | Build a MiRna record (T→U normalized) with seed metadata. |
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
 | `detect_differential_splicing` | Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold. |
@@ -66,7 +66,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_branch_points` | Find branch-point candidates: human yUnAy (Gao et al. 2008) or yeast UACUAAC. |
 | `find_centered_sites` | Find centered miRNA target sites (Shin et al. 2010, Mol Cell 38:789): sites without perfect seed pairing (miRNA nt 2-7 not all Watson-Crick) that pair the miRNA centre with >= 11 contiguous Watson-Crick pairs (nt 4-14, 5-15 or 4-15; G:U wobble does not count). |
 | `find_conserved_elements` | Identify conserved genomic elements from per-position conservation scores (runs above threshold). |
-| `find_cpg_islands` | Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E). |
+| `find_cpg_islands` | Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65. |
 | `find_cpg_sites` | Return all CpG dinucleotide start positions in a sequence. |
 | `find_deletions` | Detect only deletions between two DNA sequences. |
 | `find_discordant_pairs` | Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation). |
