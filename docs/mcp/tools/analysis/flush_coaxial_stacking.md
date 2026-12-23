@@ -42,9 +42,10 @@ though there were no backbone break (NNDB "Coaxial Stacking" §8.2; §8.4 exampl
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

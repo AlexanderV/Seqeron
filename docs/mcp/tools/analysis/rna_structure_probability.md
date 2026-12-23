@@ -36,9 +36,9 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | temperature is not a positive finite number |
+| Code | Message | When |
+|------|---------|------|
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

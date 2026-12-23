@@ -24,7 +24,8 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     { "name": "GC onto CG", "input": { "base5_1": "G", "base3_1": "C", "base5_2": "C", "base3_2": "G" }, "output": { "energy": -3.42 } }

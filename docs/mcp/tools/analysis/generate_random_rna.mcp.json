@@ -21,7 +21,8 @@
         "default": 0.5
       },
       "seed": {
-        "type": "integer"
+        "type": ["integer", "null"],
+        "default": null
       }
     },
     "required": [
@@ -40,10 +41,9 @@
     ]
   },
   "errors": [
-    {
-      "code": 1002,
-      "message": "gcContent must be in [0, 1]"
-    }
+    {"code": 1002, "message": "capacity ('{value}') must be a non-negative value.", "condition": "length < 0"},
+    {"code": 1002, "message": "gcContent must be in [0, 1].", "condition": "gcContent outside [0, 1] or NaN"},
+    {"code": 1002, "message": "Array dimensions exceeded supported range.", "condition": "length near 2147483647 (exceeds the largest array)"}
   ],
   "examples": [
     {
