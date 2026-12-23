@@ -16,6 +16,8 @@ Extract features from GenBank records by feature type.
 
 Extracts sequence features from GenBank records. Can filter by feature type (gene, CDS, mRNA, exon, etc.). Returns feature locations, qualifiers, and counts by type.
 
+Features carry `qualifierValues` (every value of a repeated qualifier such as `db_xref`; `qualifiers` keeps the last one).
+
 ## Core Documentation Reference
 
 - Source: [GenBankParser.cs#L531](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs#L531)

@@ -2379,7 +2379,7 @@ public class FileIoFuzzTests
         rec.SequenceLength.Should().Be(40, "the declared LOCUS length");
         rec.MoleculeType.Should().Be("DNA");
         rec.Topology.Should().Be("linear");
-        rec.Definition.Should().Be("Test sequence for fuzzing.");
+        rec.Definition.Should().Be("Test sequence for fuzzing");
         rec.Accession.Should().Be("TEST001");
 
         rec.Features.Should().HaveCount(2, "the gene and CDS features");

@@ -20,7 +20,21 @@ public static class SequenceIO
         int Start,
         int End,
         char Strand,
-        IReadOnlyDictionary<string, string> Qualifiers);
+        IReadOnlyDictionary<string, string> Qualifiers)
+    {
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<string>>? _values;
+
+        /// <summary>The INSDC location string (join/complement structure), when known.</summary>
+        public string? Location { get; init; }
+
+        /// <summary>All values of each qualifier, in file order.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> QualifierValues
+        {
+            get => _values ?? (Qualifiers ?? new Dictionary<string, string>())
+                .ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)new[] { kv.Value });
+            init => _values = value;
+        }
+    }
 
     /// <summary>
     /// Represents a reference citation.
@@ -124,259 +138,105 @@ public static class SequenceIO
             yield return record;
     }
 
+    // Parsing and writing are GenBankParser's; this class only maps to its format-neutral records.
     private static SequenceRecord? ParseGenBankRecord(string content)
     {
-        var lines = content.Split('\n');
+        var records = GenBankParser.Parse(content).Take(1).ToList();
+        return records.Count > 0 ? ToSequenceRecord(records[0]) : null;
+    }
 
-        string? id = null;
-        string? accession = null;
-        string? description = null;
-        string? organism = null;
-        var taxonomy = new StringBuilder();
-        DateTime? date = null;
-        var features = new List<SequenceFeature>();
-        var references = new List<Reference>();
-        var metadata = new Dictionary<string, string>();
-        var sequence = new StringBuilder();
-
-        bool inFeatures = false;
-        bool inSequence = false;
-        bool inTaxonomy = false;
-        var currentFeature = new StringBuilder();
-
-        foreach (var rawLine in lines)
+    private static SequenceRecord ToSequenceRecord(GenBankParser.GenBankRecord record)
+    {
+        var features = record.Features.Select(f => new SequenceFeature(
+            f.Key,
+            f.Location.Start,
+            f.Location.End,
+            f.Location.IsComplement ? '-' : '+',
+            f.Qualifiers)
         {
-            string line = rawLine.TrimEnd('\r');
+            Location = f.Location.RawLocation,
+            QualifierValues = f.QualifierValues
+        }).ToList();
 
-            if (line.StartsWith("LOCUS"))
-            {
-                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length > 1) id = parts[1];
-                if (parts.Length > 6)
-                {
-                    // Try parse date (GenBank format: DD-MMM-YYYY)
-                    var dateStr = parts[^1];
-                    if (DateTime.TryParseExact(dateStr, "dd-MMM-yyyy",
-                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
-                    {
-                        date = parsedDate;
-                    }
-                }
-            }
-            else if (line.StartsWith("ACCESSION"))
-            {
-                accession = line.Substring(12).Trim().Split(' ')[0];
-            }
-            else if (line.StartsWith("DEFINITION"))
-            {
-                description = line.Substring(12).Trim();
-            }
-            else if (line.StartsWith("  ORGANISM"))
-            {
-                organism = line.Substring(12).Trim();
-                inTaxonomy = true;
-            }
-            else if (inTaxonomy && line.StartsWith("            "))
-            {
-                taxonomy.Append(line.Trim());
-            }
-            else if (line.StartsWith("FEATURES"))
-            {
-                inFeatures = true;
-                inTaxonomy = false;
-            }
-            else if (line.StartsWith("ORIGIN"))
-            {
-                inFeatures = false;
-                inSequence = true;
+        var references = record.References.Select(r => new Reference(
+            r.Number, r.Authors, r.Title, r.Journal, r.PubMed.Length > 0 ? r.PubMed : null)).ToList();
 
-                // Process last feature
-                if (currentFeature.Length > 0)
-                {
-                    var feature = ParseGenBankFeature(currentFeature.ToString());
-                    if (feature != null) features.Add(feature.Value);
-                }
-            }
-            else if (inFeatures)
-            {
-                // Feature line - check if it's a new feature type
-                // Feature types start at column 5 (0-indexed) and are followed by location
-                if (line.Length > 21 && line.StartsWith("     ") && !line.StartsWith("                     "))
-                {
-                    // New feature type (starts at column 5, not indented qualifier)
-                    if (currentFeature.Length > 0)
-                    {
-                        var feature = ParseGenBankFeature(currentFeature.ToString());
-                        if (feature != null) features.Add(feature.Value);
-                    }
-                    currentFeature.Clear();
-                }
-                currentFeature.AppendLine(line);
-            }
-            else if (inSequence && !line.StartsWith("//"))
-            {
-                // Sequence line: remove numbers and spaces
-                var seqLine = Regex.Replace(line, @"[\s\d]", "");
-                sequence.Append(seqLine);
-            }
+        var metadata = new Dictionary<string, string>(record.AdditionalFields);
+        void Add(string key, string? value)
+        {
+            if (!string.IsNullOrEmpty(value)) metadata[key] = value;
         }
-
-        if (id == null)
-            return null;
+        Add("MoleculeType", record.MoleculeType);
+        Add("Topology", record.Topology);
+        Add("Division", record.Division);
+        Add("Version", record.Version);
+        Add("Keywords", string.Join("; ", record.Keywords));
+        Add("Comment", record.Comment);
+        if (record.LengthUnit == "aa") Add("LengthUnit", "aa");
 
         return new SequenceRecord(
-            Id: id,
-            Accession: accession,
-            Description: description,
-            Sequence: sequence.ToString().ToUpperInvariant(),
-            Organism: organism,
-            Taxonomy: taxonomy.ToString(),
-            Date: date,
+            Id: record.Locus,
+            Accession: record.Accession.Length > 0 ? record.Accession : null,
+            Description: record.Definition.Length > 0 ? record.Definition : null,
+            Sequence: record.Sequence,
+            Organism: record.Organism.Length > 0 ? record.Organism : null,
+            Taxonomy: record.Taxonomy,
+            Date: record.Date,
             Features: features,
             References: references,
             Metadata: metadata);
     }
 
-    private static SequenceFeature? ParseGenBankFeature(string content)
-    {
-        var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length == 0) return null;
-
-        // First line: type and location
-        var firstLine = lines[0].TrimEnd('\r');
-        var match = Regex.Match(firstLine, @"^\s{5}(\S+)\s+(.+)$");
-        if (!match.Success) return null;
-
-        string type = match.Groups[1].Value;
-        string location = match.Groups[2].Value;
-
-        // Parse location
-        char strand = '+';
-        int start = 0, end = 0;
-
-        if (location.StartsWith("complement("))
-        {
-            strand = '-';
-            location = location.Substring(11, location.Length - 12);
-        }
-
-        // Handle join() and other complex locations by taking the overall range
-        var numbers = Regex.Matches(location, @"\d+").Cast<Match>().Select(m => int.Parse(m.Value)).ToList();
-        if (numbers.Count >= 2)
-        {
-            start = numbers.Min();
-            end = numbers.Max();
-        }
-        else if (numbers.Count == 1)
-        {
-            start = end = numbers[0];
-        }
-
-        // Parse qualifiers
-        var qualifiers = new Dictionary<string, string>();
-        var currentQualifier = new StringBuilder();
-        string? currentKey = null;
-
-        for (int i = 1; i < lines.Length; i++)
-        {
-            var line = lines[i].TrimEnd('\r').Trim();
-
-            if (line.StartsWith('/'))
-            {
-                // Save previous qualifier
-                if (currentKey != null)
-                {
-                    qualifiers[currentKey] = currentQualifier.ToString().Trim('"');
-                }
-
-                // Parse new qualifier
-                var eqPos = line.IndexOf('=');
-                if (eqPos > 0)
-                {
-                    currentKey = line.Substring(1, eqPos - 1);
-                    currentQualifier.Clear();
-                    currentQualifier.Append(line.AsSpan(eqPos + 1));
-                }
-                else
-                {
-                    currentKey = line.Substring(1);
-                    currentQualifier.Clear();
-                    currentQualifier.Append("true");
-                }
-            }
-            else if (currentKey != null)
-            {
-                currentQualifier.Append(line);
-            }
-        }
-
-        if (currentKey != null)
-        {
-            qualifiers[currentKey] = currentQualifier.ToString().Trim('"');
-        }
-
-        return new SequenceFeature(type, start, end, strand, qualifiers);
-    }
-
     /// <summary>
-    /// Writes a sequence record in GenBank format.
+    /// Writes a sequence record in GenBank format (<see cref="GenBankParser.ToGenBankString"/>).
     /// </summary>
     public static string ToGenBank(SequenceRecord record)
     {
-        var sb = new StringBuilder();
+        var metadata = record.Metadata ?? new Dictionary<string, string>();
+        string Meta(string key, string fallback = "") => metadata.GetValueOrDefault(key, fallback);
 
-        // LOCUS line
-        string dateStr = record.Date?.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture).ToUpperInvariant()
-                        ?? DateTime.Now.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture).ToUpperInvariant();
-        sb.AppendLine($"LOCUS       {record.Id,-16} {record.Sequence.Length,11} bp    DNA     linear   UNK {dateStr}");
-
-        if (record.Description != null)
-            sb.AppendLine($"DEFINITION  {record.Description}");
-
-        if (record.Accession != null)
-            sb.AppendLine($"ACCESSION   {record.Accession}");
-
-        if (record.Organism != null)
+        var features = (record.Features ?? Array.Empty<SequenceFeature>()).Select(f =>
         {
-            sb.AppendLine("SOURCE      " + record.Organism);
-            sb.AppendLine("  ORGANISM  " + record.Organism);
-            if (record.Taxonomy != null)
-                sb.AppendLine("            " + record.Taxonomy);
-        }
-
-        // Features
-        if (record.Features.Count > 0)
-        {
-            sb.AppendLine("FEATURES             Location/Qualifiers");
-            foreach (var feature in record.Features)
+            var location = f.Location;
+            if (string.IsNullOrEmpty(location))
             {
-                string location = feature.Strand == '-'
-                    ? $"complement({feature.Start}..{feature.End})"
-                    : $"{feature.Start}..{feature.End}";
-                sb.AppendLine($"     {feature.Type,-15} {location}");
-
-                foreach (var (key, value) in feature.Qualifiers)
-                {
-                    sb.AppendLine($"                     /{key}=\"{value}\"");
-                }
+                location = string.Create(CultureInfo.InvariantCulture, $"{f.Start}..{f.End}");
+                if (f.Strand == '-')
+                    location = $"complement({location})";
             }
-        }
-
-        // Sequence
-        sb.AppendLine("ORIGIN");
-        for (int i = 0; i < record.Sequence.Length; i += 60)
-        {
-            sb.Append($"{i + 1,9}");
-            for (int j = 0; j < 60 && i + j < record.Sequence.Length; j += 10)
+            return new GenBankParser.Feature(f.Type, GenBankParser.ParseLocation(location), f.Qualifiers)
             {
-                sb.Append(' ');
-                sb.Append(record.Sequence.Substring(i + j, Math.Min(10, record.Sequence.Length - i - j)).ToLowerInvariant());
-            }
-            sb.AppendLine();
-        }
-        sb.AppendLine("//");
+                QualifierValues = f.QualifierValues
+            };
+        }).ToList();
 
-        return sb.ToString();
+        var references = (record.References ?? Array.Empty<Reference>()).Select(r =>
+            new GenBankParser.Reference(r.Number, r.Authors, r.Title, r.Journal, r.PubMed ?? "", null, null)).ToList();
+
+        var keywords = Meta("Keywords").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var comment = metadata.GetValueOrDefault("Comment");
+
+        return GenBankParser.ToGenBankString(new GenBankParser.GenBankRecord(
+            record.Id,
+            record.Sequence.Length,
+            Meta("MoleculeType", Meta("LengthUnit") == "aa" ? "" : "DNA"),
+            Meta("Topology", "linear"),
+            Meta("Division", "UNK"),
+            record.Date,
+            record.Description ?? "",
+            record.Accession ?? "",
+            Meta("Version"),
+            keywords,
+            record.Organism ?? "",
+            record.Taxonomy ?? "",
+            references,
+            features,
+            record.Sequence,
+            new Dictionary<string, string>())
+        {
+            Comment = comment,
+            LengthUnit = Meta("LengthUnit", "bp")
+        });
     }
 
     #endregion

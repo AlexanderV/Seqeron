@@ -973,18 +973,16 @@ public class ParsersTools
             r.Keywords.ToList(),
             r.Organism,
             r.Taxonomy,
-            r.Features.Select(f => new GenBankFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )).ToList(),
+            r.Features.Select(ToFeatureResult).ToList(),
             r.Sequence.Length,
             r.Sequence
-        )).ToList();
+        )
+        {
+            Accessions = r.Accessions.ToList(),
+            DbLinks = r.DbLinks.ToList(),
+            Comment = r.Comment,
+            LengthUnit = r.LengthUnit
+        }).ToList();
 
         return new GenBankParseResult(results, results.Count);
     }
@@ -1010,15 +1008,7 @@ public class ParsersTools
                 features = GenBankParser.GetFeatures(record, featureType);
             }
 
-            allFeatures.AddRange(features.Select(f => new GenBankFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )));
+            allFeatures.AddRange(features.Select(ToFeatureResult));
         }
 
         // Count by feature type
@@ -1028,6 +1018,18 @@ public class ParsersTools
 
         return new GenBankFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
+
+    private static GenBankFeatureResult ToFeatureResult(GenBankParser.Feature f) => new(
+        f.Key,
+        f.Location.Start,
+        f.Location.End,
+        f.Location.IsComplement,
+        f.Location.IsJoin,
+        f.Location.RawLocation,
+        f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value))
+    {
+        QualifierValues = f.QualifierValues.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
+    };
 
     [McpServerTool(Name = "genbank_statistics", Title = "GenBank — Statistics", ReadOnly = true)]
     [Description("Calculate statistics for GenBank records. Returns counts of records, features, and sequence lengths.")]
@@ -1082,16 +1084,26 @@ public class ParsersTools
 
         var location = GenBankParser.ParseLocation(locationString);
 
-        var parts = location.Parts.Select(p => new LocationPartResult(p.Start, p.End, p.End - p.Start + 1)).ToList();
+        // A between-site ("n^m") covers no base; a malformed location has no parts at all.
+        bool isBetween = location.Segments.Count > 0 && location.Segments.All(s => s.IsBetween);
+        var parts = location.Parts.Select(p => new LocationPartResult(p.Start, p.End,
+            location.Segments.Any(s => s.IsBetween && s.Start == p.Start && s.End == p.End) ? 0 : p.End - p.Start + 1)).ToList();
 
         return new GenBankLocationResult(
             location.Start,
             location.End,
-            location.End - location.Start + 1,
+            isBetween || location.Parts.Count == 0 ? 0 : location.End - location.Start + 1,
             location.IsComplement,
             location.IsJoin,
             parts,
-            location.RawLocation);
+            location.RawLocation)
+        {
+            IsOrder = location.IsOrder,
+            Is5PrimePartial = location.Is5PrimePartial,
+            Is3PrimePartial = location.Is3PrimePartial,
+            Segments = location.Segments.Select(s => new LocationSegmentResult(
+                s.Start, s.End, s.IsComplement, s.Accession, s.Version, s.IsBetween)).ToList()
+        };
     }
 
     [McpServerTool(Name = "genbank_extract_sequence", Title = "GenBank — Extract Sequence", ReadOnly = true)]
@@ -1111,6 +1123,12 @@ public class ParsersTools
 
         var record = records[0];
         var location = GenBankParser.ParseLocation(locationString);
+        if (location.Segments.Count == 0)
+            throw new ArgumentException($"Invalid feature location '{locationString}'", nameof(locationString));
+        if (location.Segments.Any(s => s.Accession is not null))
+            throw new ArgumentException(
+                $"Location '{locationString}' refers to another entry, which this tool cannot fetch",
+                nameof(locationString));
         var sequence = GenBankParser.ExtractSequence(record, location);
 
         return new GenBankExtractSequenceResult(

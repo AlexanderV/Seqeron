@@ -129,7 +129,11 @@ public record GenBankFeatureResult(
     bool IsComplement,
     bool IsJoin,
     string RawLocation,
-    Dictionary<string, string> Qualifiers);
+    Dictionary<string, string> Qualifiers)
+{
+    /// <summary>All values of repeatable qualifiers (db_xref, note, ...), in file order.</summary>
+    public Dictionary<string, List<string>> QualifierValues { get; init; } = new();
+}
 public record GenBankRecordResult(
     string Locus,
     int SequenceLength,
@@ -145,7 +149,13 @@ public record GenBankRecordResult(
     string Taxonomy,
     List<GenBankFeatureResult> Features,
     int ActualSequenceLength,
-    string Sequence);
+    string Sequence)
+{
+    public List<string> Accessions { get; init; } = new();
+    public List<string> DbLinks { get; init; } = new();
+    public string? Comment { get; init; }
+    public string LengthUnit { get; init; } = "bp";
+}
 public record GenBankParseResult(List<GenBankRecordResult> Records, int Count);
 public record GenBankFeaturesResult(
     List<GenBankFeatureResult> Features,
@@ -168,7 +178,20 @@ public record GenBankLocationResult(
     bool IsComplement,
     bool IsJoin,
     List<LocationPartResult> Parts,
-    string RawLocation);
+    string RawLocation)
+{
+    public bool IsOrder { get; init; }
+    public bool Is5PrimePartial { get; init; }
+    public bool Is3PrimePartial { get; init; }
+    public List<LocationSegmentResult> Segments { get; init; } = new();
+}
+public record LocationSegmentResult(
+    int Start,
+    int End,
+    bool IsComplement,
+    string? Accession,
+    int? Version,
+    bool IsBetween);
 public record GenBankExtractSequenceResult(
     string Sequence,
     int Length,

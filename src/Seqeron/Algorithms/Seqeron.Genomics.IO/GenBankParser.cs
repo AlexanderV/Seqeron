@@ -29,7 +29,45 @@ public static partial class GenBankParser
         IReadOnlyList<Reference> References,
         IReadOnlyList<Feature> Features,
         string Sequence,
-        IReadOnlyDictionary<string, string> AdditionalFields);
+        IReadOnlyDictionary<string, string> AdditionalFields)
+    {
+        private readonly IReadOnlyList<string>? _accessions;
+        private readonly IReadOnlyList<string>? _dbLinks;
+        private readonly string? _lengthUnit;
+
+        /// <summary>Primary accession followed by the secondary accessions of the ACCESSION line(s).</summary>
+        public IReadOnlyList<string> Accessions
+        {
+            get => _accessions ?? (string.IsNullOrEmpty(Accession) ? Array.Empty<string>() : new[] { Accession });
+            init => _accessions = value;
+        }
+
+        /// <summary>Unit of the LOCUS length: "bp", or "aa" for protein records.</summary>
+        public string LengthUnit
+        {
+            get => _lengthUnit ?? "bp";
+            init => _lengthUnit = value;
+        }
+
+        /// <summary>Legacy NCBI GI number from the VERSION line, or null.</summary>
+        public string? GenInfoIdentifier { get; init; }
+
+        /// <summary>DBLINK cross-references, one entry per line (e.g. "BioProject: PRJNA230512").</summary>
+        public IReadOnlyList<string> DbLinks
+        {
+            get => _dbLinks ?? Array.Empty<string>();
+            init => _dbLinks = value;
+        }
+
+        /// <summary>DBSOURCE text (protein records), or null.</summary>
+        public string? DbSource { get; init; }
+
+        /// <summary>COMMENT text with its line breaks, or null.</summary>
+        public string? Comment { get; init; }
+
+        /// <summary>Free-format text of the SOURCE line (abbreviated / common organism name), or null.</summary>
+        public string? SourceName { get; init; }
+    }
 
     /// <summary>Literature reference</summary>
     public readonly record struct Reference(
@@ -39,15 +77,49 @@ public static partial class GenBankParser
         string Journal,
         string PubMed,
         int? BaseFrom,
-        int? BaseTo);
+        int? BaseTo)
+    {
+        /// <summary>CONSRTM (collective author) line, or null.</summary>
+        public string? Consortium { get; init; }
+
+        /// <summary>Obsolete MEDLINE identifier, or null.</summary>
+        public string? Medline { get; init; }
+
+        /// <summary>REMARK line, or null.</summary>
+        public string? Remark { get; init; }
+
+        /// <summary>Full parenthesised text of the REFERENCE line, e.g. "bases 1 to 10; 20 to 30" or "sites".</summary>
+        public string? BaseRange { get; init; }
+    }
 
     /// <summary>Sequence feature with location and qualifiers</summary>
+    /// <remarks>
+    /// <see cref="Qualifiers"/> holds one value per qualifier name (the last occurrence);
+    /// <see cref="QualifierValues"/> keeps every occurrence of repeatable qualifiers
+    /// (/db_xref, /note, /EC_number, ...) in file order. A valueless qualifier has the value "true".
+    /// </remarks>
     public readonly record struct Feature(
         string Key,
         Location Location,
-        IReadOnlyDictionary<string, string> Qualifiers);
+        IReadOnlyDictionary<string, string> Qualifiers)
+    {
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<string>>? _values;
+
+        /// <summary>All values of each qualifier, in file order.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> QualifierValues
+        {
+            get => _values ?? (Qualifiers ?? new Dictionary<string, string>())
+                .ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)new[] { kv.Value });
+            init => _values = value;
+        }
+    }
 
     /// <summary>Feature location (supports joins, complements, orders, and partial indicators)</summary>
+    /// <remarks>
+    /// <see cref="IsComplement"/> is true when every segment is on the complementary strand; a mixed-strand
+    /// join (trans-splicing) is false there and carries the strands in <see cref="Segments"/>.
+    /// A malformed location string has no <see cref="Parts"/> and Start = End = 0.
+    /// </remarks>
     public readonly record struct Location(
         int Start,
         int End,
@@ -57,7 +129,20 @@ public static partial class GenBankParser
         bool Is5PrimePartial,
         bool Is3PrimePartial,
         IReadOnlyList<(int Start, int End)> Parts,
-        string RawLocation);
+        string RawLocation)
+    {
+        private readonly IReadOnlyList<FeatureLocationHelper.LocationSegment>? _segments;
+
+        /// <summary>
+        /// The segments in biological (5'-to-3') order with per-segment strand, remote accession,
+        /// between-site and fuzzy-end information (<see cref="FeatureLocationHelper.TryParseLocation"/>).
+        /// </summary>
+        public IReadOnlyList<FeatureLocationHelper.LocationSegment> Segments
+        {
+            get => _segments ?? Array.Empty<FeatureLocationHelper.LocationSegment>();
+            init => _segments = value;
+        }
+    }
 
     #endregion
 
@@ -74,7 +159,8 @@ public static partial class GenBankParser
         if (!File.Exists(filePath))
             yield break;
 
-        foreach (var record in Parse(File.ReadAllText(filePath)))
+        using var reader = new StreamReader(filePath);
+        foreach (var record in ReadRecords(reader))
         {
             yield return record;
         }
@@ -89,64 +175,101 @@ public static partial class GenBankParser
         if (string.IsNullOrEmpty(content))
             yield break;
 
-        // Split by record delimiter
-        var recordTexts = content.Split(new[] { "\n//" }, StringSplitOptions.RemoveEmptyEntries);
+        using var reader = new StringReader(content);
+        foreach (var record in ReadRecords(reader))
+            yield return record;
+    }
 
-        foreach (var recordText in recordTexts)
+    /// <summary>
+    /// Parses GenBank records from a reader, one record at a time. A record starts at a line beginning
+    /// "LOCUS" and ends at "//"; any text before a LOCUS line (such as the header of the NCBI
+    /// release files) is ignored.
+    /// </summary>
+    public static IEnumerable<GenBankRecord> ReadRecords(TextReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        return ReadRecordsCore(reader);
+    }
+
+    private static IEnumerable<GenBankRecord> ReadRecordsCore(TextReader reader)
+    {
+        var lines = new List<string>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
-            var trimmed = recordText.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && trimmed.StartsWith("LOCUS", StringComparison.Ordinal))
+            if (lines.Count == 0)
             {
-                var record = ParseRecord(trimmed);
-                if (record.HasValue)
-                    yield return record.Value;
+                var candidate = line.TrimStart('\uFEFF', ' ', '\t');
+                if (candidate.StartsWith("LOCUS", StringComparison.Ordinal))
+                    lines.Add(candidate);
+            }
+            else if (line.StartsWith("//", StringComparison.Ordinal))
+            {
+                yield return ParseRecord(lines);
+                lines = new List<string>();
+            }
+            else
+            {
+                lines.Add(line);
             }
         }
+
+        if (lines.Count > 0)
+            yield return ParseRecord(lines);
+    }
+
+    // The period closing DEFINITION is flat-file syntax, not data (release notes 3.4.5; Biopython
+    // GenBankScanner removes it, and the writer puts it back).
+    private static string WithoutFinalPeriod(string text) => text.EndsWith('.') ? text[..^1] : text;
+
+    private sealed record Section(string Name, List<string> Lines)
+    {
+        /// <summary>The value columns (13 onwards) of each line, trimmed.</summary>
+        public IEnumerable<string> Values => Lines.Select((l, i) => i == 0 ? FirstValue(l) : l.Trim());
+
+        private static string FirstValue(string line) => line.Length > 12 ? line[12..].Trim() : "";
+
+        public string Joined => string.Join(" ", Values.Where(v => v.Length > 0));
     }
 
     /// <summary>
     /// Parses a single GenBank record.
     /// </summary>
-    private static GenBankRecord? ParseRecord(string text)
+    private static GenBankRecord ParseRecord(List<string> lines)
     {
-        var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-
-        // Parse LOCUS line
-        var locusInfo = ParseLocusLine(lines.FirstOrDefault(l => l.StartsWith("LOCUS", StringComparison.Ordinal)) ?? "");
-
-        // Collect sections
+        var locusInfo = ParseLocusLine(lines[0]);
         var sections = ExtractSections(lines);
 
-        var definition = sections.GetValueOrDefault("DEFINITION", "").Trim();
-        var accession = sections.GetValueOrDefault("ACCESSION", "").Trim().Split(' ')[0];
-        var version = sections.GetValueOrDefault("VERSION", "").Trim();
+        Section? Find(string name) => sections.LastOrDefault(s => s.Name == name);
+        string Text(string name) => Find(name)?.Joined ?? "";
 
-        // Keywords
-        var keywordsText = sections.GetValueOrDefault("KEYWORDS", "");
-        var keywords = ParseKeywords(keywordsText);
+        var accessions = sections.Where(s => s.Name == "ACCESSION")
+            .SelectMany(s => s.Joined.Split(new[] { ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            .ToList();
 
-        // Organism and taxonomy from SOURCE section
-        var sourceSection = sections.GetValueOrDefault("SOURCE", "");
-        var (organism, taxonomy) = ParseSource(sourceSection);
+        // VERSION: "ACCESSION.N" optionally followed by the legacy "GI:number".
+        var versionTokens = Text("VERSION").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var version = versionTokens.Length > 0 ? versionTokens[0] : "";
+        var gi = versionTokens.FirstOrDefault(v => v.StartsWith("GI:", StringComparison.Ordinal))?[3..];
 
-        // References
-        var references = ParseReferences(sections.GetValueOrDefault("REFERENCE", ""));
+        var source = Find("SOURCE");
+        var (sourceName, organism, taxonomy) = ParseSource(source?.Lines);
 
-        // Features
-        var features = ParseFeatures(sections.GetValueOrDefault("FEATURES", ""));
+        var references = sections.Where(s => s.Name == "REFERENCE").Select(ParseReference).ToList();
+        var features = ParseFeatures(Find("FEATURES")?.Lines,
+            new LocationContext(locusInfo.Length, locusInfo.Topology == "circular"));
+        var sequence = ParseSequence(Find("ORIGIN")?.Lines);
 
-        // Sequence
-        var sequence = ParseSequence(sections.GetValueOrDefault("ORIGIN", ""));
-
-        // Additional fields
         var additionalFields = new Dictionary<string, string>();
-        foreach (var (key, value) in sections)
+        foreach (var section in sections)
         {
-            if (!IsStandardField(key))
-            {
-                additionalFields[key] = value.Trim();
-            }
+            if (!IsStandardField(section.Name))
+                additionalFields[section.Name] = string.Join("\n", section.Values).Trim();
         }
+
+        var comments = sections.Where(s => s.Name == "COMMENT")
+            .Select(s => string.Join("\n", s.Lines.Select(l => l.Length > 12 ? l[12..].TrimEnd() : "")))
+            .ToList();
 
         return new GenBankRecord(
             locusInfo.Locus,
@@ -155,107 +278,61 @@ public static partial class GenBankParser
             locusInfo.Topology,
             locusInfo.Division,
             locusInfo.Date,
-            definition,
-            accession,
+            WithoutFinalPeriod(Text("DEFINITION")),
+            accessions.Count > 0 ? accessions[0] : "",
             version,
-            keywords,
+            ParseKeywords(Text("KEYWORDS")),
             organism,
             taxonomy,
             references,
             features,
             sequence,
-            additionalFields
-        );
+            additionalFields)
+        {
+            Accessions = accessions,
+            LengthUnit = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(3).FirstOrDefault() == "aa"
+                ? "aa" : "bp",
+            GenInfoIdentifier = gi,
+            DbLinks = sections.Where(s => s.Name == "DBLINK").SelectMany(s => s.Values)
+                .Where(v => v.Length > 0).ToList(),
+            DbSource = Find("DBSOURCE") is null ? null : Text("DBSOURCE"),
+            Comment = comments.Count > 0 ? string.Join("\n", comments) : null,
+            SourceName = sourceName.Length > 0 ? sourceName : null
+        };
     }
 
     #endregion
 
     #region Section Parsing
 
-    private static Dictionary<string, string> ExtractSections(List<string> lines)
+    // A section starts with a keyword in column 1; indented lines (sub-keywords, feature table,
+    // sequence, continuation lines) belong to it (GenBank release notes 3.4.2).
+    private static List<Section> ExtractSections(List<string> lines)
     {
-        var sections = new Dictionary<string, string>();
-        string currentSection = "";
-        var currentContent = new StringBuilder();
-
+        var sections = new List<Section>();
         foreach (var line in lines)
         {
-            // Check for section headers: standard 12-char column or short ORIGIN/special sections
-            bool isNewSection = (line.Length >= 12 && !char.IsWhiteSpace(line[0])) ||
-                                line.TrimEnd() == "ORIGIN" ||
-                                (line.StartsWith("ORIGIN", StringComparison.Ordinal) &&
-                                 (line.Length == 6 || char.IsWhiteSpace(line[6])));
-
-            if (isNewSection)
+            if (line.Length > 0 && !char.IsWhiteSpace(line[0]))
             {
-                // New section - save previous
-                if (!string.IsNullOrEmpty(currentSection))
+                var name = line.Length > 12 ? line[..12].Trim() : line.Trim();
+                // Keywords are one word except "BASE COUNT".
+                if (!name.StartsWith("BASE COUNT", StringComparison.Ordinal))
                 {
-                    SaveSection(sections, currentSection, currentContent.ToString());
+                    int space = name.IndexOf(' ');
+                    if (space > 0) name = name[..space];
                 }
-
-                var match = SectionHeaderRegex().Match(line);
-                if (match.Success)
-                {
-                    currentSection = match.Groups[1].Value;
-                    currentContent = new StringBuilder(line.Length > 12 ? line[12..] : "");
-                }
-                else
-                {
-                    // Handle short section names like ORIGIN without trailing content
-                    currentSection = line.Trim();
-                    currentContent = new StringBuilder();
-                }
+                sections.Add(new Section(name, new List<string> { line }));
             }
-            else if (!string.IsNullOrEmpty(currentSection))
+            else if (sections.Count > 0)
             {
-                // Continuation of current section
-                currentContent.AppendLine();
-                // FEATURES section needs to preserve leading spaces for proper parsing
-                if (currentSection == "FEATURES")
-                {
-                    currentContent.Append(line);
-                }
-                else
-                {
-                    currentContent.Append(line.TrimStart());
-                }
+                sections[^1].Lines.Add(line);
             }
         }
-
-        if (!string.IsNullOrEmpty(currentSection))
-        {
-            SaveSection(sections, currentSection, currentContent.ToString());
-        }
-
         return sections;
     }
 
-    /// <summary>
-    /// Saves a section to the dictionary, appending for REFERENCE sections (which can appear multiple times).
-    /// </summary>
-    private static void SaveSection(Dictionary<string, string> sections, string sectionName, string content)
-    {
-        if (sectionName == "REFERENCE")
-        {
-            // REFERENCE sections can appear multiple times - concatenate with newline + section marker
-            if (sections.TryGetValue(sectionName, out var existing))
-            {
-                sections[sectionName] = existing + "\nREFERENCE   " + content;
-            }
-            else
-            {
-                sections[sectionName] = content;
-            }
-        }
-        else
-        {
-            sections[sectionName] = content;
-        }
-    }
-
     // NCBI GenBank division codes
-    // Source: https://www.ncbi.nlm.nih.gov/genbank/ and INSDC standards
+    // Source: GenBank release notes 3.3 / 3.4.4.2.
     // "UNK" is not an official INSDC code but appears in real-world GenBank files for unclassified entries.
     private static readonly HashSet<string> KnownDivisionCodes = new(StringComparer.Ordinal)
     {
@@ -267,11 +344,8 @@ public static partial class GenBankParser
     private static (string Locus, int Length, string MoleculeType, string Topology, string Division, DateTime? Date)
         ParseLocusLine(string line)
     {
-        if (string.IsNullOrEmpty(line))
-            return ("", 0, "", "", "", null);
-
-        // LOCUS format: LOCUS name length bp type topology division date
-        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        // The release notes (3.4.4.1) require token-based parsing: column positions are not guaranteed.
+        var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
 
         string locus = parts.Length > 1 ? parts[1] : "";
         int length = 0;
@@ -280,251 +354,287 @@ public static partial class GenBankParser
         string division = "";
         DateTime? date = null;
 
-        if (parts.Length > 2 && int.TryParse(parts[2], out var len))
+        if (parts.Length > 2 && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var len))
         {
             length = len;
         }
 
-        // Find molecule type, topology, division, date
+        // Tokens after the length: unit, [molecule type], [topology], [division], [date].
         foreach (var part in parts.Skip(3))
         {
-            if (part is "DNA" or "RNA" or "mRNA" or "rRNA" or "tRNA"
-                    or "ss-DNA" or "ds-DNA" or "ss-RNA" or "ds-RNA" or "cRNA")
-            {
-                moleculeType = part;
-            }
-            else if (part is "linear" or "circular")
+            if (part is "bp" or "aa" or "rc")
+                continue;
+
+            if (part is "linear" or "circular")
             {
                 topology = part;
-            }
-            else if (KnownDivisionCodes.Contains(part))
-            {
-                division = part;
             }
             else if (DateTime.TryParseExact(part, new[] { "dd-MMM-yyyy", "dd-MMM-yy" },
                      CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
             {
                 date = d;
             }
+            else if (KnownDivisionCodes.Contains(part))
+            {
+                division = part;
+            }
+            else if (moleculeType.Length == 0 && part.Contains("NA", StringComparison.Ordinal))
+            {
+                // [ss-|ds-|ms-] NA, DNA, RNA, tRNA, rRNA, mRNA, uRNA, cRNA, cDNA, ... (3.4.4.2)
+                moleculeType = part;
+            }
         }
 
         return (locus, length, moleculeType, topology, division, date);
     }
 
+    // Keywords are phrases separated by semicolons; the list ends with a period (3.4.8).
     private static IReadOnlyList<string> ParseKeywords(string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Trim() == ".")
-            return Array.Empty<string>();
+        text = text.Trim();
+        if (text.EndsWith('.'))
+            text = text[..^1];
 
-        return text
-            .Replace("\n", " ")
-            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(k => k.Trim().TrimEnd('.'))
-            .Where(k => !string.IsNullOrEmpty(k))
+        return text.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(k => k.Trim())
+            .Where(k => k.Length > 0)
             .ToList();
     }
 
-    private static (string Organism, string Taxonomy) ParseSource(string text)
+    // Lineage first lines that carry no ';' (same list as Biopython's scanner).
+    private static readonly HashSet<string> SingleRankLineages = new(StringComparer.Ordinal)
     {
-        if (string.IsNullOrWhiteSpace(text))
-            return ("", "");
+        "Bacteria.", "Archaea.", "Eukaryota.", "Unclassified.", "Viruses.",
+        "cellular organisms.", "other sequences.", "unclassified sequences."
+    };
 
-        var lines = text.Split('\n');
-        var organism = "";
+    private static (string SourceName, string Organism, string Taxonomy) ParseSource(List<string>? lines)
+    {
+        if (lines is null)
+            return ("", "", "");
+
+        var sourceName = new StringBuilder();
+        var organism = new StringBuilder();
         var taxonomy = new StringBuilder();
-        var inTaxonomy = false;
+        var inOrganism = false;
 
-        foreach (var line in lines)
+        static void Append(StringBuilder sb, string value)
         {
+            if (value.Length == 0) return;
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(value);
+        }
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (i == 0)
+            {
+                Append(sourceName, lines[0].Length > 12 ? lines[0][12..].Trim() : "");
+            }
+            else if (trimmed.StartsWith("ORGANISM", StringComparison.Ordinal))
+            {
+                Append(organism, trimmed.Length > 8 ? trimmed[8..].Trim() : "");
+                inOrganism = true;
+            }
+            else if (!inOrganism)
+            {
+                Append(sourceName, trimmed);
+            }
+            else if (taxonomy.Length > 0 || trimmed.Contains(';') || SingleRankLineages.Contains(trimmed))
+            {
+                Append(taxonomy, trimmed);
+            }
+            else if (trimmed != ".")
+            {
+                // A long organism name wraps before the ';'-delimited lineage (3.4.2).
+                Append(organism, trimmed);
+            }
+        }
+
+        return (sourceName.ToString(), organism.ToString(), taxonomy.ToString().TrimEnd('.'));
+    }
+
+    private static Reference ParseReference(Section section)
+    {
+        var fields = new List<(string Name, StringBuilder Value)>();
+        foreach (var line in section.Lines)
+        {
+            // Keyword / sub-keywords start within the first 12 columns; continuation lines do not.
+            int indent = line.Length - line.TrimStart().Length;
             var trimmed = line.Trim();
-            if (trimmed.StartsWith("ORGANISM", StringComparison.Ordinal))
-            {
-                organism = trimmed.Length > 9 ? trimmed[9..].Trim() : "";
-                inTaxonomy = true;
-            }
-            else if (inTaxonomy && !string.IsNullOrEmpty(trimmed))
-            {
-                if (taxonomy.Length > 0) taxonomy.Append(' ');
-                taxonomy.Append(trimmed);
-            }
-        }
-
-        return (organism, taxonomy.ToString().TrimEnd('.'));
-    }
-
-    private static IReadOnlyList<Reference> ParseReferences(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return Array.Empty<Reference>();
-
-        var references = new List<Reference>();
-        var refBlocks = text.Split(new[] { "\nREFERENCE" }, StringSplitOptions.None);
-
-        // First block doesn't have "REFERENCE" prefix (it was stripped by ExtractSections)
-        // Add it back so all blocks have consistent format
-        var blocks = new List<string> { "REFERENCE   " + refBlocks[0] };
-        blocks.AddRange(refBlocks.Skip(1).Select(b => "REFERENCE" + b));
-
-        foreach (var block in blocks.Where(b => !string.IsNullOrWhiteSpace(b)))
-        {
-            var refNum = 0;
-            string authors = "", title = "", journal = "", pubmed = "";
-            int? baseFrom = null, baseTo = null;
-
-            var lines = block.Split('\n');
-            string currentField = "";
-            var currentValue = new StringBuilder();
-
-            foreach (var line in lines)
-            {
-                var trimmed = line.Trim();
-                if (line.Length >= 12 && !char.IsWhiteSpace(line[0]) && line.Length > 2)
-                {
-                    // Save previous field
-                    SaveRefField(ref authors, ref title, ref journal, ref pubmed, currentField, currentValue.ToString());
-
-                    var spaceIdx = trimmed.IndexOf(' ');
-                    currentField = spaceIdx > 0 ? trimmed[..spaceIdx] : trimmed;
-                    currentValue = new StringBuilder(spaceIdx > 0 ? trimmed[(spaceIdx + 1)..] : "");
-
-                    // Parse reference number and bases
-                    if (currentField == "REFERENCE" || currentField.StartsWith("REFERENCE", StringComparison.Ordinal))
-                    {
-                        var refMatch = ReferenceNumberRegex().Match(currentValue.ToString());
-                        if (refMatch.Success)
-                        {
-                            refNum = int.Parse(refMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-                            if (refMatch.Groups[2].Success)
-                                baseFrom = int.Parse(refMatch.Groups[2].Value, CultureInfo.InvariantCulture);
-                            if (refMatch.Groups[3].Success)
-                                baseTo = int.Parse(refMatch.Groups[3].Value, CultureInfo.InvariantCulture);
-                        }
-                    }
-                }
-                else if (!string.IsNullOrEmpty(currentField))
-                {
-                    currentValue.Append(' ');
-                    currentValue.Append(trimmed);
-                }
-            }
-
-            SaveRefField(ref authors, ref title, ref journal, ref pubmed, currentField, currentValue.ToString());
-
-            if (refNum > 0 || !string.IsNullOrEmpty(title))
-            {
-                references.Add(new Reference(refNum, authors, title, journal, pubmed, baseFrom, baseTo));
-            }
-        }
-
-        return references;
-    }
-
-    private static void SaveRefField(ref string authors, ref string title, ref string journal,
-        ref string pubmed, string field, string value)
-    {
-        switch (field)
-        {
-            case "AUTHORS": authors = value.Trim(); break;
-            case "TITLE": title = value.Trim(); break;
-            case "JOURNAL": journal = value.Trim(); break;
-            case "PUBMED": pubmed = value.Trim(); break;
-        }
-    }
-
-    private static IReadOnlyList<Feature> ParseFeatures(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return Array.Empty<Feature>();
-
-        var features = new List<Feature>();
-        var lines = text.Split('\n').Where(l => l.Length > 0).ToList();
-
-        string currentKey = "";
-        string currentLocation = "";
-        var qualifiers = new Dictionary<string, string>();
-
-        // Pending (possibly multi-line) qualifier. Continuation lines are buffered
-        // raw, separated by '\n', and finalized only when the qualifier ends so the
-        // outer quotes / embedded "" escapes are processed across the whole value.
-        string? pendingQualName = null;
-        var pendingQualValue = new StringBuilder();
-
-        void FlushQualifier()
-        {
-            if (pendingQualName is null)
-                return;
-            qualifiers[pendingQualName] = FinalizeQualifierValue(pendingQualName, pendingQualValue.ToString());
-            pendingQualName = null;
-            pendingQualValue.Clear();
-        }
-
-        foreach (var line in lines)
-        {
-            // Skip header line
-            if (line.TrimStart().StartsWith("Location/Qualifiers", StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Length == 0)
                 continue;
 
-            // New feature (starts at column 5)
-            if (line.Length > 5 && !char.IsWhiteSpace(line[5]) && char.IsWhiteSpace(line[0]))
+            if (indent < 12 || fields.Count == 0)
             {
-                FlushQualifier();
-
-                // Save previous feature
-                if (!string.IsNullOrEmpty(currentKey))
-                {
-                    features.Add(CreateFeature(currentKey, currentLocation, qualifiers));
-                }
-
-                var trimmed = line.Trim();
-                var spaceIdx = trimmed.IndexOf(' ');
-                if (spaceIdx > 0)
-                {
-                    currentKey = trimmed[..spaceIdx];
-                    currentLocation = trimmed[(spaceIdx + 1)..].Trim();
-                }
-                else
-                {
-                    currentKey = trimmed;
-                    currentLocation = "";
-                }
-                qualifiers = new Dictionary<string, string>();
+                int space = trimmed.IndexOf(' ');
+                fields.Add((space > 0 ? trimmed[..space] : trimmed,
+                    new StringBuilder(space > 0 ? trimmed[space..].TrimStart() : "")));
             }
-            // Qualifier (starts at column 21, with /)
-            else if (line.Length > 21 && line.TrimStart().StartsWith('/'))
+            else
             {
-                FlushQualifier();
-
-                var qualLine = line.Trim()[1..]; // Remove leading /
-                var eqIdx = qualLine.IndexOf('=');
-                if (eqIdx > 0)
-                {
-                    pendingQualName = qualLine[..eqIdx];
-                    pendingQualValue.Append(qualLine[(eqIdx + 1)..].Trim());
-                }
-                else
-                {
-                    qualifiers[qualLine] = "true";
-                }
-            }
-            // Continuation of the current qualifier value
-            else if (pendingQualName is not null && line.Length > 21)
-            {
-                // INSDC: continuation lines begin at column 22. Join with '\n' to mark
-                // the wrap point; FinalizeQualifierValue converts it to a single space
-                // (mirrors Biopython feature_qualifier newline->space handling).
-                pendingQualValue.Append('\n').Append(line.Trim());
+                fields[^1].Value.Append(' ').Append(trimmed);
             }
         }
 
-        FlushQualifier();
+        string Field(string name) =>
+            fields.LastOrDefault(f => f.Name == name).Value?.ToString().Trim() ?? "";
+        string? Optional(string name) => Field(name) is { Length: > 0 } v ? v : null;
 
-        // Save last feature
-        if (!string.IsNullOrEmpty(currentKey))
+        int number = 0;
+        int? baseFrom = null, baseTo = null;
+        string? baseRange = null;
+
+        var header = ReferenceNumberRegex().Match(Field("REFERENCE"));
+        if (header.Success)
         {
-            features.Add(CreateFeature(currentKey, currentLocation, qualifiers));
+            _ = int.TryParse(header.Groups["number"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+            if (header.Groups["range"].Success)
+            {
+                baseRange = header.Groups["range"].Value.Trim();
+                var bases = ReferenceBasesRegex().Match(baseRange);
+                if (bases.Success &&
+                    int.TryParse(bases.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var from) &&
+                    int.TryParse(bases.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var to))
+                {
+                    baseFrom = from;
+                    baseTo = to;
+                }
+            }
+        }
+
+        return new Reference(number, Field("AUTHORS"), Field("TITLE"), Field("JOURNAL"), Field("PUBMED"),
+            baseFrom, baseTo)
+        {
+            Consortium = Optional("CONSRTM"),
+            Medline = Optional("MEDLINE"),
+            Remark = Optional("REMARK"),
+            BaseRange = baseRange
+        };
+    }
+
+    private static IReadOnlyList<Feature> ParseFeatures(List<string>? lines, LocationContext context)
+    {
+        var features = new List<Feature>();
+        if (lines is null)
+            return features;
+
+        // lines[0] is the "FEATURES             Location/Qualifiers" header.
+        int i = 1;
+        while (i < lines.Count)
+        {
+            var line = lines[i];
+            // A feature key starts in column 6 (3.4.12.1).
+            if (!IsFeatureKeyLine(line))
+            {
+                i++;
+                continue;
+            }
+
+            var head = line.Trim();
+            int space = head.AsSpan().IndexOfAny(KeySeparatorValues);
+            string key = space > 0 ? head[..space] : head;
+            var location = new StringBuilder(space > 0 ? head[space..].Trim() : "");
+            i++;
+
+            // A long location continues on following lines until it is syntactically complete (3.4.12).
+            while (i < lines.Count && !IsFeatureKeyLine(lines[i]) && LocationIsIncomplete(location) &&
+                   !lines[i].TrimStart().StartsWith('/'))
+            {
+                location.Append(lines[i].Trim());
+                i++;
+            }
+
+            var qualifiers = new Dictionary<string, string>();
+            var values = new Dictionary<string, List<string>>();
+            while (i < lines.Count && !IsFeatureKeyLine(lines[i]))
+            {
+                var text = lines[i].Trim();
+                i++;
+                if (text.Length == 0)
+                    continue;
+
+                if (text[0] != '/')
+                {
+                    if (text[0] == ')' && qualifiers.Count == 0)
+                        location.Append(text);
+                    continue;
+                }
+
+                string name, value;
+                int equals = text.IndexOf('=');
+                if (equals > 1)
+                {
+                    name = text[1..equals];
+                    var raw = new StringBuilder(text[(equals + 1)..].Trim());
+                    bool quoted = raw.Length > 0 && raw[0] == '"';
+                    // A quoted value runs to its closing quote (embedded quotes are doubled), so a
+                    // continuation line may itself start with '/'. An unquoted value runs to the next '/'.
+                    while (i < lines.Count && !IsFeatureKeyLine(lines[i]))
+                    {
+                        var next = lines[i].Trim();
+                        if (quoted ? QuoteIsClosed(raw, next) : next.StartsWith('/'))
+                            break;
+                        if (next.Length > 0)
+                            raw.Append('\n').Append(next);
+                        i++;
+                    }
+                    value = FinalizeQualifierValue(name, raw.ToString());
+                }
+                else
+                {
+                    name = text[1..];
+                    value = "true";
+                }
+
+                qualifiers[name] = value;
+                if (!values.TryGetValue(name, out var list))
+                    values[name] = list = new List<string>();
+                list.Add(value);
+            }
+
+            features.Add(new Feature(key, ParseLocation(location.ToString(), context), qualifiers)
+            {
+                QualifierValues = values.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value)
+            });
         }
 
         return features;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> KeySeparatorValues =
+        System.Buffers.SearchValues.Create(" \t");
+
+    private static bool IsFeatureKeyLine(string line) =>
+        line.Length > 5 && !char.IsWhiteSpace(line[5]) && string.IsNullOrWhiteSpace(line[..5]);
+
+    private static bool LocationIsIncomplete(StringBuilder location)
+    {
+        if (location.Length == 0 || location[^1] == ',')
+            return true;
+        int depth = 0;
+        for (int i = 0; i < location.Length; i++)
+        {
+            if (location[i] == '(') depth++;
+            else if (location[i] == ')') depth--;
+        }
+        return depth > 0;
+    }
+
+    private static bool QuoteIsClosed(StringBuilder raw, string nextLine)
+    {
+        if (raw.Length < 2 || raw[^1] != '"')
+            return false;
+
+        int quotes = 0;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] == '"') quotes++;
+        }
+        // Escaped quotes come in pairs, so a closed value has an even count. Records with an
+        // unescaped quote are still closed when the next line opens another qualifier.
+        return quotes % 2 == 0 || nextLine.StartsWith('/');
     }
 
     // Qualifiers whose value is a contiguous biological sequence with no internal
@@ -576,34 +686,57 @@ public static partial class GenBankParser
         return value;
     }
 
-    private static Feature CreateFeature(string key, string rawLocation, Dictionary<string, string> qualifiers)
-    {
-        var location = ParseLocation(rawLocation);
-        return new Feature(key, location, qualifiers);
-    }
-
     /// <summary>
-    /// Parses a feature location string.
+    /// Parses a feature location string (INSDC Feature Table Definition 3.4).
     /// </summary>
-    public static Location ParseLocation(string locationStr)
-    {
-        if (string.IsNullOrEmpty(locationStr))
-            return new Location(0, 0, false, false, false, false, false,
-                Array.Empty<(int, int)>(), locationStr);
+    /// <remarks>Without a record the topology is unknown, so a descending span ("2644..159", which crosses
+    /// the origin of a circular molecule) is kept as written; inside a linear record it is invalid.</remarks>
+    public static Location ParseLocation(string locationStr) => ParseLocation(locationStr, context: null);
 
-        var (start, end, isComplement, isJoin, isOrder, is5PrimePartial, is3PrimePartial, parts) =
-            SequenceFormatHelper.ParseLocationParts(locationStr, useStartsWithForComplement: true);
-        return new Location(start, end, isComplement, isJoin, isOrder,
-            is5PrimePartial, is3PrimePartial, parts, locationStr);
+    private readonly record struct LocationContext(int Length, bool IsCircular);
+
+    private static Location ParseLocation(string locationStr, LocationContext? context)
+    {
+        if (!FeatureLocationHelper.TryParseLocation(locationStr, out var segments) ||
+            (context is { IsCircular: false } && segments.Any(FeatureLocationHelper.IsDescending)))
+        {
+            bool startsComplement = locationStr?.StartsWith("complement(", StringComparison.OrdinalIgnoreCase) == true;
+            return new Location(0, 0, startsComplement, false, false, false, false,
+                Array.Empty<(int, int)>(), locationStr!);
+        }
+
+        if (context is { IsCircular: true } circular)
+            segments = FeatureLocationHelper.WrapOrigin(segments, circular.Length);
+
+        bool complement = segments.All(s => s.IsComplement);
+        // Parts are listed in the order they are written; complement(join(a,b)) is read b, a.
+        var written = locationStr.TrimStart().StartsWith("complement(", StringComparison.OrdinalIgnoreCase)
+            ? segments.Reverse()
+            : segments;
+
+        return new Location(
+            segments.Min(s => Math.Min(s.Start, s.End)),
+            segments.Max(s => Math.Max(s.Start, s.End)),
+            complement,
+            locationStr.Contains("join(", StringComparison.OrdinalIgnoreCase),
+            locationStr.Contains("order(", StringComparison.OrdinalIgnoreCase),
+            locationStr.Contains('<'),
+            locationStr.Contains('>'),
+            written.Select(s => (s.Start, s.End)).ToList(),
+            locationStr)
+        {
+            Segments = segments
+        };
     }
 
-    private static string ParseSequence(string text)
+    // Sequence records follow the ORIGIN line; the ORIGIN line itself is free text (3.4.13).
+    private static string ParseSequence(List<string>? lines)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (lines is null)
             return "";
 
         var sb = new StringBuilder();
-        foreach (var line in text.Split('\n'))
+        foreach (var line in lines.Skip(1))
         {
             foreach (var c in line)
             {
@@ -653,10 +786,22 @@ public static partial class GenBankParser
     }
 
     /// <summary>
-    /// Extracts a subsequence based on a feature location.
+    /// Extracts a subsequence based on a feature location. On a circular record a span written across
+    /// the origin is read through it. Remote segments contribute nothing
+    /// (see <see cref="ResolveLocationSequence"/>).
     /// </summary>
     public static string ExtractSequence(GenBankRecord record, Location location)
-        => FeatureLocationHelper.ExtractSequence(record.Sequence, location);
+        => FeatureLocationHelper.ExtractSequence(record.Sequence, location, record.Topology == "circular");
+
+    /// <summary>
+    /// Assembles the full feature sequence of a location that may reference other entries, fetching
+    /// them through <paramref name="remoteResolver"/> (no network I/O is done by the library).
+    /// </summary>
+    public static string ResolveLocationSequence(
+        GenBankRecord record,
+        Location location,
+        FeatureLocationHelper.RemoteSequenceResolver? remoteResolver)
+        => FeatureLocationHelper.ResolveLocationSequence(location.RawLocation, record.Sequence, remoteResolver);
 
     /// <summary>
     /// Gets qualifier value from a feature.
@@ -669,32 +814,152 @@ public static partial class GenBankParser
     /// <summary>
     /// Translates a CDS feature to protein sequence.
     /// </summary>
+    /// <remarks>
+    /// Returns the /translation qualifier when present. Otherwise the extracted sequence is translated
+    /// with the genetic code of /transl_table (default 1), starting at /codon_start (default 1). As in a
+    /// /translation and Biopython <c>SeqFeature.translate</c>: a start codon of that table at a 5' end not
+    /// marked incomplete is read as M, and the final stop codon is not part of the protein. Internal stops are
+    /// kept as '*'. Returns null when nothing can be extracted or the location needs a remote entry.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Unknown /transl_table, /codon_start outside 1-3, or a
+    /// non-IUPAC codon.</exception>
     public static string? TranslateCDS(GenBankRecord record, Feature cds)
+        => TranslateCDS(record, cds, applyTranslationExceptions: false);
+
+    /// <summary>
+    /// <see cref="TranslateCDS(GenBankRecord, Feature)"/>, optionally applying the /transl_except
+    /// qualifiers (INSDC: single-codon exceptions such as selenocysteine, or a stop completed by
+    /// polyadenylation) to a translation computed from the sequence.
+    /// </summary>
+    public static string? TranslateCDS(GenBankRecord record, Feature cds, bool applyTranslationExceptions)
     {
         // Check if translation is already in qualifiers
         if (GetQualifier(cds, "translation") is { } existingTranslation)
             return existingTranslation;
 
+        if (FeatureLocationHelper.TryParseLocation(cds.Location.RawLocation, out var segments) &&
+            segments.Any(s => s.Accession is not null))
+            return null;
+
         var dnaSeq = ExtractSequence(record, cds.Location);
         if (string.IsNullOrEmpty(dnaSeq))
             return null;
 
-        // Translation is the canonical Translator's job: NCBI Table 1, IUPAC-ambiguous codons resolved
-        // where they are unambiguous (Biopython semantics), trailing partial codon dropped, stops as '*'.
-        // Review 2026-09 (B02 for B20): this replaced a private 64-codon switch that returned 'X' for
-        // every codon it did not list — including resolvable ambiguous codons and RNA spelling.
-        return Core.Translator.Translate(dnaSeq).Sequence;
+        var code = Core.GeneticCode.Standard;
+        if (GetQualifier(cds, "transl_table") is { } table)
+        {
+            if (!int.TryParse(table, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+                throw new ArgumentException($"Invalid /transl_table value '{table}'.", nameof(cds));
+            code = Core.GeneticCode.GetByTableNumberOrThrow(number, nameof(cds));
+        }
+
+        int offset = 0;
+        if (GetQualifier(cds, "codon_start") is { } codonStart)
+        {
+            if (codonStart.Trim() is not ("1" or "2" or "3"))
+                throw new ArgumentException($"Invalid /codon_start value '{codonStart}'.", nameof(cds));
+            offset = codonStart.Trim()[0] - '1';
+        }
+        if (offset >= dnaSeq.Length)
+            return "";
+
+        // Translation is the canonical Translator's job (IUPAC-ambiguous codons, RNA spelling,
+        // trailing partial codon dropped, stops as '*').
+        var protein = new StringBuilder(Core.Translator.Translate(dnaSeq, code, offset).Sequence);
+        int codons = protein.Length;
+        if (codons > 0 && !IsFivePrimeIncomplete(segments) &&
+            code.IsStartCodon(dnaSeq.Substring(offset, 3).ToUpperInvariant().Replace('U', 'T')))
+        {
+            protein[0] = 'M';
+        }
+
+        bool terminalStop = codons > 0 && (dnaSeq.Length - offset) % 3 == 0 &&
+            code.IsStopCodon(dnaSeq[^3..].ToUpperInvariant().Replace('U', 'T'));
+
+        if (applyTranslationExceptions && cds.QualifierValues.TryGetValue("transl_except", out var exceptions))
+            terminalStop = ApplyTranslationExceptions(protein, exceptions, cds.Location, offset, terminalStop);
+
+        if (terminalStop)
+            protein.Length--;
+
+        return protein.ToString();
+    }
+
+    // "<"/">" mark coordinate ends: on the complementary strand the 5' end of the feature is the
+    // higher coordinate.
+    private static bool IsFivePrimeIncomplete(IReadOnlyList<FeatureLocationHelper.LocationSegment> segments)
+    {
+        if (segments.Count == 0)
+            return false;
+        var first = segments[0];
+        return first.IsComplement ? first.IsEndAfter : first.IsStartBefore;
+    }
+
+    private static readonly Dictionary<string, char> ExceptionResidues = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ala"] = 'A', ["Arg"] = 'R', ["Asn"] = 'N', ["Asp"] = 'D', ["Cys"] = 'C', ["Gln"] = 'Q',
+        ["Glu"] = 'E', ["Gly"] = 'G', ["His"] = 'H', ["Ile"] = 'I', ["Leu"] = 'L', ["Lys"] = 'K',
+        ["Met"] = 'M', ["Phe"] = 'F', ["Pro"] = 'P', ["Ser"] = 'S', ["Thr"] = 'T', ["Trp"] = 'W',
+        ["Tyr"] = 'Y', ["Val"] = 'V', ["Sec"] = 'U', ["Pyl"] = 'O', ["TERM"] = '*', ["OTHER"] = 'X'
+    };
+
+    // /transl_except=(pos:<location>,aa:<amino acid>), positions in record coordinates.
+    private static bool ApplyTranslationExceptions(StringBuilder protein, IReadOnlyList<string> exceptions,
+        Location location, int offset, bool terminalStop)
+    {
+        if (!FeatureLocationHelper.TryParseLocation(location.RawLocation, out var segments))
+            return terminalStop;
+
+        // Record position of every base of the extracted CDS, in reading order.
+        var positions = new List<int>();
+        foreach (var s in segments.Where(s => !s.IsBetween))
+        {
+            for (int p = s.Start; p <= s.End; p++)
+                positions.Add(p);
+            if (s.IsComplement)
+                positions.Reverse(positions.Count - (s.End - s.Start + 1), s.End - s.Start + 1);
+        }
+
+        foreach (var exception in exceptions)
+        {
+            var match = TranslationExceptionRegex().Match(exception);
+            if (!match.Success ||
+                !ExceptionResidues.TryGetValue(match.Groups["aa"].Value, out var residue) ||
+                !FeatureLocationHelper.TryParseLocation(match.Groups["pos"].Value, out var at))
+                continue;
+
+            int index = positions.IndexOf(at[0].Start);
+            if (index < offset)
+                continue;
+            int codon = (index - offset) / 3;
+
+            if (codon < protein.Length)
+            {
+                protein[codon] = residue;
+                if (codon == protein.Length - 1)
+                    terminalStop = residue == '*';
+            }
+            else if (codon == protein.Length && residue == '*')
+            {
+                protein.Append('*'); // stop completed by the poly(A) tail
+                terminalStop = true;
+            }
+        }
+        return terminalStop;
     }
 
     #endregion
 
     #region Regex Patterns
 
-    [GeneratedRegex(@"^([A-Z]+)\s+")]
-    private static partial Regex SectionHeaderRegex();
-
-    [GeneratedRegex(@"(\d+)(?:\s+\(bases\s+(\d+)\s+to\s+(\d+)\))?")]
+    [GeneratedRegex(@"^(?<number>\d+)(?:\s*\((?<range>.*)\))?")]
     private static partial Regex ReferenceNumberRegex();
+
+    [GeneratedRegex(@"^(?:bases|residues)\s+(\d+)\s+to\s+(\d+)")]
+    private static partial Regex ReferenceBasesRegex();
+
+    [GeneratedRegex(@"^\(\s*pos:(?<pos>.+),\s*aa:(?<aa>[A-Za-z]+)\s*\)$")]
+    private static partial Regex TranslationExceptionRegex();
 
     #endregion
 }
