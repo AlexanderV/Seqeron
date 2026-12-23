@@ -16,9 +16,9 @@ sources:
   - docs/algorithms/RnaStructure/Hairpin_Energy_Calculation.md
   - docs/Evidence/RNA-ENERGY-001-Evidence.md
   - docs/Evidence/RNA-HAIRPIN-001-Evidence.md
-source_commit: faf3e9b47
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-12-22
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -52,7 +52,7 @@ fold is written in ([[rna-dot-bracket-notation]]). Stacking energies are assigne
 of [[rna-base-pairing]], and these terms are what the folding units consume: the
 [[pre-mirna-hairpin-detection|pre-miRNA hairpin]] `FreeEnergy` and the RNA-STRUCT-001 MFE folder both
 sum them over a dot-bracket structure. Exposed methods on `RnaSecondaryStructure`:
-`CalculateStackingEnergy` (one stack), `CalculateStemEnergy` (a stem's stacks), `CalculateHairpinLoopEnergy`
+`CalculateStemEnergy` (a stem's stacks; a single stack is a two-pair stem — there is no per-stack public method), `CalculateHairpinLoopEnergy`
 (loop destabilization), `CalculateMinimumFreeEnergy` (total MFE) — plus one public evaluator per remaining NNDB term (interior, bulge,
 multibranch, dangling end, terminal mismatch, flush / mismatch-mediated coaxial stacking) and `CalculateFreeEnergy` (energy of a given
 dot-bracket structure, MCP `rna_structure_energy`).

@@ -22,12 +22,13 @@ public readonly record struct BigBedItem(string Chrom, long Start, long End, str
 /// Reader for bigBed files (Kent et al. 2010, Bioinformatics 26:2204; the layout of kent <c>bbiFile.h</c>,
 /// <c>bPlusTree.c</c>, <c>cirTree.c</c>, <c>bigBed.c</c>): header, chromosome B+ tree, R-tree index, zlib data
 /// blocks and the embedded autoSql definition, in either byte order. Region queries return what
-/// <c>bigBedToBed -chrom -start -end</c> returns (kent <c>bigBedIntervalQuery</c>). Zoom levels, the total summary
-/// and extra name indexes are summaries and alternative indexes of the same items and are not read.
+/// <c>bigBedToBed -chrom -start -end</c> returns (kent <c>bigBedIntervalQuery</c>). The total summary, the zoom
+/// levels, coverage summaries (<c>bigBedSummary</c>), the extra name indexes (<c>bigBedNamedItems</c>) and the
+/// autoSql field names are read too.
 /// </summary>
 /// <remarks>Not thread-safe: all queries share one seekable stream. Malformed or truncated input raises
 /// <see cref="InvalidDataException"/>.</remarks>
-public sealed class BigBedReader : IDisposable
+public sealed partial class BigBedReader : IDisposable
 {
     private const uint BigBedSignature = 0x8789F2EB;
     private const uint ChromTreeSignature = 0x78CA8C91;
@@ -113,6 +114,8 @@ public sealed class BigBedReader : IDisposable
         if (U32(index, 0) != IndexSignature)
             throw new InvalidDataException("bigBed R-tree index has a wrong magic number.");
         _indexRootOffset = indexOffset + 48;
+
+        ReadSummaryHeaders(header);
     }
 
     /// <summary>All items, chromosome by chromosome in <see cref="Chromosomes"/> order (as <c>bigBedToBed</c>).</summary>
@@ -136,13 +139,19 @@ public sealed class BigBedReader : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfLessThan(end, start);
 
-        if (!_chromosomesByName.TryGetValue(chrom, out var chromosome) &&
-            !(chrom.StartsWith("chr", StringComparison.Ordinal) && _chromosomesByName.TryGetValue(chrom[3..], out chromosome)))
+        if (!TryGetChromosome(chrom, out var chromosome))
             return Array.Empty<BigBedItem>();
 
         // bigBed coordinates are unsigned 32-bit.
-        return QueryChromosome(chromosome, (uint)Math.Min(start, uint.MaxValue), (uint)Math.Min(end, uint.MaxValue));
+        return QueryChromosome(chromosome, Clamp32(start), Clamp32(end));
     }
+
+    // As kent: a name starting with "chr" that is not found is retried without the prefix.
+    private bool TryGetChromosome(string chrom, out BigBedChromosome chromosome) =>
+        _chromosomesByName.TryGetValue(chrom, out chromosome) ||
+        (chrom.StartsWith("chr", StringComparison.Ordinal) && _chromosomesByName.TryGetValue(chrom[3..], out chromosome));
+
+    private static uint Clamp32(long value) => (uint)Math.Min(value, uint.MaxValue);
 
     /// <summary><see cref="ReadItems"/> as BED records; see <see cref="ToBedRecord"/>.</summary>
     public IEnumerable<BedParser.BedRecord> ReadRecords() => ReadItems().Select(ToBedRecord);
@@ -192,30 +201,35 @@ public sealed class BigBedReader : IDisposable
 
         foreach (var (offset, size) in blocks)
         {
-            byte[] data = ReadBlock(offset, size);
-            int position = 0;
-            while (position < data.Length)
+            foreach (var (id, itemStart, itemEnd, rest) in BlockItems(ReadBlock(offset, size)))
             {
-                if (data.Length - position < 13)
-                    throw new InvalidDataException("Truncated bigBed data block.");
-                uint id = U32(data, position);
-                uint itemStart = U32(data, position + 4);
-                uint itemEnd = U32(data, position + 8);
-                position += 12;
-                int terminator = Array.IndexOf(data, (byte)0, position);
-                if (terminator < 0)
-                    throw new InvalidDataException("Unterminated item in a bigBed data block.");
-
                 if (id == chromosome.Id &&
                     ((itemStart < end && itemEnd > start) ||
                      (itemStart == itemEnd && (itemStart == end || itemEnd == start))))
                 {
-                    yield return new BigBedItem(chromosome.Name, itemStart, itemEnd,
-                        Encoding.UTF8.GetString(data, position, terminator - position));
+                    yield return new BigBedItem(chromosome.Name, itemStart, itemEnd, rest);
                 }
-
-                position = terminator + 1;
             }
+        }
+    }
+
+    private IEnumerable<(uint ChromId, uint Start, uint End, string Columns)> BlockItems(byte[] data)
+    {
+        int position = 0;
+        while (position < data.Length)
+        {
+            if (data.Length - position < 13)
+                throw new InvalidDataException("Truncated bigBed data block.");
+            uint id = U32(data, position);
+            uint itemStart = U32(data, position + 4);
+            uint itemEnd = U32(data, position + 8);
+            position += 12;
+            int terminator = Array.IndexOf(data, (byte)0, position);
+            if (terminator < 0)
+                throw new InvalidDataException("Unterminated item in a bigBed data block.");
+
+            yield return (id, itemStart, itemEnd, Encoding.UTF8.GetString(data, position, terminator - position));
+            position = terminator + 1;
         }
     }
 
@@ -240,6 +254,14 @@ public sealed class BigBedReader : IDisposable
     }
 
     // ── Indexes ───────────────────────────────────────────────────────────────────────────
+
+    // Root node of the R-tree whose 48-byte header starts at indexOffset.
+    private long IndexRoot(long indexOffset)
+    {
+        if (U32(ReadAt(indexOffset, 48), 0) != IndexSignature)
+            throw new InvalidDataException("bigBed R-tree index has a wrong magic number.");
+        return indexOffset + 48;
+    }
 
     private void FindBlocks(
         long nodeOffset, uint chromId, uint start, uint end, List<(long Offset, long Size)> blocks,

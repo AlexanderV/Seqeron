@@ -58,7 +58,7 @@ public class ResourceCache_Tests
         byte[] corrupt = ResourceKit.FlipBit(Abc.Body);
         File.WriteAllBytes(registered, corrupt);
 
-        Assert.That(() => cache.TryGetVerified(d, ResourceKit.Md5Pin(Abc.Md5)), Throws.InstanceOf<ResourceIntegrityException>(), "present but corrupt (S11.5)");
+        Assert.That(() => cache.TryGetVerified(d, ResourceKit.Md5Pin(Abc.Md5)), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "present but corrupt (S11.5)");
         Assert.That(File.ReadAllBytes(registered), Is.EqualTo(corrupt), "a corrupt cache entry is never silently replaced or deleted (S11.5)");
     }
 
@@ -75,7 +75,7 @@ public class ResourceCache_Tests
         var d = AbcDescriptor();
         string source = temp.Write("wrong.src", ResourceKit.FlipBit(Abc.Body));
 
-        Assert.That(() => cache.Register(d, source, ResourceKit.Md5Pin(Abc.Md5)), Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S10.4, S11.5)");
+        Assert.That(() => cache.Register(d, source, ResourceKit.Md5Pin(Abc.Md5)), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S10.4, S11.5)");
         Assert.Multiple(() =>
         {
             Assert.That(temp.CacheFilesNamed("abc.txt"), Is.Empty, "INV-2: no file at the final path without verification");
@@ -92,7 +92,7 @@ public class ResourceCache_Tests
         var d = AbcDescriptor();
         string good = cache.Register(d, temp.Write("abc.src", Abc.Body), ResourceKit.Md5Pin(Abc.Md5));
 
-        Assert.That(() => cache.Register(d, temp.Write("bad.src", ResourceKit.FlipBit(Abc.Body)), ResourceKit.Md5Pin(Abc.Md5)), Throws.InstanceOf<ResourceIntegrityException>());
+        Assert.That(() => cache.Register(d, temp.Write("bad.src", ResourceKit.FlipBit(Abc.Body)), ResourceKit.Md5Pin(Abc.Md5)), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>());
 
         Assert.That(File.ReadAllBytes(good), Is.EqualTo(Abc.Body), "INV-3: a failed registration leaves the verified file byte-identical (S11.5)");
     }

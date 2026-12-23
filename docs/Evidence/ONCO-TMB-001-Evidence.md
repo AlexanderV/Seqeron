@@ -114,6 +114,15 @@ Opened in this review:
 
 This supersedes the 2026-06-14 assumption that the 6 / 20 boundaries had no authoritative source.
 
+### Coding target size from intervals (2026-12-23)
+
+`CalculateCodingTargetSizeMb` = |union(targets) ∩ union(CDS)| / 10⁶, the "coding region of targeted genes"
+denominator (Chalmers 2017; F1CDx SSED). Reference: **bedtools 2.31.1**
+(`intersect -a <(merge targets) -b <(merge CDS)`, summed lengths). The hand fixture gives 290 bp; 20 random
+interval-set pairs (5–3000 intervals per file, 4 chromosomes, zero-length intervals removed) matched
+base-for-base. With zero-length intervals the two differ by design: bedtools widens them, `BedParser` treats
+them as empty.
+
 ---
 
 ## Recommendations for Test Coverage
