@@ -197,3 +197,14 @@
 
 1. **Decision:** Added an explicit `seed` parameter to `Bootstrap` so tests are deterministic with a documented seed (default 42 preserves prior behavior for existing callers). The original signature in the checklist (`Bootstrap(sequences, nReplicates, treeMethod)`) omits `distanceMethod`; the implemented signature keeps `distanceMethod` (present in code and required to compute distances) and appends `seed`. Conflict noted; checklist entry is workflow-only.
 2. **Decision:** No suffix-tree reuse — this is a resampling + distance-tree + clade-matching unit, not a substring-search unit. N/A.
+
+## Addendum (B16 WP6/WP7): block bootstrap and transfer bootstrap expectation
+
+| Test | Checks |
+|------|--------|
+| `Bootstrap_BlockSize_MatchesApeBootPhylo` | ape 5.7.1 `boot.phylo(block = 1, 3)`, B = 100000, NJ and UPGMA (tol 0.008) |
+| `Bootstrap_BlockSize_InvalidValuesThrow` | block < 1; length not a multiple |
+| `TransferBootstrapSupport_MatchesBooster` | `booster -a tbe` values on fixed trees (1e-6) |
+| `TransferBootstrapSupport_IdenticalReplicates_IsOne_AndInvalidInputThrows` | 1.0; empty / mismatched / null replicates |
+| `Bootstrap_TransferSupport_IsAtLeastFelsenstein` | TBE = FBP at p = 2 (NJ), TBE >= clade FBP (UPGMA) |
+| MCP `BootstrapSupport_BlockSizeAndTransferSupport_Delegate` | `jumble`, `blockSize`, `supportType` |

@@ -4,7 +4,7 @@
 **Algorithm:** F-Statistics (Fst, Fis, Fit)
 **Class:** PopulationGeneticsAnalyzer
 **Date:** 2026-02-01
-**Status:** Ready for Implementation
+**Status:** Implemented (reviewed 2026-12-23)
 
 ---
 
@@ -35,7 +35,9 @@
 | M2 | Fixed differences (p1=1.0, p2=0.0) | Fst = 1.0 | Wikipedia: "value of one implies... complete differentiation"; math proof: pBar=0.5, var=0.25, het=0.25 |
 | M3 | Value range invariant | 0 ≤ Fst ≤ 1 | Wikipedia: "values range from 0 to 1" |
 | M4 | Different populations | Fst > 0 | Mathematical definition |
-| M5 | Empty populations | Fst = 0 (graceful) | Implementation contract |
+| M5 | Empty populations | NaN (0/0) | scikit-allel / hierfstat |
+| M9 | Hudson and Weir & Cockerham estimators | scikit-allel / hierfstat values | Bhatia 2013 eq. 10; Weir & Cockerham 1984 |
+| M10 | Impossible input (negative n, p outside [0,1], hetObs with no integer genotype counts for p, i.e. p = (2·n_hom + H)/2n within ±0.0005; H > 0 at p = 0/1) | ArgumentOutOfRangeException | Genotype-count arithmetic |
 | M6 | Pairwise matrix diagonal | All diagonal = 0 | Mathematical property |
 | M7 | Pairwise matrix symmetry | Fst[i,j] = Fst[j,i] | Mathematical property |
 | M8 | F-statistics components returned | Fis, Fit, Fst present | API contract |
@@ -155,7 +157,7 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 │   ├── CalculateFst_IdenticalPopulations_ReturnsZero
 │   ├── CalculateFst_FixedDifferences_ReturnsOne
 │   ├── CalculateFst_ValueRange_BetweenZeroAndOne
-│   ├── CalculateFst_EmptyPopulations_ReturnsZero
+│   ├── CalculateFst_EmptyPopulations_ReturnsNaN
 │   ├── CalculateFst_SingleLocus_ExactValue
 │   ├── CalculateFst_MultiLocus_ExactValue
 │   └── CalculateFst_UnequalSampleSizes_WeightedCalculation
@@ -168,7 +170,7 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 ├── CalculateFStatistics Tests
 │   ├── CalculateFStatistics_ReturnsAllComponents
 │   ├── CalculateFStatistics_PopulationNamesPreserved
-│   ├── CalculateFStatistics_EmptyData_ReturnsZeroValues
+│   ├── CalculateFStatistics_EmptyData_ReturnsNaN
 │   ├── CalculateFStatistics_ComponentsInValidRange
 │   ├── CalculateFStatistics_PartitionRelationship_ExactIdentity
 │   └── CalculateFStatistics_HandCalculated_ExactValues
@@ -179,7 +181,7 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 │   └── CalculateFst_IslandModelConsistency_ExactValuesAndMonotonic
 └── Missing Coverage Tests
     ├── CalculateFst_MonomorphicSites_ReturnsZero
-    ├── CalculateFst_BothFixedSameAllele_ReturnsZero
+    ├── CalculateFst_BothFixedSameAllele_ReturnsNaN
     ├── CalculatePairwiseFst_ExactCellValues
     └── CalculateFStatistics_ExcessHeterozygosity_NegativeFis
 ```
@@ -190,7 +192,8 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 
 | Decision | Rationale |
 |----------|-----------|
-| Wright's variance Fst (not Weir-Cockerham θ) | Direct implementation of the theoretical definition; no ANOVA components needed for known allele frequencies |
+| Wright's variance Fst is the default; Hudson (CalculateFst) and Weir & Cockerham (CalculateFStatistics) selectable | Plug-in definition for known frequencies; finite-sample estimators for samples |
+| Undefined statistics are NaN | As scikit-allel / hierfstat |
 | Partition formula tested as exact identity | $(H_I/H_S)(H_S/H_T) = H_I/H_T$ — algebraic, not approximate |
 | Hand-calculated verification tests | Ensures implementation matches formula, not just "green tests" |
 | Assert Fst = 1.0 for fixed differences | Mathematical certainty: pBar=0.5, var=0.25, het=0.25, ratio=1.0 || Exact binary fractions for FP-sensitive tests | Avoids IEEE 754 representation errors in hand-calculated expected values |

@@ -57,15 +57,14 @@ public static partial class ProteinMotifFinder
         string Description);
 
     /// <summary>
-    /// A profile-HMM domain hit carrying the Viterbi bit <see cref="Score"/> and the HMMER
-    /// E-value derived from the profile's <c>STATS LOCAL VITERBI</c> Gumbel calibration.
+    /// A profile-HMM domain hit: its envelope, the HMMER domain bit <see cref="Score"/> and independent E-value.
     /// </summary>
     /// <param name="Name">Domain family name (e.g. "SH3").</param>
     /// <param name="Accession">Pfam accession (e.g. "PF00018").</param>
-    /// <param name="Start">0-based start of the scored span (sequence start for the glocal score).</param>
-    /// <param name="End">0-based inclusive end of the scored span.</param>
-    /// <param name="Score">Viterbi log-odds score in bits.</param>
-    /// <param name="EValue">Viterbi E-value E = P·Z (P from the profile's Gumbel STATS, Z = database size).</param>
+    /// <param name="Start">0-based start of the domain envelope (HMMER <c>env from</c> − 1).</param>
+    /// <param name="End">0-based inclusive end of the domain envelope (HMMER <c>env to</c> − 1).</param>
+    /// <param name="Score">Null2-corrected domain bit score (local Forward log-odds).</param>
+    /// <param name="EValue">HMMER i-Evalue E = P·Z (P from the profile's <c>STATS LOCAL FORWARD</c> exponential tail, Z = database size).</param>
     /// <param name="Description">Domain description.</param>
     public readonly record struct ProteinDomainHit(
         string Name,
@@ -1379,7 +1378,7 @@ public static partial class ProteinMotifFinder
     /// ambiguity codes. Coordinates are those of the matched signature (0-based, inclusive), not of the
     /// whole domain.
     /// Domains whose only PROSITE signature is a weight-matrix PROFILE, such as SH3 (PS50002) and PDZ
-    /// (PS50106), are not reported here; use <see cref="FindDomainsByHmm"/> for those.
+    /// (PS50106), are not reported here; use <see cref="FindDomainsByHmm(string)"/> for those.
     /// </remarks>
     public static IEnumerable<ProteinDomain> FindDomains(string proteinSequence)
     {
@@ -1411,103 +1410,138 @@ public static partial class ProteinMotifFinder
         BundledProfiles.Select(p => Plan7ProfileHmm.LoadEmbedded(p.Resource)).ToArray());
 
     /// <summary>
-    /// Detects SH3, PDZ and WD40 domains by scoring the protein against bundled Pfam profile HMMs
-    /// (PF00018, PF00595, PF00400) with the Plan7 Viterbi log-odds algorithm.
-    /// </summary>
-    /// <remarks>
-    /// This is an <b>opt-in</b> path, independent of <see cref="FindDomains"/> (which uses exact
-    /// PROSITE patterns and is unchanged). A domain is reported when its Viterbi log-odds score in
-    /// bits is at least <paramref name="minBitScore"/>. The reported <c>Score</c> is the Viterbi
-    /// bit score; <c>Start</c>/<c>End</c> span the whole input (the glocal full-profile score is a
-    /// whole-sequence quantity, not a sub-alignment envelope — see the algorithm doc residual).
-    /// </remarks>
-    /// <param name="proteinSequence">Amino-acid sequence.</param>
-    /// <param name="minBitScore">Minimum Viterbi bit score to report a domain. Default 10 bits.</param>
-    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore = DefaultHmmMinBitScore)
-    {
-        if (string.IsNullOrEmpty(proteinSequence))
-            yield break;
-
-        var hmms = LazyBundledHmms.Value;
-        for (int p = 0; p < BundledProfiles.Length; p++)
-        {
-            double bits = ScoreBits(hmms[p], proteinSequence);
-            if (bits >= minBitScore)
-            {
-                var meta = BundledProfiles[p];
-                yield return new ProteinDomain(meta.Name, meta.Accession,
-                    0, proteinSequence.Length - 1, bits, meta.Description);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Scores a protein against a single bundled Pfam profile HMM, returning the Plan7 Viterbi
-    /// log-odds score in <b>bits</b> (natural-log score / ln 2). Opt-in; PROSITE path unchanged.
+    /// A bundled Pfam profile HMM, for direct use of the <see cref="Plan7ProfileHmm"/> engine
+    /// (<see cref="Plan7ProfileHmm.HmmSearch"/>, E-value statistics, thresholds, alignments).
     /// </summary>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
-    public static double ScoreDomainHmm(string proteinSequence, string accession)
+    /// <exception cref="ArgumentException">The accession is not bundled.</exception>
+    public static Plan7ProfileHmm GetBundledDomainProfile(string accession)
     {
-        ArgumentNullException.ThrowIfNull(proteinSequence);
         ArgumentNullException.ThrowIfNull(accession);
         int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
         if (idx < 0)
             throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        return ScoreBits(LazyBundledHmms.Value[idx], proteinSequence);
+        return LazyBundledHmms.Value[idx];
     }
 
-    // ln 2, for converting natural-log (nat) log-odds scores to bits.
-    private const double LogOddsBitsPerNat = 0.69314718055994530941723212145818; // ln 2
-    // Default reporting threshold (bits) for FindDomainsByHmm.
+    /// <summary>
+    /// Finds the SH3, PDZ and WD40 domains (Pfam PF00018, PF00595, PF00400) of a protein with the thresholds Pfam uses:
+    /// <c>hmmsearch --cut_ga</c> of each bundled profile, i.e. the family's curated gathering (GA) bit-score cutoffs.
+    /// </summary>
+    /// <remarks>
+    /// One <see cref="ProteinDomain"/> per domain that passes the domain cutoff in a protein that passes the sequence
+    /// cutoff: <c>Start</c>/<c>End</c> is the domain envelope (HMMER <c>env from/to</c>, here 0-based inclusive), <c>Score</c>
+    /// the null2-corrected domain bit score. Families in bundled order, domains in sequence order.
+    /// See <see cref="Plan7ProfileHmm.HmmSearch"/>; <see cref="FindDomains"/> is the PROSITE-pattern counterpart.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence)
+        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore: null));
+
+    /// <summary>
+    /// Finds SH3, PDZ and WD40 domains with one bit-score threshold for all profiles instead of the GA cutoffs:
+    /// <c>hmmsearch -T minBitScore --domT minBitScore</c>.
+    /// </summary>
+    /// <remarks>
+    /// Output as <see cref="FindDomainsByHmm(string)"/>. The acceleration filters of <c>hmmsearch</c> stay on, so a hit also
+    /// needs a Forward P-value ≤ 1e-5 however low the threshold is; use <see cref="FindDomainEnvelopes(string, double)"/> for the
+    /// unfiltered (<c>--max</c>) domains.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore)
+        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+
+    /// <summary>
+    /// The <c>hmmsearch</c> full-sequence bit score of a protein against one bundled Pfam profile HMM: local multihit
+    /// Forward log-odds, null2-corrected (HMMER <c>--max</c>: no filter, no threshold).
+    /// </summary>
+    /// <remarks>
+    /// Comparable with the profile's gathering cutoff (<see cref="Plan7ProfileHmm.GatheringCutoff"/>). When HMMER defines no
+    /// domain in the sequence, and so prints no score, the same formula without a domain correction is returned.
+    /// −∞ for an empty sequence.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
+    public static double ScoreDomainHmm(string proteinSequence, string accession)
+    {
+        ArgumentNullException.ThrowIfNull(proteinSequence);
+        var hmm = GetBundledDomainProfile(accession);
+        return hmm.SearchSequence(proteinSequence)?.BitScore ?? hmm.HmmSearchSequenceBitScore(proteinSequence);
+    }
+
+    // Default threshold (bits) of FindDomainEnvelopes.
     private const double DefaultHmmMinBitScore = 10.0;
     // Default database size Z for E-value reporting (single-target search).
     private const double DefaultDatabaseSize = 1.0;
 
-    private static double ScoreBits(Plan7ProfileHmm hmm, string sequence)
-    {
-        double nats = hmm.ViterbiScore(sequence);
-        if (double.IsNegativeInfinity(nats)) return double.NegativeInfinity;
-        return nats / LogOddsBitsPerNat;
-    }
-
-    /// <summary>
-    /// Detects SH3/PDZ/WD40 domains and reports each hit's Viterbi bit score together with its
-    /// HMMER E-value, derived from the bundled profile's <c>STATS LOCAL VITERBI</c> Gumbel
-    /// calibration (E = P·Z, P = <c>1 − exp(−exp(−λ(S − μ)))</c>).
-    /// </summary>
-    /// <remarks>
-    /// Opt-in; the exact-PROSITE <see cref="FindDomains"/> path and the bit-score-only
-    /// <see cref="FindDomainsByHmm(string, double)"/> overload are unchanged. The reported E-value is
-    /// computed from the profile's stored STATS parameters applied to the engine's Viterbi bit score.
-    /// Exact <c>hmmsearch</c>-reported-E-value parity additionally requires HMMER's full pipeline
-    /// (MSV/bias prefilters and the null2 biased-composition correction); see the algorithm doc.
-    /// </remarks>
-    /// <param name="proteinSequence">Amino-acid sequence.</param>
-    /// <param name="databaseSize">Z — number of target sequences searched. Default 1.</param>
-    /// <param name="minBitScore">Minimum Viterbi bit score to report a domain. Default 10 bits.</param>
-    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(
-        string proteinSequence, double databaseSize = DefaultDatabaseSize, double minBitScore = DefaultHmmMinBitScore)
+    // hmmsearch of every bundled profile against one protein, Z = databaseSize: --cut_ga, or -T/--domT when minBitScore is given.
+    private static IEnumerable<ProteinDomainHit> SearchBundledProfiles(string proteinSequence, double databaseSize, double? minBitScore)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             yield break;
 
-        var hmms = LazyBundledHmms.Value;
+        var options = minBitScore is { } t
+            ? new Plan7ProfileHmm.HmmSearchOptions(T: t, DomT: t, Z: databaseSize)
+            : new Plan7ProfileHmm.HmmSearchOptions(Cutoff: Plan7ProfileHmm.ModelCutoff.Gathering, Z: databaseSize);
+        var target = new[] { (Name: string.Empty, Sequence: proteinSequence) };
         for (int p = 0; p < BundledProfiles.Length; p++)
         {
-            double bits = ScoreBits(hmms[p], proteinSequence);
-            if (bits >= minBitScore)
-            {
-                var meta = BundledProfiles[p];
-                double eValue = hmms[p].ViterbiEValue(bits, databaseSize);
-                yield return new ProteinDomainHit(meta.Name, meta.Accession,
-                    0, proteinSequence.Length - 1, bits, eValue, meta.Description);
-            }
+            var meta = BundledProfiles[p];
+            foreach (var hit in LazyBundledHmms.Value[p].HmmSearch(target, options).Hits)
+                foreach (var domain in hit.Domains)
+                    if (domain.Reported)
+                    {
+                        var envelope = domain.Hit.Envelope;
+                        yield return new ProteinDomainHit(meta.Name, meta.Accession, envelope.EnvelopeStart - 1, envelope.EnvelopeEnd - 1,
+                            envelope.BitScore, domain.IndependentEValue, meta.Description);
+                    }
         }
     }
 
+    private static IEnumerable<ProteinDomain> ToProteinDomains(IEnumerable<ProteinDomainHit> hits)
+        => hits.Select(h => new ProteinDomain(h.Name, h.Accession, h.Start, h.End, h.Score, h.Description));
+
     /// <summary>
-    /// Scores a protein against a single bundled Pfam profile HMM and returns its Viterbi bit score
-    /// and HMMER E-value (E = P·Z) from the profile's Gumbel <c>STATS LOCAL VITERBI</c> calibration.
+    /// <see cref="FindDomainsByHmm(string)"/> (GA cutoffs) with the E-value of each domain for a search of
+    /// <paramref name="databaseSize"/> sequences.
+    /// </summary>
+    /// <remarks>
+    /// <c>EValue</c> is the HMMER i-Evalue, <c>Z · P</c> with <c>P = exp(−λ(S − τ))</c> from the profile's
+    /// <c>STATS LOCAL FORWARD</c> line (<c>hmmsearch --cut_ga -Z databaseSize</c>). It does not affect which domains are reported.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="databaseSize">Z — number of target sequences searched. Default 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize = DefaultDatabaseSize)
+    {
+        ThrowIfInvalidDatabaseSize(databaseSize);
+        return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore: null);
+    }
+
+    /// <summary>
+    /// <see cref="FindDomainHitsByHmm(string, double)"/> with one bit-score threshold for the sequence and its domains
+    /// instead of the GA cutoffs (<c>hmmsearch -T minBitScore --domT minBitScore -Z databaseSize</c>).
+    /// </summary>
+    /// <param name="proteinSequence">Amino-acid sequence.</param>
+    /// <param name="databaseSize">Z — number of target sequences searched.</param>
+    /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize, double minBitScore)
+    {
+        ThrowIfInvalidDatabaseSize(databaseSize);
+        return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore);
+    }
+
+    private static void ThrowIfInvalidDatabaseSize(double databaseSize)
+    {
+        if (!(databaseSize >= 0))
+            throw new ArgumentOutOfRangeException(nameof(databaseSize), databaseSize, "Z must be ≥ 0.");
+    }
+
+    /// <summary>
+    /// The full-sequence bit score of <see cref="ScoreDomainHmm"/> with its HMMER E-value
+    /// (E = P·Z, P from the profile's exponential <c>STATS LOCAL FORWARD</c> calibration).
     /// </summary>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
@@ -1515,15 +1549,8 @@ public static partial class ProteinMotifFinder
     public static (double BitScore, double EValue) ScoreDomainHmmEValue(
         string proteinSequence, string accession, double databaseSize = DefaultDatabaseSize)
     {
-        ArgumentNullException.ThrowIfNull(proteinSequence);
-        ArgumentNullException.ThrowIfNull(accession);
-        int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
-        if (idx < 0)
-            throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        var hmm = LazyBundledHmms.Value[idx];
-        double bits = ScoreBits(hmm, proteinSequence);
-        double eValue = hmm.ViterbiEValue(bits, databaseSize);
-        return (bits, eValue);
+        double bits = ScoreDomainHmm(proteinSequence, accession);
+        return (bits, GetBundledDomainProfile(accession).ForwardEValue(bits, databaseSize));
     }
 
     /// <summary>
@@ -1556,12 +1583,10 @@ public static partial class ProteinMotifFinder
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is an <b>opt-in</b> path, independent of <see cref="FindDomains"/>,
-    /// <see cref="FindDomainsByHmm(string, double)"/> and <see cref="FindDomainHitsByHmm"/>, all of
-    /// which are unchanged. Each bundled profile is scored against the whole sequence; every envelope
-    /// whose per-domain bit score is at least <paramref name="minBitScore"/> is reported as a separate
-    /// <see cref="DomainEnvelopeHit"/>. See <see cref="Plan7ProfileHmm.FindDomains"/> for the algorithm
-    /// and the stochastic-clustering residual for closely-overlapping domains.
+    /// The unfiltered view (<c>hmmsearch --max --domT minBitScore</c>, no sequence threshold): every envelope whose
+    /// domain bit score is at least <paramref name="minBitScore"/> is reported, with 1-based coordinates.
+    /// <see cref="FindDomainsByHmm(string)"/> applies the filters and Pfam's GA cutoffs. See
+    /// <see cref="Plan7ProfileHmm.FindDomains"/> for the algorithm. The i-Evalue is for Z = 1.
     /// </para>
     /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
@@ -1593,7 +1618,7 @@ public static partial class ProteinMotifFinder
 
     /// <summary>
     /// Decomposes a protein into individual domains against one named bundled Pfam profile HMM
-    /// (HMMER <c>hmmsearch</c> domain/envelope decomposition; <see cref="FindDomainEnvelopes"/>).
+    /// (HMMER <c>hmmsearch</c> domain/envelope decomposition; <see cref="FindDomainEnvelopes(string, double)"/>).
     /// </summary>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="accession">Pfam accession: "PF00018" (SH3), "PF00595" (PDZ) or "PF00400" (WD40).</param>
@@ -1602,11 +1627,7 @@ public static partial class ProteinMotifFinder
         string proteinSequence, string accession)
     {
         ArgumentNullException.ThrowIfNull(proteinSequence);
-        ArgumentNullException.ThrowIfNull(accession);
-        int idx = Array.FindIndex(BundledProfiles, p => p.Accession == accession);
-        if (idx < 0)
-            throw new ArgumentException($"Unknown bundled Pfam profile: '{accession}'.", nameof(accession));
-        return LazyBundledHmms.Value[idx].FindDomains(proteinSequence);
+        return GetBundledDomainProfile(accession).FindDomains(proteinSequence);
     }
 
     #endregion

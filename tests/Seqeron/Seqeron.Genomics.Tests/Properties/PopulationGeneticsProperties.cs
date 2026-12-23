@@ -436,14 +436,14 @@ public class PopulationGeneticsProperties
             int len = Math.Min(g1.Length, g2.Length);
             var pairs = g1.Take(len).Zip(g2.Take(len), (a, b) => (Geno1: a, Geno2: b));
             var ld = PopulationGeneticsAnalyzer.CalculateLD("v1", "v2", pairs, 100);
-            return (ld.RSquared >= -0.001 && ld.RSquared <= 1.001)
+            return (double.IsNaN(ld.RSquared) || ld.RSquared is >= 0 and <= 1)
                 .Label($"r²={ld.RSquared:F6} must be in [0, 1]");
         });
     }
 
     /// <summary>
     /// INV-LD2: D' ∈ [0, 1] for random genotype data.
-    /// Evidence: D' = |D|/D_max, clamped to [0,1] by construction.
+    /// Evidence: D' = |D|/D_max of the maximum-likelihood haplotype frequencies; NaN if monomorphic.
     /// Source: Lewontin (1964).
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -458,7 +458,7 @@ public class PopulationGeneticsProperties
             int len = Math.Min(g1.Length, g2.Length);
             var pairs = g1.Take(len).Zip(g2.Take(len), (a, b) => (Geno1: a, Geno2: b));
             var ld = PopulationGeneticsAnalyzer.CalculateLD("v1", "v2", pairs, 100);
-            return (ld.DPrime >= -0.001 && ld.DPrime <= 1.001)
+            return (double.IsNaN(ld.DPrime) || ld.DPrime is >= 0 and <= 1)
                 .Label($"D'={ld.DPrime:F6} must be in [0, 1]");
         });
     }
@@ -515,8 +515,8 @@ public class PopulationGeneticsProperties
 
     #region POP-ANCESTRY-001: R: each proportion ∈ [0,1]; P: Σ proportions = 1.0; D: deterministic
 
-    // EstimateAncestry runs the FRAPPE EM with fixed reference allele frequencies (Alexander et al.
-    // 2009); each individual's ancestry fractions are a probability simplex summing to 1.
+    // EstimateAncestry maximizes the admixture likelihood with fixed reference allele frequencies
+    // (Alexander et al. 2009); each individual's ancestry fractions are a probability simplex summing to 1.
 
     private static Arbitrary<(List<(string, IReadOnlyList<int>)> inds, List<(string, IReadOnlyList<double>)> refs)>
         AncestryArbitrary() =>
@@ -555,6 +555,42 @@ public class PopulationGeneticsProperties
     }
 
     /// <summary>
+    /// INV-6: the default optimizer reaches the maximum of the concave log-likelihood (Eq. 2). With
+    /// ∇_k = Σ_j [ g_j f_kj / p_j + (2−g_j)(1−f_kj) / (1−p_j) ] and Σ_k q_k ∇_k = 2J, the optimality
+    /// conditions on the simplex are ∇_k ≤ 2J for every k (equality where q_k &gt; 0).
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Ancestry_DefaultEstimate_SatisfiesSimplexOptimality()
+    {
+        return Prop.ForAll(AncestryArbitrary(), input =>
+        {
+            var (inds, refs) = input;
+            var results = PopulationGeneticsAnalyzer.EstimateAncestry(inds, refs, tolerance: 1e-10).ToList();
+            bool ok = true;
+            for (int i = 0; i < inds.Count; i++)
+            {
+                var (_, g) = inds[i];
+                var q = refs.Select(r => results[i].Proportions[r.Item1]).ToArray();
+                var gradient = new double[refs.Count];
+                for (int j = 0; j < g.Count; j++)
+                {
+                    double p = Enumerable.Range(0, refs.Count).Sum(k => q[k] * refs[k].Item2[j]);
+                    for (int k = 0; k < refs.Count; k++)
+                    {
+                        if (g[j] > 0) gradient[k] += g[j] * refs[k].Item2[j] / p;
+                        if (g[j] < 2) gradient[k] += (2 - g[j]) * (1 - refs[k].Item2[j]) / (1 - p);
+                    }
+                }
+
+                ok &= Enumerable.Range(0, refs.Count).All(k =>
+                    gradient[k] <= 2 * g.Count * (1 + 1e-4) && (q[k] < 1e-3 || gradient[k] >= 2 * g.Count * (1 - 1e-4)));
+            }
+
+            return ok.Label("the estimate violates the simplex optimality conditions of Eq. 2");
+        });
+    }
+
+    /// <summary>
     /// INV-2 (D): Ancestry estimation is deterministic.
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -573,8 +609,8 @@ public class PopulationGeneticsProperties
 
     #region POP-ROH-001: R: ROH start < end; M: lower minLength → ≥ ROH; P: homozygous within run; D: deterministic
 
-    // FindROH detects runs of homozygosity: maximal runs that begin/end on a homozygous SNP and
-    // tolerate at most maxHeterozygotes interior heterozygous calls (PLINK ROH model).
+    // FindROHConsecutive (detectRUNS consecutiveRUNS rules): a run begins at a homozygous SNP and
+    // holds at most maxHeterozygotes heterozygous calls, possibly including its last SNP.
 
     /// <summary>Generates 10..30 SNPs at increasing positions, mostly homozygous (0/2) with some het (1).</summary>
     private static Arbitrary<(int Position, int Genotype)[]> RohGenotypesArbitrary() =>
@@ -592,8 +628,8 @@ public class PopulationGeneticsProperties
         }).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R + P): every ROH starts and ends on a homozygous SNP at Start &lt; End, spans ≥ minSnps
-    /// SNPs, and tolerates at most maxHeterozygotes interior heterozygotes.
+    /// INV-1 (R + P): every ROH starts on a homozygous SNP at Start &lt; End, spans ≥ minSnps
+    /// SNPs, and tolerates at most maxHeterozygotes heterozygotes.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Roh_RunsAreHomozygous()
@@ -602,11 +638,11 @@ public class PopulationGeneticsProperties
         {
             const int maxHet = 1;
             var byPos = genotypes.ToDictionary(g => g.Position, g => g.Genotype);
-            var rohs = PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: 2, minLength: 0, maxHeterozygotes: maxHet, maxGap: 100_000).ToList();
+            var rohs = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: 2, minLength: 0, maxHeterozygotes: maxHet, maxGap: 100_000).ToList();
             bool ok = rohs.All(r =>
             {
                 if (!(r.Start < r.End && r.Start >= 0 && r.SnpCount >= 2)) return false;
-                if (byPos[r.Start] == 1 || byPos[r.End] == 1) return false; // bounded by homozygous SNPs
+                if (byPos[r.Start] == 1) return false; // a run starts at a homozygous SNP
                 int het = genotypes.Count(g => g.Position >= r.Start && g.Position <= r.End && g.Genotype == 1);
                 return het <= maxHet;
             });
@@ -622,8 +658,8 @@ public class PopulationGeneticsProperties
     {
         return Prop.ForAll(RohGenotypesArbitrary(), genotypes =>
         {
-            int loose = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 1, 100_000).Count();
-            int strict = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 15_000, 1, 100_000).Count();
+            int loose = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 1, 100_000).Count();
+            int strict = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 15_000, 1, 100_000).Count();
             return (loose >= strict).Label($"lower minLength gave fewer ROH ({loose} < {strict})");
         });
     }
@@ -636,8 +672,8 @@ public class PopulationGeneticsProperties
     public void Roh_AllHomozygous_IsOneRun_AndDeterministic()
     {
         var genotypes = Enumerable.Range(0, 10).Select(i => (i * 1000, 0)).ToArray();
-        var a = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 0, 100_000).ToList();
-        var b = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 0, 100_000).ToList();
+        var a = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 0, 100_000).ToList();
+        var b = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 0, 100_000).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(a, Has.Count.EqualTo(1), "a fully homozygous stretch is a single ROH");

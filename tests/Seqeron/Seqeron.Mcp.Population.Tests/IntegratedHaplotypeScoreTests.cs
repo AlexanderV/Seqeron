@@ -12,8 +12,8 @@ public class IntegratedHaplotypeScoreTests
         Assert.DoesNotThrow(() => PopulationTools.IntegratedHaplotypeScore(
             new[] { 1.0, 0.5 }, new[] { 1.0, 1.0 }, new[] { 0, 1000 }));
 
-        // Fewer than 2 points → 0 (not an error).
-        Assert.DoesNotThrow(() => PopulationTools.IntegratedHaplotypeScore(
+        // Fewer than 2 points have no area to integrate: an error, not a fabricated 0.
+        Assert.Throws<ArgumentException>(() => PopulationTools.IntegratedHaplotypeScore(
             new[] { 1.0 }, new[] { 1.0 }, new[] { 0 }));
     }
 
@@ -30,7 +30,7 @@ public class IntegratedHaplotypeScoreTests
     }
 
     [Test]
-    public void IntegratedHaplotypeScore_Binding_BalancedAndInsufficient()
+    public void IntegratedHaplotypeScore_Binding_BalancedAndUndefined()
     {
         Assert.Multiple(() =>
         {
@@ -41,10 +41,10 @@ public class IntegratedHaplotypeScoreTests
                 new[] { 0, 1000, 2000, 3000, 4000 });
             Assert.That(balanced.Ihs, Is.EqualTo(0.0).Within(1e-12));
 
-            // Insufficient data (single point) → 0.
-            var insufficient = PopulationTools.IntegratedHaplotypeScore(
-                new[] { 1.0 }, new[] { 1.0 }, new[] { 0 });
-            Assert.That(insufficient.Ihs, Is.EqualTo(0.0));
+            // Zero area under the ancestral curve: ln(iHH1/iHH0) undefined → null (JSON has no NaN).
+            var zeroArea = PopulationTools.IntegratedHaplotypeScore(
+                new[] { 0.0, 0.0 }, new[] { 1.0, 1.0 }, new[] { 0, 1000 });
+            Assert.That(zeroArea.Ihs, Is.Null);
         });
     }
 }

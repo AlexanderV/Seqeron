@@ -1,6 +1,6 @@
 # calculate_conservation
 
-Compute PhyloP-, PhastCons- and GERP-like conservation scores from multi-species alleles.
+Compute phyloP (LRT, -log10 p, negative = accelerated), phastCons (posterior probability) and GERP (rejected substitutions) scores from aligned columns under an HKY85 neutral model. neutralTree is required.
 
 ## Overview
 
@@ -14,27 +14,26 @@ Compute PhyloP-, PhastCons- and GERP-like conservation scores from multi-species
 
 ## Description
 
-For each aligned position, treats the first supplied allele as the reference and measures the
-conservation fraction = (species matching the reference) / (total species). From that fraction it
-derives three scores:
-
-- **phyloP** = `(fraction - 0.5) * 12` (approx. −6…+6),
-- **phastCons** = `fraction` (0…1),
-- **gerp** = a rejected-substitution-style score `((conserved - total*0.25) / max(1, total - total*0.25)) * 6`,
-  clamped to `[-12.36, 6.18]`,
-
-plus **conservedSpeciesCount**, the raw number of species matching the reference. A position with no
-alleles yields all-zero scores.
+phyloP tests a free tree scale against the neutral tree; GERP is L x (1 - scale) with scale in [0, 3] and at least
+three species; phastCons is the posterior of the conserved state of a two-state phylo-HMM run over consecutive
+positions. Gaps and N are missing data.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L1180](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1180)
+- Source: [VariantAnnotator.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `positions` | array | Yes | Aligned positions `{ chromosome, position, speciesAlleles }` (one char per species; index 0 is the reference) |
+| `positions` | array | Yes | `{ chromosome, position, speciesAlleles }` (one character per species) |
+| `neutralTree` | string | Yes | Newick tree, branch lengths in substitutions per site |
+| `species` | array | No | Leaf names in the order of the alleles (default: tree order) |
+| `baseFrequencies` | array | No | A, C, G, T frequencies (default 0.25 each) |
+| `kappa` | number | No | HKY85 transition/transversion rate ratio (default 1) |
+| `expectedLength` | number | No | phastCons expected element length (default 45) |
+| `targetCoverage` | number | No | phastCons expected coverage (default 0.3) |
+| `rho` | number | No | phastCons conserved-tree scale (default 0.3) |
 
 ## Output Schema
 
@@ -50,23 +49,10 @@ alleles yields all-zero scores.
 
 ## Examples
 
-### Example 1: Fully conserved position
+### Example
 
-10 identical alleles `AAAAAAAAAA` → fraction 1.0.
-
-**Response:**
-```json
-{ "scores": [ { "chromosome": "chr1", "position": 100, "phyloP": 6.0, "phastCons": 1.0, "gerp": 6.0, "conservedSpeciesCount": 10 } ] }
-```
-
-### Example 2: Half-conserved position
-
-`AATT` (reference `A`, 2 of 4 match) → fraction 0.5.
-
-**Response:**
-```json
-{ "scores": [ { "chromosome": "chr1", "position": 100, "phyloP": 0.0, "phastCons": 0.5, "gerp": 2.0, "conservedSpeciesCount": 2 } ] }
-```
+Column `AAAAA` with tree `((hg:0.1,mm:0.3):0.05,(dog:0.2,cow:0.15):0.06,chk:0.8);` has GERP equal to the total
+branch length 1.66 (no observed substitution) and a positive phyloP.
 
 ## Performance
 

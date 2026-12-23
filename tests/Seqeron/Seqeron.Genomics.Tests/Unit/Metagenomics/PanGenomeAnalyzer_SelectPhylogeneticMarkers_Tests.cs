@@ -311,16 +311,17 @@ public class PanGenomeAnalyzer_SelectPhylogeneticMarkers_Tests
             "Equal PIS ties are broken by ordinal cluster id ('mA' < 'mB') for determinism (INV-06).");
     }
 
-    // S1 — Unequal-length members in a single-copy core cluster -> PIS 0 -> not selected.
+    // S1 — Unequal-length members are aligned before columns are read (panX/Roary align each
+    // single-copy core cluster). MAFFT 7 gives AACC / AAC- / GGCC / GGCC; IQ-TREE 2 reports
+    // 2 parsimony-informative sites on it, so the cluster is a marker.
     [Test]
-    public void SelectPhylogeneticMarkers_UnequalLengthMembers_NotSelected()
+    public void SelectPhylogeneticMarkers_UnequalLengthMembers_AlignedThenSelected()
     {
         var genomes = Genomes(
             ("g1", new[] { ("u1", "AACC") }),
-            ("g2", new[] { ("u2", "AAC") }),   // shorter
+            ("g2", new[] { ("u2", "AAC") }),
             ("g3", new[] { ("u3", "GGCC") }),
             ("g4", new[] { ("u4", "GGCC") }));
-
         var candidates = new[]
         {
             Cluster("ragged", new[] { "u1", "u2", "u3", "u4" }, new[] { "g1", "g2", "g3", "g4" }),
@@ -328,8 +329,157 @@ public class PanGenomeAnalyzer_SelectPhylogeneticMarkers_Tests
 
         var markers = PanGenomeAnalyzer.SelectPhylogeneticMarkers(genomes, candidates, totalGenomes: 4).ToList();
 
-        Assert.That(markers, Is.Empty,
-            "Members of differing length have no common alignment -> PIS 0 -> not selected (Assumption 1).");
+        Assert.That(markers.Select(m => m.ClusterId), Is.EqualTo(new[] { "ragged" }));
+    }
+
+    // Internal 3-nt deletion in two genomes plus two substitutions: MAFFT 7 returns exactly these
+    // rows and IQ-TREE 2 reports 2 parsimony-informative sites.
+    [Test]
+    public void AlignGeneSequences_InternalDeletion_MatchesMafft()
+    {
+        const string a = "ATGGCTAAGCTGACCGGTTACGATCCAGAAGTTCTGAAAGCGGGCATTTAA";
+        const string b = "ATGGCTAAGCTGGGTTACGATCCAGAAGTTCTGAAAGCGGGCATTTAA";
+        const string c = "ATGGATAAGCTGACCGGTTATGATCCAGAAGTTCTGAAAGCGGGCATTTAA";
+        const string d = "ATGGATAAGCTGGGTTATGATCCAGAAGTTCTGAAAGCGGGCATTTAA";
+
+        var rows = PanGenomeAnalyzer.AlignGeneSequences(new[] { a, b, c, d });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Is.EqualTo(new[]
+            {
+                a,
+                "ATGGCTAAGCTG---GGTTACGATCCAGAAGTTCTGAAAGCGGGCATTTAA",
+                c,
+                "ATGGATAAGCTG---GGTTATGATCCAGAAGTTCTGAAAGCGGGCATTTAA",
+            }));
+            Assert.That(PanGenomeAnalyzer.CountParsimonyInformativeSites(rows), Is.EqualTo(2));
+        });
+    }
+
+    // Equal length does not mean aligned: one deletion plus one insertion. Position by position
+    // IQ-TREE counts 26 informative columns; aligned (MAFFT L-INS-i, same rows) it counts 0.
+    [Test]
+    public void SelectPhylogeneticMarkers_EqualLengthShiftedMembers_NoSpuriousSites()
+    {
+        const string s = "ATGGCTAAGCTGACCGGTTACGATCCAGAAGTTCTGAAAGCGGGCATTTAA";
+        const string d = "ATGGCAAGCTGACCGGTTACGATCCAGAAGTTCTGAAAGTCGGGCATTTAA";
+        var genomes = Genomes(
+            ("g1", new[] { ("x1", s) }), ("g2", new[] { ("x2", s) }),
+            ("g3", new[] { ("x3", d) }), ("g4", new[] { ("x4", d) }));
+        var candidates = new[]
+        {
+            Cluster("shift", new[] { "x1", "x2", "x3", "x4" }, new[] { "g1", "g2", "g3", "g4" }),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PanGenomeAnalyzer.CountParsimonyInformativeSites(new[] { s, s, d, d }), Is.EqualTo(26),
+                "the rows as given are compared column by column");
+            Assert.That(PanGenomeAnalyzer.AlignGeneSequences(new[] { s, d }), Is.EqualTo(new[]
+            {
+                "ATGGCTAAGCTGACCGGTTACGATCCAGAAGTTCTGAAAG-CGGGCATTTAA",
+                "ATGGC-AAGCTGACCGGTTACGATCCAGAAGTTCTGAAAGTCGGGCATTTAA",
+            }));
+            Assert.That(PanGenomeAnalyzer.SelectPhylogeneticMarkers(genomes, candidates, 4), Is.Empty);
+        });
+    }
+
+    // Gene ids are only unique within a genome (locus numbers repeat across genomes).
+    [Test]
+    public void SelectPhylogeneticMarkers_SameGeneIdInEveryGenome_UsesEachGenomesSequence()
+    {
+        var genomes = Genomes(
+            ("g1", new[] { ("gene1", "AC") }), ("g2", new[] { ("gene1", "AC") }),
+            ("g3", new[] { ("gene1", "GG") }), ("g4", new[] { ("gene1", "GG") }));
+        var candidates = new[]
+        {
+            Cluster("c", new[] { "gene1", "gene1", "gene1", "gene1" }, new[] { "g1", "g2", "g3", "g4" }),
+        };
+
+        var markers = PanGenomeAnalyzer.SelectPhylogeneticMarkers(genomes, candidates, 4).ToList();
+
+        Assert.That(markers, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void SelectPhylogeneticMarkers_CallerAligner_IsUsedAndItsContractChecked()
+    {
+        var genomes = Genomes(
+            ("g1", new[] { ("a", "AACC") }), ("g2", new[] { ("b", "AAC") }),
+            ("g3", new[] { ("c", "GGCC") }), ("g4", new[] { ("d", "GGCC") }));
+        var candidates = new[] { Cluster("m", new[] { "a", "b", "c", "d" }, new[] { "g1", "g2", "g3", "g4" }) };
+
+        var none = PanGenomeAnalyzer.SelectPhylogeneticMarkers(genomes, candidates, 4, 10,
+            rows => rows.Select(_ => "A").ToList(), PanGenomeAnalyzer.GeneSequenceType.Auto);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(none, Is.Empty, "the supplied alignment has no variable column");
+            Assert.Throws<InvalidOperationException>(() => PanGenomeAnalyzer.SelectPhylogeneticMarkers(
+                genomes, candidates, 4, 10, rows => rows, PanGenomeAnalyzer.GeneSequenceType.Auto));
+        });
+    }
+
+    // Expected values: IQ-TREE 2.0.7 parsimony-informative count of the single column.
+    [TestCase("AAUU", 1)]
+    [TestCase("TTUU", 0)]
+    [TestCase("aaCC", 1)]
+    [TestCase("AAaa", 0)]
+    [TestCase("AA--", 0)]
+    [TestCase("AANN", 0)]
+    [TestCase("AARR", 0)]
+    [TestCase("AACCN", 1)]
+    public void CountParsimonyInformativeSites_NucleotideColumn_MatchesIqTree(string column, int expected)
+    {
+        var rows = column.Select(c => c.ToString()).ToList();
+
+        int pis = PanGenomeAnalyzer.CountParsimonyInformativeSites(rows, PanGenomeAnalyzer.GeneSequenceType.Nucleotide);
+
+        Assert.That(pis, Is.EqualTo(expected));
+    }
+
+    [TestCase("AACC", 1)]
+    [TestCase("AANN", 1)]
+    [TestCase("AAXX", 0)]
+    [TestCase("AABB", 0)]
+    [TestCase("AAUU", 0)]
+    [TestCase("AA**", 0)]
+    [TestCase("AA--", 0)]
+    public void CountParsimonyInformativeSites_ProteinColumn_MatchesIqTree(string column, int expected)
+    {
+        var rows = column.Select(c => c.ToString()).ToList();
+
+        int pis = PanGenomeAnalyzer.CountParsimonyInformativeSites(rows, PanGenomeAnalyzer.GeneSequenceType.Protein);
+
+        Assert.That(pis, Is.EqualTo(expected));
+    }
+
+    // Roary's merge: per-cluster alignment, gaps for a genome without the gene, paralog clusters
+    // left out.
+    [Test]
+    public void CreateCoreGenomeAlignments_AlignsPadsAndDropsParalogs()
+    {
+        var genomes = Genomes(
+            ("g1", new[] { ("a", "AACCGGTTAACC"), ("b", "TTTT"), ("p", "CCCC"), ("q", "CCCC") }),
+            ("g2", new[] { ("a", "AACCGTTAACC"), ("b", "TTTT"), ("p", "CCCC") }),
+            ("g3", new[] { ("b", "TTAT"), ("p", "CCCC") }));
+        var clusters = new[]
+        {
+            Cluster("c1", new[] { "a", "a" }, new[] { "g1", "g2" }),
+            Cluster("c2", new[] { "b", "b", "b" }, new[] { "g1", "g2", "g3" }),
+            Cluster("paralog", new[] { "p", "q", "p", "p" }, new[] { "g1", "g2", "g3" }),
+        };
+
+        var rows = PanGenomeAnalyzer.CreateCoreGenomeAlignments(genomes, clusters);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows["g1"], Is.EqualTo("AACCGGTTAACCTTTT"));
+            Assert.That(rows["g2"], Is.EqualTo("AACC-GTTAACCTTTT"));
+            Assert.That(rows["g3"], Is.EqualTo("------------TTAT"));
+            Assert.That(PanGenomeAnalyzer.CreateCoreGenomeAlignment(genomes, clusters, "g2"), Is.EqualTo(rows["g2"]));
+        });
     }
 
     // M12 — Null / empty inputs -> empty result, no exception.
