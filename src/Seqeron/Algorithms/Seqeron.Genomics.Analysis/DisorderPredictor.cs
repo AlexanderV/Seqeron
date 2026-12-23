@@ -162,12 +162,35 @@ public static class DisorderPredictor
     /// <summary>
     /// Disordered region prediction result.
     /// </summary>
+    /// <remarks>
+    /// Sourced fields: <see cref="MeanScore"/> and <see cref="ScoreMargin"/> (TOP-IDP, Campen 2008) and <see cref="Flavor"/>
+    /// (MobiDB-lite 3.0, Necci 2020). <see cref="Confidence"/> and <see cref="RegionType"/> are library conventions (declared in
+    /// their documentation); prefer <see cref="ScoreMargin"/> and <see cref="Flavor"/>.
+    /// </remarks>
+    /// <param name="Start">0-based first residue.</param>
+    /// <param name="End">0-based last residue (inclusive).</param>
+    /// <param name="MeanScore">Mean normalized TOP-IDP disorder score over the region.</param>
+    /// <param name="Confidence">Legacy: <see cref="ScoreMargin"/> / (1 − 0.542) clamped to [0,1] — a rescaling of the margin, <b>not</b> a calibrated probability.</param>
+    /// <param name="RegionType">Legacy compositional label (Proline-rich/Acidic/Basic/Ser/Thr-rich/Long IDR/Standard IDR) with a library-chosen 0.25 enrichment cut-off; the sourced classification is <see cref="Flavor"/>.</param>
     public readonly record struct DisorderedRegion(
         int Start,
         int End,
         double MeanScore,
         double Confidence,
-        string RegionType);
+        string RegionType)
+    {
+        /// <summary>
+        /// Mean TOP-IDP score of the region minus the Campen 2008 maximum-likelihood cut-off 0.542 (always &gt;= 0 for a region
+        /// called at the default threshold). A plain distance in score units; no calibration is claimed.
+        /// </summary>
+        public double ScoreMargin { get; init; }
+
+        /// <summary>
+        /// MobiDB-lite 3.0 disorder flavor of the region's sequence (<see cref="DisorderPredictor.ClassifyRegionFlavorMobiDbLite"/>;
+        /// Necci 2020 / Das &amp; Pappu 2013) — the sourced replacement of <see cref="RegionType"/>.
+        /// </summary>
+        public DisorderFlavor Flavor { get; init; }
+    }
 
     /// <summary>
     /// MobiDB-lite 3.0 disorder "flavor" of a region (Necci et al. 2020, Bioinformatics
@@ -438,7 +461,11 @@ public static class DisorderPredictor
                         i - 1,
                         meanScore,
                         CalculateConfidence(meanScore),
-                        regionType);
+                        regionType)
+                    {
+                        ScoreMargin = meanScore - TopIdpCutoff,
+                        Flavor = FlavorOfRegion(predictions, regionStart.Value, length)
+                    };
                 }
                 regionStart = null;
             }
@@ -459,13 +486,21 @@ public static class DisorderPredictor
                     predictions.Count - 1,
                     meanScore,
                     CalculateConfidence(meanScore),
-                    regionType);
+                    regionType)
+                {
+                    ScoreMargin = meanScore - TopIdpCutoff,
+                    Flavor = FlavorOfRegion(predictions, regionStart.Value, length)
+                };
             }
         }
     }
 
+    private static DisorderFlavor FlavorOfRegion(List<ResiduePrediction> predictions, int start, int length) =>
+        ClassifyRegionFlavorMobiDbLite(new string(predictions.Skip(start).Take(length).Select(r => r.Residue).ToArray()));
+
     /// <summary>
-    /// Classifies the type of disordered region by compositional bias.
+    /// <b>Legacy label.</b> Classifies the type of disordered region by compositional bias; the sourced classification is
+    /// <see cref="DisorderedRegion.Flavor"/> (MobiDB-lite 3.0).
     /// Priority order (internal design decision, no single authoritative source):
     /// Proline → Acidic (E+D) → Basic (K+R) → Ser/Thr-rich (S+T) → Long IDR (&gt;30) → Standard IDR.
     /// Enrichment threshold: fraction &gt; 0.25 = 5× random single-AA frequency (1/20).
@@ -510,7 +545,7 @@ public static class DisorderPredictor
     }
 
     /// <summary>
-    /// Calculates prediction confidence as the normalized distance from the
+    /// <b>Legacy.</b> Calculates prediction confidence as the normalized distance from the
     /// TOP-IDP decision boundary (cutoff 0.542 from Campen et al. 2008).
     /// Formula: confidence = (meanScore − cutoff) / (1.0 − cutoff), clamped to [0, 1].
     /// The formula itself is an internal design decision — Campen defines only the cutoff.
@@ -895,9 +930,10 @@ public static class DisorderPredictor
     /// Length range 10–70: Mohan et al. (2006) J Mol Biol 362:1043-1059 (PMID 16935303).
     /// Per-residue disorder scores: normalized TOP-IDP scale via
     /// <see cref="PredictDisorder(string, int, double, int)"/> (Campen et al. 2008).
-    /// The returned <c>Score</c> is the dip depth below the 0.5 threshold, normalized to
-    /// [0,1] as (0.5 − meanDisorderScore) / 0.5. This is an evidence-driven heuristic
-    /// annotation, not a trained machine-learning predictor.
+    /// The returned <c>Score</c> is the <b>dip depth</b> below the 0.5 threshold, normalized to
+    /// [0,1] as (0.5 − meanDisorderScore) / 0.5 — a monotone rescaling of the mean TOP-IDP score over the dip (named "dip depth"
+    /// by Cheng/Oldfield et al.; no probability or calibration is claimed). This is a
+    /// dip-in-disorder annotation, not a trained machine-learning predictor.
     /// <para>Declared substitute: Cheng/Oldfield and Mohan 2006 apply the dip criterion to PONDR VL-XT
     /// neural-network profiles (Mohan 2006, Methods "Disorder prediction"); those networks and the
     /// α-MoRF-Pred discriminant are proprietary and not obtainable, so the TOP-IDP profile is used.

@@ -6,9 +6,8 @@
 //         Wang S. et al. sigminer sig_fit_bootstrap. https://raw.githubusercontent.com/ShixiangWang/sigminer/master/R/sig_fit_bootstrap.R
 //         Efron B. (1979). Annals of Statistics 7(1):1-26 (percentile method). https://doi.org/10.1214/aos/1176344552
 //         Hyndman R.J., Fan Y. (1996). The American Statistician 50(4):361-365 (type-7). https://doi.org/10.1080/00031305.1996.10473566
-//         Knuth D.E. (1997). TAOCP Vol. 2, §3.4.1 (Poisson deviate generation). [Poisson variant]
-
-using System.Reflection;
+//         NumPy random/src/distributions/distributions.c (Poisson: multiplication / Hoermann PTRS; binomial: inversion / BTPE)
+//         MSA bin/run_NNLS.py (independent-binomial bootstrap). https://gitlab.com/s.senkin/MSA
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -168,41 +167,26 @@ public class OncologyAnalyzer_BootstrapExposures_Tests
         });
     }
 
-    // M8b — Type-7 interpolation on NON-constant samples. The percentile bound values are determined by the
-    // internal Percentile() (R-7 / NumPy-default linear interpolation, Hyndman & Fan 1996). The deterministic
-    // collapse tests above cannot distinguish type-7 from any other quantile rule, so this test exercises the
-    // interpolation directly on the two hand-derived datasets in the Evidence artifact. The expected values
-    // were independently confirmed with numpy.quantile(..., method='linear'):
-    //   [0,1,2,3,4]: p=0.025 -> 0.1, p=0.5 -> 2.0, p=0.975 -> 3.9 ; p=0 -> 0 (min), p=1 -> 4 (max)
-    //   [2,4,6,8]:   p=0.025 -> 2.15, p=0.5 -> 5.0, p=0.975 -> 7.85
-    // Source: Hyndman & Fan (1996), The American Statistician 50(4):361-365 (type-7);
-    //         cross-checked numpy.quantile method='linear'.
+    // M8b — Type-7 interpolation on a NON-constant bootstrap distribution. With two replicates lo < hi the type-7
+    // percentile (Hyndman & Fan 1996; numpy.percentile 'linear', used by MSA) is lo + p·(hi − lo) and the mean is
+    // (lo + hi)/2. The canonical estimator is StatisticsHelper.SampleQuantileType7.
     [Test]
-    public void Percentile_Type7_NonConstantSamples_MatchesHandDerivedValues()
+    public void BootstrapExposures_TwoReplicates_BoundsInterpolateType7()
     {
-        var sampleA = new[] { 0.0, 1.0, 2.0, 3.0, 4.0 };
-        var sampleB = new[] { 2.0, 4.0, 6.0, 8.0 };
+        var interval = OncologyAnalyzer.BootstrapExposures(
+            new[] { 1000 }, SingleUnitSignature, replicates: 2, confidence: 0.90, seed: 1,
+            resampling: OncologyAnalyzer.BootstrapResampling.Poisson)[0];
 
+        double width = (interval.Upper - interval.Lower) / 0.90; // hi − lo, since bounds are lo + p·(hi − lo)
+        double lo = interval.Lower - (0.05 * width);
         Assert.Multiple(() =>
         {
-            Assert.That(InvokePercentile(sampleA, 0.0), Is.EqualTo(0.0).Within(1e-12), "min of [0..4].");
-            Assert.That(InvokePercentile(sampleA, 0.025), Is.EqualTo(0.1).Within(1e-12), "type-7 p=0.025 of [0..4].");
-            Assert.That(InvokePercentile(sampleA, 0.5), Is.EqualTo(2.0).Within(1e-12), "type-7 median of [0..4].");
-            Assert.That(InvokePercentile(sampleA, 0.975), Is.EqualTo(3.9).Within(1e-12), "type-7 p=0.975 of [0..4].");
-            Assert.That(InvokePercentile(sampleA, 1.0), Is.EqualTo(4.0).Within(1e-12), "max of [0..4].");
-
-            Assert.That(InvokePercentile(sampleB, 0.025), Is.EqualTo(2.15).Within(1e-12), "type-7 p=0.025 of [2,4,6,8].");
-            Assert.That(InvokePercentile(sampleB, 0.5), Is.EqualTo(5.0).Within(1e-12), "type-7 median of [2,4,6,8].");
-            Assert.That(InvokePercentile(sampleB, 0.975), Is.EqualTo(7.85).Within(1e-12), "type-7 p=0.975 of [2,4,6,8].");
+            Assert.That(width, Is.GreaterThan(0.5), "The two replicates differ.");
+            Assert.That(lo, Is.EqualTo(Math.Round(lo)).Within(1e-9), "Lower order statistic is an integer count.");
+            Assert.That(width, Is.EqualTo(Math.Round(width)).Within(1e-9), "Order statistics differ by an integer.");
+            Assert.That(interval.Mean, Is.EqualTo(lo + (width / 2)).Within(1e-9), "Mean of the two replicates.");
         });
     }
-
-    private static readonly MethodInfo PercentileMethod =
-        typeof(OncologyAnalyzer).GetMethod("Percentile", BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException("OncologyAnalyzer.Percentile(double[], double) not found.");
-
-    private static double InvokePercentile(double[] values, double probability) =>
-        (double)PercentileMethod.Invoke(null, new object[] { values, probability })!;
 
     #endregion
 
@@ -369,12 +353,12 @@ public class OncologyAnalyzer_BootstrapExposures_Tests
     [Test]
     public void BootstrapExposures_Poisson_SingleChannel_MatchesIndependentPoissonDraws()
     {
-        const int Lambda = 12;
+        const int Lambda = 8; // NumPy random_poisson uses the multiplication method below 10
         const int Replicates = 300;
         const int Seed = 42;
         var catalog = new[] { Lambda };
 
-        // Independent expected bootstrap distribution: Poisson(12) draws in the same seeded order.
+        // Independent expected bootstrap distribution: Poisson(8) draws in the same seeded order.
         var reference = new Random(Seed);
         double sum = 0.0;
         double[] draws = new double[Replicates];
@@ -398,11 +382,11 @@ public class OncologyAnalyzer_BootstrapExposures_Tests
             Assert.That(intervals[0].PointEstimate, Is.EqualTo((double)Lambda).Within(1e-10),
                 "Point estimate is the NNLS fit of the observed (un-resampled) catalog, independent of resampling.");
             Assert.That(intervals[0].Mean, Is.EqualTo(expectedMean).Within(1e-10),
-                "Each replicate exposure equals an independent Poisson(12) draw; mean must match the reference draws.");
+                "Each replicate exposure equals an independent Poisson(8) draw; mean must match the reference draws.");
             Assert.That(intervals[0].Lower, Is.EqualTo(expectedLower).Within(1e-10),
-                "Lower bound is the 2.5th type-7 percentile of the independent Poisson(12) bootstrap distribution.");
+                "Lower bound is the 2.5th type-7 percentile of the independent Poisson(8) bootstrap distribution.");
             Assert.That(intervals[0].Upper, Is.EqualTo(expectedUpper).Within(1e-10),
-                "Upper bound is the 97.5th type-7 percentile of the independent Poisson(12) bootstrap distribution.");
+                "Upper bound is the 97.5th type-7 percentile of the independent Poisson(8) bootstrap distribution.");
         });
     }
 
@@ -523,6 +507,111 @@ public class OncologyAnalyzer_BootstrapExposures_Tests
             () => OncologyAnalyzer.BootstrapExposures(new[] { 10 }, SingleUnitSignature,
                 resampling: (OncologyAnalyzer.BootstrapResampling)99),
             "An undefined resampling enum value must throw ArgumentOutOfRangeException.");
+    }
+
+    // Deterministic uniform stream (SplitMix64, top 53 bits) shared with the C harness that produced the NumPy values.
+    private sealed class SplitMix64Random : Random
+    {
+        private ulong _state;
+
+        public SplitMix64Random(ulong seed) => _state = seed;
+
+        public override double NextDouble()
+        {
+            _state += 0x9E3779B97F4A7C15UL;
+            ulong z = _state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            z ^= z >> 31;
+            return (z >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+
+    // Reference values: NumPy 2.5.3 libnpyrandom random_poisson fed the SplitMix64 stream seeded 7
+    // (λ = 8 multiplication method; λ ≥ 10 PTRS).
+    [TestCase(8.0, new long[] { 6, 10, 8, 8, 7, 8, 8, 9 })]
+    [TestCase(12.0, new long[] { 11, 17, 11, 12, 7, 16, 17, 13 })]
+    [TestCase(1000.0, new long[] { 990, 1048, 996, 997, 960, 953, 1054, 1040 })]
+    [TestCase(5000.0, new long[] { 4978, 5108, 4990, 4994, 4910, 4895, 5120, 5089 })]
+    public void SamplePoisson_MatchesNumPyRandomPoisson(double lambda, long[] expected)
+    {
+        var random = new SplitMix64Random(7);
+        var actual = expected.Select(_ => OncologyAnalyzer.SamplePoisson(lambda, random)).ToArray();
+
+        Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    // Same stream through NumPy random_binomial (inversion for n·min(p,1−p) ≤ 30, otherwise BTPE).
+    [TestCase(100L, 0.3, new long[] { 29, 21, 36, 31, 29, 27, 30, 28 })]
+    [TestCase(101L, 0.3, new long[] { 24, 38, 26, 27, 30, 26, 37, 33 })]
+    [TestCase(100L, 0.7, new long[] { 76, 62, 74, 73, 70, 74, 63, 67 })]
+    [TestCase(1000L, 0.5, new long[] { 518, 513, 511, 493, 474, 512, 516, 504 })]
+    [TestCase(20000L, 0.25, new long[] { 5066, 5046, 5039, 4970, 4893, 5016, 5036, 5009 })]
+    [TestCase(1000000L, 0.999, new long[] { 998966, 998976, 998979, 999015, 999053, 998983, 998974, 998994 })]
+    public void SampleBinomial_MatchesNumPyRandomBinomial(long n, double p, long[] expected)
+    {
+        var random = new SplitMix64Random(7);
+        var actual = expected.Select(_ => OncologyAnalyzer.SampleBinomial(n, p, random)).ToArray();
+
+        Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    // Regression: e^(−λ) underflows near λ = 745, where a multiplication-only Poisson sampler saturates (mean ≈ 746
+    // for any larger λ). scipy.stats.poisson(5000).ppf([.025, .975]) = [4862, 5139]; 4000 replicates give
+    // SE(mean) = 1.12 and SE(2.5 % quantile) ≈ 3.
+    [Test]
+    public void BootstrapExposures_Poisson_LargeChannelCount_IsUnbiased()
+    {
+        var interval = OncologyAnalyzer.BootstrapExposures(
+            new[] { 5000 }, SingleUnitSignature, replicates: 4000,
+            resampling: OncologyAnalyzer.BootstrapResampling.Poisson)[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(interval.Mean, Is.EqualTo(5000.0).Within(6.0));
+            Assert.That(interval.Lower, Is.EqualTo(4862.0).Within(15.0));
+            Assert.That(interval.Upper, Is.EqualTo(5139.0).Within(15.0));
+        });
+    }
+
+    // Multinomial and MSA-binomial schemes share the marginal Binomial(N, p_k):
+    // scipy.stats.binom(100, 0.3).ppf([.025, .975]) = [21, 39]; binom(100, 0.7) = [61, 79].
+    [TestCase(OncologyAnalyzer.BootstrapResampling.Multinomial)]
+    [TestCase(OncologyAnalyzer.BootstrapResampling.Binomial)]
+    public void BootstrapExposures_CountSchemes_HaveBinomialMarginals(OncologyAnalyzer.BootstrapResampling scheme)
+    {
+        var intervals = OncologyAnalyzer.BootstrapExposures(
+            new[] { 30, 70 }, TwoOrthogonalSignatures, replicates: 20000, resampling: scheme);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(intervals[0].Mean, Is.EqualTo(30.0).Within(0.15)); // SE = sqrt(21/20000) = 0.032
+            Assert.That(intervals[0].Lower, Is.EqualTo(21.0).Within(1.0));
+            Assert.That(intervals[0].Upper, Is.EqualTo(39.0).Within(1.0));
+            Assert.That(intervals[1].Lower, Is.EqualTo(61.0).Within(1.0));
+            Assert.That(intervals[1].Upper, Is.EqualTo(79.0).Within(1.0));
+        });
+    }
+
+    // One signature covering both channels: its NNLS exposure is half the resampled total. Fixed-N multinomial
+    // keeps the total at N; independent binomials (MSA) let it vary (Senkin 2021), Var(total) = 2·100·0.25 = 50,
+    // so the exposure has 95 % bounds ≈ 50 ∓ 1.96·sqrt(50)/2 = 43.1 / 56.9.
+    [Test]
+    public void BootstrapExposures_Binomial_TotalIsNotFixed()
+    {
+        var shared = new IReadOnlyList<double>[] { new double[] { 1, 1 } };
+
+        var multinomial = OncologyAnalyzer.BootstrapExposures(new[] { 50, 50 }, shared, replicates: 4000)[0];
+        var binomial = OncologyAnalyzer.BootstrapExposures(new[] { 50, 50 }, shared, replicates: 4000,
+            resampling: OncologyAnalyzer.BootstrapResampling.Binomial)[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(multinomial.Lower, Is.EqualTo(50.0).Within(1e-9));
+            Assert.That(multinomial.Upper, Is.EqualTo(50.0).Within(1e-9));
+            Assert.That(binomial.Lower, Is.EqualTo(43.0).Within(1.0));
+            Assert.That(binomial.Upper, Is.EqualTo(57.0).Within(1.0));
+        });
     }
 
     // Type-7 (R-7 / NumPy default) percentile on a pre-sorted sample, used only to derive P1 expected bounds

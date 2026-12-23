@@ -23,7 +23,7 @@ where N = n(AA) + n(Aa) + n(aa). By construction p + q = 1 for any non-empty sam
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L157)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema

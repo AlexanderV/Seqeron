@@ -146,3 +146,11 @@ Two adjacent runs of anchors separated by ≥ 25 intervening genes in genome2 �
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23** (review 2026-09, B18): the MCScanX source (`raw.githubusercontent.com/wyp1125/MCScanX/master`:
+  `mcscan.cc`, `read_data.cc`, `dagchainer.cc`, `permutation.cc`, `struct.h`) was opened and compiled. It
+  supersedes the following statements above: (a) `MAX_GAPS = 25` is **inclusive** and applies to both genomes;
+  (b) a chain is kept when score ≥ 250 **and** its E-value < `E_VALUE` = 1e-5, so an isolated run needs 7
+  pairs (program output for genes 100 bp apart: 5 pairs e=0.0037, 6 e=0.00015, 7 e=4.6e-06, 8 e=1.2e-07);
+  (c) `OVERLAP_WINDOW = 5` collapsing keeps the first match of a window (all have the same score).
+  The datasets above with 5 pairs are therefore reported only with a permissive `-e`. Differential test:
+  3000 random inputs, 16874 blocks identical (see the algorithm doc §5.3).

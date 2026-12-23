@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.ToNewick",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L622",
-  "description": "Serialize a phylogenetic tree to canonical Newick format.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Serialize a phylogenetic tree to Newick format. The tool accepts a Newick string, parses it internally, and re-emits canonical Newick. Labels that need it (blank, ( ) [ ] ' : ; , _) are single-quoted, so it round-trips with parse_newick; [comments] are dropped. Branch lengths are written losslessly in invariant culture; a non-zero root length is kept.",
   "inputSchema": {
     "type": "object",
     "properties": {

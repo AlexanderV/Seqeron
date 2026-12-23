@@ -52,7 +52,9 @@
         "taxonomy": { "type": "string" },
         "features": { "type": "array", "items": { "$ref": "#/definitions/Feature" } },
         "actualSequenceLength": { "type": "integer" },
-        "sequence": { "type": "string" }
+        "sequence": { "type": "string" },
+        "contig": { "type": ["string", "null"], "description": "CONTIG join() of a CON record" },
+        "diagnostics": { "type": "array", "items": { "type": "string" }, "description": "Non-fatal inconsistencies; empty for a consistent record" }
       }
     },
     "Feature": {

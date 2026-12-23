@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_split_read_breakpoints",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "StructuralVariantAnalyzer.FindSplitReadBreakpoints",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391",
+  "description": "Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "description": "SAM alignment records (primary and supplementary of each read)",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readName": {
+              "type": "string"
+            },
+            "flag": {
+              "type": "integer"
+            },
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "mappingQuality": {
+              "type": "integer"
+            },
+            "cigar": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "readName",
+            "flag",
+            "chromosome",
+            "position",
+            "mappingQuality",
+            "cigar"
+          ]
+        }
+      },
+      "minClipLength": {
+        "type": "integer",
+        "description": "Clips must be longer than this (nt)",
+        "default": 25
+      },
+      "minReferenceSeparation": {
+        "type": "integer",
+        "description": "CIGAR indels and breakend separation must exceed this (nt)",
+        "default": 25
+      },
+      "maxReadSeparation": {
+        "type": "integer",
+        "description": "Maximum read-offset gap between paired junctions (nt)",
+        "default": 40
+      },
+      "minSupport": {
+        "type": "integer",
+        "description": "Minimum supporting templates (values below 2 act as 2)",
+        "default": 2
+      },
+      "minMappingQuality": {
+        "type": "integer",
+        "description": "Minimum mapping quality of a record",
+        "default": 1
+      },
+      "chromosomeOrder": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference chromosome order"
+      }
+    },
+    "required": [
+      "alignments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "breakpoints": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome1": {
+              "type": "string"
+            },
+            "position1": {
+              "type": "integer"
+            },
+            "strand1": {
+              "type": "string"
+            },
+            "chromosome2": {
+              "type": "string"
+            },
+            "position2": {
+              "type": "integer"
+            },
+            "strand2": {
+              "type": "string"
+            },
+            "supportingReads": {
+              "type": "integer"
+            },
+            "quality": {
+              "type": "number",
+              "description": "Mean mapping quality (DELLY SRMAPQ)"
+            },
+            "type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "insertionLength": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome1",
+            "position1",
+            "strand1",
+            "chromosome2",
+            "position2",
+            "strand2",
+            "supportingReads",
+            "quality"
+          ]
+        }
+      }
+    },
+    "required": [
+      "breakpoints"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "alignments cannot be null"
+    },
+    {
+      "code": 1001,
+      "message": "Invalid CIGAR"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Deletion supported by two split reads",
+      "input": {
+        "alignments": [
+          {
+            "readName": "r1",
+            "flag": 0,
+            "chromosome": "c1",
+            "position": 9900,
+            "mappingQuality": 60,
+            "cigar": "100M50S"
+          },
+          {
+            "readName": "r1",
+            "flag": 2048,
+            "chromosome": "c1",
+            "position": 15000,
+            "mappingQuality": 60,
+            "cigar": "100H50M"
+          },
+          {
+            "readName": "r2",
+            "flag": 0,
+            "chromosome": "c1",
+            "position": 9910,
+            "mappingQuality": 40,
+            "cigar": "90M60S"
+          },
+          {
+            "readName": "r2",
+            "flag": 2048,
+            "chromosome": "c1",
+            "position": 15000,
+            "mappingQuality": 40,
+            "cigar": "90H60M"
+          }
+        ]
+      },
+      "output": {
+        "breakpoints": [
+          {
+            "chromosome1": "c1",
+            "position1": 9999,
+            "strand1": "+",
+            "chromosome2": "c1",
+            "position2": 14999,
+            "strand2": "-",
+            "supportingReads": 2,
+            "quality": 50,
+            "type": "Deletion"
+          }
+        ]
+      }
+    },
+    {
+      "name": "No records",
+      "input": {
+        "alignments": []
+      },
+      "output": {
+        "breakpoints": []
+      }
+    }
+  ]
+}

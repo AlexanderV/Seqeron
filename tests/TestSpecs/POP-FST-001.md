@@ -204,3 +204,31 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 ## 8. Deviations and Assumptions
 
 None.
+
+---
+
+## 9. Multi-population / multi-allelic additions (2026-12-23, B16 audit A15, A16)
+
+New tests in `PopulationGeneticsAnalyzer_WeirCockerhamGst_Tests.cs` (24) and MCP `WeirCockerhamFstTests`, `NeiGstTests`:
+
+| Test | Evidence |
+|------|----------|
+| `WeirCockerham_MatchesHierfstatAndScikitAllel` (3 data sets, 2 loci, 3-4 populations, 2-6 alleles, 8-25 % missing) | hierfstat 0.5-11 `wc` (θ, f; overall and per locus), scikit-allel 1.3.13 (F) |
+| `WeirCockerham_PartitionIdentityHolds` | 1 - F = (1 - f)(1 - θ), algebraic |
+| `WeirCockerham_TwoPopulationsBiallelic_EqualsCalculateFStatistics` | same estimator, genotype vs summary-count input |
+| `WeirCockerham_PopulationOrderAndAlleleLabelsDoNotMatter`, `..._HalfMissingGenotypeCountsAsUngenotyped`, `..._FixedDifferentialAlleles_ThetaIsOne`, `..._Monomorphic_IsNaN`, `..._LocusWithOnePopulationOrUnitSampleSize_IsSkipped`, `..._NullInput_Throws` | invariants / edge cases (hierfstat treats an individual with one missing allele as ungenotyped; r < 2 or n̄ ≤ 1 undefined) |
+| `NeiChesser_MatchesHierfstatBasicStats` (same 3 data sets) | hierfstat `basic.stats`: Ho, Hs, Ht, Dst, Dstp, Htp, Fst (= Gst), Fstp, Fis, Dest; per locus and overall |
+| `AlleleSampling_MatchesMmod` | R mmod `Gst_Nei`, `Gst_Hedrick`, `D_Jost` per locus and global |
+| `NeiChesser_HedrickEqualsStandardisedForm`, `NeiGst_UndefinedLoci_AreNaNAndLeftOutOfMeans`, `NeiGst_InvalidArguments_Throw` | definitions, NaN/means rule, arguments |
+
+Reference comparison outside the unit tests (not stored): 150 random data sets, every statistic agrees to < 2e-15.
+
+---
+
+## Haploid input (2026-12-23)
+
+| ID | Test (`PopulationGeneticsAnalyzer_HaploidDifferentiation_Tests.cs`) | Status |
+|----|------|--------|
+| H1 | `CalculateWeirCockerhamHaploid_MatchesHierfstatWc` | ✅ |
+| H2 | `CalculateNeiGstHaploid_MatchesHierfstatBasicStats` | ✅ |
+| H3 | `HaploidStatistics_NullInput_Throws` | ✅ |

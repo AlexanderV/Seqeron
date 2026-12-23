@@ -471,20 +471,64 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
+    /// Collapses a Roadmap 15-state mnemonic (<see cref="ChromHmmModel.Roadmap15CoreMarks"/>) to <see cref="ChromatinState"/>:
+    /// TssA/TssAFlnk → ActivePromoter; TxFlnk/Tx/TxWk → Transcribed; EnhG/Enh → WeakEnhancer (the 15-state model has no H3K27ac,
+    /// so an enhancer cannot be called active); ZNF/Rpts → ZnfRepeats; Het → Heterochromatin; TssBiv/BivFlnk → BivalentPromoter;
+    /// EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed; Quies → LowSignal. The collapse is a library summary of the
+    /// published mnemonics (labelmap_15_coreMarks.tab), not part of the Roadmap release.
+    /// </summary>
+    /// <exception cref="ArgumentException">The mnemonic is not a Roadmap 15-state mnemonic.</exception>
+    public static ChromatinState CollapseRoadmap15Mnemonic(string mnemonic)
+    {
+        ArgumentNullException.ThrowIfNull(mnemonic);
+        return mnemonic switch
+        {
+            "TssA" or "TssAFlnk" => ChromatinState.ActivePromoter,
+            "TxFlnk" or "Tx" or "TxWk" => ChromatinState.Transcribed,
+            "EnhG" or "Enh" => ChromatinState.WeakEnhancer,
+            "ZNF/Rpts" => ChromatinState.ZnfRepeats,
+            "Het" => ChromatinState.Heterochromatin,
+            "TssBiv" or "BivFlnk" => ChromatinState.BivalentPromoter,
+            "EnhBiv" => ChromatinState.BivalentEnhancer,
+            "ReprPC" or "ReprPCWk" => ChromatinState.Repressed,
+            "Quies" => ChromatinState.LowSignal,
+            _ => throw new ArgumentException($"'{mnemonic}' is not a Roadmap 15-state mnemonic.", nameof(mnemonic))
+        };
+    }
+
+    /// <summary>
     /// Predicts the Roadmap Epigenomics 18-state chromatin state at one locus from six histone-mark signals by Bayesian
     /// decoding with the <b>published ChromHMM model</b> (<see cref="ChromHmmModel.Roadmap18CoreK27ac"/>): marks are binarized
     /// at <paramref name="presenceThreshold"/>, then the state maximizing prior(s)·Π P(mark | s) is returned with its posterior.
     /// </summary>
     /// <remarks>
-    /// This is the context-free (length-1) case of ChromHMM decoding; ChromHMM proper decodes whole chromosomes with the
-    /// transition matrix (<see cref="SegmentChromatinStates"/>). Compare <see cref="PredictChromatinState"/>, which applies
-    /// the Roadmap mark-signature table (the collapse of the model's characteristic emissions) and needs no model.
+    /// This is the context-free (length-1) case of ChromHMM decoding and the default of <see cref="PredictChromatinState"/>;
+    /// ChromHMM proper decodes whole chromosomes with the transition matrix (<see cref="SegmentChromatinStates"/>). The legacy
+    /// mark-signature table is <see cref="ChromatinStateMethod.SignatureTable"/>.
     /// </remarks>
     public static RoadmapStateCall PredictRoadmapChromatinState(
         double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
         double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        => PredictRoadmapLocus(ChromHmmModel.Roadmap18CoreK27ac, CollapseRoadmap18Mnemonic,
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
+
+    /// <summary>
+    /// The single-locus decoder of <see cref="PredictRoadmapChromatinState"/> for the Roadmap <b>15-state core-marks</b> model
+    /// (<see cref="ChromHmmModel.Roadmap15CoreMarks"/>: H3K4me3, H3K4me1, H3K36me3, H3K27me3, H3K9me3; no H3K27ac).
+    /// <see cref="RoadmapStateCall.StateIndex"/> and <see cref="RoadmapStateCall.Mnemonic"/> refer to the 15-state model;
+    /// <see cref="RoadmapStateCall.State"/> is <see cref="CollapseRoadmap15Mnemonic"/>.
+    /// </summary>
+    public static RoadmapStateCall PredictRoadmap15ChromatinState(
+        double h3k4me3, double h3k4me1, double h3k36me3, double h3k27me3, double h3k9me3,
+        double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        => PredictRoadmapLocus(ChromHmmModel.Roadmap15CoreMarks, CollapseRoadmap15Mnemonic,
+            h3k4me3, h3k4me1, double.NaN, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
+
+    private static RoadmapStateCall PredictRoadmapLocus(
+        ChromHmmModel model, Func<string, ChromatinState> collapse,
+        double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
+        double presenceThreshold, ChromHmmPrior prior)
     {
-        var model = ChromHmmModel.Roadmap18CoreK27ac;
         var signal = new Dictionary<string, double>(StringComparer.Ordinal)
         {
             ["H3K4me3"] = h3k4me3, ["H3K4me1"] = h3k4me1, ["H3K27ac"] = h3k27ac,
@@ -498,7 +542,7 @@ public static partial class EpigeneticsAnalyzer
         for (int s = 1; s < post.Length; s++)
             if (post[s] > post[best]) best = s;
         string name = model.StateNames[best];
-        return new RoadmapStateCall(best, name, post[best], CollapseRoadmap18Mnemonic(name));
+        return new RoadmapStateCall(best, name, post[best], collapse(name));
     }
 
     #endregion

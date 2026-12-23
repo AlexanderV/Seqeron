@@ -33,16 +33,17 @@ public class TranscriptomeAnalyzerMutationTests
         Assert.That(OneGene(L(5, 5, 5), L(5, 5, 5)).Regulation, Is.EqualTo("Unchanged"));     // equal means
         // A gene switched on from zero is up-regulated; the pseudocount keeps the ratio finite.
         var switchedOn = OneGene(L(0, 0, 0), L(5, 5, 5));
-        Assert.That(switchedOn.Log2FoldChange, Is.EqualTo(Math.Log2(5.01 / 0.01)).Within(Tol));
+        Assert.That(switchedOn.Log2FoldChange, Is.EqualTo(Math.Log2(6)).Within(Tol));
         Assert.That(switchedOn.Regulation, Is.EqualTo("Upregulated"));
     }
 
     [Test]
-    public void DiffExpr_Log2FoldChangeUsesHundredthPseudocount()
+    public void DiffExpr_Log2FoldChangeUsesThePseudocount()
     {
-        // Single replicate per group: log2((mean2 + 0.01)/(mean1 + 0.01)).
-        var expected = Math.Log2((3 + 0.01) / (1 + 0.01));
-        Assert.That(OneGene(L(1), L(3)).Log2FoldChange, Is.EqualTo(expected).Within(Tol));
+        // Single replicate per group: log2((mean2 + c)/(mean1 + c)) with c = 1 by default, as in Seurat.
+        Assert.That(OneGene(L(1), L(3)).Log2FoldChange, Is.EqualTo(Math.Log2(4.0 / 2)).Within(Tol));
+        var custom = AnalyzeDifferentialExpression(new[] { ("G", L(1), L(3)) }, pseudocount: 0.01).Single();
+        Assert.That(custom.Log2FoldChange, Is.EqualTo(Math.Log2(3.01 / 1.01)).Within(Tol));
     }
 
     [Test]

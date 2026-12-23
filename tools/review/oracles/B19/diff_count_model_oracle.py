@@ -5,19 +5,21 @@ values locked in the tests: 0.7.0).
   python3 diff_count_model_oracle.py DIR       also write 5 random designs to DIR/<name>.in.tsv (genes x samples) and
                                                DIR/<name>.out.tsv (baseMean, log2FC, SE, dispersion, p, padj)
 
-The two locked data sets have no gene whose likelihood optimiser stops at the lower dispersion bound although the likelihood is
-higher elsewhere. That happens in PyDESeq2 for a few genes of most random designs and shifts the common trend and prior a
-little; `check_bound` prints an example (gene of counts 172 67 39 / 7 2 4). Of the 120 designs simulate(default_rng(seed), ...)
-with seed 1..60 and the two shapes below, 114 agree with Seqeron to 5e-5 in every p-value. The
-others (largest difference of a p-value 0.003 to 0.21): seeds 4, 31, 50, 52
-(3v3) have a gene whose dispersion is 1e-8 in one and about 1e-6 in the other program, on either side of the limit for the prior;
-26 (3v3) has a gene stopped at the bound; in 59 (3v3) PyDESeq2 ends at a constant trend of lower likelihood.
+  python3 diff_count_model_oracle.py deseq2 DIR   write the designs compared with DESeq2 by diff_deseq2_oracle.R to
+                                                  DIR/<name>_<samples of condition 1>.in.tsv (pydeseq2 is not needed)
+
+The two locked data sets agree with Seqeron to 1e-5 in every p-value. PyDESeq2 is not a reference for two steps, where Seqeron
+follows DESeq2 (see diff_deseq2_oracle.R):
+- the trend: PyDESeq2 starts from a fit to all genes and never takes a gene back that was left out once. Of the 120 designs
+  simulate(default_rng(seed), ...) with seed 1..60 and the two shapes in write_deseq2_designs, 82 agree to 5e-5 in every p-value (114
+  with the same start);
+- the variance of the dispersion prior with three or fewer residual degrees of freedom.
+Its optimiser also stops at the lower dispersion bound for a few genes although the likelihood is higher elsewhere; `check_bound`
+prints an example (gene of counts 172 67 39 / 7 2 4).
 """
 import sys, warnings
 import numpy as np, pandas as pd
 from scipy.stats import nbinom
-from pydeseq2.dds import DeseqDataSet
-from pydeseq2.ds import DeseqStats
 warnings.filterwarnings("ignore")
 
 
@@ -31,7 +33,29 @@ def simulate(rng, n1, n2, genes, outliers):
     return counts
 
 
+def simulate_scatter(rng, n1, n2, genes, scatter):
+    """No differential expression; the dispersions scatter around the trend with the given standard deviation of ln(dispersion)."""
+    mu = np.exp(rng.normal(5.5, 1.5, genes)); disp = (.05 + 3 / mu) * np.exp(rng.normal(0, scatter, genes))
+    mean = mu[:, None] * np.exp(rng.normal(0, .3, n1 + n2)); r = 1 / disp[:, None]
+    return rng.negative_binomial(r, r / (r + mean)).astype(int)
+
+
+def write_deseq2_designs(directory):
+    def write(name, n1, counts):
+        np.savetxt(f"{directory}/{name}_{n1}.in.tsv", counts, "%d", "\t")
+    for seed in range(1, 61):
+        for n1, n2, genes, outliers in ((3, 3, 60, 1), (8, 7, 40, 2)):
+            write(f"{n1}v{n2}s{seed:02d}", n1, simulate(np.random.default_rng(seed), n1, n2, genes, outliers))
+    for n1, n2 in ((1, 2), (2, 2), (2, 3)):
+        for scatter in (.3, .6, .8, 1, 1.3, 1.6, 2, 2.5):
+            write(f"{n1}v{n2}scatter{scatter}", n1, simulate_scatter(np.random.default_rng(100), n1, n2, 3000, scatter))
+        write(f"{n1}v{n2}", n1, simulate(np.random.default_rng(100), n1, n2, 60, 0))
+    write("2v2wide", 2, simulate_scatter(np.random.default_rng(23), 2, 2, 60, 1.5))
+
+
 def deseq(counts, n1, alpha):
+    from pydeseq2.dds import DeseqDataSet
+    from pydeseq2.ds import DeseqStats
     m = counts.shape[1]
     meta = pd.DataFrame({"c": ["a"] * n1 + ["b"] * (m - n1)}, index=[f"s{i}" for i in range(m)])
     dds = DeseqDataSet(counts=pd.DataFrame(counts.T, index=meta.index, columns=[f"g{i}" for i in range(len(counts))]),
@@ -52,6 +76,9 @@ def check_bound():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["deseq2"]:
+        write_deseq2_designs(sys.argv[2])
+        sys.exit()
     check_bound()
     for name, seed, n1, n2, genes, outliers in [("3v3", 3, 3, 3, 60, 1), ("8v7", 12, 8, 7, 40, 2)]:
         counts = simulate(np.random.default_rng(seed), n1, n2, genes, outliers)

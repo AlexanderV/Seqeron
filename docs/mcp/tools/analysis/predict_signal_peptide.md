@@ -26,10 +26,11 @@ protein has a signal peptide, set `searchLength` to 40**, the range of the origi
 With the eukaryotic matrix and threshold 3.5, 95 % of 741 human signal peptides are accepted
 and 6 % of 488 cytosolic human proteins are false positives; a whole-chain scan gives 98 % and 55 %.
 For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT threshold).
+`searchLength: 40` with `originalZeroCounts: true` is exactly the procedure of the 1986 paper.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L929](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L929)
+- Source: [ProteinMotifFinder.cs#L946](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L946)
 
 ## Input Schema
 
@@ -39,6 +40,7 @@ For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT t
 | `prokaryote` | boolean | No | Use the prokaryotic matrix (default false) |
 | `minWeight` | number | No | Threshold for `isLikelySignalPeptide` (default 3.5) |
 | `searchLength` | integer | No | Last position that may be the first mature residue, ≥ 1; 40 = von Heijne (1986). Default: whole chain |
+| `originalZeroCounts` | boolean | No | Replacement of a zero count at positions −3 and −1: false (default) = 1e-10 (von Heijne 1987, `sigcleave`), true = 1/N with N aligned sequences (von Heijne 1986) |
 
 ## Output Schema
 
@@ -105,5 +107,6 @@ residue 42.
 
 ## See Also
 
+- [find_signal_peptide_cleavage_sites](find_signal_peptide_cleavage_sites.md) — all sites above the threshold
 - [predict_transmembrane_helices](predict_transmembrane_helices.md) — hydropathy-based TM prediction
 - [hydrophobicity_profile](hydrophobicity_profile.md) — Kyte-Doolittle profile

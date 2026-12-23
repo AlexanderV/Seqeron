@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_ancestry_unsupervised",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs",
+  "description": "ADMIXTURE with estimated allele frequencies: joint maximum-likelihood estimation of the ancestry proportions of every individual and the allele frequencies of K ancestral populations (block relaxation with quasi-Newton acceleration). Unsupervised by default; populationLabels gives the --supervised mode (labelled individuals keep 100% ancestry of their population). Optional sparsity penalty (-l/-e), v-fold cross-validation error to choose K (--cv) and block-bootstrap standard errors (-B). A local maximum that depends on the seed; unsupervised population labels K1..Kk are arbitrary.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "individuals": {
+        "type": "array",
+        "description": "Individuals with genotypes (0/1/2; other values missing), equal lengths.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "individualId": {
+              "type": "string"
+            },
+            "genotypes": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "individualId",
+            "genotypes"
+          ]
+        }
+      },
+      "populations": {
+        "type": "integer",
+        "description": "K, number of ancestral populations; with populationLabels the number of distinct labels.",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "algorithm": {
+        "type": "string",
+        "enum": [
+          "block",
+          "em"
+        ],
+        "default": "block",
+        "description": "block = ADMIXTURE block relaxation (default); em = FRAPPE EM."
+      },
+      "secantConditions": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 3,
+        "description": "Quasi-Newton secant conditions q (0 = no acceleration).",
+        "maximum": 20
+      },
+      "maxIterations": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 1000,
+        "description": "Maximum iterations.",
+        "maximum": 100000
+      },
+      "tolerance": {
+        "type": "number",
+        "minimum": 0,
+        "default": 0.0001,
+        "description": "Log-likelihood change below which iteration stops."
+      },
+      "bootstrapReplicates": {
+        "type": "integer",
+        "description": "Moving-block-bootstrap replicates (ADMIXTURE -B; 0 = none).",
+        "minimum": 0,
+        "default": 0,
+        "maximum": 10000
+      },
+      "bootstrapBlockSize": {
+        "type": "integer",
+        "description": "Block length in SNPs; default derived from snpPositions (ceil(10 Mb / mean marker spacing)).",
+        "minimum": 1
+      },
+      "snpPositions": {
+        "type": "array",
+        "description": "Chromosome and position of every SNP, to derive the bootstrap block length.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "position"
+          ]
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed (default 43).",
+        "default": 43
+      },
+      "populationLabels": {
+        "type": "array",
+        "description": "Supervised mode (ADMIXTURE --supervised): one entry per individual as in the .pop file; a label starting with a letter or digit marks a reference of that population, null or \"-\" an individual to estimate.",
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood; block algorithm only).",
+        "minimum": 0,
+        "default": 0
+      },
+      "epsilon": {
+        "type": "number",
+        "description": "Penalty shape epsilon (ADMIXTURE -e).",
+        "exclusiveMinimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.1
+      },
+      "crossValidationFolds": {
+        "type": "integer",
+        "description": "Folds v of the cross-validation error (ADMIXTURE --cv; its default is 5); 0 = none.",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 0
+      },
+      "crossValidationIterations": {
+        "type": "integer",
+        "description": "Re-estimation iterations per fold (ADMIXTURE -c).",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 3
+      }
+    },
+    "required": [
+      "individuals",
+      "populations"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "individualId": {
+              "type": "string"
+            },
+            "proportions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Ancestry fraction per population id; sums to 1."
+            },
+            "standardErrors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Block-bootstrap standard errors (bootstrap only)."
+            },
+            "bias": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Mean of the bootstrap replicates minus the estimate (bootstrap only)."
+            }
+          },
+          "required": [
+            "individualId",
+            "proportions"
+          ]
+        }
+      },
+      "populations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "populationId": {
+              "type": "string"
+            },
+            "alleleFrequencies": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "description": "Frequency of the counted allele per SNP; null without genotypes."
+            }
+          },
+          "required": [
+            "populationId",
+            "alleleFrequencies"
+          ]
+        }
+      },
+      "logLikelihood": {
+        "type": "number"
+      },
+      "iterations": {
+        "type": "integer"
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "blockSize": {
+        "type": "integer",
+        "description": "Bootstrap block length (bootstrap only)."
+      },
+      "objective": {
+        "type": "number",
+        "description": "logLikelihood minus the sparsity penalty (equal to it for lambda = 0)."
+      },
+      "crossValidationError": {
+        "type": "number",
+        "description": "Mean binomial deviance residual of the held-out genotypes (crossValidationFolds only)."
+      },
+      "crossValidationFoldErrors": {
+        "type": "array",
+        "description": "The same mean within each fold (crossValidationFolds only).",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "items",
+      "populations",
+      "logLikelihood",
+      "iterations",
+      "converged"
+    ]
+  },
+  "errors": [
+    "No individuals, unequal genotype lengths or an individual without any genotype",
+    "populations below 1 or different from the number of labels, negative options or unknown algorithm",
+    "bootstrap without block size or positions, or a block size not smaller than the SNP count",
+    "lambda negative, epsilon outside (0, 1), or a penalty with the em algorithm",
+    "a label count different from the individual count, or no labelled individual",
+    "crossValidationFolds below 2 or above the number of observed genotypes, crossValidationIterations below 1",
+    "a documented limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000)"
+  ],
+  "examples": [
+    {
+      "name": "Two groups fixed for opposite alleles",
+      "input": {
+        "individuals": [
+          {
+            "individualId": "a",
+            "genotypes": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "individualId": "b",
+            "genotypes": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "individualId": "c",
+            "genotypes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "individualId": "d",
+            "genotypes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "populations": 2
+      },
+      "output": {
+        "items": [
+          {
+            "individualId": "a",
+            "proportions": {
+              "K1": 1e-05,
+              "K2": 0.99999
+            }
+          },
+          {
+            "individualId": "b",
+            "proportions": {
+              "K1": 1e-05,
+              "K2": 0.99999
+            }
+          },
+          {
+            "individualId": "c",
+            "proportions": {
+              "K1": 0.99999,
+              "K2": 1e-05
+            }
+          },
+          {
+            "individualId": "d",
+            "proportions": {
+              "K1": 0.99999,
+              "K2": 1e-05
+            }
+          }
+        ],
+        "populations": [
+          {
+            "populationId": "K1",
+            "alleleFrequencies": [
+              1e-05,
+              1e-05,
+              1e-05,
+              1e-05,
+              1e-05,
+              1e-05
+            ]
+          },
+          {
+            "populationId": "K2",
+            "alleleFrequencies": [
+              0.99999,
+              0.99999,
+              0.99999,
+              0.99999,
+              0.99999,
+              0.99999
+            ]
+          }
+        ],
+        "logLikelihood": -0.00096,
+        "iterations": 2,
+        "converged": true,
+        "objective": -0.00096
+      }
+    }
+  ]
+}

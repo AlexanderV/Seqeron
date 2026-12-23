@@ -123,7 +123,8 @@ The other methods of the class (B20 review, F60-F63):
 | `MaskLowQualityBases` | Q < q → N; sequence and quality must have equal length | Cock et al. 2010 |
 | `FilterReads` | mean >= threshold; expected errors Σ10^(-Q/10) <= maximum | `vsearch --fastq_maxee` |
 | `FindLowQualityRegions` | union of windows with mean <= q; mean of the region's bases | `bedtools merge` semantics |
-| `CalculateConsensusQuality` | per-column maximum quality (quality-only; not a consensus posterior) | repository contract |
+| `CalculateConsensusQuality` | per-column maximum quality: the consensus quality of columns whose bases agree (does not see the bases) | FLASH `combine_reads.c` (Magoč & Salzberg 2011) |
+| `CombineOverlap` | two aligned segments: equal bases take max(q1,q2); different bases take the higher-quality base with max(2, abs(q1-q2)); tie takes read 2 unless `N` | FLASH 1.2.11 `generate_combined_read` |
 
 The BWA / `cutadapt -q` running-sum trimmer is in `SequenceAssembler` (Alignment), not here.
 

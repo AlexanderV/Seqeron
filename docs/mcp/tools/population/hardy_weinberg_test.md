@@ -116,3 +116,5 @@ A negative count, a significance level outside [0, 1] or an unknown `method` is 
 ## See Also
 
 - [allele_frequencies](allele_frequencies.md)
+- [hardy_weinberg_x_test](hardy_weinberg_x_test.md) — X-chromosomal markers
+- [hardy_weinberg_multiallelic_test](hardy_weinberg_multiallelic_test.md) — more than two alleles

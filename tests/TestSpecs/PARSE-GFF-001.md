@@ -38,7 +38,7 @@
 | M21 | CalculateStatistics_ReturnsCorrectCounts | API Contract | Feature counting |
 | M22 | WriteToStream_GFF3Format_ValidOutput | GFF3 Spec | Correct output format |
 | M23 | WriteAndRead_Roundtrip_PreservesData | Standard behavior | Data integrity |
-| M24 | ParseFile_NonexistentFile_ReturnsEmpty | Error handling | Graceful failure |
+| M24 | ParseFile_NonexistentFile_Throws | Error handling | FileNotFoundException (B20 F75) |
 | M25 | ParseFile_ValidFile_ParsesRecords | API Contract | File I/O |
 | M26 | Parse_AttributeCaseSensitive | GFF3 Spec v1.26 | "attribute names are case sensitive" |
 | M27 | Parse_DoubleEncodedPercent_DecodedCorrectly | GFF3 Spec RFC 3986 | %25 → % without double-decoding |
@@ -156,7 +156,7 @@ Changed existing tests (old behaviour pinned, now spec behaviour): `FileIoFuzzTe
 | CalculateStatistics_ReturnsCorrectCounts | M21 | ✓ | ✅ Covered |
 | WriteToStream_GFF3Format_ValidOutput | M22 | ✓ | ⚠→✅ Fixed |
 | WriteAndRead_Roundtrip_PreservesData | M23 | ✓ | ✅ Covered |
-| ParseFile_NonexistentFile_ReturnsEmpty | M24 | ✓ | ✅ Covered |
+| ParseFile_NonexistentFile_Throws | M24 | ✓ | ✅ Covered |
 | ParseFile_ValidFile_ParsesRecords | M25 | ✓ | ✅ Covered |
 | Parse_AttributeCaseSensitive | M26 | ✓ | ✅ Covered |
 | Parse_DoubleEncodedPercent_DecodedCorrectly | M27 | ✓ | ✅ Covered |
@@ -254,3 +254,15 @@ File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfGff2_Tests.cs`:
 | F37 | `SequenceIO` delegation | - |
 
 MCP: `GffDialectAndRegionTests` (`GffParseTests.cs`).
+
+## B20 audit R1-WP5
+
+File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfHierarchy_Alignment_Tests.cs`:
+
+| ID | Test group | Source |
+|----|-----------|--------|
+| F91 | GTF gene_id/transcript_id/gene_name from ID/Parent; multi-parent; orphans; nested; read-back | gffread 0.12.7; GTF2.2 |
+| F92 | `Target` / `Gap` parsing and length consistency; malformed values | GFF3 v1.26 examples; gt gff3validator |
+| F93 | comment and `###` positions through `ParseDocument` / `WriteDocument` | GFF3 "Other Syntax" |
+
+MCP (F94): `DocumentAndUtilityToolTests.cs` (Seqeron.Mcp.Parsers.Tests).

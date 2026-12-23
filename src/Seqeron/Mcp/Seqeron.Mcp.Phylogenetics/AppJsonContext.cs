@@ -25,6 +25,8 @@ namespace Seqeron.Mcp.Phylogenetics;
 [JsonSerializable(typeof(TreeLengthResult))]
 [JsonSerializable(typeof(TreeDepthResult))]
 [JsonSerializable(typeof(RobinsonFouldsDistanceResult))]
+[JsonSerializable(typeof(UnrootedRobinsonFouldsDistanceResult))]
+[JsonSerializable(typeof(TransferBootstrapSupportResult))]
 [JsonSerializable(typeof(MrcaResult))]
 [JsonSerializable(typeof(PatristicDistanceResult))]
 [JsonSerializable(typeof(BootstrapSupportItem))]

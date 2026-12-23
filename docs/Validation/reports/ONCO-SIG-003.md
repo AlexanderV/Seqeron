@@ -114,3 +114,10 @@
 - **Stage B: PASS** — code faithfully realises both schemes (Poisson = Knuth, multinomial = conditional
   binomial, type-7 = NumPy-confirmed); 25/25 tests green; no defect.
 - **End-state: ✅ CLEAN** — algorithm fully functional; no code changed.
+
+## Re-review B23 (2026-12-23) — supersedes the 2026-06-24 verdicts
+
+- Stage A: ⚠️ fixed. MSA samples independent Binomial(N, pₖ) (`run_NNLS.py`), not Poisson(dₖ); scheme added as `BootstrapResampling.Binomial`.
+- Stage B: ❌ fixed. Poisson sampler saturated near 746 for any channel with ≥ 745 mutations; binomial sampler cost grew as N·channels.
+  Both replaced by ports of the NumPy samplers (bit-identical on a shared uniform stream).
+- Private `Percentile` / `Mean` replaced by `StatisticsHelper.SampleQuantileType7` / LINQ `Average`.

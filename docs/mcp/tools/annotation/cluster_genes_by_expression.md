@@ -24,7 +24,7 @@ are listed as its functions. A constant profile has correlation 0 with every gen
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1164](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1164)
+- Source: [TranscriptomeAnalyzer.cs#L1284](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1284)
 
 ## Input Schema
 
