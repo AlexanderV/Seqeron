@@ -95,6 +95,12 @@ The encoder and decoder steps use L-BFGS-B with the settings of R `optim` (`Stat
 - `EstimateEncodingDimension`: the number of singular values above the optimal hard threshold of Gavish and Donoho [18], ω(β)·median singular value, for the matrix of gene-wise z-scores of log2(k/s + 1); ω(β) = √(2(β + 1) + 8β/(β + 1 + √(β² + 14β + 1)))/√μ(β), β = smaller/larger matrix dimension, μ the median of the Marchenko-Pastur distribution. At least 2. This is the default of the package (since 1.26.2).
 - `SearchEncodingDimension`: the method of the paper. 1 % of the counts are replaced by outliers k = round(s·2^(u ± z·σ)) with u = log2(k/s + 1), σ its standard deviation over the samples and z log-normal (median 3, geometric standard deviation 1.6). The model is fitted for every candidate q (default 2, 4, ... 100), and the q with the largest area under the precision-recall curve of the p-values is taken.
 
+**Before and after the test.**
+
+- `SelectExpressedGenes`: genes with FPKM > 1 in at least 5 % of the samples (paper), as in the package: the 95 % quantile of the FPKM values exceeds 1. FPKM uses the size factor of the sample times the geometric mean of the read totals (DESeq2, robust).
+- `AdjustWithinGenesOfInterest`: Benjamini-Yekutieli within a set of genes given for each sample.
+- `FindAberrantEvents`: events with FDR ≤ 0.05 (and |z| above an optional cutoff).
+
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
@@ -188,6 +194,7 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 - `OncologyAnalyzer.FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` ([OncologyAnalyzer.ExpressionOutlierSignificance.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ExpressionOutlierSignificance.cs)): gene pairs and their significance.
 - `OncologyAnalyzer.DetectAberrantExpression` ([OncologyAnalyzer.AberrantExpression.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.cs), [OncologyAnalyzer.AberrantExpression.Autoencoder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Autoencoder.cs)): expression outliers of single samples from read counts.
 - `OncologyAnalyzer.EstimateEncodingDimension`, `SearchEncodingDimension` ([OncologyAnalyzer.AberrantExpression.EncodingDimension.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.EncodingDimension.cs)): encoding dimension of the autoencoder.
+- `OncologyAnalyzer.SelectExpressedGenes`, `AdjustWithinGenesOfInterest`, `FindAberrantEvents` ([OncologyAnalyzer.AberrantExpression.Results.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Results.cs)): steps before and after the test.
 - `OncologyAnalyzer.CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore`: signature scores.
 
 ### 5.2 Current Behavior
@@ -203,6 +210,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 - Combined z-score a = (Σ z)/√k [4].
 - Missing reference values skipped; no z-score for a gene with σ = 0 or too few values, without affecting other genes [2].
 - Both cBioPortal cohort programs [2][12]; COPA, OS, ORT, MOST [6]-[9]; CORG [4]; GSVA combined z-score and ssGSEA [5][10]; singscore with up, down, undirected and stable-gene forms [11].
+- OUTRIDER: test, autoencoder and principal component control, choice of the encoding dimension, filter for expressed genes, FDR within genes of interest, list of events [16].
 
 **Intentionally simplified:**
 
@@ -210,7 +218,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 **Not implemented:**
 
-- OUTRIDER: filter for expressed genes and FDR within subsets of genes; **users should rely on:** the original package.
+- (none)
 
 ### 5.4 Deviations and Assumptions
 
@@ -267,7 +275,8 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 - Tests: [OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs) — outlier pairs, zero MAD, permutation significance
 - Tests: [OncologyAnalyzer_DetectAberrantExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectAberrantExpression_Tests.cs) — expression outliers from read counts
 - Tests: [OncologyAnalyzer_EncodingDimension_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_EncodingDimension_Tests.cs) — encoding dimension
-- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`, `outrider_dimension_oracle.R`
+- Tests: [OncologyAnalyzer_AberrantExpressionResults_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AberrantExpressionResults_Tests.cs) — filter, genes of interest, events
+- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`, `outrider_dimension_oracle.R`, `outrider_results_oracle.R`
 - Evidence: [ONCO-EXPR-001-Evidence.md](../../../docs/Evidence/ONCO-EXPR-001-Evidence.md)
 - Related algorithms: [Tumor_Heterogeneity_Analysis](./Tumor_Heterogeneity_Analysis.md)
 
