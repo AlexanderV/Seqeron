@@ -2,7 +2,7 @@
 
 **Test Unit ID:** CHROM-KARYO-001  
 **Area:** Chromosome Analysis  
-**Date:** 2026-03-08  
+**Date:** 2026-12-22  
 **Status:** Complete  
 
 ---
@@ -46,6 +46,18 @@
      - Most autosomal trisomies are lethal; survivable: Trisomy 21, 18, 13
    - Verified: 2026-03-08
 
+4. **Sex chromosome aneuploidies (PMC10491423)** — search extract read 2026-12-22, page not opened
+   - "The most common SCAs are 45,X; and the three trisomies 47,XXX; 47,XXY; and 47,XYY": the term counts all sex chromosomes together.
+
+5. **Ginkgo** (Garvin et al. 2015, Nat Methods 12:1058) — `scripts/process.R` opened 2026-12-22 (raw.githubusercontent.com/robertaboukhalil/ginkgo/master)
+   - "Determine Copy Number (SoS Method)": grid 1.5–6 step 0.05, minimise Σ(x − round x)²; a FACS estimate restricts candidates to |m − estimate| < 0.4.
+
+6. **CNVkit** `cnvlib/call.py`: n = r · 2^log2, i.e. 2 · ratio for a diploid reference (the `DetectPloidy` formula).
+
+7. **NCBI RefSeq accession format** — NLM search extract read 2026-12-22: two-letter prefix, underscore, six or more digits.
+
+8. **ISCN 2020 errata** — search extract read 2026-12-22: `81<3n>,XXX,…` states the reference ploidy explicitly, as `expectedPloidyLevel` does.
+
 ---
 
 ## Key Algorithms and Invariants
@@ -58,7 +70,7 @@
 1. Separate sex chromosomes from autosomes
 2. Group autosomes by base chromosome name (strip copy suffixes)
 3. Count copies of each chromosome group
-4. Compare counts against expected ploidy level
+4. Compare counts against expected ploidy level; compare the total number of sex chromosomes in the same way
 5. Label aneuploidy using **standard cytogenetic nomenclature** based on absolute copy count
 
 **Invariants:**
@@ -76,11 +88,11 @@
 2. Calculate **true median** from sorted depth values (average of two middle elements for even counts)
 3. Compute ratio: medianDepth / expectedDiploidDepth
 4. Estimate ploidy: round(ratio × 2)
-5. Clamp to valid range [1, 8]
+5. Clamp to [1, maxPloidy] (default 8)
 6. Calculate confidence: 1.0 − |ratio × 2 − ploidy| × 2
 
 **Invariants:**
-- PloidyLevel ∈ [1, 8]
+- PloidyLevel ∈ [1, maxPloidy]
 - Confidence ∈ [0, 1]
 - Diploid (ploidy=2): ratio ≈ 1.0
 - Tetraploid (ploidy=4): ratio ≈ 2.0
@@ -94,6 +106,7 @@
 | Scenario | Input | Expected Output | Source |
 |----------|-------|-----------------|--------|
 | Normal diploid human | 22 autosome pairs + XX/XY | 46 chromosomes, no aneuploidy | Wikipedia Karyotype |
+| Klinefelter syndrome (47,XXY) | XXY | HasAneuploidy=true, "Trisomy" | PMC10491423 |
 | Trisomy 21 (Down syndrome) | 3 copies of chr21 | HasAneuploidy=true, "Trisomy" | Wikipedia Aneuploidy |
 | Turner syndrome (45,X) | Single X, missing Y | HasAneuploidy=true, "Monosomy" | Wikipedia Aneuploidy |
 | Disomy in tetraploid | 2 copies in tetraploid | HasAneuploidy=true, "Disomy" | Wikipedia Aneuploidy |
@@ -111,12 +124,24 @@
 |----|----------|-----------|
 | DD1 | Empty chromosome input → empty karyotype, no aneuploidy | Graceful degradation for edge case |
 | DD2 | Empty depth input → (ploidy=2, confidence=0) | Diploid is most common default; zero confidence signals no data |
-| DD3 | Ploidy clamped to [1, 8] | Practical limit; higher ploidy exists in nature (plants, polytene chromosomes up to 1024-ploid per Wikipedia) but is outside typical analysis scope |
-| DD4 | Nullisomy (0 copies) is unreachable via `GroupBy` | Architecture detects only chromosomes present in input; absent chromosomes cannot form a group. Term is mapped for completeness |
+| DD3 | Ploidy clamped to [1, maxPloidy], default 8 | Practical default, adjustable; higher ploidy exists in nature (plants, polytene chromosomes up to 1024-ploid per Wikipedia) but is outside typical analysis scope |
+| DD4 | Nullisomy (0 copies) needs `expectedAutosomes` | An absent chromosome can only be detected against a list of expected ones |
 | DD5 | Disomy (2 copies) is only aneuploidy in non-diploid contexts | In diploid organisms 2 copies is normal (never triggers); in polyploid contexts, 2 copies is correctly labeled Disomy per ISCN |
 
 ---
 
+## Reference values (Ginkgo SoS and numpy, `tools/review/oracles/B19/karyo_ploidy_oracle.py`)
+
+| Profile (depth × bins) | Prior | Ploidy | SoS |
+|---|---|---|---|
+| 1×60, 1.5×20, 0.5×20 | – | 2.0 | 0 |
+| 1×60, 1.5×20, 0.5×20 | 4.1 | 4.0 | 0 |
+| 30×50, 20×30, 40×15, 10×5 | – | 2.75 | 0 |
+| 4×70, 3×20, 5×10 | – | 3.9 | 0 |
+| 2.02×40, 2.95×25, 1.04×10, 4.1×15 | – | 2.5 | 0.21333579955109663 |
+| 7×10 (flat) | – / 4 | 2.0 / 4.0 | 0 |
+
 ## Deviations and Assumptions
 
-None.
+- The confidence of `DetectPloidy` is a distance-to-integer score without a published source; it is documented as such.
+- The composition of the sex chromosomes is not judged (46,YY is not reported).

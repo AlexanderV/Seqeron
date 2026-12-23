@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.CalculateArmRatio",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1631",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1886",
   "description": "Compute chromosome arm ratio (p/q) from centromere position and total length.",
   "inputSchema": {
     "type": "object",

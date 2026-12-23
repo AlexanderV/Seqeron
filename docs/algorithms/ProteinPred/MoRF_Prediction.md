@@ -5,8 +5,8 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-MORF-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-14 |
+| Implementation Status | Dip heuristic (declared substitute) + ANCHOR2 (published method, licensed tables) |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
@@ -17,6 +17,12 @@ stretch of relative **order** flanked by disorder [3]. `PredictMoRFs` detects th
 residues whose disorder score falls below the 0.5 order/disorder threshold [3], whose length lies in the
 10–70 residue band [1], and which are flanked by predicted disorder on both sides [1][3]. It is an
 evidence-driven heuristic annotator over amino-acid composition, not a trained machine-learning predictor.
+
+`PredictAnchor2` / `PredictMoRFsAnchor2` implement the published ANCHOR2 method (IUPred2A, Mészáros,
+Erdős & Dosztányi 2018 [6]): a per-residue probability of belonging to a disordered binding region,
+regions = maximal runs with probability > 0.5 [6]. Its parameter tables are ELTE property under the
+IUPred2A academic licence (no redistribution), so callers load them from their own IUPred2A
+installation (`DisorderPredictor.Iupred2aParameters.LoadFromDirectory`). See §2.6.
 
 ## 2. Scientific / Formal Basis
 
@@ -46,6 +52,18 @@ Because every `d(i) < 0.5` inside the dip, `mean d(i) ∈ [0, 0.5)` and `score �
 (more ordered) scores higher. The 0.5 divisor is the maximum possible depth, so the normalization is a
 direct derivation from the 0.5 threshold [3], not a tuned constant.
 
+### 2.3 Why the dip heuristic is a declared substitute
+
+The dip definition of Cheng/Oldfield [3] and Oldfield et al. [5] is applied to **PONDR® VL-XT**
+profiles. Mohan et al. 2006 (Methods, "Disorder prediction", full text opened at
+ccs.neu.edu/home/radivojac/papers/mohan_jmolbiol_2006.pdf) states VL-XT "integrates three feed forward
+neural networks" (VL1 + XT) smoothed with a 9-residue window; MoRFs "are often predicted to occur in
+ordered regions flanked by long predictions of disorder", and this "forms the basis for the α-MoRF
+predictor". The VL-XT network weights and the α-MoRF-Pred discriminant are proprietary (PONDR,
+Molecular Kinetics) and not obtainable, so the dip is evaluated on the in-library TOP-IDP profile
+(Campen 2008 [4]) instead. Mohan 2006 also notes that this heuristic "is clearly not generally
+applicable" (many MoRFs are predicted disordered); ANCHOR2 (§2.6) covers that case.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -56,11 +74,33 @@ direct derivation from the 0.5 threshold [3], not a tuned constant.
 | INV-04 | Reported MoRFs are non-overlapping and ordered by `Start` | Maximal disjoint runs scanned left→right |
 | INV-05 | `0 ≤ Score ≤ 1`, monotone in dip depth | Clamped normalization by the 0.5 threshold [3] |
 
+### 2.6 ANCHOR2 (IUPred2A) — `PredictAnchor2`, `PredictMoRFsAnchor2`
+
+IUPred2 long [7]: for residue k, E_k = Σ_aa P[s_k, aa]·f_aa over the composition of residues 2–100
+positions away on each side; averaged over ±10 (truncated); mapped to a disorder probability with the
+IUPred2A histogram (E ≤ min+2·step → 1, ≥ max−2·step → 0, else bin ⌊(E−min)/step⌋).
+
+ANCHOR2 [6]: `S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0)` where E_gain = (ANCHOR2-matrix energy
+with the local composition, residues 2–41 away) − (energy with the globular interface composition),
+smoothed twice over ±5, and I_k = IUPred2 long averaged over ±30. Reference-code details (IUPred2A
+`iupred2a_lib.anchor2`, identical in IUPred3): sign −1 when E_gain < E_gain,0 and I < I_0; correction
+`a/(I − I_0) + E_gain,0` when I > I_0 − a/E_gain,0 and E_gain < 0; calibration
+`1/(1 + e^(−22.97968·(S − 0.0116)))`; w1 = 41, w2 = 30, a = 0.0013, E_gain,0 = 0.26, I_0 = 0.43.
+Binding residues: probability > 0.5 ("0.5 cutoff", [6] Table 2). No region-length filter is published
+(`minLength` default 1); region `Score` = mean probability.
+
+Cross-check: on TP53 (P04637, 393 aa) with the real tables, C# = `iupred2a_lib.py` (max |Δ| < 1e-12) and
+= live iupred2a.elte.hu server output to its 4-decimal rounding (max |Δ| 5.0e-5 for both IUPred2 and
+ANCHOR2); regions (1-based) 1–94, 295–315, 318–392. The older stand-alone `iupred2a.py` parameter set
+(w1 = 25, a = 0.18, E_gain,0 = −0.19, I_0 = 0.26) differs from the server by up to 0.279 and is not used.
+Unit tests use synthetic tables (exact-arithmetic formulas) with oracle values from the unmodified
+reference `iupred2a_lib.py`.
+
 ### 2.5 Comparison with Related Methods (Optional)
 
-| Aspect | This dip heuristic | Trained predictors (MoRFchibi, ANCHOR2) |
+| Aspect | This dip heuristic | ANCHOR2 (`PredictAnchor2`) / MoRFchibi |
 |--------|--------------------|------------------------------------------|
-| Input features | Single composition scale (TOP-IDP) | ML over multiple features / energy models |
+| Input features | Single composition scale (TOP-IDP) | Pairwise-energy model (ANCHOR2) / ML (MoRFchibi, not implemented) |
 | Output | Dip coordinates + depth score | Per-residue MoRF propensity |
 | Accuracy | Coarse first-pass | Substantially higher [1] |
 
@@ -120,6 +160,10 @@ inclusive on both ends. Residues outside the 20 standard amino acids contribute 
 
 - `DisorderPredictor.PredictMoRFs(string, int, int)`: detects dip-in-disorder MoRFs.
 - `DisorderPredictor.PredictDisorder(...)`: supplies the per-residue disorder profile consumed above.
+- `DisorderPredictor.PredictIupred2Long(string, Iupred2aParameters)`: IUPred2 long disorder probability.
+- `DisorderPredictor.PredictAnchor2(string, Iupred2aParameters)`: ANCHOR2 per-residue probability.
+- `DisorderPredictor.PredictMoRFsAnchor2(string, Iupred2aParameters, int minLength = 1)`: ANCHOR2 regions (> 0.5).
+- `DisorderPredictor.Iupred2aParameters.Load(...)` / `.LoadFromDirectory(dir)`: user-supplied licensed tables.
 
 ### 5.2 Current Behavior
 
@@ -137,11 +181,11 @@ repository suffix tree is **not applicable** to this unit.
 - Length band 10–70 residues [1].
 - Embedding requirement: flanked by predicted disorder on both sides [1][3].
 
-**Intentionally simplified:**
+**Declared substitutes (dip heuristic only; published alternative = ANCHOR2):**
 
-- Exact dip flank/run-length detection parameters: Oldfield et al. (2005) defines precise numeric
-  parameters in a paywalled Methods section that could not be retrieved; **consequence:** the flank rule
-  uses "≥1 disordered residue on each immediate side" rather than a published fixed flank length.
+- Disorder profile: TOP-IDP instead of the proprietary PONDR VL-XT networks the dip definition was
+  developed on (§2.3). Exact α-MoRF-Pred flank/run parameters and discriminant are likewise unavailable;
+  **consequence:** the flank rule uses "≥1 disordered residue on each immediate side".
 - Score model: dip depth below the 0.5 threshold rather than a trained propensity; **consequence:** scores
   rank dips by relative order, not calibrated binding probability.
 
@@ -149,8 +193,8 @@ repository suffix tree is **not applicable** to this unit.
 
 - MoRF subtype classification (α/β/ι); **users should rely on:** structural data or dedicated predictors
   (MoRFchibi, ANCHOR2).
-- Trained machine-learning MoRF propensity; **users should rely on:** MoRFchibi / ANCHOR2 for
-  publication-grade prediction [1].
+- Trained machine-learning MoRF propensity (MoRFchibi); ANCHOR2 is implemented (`PredictAnchor2`) given
+  the user's licensed IUPred2A tables.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -199,6 +243,7 @@ score ≈ 0.399608), confirming score monotonicity in dip depth (INV-05).
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [DisorderPredictor_MoRF_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_MoRF_Tests.cs) — covers `INV-01`–`INV-05`
+- Tests: [DisorderPredictor_Anchor2_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_Anchor2_Tests.cs) — IUPred2 long / ANCHOR2 vs reference `iupred2a_lib.py`
 - Evidence: [DISORDER-MORF-001-Evidence.md](../../../docs/Evidence/DISORDER-MORF-001-Evidence.md)
 - Related algorithms: [Disorder_Prediction](./Disorder_Prediction.md)
 
@@ -209,3 +254,5 @@ score ≈ 0.399608), confirming score monotonicity in dip depth (INV-05).
 3. Cheng Y, Oldfield CJ, Meng J, Romero P, Uversky VN, Dunker AK. Mining α-helix-forming molecular recognition features with cross species sequence alignments. Biochemistry. https://pmc.ncbi.nlm.nih.gov/articles/PMC2570644/
 4. Campen A, Williams RM, Brown CJ, Meng J, Uversky VN, Dunker AK. 2008. TOP-IDP-Scale: A New Amino Acid Scale Measuring Propensity for Intrinsic Disorder. Protein Pept Lett 15(9):956–963. https://pmc.ncbi.nlm.nih.gov/articles/PMC2676888/
 5. Oldfield CJ, Cheng Y, Cortese MS, Romero P, Uversky VN, Dunker AK. 2005. Coupled folding and binding with α-helix-forming molecular recognition elements. Biochemistry 44(37):12454–12470. https://pubmed.ncbi.nlm.nih.gov/16156658/
+6. Mészáros B, Erdős G, Dosztányi Z. 2018. IUPred2A: context-dependent prediction of protein disorder as a function of redox state and protein binding. Nucleic Acids Res 46(W1):W329–W337. https://doi.org/10.1093/nar/gky384 ; reference code github.com/doszilab/iupred2a (`iupred2a/iupred2a_lib.py`, academic licence).
+7. Dosztányi Z, Csizmók V, Tompa P, Simon I. 2005. The pairwise energy content estimated from amino acid composition discriminates between folded and intrinsically unstructured proteins. J Mol Biol 347:827–839.

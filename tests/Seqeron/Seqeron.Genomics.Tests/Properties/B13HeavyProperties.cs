@@ -735,4 +735,34 @@ public class B13HeavyProperties
                 Assert.That(tiny.Coefficients[j], Is.EqualTo(glm.Coefficients[j]).Within(1e-6), $"case {k} column {j}");
         }
     }
+    // ── PredictDroshaDicerCleavage (F54) ───────────────────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void Cleavage_DefaultFold_EqualsExplicitMfeDotBracket_AndItsOwnStructureRoundTrips()
+    {
+        var r = new Random(1901);
+        int predicted = 0;
+        for (int k = 0; k < 80; k++)
+        {
+            string s = k == 0 ? B13HeavyData.PriMir21 : B13HeavyData.HairpinWithFlanks(r);
+            string fold = RnaSecondaryStructure.CalculateMfeStructure(s).DotBracket;
+            var pairs = RnaSecondaryStructure.ParseDotBracket(fold).ToDictionary(p => p.Item1, p => p.Item2);
+            int junction = k % 2 == 0 ? Math.Max(0, fold.IndexOf('(')) : r.Next(20);
+            var dicer = (DicerCountingRule)r.Next(2);
+            var drosha = (DroshaCountingRule)r.Next(2);
+
+            var byDefault = PredictDroshaDicerCleavage(s, junction, null, dicer, drosha);
+            Assert.That(PredictDroshaDicerCleavage(s, junction, fold, dicer, drosha), Is.EqualTo(byDefault), s);
+            if (byDefault is not { } c) continue;
+            predicted++;
+            Assert.That(c.Structure, Is.EqualTo(fold));
+            Assert.That(PredictDroshaDicerCleavage(c.Sequence, c.BasalJunction, c.Structure, c.DicerRule, c.DroshaRule),
+                Is.EqualTo(c), "round trip through the reported sequence and structure");
+            // 2-nt 3' overhang at the Drosha end and the 22-nt product measured from the anchored end (Han 2006; Park 2011)
+            Assert.That(c.DroshaCut3Prime, Is.EqualTo(pairs[c.DroshaCut5Prime] + 2));
+            Assert.That(c.MatureStart, Is.EqualTo(c.DroshaCut5Prime));
+            Assert.That(c.StarEnd, Is.EqualTo(c.DroshaCut3Prime));
+            Assert.That(dicer == DicerCountingRule.FivePrimeCounting ? c.MatureSequence.Length : c.StarSequence.Length, Is.EqualTo(22));
+        }
+        Assert.That(predicted, Is.GreaterThan(20));
+    }
 }

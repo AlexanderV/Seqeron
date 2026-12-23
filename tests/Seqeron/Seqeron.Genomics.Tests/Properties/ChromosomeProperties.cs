@@ -816,22 +816,32 @@ public class ChromosomeProperties
     };
 
     /// <summary>
-    /// Independent abnormality-set oracle (§2.4 INV-03 + §5.4 deviation #1): group ONLY the
-    /// autosomes (sex chromosomes are excluded from grouping) by <see cref="ExpectedBaseName"/>;
+    /// Independent abnormality-set oracle (§2.4 INV-03): group the autosomes by <see cref="ExpectedBaseName"/>;
     /// a group is abnormal iff its copy count differs from <paramref name="expectedPloidyLevel"/>;
-    /// each abnormality string is <c>"{term} {baseName}"</c>. Returned as a set (production order
+    /// each abnormality string is <c>"{term} {baseName}"</c>. Sex chromosomes, when present, are judged by their
+    /// total number (45,X monosomy; 47,XXX/XXY/XYY trisomy) and give at most one string. Returned as a set (production order
     /// is GroupBy-dependent and not part of the contract).
     /// </summary>
     private static HashSet<string> ExpectedAbnormalitySet(
         IReadOnlyList<(string Name, long Length, bool IsSexChromosome)> chroms,
         int expectedPloidyLevel)
     {
-        return chroms
+        var expected = chroms
             .Where(c => !c.IsSexChromosome)
             .GroupBy(c => ExpectedBaseName(c.Name))
             .Where(g => g.Count() != expectedPloidyLevel)
             .Select(g => $"{ExpectedAneuploidyTerm(g.Count())} {g.Key}")
             .ToHashSet();
+
+        var sex = chroms.Where(c => c.IsSexChromosome).Select(c => ExpectedBaseName(c.Name))
+            .OrderBy(n => n, StringComparer.Ordinal).ToList();
+        if (sex.Count > 0 && sex.Count != expectedPloidyLevel)
+        {
+            string who = sex.Distinct().Count() == 1 ? sex[0] : $"sex chromosomes ({string.Join(", ", sex)})";
+            expected.Add($"{ExpectedAneuploidyTerm(sex.Count)} {who}");
+        }
+
+        return expected;
     }
 
     /// <summary>
@@ -924,7 +934,7 @@ public class ChromosomeProperties
     /// <c>TotalGenomeSize == Σ lengths</c>, <c>MeanChromosomeLength == TotalGenomeSize/count</c>,
     /// autosome count and the ordered sex-chromosome names (INV-02);
     /// the abnormality SET and <c>HasAneuploidy ⟺ abnormalities non-empty</c> with sex
-    /// chromosomes excluded from grouping (INV-03); and <c>PloidyLevel == expectedPloidyLevel</c>.
+    /// chromosomes judged by their total number (INV-03); and <c>PloidyLevel == expectedPloidyLevel</c>.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeKaryotype_AllFields_MatchIndependentOracle()
@@ -978,25 +988,24 @@ public class ChromosomeProperties
     }
 
     /// <summary>
-    /// INV-03 (sex exclusion, §5.4 deviation #1): a karyotype whose ONLY abnormal-count group is a
-    /// sex chromosome produces NO abnormality. Here X is present three times (abnormal for diploid)
-    /// but flagged as a sex chromosome, while every autosome group is disomic. Expect
-    /// <c>HasAneuploidy == false</c> and an empty abnormality list.
+    /// INV-03 (sex chromosomes): 47,XXX is one of the three sex-chromosome trisomies, so three X with disomic
+    /// autosomes must give exactly "Trisomy chrX" (B19 review; the earlier version locked the unsourced exclusion
+    /// of sex chromosomes).
     /// </summary>
     [Test]
     [Category("Property")]
-    public void AnalyzeKaryotype_SexChromosomeAbnormalCount_NotReported()
+    public void AnalyzeKaryotype_SexChromosomeAbnormalCount_IsReported()
     {
         var chroms = new List<(string, long, bool)>
         {
             ("chr1_1", 100, false), ("chr1_2", 100, false), // disomic autosome
-            ("chrX_1", 50, true), ("chrX_2", 50, true), ("chrX_3", 50, true) // triple X, but sex → ignored
+            ("chrX_1", 50, true), ("chrX_2", 50, true), ("chrX_3", 50, true) // 47,XXX
         };
         var k = ChromosomeAnalyzer.AnalyzeKaryotype(chroms, expectedPloidyLevel: 2);
         Assert.Multiple(() =>
         {
-            Assert.That(k.HasAneuploidy, Is.False, "sex-chromosome copy abnormalities are excluded from grouping");
-            Assert.That(k.Abnormalities, Is.Empty);
+            Assert.That(k.HasAneuploidy, Is.True);
+            Assert.That(k.Abnormalities, Is.EqualTo(new[] { "Trisomy chrX" }));
             Assert.That(k.SexChromosomes, Is.EquivalentTo(new[] { "chrX_1", "chrX_2", "chrX_3" }));
             Assert.That(k.AutosomeCount, Is.EqualTo(2));
             Assert.That(k.TotalChromosomes, Is.EqualTo(5));

@@ -1,0 +1,4 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V45	narrow Link: the check of the PSI values against the text length is dropped	MsNavigators.cs	SURVIVED	2	-		177
+S24	Fill with strand: the reverse strand is walked with the DNA alphabet whatever the alphabet given	MatchingStatistics.cs	killed	1	yes	FillWithTheReverseStrand_WalksTheComplementOfTheAlphabetGiven_AsTheStreamDoes	120
+R21	the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)	EsaRmqWriter.cs	killed	1	no	ARestoredPage_IsOnTheDiskBeforeTheCopyIsDeleted_EvenWhenTheCallIsThenCancelled	114

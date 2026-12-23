@@ -2242,7 +2242,9 @@ public partial class AnnotationTools
         new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static MiRnaAnalyzer.MiRna FromDto(MiRnaDto m) =>
-        new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
+        m is null
+            ? throw new ArgumentException("A miRNA entry is null", nameof(m))
+            : new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static TargetSiteDto ToDto(MiRnaAnalyzer.TargetSite s) =>
         new(s.Start, s.End, s.TargetSequence, s.MiRnaName, s.Type.ToString(),
