@@ -93,6 +93,7 @@
     ]
   },
   "errors": [
+    {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "sequence length × maxUnpairedLength exceeds the largest array"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1002, "message": "Window size must be at least 2.", "condition": "windowSize < 2"},
     {"code": 1002, "message": "Maximum base-pair span must be at least 2.", "condition": "maxBasePairSpan < 2"},
