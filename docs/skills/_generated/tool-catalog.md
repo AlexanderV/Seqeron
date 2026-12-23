@@ -252,7 +252,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (150 tools)
+## Annotation (152 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -269,12 +269,14 @@
 | `assess_hairpin_by_mfe` | `MiRnaAnalyzer.AssessHairpinByMfe` | [doc](../../mcp/tools/annotation/assess_hairpin_by_mfe.md) |
 | `assign_targetscan_utr_bin` | `MiRnaAnalyzer.AssignTargetScanUtrBin` | [doc](../../mcp/tools/annotation/assign_targetscan_utr_bin.md) |
 | `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../mcp/tools/annotation/binarize_read_counts.md) |
+| `bisulfite_mbias` | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../mcp/tools/annotation/bmiq_calibrate.md) |
 | `build_coexpression_network` | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../mcp/tools/annotation/build_coexpression_network.md) |
 | `calculate_conservation` | `VariantAnnotator.CalculateConservation` | [doc](../../mcp/tools/annotation/calculate_conservation.md) |
 | `calculate_mfe_index` | `MiRnaAnalyzer.CalculateMfeIndex` | [doc](../../mcp/tools/annotation/calculate_mfe_index.md) |
 | `calculate_randfold_pvalue` | `MiRnaAnalyzer.CalculateRandfoldPValue` | [doc](../../mcp/tools/annotation/calculate_randfold_pvalue.md) |
 | `calculate_tpm` | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../mcp/tools/annotation/calculate_tpm.md) |
+| `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../mcp/tools/annotation/call_peaks.md) |
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |
 | `can_pair` | `MiRnaAnalyzer.CanPair` | [doc](../../mcp/tools/annotation/can_pair.md) |
@@ -529,7 +531,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (70 tools)
+## MolTools (76 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -577,6 +579,12 @@
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_ivt_assess_linearization` | `MrnaIvtTemplate.AssessLinearization` | [doc](../../mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
+| `mrna_ivt_find_promoters` | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../mcp/tools/moltools/mrna_ivt_find_promoters.md) |
+| `mrna_ivt_linearization_sites` | `MrnaIvtTemplate.FindLinearizationSites` | [doc](../../mcp/tools/moltools/mrna_ivt_linearization_sites.md) |
+| `mrna_ivt_template_check` | `MrnaIvtTemplate.AnalyzeTemplate` | [doc](../../mcp/tools/moltools/mrna_ivt_template_check.md) |
+| `mrna_ivt_termination_signals` | `MrnaIvtTemplate.FindTerminationSignals` | [doc](../../mcp/tools/moltools/mrna_ivt_termination_signals.md) |
+| `mrna_ivt_three_prime_stem` | `MrnaIvtTemplate.ThreePrimeSelfComplementarityStem` | [doc](../../mcp/tools/moltools/mrna_ivt_three_prime_stem.md) |
 | `mrna_linker_build` | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | `MrnaLinkerLibrary.Catalogue` | [doc](../../mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | `MrnaLinkerLibrary.Join` | [doc](../../mcp/tools/moltools/mrna_linker_join.md) |

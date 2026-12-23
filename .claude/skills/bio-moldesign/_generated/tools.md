@@ -50,6 +50,12 @@
 | `longest_dinucleotide_repeat` | MolTools | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../../../docs/mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | MolTools | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../../../docs/mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | MolTools | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../../../docs/mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_ivt_assess_linearization` | MolTools | `MrnaIvtTemplate.AssessLinearization` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
+| `mrna_ivt_find_promoters` | MolTools | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_find_promoters.md) |
+| `mrna_ivt_linearization_sites` | MolTools | `MrnaIvtTemplate.FindLinearizationSites` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_linearization_sites.md) |
+| `mrna_ivt_template_check` | MolTools | `MrnaIvtTemplate.AnalyzeTemplate` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_template_check.md) |
+| `mrna_ivt_termination_signals` | MolTools | `MrnaIvtTemplate.FindTerminationSignals` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_termination_signals.md) |
+| `mrna_ivt_three_prime_stem` | MolTools | `MrnaIvtTemplate.ThreePrimeSelfComplementarityStem` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_three_prime_stem.md) |
 | `mrna_linker_build` | MolTools | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | MolTools | `MrnaLinkerLibrary.Catalogue` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | MolTools | `MrnaLinkerLibrary.Join` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_join.md) |

@@ -54,6 +54,40 @@ public class EpigeneticsAnalyzer_AccessibleRegions_Tests
             Assert.That(r.AccessibilityScore, Is.EqualTo(Enumerable.Range(r.Start, r.End - r.Start + 1).Max(p => byPos.GetValueOrDefault(p, 0.0))));
     }
 
+    // MACS3 stores track values and the cut-off as float32: values within a float32 unit of the cut-off (or of the peak
+    // maximum) compare as MACS compares them (audit A26).
+    [Test]
+    public void FindAccessibleRegions_Float32Boundaries_MatchMacs3()
+    {
+        using var stream = typeof(EpigeneticsAnalyzer_AccessibleRegions_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Epigenetics.macs3_bdgpeakcall_float32_oracle.tsv")!;
+        using var reader = new StreamReader(stream);
+        int cases = 0;
+        static double D(string x) => double.Parse(x, CultureInfo.InvariantCulture);
+        static int I(string x) => int.Parse(x, CultureInfo.InvariantCulture);
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            if (line.StartsWith('#')) continue;
+            var f = line.Split('\t');
+            var track = f[4].Split(',').Select(t => t.Split(':')).Select(t => (I(t[0]), D(t[1]))).ToList();
+
+            var actual = EpigeneticsAnalyzer.FindAccessibleRegions(track, D(f[1]), I(f[2]), I(f[3]))
+                .Select(r => $"{r.Start}-{r.End + 1}-{r.SummitPosition}");
+
+            Assert.That(string.Join(';', actual), Is.EqualTo(f[5]), $"-c {f[1]} -l {f[2]} -g {f[3]}");
+            cases++;
+        }
+        Assert.That(cases, Is.EqualTo(10));
+    }
+
+    // (float)0.69999999 == (float)0.7: MACS counts it as reaching the 0.7 cut-off.
+    [Test]
+    public void FindAccessibleRegions_CutoffComparisonIsSinglePrecision()
+    {
+        var region = EpigeneticsAnalyzer.FindAccessibleRegions(new[] { (10, 0.69999999) }, 0.7, 1, 0).Single();
+        Assert.That((region.Start, region.End, region.AccessibilityScore), Is.EqualTo((10, 10, 0.69999999)));
+    }
+
     // MACS boundaries: gap = next start - previous end <= maxgap merges; length = last end - first start >= minlen keeps.
     [Test]
     public void FindAccessibleRegions_GapAndLengthBoundariesAreInclusive()

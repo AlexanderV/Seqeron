@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 709 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 711 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 709 | 709 |
-| Schema+Binding tests | 709 | 709 |
-| Docs (.md + .mcp.json) | 709 | 709 |
+| Gold-standard binding | 711 | 711 |
+| Schema+Binding tests | 711 | 711 |
+| Docs (.md + .mcp.json) | 711 | 711 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 149 | 149/149 | 149/149 | 149/149 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 152 | 152/152 | 152/152 | 152/152 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -396,7 +396,7 @@
 | 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
 | 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
 | 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 150 tools
+### Annotation (Seqeron.Mcp.Annotation) — 152 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -550,6 +550,8 @@
 | 148 | `fisher_exact_test` | ☑ | ☑ | ☑ |
 | 149 | `get_methylation_context` | ☑ | ☑ | ☑ |
 | 150 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
+| 151 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
+| 152 | `call_peaks` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 
