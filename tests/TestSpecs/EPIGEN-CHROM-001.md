@@ -258,6 +258,22 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
   alternative d, treatment/lambda tracks of 3 cases). Plus Poisson tail (scipy), duplicate default, invalid input.
 - Tests: `EpigeneticsAnalyzer_PeakCalling_Tests`, `EpigeneticsAnalyzer_AccessibleRegions_Tests`; MCP `SequencingReadToolsTests`.
 
+## 10b. Audit R2-A3 (B15): remaining `callpeak` modes, parsers, `bdgcmp`, `refinepeak`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallPeaks` `CallSummits` | Canonical | `macs3_callpeak_modes_oracle.tsv.gz` `cs_*` (10 runs): narrowPeak lines incl. sub-peak names/summits; tag totals |
+| `CallPeaks` `Broad`, `BroadCutoff` | Canonical | `br_*` (7 runs): broadPeak and gappedPeak files field by field (thick range, blocks) |
+| `CallPeaks` `CutoffAnalysis` | Canonical | `ca_*` (4 runs): cutoff_analysis table (p, q, npeaks, length, avelen to 0.0051); narrow peaks unchanged |
+| `CallPeaks` `DownSample`, `Seed` | Canonical | `ds_*` (6 runs, single/paired, control larger/smaller, `ds_pe_control_padded`): peaks and kept tags; same seed reproducible |
+| `NumPyRandom.Shuffle` | Canonical | numpy `RandomState(7/0/123).shuffle`, `MT19937(SeedSequence(5))` |
+| `ParseBedReads`/`ParseBedpeFragments`/`ParseSamReads`, `CallPeaks(ParsedReads, ...)` | Canonical | `macs3_callpeak_parsers_oracle.tsv.gz` (6 runs): peaks and tag size; strands, header, CIGAR, `.fa` suffix, errors |
+| `ParseBedGraph`, `CompareBedGraphs` (8 methods) | Canonical | `macs3_bdgcmp_oracle.jsonl.gz` (7 pairs, 40 outputs); hand-computed FE/logFE/subtract/max/logLR/ppois |
+| `RefinePeakSummits`, `ParsePeakRegions` | Canonical | `macs3_refinepeak_oracle.jsonl.gz` (4 sets); errors |
+
+- Tests: `EpigeneticsAnalyzer_PeakCallingModes_Tests` (16), `EpigeneticsAnalyzer_BedGraphTools_Tests` (5), `NumPyRandom_Tests.Shuffle_*`; MCP `SequencingReadToolsTests` (call_peaks modes, `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
+- Documented deviations: empty lines ignored by the parsers; BED end <= start is a `FormatException`; MACS3 3.1.0 SAM reverse-read `TypeError` is not reproduced.
+
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
 Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2.5, Supplementary Fig. S1); AIMER 0.1.1 `examples/` (shipped

@@ -298,3 +298,22 @@ All coverage actions completed:
 - [x] Existing tests audited
 - [x] Consolidation plan defined
 - [x] All Must tests verified
+
+## 10. Turner 1999 / parameter-file energy models (B12 request 3c, 2026-12-23)
+
+Test file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_Turner1999_Tests.cs`;
+MCP: `tests/Seqeron/Seqeron.Mcp.Analysis.Tests/RnaEnergyModelArgumentTests.cs`.
+
+| ID | Level | Requirement |
+|----|-------|-------------|
+| T99-001 | MUST | MFE energy equals ViennaRNA 2.8.0 with the same parameter file (built-in 2 400, synthetic 800 sequences); another structure only as an equal-energy alternative |
+| T99-002 | MUST | `CalculateFreeEnergy` equals `eval_structure` on sampled structures and every listed special hairpin |
+| T99-003 | MUST | NNDB 1999 hairpin examples |
+| T99-004 | MUST | NNDB 1999 bulge and internal-loop examples (sum of loop terms) |
+| T99-005 | MUST | Turner 2004 parameter overloads equal the existing functions |
+| T99-006 | SHOULD | all entry points give the same value under Turner 1999 |
+| T99-007 | MUST | minLoopSize above the sequence length leaves the open chain |
+| T99-008 | SHOULD | ΔG(T) linear in T |
+| T99-009 | SHOULD | parser accepts DEF and both section spellings (`interior` / `internal`) |
+| T99-010 | MUST | malformed or truncated file / null arguments rejected |
+| T99-011 | SHOULD | a duplicated special hairpin takes its first entry |
