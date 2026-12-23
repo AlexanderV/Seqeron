@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Phylogenetics;
+using Seqeron.Genomics.Infrastructure;
 using Seqeron.Genomics.Analysis;
 using static Seqeron.Genomics.Annotation.MiRnaAnalyzer;
 
@@ -208,5 +210,95 @@ public class B13HeavyMetamorphic
         Assert.That(b, Is.EqualTo(a), "deterministic, order stable (parallel scan keeps the sequential order)");
         var c = FindPreMiRnaHairpins(B13HeavyData.MixCase(new Random(5), B13HeavyData.ToDna(seq)), 66, 78).ToList();
         Assert.That(c, Is.EqualTo(a), "T≡U and case invariance");
+    }
+
+    // ── Windowed site accessibility (F50) ──────────────────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void SiteAccessibility_FlanksBeyondWindowPlusMargin2_DoNotMatter_UandT_Case_Invariant()
+    {
+        var r = new Random(1701);
+        for (int k = 0; k < 16; k++)
+        {
+            string utr = B13HeavyData.Rna(r, 200, 320);
+            int u = k % 2 == 0 ? 14 : r.Next(1, 81), end = r.Next(u - 1, utr.Length), start = end - u + 1;
+            double p = CalculateSiteAccessibility(utr, start, end);
+
+            // Every window of 80 nt holding the region lies in [end-79, end+80-u]; 2 nt outside a window are still read.
+            int first = Math.Max(0, end - 79 - 2), last = Math.Min(utr.Length - 1, end + 80 - u + 2);
+            // A 3' tail may only replace existing sequence: after a region near the 3' end it would add windows.
+            string tail = end + 80 - u + 2 <= utr.Length - 1 ? B13HeavyData.Rna(r, 0, 120) : "";
+            string other = B13HeavyData.Rna(r, first, first) + utr[first..(last + 1)] + tail;
+            Assert.That(CalculateSiteAccessibility(other, start, end), Is.EqualTo(p).Within(1e-12), $"u {u} end {end} mutated flanks");
+            Assert.That(CalculateSiteAccessibility(utr[first..(last + 1)], start - first, end - first), Is.EqualTo(p).Within(1e-12),
+                $"u {u} end {end} cut flanks");
+
+            foreach (var v in new[] { B13HeavyData.ToDna(utr), utr.ToLowerInvariant(), B13HeavyData.MixCase(r, B13HeavyData.ToDna(utr)) })
+                Assert.That(CalculateSiteAccessibility(v, start, end), Is.EqualTo(p));
+        }
+    }
+
+    // ── Window scan flank independence (F51) ───────────────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void WindowScan_RecordsOfAWindow_DoNotDependOnSequenceOutsideIt()
+    {
+        var r = new Random(1702);
+        int records = 0;
+        for (int k = 0; k < 8; k++)
+        {
+            string s = B13HeavyData.HairpinWithFlanks(r, 0, 8);
+            string left = B13HeavyData.Rna(r, 1, 60), right = B13HeavyData.Rna(r, 1, 60);
+            var alone = FindPreMiRnaHairpinsByMfe(s, 45, 70, 0.4).ToList();
+            var inside = FindPreMiRnaHairpinsByMfe(left + s + right, 45, 70, 0.4)
+                .Where(h => h.Start >= left.Length && h.End < left.Length + s.Length)
+                .Select(h => h with { Start = h.Start - left.Length, End = h.End - left.Length })
+                .ToList();
+            Assert.That(inside, Is.EqualTo(alone), $"{left} | {s} | {right}");
+            records += alone.Count;
+        }
+        Assert.That(records, Is.GreaterThan(50));
+    }
+
+    // ── ParseNewick whitespace insertion (F52) ─────────────────────────────────────────────
+    [Test]
+    public void ParseNewick_WhitespaceBetweenTokens_DoesNotChangeTheTree()
+    {
+        var r = new Random(1703);
+        for (int k = 0; k < 400; k++)
+        {
+            var tokens = B13HeavyData.NewickTokens(r);
+            string compact = string.Concat(tokens), spaced = B13HeavyData.SpaceTokens(r, tokens);
+            Assert.That(B13HeavyData.TreeSignature(PhylogeneticAnalyzer.ParseNewick(spaced)),
+                Is.EqualTo(B13HeavyData.TreeSignature(PhylogeneticAnalyzer.ParseNewick(compact))), spaced);
+        }
+    }
+
+    // ── Ridge logistic regression (F53): relations of the penalised optimum ────────────────
+    [Test, CancelAfter(120_000)]
+    public void RidgeLogistic_RowPermutation_Duplication_Invariant_LabelFlipNegates()
+    {
+        var r = new Random(1704);
+        for (int k = 0; k < 40; k++)
+        {
+            int p = r.Next(1, 5), n = r.Next(10, 50), copies = r.Next(2, 5);
+            double lambda = Math.Pow(10, -3 + 3 * r.NextDouble());
+            var (x, y) = B13HeavyData.LogisticData(r, n, p + 1);
+            var beta = StatisticsHelper.FitLogisticRegressionIrls(x, y, lambda).Coefficients;
+
+            var order = Enumerable.Range(0, n).OrderBy(_ => r.Next()).ToArray();
+            Assert.That(Refit(order, lambda), Is.EqualTo(beta).Within(1e-9), $"case {k}: row permutation");
+            // the objective uses the MEAN log-likelihood, so replicating every row keeps the optimum
+            var replicated = Enumerable.Range(0, n * copies).Select(i => i % n).ToArray();
+            Assert.That(Refit(replicated, lambda), Is.EqualTo(beta).Within(1e-9), $"case {k}: duplication x{copies}");
+            var flipped = StatisticsHelper.FitLogisticRegressionIrls(x, y.Select(v => 1 - v).ToArray(), lambda).Coefficients;
+            Assert.That(flipped, Is.EqualTo(beta.Select(b => -b).ToArray()).Within(1e-9), $"case {k}: label flip");
+
+            double[] Refit(int[] rows, double l)
+            {
+                var xx = new double[rows.Length, p + 1];
+                for (int i = 0; i < rows.Length; i++)
+                    for (int j = 0; j <= p; j++) xx[i, j] = x[rows[i], j];
+                return StatisticsHelper.FitLogisticRegressionIrls(xx, rows.Select(i => y[i]).ToArray(), l).Coefficients;
+            }
+        }
     }
 }

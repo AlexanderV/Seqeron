@@ -14,7 +14,7 @@ Parse BED format content into genomic region records.
 
 ## Description
 
-Parses BED (Browser Extensible Data) format content into genomic region records. BED format is widely used to describe genomic features like genes, regulatory elements, and alignment regions. Supports BED3, BED6, and BED12 formats.
+Parses BED (Browser Extensible Data) format content into genomic region records. BED format is widely used to describe genomic features like genes, regulatory elements, and alignment regions. Coordinates are 0-based, half-open. With `format: "auto"` the first data line's field count fixes the layout (3-9 fields = BED3-BED9, 12+ = BED12) and lines with another count are skipped; an explicit `bed3`/`bed4`/`bed5`/`bed6`/`bed12` reads exactly that many BED fields and ignores further custom fields (GA4GH BEDv1 "BEDn+m"), so `bed6` reads BED6+4 narrowPeak files. Fields may be separated by tabs or spaces. A line that breaks the BED rules of GA4GH BEDv1 / UCSC `bedToBigBed` is skipped: negative or non-integer coordinates, start > end, a strand other than `+`/`-`/`.`, thickStart/thickEnd outside the feature, an invalid itemRgb, or invalid BED12 blocks. Scores outside 0-1000 are clamped.
 
 **BED Format Variants:**
 - **BED3**: chrom, chromStart, chromEnd (minimal)
@@ -30,7 +30,7 @@ Parses BED (Browser Extensible Data) format content into genomic region records.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | BED format content to parse |
-| `format` | string | No | `"auto"` | BED format: `"bed3"`, `"bed6"`, `"bed12"`, or `"auto"` |
+| `format` | string | No | `"auto"` | BED format: `"bed3"`, `"bed4"`, `"bed5"`, `"bed6"`, `"bed12"`, or `"auto"` |
 
 ## Output Schema
 

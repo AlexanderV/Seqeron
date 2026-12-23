@@ -220,6 +220,37 @@ public class StatisticsHelper_LogisticIrls_Tests
     public void LogitInverse_MatchesRLinkinv(double eta, double expected) =>
         Assert.That(StatisticsHelper.LogitInverse(eta), Is.EqualTo(expected).Within(1e-15));
 
+    // F55: the objective-only line search stopped about sqrt(eps) short of the optimum (score up to ~1e-9, coefficients
+    // ~3e-9 off and row-order dependent) because objective differences there are below rounding noise.
+    [Test]
+    public void FitLogisticRegressionIrls_Ridge_ConvergesToStationaryPoint_NotOnlyToObjectiveNoise()
+    {
+        var r = new Random(55);
+        for (int k = 0; k < 200; k++)
+        {
+            int n = r.Next(10, 60), p = r.Next(2, 6);
+            double lambda = Math.Pow(10, -3 + 3 * r.NextDouble());
+            var x = new double[n, p];
+            var y = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                x[i, 0] = 1;
+                for (int j = 1; j < p; j++) x[i, j] = 4 * r.NextDouble() - 2;
+                y[i] = i < 2 ? i : r.Next(2);
+            }
+
+            var fit = StatisticsHelper.FitLogisticRegressionIrls(x, y, lambda);
+            Assert.That(fit.Converged, Is.True);
+            for (int j = 0; j < p; j++)
+            {
+                double score = Enumerable.Range(0, n).Sum(i => (y[i] - StatisticsHelper.Sigmoid(
+                    Enumerable.Range(0, p).Sum(a => fit.Coefficients[a] * x[i, a]))) * x[i, j]) / n;
+                Assert.That(score - (j == 0 ? 0 : lambda * fit.Coefficients[j]), Is.EqualTo(0.0).Within(1e-12),
+                    $"case {k} column {j} lambda {lambda}");
+            }
+        }
+    }
+
     [Test]
     public void LogitInverse_LowerClamp_IsEpsilonOverOnePlusEpsilon()
     {
