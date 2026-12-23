@@ -40,15 +40,15 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// flattened across genomes, sorted longest→shortest (stable), the longest seeds
 /// the first cluster as its representative, and each subsequent gene joins the
 /// FIRST existing representative whose GLOBAL SEQUENCE IDENTITY meets the
-/// threshold (inclusive `>=`), otherwise it becomes a new representative. Global
-/// identity = identical residues in the ungapped positional alignment over
-/// min(|s1|,|s2|) (CD-HIT -G 1 default); two empty sequences are identical (1.0),
-/// one empty + one non-empty is 0.0 (§2.2 eqn, §3.3). The API entry under test is
+/// threshold (inclusive `>=`, single precision as CD-HIT), otherwise it becomes a new
+/// representative. Global identity = identical residues in CD-HIT's own band alignment
+/// (diag_test_aapn_est + local_band_align) over the shorter length (CD-HIT -G 1 default);
+/// two empty sequences are identical (1.0), one empty + one non-empty is 0.0 (§2.2, §3.3). The API entry under test is
 ///   PanGenomeAnalyzer.ClusterGenes(
 ///       IReadOnlyDictionary&lt;string, IReadOnlyList&lt;(string GeneId, string Sequence)&gt;&gt; genomes,
 ///       double identityThreshold = 0.9)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs
-///    lines 210–306; private CalculateSequenceIdentity lines 314–343).
+///    CD-HIT port: IsCdHitRedundant / CdHitAlign / CdHitLocalBandAlign).
 ///
 /// THE DOCUMENTED INVARIANTS (Gene_Clustering.md §2.4):
 ///   • INV-01: every input gene is in EXACTLY one cluster (a partition).
@@ -120,24 +120,6 @@ public class PanGenomeClusterFuzzTests
     }
 
     /// <summary>
-    /// Independent re-implementation of CD-HIT global sequence identity for the test's
-    /// INV-04 cross-check (identical residues over min length; both-empty = 1.0, one-empty
-    /// = 0.0). Mirrors Gene_Clustering.md §2.2 without reusing the unit under test.
-    /// </summary>
-    private static double Identity(string a, string b)
-    {
-        a ??= string.Empty;
-        b ??= string.Empty;
-        if (a.Length == 0 && b.Length == 0) return 1.0;
-        if (a.Length == 0 || b.Length == 0) return 0.0;
-        int shorter = Math.Min(a.Length, b.Length);
-        int identical = 0;
-        for (int i = 0; i < shorter; i++)
-            if (a[i] == b[i]) identical++;
-        return (double)identical / shorter;
-    }
-
-    /// <summary>
     /// A well-formed clustering result satisfies the documented structural invariants
     /// over the INPUT gene set (Gene_Clustering.md §2.4):
     ///   • INV-01/02: the clusters PARTITION the input genes — every input gene appears
@@ -180,13 +162,19 @@ public class PanGenomeClusterFuzzTests
             c.GenomeCount.Should().Be(distinctGenomes, "GenomeCount is the number of distinct genomes (§3.2)");
             c.GenomeCount.Should().BeGreaterThan(0, "an occupied cluster spans at least one genome");
 
-            // INV-05: representative is the FIRST member; INV-04: each member ≥ threshold to it.
-            string repSeq = seqOf[c.GeneIds[0]];
-            foreach (var memberId in c.GeneIds)
+            // INV-05: representative is the FIRST member (and the longest); INV-04: each member is
+            // redundant to it — checked through the unit's own pairwise decision on the two-gene
+            // input {representative, member}, which must give one cluster (the greedy result is
+            // consistent with its pairwise CD-HIT test).
+            string repId = c.GeneIds[0];
+            string repSeq = seqOf[repId];
+            foreach (var memberId in c.GeneIds.Skip(1))
             {
-                double id = Identity(seqOf[memberId], repSeq);
-                id.Should().BeGreaterThanOrEqualTo(threshold - 1e-12,
-                    $"member {memberId} must have identity ≥ threshold {threshold} to the representative (INV-04)");
+                seqOf[memberId].Length.Should().BeLessThanOrEqualTo(repSeq.Length,
+                    $"the representative is the longest member (INV-05), member {memberId}");
+                var pair = OneGenome(("rep", repSeq), ("member", seqOf[memberId]));
+                PanGenomeAnalyzer.ClusterGenes(pair, threshold).Should().HaveCount(1,
+                    $"member {memberId} must be redundant to the representative at threshold {threshold} (INV-04)");
             }
 
             // INV-06: singletons report AverageIdentity 1.0.
@@ -326,23 +314,27 @@ public class PanGenomeClusterFuzzTests
 
     /// <summary>
     /// BE: the identity EDGE — a gene whose identity to the representative is EXACTLY the
-    /// threshold must JOIN it (inclusive `>=`, Gene_Clustering.md §4.2 / INV-04: no
-    /// off-by-one). Representative R = 10×A; query Q differs in exactly one position
-    /// (9/10 = 0.9) so identity = 0.9 EXACTLY. At threshold 0.9 they must share ONE
-    /// cluster; this is the load-bearing "just-at-the-boundary joins" check.
+    /// threshold must JOIN it (inclusive: CD-HIT rejects only "tiden_pc &lt; cluster_thd";
+    /// Gene_Clustering.md §4.2 / INV-04: no off-by-one). R = ATGCATGC, Q = ATGCATGG:
+    /// 7/8 = 0.875 exactly (also exact in single precision) → ONE cluster at 0.875. CD-HIT's
+    /// tiden_pc is a float, so 9/10 (0.9f = 0.89999998) is BELOW a 0.9 cutoff: R = 10×A,
+    /// Q = 9A+T split at 0.9 (CD-HIT's own band alignment: iden_no 9, length 10).
     /// </summary>
     [Test]
     [CancelAfter(20000)]
     public void ClusterGenes_IdentityExactlyAtThreshold_JoinsInclusive()
     {
-        // R = AAAAAAAAAA, Q = AAAAAAAAAT → 9/10 identical = 0.9 exactly.
-        var genomes = OneGenome(("R", "AAAAAAAAAA"), ("Q", "AAAAAAAAAT"));
+        var genomes = OneGenome(("R", "ATGCATGC"), ("Q", "ATGCATGG"));
 
-        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.875).ToList();
 
-        AssertWellFormedPartition(clusters, genomes, 0.9);
-        clusters.Should().HaveCount(1, "identity 0.9 == threshold 0.9 → inclusive `>=` joins them into ONE cluster (no off-by-one, §4.2)");
+        AssertWellFormedPartition(clusters, genomes, 0.875);
+        clusters.Should().HaveCount(1, "identity 0.875 == threshold 0.875 → inclusive `>=` joins them into ONE cluster (no off-by-one, §4.2)");
         clusters[0].GeneIds.Should().BeEquivalentTo(new[] { "R", "Q" }, "the at-threshold gene joins the representative's cluster");
+
+        var tenths = OneGenome(("R", "AAAAAAAAAA"), ("Q", "AAAAAAAAAT"));
+        PanGenomeAnalyzer.ClusterGenes(tenths, 0.9).Should().HaveCount(2,
+            "9/10 in single precision (0.89999998) is below -c 0.9, as in CD-HIT");
     }
 
     /// <summary>
@@ -393,26 +385,31 @@ public class PanGenomeClusterFuzzTests
     }
 
     /// <summary>
-    /// BE: the identity edge at the FLOOR threshold idThreshold = 0.0 — every gene meets
-    /// `identity &gt;= 0.0` against the first representative (identity is ≥ 0 by INV-03),
-    /// so ALL genes collapse into a single cluster regardless of sequence. Pins the
-    /// bottom of the threshold axis: a zero cutoff merges everything, deterministically
-    /// and with no double-assignment.
+    /// BE: the identity edge at the FLOOR threshold idThreshold = 0.0. CD-HIT also requires
+    /// iden_no &gt;= required_aa1, which CheckOneEST floors at 1, so genes with NO identical
+    /// aligned residue never join, even at a zero cutoff: the homopolymers A10, C10, G10
+    /// (CD-HIT's own band alignment: iden_no 0, required_aa1 1) stay three singletons, while
+    /// a gene sharing one aligned identity (ACGTACGTAC vs C10: iden_no 1) joins. Pins the
+    /// bottom of the threshold axis deterministically and with no double-assignment.
     /// </summary>
     [Test]
     [CancelAfter(20000)]
-    public void ClusterGenes_ThresholdZero_EverythingCollapsesToOneCluster()
+    public void ClusterGenes_ThresholdZero_JoinsOnlyGenesWithAnAlignedIdentity()
     {
         var genomes = OneGenome(
             ("a", "AAAAAAAAAA"),
-            ("b", "CCCCCCCCCC"),   // 0.0 identity to a, but 0.0 >= 0.0
+            ("b", "CCCCCCCCCC"),   // iden_no 0 vs a < required_aa1 1
             ("c", "GGGGGGGGGG"));
 
         var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.0).ToList();
 
         AssertWellFormedPartition(clusters, genomes, 0.0);
-        clusters.Should().HaveCount(1, "threshold 0.0: identity ≥ 0 always holds → all genes join the first representative");
-        clusters[0].GeneIds.Should().BeEquivalentTo(new[] { "a", "b", "c" }, "everything collapses, none double-assigned (INV-01)");
+        clusters.Should().HaveCount(3, "no pair has an identical aligned residue (iden_no 0 < required_aa1 1)");
+
+        var withShared = OneGenome(("c10", "CCCCCCCCCC"), ("mixed", "ACGTACGTAC"));
+        var merged = PanGenomeAnalyzer.ClusterGenes(withShared, 0.0).ToList();
+        AssertWellFormedPartition(merged, withShared, 0.0);
+        merged.Should().HaveCount(1, "ACGTACGTAC vs C10: iden_no 1 >= required_aa1 1 and 0.1 >= 0.0");
     }
 
     #endregion
@@ -527,25 +524,25 @@ public class PanGenomeClusterFuzzTests
 
     /// <summary>
     /// Positive sanity (Gene_Clustering.md §7.1 numerical walk-through): R=10×A, Q1=9A+T
-    /// (9/10 = 0.9), Q3=10×C (0/10 = 0.0). At threshold 0.9: R seeds cluster 1, Q1 joins
-    /// (0.9 ≥ 0.9), Q3 starts cluster 2 → TWO clusters. Pins the documented edge example
-    /// exactly: the at-threshold join AND the zero-identity split in one vector.
+    /// (9/10 = 0.9), Q3=10×C (0/10 = 0.0). At threshold 0.8: R seeds cluster 1, Q1 joins
+    /// (0.9 ≥ 0.8), Q3 starts cluster 2 → TWO clusters (CD-HIT's own band alignment: iden_no
+    /// 9 and 0). Pins the documented example: the join AND the zero-identity split.
     /// </summary>
     [Test]
     [CancelAfter(20000)]
-    public void ClusterGenes_DocNumericalWalkthrough_TwoClustersAtPoint9()
+    public void ClusterGenes_DocNumericalWalkthrough_TwoClustersAtPoint8()
     {
         var genomes = OneGenome(
             ("R", "AAAAAAAAAA"),
             ("Q1", "AAAAAAAAAT"),   // 0.9 → joins R
             ("Q3", "CCCCCCCCCC"));  // 0.0 → new cluster
 
-        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.8).ToList();
 
-        AssertWellFormedPartition(clusters, genomes, 0.9);
-        clusters.Should().HaveCount(2, "R+Q1 cluster (0.9 ≥ 0.9) and Q3 alone (0.0) → two clusters (§7.1 walk-through)");
+        AssertWellFormedPartition(clusters, genomes, 0.8);
+        clusters.Should().HaveCount(2, "R+Q1 cluster (0.9 ≥ 0.8) and Q3 alone (0.0) → two clusters (§7.1 walk-through)");
         clusters.Single(c => c.GeneIds.Contains("R")).GeneIds.Should().BeEquivalentTo(new[] { "R", "Q1" },
-            "Q1 at exactly 0.9 joins the representative R");
+            "Q1 at 0.9 joins the representative R");
         clusters.Single(c => c.GeneIds.Contains("Q3")).GeneIds.Should().BeEquivalentTo(new[] { "Q3" },
             "Q3 at 0.0 cannot join → its own cluster");
     }

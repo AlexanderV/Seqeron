@@ -374,4 +374,16 @@ public class MiRnaAnalyzer_PctTargetScanParity_Tests
             Assert.That(ctx.OmittedFeatures, Has.None.Contains("PCT"));
         });
     }
+
+    // ParseNewick reads trees of any depth (B16), so the branch-length walk must not recurse.
+    [Test]
+    public void ComputeBranchLengthScore_VeryDeepLadder_SumsWithoutStackOverflow()
+    {
+        const int depth = 200_000;
+        var newick = new string('(', depth) + "a:1" + string.Concat(Enumerable.Repeat(",x:1):1", depth)) + ";";
+        var tree = PhylogeneticAnalyzer.ParseNewick(newick.Replace(",x:1):1;", ",b:1);"));
+
+        // a and b are the deepest and the shallowest leaf: the path has depth edges up from a plus b's edge.
+        Assert.That(MiRnaAnalyzer.ComputeBranchLengthScore(tree, new[] { "a", "b" }), Is.EqualTo(depth + 1).Within(1e-6));
+    }
 }

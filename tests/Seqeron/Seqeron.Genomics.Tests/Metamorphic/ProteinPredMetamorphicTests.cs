@@ -283,16 +283,15 @@ public class ProteinPredMetamorphicTests
     public void LowComplexity_LowerMinLength_SupersetOfRegions()
     {
         // A short and a longer homopolymer run, separated by a wide diverse spacer (3 flanks).
-        // A long homopolymer's SEG extension is greedy (the dominant residue keeps whole-segment
-        // entropy low), so the spacer must exceed that reach to stop the two runs from merging.
-        // After extension the short run stays below 40 residues and the longer run above it.
+        // SEG trims each raw segment to the run itself (`seg -l`: 21-32 and 93-128, 1-based), so the
+        // short run (12) is below and the long run (36) above the 30-residue filter.
         const string spacer = DiverseFlank + DiverseFlank + DiverseFlank;
         const string seq =
             DiverseFlank + "AAAAAAAAAAAA" + spacer +
             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + DiverseFlank;
 
         var lenient = DisorderPredictor.PredictLowComplexityRegions(seq, minLength: 1).ToList();
-        var strict = DisorderPredictor.PredictLowComplexityRegions(seq, minLength: 40).ToList();
+        var strict = DisorderPredictor.PredictLowComplexityRegions(seq, minLength: 30).ToList();
 
         lenient.Should().HaveCountGreaterThan(1, because: "both homopolymer runs are reported when no length filter applies");
         strict.Should().NotBeEmpty(because: "the long run survives the length filter");
@@ -300,7 +299,7 @@ public class ProteinPredMetamorphicTests
         strict.Should().BeSubsetOf(lenient,
             because: "minLength removes whole segments without altering their boundaries, so the strict set is a subset of the lenient set");
         strict.Should().HaveCountLessThan(lenient.Count,
-            because: "the short run is filtered out at minLength = 40 but present at minLength = 1");
+            because: "the short run is filtered out at minLength = 30 but present at minLength = 1");
     }
 
     #endregion

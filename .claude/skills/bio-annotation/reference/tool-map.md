@@ -49,7 +49,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
-| `calculate_conservation` | A | PhyloP/PhastCons/GERP-like scores | `VariantAnnotator.CalculateConservation` |
+| `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
 | `find_conserved_elements` | A | Conserved element runs from scores | `VariantAnnotator.FindConservedElements` |
 | `annotate_regulatory_elements` | A | Regulatory regions overlapping a variant | `VariantAnnotator.AnnotateRegulatoryElements` |
 | `predict_tf_binding_change` | A | TF-binding score change from a SNV | `VariantAnnotator.PredictTfBindingChange` |
@@ -244,7 +244,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `perform_pca` | A | Project onto first 2 PCs | `TranscriptomeAnalyzer.PerformPCA` |
 | `cluster_genes_by_expression` | A | Cluster by profile correlation | `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | `build_coexpression_network` | A | Co-expression network | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` |
-| `enrichment_score` | A | GSEA-like running-sum score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
+| `enrichment_score` | A | GSEA enrichment score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
 | `over_representation_analysis` | A | Pathway/gene-set ORA | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` |
 | `rnaseq_quality_metrics` | A | Basic RNA-seq QC metrics | `TranscriptomeAnalyzer.CalculateQualityMetrics` |
 | `detect_differential_splicing` | A | Differential splicing (2 conditions) | `TranscriptomeAnalyzer.DetectDifferentialSplicing` |
@@ -274,7 +274,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
 | `predict_signal_peptide` | X | von Heijne cleavage-site | `ProteinMotifFinder.PredictSignalPeptide` |
 | `predict_transmembrane_helices` | X | Hydropathy TM-helix prediction | `ProteinMotifFinder.PredictTransmembraneHelices` |
-| `predict_coiled_coils` | X | Heptad-repeat coiled coils | `ProteinMotifFinder.PredictCoiledCoils` |
+| `predict_coiled_coils` | X | Coiled coils (COILS probability) | `ProteinMotifFinder.PredictCoiledCoils` |
 | `predict_chou_fasman` | X | Chou-Fasman windowed helix/sheet/turn propensity profile | `SequenceStatistics.PredictSecondaryStructure` |
 | `chou_fasman_assign` | X | Chou-Fasman per-residue H/E/T/C assignment (Standard / Graded1978) | `SequenceStatistics.PredictSecondaryStructureChouFasman` |
 | `hydrophobicity_profile` | X | Kyte-Doolittle hydropathy — owned by **seqeron-protein-features** | `SequenceStatistics.CalculateHydrophobicityProfile` |

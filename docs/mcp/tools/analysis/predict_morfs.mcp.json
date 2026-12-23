@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictMoRFs",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L800",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L911",
   "description": "Predict Molecular Recognition Features (MoRFs) within intrinsically disordered regions as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic). Returns MoRF spans with score = (0.5 - mean dip disorder) / 0.5.",
   "inputSchema": {
     "type": "object",

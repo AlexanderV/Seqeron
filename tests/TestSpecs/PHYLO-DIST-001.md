@@ -135,3 +135,16 @@ None. All formulas, behaviors, and edge cases are sourced from external referenc
 ## References
 - Evidence Document: [PHYLO-DIST-001-Evidence.md](../docs/Evidence/PHYLO-DIST-001-Evidence.md)
 - Algorithm Doc: [docs/algorithms/Phylogenetics/Distance_Matrix.md](../docs/algorithms/Phylogenetics/Distance_Matrix.md)
+
+## Addendum (B16 WP5): complete deletion, gamma rates, variance
+
+Oracle: R ape 5.7.1 `dist.dna(model = "raw"|"JC69"|"K80", pairwise.deletion, gamma = 0.5, variance = TRUE)` on four 30-bp sequences with a gap, `N` and `R`; p variance `p(1-p)/L`; gamma JC69 variance by numerical differentiation (ape's exponent is inconsistent for α → ∞, see Distance_Matrix.md §6.3).
+
+| Test | Checks |
+|------|--------|
+| `DistanceMatrix_Options_MatchApeDistDna` | p / JC69 / K80, pairwise and complete deletion, gamma 0.5 (1e-13) |
+| `EstimateDistanceMatrix_Variances_MatchReference` | variances (1e-9) and unchanged distances |
+| `DistanceOptions_Default_EqualsPlainMatrix_AndLargeShapeTendsToEqualRates` | default = plain matrix; α → ∞ limit |
+| `EstimatePairwiseDistance_UndefinedAndSaturated` | NaN (L = 0), +∞ (saturated) |
+| `DistanceOptions_InvalidRequests_Throw` | gamma with p / Hamming, α ≤ 0 or ∞, variance of Hamming, unequal lengths |
+| MCP `PairwiseDistance_GammaAndVariance_MatchApe`, `DistanceMatrix_CompleteDeletionAndVariance_MatchApe` | wrapper delegation |

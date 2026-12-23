@@ -83,3 +83,26 @@ After the fix all Stage-A branches are exercised: fold change (UP/DOWN/FLAT/zero
 - **End-state: CLEAN.** Implementation is correct against SciPy/R; tests rewritten to lock externally-sourced values and to cover the previously-untested se=0 branch.
 - Full suite: **6501 passed, 0 failed.** Build: 0 errors (pre-existing warnings unrelated).
 - Follow-up (cosmetic, non-blocking): tidy the Evidence BH section's first illustrative table so it does not mix the (0.01,0.02,…) and (0.001,0.4,…) examples.
+
+---
+
+## Re-review 2026-12-23 (campaign batch B19)
+
+**Scope widened** to all differential-expression, enrichment, co-expression, PCA and QC methods of `TranscriptomeAnalyzer`.
+
+- **Stage A: PASS-WITH-NOTES** before the fixes: the formulas for the canonical t-test path were right; clustering ("k-means-like"),
+  PCA ("approximate") and enrichment ("Fisher approximation") were described as simplifications.
+- **Stage B: FAIL** before the fixes. `FindDifferentiallyExpressed` was exact, but its neighbours were not:
+
+| Method | Before | Now | Reference |
+|--------|--------|-----|-----------|
+| `AnalyzeDifferentialExpression` {1,2,3} vs {7,8,9} | p = 2.0e-13 (normal tail) | 0.0018262607 | R `t.test` |
+| same, {0,0,0} vs {50,60,55} | log2FC 0, "Unchanged" | 12.4, "Upregulated" | definition |
+| `PerformOverRepresentationAnalysis` 5/100/20/10 | p = 0.00643 (normal tail) | 0.0254645 | R `phyper` |
+| `CalculatePearsonCorrelation` of two constants 0.1 | 1 | 0 (undefined) | R `cor` = NA |
+| `ClusterGenesByExpression` | first k genes as seeds, one pass, order dependent | average linkage | R `hclust` |
+| `PerformPCA` | sums of two halves of the gene values | singular value decomposition | R `prcomp` |
+
+- **Added:** moderated t-test (limma), negative binomial model (DESeq2), weighted enrichment score and pre-ranked GSEA.
+- **Reference values:** `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_gsea_oracle.py`.
+- **End-state: FIXED.**

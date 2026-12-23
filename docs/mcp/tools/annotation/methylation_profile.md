@@ -18,17 +18,34 @@ Summarises a set of measured methylation sites into per-context **weighted methy
 (Schultz et al. 2012): for each context the level is `Σ(level·coverage) / Σ(coverage)`, i.e. the fraction
 of methylated reads over total reads (falling back to an unweighted mean when total coverage is zero).
 It also reports the total number of CpG sites, a descriptive count of CpG sites with level ≥ 0.5, and a
-per-position methylation list sorted by position.
+per-position methylation list sorted by position. Levels must lie in [0, 1] and coverage must be non-negative.
+
+With `nonConversionRate` the profile follows Schultz et al. 2012 (Figure 1, Box 1) and Lister et al. 2009: each site with at
+least one methylated read (round(level·coverage)) is tested with a binomial test P(X ≥ m | n, nonConversionRate); the p-values of
+each context are corrected by Benjamini–Hochberg and a site is methylated when its adjusted p ≤ `fdr` (default 0.01). Weighted
+level = Σ methylated reads of passing sites / Σ coverage of all sites (failing sites stay in the denominator and contribute no
+methylated reads); `methylatedCpGSites` is the number of CpG sites that passed. Core call:
+[EpigeneticsAnalyzer.cs#L764](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L764).
+
+`controlSites` (measured cytosines of an unmethylated control: lambda spike-in, chloroplast, chrM) supplies the rate instead:
+`nonConversionRate = Σ methylated reads / Σ coverage` over the control (methylpy `calculate_non_conversion_rate`; checked on 10 control
+sets); give either `nonConversionRate` or `controlSites`. `subtractNonConversionRate` additionally subtracts the rate from every
+level of the profile (Schultz 2012: "the estimated non-conversion rate can be subtracted from the mean or weighted methylation
+levels"), clamped at 0.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L504](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L504)
+- Source: [EpigeneticsAnalyzer.cs#L764](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L764)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sites` | array | Yes | Methylation sites (`position`, `type`, `context`, `methylationLevel`, `coverage`) |
+| `nonConversionRate` | number | No | Background rate in [0, 1]; enables the binomial gate (omit for the ungated profile) |
+| `fdr` | number | No (default 0.01) | Benjamini–Hochberg cutoff in (0, 1]; used only with a non-conversion rate |
+| `controlSites` | array | No | Unmethylated-control sites; the non-conversion rate is estimated from them (not together with `nonConversionRate`) |
+| `subtractNonConversionRate` | boolean | No (default false) | Subtract the rate from every level (needs `nonConversionRate` or `controlSites`) |
 
 ## Output Schema
 
@@ -39,7 +56,7 @@ per-position methylation list sorted by position.
 | `cHGMethylation` | number | Weighted mean over CHG sites |
 | `cHHMethylation` | number | Weighted mean over CHH sites |
 | `totalCpGSites` | integer | Number of CpG sites |
-| `methylatedCpGSites` | integer | CpG sites with level ≥ 0.5 |
+| `methylatedCpGSites` | integer | CpG sites with level ≥ 0.5 (descriptive); with `nonConversionRate`: CpG sites that passed the binomial test |
 | `methylationByPosition` | array | Per-position `{ position, level }`, sorted by position |
 
 ## Errors
@@ -48,6 +65,7 @@ per-position methylation list sorted by position.
 |------|---------|
 | 1001 | sites cannot be null |
 | 1002 | Unknown methylation type '&lt;value&gt;'. |
+| 1003 | Methylation level outside [0, 1], negative coverage, `nonConversionRate` outside [0, 1], `fdr` outside (0, 1], control without coverage, both `nonConversionRate` and `controlSites`, or `subtractNonConversionRate` without a rate |
 
 ## Examples
 
@@ -72,7 +90,18 @@ Two CpG sites (levels 1.0 and 0.0, coverage 10 each) and one CHG site (level 0.5
 }
 ```
 
-### Example 2: Empty input
+### Example 2: Binomial gate
+
+Sites with 1/100 and 50/100 methylated reads, `nonConversionRate` 0.01: P(X ≥ 1) = 0.634 fails, P(X ≥ 50) ≈ 6e-72 passes, so only
+50 methylated reads count over 200 reads:
+
+```json
+{ "globalMethylation": 0.25, "cpGMethylation": 0.25, "cHGMethylation": 0, "cHHMethylation": 0,
+  "totalCpGSites": 2, "methylatedCpGSites": 1,
+  "methylationByPosition": [ { "position": 0, "level": 0.01 }, { "position": 1, "level": 0.5 } ] }
+```
+
+### Example 3: Empty input
 
 ```json
 { "tool": "methylation_profile", "arguments": { "sites": [] } }
@@ -85,7 +114,7 @@ Two CpG sites (levels 1.0 and 0.0, coverage 10 each) and one CHG site (level 0.5
 
 ## Performance
 
-- **Time Complexity:** O(n log n) (sort by position) for n sites
+- **Time Complexity:** O(n log n) (sort by position; BH sort per context with `nonConversionRate`) for n sites
 - **Space Complexity:** O(n)
 
 ## See Also

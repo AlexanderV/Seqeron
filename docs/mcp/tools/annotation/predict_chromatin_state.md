@@ -26,9 +26,16 @@ marks. Each mark is binarised at a presence threshold of 0.5 and the state is de
 7. H3K9me3 → **Heterochromatin**
 8. none → **LowSignal**
 
+This is the Roadmap mark-signature *table* (a summary of the mnemonic definitions), not the learned model. Against the
+published Roadmap 18-state ChromHMM model (`EpigeneticsAnalyzer.ChromHmmModel.Roadmap18CoreK27ac`, single-locus
+posterior with the model's stationary prior) the table agrees on 39 of the 64 binary patterns; the model additionally
+distinguishes e.g. ZNF genes & repeats (H3K36me3 + H3K9me3), genic enhancers (H3K4me1/H3K27ac + H3K36me3) and H3K27ac-only
+enhancers. The full model (posterior decoding / segmentation with the transition matrix, Poisson binarization) is
+available in the C# API: `PredictRoadmapChromatinState`, `SegmentChromatinStates`, `BinarizeReadCounts`.
+
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L883](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L883)
+- Source: [EpigeneticsAnalyzer.cs#L1186#PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1186#PredictChromatinState)
 
 ## Input Schema
 

@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindMethylationSites",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L226",
-  "description": "Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L305",
+  "description": "Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH, H = A/C/T; Bismark/Lister definitions). Optionally include the cytosines of the complementary strand.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "sequence": { "type": "string", "description": "Nucleotide sequence to scan", "minLength": 1 }
+      "sequence": { "type": "string", "description": "Nucleotide sequence to scan", "minLength": 1 },
+      "includeReverseStrand": { "type": "boolean", "default": false, "description": "Also report cytosines on the complementary strand (reported at the forward position of the opposite G, reverseStrand = true, context read 5'→3' on that strand)" }
     },
     "required": ["sequence"]
   },
@@ -26,9 +27,10 @@
             "type": { "type": "string", "description": "CpG, CHG, or CHH" },
             "context": { "type": "string", "description": "Up-to-3-base sequence context starting at the cytosine" },
             "methylationLevel": { "type": "number", "description": "0 for sequence-only input (no bisulfite reads)" },
-            "coverage": { "type": "integer", "description": "0 for sequence-only input" }
+            "coverage": { "type": "integer", "description": "0 for sequence-only input" },
+            "reverseStrand": { "type": "boolean", "description": "true for a cytosine on the complementary strand (position = forward position of the opposite G)" }
           },
-          "required": ["position", "type", "context", "methylationLevel", "coverage"]
+          "required": ["position", "type", "context", "methylationLevel", "coverage", "reverseStrand"]
         }
       }
     },
@@ -43,9 +45,22 @@
       "input": { "sequence": "CAGCTTCG" },
       "output": {
         "sites": [
-          { "position": 0, "type": "CHG", "context": "CAG", "methylationLevel": 0, "coverage": 0 },
-          { "position": 3, "type": "CHH", "context": "CTT", "methylationLevel": 0, "coverage": 0 },
-          { "position": 6, "type": "CpG", "context": "CG", "methylationLevel": 0, "coverage": 0 }
+          { "position": 0, "type": "CHG", "context": "CAG", "methylationLevel": 0, "coverage": 0, "reverseStrand": false },
+          { "position": 3, "type": "CHH", "context": "CTT", "methylationLevel": 0, "coverage": 0, "reverseStrand": false },
+          { "position": 6, "type": "CpG", "context": "CG", "methylationLevel": 0, "coverage": 0, "reverseStrand": false }
+        ]
+      }
+    },
+    {
+      "name": "Both strands (Bismark GA rule on the forward G's)",
+      "input": { "sequence": "CAGCTTCG", "includeReverseStrand": true },
+      "output": {
+        "sites": [
+          { "position": 0, "type": "CHG", "context": "CAG", "methylationLevel": 0, "coverage": 0, "reverseStrand": false },
+          { "position": 2, "type": "CHG", "context": "CTG", "methylationLevel": 0, "coverage": 0, "reverseStrand": true },
+          { "position": 3, "type": "CHH", "context": "CTT", "methylationLevel": 0, "coverage": 0, "reverseStrand": false },
+          { "position": 6, "type": "CpG", "context": "CG", "methylationLevel": 0, "coverage": 0, "reverseStrand": false },
+          { "position": 7, "type": "CpG", "context": "CGA", "methylationLevel": 0, "coverage": 0, "reverseStrand": true }
         ]
       }
     },

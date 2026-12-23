@@ -6,6 +6,40 @@
 
 ---
 
+## Review 2026-12-23 (B14): reference programs
+
+This section supersedes the statements below that describe the region as the span of the window run.
+
+**Opened:**
+
+- `blast_seg.c`, `blast_seg.h` — https://raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public/main/src/algo/blast/core/blast_seg.c (read in full; also compiled with stub headers).
+- `seg.c`, `genwin.c`, `lnfac.h`, `seg.doc`, `README` — Ubuntu source package `ncbi-seg` 0.0.20000620, http://archive.ubuntu.com/ubuntu/pool/universe/n/ncbi-seg/.
+- Binaries `segmasker` (ncbi-blast+ 2.12.0) and `ncbi-seg` from the Ubuntu 24.04 packages.
+
+**Findings:**
+
+1. `seg.doc`: "At the second stage, each raw segment is reduced to a single optimal low-complexity segment, which may be the entire raw segment but is usually a subsequence. The optimal subsequence has the lowest value of the probability P(0) (equation (5) of Wootton & Federhen, 1993)."
+2. ln P₀ = ln F + ln Ω − L·ln 20 (`s_GetProb`; `s_LnAss` = F, `s_LnPerm` = Ω). `maxtrim` is 50 in `blast_seg.c`, 100 in `seg.c`.
+3. `maxbogus = 2` in `blast_seg.c`: a window with more than two residues outside the 20 is not evaluated. `seg.c` has no such limit.
+4. `seg -l` prints `complexity=` as the entropy of the whole segment.
+5. `s_SegSeq` in `blast_seg.c` loses segments: `leftsegs->next = *segs` overwrites the link to the second and later segments found in the left trim. `seg.c` appends the whole list. `segmasker` therefore omits 0–10 of `PPQQQQPQPQQIYIIGKGKGMKKKG` + 20 L; `ncbi-seg` prints it.
+
+**Published example (`seg.doc`), human prion protein, 1-based:** 50–94, 113–135, 188–201, 237–252. `ncbi-seg -l` adds the complexities 1.92, 2.47, 2.26, 2.50.
+
+**Cross-check of the implementation:**
+
+| Data | Compared with | Differences |
+|------|---------------|-------------|
+| 2213 distinct human and *E. coli* proteins | compiled `blast_seg.c` | 0 |
+| 1494 of these | `segmasker` binary | 0 |
+| 1494 of these | `ncbi-seg` binary | 1 (merge rule: `seg.c` takes the end of the later segment even when it is smaller) |
+| 1500 + 700 (with X, B, Z, U) + 3000 random cases, seeds 14, 15, 16 | `segmasker` binary | 18 + 5 + 36, all from finding 5 |
+| the same 5200 | `blast_seg.c` with finding 5 corrected | 0 |
+
+The previous implementation (stage 1 only) gave other regions for 1943 of the 1975 sequences with a region (2222 sequences, 9 of them duplicates).
+
+---
+
 ## Online Sources
 
 ### NCBI `ncbi-seg` man page (official program specification)
@@ -32,7 +66,7 @@
 1. **Defaults (verbatim constants):** `const int kSegWindow = 12; const double kSegLocut = 2.2; const double kSegHicut = 2.5;` — confirms W=12, K1(locut)=2.2, K2(hicut)=2.5.
 2. **Entropy function:** `double s_Entropy(Int4 *sv)` "Calculates entropy of an integer array" by computing Shannon entropy across residue frequency counts, normalized by the logarithm of alphabet size. The `s_LnPerm()` helper "calculates 'K2' entropy per Wootton and Federhen's equation 3."
 3. **Log-factorial table:** the source contains a precomputed `lnfact[]` array (natural logarithms of factorials), used by the exact compositional-complexity / permutation form of equation (3).
-4. **Two-stage algorithm:** "first, identification of approximate raw segments of low-complexity" (all overlapping trigger windows of length W with complexity ≤ K1), "second local optimization" extending while complexity ≤ K2.
+4. **Two-stage algorithm** (paraphrase of 2026-06-14; stage 2 is the P₀ minimisation, not the K2 extension — see the review section above): "first, identification of approximate raw segments of low-complexity" (all overlapping trigger windows of length W with complexity ≤ K1), "second local optimization" extending while complexity ≤ K2.
 
 ### SeqComplex reference implementation (caballero, `SeqComplex.pm`)
 
@@ -124,21 +158,14 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Complexity measure choice (Shannon entropy in bits/residue).** Equation (3) of Wootton & Federhen has two interconvertible operational forms in the retrieved reference implementations: the exact compositional complexity K = (1/L)·log_N(L!/Πnᵢ!) (NCBI `lnfact[]` permutation form) and the Shannon entropy −Σ pᵢ·log₂ pᵢ (NCBI `s_Entropy`, SeqComplex `ce`, Mier et al.). The official man page specifies complexity "in units of bits … maximum 4.322 = log₂20," which is the Shannon-entropy form in bits per residue. This implementation uses the Shannon-entropy bits/residue form, matching the man-page units and the `s_Entropy`/`ce` reference code. Justification: it is the form whose range (0 … log₂20) and units ("bits") are stated verbatim in the official specification.
-2. **ASSUMPTION: Empty / short-sequence behavior.** The spec defines complexity only for full windows of length W; the original sources do not prescribe a return value for an input shorter than W or empty. This implementation returns no regions (empty result) for sequences shorter than the window, consistent with "no complete trigger window exists."
+1. **Complexity measure:** Shannon entropy in bits/residue. Confirmed by both programs (`s_Entropy`, `entropy()`).
+2. **Sequence shorter than the window:** no regions. Confirmed by both programs (`s_SeqEntropy` / `seqent` return NULL).
 
 ---
 
-## Recommendations for Test Coverage
+## Test Coverage
 
-1. **MUST Test:** Homopolymer window has complexity 0 and is reported as a low-complexity region. — Evidence: K = −Σ pᵢ log₂ pᵢ = 0 for a single symbol (SeqComplex `ce`, Mier et al.).
-2. **MUST Test:** A maximally diverse window (12 distinct residues, L=12) has complexity log₂(12) = 3.584963 > K2 = 2.5 and is NOT a low-complexity region. — Evidence: formula + SEG defaults.
-3. **MUST Test:** Per-window complexity equals the exact Shannon entropy for biased windows (11A/1B → 0.413817; 6A6B → 1.0; 10A/2B → 0.650022). — Evidence: derived values table.
-4. **MUST Test:** SEG defaults are W=12, K1=2.2, K2=2.5. — Evidence: man page + `blast_seg.c` constants.
-5. **MUST Test:** A poly-Q tract embedded in a diverse protein is detected as a single low-complexity region with correct inclusive boundaries. — Evidence: SEG detects compositionally biased segments; boundary = window span.
-6. **SHOULD Test:** Sequence shorter than the window yields no regions. — Rationale: no complete trigger window (man page).
-7. **SHOULD Test:** Two separated biased tracts yield two distinct regions. — Rationale: independent triggered segments.
-8. **COULD Test:** Region complexity is in [0, log₂20]. — Rationale: value-bound invariant.
+See [PROTMOTIF-LC-001 TestSpec](../../tests/TestSpecs/PROTMOTIF-LC-001.md).
 
 ---
 
@@ -157,3 +184,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: reference programs read and run; two-stage SEG confirmed; assumptions resolved (B14).

@@ -4,6 +4,7 @@
   TajimasD: 0.851,
   SegregratingSites: 2,
   SampleSize: 5,
-  HetObs: 0.11,
-  HetExp: 0.088
+  HetExpUnbiased: 0.11,
+  HetExp: 0.088,
+  AnalyzedSites: 10
 }

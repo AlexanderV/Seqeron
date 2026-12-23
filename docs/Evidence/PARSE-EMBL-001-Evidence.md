@@ -487,3 +487,20 @@ Local/remote sequences chosen so every output base is traceable.
 - **Sources Verified**: EBI User Manual (Release 143), INSDC Feature Table v11.3
 - **2026-06-26**: Added the remote-aware assembly enhancement section (caller-supplied
   resolver); INSDC §3.4/§3.5 re-retrieved this session from insdc.org + ddbj.nig.ac.jp.
+
+## B20 review (2026-12-23): sources re-opened and reference cross-check
+
+- EMBL User Manual, Release 143 (`http://ftp.ebi.ac.uk/pub/databases/embl/doc/usrman.txt`): §3.3 line types,
+  §3.4.1 ID, §3.4.2 AC, §3.4.6-3.4.10 KW/OC/OS/OG/references, §3.4.14 CO, §3.4.18 sequence data.
+- INSDC Feature Table Definition (`https://ftp.ebi.ac.uk/pub/databases/embl/doc/FT_current.txt`): §3.3
+  qualifiers, §3.4 locations, §4.3 data item positions.
+- Biopython 1.89 `Bio/GenBank/Scanner.py` `EmblScanner` and `SeqIO/InsdcIO.py` (division / molecule type mapping).
+- Cross-check: the Biopython `Tests/EMBL/` files (10 files, 38 records, 91 features, 319 qualifier values):
+  ids, accessions, versions, header fields, references, sequences, location parts and extracted feature
+  sequences agree. Differences, all in favour of the specification or representational: Biopython keeps
+  `;` as the title of an untitled reference (§3.4.10.7); it drops a qualifier that follows an empty `FT`
+  line in `DD231055_edited.embl`; between-sites are reported as `n..m` with `IsBetween` instead of a
+  zero-length Biopython position.
+
+The vocabulary filtering of ID fields described in earlier revisions of this document (bare `DNA` or `UNK`
+blanked) is superseded: the fields are positional and kept as written.

@@ -374,4 +374,126 @@ public class PanGenomeAnalyzer_ClusterGenes_Tests
     }
 
     #endregion
+
+    #region CD-HIT band alignment, precision and word filter (B18 review, F3-F5)
+
+    // Values below come from CD-HIT 4.8.x itself (weizhongli/cdhit master, built locally):
+    // cd-hit-est / cd-hit .clstr output and its own diag_test_aapn(_est) + local_band_align
+    // called on the pair (iden_no, query length).
+
+    // 60-nt gene and the same gene with one internal deletion (position 30).
+    private const string IndelGene = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCG";
+    private const string IndelGeneDel = "GCTAAAGACAATTACATAACATACACGTCACACGAAACTTGTTGGCCCAGTGTGAATCG";
+
+    // F3 — an internal indel: cd-hit-est -c 0.9 -r 0 clusters the 59-nt copy at "+/100.00%"
+    // (59 identities / 59). The former ungapped comparison gave 38/59 = 0.644 and split them.
+    [Test]
+    public void ClusterGenes_InternalDeletion_GappedIdentityGroupsAsCdHitEst()
+    {
+        var genomes = Genomes(
+            ("g1", new[] { ("g", IndelGene) }),
+            ("g2", new[] { ("d", IndelGeneDel) }));
+
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold: 0.9).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clusters, Has.Count.EqualTo(1), "cd-hit-est puts both genes in Cluster 0.");
+            Assert.That(clusters[0].GeneIds, Is.EqualTo(new[] { "g", "d" }), "the 60-nt gene is the representative.");
+            Assert.That(clusters[0].AverageIdentity, Is.EqualTo(1.0).Within(1e-12), "59/59 identities (cd-hit-est 100.00%).");
+        });
+    }
+
+    // F3 — protein path (cd-hit, BLOSUM62, gap -11/-1): a 60-aa protein and the copy lacking
+    // residues 26-27; cd-hit -c 0.9 -n 5 reports the 58-aa copy "at 100.00%" (58/58).
+    [Test]
+    public void ClusterGenes_ProteinInternalDeletion_GroupsAsCdHit()
+    {
+        const string p = "PWPPTYEQTSVQDPICNWRVMPVQVATNRREGVAPLPYETGISANPHFWNHLGTIANYDM";
+        const string q = "PWPPTYEQTSVQDPICNWRVMPVQVNRREGVAPLPYETGISANPHFWNHLGTIANYDM";
+        var genomes = Genomes(("g1", new[] { ("p", p) }), ("g2", new[] { ("q", q) }));
+
+        var auto = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+        var explicitProtein = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.9, PanGenomeAnalyzer.GeneSequenceType.Protein).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(auto, Has.Count.EqualTo(1), "cd-hit: one cluster (Auto detects a protein alphabet).");
+            Assert.That(auto[0].AverageIdentity, Is.EqualTo(1.0).Within(1e-12), "58/58 identities.");
+            Assert.That(explicitProtein.Select(c => c.GeneIds), Is.EqualTo(auto.Select(c => c.GeneIds)));
+        });
+    }
+
+    // F4 — CD-HIT compares a single-precision identity with the cutoff: 90/100 = 0.9f
+    // (0.899999976) is below -c 0.9. cd-hit-est -n 10 -r 0: two clusters at -c 0.9, one at
+    // -c 0.89 ("+/90.00%").
+    [Test]
+    public void ClusterGenes_IdentityExactlyAtCutoff_SinglePrecisionAsCdHit()
+    {
+        const string s = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTCAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCA";
+        const string t = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGATGGTGGTTCATAGTAAGTATCCCACAGGGTCGGATCCGGCTGAGGTCA";
+        var genomes = Genomes(("g1", new[] { ("s", s) }), ("g2", new[] { ("t", t) }));
+
+        var at090 = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+        var at089 = PanGenomeAnalyzer.ClusterGenes(genomes, 0.89).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(at090, Has.Count.EqualTo(2), "cd-hit-est -c 0.9: s and t are separate clusters.");
+            Assert.That(at089, Has.Count.EqualTo(1), "cd-hit-est -c 0.89: t joins s.");
+            Assert.That(at089[0].AverageIdentity, Is.EqualTo(0.9).Within(1e-12), "90/100 identities.");
+        });
+    }
+
+    // F4 — CD-HIT reads letters only, upper-cased (Sequence::Read: isalpha + toupper), so
+    // case and non-letters do not change identity.
+    [Test]
+    public void ClusterGenes_LowerCaseAndNonLetters_ReadAsCdHit()
+    {
+        var genomes = Genomes(
+            ("g1", new[] { ("upper", IndelGene) }),
+            ("g2", new[] { ("lower", IndelGene.ToLowerInvariant().Insert(20, " \n").Insert(40, "*")) }));
+
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 1.0).ToList();
+
+        Assert.That(clusters, Has.Count.EqualTo(1), "same residues after CD-HIT's reading -> identity 1.0.");
+    }
+
+    // F5 — word-filter emulation. cd-hit-est -c 0.9 -n 10 -r 0 on s1 (41 nt), s2 (42), s3 (41)
+    // gives Cluster 0 = s2*, s3 "+/97.56%" (40/41) and Cluster 1 = s1: s1 vs s2 aligns at 37/41
+    // = 0.902 but has 23 4-mer hits in the band < required_aas 24, so CD-HIT never aligns it.
+    private const string WfS1 = "CTGCCGTTAGTTACGGGGAATAGAAACGGAACTAGGAGGTA";
+    private const string WfS2 = "CTGCCGTTGGTAAACGGGGAATATAAACGGACTAGGGAGGTA";
+    private const string WfS3 = "CTGCCGTTGGTAAACGGGGAATATAAACGGACTAGGAGGTC";
+
+    [Test]
+    public void ClusterGenes_EmulatedWordFilter_ReproducesCdHitEstClusters()
+    {
+        var genomes = Genomes(("g1", new[] { ("s1", WfS1), ("s2", WfS2), ("s3", WfS3) }));
+
+        var emulated = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.9, PanGenomeAnalyzer.GeneSequenceType.Nucleotide, emulateCdHitWordFilter: true).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(emulated.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "s2", "s3" }, new[] { "s1" } }),
+                "cd-hit-est .clstr: {s2*, s3}, {s1*}.");
+            Assert.That(emulated[0].AverageIdentity, Is.EqualTo(40.0 / 41.0).Within(1e-12), "s3 at 97.56% = 40/41.");
+        });
+    }
+
+    // F5 — without the word filter every representative is aligned, so s1 (37/41 >= 0.9) joins s2.
+    [Test]
+    public void ClusterGenes_DefaultWithoutWordFilter_AlignsEveryRepresentative()
+    {
+        var genomes = Genomes(("g1", new[] { ("s1", WfS1), ("s2", WfS2), ("s3", WfS3) }));
+
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+
+        Assert.That(clusters.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "s2", "s1", "s3" } }),
+            "s1 (41 nt, input before s3) and s3 both pass CD-HIT's alignment test against s2.");
+    }
+
+    #endregion
 }

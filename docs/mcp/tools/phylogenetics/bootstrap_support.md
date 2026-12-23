@@ -1,6 +1,6 @@
 # bootstrap_support
 
-Non-parametric bootstrap support for the clades of a phylogenetic tree.
+Non-parametric bootstrap support for the branches of a phylogenetic tree.
 
 ## Overview
 
@@ -12,13 +12,17 @@ Non-parametric bootstrap support for the clades of a phylogenetic tree.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
-Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 1985). A reference tree is built from the input alignment; then the alignment columns are resampled with replacement to a pseudo-alignment of the same length, a replicate tree is rebuilt, and each non-trivial clade of the reference tree is scored by the proportion of replicates that recover it. Support values lie in `[0, 1]` (multiply by 100 for the published percentage). The internal RNG is seeded with a fixed constant (42), so results are deterministic for identical inputs. Cost is `O(replicates · n² · L)`.
+Estimates branch support via Felsenstein's non-parametric bootstrap (Felsenstein 1985). A reference tree is built from the input alignment; then the alignment columns are resampled with replacement to a pseudo-alignment of the same length, the taxon order is randomized, a replicate tree is rebuilt, and each non-trivial branch of the reference tree is scored by the proportion of replicates that recover it: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape `boot.phylo` does. Support values lie in `[0, 1]` (multiply by 100 for the published percentage). The internal RNG is seeded with a fixed constant (42), so results are deterministic for identical inputs. NeighborJoining with fewer than 4 taxa has no internal branch and returns an empty list. Cost is `O(replicates · (n² · L + n³))`.
+
+**Block and transfer options.** `blockSize` resamples whole blocks of adjacent columns (codons with 3), as ape `boot.phylo(block = )`. `TransferBootstrapExpectation` (Lemoine et al. 2018, *Nature* 556:452; as `booster -a tbe`) replaces presence/absence by `1 - mean(phi)/(p - 1)`, where `phi` is the minimum transfer distance to any branch of a replicate tree and `p` the size of the smaller side; all trees are read as unrooted and only splits with `p >= 2` are reported.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1184](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- Source: [PhylogeneticAnalyzer.cs#L1265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## Input Schema
 
@@ -28,14 +32,17 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 | `replicates` | integer | No | Number of bootstrap replicates (≥1, default 100) |
 | `distanceMethod` | string | No | `PDistance` \| `JukesCantor` \| `Kimura2Parameter` \| `Hamming` (default `JukesCantor`) |
 | `treeMethod` | string | No | `UPGMA` \| `NeighborJoining` (default `UPGMA`) |
+| `jumble` | boolean | No | Randomize taxon order per replicate (tie-breaking); default `true` |
+| `blockSize` | integer | No | Columns resampled together (ape `boot.phylo` `block`; 3 = codons); alignment length must be a multiple; default `1` |
+| `supportType` | string | No | `Felsenstein` (default) or `TransferBootstrapExpectation` (`TBE`) |
 
 ## Returns
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `support` | array | One entry per non-trivial reference clade |
-| `support[].clade` | string | Sorted, `\|`-joined leaf names of the clade |
-| `support[].support` | number | Proportion of replicates recovering the clade, in `[0, 1]` |
+| `support` | array | One entry per non-trivial reference branch |
+| `support[].clade` | string | Ordinally sorted, `\|`-joined leaf names below the reference node; a name containing `\|` or starting with `'` is single-quoted (inner quotes doubled) |
+| `support[].support` | number | Proportion of replicates recovering the branch, in `[0, 1]` |
 
 ## Errors
 
@@ -46,6 +53,8 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 | 1003 | At least 1 replicate required |
 | 1004 | Unknown distance method |
 | 1005 | Unknown tree method |
+| 1006 | A distance in the alignment or in a resampled replicate is not finite (no comparable site, or saturated JukesCantor / Kimura2Parameter distance) |
+| 1007 | Invalid block size or support type |
 
 ## Example
 
@@ -59,7 +68,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
   "arguments": {
     "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
     "replicates": 100,
-    "distanceMethod": "JukesCantor",
+    "distanceMethod": "PDistance",
     "treeMethod": "UPGMA"
   }
 }
@@ -75,12 +84,12 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 }
 ```
 
-Because the two groups are invariant, column resampling never changes the distance matrix, so both clades are recovered in every replicate (support = 1.0). With `treeMethod = NeighborJoining` the tree is an unrooted trifurcation `((A,B),C,D)`, whose only non-trivial rooted clade is `{A,B}`.
+Because the two groups are invariant, column resampling never changes the distance matrix, so both clades are recovered in every replicate (support = 1.0). With `treeMethod = NeighborJoining` the tree is unrooted `((A,B),C,D)`, whose only internal branch is the split `{A,B} | {C,D}`, reported as `A|B`.
 
 ## References
 
 - Felsenstein J (1985). *Confidence limits on phylogenies: an approach using the bootstrap.* Evolution 39(4):783–791.
-- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## See Also
 

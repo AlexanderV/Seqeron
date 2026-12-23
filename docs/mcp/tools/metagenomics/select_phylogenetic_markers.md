@@ -16,14 +16,17 @@ Select single-copy core clusters as phylogenetic markers.
 
 Filters the candidate core clusters to **single-copy core** clusters — present in all
 `totalGenomes` genomes with exactly one gene per genome (panX "all strains represented exactly
-once"; Roary paralog filtering) — that contain at least one **parsimony-informative site**
-(a column with ≥ 2 states each supported by ≥ 2 sequences, Zvelebil & Baum 2008). Qualifying
+once"; Roary paralog filtering). The members of each are **aligned** (centre-star: longest member as
+centre, pairwise global affine alignment with BLASTN scores 2/-3, gap cost 5 + 2k; identical members
+need none), and a cluster qualifies when the alignment has at least one **parsimony-informative site**
+(a column with ≥ 2 states each supported by ≥ 2 sequences, Zvelebil & Baum 2008; states are bases or
+amino acids, so gaps, N, X and ambiguity codes are missing data, as in IQ-TREE). Qualifying
 markers are returned ordered by descending parsimony-informative-site count (ties broken by
 ordinal cluster id), capped at `maxMarkers`.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L997](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L997)
+- Source: [PanGenomeAnalyzer.cs#L1996](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L997)
 
 ## Input Schema
 

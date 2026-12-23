@@ -125,7 +125,7 @@ public class EmblParserMutationTests
 
         var rec = EmblParser.Parse(content).Single();
         rec.Accession.Should().Be("Y99999");        // primary accession from AC line
-        rec.SequenceVersion.Should().Be("Y99999.2"); // version from SV line
+        rec.SequenceVersion.Should().Be("2"); // "SV   accession.n": version n (Biopython 1.89: 2)
     }
 
     // ── FT feature: multi-line location & qualifiers, INSDC quote handling ─────────────
@@ -148,7 +148,7 @@ public class EmblParserMutationTests
 
         cds.Qualifiers["gene"].Should().Be("bgl");
         // Quoted value split across two FT lines (kills the qualifier-continuation guards):
-        cds.Qualifiers["product"].Should().Be("beta-glucosidase");
+        cds.Qualifiers["product"].Should().Be("beta- glucosidase");
         // Unquoted value must NOT be quote-stripped (kills the `value.Length >= 2 || …` logical mutant):
         cds.Qualifiers["number"].Should().Be("12");
         // INSDC: embedded quote encoded as doubled quote, collapsed on parse:

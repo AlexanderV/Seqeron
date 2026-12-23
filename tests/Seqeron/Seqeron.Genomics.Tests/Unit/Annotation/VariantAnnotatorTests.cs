@@ -155,7 +155,7 @@ public class VariantAnnotatorTests
     [Test]
     public void AnnotateVariant_MissenseVariant_ReturnsMissense()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 1450, "A", "G",
+        var variant = new VariantAnnotator.Variant("chr1", 1448, "A", "G",
             VariantAnnotator.VariantType.SNV);
 
         var exons = new List<(int, int)> { (1000, 1100), (1400, 1500), (1800, 2000) };
@@ -166,7 +166,8 @@ public class VariantAnnotatorTests
             new("T1", "G1", "Gene1", "chr1", 1000, 2000, '+', exons, codingExons, 1050, 1900)
         };
 
-        var annotations = VariantAnnotator.AnnotateVariant(variant, transcripts).ToList();
+        // All-A reference; 1448 is the first base of a codon: AAA (Lys) -> GAA (Glu).
+        var annotations = VariantAnnotator.AnnotateVariant(variant, transcripts, new string('A', 2000)).ToList();
 
         Assert.That(annotations, Has.Count.EqualTo(1));
         Assert.That(annotations[0].Consequence, Is.EqualTo(VariantAnnotator.ConsequenceType.MissenseVariant));
@@ -310,7 +311,7 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0.00001);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true);
 
         Assert.That(prediction.Classification,
             Is.EqualTo(VariantAnnotator.PathogenicityClass.Pathogenic)
@@ -352,7 +353,7 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0.00005);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("PM2"));
     }
@@ -393,42 +394,12 @@ public class VariantAnnotatorTests
 
         var prediction = VariantAnnotator.PredictPathogenicity(annotation);
 
-        Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("SIFT"));
-        Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("PolyPhen"));
+        Assert.That(prediction.EvidenceCriteria, Has.Some.StartsWith("PP3"));
     }
 
     #endregion
 
     #region Conservation Score Tests
-
-    [Test]
-    public void CalculateConservation_HighlyConserved_HighScores()
-    {
-        var positions = new List<(string, int, IReadOnlyList<char>)>
-        {
-            ("chr1", 100, new List<char> { 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A' })
-        };
-
-        var scores = VariantAnnotator.CalculateConservation(positions).ToList();
-
-        Assert.That(scores, Has.Count.EqualTo(1));
-        Assert.That(scores[0].PhastCons, Is.EqualTo(1.0));
-        Assert.That(scores[0].PhyloP, Is.GreaterThan(0));
-        Assert.That(scores[0].ConservedSpeciesCount, Is.EqualTo(10));
-    }
-
-    [Test]
-    public void CalculateConservation_Variable_LowScores()
-    {
-        var positions = new List<(string, int, IReadOnlyList<char>)>
-        {
-            ("chr1", 100, new List<char> { 'A', 'C', 'G', 'T', 'A', 'C', 'G', 'T', 'A', 'C' })
-        };
-
-        var scores = VariantAnnotator.CalculateConservation(positions).ToList();
-
-        Assert.That(scores[0].PhastCons, Is.LessThan(0.5));
-    }
 
     [Test]
     public void FindConservedElements_ConservedRegion_Detected()
@@ -441,20 +412,6 @@ public class VariantAnnotatorTests
 
         Assert.That(elements, Has.Count.EqualTo(1));
         Assert.That(elements[0].Score, Is.GreaterThan(0.9));
-    }
-
-    [Test]
-    public void CalculateConservation_EmptyAlleles_ReturnsZeroScores()
-    {
-        var positions = new List<(string, int, IReadOnlyList<char>)>
-        {
-            ("chr1", 100, new List<char>())
-        };
-
-        var scores = VariantAnnotator.CalculateConservation(positions).ToList();
-
-        Assert.That(scores[0].PhyloP, Is.EqualTo(0));
-        Assert.That(scores[0].PhastCons, Is.EqualTo(0));
     }
 
     #endregion
@@ -526,12 +483,12 @@ public class VariantAnnotatorTests
             ("TP53", "RRRCATGYYY", 0.8)
         };
 
-        string context = "NNNNNNNNNNNNNNNNNNNNCATGNNNNNNNNNNNNNNNNN"; // A at position 20
+        string context = "TTTTTTTTTTTTTTTTGGGCATGCCCTTTTTTTTTT"; // TP53 half site GGGCATGCCC, A at index 20
 
-        var changes = VariantAnnotator.PredictTfBindingChange(variant, motifs, context, 20).ToList();
+        var change = VariantAnnotator.PredictTfBindingChange(variant, motifs, context, 20).Single();
 
-        // May or may not find change depending on motif scoring
-        Assert.That(changes, Is.Not.Null);
+        Assert.That(change.RefScore, Is.EqualTo(1.0).Within(1e-9));
+        Assert.That(change.AltScore, Is.EqualTo(0.9).Within(1e-9));
     }
 
     #endregion

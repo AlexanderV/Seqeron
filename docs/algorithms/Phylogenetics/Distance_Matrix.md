@@ -137,12 +137,13 @@ where $S$ is the proportion of transitions and $V$ is the proportion of transver
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `[EstimateDistanceMatrix] return value` | `DistanceMatrixEstimate` | Distances and variances |
 | `[CalculateDistanceMatrix] return value` | `double[,]` | Symmetric `n x n` matrix with zero diagonal |
 | `[CalculatePairwiseDistance] return value` | `double` | Pairwise distance under the selected method |
 
 ### 3.3 Preconditions and Validation
 
-Pairwise comparison is case-insensitive because the implementation uppercases each site before inspection. Only standard DNA bases `A/C/G/T` are comparable; gaps, ambiguous IUPAC symbols, `U` and any other character are skipped by pairwise deletion (the same rule as ape `dist.dna(pairwise.deletion = TRUE)` and scikit-bio's canonical-alphabet distances). If no comparable sites remain (empty, all-gap or all-ambiguous pair), `Hamming` returns `0` (no difference counted) while `PDistance`, `JukesCantor` and `Kimura2Parameter` return `NaN`, because `p = 0/0` is undefined — exactly as ape (`dist_dna.c`, `p = Nd/L` with `L = 0`) and scikit-bio 0.7.4 (`pdist`/`jc69`/`k2p`) do. A `0` would falsely assert identity on zero evidence. `CalculatePairwiseDistance` throws `ArgumentException` when the two sequences have different lengths, and `CalculateDistanceMatrix` relies on that pairwise routine for its sequence pairs.
+Pairwise comparison is case-insensitive because the implementation uppercases each site before inspection. Only standard bases `A/C/G/T` are comparable, and `U` is read as `T` (so RNA or mixed DNA/RNA input gives the DNA distances; EMBOSS `Ebases.iub` codes U as T and scikit-bio compares RNA U like any base, whereas ape does not map U and drops such columns); gaps, ambiguous IUPAC symbols and any other character are skipped by pairwise deletion (the same rule as ape `dist.dna(pairwise.deletion = TRUE)` and scikit-bio's canonical-alphabet distances). If no comparable sites remain (empty, all-gap or all-ambiguous pair), `Hamming` returns `0` (no difference counted) while `PDistance`, `JukesCantor` and `Kimura2Parameter` return `NaN`, because `p = 0/0` is undefined — exactly as ape (`dist_dna.c`, `p = Nd/L` with `L = 0`) and scikit-bio 0.7.4 (`pdist`/`jc69`/`k2p`) do. A `0` would falsely assert identity on zero evidence. `CalculatePairwiseDistance` throws `ArgumentException` when the two sequences have different lengths, and `CalculateDistanceMatrix` relies on that pairwise routine for its sequence pairs.
 
 ## 4. Algorithm
 
@@ -305,7 +306,16 @@ The repository performs one shared pairwise scan regardless of the requested met
 
 ### 6.2 Limitations
 
-The current implementation supports only four simple nucleotide-distance models and uses pairwise deletion for gaps and ambiguous symbols. It does not provide richer substitution models (F81, F84, TN93, LogDet), gamma rate-heterogeneity correction, variance estimates, complete-deletion mode, codon-aware distances, or ambiguity-code matching beyond site exclusion. RNA input is not normalised: `U` is not comparable, so pass DNA (T) alignments. Callers that feed the matrix into tree construction must handle `NaN` entries (non-overlapping pairs).
+Only the Hamming, p, JC69 and K80 distances are offered (F81, F84, TN93 and LogDet are not; ambiguity codes are excluded, not resolved; no codon-aware distances). Callers that feed the matrix into tree construction must handle `NaN` entries (non-overlapping pairs).
+
+### 6.3 Options: complete deletion, gamma rates, variance (ape `dist.dna`)
+
+`DistanceOptions { CompleteDeletion, GammaShape }` with `CalculatePairwiseDistance(seq1, seq2, method, options)`, `CalculateDistanceMatrix(sequences, method, options)`, `EstimatePairwiseDistance` (distance, variance, comparable sites) and `EstimateDistanceMatrix` (distance and variance matrices).
+
+- **Complete deletion** (`pairwise.deletion = FALSE`): a column is used only if every sequence has A/C/G/T/U there (ape `GlobalDeletionDNA`).
+- **Gamma rates** (Jin & Nei 1990), shape α > 0, JC69 and K80 only: JC69 `¾α((1 − 4p/3)^(−1/α) − 1)`; K80 `α(a₁^(−1/α) + ½a₂^(−1/α) − 3/2)/2` with `a₁ = 1 − 2P − Q`, `a₂ = 1 − 2Q`.
+- **Variance** (delta method): p `p(1−p)/L`; JC69 `p(1−p)/(L(1−4p/3)²)` (gamma: exponent `2(1+1/α)`); K80 `(c₁²P + c₃²Q − (c₁P + c₃Q)²)/L`, `c_i = a_i^(−1)` (gamma: `a_i^(−(1+1/α))`), `c₃ = (c₁+c₂)/2`. NaN when L = 0, +∞ when saturated.
+- **Deviation from ape:** ape 5.8 writes the gamma JC69 variance with the exponent `−2/(α+1)`, which does not tend to the equal-rate variance for α → ∞ (it tends to `p(1−p)/L`); the delta-method value is used and was checked by numerical differentiation. All other distances and variances equal ape 5.7.1 to 1e-13.
 
 ## 7. Examples and Related Material
 

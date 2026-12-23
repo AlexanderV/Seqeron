@@ -5,29 +5,57 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.ParseNewick",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L657",
-  "description": "Parse a Newick-format tree and report a structural summary. Whitespace between tokens (multi-line trees) and single-quoted labels are accepted.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716",
+  "description": "Parse a Newick-format tree and report a structural summary. Whitespace and [comments] between tokens (multi-line trees) and single-quoted labels are accepted.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "newick": { "type": "string", "description": "Tree in Newick format.", "minLength": 1 }
+      "newick": { "type": "string", "description": "Tree in Newick format.", "minLength": 1 },
+      "convertUnderscores": { "type": "boolean", "description": "Read underscores in unquoted labels as blanks (PHYLIP convention).", "default": false }
     },
     "required": ["newick"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "newick": { "type": "string", "description": "Canonical re-serialization of the parsed tree." },
-      "taxa": { "type": "array", "items": { "type": "string" }, "description": "Leaf names in pre-order." },
-      "leafCount": { "type": "integer", "description": "Number of leaves (taxa)." },
-      "depth": { "type": "integer", "description": "Tree height in edges (single leaf = 0)." },
-      "totalLength": { "type": "number", "description": "Sum of all branch lengths." }
+      "newick": {
+        "type": "string",
+        "description": "Canonical re-serialization of the parsed tree."
+      },
+      "taxa": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Leaf names in pre-order."
+      },
+      "leafCount": {
+        "type": "integer",
+        "description": "Number of leaves (taxa)."
+      },
+      "depth": {
+        "type": "integer",
+        "description": "Tree height in edges (single leaf = 0)."
+      },
+      "totalLength": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Sum of all branch lengths; null if the sum exceeds the double range."
+      }
     },
-    "required": ["newick", "taxa", "leafCount", "depth", "totalLength"]
+    "required": [
+      "newick",
+      "taxa",
+      "leafCount",
+      "depth",
+      "totalLength"
+    ]
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" },
-    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses, trailing garbage or non-numeric branch length)" }
+    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses, trailing input, unterminated quote/comment, or invalid branch length)" }
   ],
   "examples": [
     {

@@ -83,22 +83,28 @@ public class ParsersTools
     // FASTQ Tools
     // ========================
 
+    private static QualityEncoding ParseQualityEncoding(string encoding, bool allowAuto = true)
+        => encoding.ToLowerInvariant() switch
+        {
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "solexa" => QualityEncoding.Solexa64,
+            "auto" when allowAuto => QualityEncoding.Auto,
+            _ => throw new ArgumentException(
+                $"Invalid encoding: {encoding}. Use {(allowAuto ? "'phred33', 'phred64', 'solexa', or 'auto'" : "'phred33', 'phred64', or 'solexa'")}",
+                nameof(encoding))
+        };
+
     [McpServerTool(Name = "fastq_parse", Title = "FASTQ — Parse", ReadOnly = true)]
-    [Description("Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33 and Phred+64 encodings.")]
+    [Description("Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33, Phred+64 and Solexa+64 encodings.")]
     public static FastqParseResult FastqParse(
         [Description("FASTQ format content to parse")] string content,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var results = records.Select(r => new FastqRecordResult(
@@ -114,21 +120,15 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "fastq_statistics", Title = "FASTQ — Statistics", ReadOnly = true)]
-    [Description("Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content.")]
+    [Description("Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content (fraction of A/C/G/T/U bases; N excluded, as FastQC).")]
     public static FastqStatisticsResult FastqStatistics(
         [Description("FASTQ format content to analyze")] string content,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var stats = FastqParser.CalculateStatistics(records);
@@ -150,20 +150,14 @@ public class ParsersTools
     public static FastqFilterResult FastqFilter(
         [Description("FASTQ format content to filter")] string content,
         [Description("Minimum average quality score threshold (e.g., 20 or 30)")] double minQuality,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
         if (minQuality < 0)
             throw new ArgumentException("Minimum quality must be non-negative", nameof(minQuality));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var filtered = FastqParser.FilterByQuality(records, minQuality).ToList();
@@ -201,18 +195,13 @@ public class ParsersTools
     [McpServerTool(Name = "fastq_encode_quality", Title = "FASTQ — Encode Quality", ReadOnly = true)]
     [Description("Encode Phred quality scores to a quality string.")]
     public static FastqEncodeQualityResult FastqEncodeQuality(
-        [Description("List of Phred quality scores (0-41)")] List<int> scores,
-        [Description("Quality encoding: 'phred33' (default) or 'phred64'")] string encoding = "phred33")
+        [Description("List of Phred quality scores (clamped to 0-93 for phred33, 0-62 for phred64/solexa)")] List<int> scores,
+        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'solexa'")] string encoding = "phred33")
     {
         if (scores == null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33' or 'phred64'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding, allowAuto: false);
 
         var qualityString = FastqParser.EncodeQualityScores(scores, qualityEncoding);
         return new FastqEncodeQualityResult(qualityString, scores.Count);
@@ -243,24 +232,18 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "fastq_trim_quality", Title = "FASTQ — Trim by Quality", ReadOnly = true)]
-    [Description("Trim low-quality bases from both ends of FASTQ reads. Removes bases below the quality threshold.")]
+    [Description("Trim low-quality bases from both ends of FASTQ reads (Trimmomatic LEADING + TRAILING). Removes end bases below the quality threshold; an N base counts as quality 0.")]
     public static FastqTrimQualityResult FastqTrimQuality(
         [Description("FASTQ format content to trim")] string content,
         [Description("Minimum quality score threshold (default: 20)")] int minQuality = 20,
-        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
         if (minQuality < 0)
             throw new ArgumentException("Minimum quality must be non-negative", nameof(minQuality));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimByQuality(r, minQuality)).ToList();
@@ -291,7 +274,7 @@ public class ParsersTools
         [Description("FASTQ format content to trim")] string content,
         [Description("Adapter sequence to remove")] string adapter,
         [Description("Minimum overlap length to consider a match (default: 5)")] int minOverlap = 5,
-        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
@@ -300,13 +283,7 @@ public class ParsersTools
         if (minOverlap < 1)
             throw new ArgumentException("Minimum overlap must be at least 1", nameof(minOverlap));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimAdapter(r, adapter, minOverlap)).ToList();
@@ -365,20 +342,14 @@ public class ParsersTools
     public static FastqWriteResult FastqWrite(
         [Description("File path to write FASTQ output")] string filePath,
         [Description("FASTQ format content to write")] string content,
-        [Description("Quality encoding for parsing: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding for parsing: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(filePath))
             throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         FastqParser.WriteToFile(filePath, records);
@@ -584,7 +555,7 @@ public class ParsersTools
     [Description("Filter VCF variants by type, quality, chromosome, or PASS status.")]
     public static VcfFilterResult VcfFilter(
         [Description("VCF format content to filter")] string content,
-        [Description("Filter by variant type: 'snp', 'indel', 'insertion', 'deletion', 'complex'")] string? variantType = null,
+        [Description("Filter by variant type (any ALT allele): 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', 'symbolic'")] string? variantType = null,
         [Description("Filter by chromosome name")] string? chrom = null,
         [Description("Minimum quality score")] double? minQuality = null,
         [Description("Only include PASS variants")] bool passOnly = false)
@@ -602,10 +573,12 @@ public class ParsersTools
             {
                 "snp" => VcfParser.FilterSNPs(filtered),
                 "indel" => VcfParser.FilterIndels(filtered),
+                "mnp" => VcfParser.FilterByType(filtered, VcfParser.VariantType.MNP),
+                "symbolic" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Symbolic),
                 "insertion" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Insertion),
                 "deletion" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Deletion),
                 "complex" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Complex),
-                _ => throw new ArgumentException($"Invalid variant type: {variantType}. Use 'snp', 'indel', 'insertion', 'deletion', or 'complex'", nameof(variantType))
+                _ => throw new ArgumentException($"Invalid variant type: {variantType}. Use 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', or 'symbolic'", nameof(variantType))
             };
         }
 
@@ -648,7 +621,7 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_classify", Title = "VCF — Classify Variant Type", ReadOnly = true)]
-    [Description("Classify variant type for a VCF record. Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, or Unknown.")]
+    [Description("Classify a REF/ALT allele pair as htslib does (shared leading/trailing bases ignored). Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, Reference (no variation), or Unknown.")]
     public static VcfClassifyResult VcfClassify(
         [Description("Reference allele")] string refAllele,
         [Description("Alternate allele")] string altAllele)
@@ -731,44 +704,39 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_is_hom_ref", Title = "VCF — Is Homozygous Reference", ReadOnly = true)]
-    [Description("Check if a genotype is homozygous reference (0/0 or 0|0).")]
+    [Description("Check if a genotype is homozygous reference: every allele called and 0, any ploidy (0, 0/0, 0|0, 0/0/0).")]
     public static VcfGenotypeCheckResult VcfIsHomRef(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var isHomRef = genotype == "0/0" || genotype == "0|0";
+        var isHomRef = VcfParser.IsHomRefGenotype(genotype);
         return new VcfGenotypeCheckResult(isHomRef, genotype, "HomozygousReference");
     }
 
     [McpServerTool(Name = "vcf_is_hom_alt", Title = "VCF — Is Homozygous Alternate", ReadOnly = true)]
-    [Description("Check if a genotype is homozygous alternate (e.g., 1/1, 2/2).")]
+    [Description("Check if a genotype is homozygous alternate: every allele called and the same ALT, any ploidy (1, 1/1, 2|2).")]
     public static VcfGenotypeCheckResult VcfIsHomAlt(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var alleles = genotype.Replace('|', '/').Split('/');
-        var isHomAlt = alleles.Length == 2 &&
-                       alleles[0] == alleles[1] &&
-                       alleles[0] != "0" &&
-                       alleles[0] != ".";
+        var isHomAlt = VcfParser.IsHomAltGenotype(genotype);
 
         return new VcfGenotypeCheckResult(isHomAlt, genotype, "HomozygousAlternate");
     }
 
     [McpServerTool(Name = "vcf_is_het", Title = "VCF — Is Heterozygous", ReadOnly = true)]
-    [Description("Check if a genotype is heterozygous (different alleles).")]
+    [Description("Check if a genotype is heterozygous: at least two different alleles; false if any allele is missing (.).")]
     public static VcfGenotypeCheckResult VcfIsHet(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var alleles = genotype.Replace('|', '/').Split('/');
-        var isHet = alleles.Length == 2 && alleles[0] != alleles[1];
+        var isHet = VcfParser.IsHetGenotype(genotype);
 
         return new VcfGenotypeCheckResult(isHet, genotype, "Heterozygous");
     }
@@ -904,6 +872,9 @@ public class ParsersTools
             _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
         };
 
+        if (regionStart.HasValue != regionEnd.HasValue || (regionStart.HasValue && string.IsNullOrEmpty(seqid)))
+            throw new ArgumentException("A region filter needs seqid, regionStart and regionEnd together", nameof(regionStart));
+
         var records = GffParser.Parse(content, gffFormat).ToList();
         IEnumerable<GffParser.GffRecord> filtered = records;
 
@@ -919,10 +890,10 @@ public class ParsersTools
             filtered = GffParser.FilterBySeqid(filtered, seqid);
         }
 
-        // Filter by region (requires seqid and both start/end)
-        if (regionStart.HasValue && regionEnd.HasValue && !string.IsNullOrEmpty(seqid))
+        // Filter by region (seqid and both start/end, checked above)
+        if (regionStart.HasValue && regionEnd.HasValue)
         {
-            filtered = GffParser.FilterByRegion(filtered, seqid, regionStart.Value, regionEnd.Value);
+            filtered = GffParser.FilterByRegion(filtered, seqid!, regionStart.Value, regionEnd.Value);
         }
 
         var filteredList = filtered.ToList();
@@ -973,18 +944,16 @@ public class ParsersTools
             r.Keywords.ToList(),
             r.Organism,
             r.Taxonomy,
-            r.Features.Select(f => new GenBankFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )).ToList(),
+            r.Features.Select(ToFeatureResult).ToList(),
             r.Sequence.Length,
             r.Sequence
-        )).ToList();
+        )
+        {
+            Accessions = r.Accessions.ToList(),
+            DbLinks = r.DbLinks.ToList(),
+            Comment = r.Comment,
+            LengthUnit = r.LengthUnit
+        }).ToList();
 
         return new GenBankParseResult(results, results.Count);
     }
@@ -1010,15 +979,7 @@ public class ParsersTools
                 features = GenBankParser.GetFeatures(record, featureType);
             }
 
-            allFeatures.AddRange(features.Select(f => new GenBankFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )));
+            allFeatures.AddRange(features.Select(ToFeatureResult));
         }
 
         // Count by feature type
@@ -1028,6 +989,18 @@ public class ParsersTools
 
         return new GenBankFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
+
+    private static GenBankFeatureResult ToFeatureResult(GenBankParser.Feature f) => new(
+        f.Key,
+        f.Location.Start,
+        f.Location.End,
+        f.Location.IsComplement,
+        f.Location.IsJoin,
+        f.Location.RawLocation,
+        f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value))
+    {
+        QualifierValues = f.QualifierValues.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
+    };
 
     [McpServerTool(Name = "genbank_statistics", Title = "GenBank — Statistics", ReadOnly = true)]
     [Description("Calculate statistics for GenBank records. Returns counts of records, features, and sequence lengths.")]
@@ -1082,16 +1055,26 @@ public class ParsersTools
 
         var location = GenBankParser.ParseLocation(locationString);
 
-        var parts = location.Parts.Select(p => new LocationPartResult(p.Start, p.End, p.End - p.Start + 1)).ToList();
+        // A between-site ("n^m") covers no base; a malformed location has no parts at all.
+        bool isBetween = location.Segments.Count > 0 && location.Segments.All(s => s.IsBetween);
+        var parts = location.Parts.Select(p => new LocationPartResult(p.Start, p.End,
+            location.Segments.Any(s => s.IsBetween && s.Start == p.Start && s.End == p.End) ? 0 : p.End - p.Start + 1)).ToList();
 
         return new GenBankLocationResult(
             location.Start,
             location.End,
-            location.End - location.Start + 1,
+            isBetween || location.Parts.Count == 0 ? 0 : location.End - location.Start + 1,
             location.IsComplement,
             location.IsJoin,
             parts,
-            location.RawLocation);
+            location.RawLocation)
+        {
+            IsOrder = location.IsOrder,
+            Is5PrimePartial = location.Is5PrimePartial,
+            Is3PrimePartial = location.Is3PrimePartial,
+            Segments = location.Segments.Select(s => new LocationSegmentResult(
+                s.Start, s.End, s.IsComplement, s.Accession, s.Version, s.IsBetween)).ToList()
+        };
     }
 
     [McpServerTool(Name = "genbank_extract_sequence", Title = "GenBank — Extract Sequence", ReadOnly = true)]
@@ -1111,6 +1094,12 @@ public class ParsersTools
 
         var record = records[0];
         var location = GenBankParser.ParseLocation(locationString);
+        if (location.Segments.Count == 0)
+            throw new ArgumentException($"Invalid feature location '{locationString}'", nameof(locationString));
+        if (location.Segments.Any(s => s.Accession is not null))
+            throw new ArgumentException(
+                $"Location '{locationString}' refers to another entry, which this tool cannot fetch",
+                nameof(locationString));
         var sequence = GenBankParser.ExtractSequence(record, location);
 
         return new GenBankExtractSequenceResult(
@@ -1146,18 +1135,13 @@ public class ParsersTools
             r.Keywords.ToList(),
             r.Organism,
             r.OrganismClassification.ToList(),
-            r.Features.Select(f => new EmblFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )).ToList(),
+            r.Features.Select(ToFeatureResult).ToList(),
             r.Sequence.Length,
             r.Sequence
-        )).ToList();
+        )
+        {
+            Accessions = r.Accessions.ToList()
+        }).ToList();
 
         return new EmblParseResult(results, results.Count);
     }
@@ -1183,15 +1167,7 @@ public class ParsersTools
                 features = EmblParser.GetFeatures(record, featureType);
             }
 
-            allFeatures.AddRange(features.Select(f => new EmblFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )));
+            allFeatures.AddRange(features.Select(ToFeatureResult));
         }
 
         var featureTypeCounts = allFeatures
@@ -1200,6 +1176,18 @@ public class ParsersTools
 
         return new EmblFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
+
+    private static EmblFeatureResult ToFeatureResult(EmblParser.Feature f) => new(
+        f.Key,
+        f.Location.Start,
+        f.Location.End,
+        f.Location.IsComplement,
+        f.Location.IsJoin,
+        f.Location.RawLocation,
+        f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value))
+    {
+        QualifierValues = f.QualifierValues.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
+    };
 
     [McpServerTool(Name = "embl_statistics", Title = "EMBL — Statistics", ReadOnly = true)]
     [Description("Calculate statistics for EMBL records. Returns counts of records, features, and sequence lengths.")]

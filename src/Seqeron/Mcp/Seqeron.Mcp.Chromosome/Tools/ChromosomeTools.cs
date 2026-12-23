@@ -19,44 +19,54 @@ public class ChromosomeTools
     #region ChromosomeAnalyzer tools
 
     [McpServerTool(Name = "analyze_karyotype", Title = "Karyotype — Analyze", ReadOnly = true)]
-    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and aneuploidy abnormalities (ISCN nomenclature).")]
+    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and whole-chromosome aneuploidies by absolute copy count (e.g. Trisomy chr21; sex chromosomes by total number, e.g. 45,X = Monosomy chrX).")]
     public static SourceCa.Karyotype AnalyzeKaryotype(
         [Description("Chromosomes (name, length, isSexChromosome).")] IReadOnlyList<ChromosomeInput> chromosomes,
-        [Description("Expected ploidy level (default 2).")] int expectedPloidyLevel = 2)
+        [Description("Expected ploidy level (default 2).")] int expectedPloidyLevel = 2,
+        [Description("Expected total number of sex chromosomes (default: the ploidy level; e.g. 1 for an X0 male).")] int? expectedSexChromosomeCount = null,
+        [Description("Autosome names that must be present; missing ones are reported as Nullisomy (default: not checked).")] IReadOnlyList<string>? expectedAutosomes = null)
     {
         if (chromosomes is null)
             throw new ArgumentException("Chromosomes cannot be null", nameof(chromosomes));
         if (expectedPloidyLevel <= 0)
             throw new ArgumentException("Expected ploidy level must be positive", nameof(expectedPloidyLevel));
+        if (expectedSexChromosomeCount < 0)
+            throw new ArgumentException("Expected sex chromosome count cannot be negative", nameof(expectedSexChromosomeCount));
 
         var tuples = chromosomes.Select(c => (c.Name, c.Length, c.IsSexChromosome));
-        return SourceCa.AnalyzeKaryotype(tuples, expectedPloidyLevel);
+        return SourceCa.AnalyzeKaryotype(tuples, expectedPloidyLevel, expectedSexChromosomeCount, expectedAutosomes);
     }
 
     [McpServerTool(Name = "detect_ploidy", Title = "Ploidy — Detect from depth", ReadOnly = true)]
-    [Description("Detect ploidy level from normalized read depth values; returns ploidy and confidence.")]
+    [Description("Detect ploidy level from read depths on the scale of a known diploid depth: round(2 * median / diploid depth). Returns ploidy and a distance-to-integer confidence. Depths normalized by their own mean always give 2.")]
     public static PloidyResult DetectPloidy(
-        [Description("Normalized read depths.")] IReadOnlyList<double> normalizedDepths,
-        [Description("Expected diploid depth (default 1.0).")] double expectedDiploidDepth = 1.0)
+        [Description("Read depths (finite, >= 0) on the scale of expectedDiploidDepth.")] IReadOnlyList<double> normalizedDepths,
+        [Description("Expected diploid depth (default 1.0).")] double expectedDiploidDepth = 1.0,
+        [Description("Upper limit of the reported ploidy (default 8).")] int maxPloidy = 8)
     {
         if (normalizedDepths is null)
             throw new ArgumentException("Normalized depths cannot be null", nameof(normalizedDepths));
         if (expectedDiploidDepth <= 0)
             throw new ArgumentException("Expected diploid depth must be positive", nameof(expectedDiploidDepth));
+        if (maxPloidy < 1)
+            throw new ArgumentException("Maximum ploidy must be positive", nameof(maxPloidy));
 
-        var (ploidy, confidence) = SourceCa.DetectPloidy(normalizedDepths, expectedDiploidDepth);
+        var (ploidy, confidence) = SourceCa.DetectPloidy(normalizedDepths, expectedDiploidDepth, maxPloidy);
         return new PloidyResult(ploidy, confidence);
     }
 
     [McpServerTool(Name = "analyze_telomeres", Title = "Telomeres — Analyze ends", ReadOnly = true)]
-    [Description("Analyze 5'/3' telomere repeat tracts on a chromosome sequence; reports lengths, repeat purity, and whether critically short.")]
+    [Description("Analyze 5'/3' telomere repeat tracts on a chromosome sequence; reports lengths, repeat purity, and whether a measured tract is critically short (seqtk telo scan).")]
     public static SourceCa.TelomereResult AnalyzeTelomeres(
         [Description("Chromosome name.")] string chromosomeName,
         [Description("Chromosome sequence.")] string sequence,
         [Description("Telomere repeat unit (default TTAGGG, vertebrate).")] string telomereRepeat = "TTAGGG",
         [Description("End-region search length in bp (default 10000).")] int searchLength = 10000,
         [Description("Minimum length to call a telomere present (default 500).")] int minTelomereLength = 500,
-        [Description("Critical telomere shortening threshold (default 3000).")] int criticalLength = 3000)
+        [Description("Critical telomere shortening threshold (default 3000).")] int criticalLength = 3000,
+        [Description("Score penalty of a k-mer that is not the repeat (>= 0, default 1; seqtk telo -p).")] int penalty = 1,
+        [Description("Stop scanning when the score falls this far below its maximum (>= 0, default 2000; seqtk telo -d).")] int maxDrop = 2000,
+        [Description("Variant repeats that count as the repeat, same length and orientation, e.g. TCAGGG, TGAGGG, TTGGGG for human (default none).")] IReadOnlyList<string>? variantRepeats = null)
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
@@ -66,17 +76,30 @@ public class ChromosomeTools
             throw new ArgumentException("Telomere repeat cannot be null or empty", nameof(telomereRepeat));
         if (searchLength <= 0)
             throw new ArgumentException("Search length must be positive", nameof(searchLength));
+        if (penalty < 0)
+            throw new ArgumentException("Penalty cannot be negative", nameof(penalty));
+        if (maxDrop < 0)
+            throw new ArgumentException("Maximum drop cannot be negative", nameof(maxDrop));
 
-        return SourceCa.AnalyzeTelomeres(chromosomeName, sequence, telomereRepeat, searchLength, minTelomereLength, criticalLength);
+        return SourceCa.AnalyzeTelomeres(chromosomeName, sequence, telomereRepeat, searchLength, minTelomereLength,
+            criticalLength, penalty, maxDrop, variantRepeats);
     }
 
     [McpServerTool(Name = "estimate_telomere_length_from_ts_ratio", Title = "Telomeres — Length from qPCR T/S ratio", ReadOnly = true)]
-    [Description("Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference.")]
+    [Description("Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio: against one reference (referenceLength * tsRatio / referenceRatio) or, when slope and intercept are given, by a laboratory's own linear calibration (intercept + slope * tsRatio).")]
     public static TelomereLengthEstimate EstimateTelomereLengthFromTsRatio(
         [Description("Sample T/S ratio.")] double tsRatio,
         [Description("Reference T/S ratio (default 1.0).")] double referenceRatio = 1.0,
-        [Description("Telomere length corresponding to reference ratio in bp (default 7000).")] double referenceLength = 7000)
+        [Description("Telomere length corresponding to reference ratio in bp (default 7000).")] double referenceLength = 7000,
+        [Description("Calibration slope in bp per T/S unit (> 0); requires intercept and replaces the reference.")] double? slope = null,
+        [Description("Calibration length in bp at T/S = 0; requires slope.")] double? intercept = null)
     {
+        if (!double.IsFinite(tsRatio) || tsRatio < 0)
+            throw new ArgumentException("T/S ratio must be finite and non-negative", nameof(tsRatio));
+        if (slope.HasValue != intercept.HasValue)
+            throw new ArgumentException("Slope and intercept must be given together", nameof(slope));
+        if (slope.HasValue && intercept.HasValue)
+            return new(SourceCa.EstimateTelomereLengthFromCalibration(tsRatio, slope.Value, intercept.Value));
         if (referenceRatio <= 0)
             throw new ArgumentException("Reference ratio must be positive", nameof(referenceRatio));
         if (referenceLength <= 0)
@@ -142,11 +165,11 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_synteny_blocks", Title = "Synteny — From orthologs", ReadOnly = true)]
-    [Description("Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs.")]
+    [Description("Synteny blocks between two genomes from ortholog gene pairs: runs of at least minGenes pairs in conserved ('+') or reversed ('-') order, chained as in MCScanX, with neighbours at most maxGap Mb apart. sequenceIdentity is \"NaN\" (unknown).")]
     public static SyntenyBlocksResult FindSyntenyBlocks(
         [Description("Ortholog gene pairs across the two genomes.")] IReadOnlyList<OrthologPair> orthologPairs,
-        [Description("Minimum genes per block (default 3).")] int minGenes = 3,
-        [Description("Maximum gap between consecutive genes in Mb (default 10).")] int maxGap = 10)
+        [Description("Minimum genes per block (default 3; at least 2 are needed, 1 acts as 2).")] int minGenes = 3,
+        [Description("Maximum distance between neighbouring genes in Mb, in either genome (>= 0, default 10).")] int maxGap = 10)
     {
         if (orthologPairs is null)
             throw new ArgumentException("Ortholog pairs cannot be null", nameof(orthologPairs));
@@ -159,22 +182,29 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Rearrangements — Detect from synteny", ReadOnly = true)]
-    [Description("Detect chromosomal rearrangements (inversions, translocations, deletions, duplications) from synteny blocks.")]
+    [Description("Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion, optionally DivergedRegion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.")]
     public static RearrangementsResult DetectRearrangements(
-        [Description("Synteny blocks (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks)
+        [Description("Synteny blocks between the two genomes, all chromosomes together (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks,
+        [Description("A distance between neighbouring blocks more than this many times that in the other genome is a deletion or insertion (default 2, at least 1). A very large value such as 1e300 gives SyRI's rule: only when the other distance is zero.")] double gapAsymmetryRatio = 2,
+        [Description("Report the remaining distances on both sides as DivergedRegion (SyRI: HDR; default false).")] bool reportDivergedRegions = false,
+        [Description("Distance in bp from which translocated or duplicated blocks are not merged into one event (default 500,000).")] int maxMergeDistance = 500_000)
     {
         if (syntenyBlocks is null)
             throw new ArgumentException("Synteny blocks cannot be null", nameof(syntenyBlocks));
 
-        return new(SourceCa.DetectRearrangements(syntenyBlocks).ToList());
+        return new(SourceCa.DetectRearrangements(syntenyBlocks, gapAsymmetryRatio, reportDivergedRegions, maxMergeDistance).ToList());
     }
 
     [McpServerTool(Name = "detect_aneuploidy", Title = "Aneuploidy — Detect from depth", ReadOnly = true)]
-    [Description("Detect copy-number states from binned read-depth data; reports per-bin copy number, log2 ratio and confidence.")]
+    [Description("Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.")]
     public static CopyNumberStatesResult DetectAneuploidy(
-        [Description("Read-depth samples per chromosome position.")] IReadOnlyList<DepthSample> depthData,
-        [Description("Genome-wide median depth.")] double medianDepth,
-        [Description("Bin size in bp (default 1,000,000).")] int binSize = 1000000)
+        [Description("Read-depth samples (position >= 0; depth finite, >= 0). Leave out assembly gaps: zero depth is copy number 0.")] IReadOnlyList<DepthSample> depthData,
+        [Description("Depth of a chromosome with 'ploidy' copies, usually the autosomal median depth.")] double medianDepth,
+        [Description("Bin size in bp (default 1,000,000).")] int binSize = 1000000,
+        [Description("Copies at medianDepth (default 2).")] int ploidy = 2,
+        [Description("Fraction of cells carrying the aberrations, in (0, 1] (default 1); copy numbers are then those of these cells.")] double purity = 1.0,
+        [Description("Copies in the normal cells where different from ploidy, e.g. {\"chrX\":1,\"chrY\":1} for a male; used only when purity < 1.")] Dictionary<string, int>? expectedCopyNumbers = null,
+        [Description("Largest reported copy number (default 10); higher values are capped.")] int maxCopyNumber = 10)
     {
         if (depthData is null)
             throw new ArgumentException("Depth data cannot be null", nameof(depthData));
@@ -184,21 +214,24 @@ public class ChromosomeTools
             throw new ArgumentException("Bin size must be positive", nameof(binSize));
 
         var tuples = depthData.Select(d => (d.Chromosome, d.Position, d.Depth));
-        return new(SourceCa.DetectAneuploidy(tuples, medianDepth, binSize).ToList());
+        return new(SourceCa.DetectAneuploidy(
+            tuples, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber).ToList());
     }
 
     [McpServerTool(Name = "identify_whole_chromosome_aneuploidy", Title = "Aneuploidy — Whole-chromosome", ReadOnly = true)]
-    [Description("Identify whole-chromosome aneuploidies (Monosomy/Trisomy/Tetrasomy/etc.) from per-bin copy-number states.")]
+    [Description("Identify whole-chromosome aneuploidies (Nullisomy/Monosomy/Trisomy/.../Polysomy) from per-bin copy-number states: the dominant copy number covers >= minFraction of the bins and differs from the expected one.")]
     public static WholeChromosomeAneuploidiesResult IdentifyWholeChromosomeAneuploidy(
-        [Description("Per-bin copy-number states.")] IReadOnlyList<SourceCa.CopyNumberState> copyNumberStates,
-        [Description("Minimum dominant fraction (default 0.8).")] double minFraction = 0.8)
+        [Description("Per-bin copy-number states of equal width (from detect_aneuploidy).")] IReadOnlyList<SourceCa.CopyNumberState> copyNumberStates,
+        [Description("Minimum dominant fraction (default 0.8).")] double minFraction = 0.8,
+        [Description("Normal copies of a chromosome (default 2).")] int expectedPloidyLevel = 2,
+        [Description("Normal copies of chromosomes that differ, e.g. {\"chrX\":1,\"chrY\":1} for a male, {\"chrY\":0} for a female.")] Dictionary<string, int>? expectedCopyNumbers = null)
     {
         if (copyNumberStates is null)
             throw new ArgumentException("Copy-number states cannot be null", nameof(copyNumberStates));
         if (minFraction is <= 0 or > 1)
             throw new ArgumentException("Minimum fraction must be in (0, 1]", nameof(minFraction));
 
-        return new(SourceCa.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction)
+        return new(SourceCa.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction, expectedPloidyLevel, expectedCopyNumbers)
             .Select(a => new WholeChromosomeAneuploidy(a.Chromosome, a.CopyNumber, a.Type))
             .ToList());
     }
@@ -220,7 +253,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "classify_chromosome_by_arm_ratio", Title = "Chromosome — Classify by arm ratio", ReadOnly = true)]
-    [Description("Classify a chromosome (Metacentric/Submetacentric/Acrocentric/Telocentric) from its p/q arm ratio per Levan et al. (1964).")]
+    [Description("Classify a chromosome (Metacentric/Submetacentric/Subtelocentric/Acrocentric/Telocentric) from its p/q arm ratio per Levan et al. (1964).")]
     public static ChromosomeClassification ClassifyChromosomeByArmRatio(
         [Description("Arm ratio (p/q or q/p; normalized internally).")] double armRatio)
     {
@@ -231,7 +264,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "estimate_cell_divisions_from_telomere_length", Title = "Telomeres — Estimate cell divisions", ReadOnly = true)]
-    [Description("Estimate the number of cell divisions from current telomere length given birth length and per-division loss rate.")]
+    [Description("Estimate the number of cell divisions from telomere shortening: max(0, (birthLength - currentLength) / lossPerDivision). The defaults are rough human values; pass measured ones.")]
     public static CellDivisionsEstimate EstimateCellDivisionsFromTelomereLength(
         [Description("Current telomere length in bp.")] int currentLength,
         [Description("Birth telomere length in bp (default 15000).")] int birthLength = 15000,

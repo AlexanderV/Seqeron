@@ -56,9 +56,10 @@ public class OncologyAnalyzer_CalculateVAF_Tests
 
     #endregion
 
-    #region CalculateVAFConfidenceInterval (Wilson score interval, 95%, z=1.96)
+    #region CalculateVAFConfidenceInterval (Wilson score interval)
 
-    // M8 — Wilson 95% CI for 25/100. Values computed from the source formula (Wilson 1927).
+    // M8 — Wilson 95% CI for 25/100. Expected bounds: scipy 1.18.1
+    // binomtest(k, n).proportion_ci(0.95, method="wilson") (z = Φ⁻¹(0.975) = 1.959963984540054).
     [Test]
     public void CalculateVAFConfidenceInterval_25of100_MatchesWilsonFormula()
     {
@@ -67,8 +68,8 @@ public class OncologyAnalyzer_CalculateVAF_Tests
         Assert.Multiple(() =>
         {
             Assert.That(ci.Vaf, Is.EqualTo(0.25).Within(1e-10), "Point estimate is 25/100");
-            Assert.That(ci.Lower, Is.EqualTo(0.1754509400).Within(1e-9), "Wilson lower bound for p=0.25, n=100");
-            Assert.That(ci.Upper, Is.EqualTo(0.3430464637).Within(1e-9), "Wilson upper bound for p=0.25, n=100");
+            Assert.That(ci.Lower, Is.EqualTo(0.17545211362287677).Within(1e-9), "Wilson lower bound for p=0.25, n=100");
+            Assert.That(ci.Upper, Is.EqualTo(0.3430446354806161).Within(1e-9), "Wilson upper bound for p=0.25, n=100");
             Assert.That(ci.Confidence, Is.EqualTo(0.95).Within(1e-10), "Reported confidence is 0.95");
         });
     }
@@ -81,8 +82,8 @@ public class OncologyAnalyzer_CalculateVAF_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ci.Lower, Is.EqualTo(0.4038298286).Within(1e-9), "Wilson lower bound for p=0.5, n=100");
-            Assert.That(ci.Upper, Is.EqualTo(0.5961701714).Within(1e-9), "Wilson upper bound for p=0.5, n=100");
+            Assert.That(ci.Lower, Is.EqualTo(0.4038315303659956).Within(1e-9), "Wilson lower bound for p=0.5, n=100");
+            Assert.That(ci.Upper, Is.EqualTo(0.5961684696340044).Within(1e-9), "Wilson upper bound for p=0.5, n=100");
             // Wilson center equals 0.5 when p=0.5 (symmetry); bounds are equidistant from 0.5.
             Assert.That((ci.Lower + ci.Upper) / 2.0, Is.EqualTo(0.5).Within(1e-9),
                 "Midpoint of bounds is the Wilson center 0.5 at p=0.5");
@@ -97,8 +98,8 @@ public class OncologyAnalyzer_CalculateVAF_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ci.Lower, Is.EqualTo(0.1118600528).Within(1e-9), "Wilson lower bound for p=0.25, n=20");
-            Assert.That(ci.Upper, Is.EqualTo(0.4687050100).Within(1e-9), "Wilson upper bound for p=0.25, n=20");
+            Assert.That(ci.Lower, Is.EqualTo(0.11186170140766571).Within(1e-9), "Wilson lower bound for p=0.25, n=20");
+            Assert.That(ci.Upper, Is.EqualTo(0.468700877618744).Within(1e-9), "Wilson upper bound for p=0.25, n=20");
         });
     }
 
@@ -110,8 +111,8 @@ public class OncologyAnalyzer_CalculateVAF_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ci.Lower, Is.EqualTo(0.0).Within(1e-12), "Wilson lower bound at p=0 is 0 (no overshoot)");
-            Assert.That(ci.Upper, Is.EqualTo(0.2775401688).Within(1e-9), "Wilson upper bound for p=0, n=10");
+            Assert.That(ci.Lower, Is.Zero, "Wilson lower bound at p=0 is exactly 0 (no overshoot)");
+            Assert.That(ci.Upper, Is.EqualTo(0.27753279986288926).Within(1e-9), "Wilson upper bound for p=0, n=10");
         });
     }
 
@@ -123,8 +124,8 @@ public class OncologyAnalyzer_CalculateVAF_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ci.Upper, Is.EqualTo(1.0).Within(1e-12), "Wilson upper bound at p=1 is 1 (no overshoot)");
-            Assert.That(ci.Lower, Is.EqualTo(0.7224598312).Within(1e-9), "Wilson lower bound for p=1, n=10");
+            Assert.That(ci.Upper, Is.EqualTo(1.0), "Wilson upper bound at p=1 is exactly 1 (no overshoot)");
+            Assert.That(ci.Lower, Is.EqualTo(0.7224672001371109).Within(1e-9), "Wilson lower bound for p=1, n=10");
         });
     }
 
@@ -136,15 +137,34 @@ public class OncologyAnalyzer_CalculateVAF_Tests
                 "An interval is undefined with zero trials");
     }
 
-    // S1 — confidence outside (0,1) or unsupported level is rejected.
+    // S1 — confidence outside (0,1) is rejected.
     [TestCase(0.0)]
     [TestCase(1.0)]
     [TestCase(1.5)]
-    [TestCase(0.90)]
-    public void CalculateVAFConfidenceInterval_UnsupportedConfidence_Throws(double confidence)
+    [TestCase(-0.1)]
+    [TestCase(double.NaN)]
+    public void CalculateVAFConfidenceInterval_ConfidenceOutsideUnitInterval_Throws(double confidence)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100, confidence),
-                "Only the source-cited 0.95 level (z=1.96) is supported");
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100, confidence));
+    }
+
+    // M17 — any confidence level: scipy 1.18.1 binomtest(k, n).proportion_ci(c, method="wilson").
+    [TestCase(25, 100, 0.90, 0.18599792395941467, 0.3271734364321725)]
+    [TestCase(25, 100, 0.99, 0.1564298205184967, 0.37468052333941476)]
+    [TestCase(0, 10, 0.90, 0.0, 0.21294197008340698)]
+    [TestCase(0, 10, 0.99, 0.0, 0.39885409330490806)]
+    public void CalculateVAFConfidenceInterval_OtherConfidenceLevels_MatchScipy(
+        int alt, int total, double confidence, double lower, double upper)
+    {
+        var ci = OncologyAnalyzer.CalculateVAFConfidenceInterval(alt, total, confidence);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ci.Lower, Is.EqualTo(lower).Within(1e-12));
+            Assert.That(ci.Upper, Is.EqualTo(upper).Within(1e-12));
+            Assert.That(ci.Confidence, Is.EqualTo(confidence));
+        });
     }
 
     #endregion
@@ -203,6 +223,30 @@ public class OncologyAnalyzer_CalculateVAF_Tests
                 "Purity above 1 is invalid");
             Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.AdjustVAFForPurity(0.3, 0.8, 0.0),
                 "Ploidy must be positive");
+        });
+    }
+
+    // M18 — normal copy number CN_n (male X: 1). McGranahan 2015: n_mut = (f/p)·[p·CN_t + CN_n·(1−p)].
+    // f=0.5, p=0.6, CN_t=1, CN_n=1: (0.5/0.6)·1 = 0.8333…; f=0.3, p=0.7, CN_t=3, CN_n=1: (0.3/0.7)·(2.1+0.3) = 36/35.
+    [TestCase(0.5, 0.6, 1.0, 1.0, 0.8333333333333334)]
+    [TestCase(0.3, 0.7, 3.0, 1.0, 1.0285714285714285)]
+    [TestCase(0.3, 0.5, 4.0, 2.0, 1.8)]
+    public void AdjustVAFForPurity_NormalCopyNumber_MatchesMcGranahanFormula(
+        double vaf, double purity, double ploidy, double normalCopies, double expected)
+    {
+        Assert.That(OncologyAnalyzer.AdjustVAFForPurity(vaf, purity, ploidy, normalCopies),
+            Is.EqualTo(expected).Within(1e-12));
+    }
+
+    [Test]
+    public void AdjustVAFForPurity_InvalidCopyNumbers_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.AdjustVAFForPurity(0.3, 0.8, 2.0, 0.0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.AdjustVAFForPurity(0.3, 0.8, 2.0, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.AdjustVAFForPurity(0.3, 0.8, double.PositiveInfinity));
         });
     }
 

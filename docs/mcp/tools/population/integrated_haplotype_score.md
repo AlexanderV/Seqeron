@@ -14,13 +14,13 @@ Compute the integrated haplotype score (iHS) from precomputed EHH curves.
 
 ## Description
 
-Integrates the ancestral (0) and derived (1) EHH decay curves against genomic positions using the trapezoidal rule to obtain iHH0 and iHH1, then returns `iHS = ln(iHH1 / iHH0)`. This overload takes precomputed per-allele EHH values (one per position); it returns 0 when the three arrays are misaligned, hold fewer than two points, or an integrated area is non-positive.
+Integrates the ancestral (0) and derived (1) EHH decay curves against genomic positions using the trapezoidal rule to obtain iHH0 and iHH1, then returns `iHS = ln(iHH1 / iHH0)`. This overload takes precomputed per-allele EHH values (one per position); it is an error when the three arrays are misaligned, hold fewer than two points, positions decrease or an EHH value is outside [0, 1]; `ihs` is `null` when an integrated area is zero (the ratio is undefined). The curves must already be truncated where EHH falls below the cutoff.
 
-A positive iHS indicates the derived allele has the longer, more conserved haplotype; a negative iHS indicates the ancestral allele does.
+A positive iHS indicates the derived allele has the longer, more conserved haplotype; a negative iHS indicates the ancestral allele does. This is the selscan / scikit-allel sign; Voight et al. (2006) define iHS with the reciprocal ratio ln(iHH_A/iHH_D), as the haplotype-based C# overload `CalculateIHS(haplotypes, positions, coreIndex)` does.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L855](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L855)
+- Source: [PopulationGeneticsAnalyzer.cs#L1838](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L855)
 - Algorithm doc: [Integrated_Haplotype_Score.md](../../../algorithms/Population_Genetics/Integrated_Haplotype_Score.md)
 
 ## Input Schema
@@ -35,11 +35,11 @@ A positive iHS indicates the derived allele has the longer, more conserved haplo
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `ihs` | number | ln(iHH1 / iHH0); 0 for misaligned/short input or non-positive area |
+| `ihs` | number \| null | ln(iHH1 / iHH0); null when an integrated area is zero |
 
 ## Errors
 
-None (misaligned or too-short input returns 0).
+Misaligned or too-short input, decreasing positions, or an EHH value outside [0, 1] is rejected (`ArgumentException`).
 
 ## Examples
 

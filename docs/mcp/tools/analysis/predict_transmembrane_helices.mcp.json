@@ -5,14 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.PredictTransmembraneHelices",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L739",
-  "description": "Hydropathy-based transmembrane-helix prediction (Kyte-Doolittle): sliding-window mean hydropathy >= threshold marks a TM segment. Each segment reports start, end and peak score.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1122",
+  "description": "Transmembrane-helix prediction. Default: Kyte-Doolittle, a sliding-window mean hydropathy > threshold marks a TM segment. method=toppred: TopPred (von Heijne 1992) candidate segments and membrane topologies ranked by the positive-inside rule.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
       "windowSize": { "type": "integer", "description": "Sliding window size (default 19)", "minimum": 1, "default": 19 },
-      "threshold": { "type": "number", "description": "Hydropathy threshold (default 1.6)", "default": 1.6 }
+      "threshold": { "type": "number", "description": "Hydropathy threshold; a window mean must be greater (default 1.6)", "default": 1.6 },
+      "method": { "type": "string", "description": "kyte-doolittle, or toppred (own parameters; windowSize and threshold are ignored)", "enum": ["kyte-doolittle", "toppred"], "default": "kyte-doolittle" },
+      "eukaryote": { "type": "boolean", "description": "TopPred only: eukaryotic protein (the N-terminal charge always counts)", "default": false }
     },
     "required": ["proteinSequence"]
   },
@@ -30,13 +32,30 @@
           },
           "required": ["start", "end", "score"]
         }
+      },
+      "topologies": {
+        "type": ["array", "null"],
+        "description": "TopPred only: up to 16 topologies, best first",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segments": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, score }" },
+            "loops": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, lysArgCount, side }" },
+            "chargeBias": { "type": "integer" },
+            "nTerminus": { "type": "string", "enum": ["Cytoplasmic", "Extracytoplasmic", "Undecided"] },
+            "cytExtDifference": { "type": "number" },
+            "nTerminalChargeDifference": { "type": "integer" },
+            "probability": { "type": "number" }
+          }
+        }
       }
     },
     "required": ["items"]
   },
   "errors": [
     { "code": 1001, "message": "Sequence cannot be null or empty" },
-    { "code": 1002, "message": "Window size must be at least 1" }
+    { "code": 1002, "message": "Window size must be at least 1" },
+    { "code": 1003, "message": "Method must be 'kyte-doolittle' or 'toppred'" }
   ],
   "examples": [
     {

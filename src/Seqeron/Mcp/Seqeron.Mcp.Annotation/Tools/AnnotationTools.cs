@@ -516,7 +516,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only insertions.</summary>
     [McpServerTool(Name = "find_insertions", Title = "Variant — Find Insertions", ReadOnly = true)]
-    [Description("Detect only insertions between two DNA sequences.")]
+    [Description("Detect only insertions between two DNA sequences (affine-gap alignment; one variant per inserted block, referenceAllele '-').")]
     public static CallVariantsResult FindInsertions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -535,7 +535,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only deletions.</summary>
     [McpServerTool(Name = "find_deletions", Title = "Variant — Find Deletions", ReadOnly = true)]
-    [Description("Detect only deletions between two DNA sequences.")]
+    [Description("Detect only deletions between two DNA sequences (affine-gap alignment; one variant per deleted block, alternateAllele '-').")]
     public static CallVariantsResult FindDeletions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -617,7 +617,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict the protein-level effect of a variant.</summary>
     [McpServerTool(Name = "predict_variant_effect", Title = "Variant — Predict Effect", ReadOnly = true)]
-    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/Unknown).")]
+    [Description("Predict the protein-level effect of a variant in a coding sequence starting at its initiation codon, by Ensembl VEP consequence rules (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown).")]
     public static PredictVariantEffectResult PredictVariantEffect(
         [Description("Variant to evaluate")] VariantDto variant,
         [Description("Coding DNA sequence (CDS)")] string codingSequence,
@@ -656,16 +656,19 @@ public partial class AnnotationTools
 
     /// <summary>Format variants as VCF v4.2 lines.</summary>
     [McpServerTool(Name = "variants_to_vcf", Title = "Variant — To VCF", ReadOnly = true)]
-    [Description("Format variants as VCF v4.2 lines (header + records).")]
+    [Description("Format variants as VCF v4.2 lines (header + records). Insertions/deletions (allele '-') require referenceSequence so they can be padded with the adjacent reference base.")]
     public static VariantsToVcfResult VariantsToVcf(
         [Description("Variants to serialize")] IReadOnlyList<VariantDto> variants,
         [Description("Chromosome identifier for column 1 (CHROM)")] string chromosome = "chr1",
-        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE")
+        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE",
+        [Description("Reference DNA sequence the variants were called against (required for insertions/deletions)")] string? referenceSequence = null)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
-        var lines = VariantCaller
-            .ToVcfLines(variants.Select(FromDto), chromosome, sampleName)
+        var mapped = variants.Select(FromDto);
+        var lines = (string.IsNullOrEmpty(referenceSequence)
+                ? VariantCaller.ToVcfLines(mapped, chromosome, sampleName)
+                : VariantCaller.ToVcfLines(mapped, new DnaSequence(referenceSequence), chromosome, sampleName))
             .ToList();
         return new VariantsToVcfResult(lines);
     }
@@ -715,13 +718,14 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,
         [Description("Reference allele")] string reference,
         [Description("Alternate allele")] string alternate,
-        [Description("Optional reference sequence (currently unused by algorithm; reserved for left-alignment)")] string? referenceSequence = null)
+        [Description("Optional forward-strand reference sequence; enables left-alignment (its first base is at sequenceStart)")] string? referenceSequence = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1)
     {
         if (string.IsNullOrEmpty(chromosome))
             throw new ArgumentException("Chromosome cannot be null or empty", nameof(chromosome));
@@ -730,18 +734,19 @@ public partial class AnnotationTools
         if (string.IsNullOrEmpty(alternate))
             throw new ArgumentException("Alternate allele cannot be null or empty", nameof(alternate));
 
-        var v = VariantAnnotator.NormalizeVariant(chromosome, position, reference, alternate, referenceSequence);
+        var v = VariantAnnotator.NormalizeVariant(chromosome, position, reference, alternate, referenceSequence, sequenceStart);
         return new AnnotatorVariantResult(ToDto(v));
     }
 
     /// <summary>VEP-like annotation of a variant against transcripts.</summary>
     [McpServerTool(Name = "annotate_variant_on_transcripts", Title = "Variant Annotator — Annotate On Transcripts", ReadOnly = true)]
-    [Description("VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts.")]
+    [Description("VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/AA change for one variant against transcripts, both strands. SIFT/PolyPhen/CADD are not computed (null).")]
     public static AnnotateVariantOnTranscriptsResult AnnotateVariantOnTranscripts(
         [Description("Variant to annotate")] AnnotatorVariantDto variant,
         [Description("Transcript models to annotate against")] IReadOnlyList<TranscriptDto> transcripts,
         [Description("Optional reference sequence (used for codon/AA change prediction)")] string? referenceSequence = null,
-        [Description("Optional population frequencies map (e.g., AF, gnomAD_AF)")] Dictionary<string, double>? populationFrequencies = null)
+        [Description("Optional population frequencies map (e.g., AF, gnomAD_AF)")] Dictionary<string, double>? populationFrequencies = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1)
     {
         ArgumentNullException.ThrowIfNull(variant);
         if (string.IsNullOrEmpty(variant.Chromosome) || string.IsNullOrEmpty(variant.Reference) || string.IsNullOrEmpty(variant.Alternate))
@@ -750,7 +755,7 @@ public partial class AnnotationTools
             throw new ArgumentException("Transcripts cannot be null or empty", nameof(transcripts));
 
         var annotations = VariantAnnotator
-            .AnnotateVariant(FromDto(variant), transcripts.Select(FromDto), referenceSequence, populationFrequencies)
+            .AnnotateVariant(FromDto(variant), transcripts.Select(FromDto), referenceSequence, populationFrequencies, sequenceStart)
             .Select(ToDto)
             .ToList();
         return new AnnotateVariantOnTranscriptsResult(annotations);
@@ -773,14 +778,16 @@ public partial class AnnotationTools
 
     /// <summary>ACMG-like pathogenicity prediction from annotation + evidence.</summary>
     [McpServerTool(Name = "predict_pathogenicity", Title = "Variant Annotator — Predict Pathogenicity", ReadOnly = true)]
-    [Description("ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and functional evidence.")]
+    [Description("ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, ClinVar and functional evidence. ConfidenceScore is the posterior probability of pathogenicity.")]
     public static PredictPathogenicityResult PredictPathogenicity(
         [Description("Variant annotation (one transcript)")] VariantAnnotationDto annotation,
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
-        [Description("Conservation score (e.g., PhyloP)")] double? conservationScore = null,
+        [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
         [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null)
+        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
 
@@ -790,7 +797,9 @@ public partial class AnnotationTools
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence);
+            functionalEvidence,
+            lossOfFunctionIsKnownMechanism,
+            maxCredibleAlleleFrequency);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -800,20 +809,30 @@ public partial class AnnotationTools
             pred.IsActionable));
     }
 
-    /// <summary>PhyloP/PhastCons/GERP-like conservation scores per position.</summary>
+    /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>
     [McpServerTool(Name = "calculate_conservation", Title = "Variant Annotator — Calculate Conservation", ReadOnly = true)]
-    [Description("Compute PhyloP-, PhastCons-, GERP-like conservation scores from per-position multi-species alleles.")]
+    [Description("Compute phyloP (LRT, -log10 p, negative = accelerated), phastCons (posterior probability) and GERP (rejected substitutions) scores from aligned columns under an HKY85 neutral model. neutralTree is required.")]
     public static CalculateConservationResult CalculateConservation(
-        [Description("Aligned positions with concatenated species alleles (one nucleotide per species).")]
-        IReadOnlyList<ConservationPositionInputDto> positions)
+        [Description("Aligned positions with concatenated species alleles (one character per species, in the order of 'species' or of the tree's leaves; gap/N = missing).")]
+        IReadOnlyList<ConservationPositionInputDto> positions,
+        [Description("Required. Neutral phylogenetic tree in Newick format with branch lengths in substitutions per site.")] string? neutralTree = null,
+        [Description("Species (tree leaf names) in the order of the alleles; defaults to the tree's leaf order")] IReadOnlyList<string>? species = null,
+        [Description("Equilibrium frequencies of A, C, G, T (default 0.25 each)")] IReadOnlyList<double>? baseFrequencies = null,
+        [Description("HKY85 transition/transversion rate ratio kappa (1 = no bias)")] double kappa = 1,
+        [Description("phastCons expected conserved-element length")] double expectedLength = 45,
+        [Description("phastCons expected conserved fraction")] double targetCoverage = 0.3,
+        [Description("phastCons conserved-state tree scale rho")] double rho = 0.3)
     {
         if (positions is null || positions.Count == 0)
             throw new ArgumentException("Positions cannot be null or empty", nameof(positions));
+        if (string.IsNullOrWhiteSpace(neutralTree))
+            throw new ArgumentException("A neutral tree (Newick with branch lengths) is required to score conservation", nameof(neutralTree));
 
+        var model = VariantAnnotator.NeutralModel.Hky85(neutralTree, baseFrequencies ?? [0.25, 0.25, 0.25, 0.25], kappa);
         var input = positions.Select(p =>
             (p.Chromosome, p.Position, (IReadOnlyList<char>)(p.SpeciesAlleles ?? string.Empty).ToCharArray()));
 
-        var scores = VariantAnnotator.CalculateConservation(input)
+        var scores = VariantAnnotator.CalculateConservation(input, model, species, expectedLength, targetCoverage, rho)
             .Select(s => new ConservationScoreDto(
                 s.Chromosome, s.Position, s.PhyloP, s.PhastCons, s.Gerp, s.ConservedSpeciesCount))
             .ToList();
@@ -822,11 +841,12 @@ public partial class AnnotationTools
 
     /// <summary>Identify conserved elements from per-position scores.</summary>
     [McpServerTool(Name = "find_conserved_elements", Title = "Variant Annotator — Find Conserved Elements", ReadOnly = true)]
-    [Description("Identify conserved genomic elements from per-position conservation scores (runs above threshold).")]
+    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.")]
     public static FindConservedElementsResult FindConservedElements(
         [Description("Per-position conservation scores (PhastCons used for thresholding)")] IReadOnlyList<ConservationScoreDto> scores,
         [Description("PhastCons threshold for a conserved position")] double threshold = 0.8,
-        [Description("Minimum element length (positions)")] int minLength = 20)
+        [Description("Minimum element length (positions)")] int minLength = 20,
+        [Description("Maximum distance between joined positions")] int maxGap = 10)
     {
         if (scores is null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
@@ -834,7 +854,7 @@ public partial class AnnotationTools
         var input = scores.Select(s => new VariantAnnotator.ConservationScore(
             s.Chromosome, s.Position, s.PhyloP, s.PhastCons, s.Gerp, s.ConservedSpeciesCount));
 
-        var elements = VariantAnnotator.FindConservedElements(input, threshold, minLength)
+        var elements = VariantAnnotator.FindConservedElements(input, threshold, minLength, maxGap)
             .Select(e => new ConservedElementDto(e.Chromosome, e.Start, e.End, e.Score))
             .ToList();
         return new FindConservedElementsResult(elements);
@@ -862,7 +882,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict TF binding score changes induced by a SNV.</summary>
     [McpServerTool(Name = "predict_tf_binding_change", Title = "Variant Annotator — Predict TF Binding Change", ReadOnly = true)]
-    [Description("Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs.")]
+    [Description("Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.")]
     public static PredictTfBindingChangeResult PredictTfBindingChange(
         [Description("Variant (must be type SNV)")] AnnotatorVariantDto variant,
         [Description("Transcription factor motifs (IUPAC, with score thresholds)")] IReadOnlyList<TfMotifInputDto> motifs,
@@ -886,7 +906,7 @@ public partial class AnnotationTools
 
     /// <summary>Build a Variant record from VCF fields.</summary>
     [McpServerTool(Name = "parse_vcf_variant", Title = "Variant Annotator — Parse VCF Variant", ReadOnly = true)]
-    [Description("Build a Variant record from VCF fields and classify its type.")]
+    [Description("Build a Variant record from VCF fields and classify its type (one ALT allele per call; symbolic/*/breakend ALT = Complex).")]
     public static AnnotatorVariantResult ParseVcfVariant(
         [Description("Chromosome / contig (CHROM)")] string chromosome,
         [Description("1-based position (POS)")] int position,
@@ -908,7 +928,7 @@ public partial class AnnotationTools
 
     /// <summary>Format an annotation as a VCF INFO field string.</summary>
     [McpServerTool(Name = "format_vcf_info", Title = "Variant Annotator — Format VCF INFO", ReadOnly = true)]
-    [Description("Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN).")]
+    [Description("Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN), values percent-encoded per VCF 4.3.")]
     public static FormatVcfInfoResult FormatVcfInfo(
         [Description("Variant annotation to serialise")] VariantAnnotationDto annotation)
     {
@@ -1001,20 +1021,21 @@ public partial class AnnotationTools
 
     /// <summary>Find candidate cytosine methylation sites and classify context.</summary>
     [McpServerTool(Name = "find_methylation_sites", Title = "Epigenetics — Find Methylation Sites", ReadOnly = true)]
-    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH).")]
+    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH, H = A/C/T; Bismark/Lister definitions). Optionally include the cytosines of the complementary strand.")]
     public static FindMethylationSitesResult FindMethylationSites(
-        [Description("Nucleotide sequence to scan")] string sequence)
+        [Description("Nucleotide sequence to scan")] string sequence,
+        [Description("Also report cytosines on the complementary strand (reported at the forward position of the opposite G, reverseStrand = true, context read 5'→3' on that strand); default false")] bool includeReverseStrand = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence).Select(ToDto).ToList();
+        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence, includeReverseStrand).Select(ToDto).ToList();
         return new FindMethylationSitesResult(sites);
     }
 
     /// <summary>Compute CpG observed/expected ratio.</summary>
     [McpServerTool(Name = "cpg_observed_expected", Title = "Epigenetics — CpG O/E Ratio", ReadOnly = true)]
-    [Description("Compute CpG observed/expected ratio for a sequence.")]
+    [Description("Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.")]
     public static CpGObservedExpectedResult CpGObservedExpected(
         [Description("Nucleotide sequence")] string sequence)
     {
@@ -1027,18 +1048,21 @@ public partial class AnnotationTools
 
     /// <summary>Identify CpG islands using Gardiner-Garden &amp; Frommer criteria.</summary>
     [McpServerTool(Name = "find_cpg_islands", Title = "Epigenetics — Find CpG Islands", ReadOnly = true)]
-    [Description("Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E).")]
+    [Description("Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.")]
     public static FindCpGIslandsResult FindCpGIslands(
         [Description("Nucleotide sequence")] string sequence,
         [Description("Minimum island length (nt)")] int minLength = 200,
         [Description("Minimum GC fraction (0..1)")] double minGc = 0.5,
-        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6)
+        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6,
+        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)")] int joinGap = 100,
+        [Description("Search window in bp (omit = min(minLength, 200), the Takai & Jones window)")] int? windowLength = null,
+        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)")] int minWindowCpGCount = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var islands = EpigeneticsAnalyzer
-            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio)
+            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)
             .Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio))
             .ToList();
         return new FindCpGIslandsResult(islands);
@@ -1046,72 +1070,115 @@ public partial class AnnotationTools
 
     /// <summary>Simulate bisulfite conversion of a DNA sequence.</summary>
     [McpServerTool(Name = "simulate_bisulfite_conversion", Title = "Epigenetics — Simulate Bisulfite Conversion", ReadOnly = true)]
-    [Description("Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect.")]
+    [Description("Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result).")]
     public static SimulateBisulfiteConversionResult SimulateBisulfiteConversion(
         [Description("Nucleotide sequence")] string sequence,
-        [Description("0-based positions of methylated cytosines (protected from conversion); null for fully unmethylated")] IReadOnlyList<int>? methylatedPositions = null)
+        [Description("0-based positions of methylated cytosines (protected from conversion); null for fully unmethylated. For the bottom strand: the forward index of the opposite G")] IReadOnlyList<int>? methylatedPositions = null,
+        [Description("Convert the bottom strand instead of the top strand (forward G → A, the Bismark GA read orientation); default false")] bool reverseStrand = false,
+        [Description("Probability in [0,1] that an unprotected cytosine escapes conversion (incomplete conversion); default 0 = complete conversion")] double nonConversionRate = 0.0,
+        [Description("Seed of the random stream used when nonConversionRate > 0 (default 0); same arguments and seed give the same sequence")] int seed = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         IReadOnlySet<int>? set = methylatedPositions is null ? null : new HashSet<int>(methylatedPositions);
-        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, set);
+        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, set, nonConversionRate, seed, reverseStrand);
         return new SimulateBisulfiteConversionResult(converted);
     }
 
-    /// <summary>Compute per-CpG methylation levels from bisulfite reads.</summary>
+    /// <summary>Compute per-cytosine methylation levels from bisulfite reads.</summary>
     [McpServerTool(Name = "methylation_from_bisulfite", Title = "Epigenetics — Methylation From Bisulfite", ReadOnly = true)]
-    [Description("Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference.")]
+    [Description("Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG).")]
     public static FindMethylationSitesResult MethylationFromBisulfite(
         [Description("Reference DNA sequence")] string referenceSequence,
-        [Description("Bisulfite reads with 0-based start positions on the reference")] IReadOnlyList<BisulfiteReadDto> bisulfiteReads)
+        [Description("Bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand")] IReadOnlyList<BisulfiteReadDto> bisulfiteReads,
+        [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
+        [Description("Merge the top- and bottom-strand counts of every CpG into one unit (position of the top-strand C, context CG); default false")] bool mergeStrands = false,
+        [Description("With mergeStrands: also merge CHG sites (top C with the bottom cytosine two bases downstream); default false")] bool mergeChg = false,
+        [Description("With mergeStrands: do not merge a CpG whose two strands are both measured and differ in level by more than this fraction (Bismark --discordance / 100); default none")] double? maxStrandDiscordance = null)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             throw new ArgumentException("Reference sequence cannot be null or empty", nameof(referenceSequence));
         if (bisulfiteReads is null || bisulfiteReads.Count == 0)
             throw new ArgumentException("Bisulfite reads cannot be null or empty", nameof(bisulfiteReads));
 
-        var reads = bisulfiteReads.Select(r => (r.ReadSequence, r.StartPosition));
-        var sites = EpigeneticsAnalyzer
-            .CalculateMethylationFromBisulfite(referenceSequence, reads)
-            .Select(ToDto)
-            .ToList();
-        return new FindMethylationSitesResult(sites);
+        var contextSet = new HashSet<EpigeneticsAnalyzer.MethylationType>();
+        foreach (var name in contexts is { Count: > 0 } ? contexts : new[] { "CpG" })
+        {
+            if (!Enum.TryParse<EpigeneticsAnalyzer.MethylationType>(name, ignoreCase: true, out var type)
+                || type is not (EpigeneticsAnalyzer.MethylationType.CpG or EpigeneticsAnalyzer.MethylationType.CHG or EpigeneticsAnalyzer.MethylationType.CHH))
+                throw new ArgumentException($"Unknown context '{name}'. Expected CpG, CHG or CHH.", nameof(contexts));
+            contextSet.Add(type);
+        }
+
+        var reads = bisulfiteReads.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand));
+        IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites =
+            EpigeneticsAnalyzer.CalculateMethylationFromBisulfite(referenceSequence, reads, contextSet);
+        if (mergeStrands)
+            sites = EpigeneticsAnalyzer.MergeStrands(sites, mergeChg, maxStrandDiscordance);
+
+        return new FindMethylationSitesResult(sites.Select(ToDto).ToList());
     }
 
     /// <summary>Aggregate methylation sites into a global / CpG / CHG / CHH profile.</summary>
     [McpServerTool(Name = "methylation_profile", Title = "Epigenetics — Methylation Profile", ReadOnly = true)]
-    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation.")]
+    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012).")]
     public static MethylationProfileDto MethylationProfile(
-        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites)
+        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count (or give controlSites)")] double? nonConversionRate = null,
+        [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with a non-conversion rate (default 0.01)")] double fdr = 0.01,
+        [Description("Measured cytosines of an unmethylated control (lambda, chloroplast, ...); the non-conversion rate is Σ methylated reads / Σ coverage. Not together with nonConversionRate")] IReadOnlyList<MethylationSiteDto>? controlSites = null,
+        [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate or controlSites; default false")] bool subtractNonConversionRate = false)
     {
         ArgumentNullException.ThrowIfNull(sites);
+        if (controlSites is { Count: > 0 } && nonConversionRate is not null)
+            throw new ArgumentException("Give either nonConversionRate or controlSites, not both.", nameof(controlSites));
+        if (subtractNonConversionRate && nonConversionRate is null && controlSites is not { Count: > 0 })
+            throw new ArgumentException("subtractNonConversionRate needs nonConversionRate or controlSites.", nameof(subtractNonConversionRate));
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites.Select(FromDto));
+        double? rate = nonConversionRate;
+        if (controlSites is { Count: > 0 })
+            rate = EpigeneticsAnalyzer.EstimateNonConversionRate(controlSites.Select(FromDto));
+
+        var domainSites = sites.Select(FromDto);
+        var profile = rate is { } r
+            ? EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites, r, fdr)
+            : EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites);
+        if (subtractNonConversionRate)
+            profile = EpigeneticsAnalyzer.SubtractNonConversionRate(profile, rate!.Value);
         return ToDto(profile);
     }
 
     /// <summary>Identify differentially methylated regions between two samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window.")]
+    [Description("Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.")]
     public static FindDmrsResult FindDmrs(
-        [Description("Methylation sites for sample 1")] IReadOnlyList<MethylationSiteDto> sample1,
-        [Description("Methylation sites for sample 2")] IReadOnlyList<MethylationSiteDto> sample2,
-        [Description("Window size (bp)")] int windowSize = 1000,
-        [Description("Minimum mean methylation difference for a DMR (0..1)")] double minDifference = 0.25,
-        [Description("Minimum CpG count per window")] int minCpGCount = 3)
+        [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
+        [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
+        [Description("Tiling window width (bp)")] int windowSize = 1000,
+        [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
+        [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
+        [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
+        [Description("Multiple-testing adjustment of the Fisher p-values: 'SLIM' (methylKit default) or 'BH'")] string qValueMethod = "SLIM")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
         if (sample1.Count == 0 && sample2.Count == 0)
             throw new ArgumentException("Both samples cannot be empty", nameof(sample1));
 
+        var method = (qValueMethod ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "SLIM" => EpigeneticsAnalyzer.DmrQValueMethod.Slim,
+            "BH" => EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiHochberg,
+            _ => throw new ArgumentException("qValueMethod must be 'SLIM' or 'BH'", nameof(qValueMethod))
+        };
+
         var regions = EpigeneticsAnalyzer
             .FindDMRs(
                 sample1.Select(FromDto),
                 sample2.Select(FromDto),
-                windowSize, minDifference, minCpGCount)
-            .Select(r => new DmrDto(r.Start, r.End, r.MeanDifference, r.PValue, r.CpGCount, r.Annotation))
+                windowSize, minDifference, minCpGCount, maxQValue, method)
+            .Select(r => new DmrDto(r.Start, r.End, r.MeanDifference, r.PValue, r.CpGCount, r.Annotation, r.QValue))
             .ToList();
         return new FindDmrsResult(regions);
     }
@@ -1156,32 +1223,33 @@ public partial class AnnotationTools
         return new AnnotateHistoneModificationsResult(annotations);
     }
 
-    /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from per-position signal.</summary>
+    /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from a per-position score track (MACS3 bdgpeakcall).</summary>
     [McpServerTool(Name = "find_accessible_regions", Title = "Epigenetics — Find Accessible Regions", ReadOnly = true)]
-    [Description("Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal.")]
+    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
-        [Description("Signal threshold for an accessible position")] double threshold = 0.5,
+        [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
         [Description("Minimum region width (bp)")] int minWidth = 100,
-        [Description("Maximum gap between accessible positions before splitting a region (bp)")] int maxGap = 50)
+        [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
+        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
 
         var input = accessibilitySignal.Select(s => (s.Position, s.Signal));
         var regions = EpigeneticsAnalyzer
-            .FindAccessibleRegions(input, threshold, minWidth, maxGap)
+            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth)
             .Select(r => new AccessibilityRegionDto(
-                r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList()))
+                r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList(), r.SummitPosition))
             .ToList();
         return new FindAccessibleRegionsResult(regions);
     }
 
     /// <summary>Predict imprinted genes from allele-specific methylation differences.</summary>
     [McpServerTool(Name = "predict_imprinted_genes", Title = "Epigenetics — Predict Imprinted Genes", ReadOnly = true)]
-    [Description("Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences.")]
+    [Description("Flag candidate imprinted genes where the maternal- and paternal-allele methylation fractions (0..1) differ by at least minDifference (allelic-DMR screen; library policy, default 0.4 — published screens use 0.2-0.3). parentalOrigin names the parent whose allele is the more methylated one.")]
     public static PredictImprintedGenesResult PredictImprintedGenes(
         [Description("Per-gene allele-specific methylation values")] IReadOnlyList<ImprintedGeneInputDto> genes,
-        [Description("Minimum methylation difference between alleles")] double minDifference = 0.4)
+        [Description("Minimum methylation difference between alleles, in (0, 1]")] double minDifference = 0.4)
     {
         ArgumentNullException.ThrowIfNull(genes);
 
@@ -1217,7 +1285,7 @@ public partial class AnnotationTools
     // ================================
 
     private static MethylationSiteDto ToDto(EpigeneticsAnalyzer.MethylationSite s) =>
-        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage);
+        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
 
     private static EpigeneticsAnalyzer.MethylationSite FromDto(MethylationSiteDto s)
     {
@@ -1226,7 +1294,7 @@ public partial class AnnotationTools
                 $"Unknown methylation type '{s.Type}'. Expected one of: CpG, CHG, CHH, N6A, N4C.",
                 nameof(s));
         return new EpigeneticsAnalyzer.MethylationSite(
-            s.Position, type, s.Context, s.MethylationLevel, s.Coverage);
+            s.Position, type, s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
     }
 
     private static MethylationProfileDto ToDto(EpigeneticsAnalyzer.MethylationProfile p) =>
@@ -2845,17 +2913,25 @@ public partial class AnnotationTools
 
     /// <summary>Compute Transcripts-Per-Million (and FPKM) from raw counts and gene lengths.</summary>
     [McpServerTool(Name = "calculate_tpm", Title = "Transcriptome — Calculate TPM", ReadOnly = true)]
-    [Description("Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths.")]
+    [Description("Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. Optionally corrects for the fragment length (effective length = length - meanFragmentLength + 1, or a per-gene effectiveLength). A gene without a positive (effective) length gets TPM = FPKM = 0 and does not enter the TPM sum.")]
     public static CalculateTpmResult CalculateTpm(
-        [Description("Per-gene raw counts and lengths")] IReadOnlyList<GeneCountInputDto> geneCounts)
+        [Description("Per-gene raw counts (finite, >= 0), lengths and optional effective lengths")] IReadOnlyList<GeneCountInputDto> geneCounts,
+        [Description("Optional mean fragment length of the library (>= 1); used for genes without an effectiveLength")] double? meanFragmentLength = null,
+        [Description("Optional total number of mapped reads N for FPKM; default is the sum of all counts")] double? totalMappedReads = null)
     {
         ArgumentNullException.ThrowIfNull(geneCounts);
         if (geneCounts.Count == 0)
             throw new ArgumentException("geneCounts cannot be empty.", nameof(geneCounts));
 
-        var input = geneCounts.Select(g => (g.GeneId, g.RawCount, g.Length));
+        double EffectiveLength(GeneCountInputDto gene) =>
+            gene.EffectiveLength
+            ?? (meanFragmentLength is { } mean
+                ? TranscriptomeAnalyzer.CalculateEffectiveLength(gene.Length, mean)
+                : gene.Length);
+
+        var input = geneCounts.Select(g => (g.GeneId, g.RawCount, g.Length, EffectiveLength(g)));
         var expressions = TranscriptomeAnalyzer
-            .CalculateTPM(input)
+            .CalculateTPM(input, totalMappedReads)
             .Select(e => new GeneExpressionDto(e.GeneId, e.RawCount, e.TPM, e.FPKM, e.Length))
             .ToList();
         return new CalculateTpmResult(expressions);
@@ -2863,13 +2939,19 @@ public partial class AnnotationTools
 
     /// <summary>Quantile-normalize multiple expression vectors of equal length.</summary>
     [McpServerTool(Name = "quantile_normalize", Title = "Transcriptome — Quantile Normalize", ReadOnly = true)]
-    [Description("Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution.")]
+    [Description("Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. Tied values get the mean of their reference quantiles (tieMethod MeanOfQuantiles, default) or the quantile at their mean rank (QuantileAtMeanRank, as R limma/preprocessCore). Missing values are supported through missingValue.")]
     public static QuantileNormalizeResult QuantileNormalize(
-        [Description("Expression vectors per sample (all of equal length)")] IReadOnlyList<IReadOnlyList<double>> samples)
+        [Description("Expression vectors per sample (all of equal length)")] IReadOnlyList<IReadOnlyList<double>> samples,
+        [Description("Value of tied entries: MeanOfQuantiles (default) or QuantileAtMeanRank (R limma/preprocessCore)")] string tieMethod = "MeanOfQuantiles",
+        [Description("Optional number that marks a missing entry (e.g. -1); missing entries are returned as this number")] double? missingValue = null)
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Count == 0)
             throw new ArgumentException("samples cannot be empty.", nameof(samples));
+
+        if (!TryParseEnum<TranscriptomeAnalyzer.QuantileTieMethod>(tieMethod, out var ties))
+            throw new ArgumentException(
+                $"Unknown tieMethod '{tieMethod}'. Valid values: {string.Join(", ", Enum.GetNames<TranscriptomeAnalyzer.QuantileTieMethod>())}", nameof(tieMethod));
 
         int expectedLength = samples[0]?.Count ?? 0;
         for (int i = 0; i < samples.Count; i++)
@@ -2883,15 +2965,17 @@ public partial class AnnotationTools
         }
 
         var normalized = TranscriptomeAnalyzer
-            .QuantileNormalize(samples.Select(s => (IEnumerable<double>)s))
-            .Select(v => (IReadOnlyList<double>)v.ToList())
+            .QuantileNormalize(samples.Select(s => s.Select(x => x == missingValue ? double.NaN : x)), ties)
+            .Select(v => (IReadOnlyList<double>)v
+                .Select(x => double.IsNaN(x) && missingValue is { } marker ? marker : x)
+                .ToList())
             .ToList();
         return new QuantileNormalizeResult(normalized);
     }
 
     /// <summary>Log2-transform values with a pseudocount.</summary>
     [McpServerTool(Name = "log2_transform", Title = "Transcriptome — Log2 Transform", ReadOnly = true)]
-    [Description("Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data).")]
+    [Description("Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data). A sum of 0 is returned as \"-Infinity\" and a negative sum as \"NaN\".")]
     public static Log2TransformResult Log2Transform(
         [Description("Values to transform")] IReadOnlyList<double> values,
         [Description("Pseudocount added before taking log2 (avoids log(0))")] double pseudocount = 1.0)
@@ -2906,28 +2990,41 @@ public partial class AnnotationTools
 
     /// <summary>Differential expression analysis with log2 fold change, t-test, and BH correction.</summary>
     [McpServerTool(Name = "differential_expression", Title = "Transcriptome — Differential Expression", ReadOnly = true)]
-    [Description("Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR correction.")]
+    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
-        [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05)
+        [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
+        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
             throw new ArgumentException("expressionData cannot be empty.", nameof(expressionData));
 
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
-        var results = TranscriptomeAnalyzer
-            .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold)
-            .Select(r => new DifferentialExpressionDto(
-                r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation))
-            .ToList();
-        return new DifferentialExpressionResult(results);
+        IEnumerable<DifferentialExpressionDto> results = method switch
+        {
+            "welch-t" => TranscriptomeAnalyzer
+                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold).Select(ToDto),
+            "moderated-t" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedModerated(input, pValueThreshold, foldChangeThreshold).Select(ToDto),
+            "negative-binomial" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
+                .Select(r => new DifferentialExpressionDto(
+                    r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
+            _ => throw new ArgumentException(
+                $"Unknown method '{method}'; use 'welch-t', 'moderated-t' or 'negative-binomial'.", nameof(method)),
+        };
+        return new DifferentialExpressionResult(
+            results.OrderBy(r => double.IsNaN(r.PValue) ? double.PositiveInfinity : r.PValue).ToList());
+
+        static DifferentialExpressionDto ToDto(TranscriptomeAnalyzer.DifferentialExpression r) => new(
+            r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation);
     }
 
-    /// <summary>Pathway over-representation analysis (hypergeometric / Fisher approximation).</summary>
+    /// <summary>Pathway over-representation analysis (exact hypergeometric / one-sided Fisher test).</summary>
     [McpServerTool(Name = "over_representation_analysis", Title = "Transcriptome — Over-Representation Analysis", ReadOnly = true)]
-    [Description("Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation.")]
+    [Description("Pathway / gene-set over-representation analysis (ORA): fold enrichment, exact one-sided hypergeometric (Fisher) p-value and Benjamini-Hochberg adjusted p-value of every gene set that shares a gene with the list.")]
     public static OverRepresentationAnalysisResult OverRepresentationAnalysis(
         [Description("Differentially expressed gene IDs")] IReadOnlyList<string> differentiallyExpressedGenes,
         [Description("Pathway / gene-set definitions")] IReadOnlyList<PathwayInputDto> pathways,
@@ -2947,17 +3044,21 @@ public partial class AnnotationTools
             .PerformOverRepresentationAnalysis(deSet, pathwayInput, backgroundGeneCount)
             .Select(r => new EnrichmentResultDto(
                 r.PathwayId, r.PathwayName, r.GenesInPathway, r.OverlappingGenes,
-                r.EnrichmentScore, r.PValue, r.Genes.ToList()))
+                r.EnrichmentScore, r.PValue, r.Genes.ToList(), r.AdjustedPValue))
             .ToList();
         return new OverRepresentationAnalysisResult(results);
     }
 
-    /// <summary>Compute a GSEA-like running-sum enrichment score over a ranked gene list.</summary>
+    /// <summary>Compute the GSEA enrichment score of a gene set, optionally with a permutation test.</summary>
     [McpServerTool(Name = "enrichment_score", Title = "Transcriptome — Enrichment Score", ReadOnly = true)]
-    [Description("Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list.")]
+    [Description("GSEA running-sum enrichment score of a gene set in a ranked gene list. With rankingMetric the score is weighted by the metric (standard GSEA), without it unweighted (Kolmogorov-Smirnov). With permutations > 0 also the normalised score (NES), a gene-permutation p-value and the leading edge (pre-ranked GSEA).")]
     public static EnrichmentScoreResult EnrichmentScore(
         [Description("Gene IDs ordered by ranking metric (e.g., descending log2 fold change)")] IReadOnlyList<string> rankedGenes,
-        [Description("Gene IDs in the gene set being tested")] IReadOnlyList<string> geneSet)
+        [Description("Gene IDs in the gene set being tested")] IReadOnlyList<string> geneSet,
+        [Description("Optional ranking metric of every gene in rankedGenes; the genes are then sorted by decreasing metric")] IReadOnlyList<double>? rankingMetric = null,
+        [Description("Exponent of the ranking metric (1 = GSEA default, 0 = unweighted)")] double weight = 1.0,
+        [Description("Number of gene permutations; 0 computes the score only")] int permutations = 0,
+        [Description("Random seed of the permutations")] int seed = 1)
     {
         ArgumentNullException.ThrowIfNull(rankedGenes);
         ArgumentNullException.ThrowIfNull(geneSet);
@@ -2965,20 +3066,37 @@ public partial class AnnotationTools
             throw new ArgumentException("rankedGenes cannot be empty.", nameof(rankedGenes));
         if (geneSet.Count == 0)
             throw new ArgumentException("geneSet cannot be empty.", nameof(geneSet));
+        if (rankingMetric is not null && rankingMetric.Count != rankedGenes.Count)
+            throw new ArgumentException("rankingMetric must have one value per ranked gene.", nameof(rankingMetric));
+        if (permutations < 0)
+            throw new ArgumentException("permutations cannot be negative.", nameof(permutations));
 
-        var score = TranscriptomeAnalyzer.CalculateEnrichmentScore(rankedGenes, new HashSet<string>(geneSet));
-        return new EnrichmentScoreResult(score);
+        var set = new HashSet<string>(geneSet);
+        // Equal metrics keep the given order, so a list without metrics is scored as it is.
+        var genes = rankedGenes.Select((g, i) => (GeneId: g, Metric: rankingMetric?[i] ?? 1.0))
+            .OrderByDescending(g => g.Metric).ToList();
+        double score = TranscriptomeAnalyzer.CalculateEnrichmentScore(genes, set, weight);
+        if (permutations == 0)
+            return new EnrichmentScoreResult(score);
+
+        var tested = TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis(
+            genes, [("set", "set", set)], weight, permutations, minSize: 1, maxSize: int.MaxValue, seed);
+        return tested.Count == 0
+            ? new EnrichmentScoreResult(score)
+            : new EnrichmentScoreResult(
+                score, tested[0].NormalizedEnrichmentScore, tested[0].PValue, tested[0].LeadingEdge);
     }
 
     /// <summary>Compute Percent Spliced In (PSI) for skipped-exon candidates.</summary>
     [McpServerTool(Name = "find_skipped_exon_events", Title = "Transcriptome — Find Skipped Exon Events", ReadOnly = true)]
-    [Description("Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events.")]
+    [Description("Compute Percent Spliced In (PSI) of skipped-exon events from inclusion and skipping read counts: I/(I+S), or the rMATS length-normalized (I/lI)/(I/lI+S/lS) for exons that carry both effective lengths. Exons without reads are left out.")]
     public static FindSkippedExonEventsResult FindSkippedExonEvents(
-        [Description("Per-exon inclusion and skipping read counts")] IReadOnlyList<SkippedExonInputDto> exonData)
+        [Description("Per-exon inclusion and skipping read counts, optionally with the effective lengths of the two forms")] IReadOnlyList<SkippedExonInputDto> exonData)
     {
         ArgumentNullException.ThrowIfNull(exonData);
 
-        var input = exonData.Select(e => (e.GeneId, e.ExonStart, e.ExonEnd, e.InclusionReads, e.SkippingReads));
+        var input = exonData.Select(e => (e.GeneId, e.ExonStart, e.ExonEnd, e.InclusionReads, e.SkippingReads,
+            e.InclusionEffectiveLength, e.SkippingEffectiveLength));
         var events = TranscriptomeAnalyzer
             .FindSkippedExonEvents(input)
             .Select(ToDto)
@@ -2988,9 +3106,9 @@ public partial class AnnotationTools
 
     /// <summary>Detect splicing events with |delta-PSI| above a threshold across two conditions.</summary>
     [McpServerTool(Name = "detect_differential_splicing", Title = "Transcriptome — Detect Differential Splicing", ReadOnly = true)]
-    [Description("Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold.")]
+    [Description("Select splicing events whose PSI (0..1) differs between two conditions by at least the delta-PSI threshold. Effect-size filter without a significance test.")]
     public static DetectDifferentialSplicingResult DetectDifferentialSplicing(
-        [Description("Per-event PSI values in the two conditions")] IReadOnlyList<SplicingComparisonInputDto> splicingData,
+        [Description("Per-event PSI values (0..1) in the two conditions")] IReadOnlyList<SplicingComparisonInputDto> splicingData,
         [Description("Minimum |PSI(cond2) - PSI(cond1)| to report an event")] double deltaPsiThreshold = 0.1)
     {
         ArgumentNullException.ThrowIfNull(splicingData);
@@ -3021,7 +3139,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect isoform-usage switching between two conditions.</summary>
     [McpServerTool(Name = "detect_isoform_switching", Title = "Transcriptome — Detect Isoform Switching", ReadOnly = true)]
-    [Description("Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions.")]
+    [Description("Detect genes whose isoform usage shifts between two conditions: the expression fraction of one isoform rises and that of another falls by more than the threshold. The most expressed isoform need not change; no significance test.")]
     public static DetectIsoformSwitchingResult DetectIsoformSwitching(
         [Description("Per-isoform expression in two conditions")] IReadOnlyList<IsoformExpressionInputDto> isoformData,
         [Description("Minimum |delta-usage| (0..1) for an isoform to be considered switching")] double switchThreshold = 0.3)
@@ -3072,19 +3190,21 @@ public partial class AnnotationTools
         return new BuildCoexpressionNetworkResult(edges);
     }
 
-    /// <summary>Cluster genes by expression-profile correlation (k-means-like).</summary>
+    /// <summary>Cluster genes by expression-profile correlation (average-linkage hierarchical clustering).</summary>
     [McpServerTool(Name = "cluster_genes_by_expression", Title = "Transcriptome — Cluster Genes By Expression", ReadOnly = true)]
-    [Description("Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation.")]
+    [Description("Average-linkage hierarchical clustering of genes with the distance 1 - Pearson correlation of their expression profiles, cut into flat clusters; the representative of a cluster is its gene with the highest mean correlation.")]
     public static ClusterGenesByExpressionResult ClusterGenesByExpression(
         [Description("Per-gene expression profiles across samples")] IReadOnlyList<GeneProfileInputDto> geneProfiles,
         [Description("Number of clusters to form")] int numClusters = 5,
-        [Description("Minimum mean within-cluster correlation (currently informational)")] double correlationThreshold = 0.5)
+        [Description("Optional: clusters whose mean correlation with each other is below this are not joined, so more than numClusters clusters can remain")] double? correlationThreshold = null,
+        [Description("Optional gene sets; those over-represented in a cluster (BH-adjusted p < 0.05, given genes as background) are reported in enrichedFunctions")] IReadOnlyList<PathwayInputDto>? functionalGeneSets = null)
     {
         ArgumentNullException.ThrowIfNull(geneProfiles);
 
         var input = geneProfiles.Select(g => (g.GeneId, g.Expression));
         var clusters = TranscriptomeAnalyzer
-            .ClusterGenesByExpression(input, numClusters, correlationThreshold)
+            .ClusterGenesByExpression(input, numClusters, correlationThreshold, functionalGeneSets?.Select(p =>
+                (p.PathwayId, p.PathwayName, (IReadOnlySet<string>)new HashSet<string>(p.Genes))))
             .Select(c => new CoExpressionClusterDto(
                 c.ClusterId,
                 c.Genes.ToList(),
@@ -3103,7 +3223,8 @@ public partial class AnnotationTools
         [Description("Reads mapped to the reference")] double mappedReads,
         [Description("Reads mapped to exonic regions")] double exonicReads,
         [Description("Reads mapped to rRNA loci")] double rRnaReads,
-        [Description("Per-gene read counts (used to count detected genes with count > 0)")] IReadOnlyList<double> geneCounts)
+        [Description("Per-gene read counts (used to count detected genes)")] IReadOnlyList<double> geneCounts,
+        [Description("Reads from which a gene counts as detected; default any positive count, RNA-SeQC uses 5")] double minimumGeneReads = 0)
     {
         ArgumentNullException.ThrowIfNull(geneCounts);
         if (totalReads < 0) throw new ArgumentException("totalReads cannot be negative.", nameof(totalReads));
@@ -3112,13 +3233,14 @@ public partial class AnnotationTools
         if (rRnaReads < 0) throw new ArgumentException("rRnaReads cannot be negative.", nameof(rRnaReads));
 
         var (mappingRate, exonicRate, rrnaRate, detectedGenes) =
-            TranscriptomeAnalyzer.CalculateQualityMetrics(totalReads, mappedReads, exonicReads, rRnaReads, geneCounts);
+            TranscriptomeAnalyzer.CalculateQualityMetrics(
+                totalReads, mappedReads, exonicReads, rRnaReads, geneCounts, minimumGeneReads);
         return new RnaseqQualityMetricsResult(mappingRate, exonicRate, rrnaRate, detectedGenes);
     }
 
     /// <summary>Project samples onto top-2 principal components from the most variable genes.</summary>
     [McpServerTool(Name = "perform_pca", Title = "Transcriptome — Perform PCA", ReadOnly = true)]
-    [Description("Project samples onto the first two principal components computed from the most variable genes (approximate PCA).")]
+    [Description("Project samples onto the first two principal components of the most variable genes (centred, not scaled; as DESeq2 plotPCA), with the share of variance each explains. Use log-scale expression.")]
     public static PerformPcaResult PerformPca(
         [Description("Per-sample expression vectors (all of equal length)")] IReadOnlyList<SampleExpressionInputDto> samples,
         [Description("Number of top-variable genes to use")] int topGenes = 500)
@@ -3139,11 +3261,12 @@ public partial class AnnotationTools
         }
 
         var input = samples.Select(s => (s.SampleId, s.Expression));
-        var points = TranscriptomeAnalyzer
-            .PerformPCA(input, topGenes)
-            .Select(p => new PcaPointDto(p.SampleId, p.PC1, p.PC2))
+        var pca = TranscriptomeAnalyzer.AnalyzePrincipalComponents(input, topGenes, componentCount: 2);
+        var points = samples
+            .Select((sample, i) => new PcaPointDto(
+                sample.SampleId, pca.Scores[i].ElementAtOrDefault(0), pca.Scores[i].ElementAtOrDefault(1)))
             .ToList();
-        return new PerformPcaResult(points);
+        return new PerformPcaResult(points, pca.ExplainedVarianceRatio);
     }
 
     // ================================

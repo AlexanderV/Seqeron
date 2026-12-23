@@ -99,7 +99,7 @@ public class PhylogeneticsDifferentialTests
         // root( A:0.1 , inner( C:0.2 , D:0.25 ):0.3 )
         var root = Internal(0, Leaf("A", 0.1), Internal(0.3, Leaf("C", 0.2), Leaf("D", 0.25)));
         Assert.That(PhylogeneticAnalyzer.ToNewick(root),
-            Is.EqualTo("(A:0.1000,(C:0.2000,D:0.2500):0.3000);"));
+            Is.EqualTo("(A:0.1,(C:0.2,D:0.25):0.3);"));
     }
 
     // ---- Row 42: PHYLO-COMP-001 — unrooted RF vs brute bipartition symmetric difference ----

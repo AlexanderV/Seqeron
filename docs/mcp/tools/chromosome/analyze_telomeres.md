@@ -15,14 +15,15 @@ Analyze 5'/3' telomere repeat tracts on a chromosome sequence.
 ## Description
 
 Scans the two chromosome ends for telomeric repeats. The 3' end is matched against the repeat unit
-(`TTAGGG` by default); the 5' end is matched against its reverse complement (`CCCTAA`). Repeat
-windows are walked inward from each end while per-window similarity to the unit stays ≥ 0.7, summing
-the tract length and repeat purity. A telomere is "present" when its length ≥ `minTelomereLength`,
-and "critically short" when a present telomere is shorter than `criticalLength`.
+(`TTAGGG` by default); the 5' end is matched against its reverse complement (`CCCTAA`). As in
+`seqtk telo`, every k-mer that is a rotation of the unit scores +1 and every other one −`penalty`; the
+tract ends at the maximal score, and the scan stops once the score is more than `maxDrop` below it. A
+telomere is "present" when its length ≥ `minTelomereLength`. The result is "critically short" when any
+measured tract (length > 0) is shorter than `criticalLength`, also one too short to be present.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L393](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L393)
+- Source: [ChromosomeAnalyzer.cs#L507](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L507)
 
 ## Input Schema
 
@@ -34,6 +35,9 @@ and "critically short" when a present telomere is shorter than `criticalLength`.
 | `searchLength` | integer | No | End-region search length in bp (default 10000, > 0). |
 | `minTelomereLength` | integer | No | Minimum length to call a telomere present (default 500). |
 | `criticalLength` | integer | No | Critical shortening threshold (default 3000). |
+| `penalty` | integer | No | Score penalty of a non-repeat k-mer (default 1, ≥ 0). |
+| `maxDrop` | integer | No | Allowed drop below the maximal score (default 2000, ≥ 0). |
+| `variantRepeats` | string[] | No | Variant units that count as the repeat, same length, e.g. `TCAGGG`, `TGAGGG`, `TTGGGG` (default none). |
 
 ## Output Schema
 
@@ -42,8 +46,8 @@ and "critically short" when a present telomere is shorter than `criticalLength`.
 | `chromosome` | string | Echoed name. |
 | `has5PrimeTelomere` / `has3PrimeTelomere` | boolean | Telomere present at each end. |
 | `telomereLength5Prime` / `telomereLength3Prime` | integer | Tract length in bp. |
-| `repeatPurity5Prime` / `repeatPurity3Prime` | number | Fraction of matching bases in the tract. |
-| `isCriticallyShort` | boolean | True when a present telomere is below `criticalLength`. |
+| `repeatPurity5Prime` / `repeatPurity3Prime` | number | Fraction of scored positions in the tract that are repeat k-mers. |
+| `isCriticallyShort` | boolean | True when a measured tract is below `criticalLength`. |
 
 ## Errors
 
@@ -53,6 +57,8 @@ and "critically short" when a present telomere is shorter than `criticalLength`.
 | 1002 | Chromosome name cannot be null or empty |
 | 1003 | Telomere repeat cannot be null or empty |
 | 1004 | Search length must be positive |
+| 1005 | Penalty cannot be negative |
+| 1006 | Maximum drop cannot be negative |
 
 ## Example
 
@@ -73,4 +79,4 @@ with `CCCTAA` so no 5' telomere is called.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L393)
+- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L507)

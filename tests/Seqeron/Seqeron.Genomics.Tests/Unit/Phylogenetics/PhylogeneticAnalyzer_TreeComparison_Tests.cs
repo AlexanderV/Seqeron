@@ -1048,6 +1048,92 @@ public class PhylogeneticAnalyzer_TreeComparison_Tests
 
     #endregion
 
+    #region Review 2026-09 (B16): common leaf set, unambiguous names, cross-check values
+
+    // RF is defined on trees over one set of uniquely labelled leaves (Robinson & Foulds 1981);
+    // ape dist.topo and phangorn RF.dist stop on differing labels. Previously ((A,B),C) vs
+    // ((A,B),D) returned distance 0.
+    [TestCase("((A,B),C);", "((A,B),D);")]
+    [TestCase("((A,B),(C,D));", "((W,X),(Y,Z));")]
+    [TestCase("((A,B),(C,D));", "((A,B),C);")]
+    [TestCase("((A,A),(B,C));", "((A,B),(A,C));")]
+    public void RobinsonFoulds_DifferentOrDuplicateLeafNames_Throws(string newick1, string newick2)
+    {
+        var t1 = PhylogeneticAnalyzer.ParseNewick(newick1);
+        var t2 = PhylogeneticAnalyzer.ParseNewick(newick2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.RobinsonFouldsDistance(t1, t2));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.RobinsonFouldsDistance(t2, t1));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds(t1, t2));
+        });
+    }
+
+    [Test]
+    public void RobinsonFoulds_NullTree_Throws()
+    {
+        var tree = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D));");
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => PhylogeneticAnalyzer.RobinsonFouldsDistance(null!, tree));
+            Assert.Throws<ArgumentNullException>(() => PhylogeneticAnalyzer.RobinsonFouldsDistance(tree, null!));
+        });
+    }
+
+    // Expected values: DendroPy 5.1.3 symmetric_difference (rooted / unrooted). Leaf names that
+    // contain '|' previously collided in the joined clade keys and gave 0 for the first pair.
+    [TestCase("(('a','b|c'),'a|b','c',d);", "(('a|b','c'),'a','b|c',d);", 2, 2)]
+    [TestCase("((A,B),((C,D),(E,F)));", "(((A,B),C),(D,(E,F)));", 4, 2)]
+    [TestCase("((((A,B),C),D),E);", "((((E,D),C),B),A);", 6, 0)]
+    [TestCase("(((A,B,C),D),(E,F),G);", "((A,B),(C,D),(E,(F,G)));", 7, 5)]
+    public void RobinsonFoulds_MatchesDendroPy(string newick1, string newick2, int rooted, int unrooted)
+    {
+        var t1 = PhylogeneticAnalyzer.ParseNewick(newick1);
+        var t2 = PhylogeneticAnalyzer.ParseNewick(newick2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.RobinsonFouldsDistance(t1, t2), Is.EqualTo(rooted));
+            Assert.That(PhylogeneticAnalyzer.RobinsonFouldsDistance(t2, t1), Is.EqualTo(rooted));
+            Assert.That(PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds(t1, t2), Is.EqualTo(unrooted));
+            Assert.That(PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds(t2, t1), Is.EqualTo(unrooted));
+        });
+    }
+
+    [Test]
+    [Description("A repeated leaf name makes the queried taxon ambiguous; ((A,A),C) previously gave an MRCA for the absent B.")]
+    public void FindMRCA_AndPatristic_DuplicatedQueriedName_Throws()
+    {
+        var tree = PhylogeneticAnalyzer.ParseNewick("((A:1,A:1):1,C:1,D:1);");
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.FindMRCA(tree, "A", "B"));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.FindMRCA(tree, "C", "A"));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.PatristicDistance(tree, "A", "C"));
+            // A duplicate elsewhere does not affect unambiguous queries.
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(tree, "C", "D"), Is.EqualTo(2.0));
+        });
+    }
+
+    // Expected value: Biopython 1.89 Tree.distance (the branch above the MRCA is not counted).
+    [Test]
+    public void PatristicDistance_MatchesBiopython()
+    {
+        var tree = PhylogeneticAnalyzer.ParseNewick("(((A:0.2,B:0.3):0.7,C:1.1):0.4,(D:0.5,E:0.6):0.9):5;");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(tree, "A", "B"), Is.EqualTo(0.5).Within(1e-12));
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(tree, "A", "C"), Is.EqualTo(2.0).Within(1e-12));
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(tree, "B", "E"), Is.EqualTo(2.9).Within(1e-12));
+        });
+    }
+
+    #endregion
+
     // Bootstrap tests moved to the canonical PHYLO-BOOT-001 fixture:
     // PhylogeneticAnalyzer_Bootstrap_Tests.cs (the two prior weak tests were superseded).
 }

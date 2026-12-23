@@ -14,17 +14,21 @@ Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position si
 
 ## Description
 
-Scans position-sorted accessibility signal and merges runs of positions whose signal is at or above
-`threshold` into peaks, splitting whenever the gap between consecutive accessible positions exceeds
-`maxGap`. A peak is reported only if its span is at least `minWidth` bp. Each region carries its maximum
-signal (`accessibilityScore`) and a descriptive `peakType`: **Strong** (> 0.8), **Moderate** (> 0.5), or
-**Weak**. `nearbyGenes` is populated by downstream annotation and is empty here.
+MACS3 `bdgpeakcall` narrow-peak calling (Zhang et al. 2008, Genome Biol 9:R137) over a per-position score track,
+verified bin-for-bin against `macs3 bdgpeakcall` 3.1.0. Each sample covers `[position, position + binWidth)`
+(default 1 bp). A bin is accessible when `signal >= threshold`; accessible bins are merged while the gap between them
+(next start − previous end, bp) is **≤ `maxGap`**; a merged peak is reported only when its length (last end − first
+start) is **≥ `minWidth`** bp. Unsampled positions count as below the threshold. Each region carries its maximum
+signal (`accessibilityScore`), the MACS `summitPosition` (the middle one of the equal-valued runs tied for the maximum;
+a run's position is its midpoint) and a presentation label `peakType` (**Strong** > 0.8, **Moderate** > 0.5, else
+**Weak**; not part of MACS). `end` is the last covered base (inclusive; the MACS bed end is `end + 1`).
+`nearbyGenes` is populated by downstream annotation and is empty here.
 
-Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`.
+Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L991](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L991)
+- Source: [EpigeneticsAnalyzer.cs#L1335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1335)
 
 ## Input Schema
 
@@ -33,14 +37,16 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`.
 | `accessibilitySignal` | array | Yes | Per-position `{ position, signal }` |
 | `threshold` | number | No | Signal threshold for an accessible position (default 0.5) |
 | `minWidth` | integer | No | Minimum region width in bp (default 100) |
-| `maxGap` | integer | No | Maximum gap before splitting a region (default 50) |
+| `maxGap` | integer | No | Maximum gap in bp between accessible bins merged into one region (default 50) |
+| `binWidth` | integer | No | Width in bp of every sample's bin (default 1) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `regions[].start` | integer | Region start |
-| `regions[].end` | integer | Region end |
+| `regions[].end` | integer | Last covered base (inclusive) |
+| `regions[].summitPosition` | integer | MACS summit position |
 | `regions[].accessibilityScore` | number | Maximum signal in the region |
 | `regions[].peakType` | string | Strong / Moderate / Weak |
 | `regions[].nearbyGenes` | string[] | Nearby genes (empty here) |
@@ -50,16 +56,17 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`.
 | Code | Message |
 |------|---------|
 | 1001 | accessibilitySignal cannot be null |
+| — | NaN signal or threshold, duplicate positions, negative `minWidth`/`maxGap`, `binWidth` < 1 (`ArgumentException`/`ArgumentOutOfRangeException`) |
 
 ## Examples
 
 ### Example 1: Single strong peak
 
-Positions 0..200 at signal 0.9 (gaps ≤ maxGap) form one region wider than `minWidth`:
+Positions 0, 10, …, 200 at signal 0.9 (1-bp bins, 9-bp gaps ≤ maxGap) form one region wider than `minWidth`; the 21 non-adjacent 1-bp bins tie for the maximum, and the MACS summit is the middle one (the 11th, position 100):
 
 **Response:**
 ```json
-{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 0.9, "peakType": "Strong", "nearbyGenes": [] } ] }
+{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 0.9, "peakType": "Strong", "nearbyGenes": [], "summitPosition": 100 } ] }
 ```
 
 ### Example 2: All below threshold

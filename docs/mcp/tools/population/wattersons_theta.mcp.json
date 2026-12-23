@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateWattersonTheta",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L239",
-  "description": "Compute Watterson's θ estimator per site = S / (a₁·L) from segregating site count S, sample size n, and sequence length L.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L387",
+  "description": "Compute Watterson's θ per site, S / (a₁·L), from segregating site count, sample size and analysed length. Null when n < 2 or L = 0.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,7 +19,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "theta": { "type": "number", "description": "Watterson's θ per site; 0 when n < 2 or L ≤ 0." }
+      "theta": { "type": ["number", "null"], "description": "Watterson's θ per site; null when n < 2 or L = 0." }
     },
     "required": ["theta"]
   },
