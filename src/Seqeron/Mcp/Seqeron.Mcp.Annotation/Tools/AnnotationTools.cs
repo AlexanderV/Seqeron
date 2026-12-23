@@ -2990,12 +2990,12 @@ public partial class AnnotationTools
 
     /// <summary>Differential expression analysis with log2 fold change, t-test, and BH correction.</summary>
     [McpServerTool(Name = "differential_expression", Title = "Transcriptome — Differential Expression", ReadOnly = true)]
-    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.")]
+    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'moderated-t-trend': the same with a prior variance that follows the mean (limma-trend), for log2 counts per million; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
-        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
+        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
         [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
@@ -3007,14 +3007,16 @@ public partial class AnnotationTools
         {
             "welch-t" => TranscriptomeAnalyzer
                 .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold, pseudocount).Select(ToDto),
-            "moderated-t" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedModerated(input, pValueThreshold, foldChangeThreshold).Select(ToDto),
+            "moderated-t" or "moderated-t-trend" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedModerated(
+                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
+                .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(
-                $"Unknown method '{method}'; use 'welch-t', 'moderated-t' or 'negative-binomial'.", nameof(method)),
+                $"Unknown method '{method}'; use 'welch-t', 'moderated-t', 'moderated-t-trend' or 'negative-binomial'.", nameof(method)),
         };
         return new DifferentialExpressionResult(
             results.OrderBy(r => double.IsNaN(r.PValue) ? double.PositiveInfinity : r.PValue).ToList());

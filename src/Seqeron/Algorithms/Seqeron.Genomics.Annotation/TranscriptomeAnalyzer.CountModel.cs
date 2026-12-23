@@ -46,8 +46,8 @@ public static partial class TranscriptomeAnalyzer
 
     /// <summary>
     /// Differential expression of raw read counts between two conditions with the negative binomial model of DESeq2:
-    /// median-of-ratios size factors, dispersions shrunk towards a mean-dependent trend, Wald test, treatment of count
-    /// outliers and independent filtering.
+    /// median-of-ratios size factors, dispersions shrunk towards a mean-dependent trend (parametric, or a local regression where
+    /// the parametric fit fails), Wald test, treatment of count outliers and independent filtering.
     /// </summary>
     /// <param name="genes">Raw (not normalised) read counts per gene; the samples in the same order in every gene.</param>
     /// <param name="alpha">Significance threshold of the adjusted p-value; also the target of the independent filtering.</param>
@@ -151,16 +151,15 @@ public static partial class TranscriptomeAnalyzer
         public double PValue { get; set; } = double.NaN;
     }
 
-    // Trend α(μ) = Asymptotic + PerMean/μ, and the log-normal prior of the dispersions around it.
-    private sealed record DispersionPrior(double Asymptotic, double PerMean, double ResidualDeviation, double Variance)
+    // Trend of the dispersion over the mean normalised count, and the log-normal prior of the dispersions around it.
+    private sealed record DispersionPrior(Func<double, double> Trend, double ResidualDeviation, double Variance)
     {
-        public double Trend(double mean) => Asymptotic + PerMean / mean;
-
         public static DispersionPrior Estimate(List<CountFit> genes, CountDesign design)
         {
-            var (asymptotic, perMean) = FitDispersionTrend(genes);
-            var trend = new DispersionPrior(asymptotic, perMean, 0, SmallestPriorVariance);
-            var residuals = genes.Where(g => g.GeneDispersion >= 100 * MinDispersion)
+            var informative = genes.Where(g => g.GeneDispersion >= 100 * MinDispersion).ToList();
+            var trend = new DispersionPrior(
+                FitParametricTrend(genes) ?? FitLocalTrend(informative) ?? MeanDispersion(genes), 0, SmallestPriorVariance);
+            var residuals = informative
                 .Select(g => Math.Log(g.GeneDispersion) - Math.Log(trend.Trend(g.BaseMean)))
                 .ToList();
             if (residuals.Count == 0) return trend;
@@ -304,60 +303,87 @@ public static partial class TranscriptomeAnalyzer
     }
 
     // Gamma-family regression of the gene-wise dispersions on 1/mean; every round leaves out the genes that are far from the
-    // trend of the round before (Love et al., "Dispersion trend"). The trimmed mean dispersion when there is no such trend.
-    // The paper does not give the first trend. This one reproduces the coefficients of DESeq2; starting from a fit to all genes,
-    // a few outliers can keep the asymptote so high that they are never left out.
-    private static (double Asymptotic, double PerMean) FitDispersionTrend(List<CountFit> genes)
+    // trend of the round before (Love et al., "Dispersion trend"). Null when a round has no solution with two positive
+    // coefficients or the rounds do not converge. The paper gives neither the first trend nor the number of rounds: these
+    // values reproduce the coefficients of DESeq2 and its choice between this trend and the local one.
+    private static Func<double, double>? FitParametricTrend(List<CountFit> genes)
     {
-        const int MaxRounds = 100;
+        const int MaxRounds = 10;
         (double Asymptotic, double PerMean) previous = (0.1, 1);
         for (int round = 0; round < MaxRounds; round++)
         {
             var used = genes.Where(g =>
                 g.GeneDispersion / (previous.Asymptotic + previous.PerMean / g.BaseMean) is >= 1e-4 and < 15).ToList();
-            if (FitGammaTrend(used) is not { } trend) break;
+            if (FitGammaTrend(used, previous) is not { } trend) return null;
             if (Math.Pow(Math.Log(trend.Asymptotic / previous.Asymptotic), 2)
                 + Math.Pow(Math.Log(trend.PerMean / previous.PerMean), 2) < 1e-6)
             {
-                return trend;
+                return mean => trend.Asymptotic + trend.PerMean / mean;
             }
 
             previous = trend;
         }
 
-        var dispersions = genes.Select(g => g.GeneDispersion).Where(d => d > 10 * MinDispersion).Order().ToList();
-        if (dispersions.Count == 0) return (MinDispersion, 0);
-        int trimmed = (int)(0.001 * dispersions.Count);
-        return (dispersions.Skip(trimmed).Take(dispersions.Count - 2 * trimmed).Average(), 0);
+        return null;
     }
 
-    // Maximum-likelihood fit of the gamma-family GLM y ~ a + b/mean with identity link. For a given ratio r = b/a the best a
-    // is mean(y/(1 + r/mean)), which leaves a one-dimensional search over ln r. The likelihood can also grow towards a
-    // constant (r → 0) or towards a trend without asymptote (r → ∞); the best maximum in between is used, and without one the
-    // result is null.
-    private static (double Asymptotic, double PerMean)? FitGammaTrend(List<CountFit> genes)
+    // Local regression of ln dispersion on ln mean, weighted by the mean: the trend DESeq2 substitutes when the parametric
+    // one fails (manual page of estimateDispersions, fitType "local"). Null when there are too few genes for it.
+    private static Func<double, double>? FitLocalTrend(List<CountFit> genes)
     {
-        const double Negligible = 1e-6;
-        const double Step = 0.25;
         if (genes.Count == 0) return null;
+        var curve = LocalRegression.Fit(
+            genes.Select(g => Math.Log(g.BaseMean)).ToArray(),
+            genes.Select(g => Math.Log(g.GeneDispersion)).ToArray(),
+            genes.Select(g => g.BaseMean).ToArray());
+        return curve is null ? null : mean => Math.Exp(curve.Evaluate(Math.Log(mean)));
+    }
 
-        double Asymptote(double logRatio) => genes.Average(g => g.GeneDispersion / (1 + Math.Exp(logRatio) / g.BaseMean));
-        double Loss(double logRatio) =>
-            Math.Log(Asymptote(logRatio)) + genes.Average(g => StatisticsHelper.Log1P(Math.Exp(logRatio) / g.BaseMean));
+    // Trimmed mean dispersion, the same for every gene.
+    private static Func<double, double> MeanDispersion(List<CountFit> genes)
+    {
+        var dispersions = genes.Select(g => g.GeneDispersion).Where(d => d > 10 * MinDispersion).Order().ToList();
+        if (dispersions.Count == 0) return _ => MinDispersion;
+        int trimmed = (int)(0.001 * dispersions.Count);
+        double average = dispersions.Skip(trimmed).Take(dispersions.Count - 2 * trimmed).Average();
+        return _ => average;
+    }
 
-        double low = Math.Log(genes.Min(g => g.BaseMean) * Negligible);
-        double high = Math.Log(genes.Max(g => g.BaseMean) / Negligible);
-        double[] losses = Enumerable.Range(0, (int)Math.Ceiling((high - low) / Step) + 1).Select(i => Loss(low + i * Step)).ToArray();
-        int best = -1;
-        for (int i = 1; i < losses.Length - 1; i++)
+    // Gamma-family GLM y ~ a + b/mean with identity link by iteratively reweighted least squares (McCullagh & Nelder 1989, section
+    // 2.5): the weight of a gene is 1/fitted², and a step to a fitted value that is not positive is halved. The limits are the
+    // documented defaults of glm.control in R. For widely scattered dispersions the iteration can oscillate, or the best line can
+    // have a negative coefficient (then null).
+    private static (double Asymptotic, double PerMean)? FitGammaTrend(
+        List<CountFit> genes, (double Asymptotic, double PerMean) start)
+    {
+        const int MaxIterations = 25;
+        const double Tolerance = 1e-8;
+        double Fitted(CountFit gene, (double Asymptotic, double PerMean) line) => line.Asymptotic + line.PerMean / gene.BaseMean;
+        double Deviance((double Asymptotic, double PerMean) line) =>
+            2 * genes.Sum(g => g.GeneDispersion / Fitted(g, line) - 1 - Math.Log(g.GeneDispersion / Fitted(g, line)));
+
+        var trend = start;
+        double deviance = Deviance(trend);
+        for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
-            if (losses[i] < losses[i - 1] && losses[i] <= losses[i + 1] && (best < 0 || losses[i] < losses[best])) best = i;
+            double[] weights = genes.Select(g => Math.Pow(Fitted(g, trend), -2)).ToArray();
+            double total = weights.Sum();
+            double meanInverse = genes.Zip(weights, (g, w) => w / g.BaseMean).Sum() / total;
+            double meanDispersion = genes.Zip(weights, (g, w) => w * g.GeneDispersion).Sum() / total;
+            double slope = genes.Zip(weights, (g, w) => w * (1 / g.BaseMean - meanInverse) * (g.GeneDispersion - meanDispersion)).Sum()
+                           / genes.Zip(weights, (g, w) => w * Math.Pow(1 / g.BaseMean - meanInverse, 2)).Sum();
+            (double Asymptotic, double PerMean) next = (meanDispersion - slope * meanInverse, slope);
+            if (!double.IsFinite(next.Asymptotic) || !double.IsFinite(next.PerMean)) return null; // no genes, or all of one mean
+            while (genes.Any(g => Fitted(g, next) <= 0))
+                next = ((trend.Asymptotic + next.Asymptotic) / 2, (trend.PerMean + next.PerMean) / 2);
+
+            double nextDeviance = Deviance(next);
+            bool converged = Math.Abs(nextDeviance - deviance) < Tolerance * (Math.Abs(nextDeviance) + 0.1);
+            (trend, deviance) = (next, nextDeviance);
+            if (converged) break;
         }
 
-        if (best < 0) return null;
-        double ratio = GoldenSectionMinimum(Loss, low + (best - 1) * Step, low + (best + 1) * Step);
-        double asymptote = Asymptote(ratio);
-        return (asymptote, asymptote * Math.Exp(ratio));
+        return trend is { Asymptotic: > 0, PerMean: > 0 } ? trend : null;
     }
 
     private static double GoldenSectionMinimum(Func<double, double> function, double a, double b)
