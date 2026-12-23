@@ -54,6 +54,7 @@
 | `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
 | `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
 | `CalculateOutlierSignificance` | OncologyAnalyzer | Canonical | SAM FDR, pooled and gene-specific p-values; tests P7–P9 |
+| `DetectAberrantExpression` | OncologyAnalyzer | Canonical | OUTRIDER; tests O1–O5 |
 | `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
@@ -141,6 +142,16 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 | P7 | COPA, OS, ORT, MOST, over and under; 50 permutations, seed 3 | statistics, both p-values and FDR of `outlier_permutation_oracle.R` (8 cases) |
 | P8 | gene with a MAD of 0 | NaN, pooled results of the other genes unchanged; a value with 0.001 |
 | P9 | invalid arguments | exceptions |
+
+### 4.5 Aberrant expression from read counts (`OncologyAnalyzer_DetectAberrantExpression_Tests`; expected values from Bioconductor `OUTRIDER`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| O1 | 16 genes x 12 samples, no control for confounders | size factors, θ, means, p, FDR, z, log2 fold changes of the package |
+| O2 | two samples excluded from the fit | θ, means and p of the package |
+| O3 | two-sided p in both tails, down to 1e-84 | `pnbinom` of R, relative 1e-9 |
+| O4 | counts without overdispersion; caller's interval | θ at the limit |
+| O5 | invalid arguments | exceptions |
 
 ---
 

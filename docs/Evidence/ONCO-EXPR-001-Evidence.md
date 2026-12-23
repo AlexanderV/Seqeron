@@ -89,6 +89,18 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 
 **Permutation significance (added 2026-12-23).** Opened: Tusher et al. 2001 (PMC33173: "The estimated number of falsely significant genes was the average of the number of genes called significant from all 36 permutations"), Storey & Tibshirani 2003 (PMC170937, remark C: p-values from permuted labels), Tibshirani & Hastie 2007 section 4 (OS within SAM), Lian 2008 (MOST with "the SAM approach"), source of Bioconductor `qvalue` 2.46.0 `empPvals`. `outlier_permutation_oracle.R` takes the labels from `copa:::perm.mat` and the p-values from `qvalue::empPvals`, counts the SAM FDR and checks that it equals `p.adjust(pooled p, "BH")`. 24 random matrices, all four statistics in both directions, 4840 rows: identical (at most 5e-13). `empPvals(pool = TRUE)` counts null values equal to the observed one as smaller although its documentation says "greater than or equal"; the oracle lowers the observed values by 1e-9 to get the documented result.
 
+**OUTRIDER, test without control for confounders (added 2026-12-23).** Opened: Brechtmann et al. 2018, Material and Methods (PMC6288422, full text; Eq. 1-12), and the source of Bioconductor `OUTRIDER` 1.32.0 (licence CC BY-NC 4.0; only run and read). The package was installed in R 4.3.3; its import `txdbmaker::makeTxDbFromGFF` (gene lengths from a GTF, not used here) was redirected to `GenomicFeatures`. `outrider_oracle.R` runs it on the two count tables shipped with it (770 genes x 119 samples and 89 x 50 after removing genes without reads; not stored here), with the package's likelihood functions and strict optimiser settings:
+
+| | 770 x 119 | same, 3 samples excluded | 89 x 50 |
+|---|---|---|---|
+| size factors, largest absolute difference | 8e-15 | 8e-15 | 6e-15 |
+| θ, largest relative difference | 2.1e-5 | 2.2e-5 | 6.2e-6 |
+| log10 p, largest difference | 1.2e-4 | 6.4e-5 | 6.2e-5 |
+| z-scores | 5.2e-9 | 3.1e-9 | 1.3e-8 |
+| events with FDR ≤ 0.05 | 108 = 108 | 116 = 116 | 3 = 3 |
+
+With the default settings of the package 55 of 770 genes differ in θ by more than 1e-4 (θ above 1000, or fits that stopped early) and p by up to 0.024; the 108 events are the same.
+
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).
 
 ---
