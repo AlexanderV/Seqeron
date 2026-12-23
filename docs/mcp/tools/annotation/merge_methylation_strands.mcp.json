@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.MergeStrands",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L205",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214",
   "description": "Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). With maxStrandDiscordance, discordant pairs are not merged but returned separately.",
   "inputSchema": {
     "type": "object",

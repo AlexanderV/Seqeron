@@ -1,0 +1,65 @@
+# methylation_from_bisulfite_reads
+
+Align bisulfite reads (Bismark) and call per-cytosine methylation.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Annotation |
+| **Tool Name** | `methylation_from_bisulfite_reads` |
+| **Method ID** | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+The Bismark chain for single-end reads: [align_bisulfite_reads](align_bisulfite_reads.md), then the `methylation_call` and methylation-extractor stages of [methylation_from_bisulfite](methylation_from_bisulfite.md) on the uniquely aligned reads, per chromosome (top and bottom strand, `contexts` default CpG, `ignoreFivePrime` / `ignoreThreePrime` end trimming, `minBaseQuality`). Gapped alignments are called on Bismark's read-aligned context (deleted reference bases omitted, inserted and soft-clipped read bases shown as `X`), so a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The calls of the chain (5,565 cytosines / 6,623 calls non-directional, 3,942 / 4,400 directional, 2,101 / 2,241 PBAT, over the 714 simulated reads) are identical to `bismark` + `bismark_methylation_extractor` v0.24.2. Scope as for align_bisulfite_reads (single-end, small references).
+
+See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_bisulfite](methylation_from_bisulfite.md), [bisulfite_mbias](bisulfite_mbias.md).
+
+## Core Documentation Reference
+
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `chromosomes` | array | Yes | Reference chromosomes (unique names) |
+| `reads` | array | Yes | Single-end reads (name, sequence, optional Phred+33 qualities) |
+| `library` | string | No (default Directional) | Directional, NonDirectional or Pbat |
+| `contexts` | array | No | CpG, CHG and/or CHH; default ["CpG"] |
+| `scoreMinIntercept` | number | No (default 0) | Bismark --score_min intercept |
+| `scoreMinSlope` | number | No (default -0.2) | Bismark --score_min slope |
+| `ignoreFivePrime` | integer | No (default 0) | Bases ignored at the 5' end of every read |
+| `ignoreThreePrime` | integer | No (default 0) | Bases ignored at the 3' end of every read |
+| `minBaseQuality` | integer | No (default 0) | Skip calls of bases with Phred quality below this value (needs qualities) |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `chromosomes[]` | object | `chromosome` and its `sites[]` (`position`, `type`, `context`, `methylationLevel`, `coverage`, `reverseStrand`), ordered by position |
+| `report` | object | Alignment counts as in align_bisulfite_reads |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 1001 | Give at least one reference chromosome |
+| 1003 | library must be one of: 'Directional', 'NonDirectional', 'Pbat' |
+| 1003 | Invalid chromosome name / sequence, read name / sequence / qualities or score_min |
+
+## Examples
+
+### Example 1: Chain on the same reads (CpG calls of the top- and bottom-strand read)
+
+```json
+{"tool": "methylation_from_bisulfite_reads", "arguments": {"chromosomes": [{"name": "chrT", "sequence": "TTGACTCAGTTAGGCATCGATCCAGTACGTTAACGGATCAGTCATGACCTTAGGCAATCGACTAGCTTAGGATACGCATTCGAACTGATCAGGTCATTCGGACTAACGTAGCATGGTCCAATGCAGATTCGTACCAGTAGGCTTACAAGCTATGGCCATAGTCAGTTCAGGATCGTACAG"}], "reads": [{"name": "top", "sequence": "TTTAGTACGTTAATGGATCAGTTATGATTTTAGGTAATTGATTAGTTTAG"}, {"name": "bottom", "sequence": "GTTTGTAAGTTTATTGGTATGAATTTGTATTGGATTATGTTATGTTAGTT"}, {"name": "junk", "sequence": "ACGTACGTTTGCAGCATCGACGGGATTACACATACG"}]}}
+```
+
+**Response:**
+```json
+{"chromosomes": [{"chromosome": "chrT", "sites": [{"position": 27, "type": "CpG", "context": "CGT", "methylationLevel": 1, "coverage": 1, "reverseStrand": false}, {"position": 33, "type": "CpG", "context": "CGG", "methylationLevel": 0, "coverage": 1, "reverseStrand": false}, {"position": 58, "type": "CpG", "context": "CGA", "methylationLevel": 0, "coverage": 1, "reverseStrand": false}, {"position": 107, "type": "CpG", "context": "CGT", "methylationLevel": 0, "coverage": 1, "reverseStrand": true}, {"position": 130, "type": "CpG", "context": "CGA", "methylationLevel": 0, "coverage": 1, "reverseStrand": true}]}], "report": {"sequences": 3, "uniqueBest": 2, "unaligned": 1, "ambiguous": 0, "contextUnavailable": 0, "originalTop": 1, "originalBottom": 1, "complementaryToOriginalTop": 0, "complementaryToOriginalBottom": 0}}
+```
