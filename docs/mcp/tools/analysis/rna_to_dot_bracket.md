@@ -18,7 +18,7 @@ Inverse of `parse_dot_bracket`. Bracket families are assigned exactly as ViennaR
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1853](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1853)
+- Source: [RnaSecondaryStructure.cs#L1917](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1917)
 
 ## Input Schema
 
