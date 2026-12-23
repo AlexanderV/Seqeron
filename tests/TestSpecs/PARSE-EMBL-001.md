@@ -156,7 +156,7 @@ public static partial class FeatureLocationHelper
 | SHLD-19 | Parse_IdLine_ExtractsDataClass | Extract data class (STD, EST, etc.) | ✅ Covered |
 | SHLD-20 | Parse_IdLine_ExtractsTaxonomicDivision | Extract taxonomic division | ✅ Covered |
 | SHLD-21 | ParseFile_ValidFile_ParsesSuccessfully | Parse from file path | ✅ Covered |
-| SHLD-22 | ParseFile_InvalidPath_ReturnsEmpty | Handle missing file (returns empty) | ✅ Covered |
+| SHLD-22 | ParseFile_InvalidPath_Throws | Missing file throws (B20 F75) | ✅ Covered |
 | SHLD-23 | Parse_Reference_HasJournalLocation | Extract RL line journal location | ✅ Covered |
 | SHLD-24 | Parse_Reference_HasPubMed | Extract RX PUBMED cross-reference | ✅ Covered |
 | SHLD-25 | Parse_Reference_HasDOI | Extract RX DOI cross-reference | ✅ Covered |

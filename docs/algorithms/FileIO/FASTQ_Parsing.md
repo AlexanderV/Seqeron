@@ -72,7 +72,7 @@ Example Phred values from the current document are:[1][2]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | FASTQ text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Reader passed to `Parse(...)` | Parsed line by line |
 | `encoding` | `QualityEncoding` (shared with `QualityScoreAnalyzer`; one enum, F72) | `Auto` | Quality encoding used during decoding | `Auto` uses the repository's heuristic detector |

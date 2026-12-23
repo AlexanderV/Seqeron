@@ -195,11 +195,9 @@ public static partial class EmblParser
     /// <summary>
     /// Parses EMBL records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<EmblRecord> ParseFile(string filePath)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         using var reader = new StreamReader(filePath);
         foreach (var record in ReadRecords(reader))
         {

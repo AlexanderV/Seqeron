@@ -38,7 +38,7 @@
 | M21 | CalculateStatistics_ReturnsCorrectCounts | API Contract | Feature counting |
 | M22 | WriteToStream_GFF3Format_ValidOutput | GFF3 Spec | Correct output format |
 | M23 | WriteAndRead_Roundtrip_PreservesData | Standard behavior | Data integrity |
-| M24 | ParseFile_NonexistentFile_ReturnsEmpty | Error handling | Graceful failure |
+| M24 | ParseFile_NonexistentFile_Throws | Error handling | FileNotFoundException (B20 F75) |
 | M25 | ParseFile_ValidFile_ParsesRecords | API Contract | File I/O |
 | M26 | Parse_AttributeCaseSensitive | GFF3 Spec v1.26 | "attribute names are case sensitive" |
 | M27 | Parse_DoubleEncodedPercent_DecodedCorrectly | GFF3 Spec RFC 3986 | %25 → % without double-decoding |
@@ -156,7 +156,7 @@ Changed existing tests (old behaviour pinned, now spec behaviour): `FileIoFuzzTe
 | CalculateStatistics_ReturnsCorrectCounts | M21 | ✓ | ✅ Covered |
 | WriteToStream_GFF3Format_ValidOutput | M22 | ✓ | ⚠→✅ Fixed |
 | WriteAndRead_Roundtrip_PreservesData | M23 | ✓ | ✅ Covered |
-| ParseFile_NonexistentFile_ReturnsEmpty | M24 | ✓ | ✅ Covered |
+| ParseFile_NonexistentFile_Throws | M24 | ✓ | ✅ Covered |
 | ParseFile_ValidFile_ParsesRecords | M25 | ✓ | ✅ Covered |
 | Parse_AttributeCaseSensitive | M26 | ✓ | ✅ Covered |
 | Parse_DoubleEncodedPercent_DecodedCorrectly | M27 | ✓ | ✅ Covered |

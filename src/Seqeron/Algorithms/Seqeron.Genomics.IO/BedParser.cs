@@ -80,11 +80,9 @@ public static class BedParser
     /// <summary>
     /// Parses BED records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<BedRecord> ParseFile(string filePath, BedFormat format = BedFormat.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         using var reader = new StreamReader(filePath);
         foreach (var record in Parse(reader, format))
         {

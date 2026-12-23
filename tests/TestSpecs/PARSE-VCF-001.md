@@ -110,7 +110,7 @@
 
 | ID | Test | Rationale |
 |----|------|-----------|
-| S01 | ParseFile_NonexistentFile_ReturnsEmpty | File error handling |
+| S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |

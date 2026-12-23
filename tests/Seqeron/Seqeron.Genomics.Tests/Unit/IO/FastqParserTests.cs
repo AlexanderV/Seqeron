@@ -593,10 +593,10 @@ HHHH";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = FastqParser.ParseFile("nonexistent.fastq").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => FastqParser.ParseFile("nonexistent.fastq").ToList());
     }
 
     [Test]

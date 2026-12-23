@@ -42,11 +42,9 @@ public static class FastqParser
     /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>).
     /// </remarks>
     /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<FastqRecord> ParseFile(string filePath, QualityEncoding encoding = QualityEncoding.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {

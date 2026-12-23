@@ -105,7 +105,7 @@ Feature-location forms are:[3]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | GenBank text passed to `Parse(...)` | Null or empty input yields no records |
 | `locationStr` | `string` | required | Raw GenBank location string | Empty input yields a zeroed location |
 | `record` | `GenBankRecord` | required | Parsed record used by helper methods | Must already contain sequence and features |
@@ -134,7 +134,7 @@ Feature-location forms are:[3]
 
 ### 3.3 Preconditions and Validation
 
-`ParseFile(...)` and `Parse(...)` return no records for null, empty, or missing input. A record starts at a line beginning `LOCUS` (any preceding text is ignored) and ends at a line beginning `//` or at end of input. A location that is not valid INSDC syntax has no parts and `Start = End = 0`.
+`Parse(...)` returns no records for null or empty content; `ParseFile(...)` throws for a missing file. A record starts at a line beginning `LOCUS` (any preceding text is ignored) and ends at a line beginning `//` or at end of input. A location that is not valid INSDC syntax has no parts and `Start = End = 0`.
 
 ## 4. Algorithm
 
@@ -204,7 +204,7 @@ Checked against Biopython 1.89 on its GenBank test files (header fields, referen
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Empty or null input | Returns no records | Explicit early-return guards |
-| Missing file | Returns no records | `ParseFile(...)` checks for existence |
+| Missing file | `FileNotFoundException` | Same as the other IO parsers and Biopython |
 | Multiple records in one file | Each `LOCUS` ... `//` block | GenBank record delimiter handling |
 | `KEYWORDS   .` | Produces an empty keyword list | Repository normalization behavior |
 | Sequence lines with counts and spacing | Letters are extracted and uppercased | `ORIGIN` normalization |

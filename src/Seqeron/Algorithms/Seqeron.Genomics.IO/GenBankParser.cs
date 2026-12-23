@@ -151,14 +151,9 @@ public static partial class GenBankParser
     /// <summary>
     /// Parses GenBank records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<GenBankRecord> ParseFile(string filePath)
     {
-        if (string.IsNullOrEmpty(filePath))
-            yield break;
-
-        if (!File.Exists(filePath))
-            yield break;
-
         using var reader = new StreamReader(filePath);
         foreach (var record in ReadRecords(reader))
         {

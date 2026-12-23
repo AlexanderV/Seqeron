@@ -85,7 +85,7 @@ Location forms preserved from the current document are:[2]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | File path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | File path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | EMBL text passed to `Parse(...)` | Null or empty input yields no records |
 | `locationStr` | `string` | required | Raw location string passed to `ParseLocation(...)` | Empty input yields a zeroed location |
 | `record` | `EmblRecord` | required | Parsed record passed to extraction and feature helpers | Must already contain parsed sequence and features |

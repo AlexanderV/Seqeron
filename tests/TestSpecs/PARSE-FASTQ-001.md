@@ -123,7 +123,7 @@
 *Evidence: Wikipedia paired-end format description*
 
 #### M10. File I/O
-- **M10.1** ParseFile on non-existent file returns empty (no exception)
+- **M10.1** ParseFile on non-existent file throws FileNotFoundException (B20 F75)
 - **M10.2** ParseFile on valid file returns correct records
 - **M10.3** WriteToFile creates valid FASTQ format
 - **M10.4** Parse(WriteToFile content) reproduces records (round-trip)
@@ -242,7 +242,7 @@ None. All behavior is evidence-backed:
 | Parse_VeryLongSequence_HandledCorrectly | C1.2 |
 | Parse_UnicodeInHeader_HandledGracefully | C1.3 |
 | Parse_EmptyRecords_Skipped | S2.3 |
-| ParseFile_NonexistentFile_ReturnsEmpty | M10.1 |
+| ParseFile_NonexistentFile_Throws | M10.1 |
 | ParseFile_ValidFile_ParsesRecords | M10.2 |
 | WriteToFile_CreatesValidFastq | M10.3 |
 | WriteAndParseRoundTrip_PreservesRecords | M10.4 |

@@ -68,7 +68,7 @@ Zero-length features are allowed when `chromStart == chromEnd`, which represents
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | BED text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Streamed input passed to `Parse(...)` | Read line by line |
 | `format` | `BedParser.BedFormat` | `Auto` | Number of leading BED fields (BEDv1 "BEDn+m") | `Auto`: the first data line's field count fixes the layout (3-9 = BED3-BED9, 12+ = BED12, 10/11 = BED9 + custom since BED10/BED11 are prohibited[3]) and lines with another count are skipped. Explicit `BED3`/`BED4`/`BED5`/`BED6`/`BED12`: exactly that many BED fields are parsed, further fields are custom and ignored (BED6 reads BED6+4 narrowPeak, as `bedToBigBed -type=bed6+4` does[4]); a line with fewer fields is skipped |
