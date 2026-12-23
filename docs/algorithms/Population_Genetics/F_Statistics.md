@@ -201,6 +201,16 @@ Violations of the constraints above throw `ArgumentOutOfRangeException`; unequal
 |-----------|------|-------|-------|
 | Heterozygosity-based $F_{IT}$ across $L$ loci | O(L) | O(1) | One pass over the supplied locus summaries |
 
+### 4.D Weir & Cockerham for r populations and multi-allelic loci; Nei & Chesser G_ST
+
+`CalculateWeirCockerham(loci)` takes genotypes (locus → population → individual → `(allele1, allele2)`, allele < 0 = missing, an individual with a missing allele is left out of that locus). Per locus, populations without a genotyped individual are dropped; $r$ is the number left, $n_i$ their numbers of individuals, $\bar n = \sum n_i / r$, $n_c = (\sum n_i - \sum n_i^2/\sum n_i)/(r-1)$. For **each allele** $u$: $\tilde p_{i}$ its frequency in population $i$, $\bar p = \sum n_i \tilde p_i/\sum n_i$, $s^2 = \sum n_i(\tilde p_i-\bar p)^2/((r-1)\bar n)$, $\bar h$ = (heterozygous individuals carrying $u$)/$\sum n_i$, and $a, b, c$ as in section 2.A (eqs. 2-4 of Weir & Cockerham 1984, unchanged for $r > 2$). The components are summed over the alleles of a locus (per-locus θ, F, f) and over all analysed loci (overall ratios of sums). A locus with $r < 2$ or $\bar n \le 1$ is skipped and reported as not analysed.
+
+`CalculateNeiGst(loci, estimator)` returns per locus and overall the gene diversities. **Nei & Chesser (1983)** (`NeiChesser1983`, hierfstat `basic.stats`): with $\tilde n$ the harmonic mean of the $n_i$ ($s$ populations), $\bar H_o$ the mean observed heterozygosity, $\overline{\sum p^2}$ the mean over populations of $\sum_u p_{iu}^2$ and $\bar x_u$ the mean allele frequency,
+
+$$ \tilde H_S = \frac{\tilde n}{\tilde n-1}\left[1-\overline{\textstyle\sum p^2}-\frac{\bar H_o}{2\tilde n}\right],\quad \tilde H_T = 1-\sum_u \bar x_u^2+\frac{\tilde H_S}{\tilde n s}-\frac{\bar H_o}{2\tilde n s},\quad D_{ST}=\tilde H_T-\tilde H_S,\quad G_{ST}=D_{ST}/\tilde H_T $$
+
+$D'_{ST}=\frac{s}{s-1}D_{ST}$, $H'_T = \tilde H_S + D'_{ST}$, $G'_{ST}=D'_{ST}/H'_T$ (hierfstat `Fstp`), Jost's $D = D'_{ST}/(1-\tilde H_S)$ (`Dest`), $F_{IS}=1-\bar H_o/\tilde H_S$. Overall values use the means over loci of $H_o, H_S, H_T, D_{ST}, H'_T, D'_{ST}$ (a locus whose statistic is infinite or undefined is left out of that mean). `AlleleSampling` (R mmod): $\tilde H_S = \frac{2\tilde n}{2\tilde n-1}\overline{(1-\sum p^2)}$, $\tilde H_T = (1-\sum\bar x_u^2)+\tilde H_S/(2\tilde n s)$ (no observed-heterozygosity term), Hedrick's $G'_{ST}=s D_{ST}/((s H_T-H_S)(1-H_S))$ and Jost's $D=D_{ST}/(1-H_S)\cdot s/(s-1)$.
+
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
@@ -213,7 +223,7 @@ All multi-locus values are ratios of sums. The `Wright` options are plug-in valu
 
 ### 5.3 Conformance to Theory / Spec
 
-Cross-checked on 200 random data sets (1–7 loci, 2–59 individuals per population): Weir & Cockerham θ, f, F and Hudson $F_{ST}$ agree with scikit-allel 1.3.13 (max difference 4.4e-16); θ and f agree with hierfstat 0.5-11 `wc` (1e-15).
+Genotype-level `CalculateWeirCockerham` / `CalculateNeiGst` (2026-12-23, audit A15, A16): 150 random data sets (1-5 loci, 2-5 populations, 2-6 alleles, 3-30 individuals per population and locus, up to 25 % missing genotypes) agree with hierfstat 0.5-11 `wc` (θ, f; max |Δ| 7e-16), scikit-allel 1.3.13 `weir_cockerham_fst` (F, θ, f; 149 data sets to 3e-16; the 150th has a population with no genotype at one locus, which scikit-allel counts in r and hierfstat drops, as here), hierfstat `basic.stats` (Ho, Hs, Ht, Dst, Htp, Dstp, Fst, Fstp, Fis, Dest; max |Δ| 1.5e-15) and R mmod 1.3.3 `Gst_Nei`, `Gst_Hedrick`, `D_Jost` (max |Δ| 2e-15). The two-population summary-count method was cross-checked on 200 random data sets (1–7 loci, 2–59 individuals per population): Weir & Cockerham θ, f, F and Hudson $F_{ST}$ agree with scikit-allel 1.3.13 (max difference 4.4e-16); θ and f agree with hierfstat 0.5-11 `wc` (1e-15).
 
 ## 6. Edge Cases and Limitations
 
@@ -229,7 +239,7 @@ Cross-checked on 200 random data sets (1–7 loci, 2–59 individuals per popula
 
 ### 6.2 Limitations
 
-`CalculateFStatistics` compares two populations at biallelic loci. Loci are matched by position, not by identifier. $F_{ST}$ is not a metric distance.
+`CalculateFStatistics` compares two populations at biallelic loci from summary counts; for more populations, multi-allelic loci or genotype input use `CalculateWeirCockerham` (section 4.D). `CalculateNeiGst` is diploid only. Loci are matched by position, not by identifier. $F_{ST}$ is not a metric distance.
 
 ## 7. Examples and Related Material
 

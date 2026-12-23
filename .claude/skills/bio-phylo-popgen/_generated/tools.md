@@ -21,6 +21,7 @@
 | `tree_length` | Phylogenetics | `PhylogeneticAnalyzer.CalculateTreeLength` | [doc](../../../../docs/mcp/tools/phylogenetics/tree_length.md) |
 | `allele_frequencies` | Population | `PopulationGeneticsAnalyzer.CalculateAlleleFrequencies` | [doc](../../../../docs/mcp/tools/population/allele_frequencies.md) |
 | `diversity_statistics` | Population | `PopulationGeneticsAnalyzer.CalculateDiversityStatistics` | [doc](../../../../docs/mcp/tools/population/diversity_statistics.md) |
+| `ehh_decay` | Population | `PopulationGeneticsAnalyzer.CalculateEhhDecay` | [doc](../../../../docs/mcp/tools/population/ehh_decay.md) |
 | `estimate_ancestry` | Population | `PopulationGeneticsAnalyzer.EstimateAncestry` | [doc](../../../../docs/mcp/tools/population/estimate_ancestry.md) |
 | `f_statistics` | Population | `PopulationGeneticsAnalyzer.CalculateFStatistics` | [doc](../../../../docs/mcp/tools/population/f_statistics.md) |
 | `filter_variants_by_maf` | Population | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../../../docs/mcp/tools/population/filter_variants_by_maf.md) |
@@ -29,15 +30,24 @@
 | `hardy_weinberg_multiallelic_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_multiallelic_test.md) |
 | `hardy_weinberg_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinberg` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_test.md) |
 | `hardy_weinberg_x_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_x_test.md) |
+| `ihh12_from_haplotypes` | Population | `PopulationGeneticsAnalyzer.CalculateIhh12` | [doc](../../../../docs/mcp/tools/population/ihh12_from_haplotypes.md) |
+| `ihs_from_haplotypes` | Population | `PopulationGeneticsAnalyzer.CalculateIHS` | [doc](../../../../docs/mcp/tools/population/ihs_from_haplotypes.md) |
+| `ihs_unphased` | Population | `PopulationGeneticsAnalyzer.CalculateUnphasedIHS` | [doc](../../../../docs/mcp/tools/population/ihs_unphased.md) |
 | `inbreeding_from_roh` | Population | `PopulationGeneticsAnalyzer.CalculateInbreedingFromROH` | [doc](../../../../docs/mcp/tools/population/inbreeding_from_roh.md) |
 | `integrated_haplotype_score` | Population | `PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions)` | [doc](../../../../docs/mcp/tools/population/integrated_haplotype_score.md) |
 | `linkage_disequilibrium` | Population | `PopulationGeneticsAnalyzer.CalculateLD` | [doc](../../../../docs/mcp/tools/population/linkage_disequilibrium.md) |
 | `minor_allele_frequency` | Population | `PopulationGeneticsAnalyzer.CalculateMAF` | [doc](../../../../docs/mcp/tools/population/minor_allele_frequency.md) |
+| `nei_gst` | Population | `PopulationGeneticsAnalyzer.CalculateNeiGst` | [doc](../../../../docs/mcp/tools/population/nei_gst.md) |
+| `nsl_from_haplotypes` | Population | `PopulationGeneticsAnalyzer.CalculateNsl` | [doc](../../../../docs/mcp/tools/population/nsl_from_haplotypes.md) |
 | `nucleotide_diversity` | Population | `PopulationGeneticsAnalyzer.CalculateNucleotideDiversity` | [doc](../../../../docs/mcp/tools/population/nucleotide_diversity.md) |
 | `pairwise_fst` | Population | `PopulationGeneticsAnalyzer.CalculatePairwiseFst` | [doc](../../../../docs/mcp/tools/population/pairwise_fst.md) |
+| `rehh_cross_population` | Population | `PopulationGeneticsAnalyzer.CompareRehhPopulations` | [doc](../../../../docs/mcp/tools/population/rehh_cross_population.md) |
+| `rehh_scan` | Population | `PopulationGeneticsAnalyzer.ScanRehh` | [doc](../../../../docs/mcp/tools/population/rehh_scan.md) |
 | `runs_of_homozygosity` | Population | `PopulationGeneticsAnalyzer.FindROH` | [doc](../../../../docs/mcp/tools/population/runs_of_homozygosity.md) |
 | `scan_selection_signals` | Population | `PopulationGeneticsAnalyzer.ScanForSelection(regions, thresholds)` | [doc](../../../../docs/mcp/tools/population/scan_selection_signals.md) |
 | `tajimas_d` | Population | `PopulationGeneticsAnalyzer.CalculateTajimasD` | [doc](../../../../docs/mcp/tools/population/tajimas_d.md) |
 | `wattersons_theta` | Population | `PopulationGeneticsAnalyzer.CalculateWattersonTheta` | [doc](../../../../docs/mcp/tools/population/wattersons_theta.md) |
+| `weir_cockerham_fst` | Population | `PopulationGeneticsAnalyzer.CalculateWeirCockerham` | [doc](../../../../docs/mcp/tools/population/weir_cockerham_fst.md) |
+| `xpehh_scan` | Population | `PopulationGeneticsAnalyzer.ScanXpEhh` | [doc](../../../../docs/mcp/tools/population/xpehh_scan.md) |
 
 <!-- END generated -->

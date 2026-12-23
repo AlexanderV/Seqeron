@@ -1,0 +1,11 @@
+# file: hla_nom.txt
+# date: 2099-01-01
+# version: IPD-IMGT/HLA 3.99.0
+# origin: https://example.invalid/synthetic/hla_nom.txt
+# repository: https://example.invalid/synthetic/hla_nom.txt
+# author: Seqeron test fixture (SYNTHETIC, not IPD-IMGT/HLA data)
+A;90;19680101;;;
+A*;90:01:01:01;19890801;;;
+A*;90:01:01:02N;20050429;;;
+A*;9005N;19990216;20010717;90:01:01:02N;Sequence identical
+Cw;11;19871121;19911114;1;Sequence error

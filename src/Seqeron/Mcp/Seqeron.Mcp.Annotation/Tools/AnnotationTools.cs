@@ -1185,15 +1185,17 @@ public partial class AnnotationTools
 
     /// <summary>Predict chromatin state from histone modification signal levels.</summary>
     [McpServerTool(Name = "predict_chromatin_state", Title = "Epigenetics — Predict Chromatin State", ReadOnly = true)]
-    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1).")]
+    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). method 'Roadmap18' (default) decodes the locus with the published Roadmap Epigenomics 18-state ChromHMM model (stationary prior) and collapses the state to the nine-class summary; 'Roadmap15' uses the 15-state core-marks model (H3K27ac unused); 'SignatureTable' is the legacy hand-written rule (agrees with the 18-state model on 39/64 binary patterns).")]
     public static PredictChromatinStateResult PredictChromatinState(
         [Description("H3K4me3 signal (active promoter), 0..1")] double h3k4me3,
         [Description("H3K4me1 signal (enhancer), 0..1")] double h3k4me1,
         [Description("H3K27ac signal (active enhancer/promoter), 0..1")] double h3k27ac,
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
-        [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3)
+        [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
+        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
     {
+        var decoder = ParseChromatinMethod(method);
         ValidateSignal(h3k4me3, nameof(h3k4me3));
         ValidateSignal(h3k4me1, nameof(h3k4me1));
         ValidateSignal(h3k27ac, nameof(h3k27ac));
@@ -1202,21 +1204,23 @@ public partial class AnnotationTools
         ValidateSignal(h3k9me3, nameof(h3k9me3));
 
         var state = EpigeneticsAnalyzer.PredictChromatinState(
-            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3);
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, method: decoder);
         return new PredictChromatinStateResult(state.ToString());
     }
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model; 'SignatureTable' is the legacy single-mark table. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
-        [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications)
+        [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
+        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
+        var decoder = ParseChromatinMethod(method);
 
         var input = modifications.Select(m => (m.Start, m.End, m.Mark, m.Signal));
         var annotations = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(input)
+            .AnnotateHistoneModifications(input, method: decoder)
             .Select(h => new HistoneModificationAnnotationDto(
                 h.Start, h.End, h.Mark, h.Signal, h.PredictedState.ToString()))
             .ToList();
@@ -1225,19 +1229,22 @@ public partial class AnnotationTools
 
     /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from a per-position score track (MACS3 bdgpeakcall).</summary>
     [McpServerTool(Name = "find_accessible_regions", Title = "Epigenetics — Find Accessible Regions", ReadOnly = true)]
-    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit. Each sample covers [position, position + binWidth).")]
+    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit; peakType is the constant 'narrowPeak' (MACS output class, not a strength grade). nearbyGenes lists the ids of the optional genes intervals that overlap the region. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
         [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
         [Description("Minimum region width (bp)")] int minWidth = 100,
         [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
-        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1)
+        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1,
+        [Description("Optional gene/feature intervals (id, start, end; half-open) in the signal's coordinates; overlapping ones populate nearbyGenes")] IReadOnlyList<GeneIntervalInputDto>? genes = null)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
 
         var input = accessibilitySignal.Select(s => (s.Position, s.Signal));
+        var features = (genes ?? Array.Empty<GeneIntervalInputDto>())
+            .Select(g => new EpigeneticsAnalyzer.GeneAnnotation(g.Id, g.Start, g.End)).ToList();
         var regions = EpigeneticsAnalyzer
-            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth)
+            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth, features)
             .Select(r => new AccessibilityRegionDto(
                 r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList(), r.SummitPosition))
             .ToList();
@@ -1246,17 +1253,40 @@ public partial class AnnotationTools
 
     /// <summary>Predict imprinted genes from allele-specific methylation differences.</summary>
     [McpServerTool(Name = "predict_imprinted_genes", Title = "Epigenetics — Predict Imprinted Genes", ReadOnly = true)]
-    [Description("Flag candidate imprinted genes where the maternal- and paternal-allele methylation fractions (0..1) differ by at least minDifference (allelic-DMR screen; library policy, default 0.4 — published screens use 0.2-0.3). parentalOrigin names the parent whose allele is the more methylated one.")]
+    [Description("Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion. criterion 'Akbari2022Delta' (default): |maternal - paternal| > 0.20 (Akbari 2022 eLife; its p < 0.001 leg needs read counts); 'Court2014': average |Δ| > 0.30 over >= 3 informative probes (probeCount required; optional normalMethylation applies Court's intermediate-methylation conditions); 'Legacy': |Δ| >= minDifference (default 0.4, library policy) with the unsourced relative score. imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.")]
     public static PredictImprintedGenesResult PredictImprintedGenes(
-        [Description("Per-gene allele-specific methylation values")] IReadOnlyList<ImprintedGeneInputDto> genes,
-        [Description("Minimum methylation difference between alleles, in (0, 1]")] double minDifference = 0.4)
+        [Description("Per-gene allele-specific methylation values (probeCount required for Court2014)")] IReadOnlyList<ImprintedGeneInputDto> genes,
+        [Description("Minimum methylation difference between alleles, in (0, 1]; used only by criterion 'Legacy'")] double minDifference = 0.4,
+        [Description("Criterion: 'Akbari2022Delta' (default), 'Court2014' or 'Legacy'")] string criterion = "Akbari2022Delta")
     {
         ArgumentNullException.ThrowIfNull(genes);
 
-        var input = genes.Select(g =>
-            (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation));
-        var imprinted = EpigeneticsAnalyzer
-            .PredictImprintedGenes(input, minDifference)
+        IEnumerable<EpigeneticsAnalyzer.ImprintedGene> result;
+        switch (criterion)
+        {
+            case "Legacy":
+                result = EpigeneticsAnalyzer.PredictImprintedGenes(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)), minDifference);
+                break;
+            case "Akbari2022Delta":
+                result = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)),
+                    EpigeneticsAnalyzer.ImprintingCriterion.Akbari2022Delta);
+                break;
+            case "Court2014":
+                if (genes.Any(g => g.ProbeCount is null))
+                    throw new ArgumentException("criterion 'Court2014' requires probeCount for every gene.", nameof(genes));
+                var normal = genes.Where(g => g.NormalMethylation.HasValue)
+                    .ToDictionary(g => g.GeneId, g => g.NormalMethylation!.Value);
+                result = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation, g.ProbeCount!.Value)),
+                    EpigeneticsAnalyzer.ImprintingCriterion.Court2014, normal);
+                break;
+            default:
+                throw new ArgumentException("criterion must be 'Akbari2022Delta', 'Court2014' or 'Legacy'", nameof(criterion));
+        }
+
+        var imprinted = result
             .Select(g => new ImprintedGeneDto(
                 g.GeneId, g.Start, g.End, g.ImprintingScore, g.ParentalOrigin, g.HasDMR))
             .ToList();
@@ -1308,6 +1338,14 @@ public partial class AnnotationTools
             p.MethylationByPosition
                 .Select(x => new MethylationByPositionDto(x.Position, x.Level))
                 .ToList());
+
+    private static EpigeneticsAnalyzer.ChromatinStateMethod ParseChromatinMethod(string method) => method switch
+    {
+        "Roadmap18" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap18,
+        "Roadmap15" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap15,
+        "SignatureTable" => EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable,
+        _ => throw new ArgumentException("method must be 'Roadmap18', 'Roadmap15' or 'SignatureTable'", nameof(method))
+    };
 
     private static void ValidateSignal(double value, string name)
     {
@@ -2648,19 +2686,21 @@ public partial class AnnotationTools
 
     /// <summary>Identify discordant read pairs (interchromosomal, abnormal insert, abnormal orientation).</summary>
     [McpServerTool(Name = "find_discordant_pairs", Title = "SV — Find Discordant Pairs", ReadOnly = true)]
-    [Description("Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation).")]
+    [Description("Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation; BreakDancer classes). Mates may be given in either order.")]
     public static FindDiscordantPairsResult FindDiscordantPairs(
         [Description("Read pairs to evaluate")] IReadOnlyList<ReadPairInputDto> readPairs,
         [Description("Expected insert size (nt) for the library")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
-        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000)
+        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000,
+        [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
+        [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
 
         var input = readPairs.Select(p =>
             (p.ReadId, p.Chr1, p.Pos1, p.Strand1, p.Chr2, p.Pos2, p.Strand2, p.InsertSize));
         var pairs = StructuralVariantAnalyzer
-            .FindDiscordantPairs(input, expectedInsertSize, insertSizeStdDev, maxInsertSize: maxInsertSize)
+            .FindDiscordantPairs(input, expectedInsertSize, insertSizeStdDev, cutoffSd, maxInsertSize, matePairLibrary)
             .Select(ToDto)
             .ToList();
         return new FindDiscordantPairsResult(pairs);
@@ -2668,16 +2708,25 @@ public partial class AnnotationTools
 
     /// <summary>Cluster discordant read pairs into structural-variant candidates.</summary>
     [McpServerTool(Name = "cluster_discordant_pairs", Title = "SV — Cluster Discordant Pairs", ReadOnly = true)]
-    [Description("Cluster discordant read pairs into structural-variant (SV) candidates.")]
+    [Description("Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax region-linking algorithm (quality = BreakDancer score).")]
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3)
+        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
+        [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
+        [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
+        [Description("Report only calls with a score above this; negative keeps all")] int minScore = -1,
+        [Description("Read length (nt), 0 if unknown")] int readLength = 0,
+        [Description("Reference length covered by the library (score background); derived from the pairs when omitted")] long? coveredReferenceLength = null,
+        [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(discordantPairs);
 
         var variants = StructuralVariantAnalyzer
-            .ClusterDiscordantPairs(discordantPairs.Select(FromDto), clusterDistance, minSupport)
+            .ClusterDiscordantPairs(discordantPairs.Select(FromDto), clusterDistance, minSupport,
+                expectedInsertSize, insertSizeStdDev, cutoffSd, minScore, readLength, coveredReferenceLength,
+                matePairLibrary: matePairLibrary)
             .Select(ToDto)
             .ToList();
         return new ClusterDiscordantPairsResult(variants);
@@ -2754,15 +2803,16 @@ public partial class AnnotationTools
 
     /// <summary>Merge structural variants whose reciprocal overlap exceeds a threshold.</summary>
     [McpServerTool(Name = "merge_overlapping_svs", Title = "SV — Merge Overlapping SVs", ReadOnly = true)]
-    [Description("Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold.")]
+    [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5)
+        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
         var merged = StructuralVariantAnalyzer
-            .MergeOverlappingSVs(variants.Select(FromDto), overlapFraction)
+            .MergeOverlappingSVs(variants.Select(FromDto), overlapFraction, maxBreakendDistance)
             .Select(ToDto)
             .ToList();
         return new MergeOverlappingSvsResult(merged);
@@ -2770,7 +2820,7 @@ public partial class AnnotationTools
 
     /// <summary>Filter SVs by quality, support, and length bounds.</summary>
     [McpServerTool(Name = "filter_svs", Title = "SV — Filter SVs", ReadOnly = true)]
-    [Description("Filter structural variants by quality, supporting-read count, and length bounds.")]
+    [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
         [Description("Minimum quality score")] double minQuality = 20,
@@ -2789,7 +2839,7 @@ public partial class AnnotationTools
 
     /// <summary>Annotate SVs with overlapping genes and exons and a coarse impact level.</summary>
     [McpServerTool(Name = "annotate_svs", Title = "SV — Annotate SVs", ReadOnly = true)]
-    [Description("Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW).")]
+    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER). Pathogenicity is not assessed (isPathogenic is always false).")]
     public static AnnotateSvsResult AnnotateSvs(
         [Description("Structural variants to annotate")] IReadOnlyList<StructuralVariantDto> variants,
         [Description("Gene models with exon intervals")] IReadOnlyList<SvGeneInputDto> genes)
@@ -2811,7 +2861,7 @@ public partial class AnnotationTools
 
     /// <summary>Genotype an SV from reference / alternate read counts.</summary>
     [McpServerTool(Name = "genotype_sv", Title = "SV — Genotype SV", ReadOnly = true)]
-    [Description("Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts.")]
+    [Description("Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts with the SVTyper Bayesian model; quality is GQ (max 200).")]
     public static GenotypeSvResult GenotypeSv(
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
@@ -2863,7 +2913,11 @@ public partial class AnnotationTools
 
     private static StructuralVariantDto ToDto(StructuralVariantAnalyzer.StructuralVariant v) =>
         new(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
-            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence);
+            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+        {
+            Chromosome2 = v.Chromosome2,
+            SizeEstimate = v.SizeEstimate
+        };
 
     private static StructuralVariantAnalyzer.StructuralVariant FromDto(StructuralVariantDto v)
     {
@@ -2873,7 +2927,11 @@ public partial class AnnotationTools
                 nameof(v));
         return new StructuralVariantAnalyzer.StructuralVariant(
             v.Id, v.Chromosome, v.Start, v.End, type,
-            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence);
+            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+        {
+            Chromosome2 = v.Chromosome2,
+            SizeEstimate = v.SizeEstimate
+        };
     }
 
     private static ReadPairSignatureDto ToDto(StructuralVariantAnalyzer.ReadPairSignature p) =>
@@ -2905,7 +2963,10 @@ public partial class AnnotationTools
             a.AffectedExons.ToList(),
             a.FunctionalImpact,
             a.PopulationFrequency,
-            a.IsPathogenic);
+            a.IsPathogenic)
+        {
+            Consequences = a.Consequences.Select(c => c.ToString()).ToList()
+        };
 
     #endregion
 
@@ -2990,12 +3051,13 @@ public partial class AnnotationTools
 
     /// <summary>Differential expression analysis with log2 fold change, t-test, and BH correction.</summary>
     [McpServerTool(Name = "differential_expression", Title = "Transcriptome — Differential Expression", ReadOnly = true)]
-    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.")]
+    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'moderated-t-trend': the same with a prior variance that follows the mean (limma-trend), for log2 counts per million; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
-        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t")
+        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
+        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3005,15 +3067,17 @@ public partial class AnnotationTools
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
             "welch-t" => TranscriptomeAnalyzer
-                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold).Select(ToDto),
-            "moderated-t" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedModerated(input, pValueThreshold, foldChangeThreshold).Select(ToDto),
+                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold, pseudocount).Select(ToDto),
+            "moderated-t" or "moderated-t-trend" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedModerated(
+                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
+                .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(
-                $"Unknown method '{method}'; use 'welch-t', 'moderated-t' or 'negative-binomial'.", nameof(method)),
+                $"Unknown method '{method}'; use 'welch-t', 'moderated-t', 'moderated-t-trend' or 'negative-binomial'.", nameof(method)),
         };
         return new DifferentialExpressionResult(
             results.OrderBy(r => double.IsNaN(r.PValue) ? double.PositiveInfinity : r.PValue).ToList());

@@ -15,7 +15,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
 - `segment_copy_number`: `changeThreshold` = 0.3, `minProbes` = 5 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 10000.
 - `filter_svs`: `minQuality` = 20, `minSupport` = 2, `minLength` = 50, `maxLength` = 1e8 · `merge_overlapping_svs`: `overlapFraction` = 0.5.
-- `genotype_sv`: altFraction thresholds 0.1 / 0.3–0.7 / 0.9; quality capped 99; `totalReads=0` → `./.`.
+- `genotype_sv`: SVTyper Bayesian model; GQ capped 200; no reads → `./.`.
 
 ## 1. Paired-end SV calling (discordant signatures → clustered SVs)
 
@@ -94,21 +94,21 @@ Caveat: alpha.
 
 1. **[MCP]** `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50, maxLength=100000000)
    → keep SVs passing **all four** thresholds.
-2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged`: consecutive same-chr,
-   same-type SVs with overlap ÷ smaller-length ≥ `overlapFraction` (union span, first id, summed
-   support, max quality). Only adjacent-in-sort entries combine — pre-sort matters.
+2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged`: same type and chromosomes with
+   reciprocal overlap ≥ `overlapFraction` (translocations: both breakends within 1000 bp); union span, first
+   id, summed support, max quality.
 3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality`
-   (altFraction < 0.1 → 0/0; > 0.9 → 1/1; 0.3–0.7 → 0/1; else 0/1; `totalReads=0` → `./.` q0).
+   (SVTyper `bayes_gt`, GQ ≤ 200; no reads → `./.` q0).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons` (`GENE:exonN`),
-   `functionalImpact` (HIGH/MODERATE/MODIFIER/LOW), `isPathogenic` (HIGH∪MODERATE), `populationFrequency` (always 0).
+   `functionalImpact` (VEP IMPACT HIGH/MODIFIER), `consequences`, `isPathogenic` (not assessed, false), `populationFrequency` (always 0).
 
 - **[C# API]** `.FilterSVs` → `.MergeOverlappingSVs` → `.GenotypeSV` → `.AnnotateSVs`.
 
 ```
 Provenance
 1) filter_svs(variants,minQuality=20,minSupport=2,minLength=50,maxLength=1e8) → passing SVs
-2) merge_overlapping_svs(variants,overlapFraction=0.5) → merged (same-chr, same-type, adjacent)
-3) genotype_sv(sv,refReads,altReads,totalReads) → genotype + quality (cap 99)
+2) merge_overlapping_svs(variants,overlapFraction=0.5) → merged (same type, reciprocal overlap)
+3) genotype_sv(sv,refReads,altReads,totalReads) → genotype + quality (GQ, cap 200)
 4) annotate_svs(variants,genes) → affectedGenes/exons, functionalImpact, isPathogenic
 Envelope: NO guarded unit. annotate_svs populationFrequency is always 0 (no population DB attached).
 Caveat: alpha; not for clinical use.

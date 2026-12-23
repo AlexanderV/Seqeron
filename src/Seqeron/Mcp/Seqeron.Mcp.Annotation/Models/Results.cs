@@ -383,13 +383,19 @@ public record AccessibilityRegionDto(
     IReadOnlyList<string> NearbyGenes,
     int SummitPosition = 0);
 
-/// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
+/// <summary>Allele-specific methylation gene input for imprinting prediction.
+/// <c>ProbeCount</c> (informative probes in the region) is required only by the Court2014 criterion.</summary>
 public record ImprintedGeneInputDto(
     string GeneId,
     int Start,
     int End,
     double MaternalMethylation,
-    double PaternalMethylation);
+    double PaternalMethylation,
+    int? ProbeCount = null,
+    double? NormalMethylation = null);
+
+/// <summary>Genomic interval (gene/feature id, 0-based half-open [Start, End)) used to populate nearbyGenes of accessible regions.</summary>
+public record GeneIntervalInputDto(string Id, int Start, int End);
 
 /// <summary>Predicted imprinted gene output.</summary>
 public record ImprintedGeneDto(
@@ -829,7 +835,14 @@ public record StructuralVariantDto(
     int Length,
     double Quality,
     int SupportingReads,
-    string? InsertedSequence);
+    string? InsertedSequence)
+{
+    /// <summary>Chromosome of the second breakend of an interchromosomal event; null otherwise.</summary>
+    public string? Chromosome2 { get; init; }
+
+    /// <summary>BreakDancer size estimate (mean |insert| minus library mean) of a paired-end call.</summary>
+    public int? SizeEstimate { get; init; }
+}
 
 /// <summary>A breakpoint joining two genomic loci.</summary>
 public record BreakpointDto(
@@ -880,7 +893,11 @@ public record SvAnnotationDto(
     IReadOnlyList<string> AffectedExons,
     string FunctionalImpact,
     double PopulationFrequency,
-    bool IsPathogenic);
+    bool IsPathogenic)
+{
+    /// <summary>VEP (Sequence Ontology) consequence terms, most severe first.</summary>
+    public IReadOnlyList<string> Consequences { get; init; } = Array.Empty<string>();
+}
 
 // ================================
 // StructuralVariantAnalyzer — input DTOs
