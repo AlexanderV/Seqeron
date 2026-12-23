@@ -31,7 +31,7 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -85,7 +85,7 @@ One difference in 8 sites gives `p = 1/8`; the JC69 correction `-3/4Â·ln(5/6) â‰
 ## References
 
 - Jukes & Cantor (1969); Kimura (1980).
-- [PhylogeneticAnalyzer.CalculatePairwiseDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223)
+- [PhylogeneticAnalyzer.CalculatePairwiseDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

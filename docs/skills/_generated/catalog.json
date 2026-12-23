@@ -4078,104 +4078,125 @@
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.Bootstrap",
     "docPath": "docs/mcp/tools/phylogenetics/bootstrap_support.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "build_phylogenetic_tree",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.BuildTree",
     "docPath": "docs/mcp/tools/phylogenetics/build_phylogenetic_tree.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L137"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "build_tree_from_matrix",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.BuildTreeFromMatrix",
     "docPath": "docs/mcp/tools/phylogenetics/build_tree_from_matrix.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "distance_matrix",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
     "docPath": "docs/mcp/tools/phylogenetics/distance_matrix.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "mrca",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.FindMRCA",
     "docPath": "docs/mcp/tools/phylogenetics/mrca.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1297"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "pairwise_distance",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.CalculatePairwiseDistance",
     "docPath": "docs/mcp/tools/phylogenetics/pairwise_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "parse_newick",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.ParseNewick",
     "docPath": "docs/mcp/tools/phylogenetics/parse_newick.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "patristic_distance",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.PatristicDistance",
     "docPath": "docs/mcp/tools/phylogenetics/patristic_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1354"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "robinson_foulds_distance",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.RobinsonFouldsDistance",
     "docPath": "docs/mcp/tools/phylogenetics/robinson_foulds_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1035"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "to_newick",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.ToNewick",
     "docPath": "docs/mcp/tools/phylogenetics/to_newick.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L622"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "transfer_bootstrap_support",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.TransferBootstrapSupport",
+    "docPath": "docs/mcp/tools/phylogenetics/transfer_bootstrap_support.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "tree_depth",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.GetTreeDepth",
     "docPath": "docs/mcp/tools/phylogenetics/tree_depth.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L861"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "tree_leaves",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.GetLeaves",
     "docPath": "docs/mcp/tools/phylogenetics/tree_leaves.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L801"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "tree_length",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.CalculateTreeLength",
     "docPath": "docs/mcp/tools/phylogenetics/tree_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L830"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "unrooted_robinson_foulds_distance",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds",
+    "docPath": "docs/mcp/tools/phylogenetics/unrooted_robinson_foulds_distance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
     "tool": "allele_frequencies",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateAlleleFrequencies",
     "docPath": "docs/mcp/tools/population/allele_frequencies.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L157"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "diversity_statistics",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateDiversityStatistics",
     "docPath": "docs/mcp/tools/population/diversity_statistics.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
+    "tool": "ehh",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.CalculateEhh(haplotypes, handling, missingAlleles)",
+    "docPath": "docs/mcp/tools/population/ehh.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
@@ -4204,28 +4225,28 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateFStatistics",
     "docPath": "docs/mcp/tools/population/f_statistics.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L996"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "filter_variants_by_maf",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.FilterByMAF",
     "docPath": "docs/mcp/tools/population/filter_variants_by_maf.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L298"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "fst",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateFst",
     "docPath": "docs/mcp/tools/population/fst.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L893"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "haplotype_blocks",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
     "docPath": "docs/mcp/tools/population/haplotype_blocks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L2694"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "hardy_weinberg_multiallelic_test",
@@ -4281,21 +4302,35 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions)",
     "docPath": "docs/mcp/tools/population/integrated_haplotype_score.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L855"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "linkage_disequilibrium",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateLD",
     "docPath": "docs/mcp/tools/population/linkage_disequilibrium.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1158"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "minor_allele_frequency",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateMAF",
     "docPath": "docs/mcp/tools/population/minor_allele_frequency.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L235"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
+    "tool": "multiallelic_allele_frequencies",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(genotypeCalls)",
+    "docPath": "docs/mcp/tools/population/multiallelic_allele_frequencies.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
+    "tool": "multiallelic_minor_allele_frequency",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.CalculateMultiallelicMAF",
+    "docPath": "docs/mcp/tools/population/multiallelic_minor_allele_frequency.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "nei_gst",
@@ -4319,11 +4354,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
+    "tool": "observed_heterozygosity",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity",
+    "docPath": "docs/mcp/tools/population/observed_heterozygosity.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
     "tool": "pairwise_fst",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculatePairwiseFst",
     "docPath": "docs/mcp/tools/population/pairwise_fst.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "rehh_cross_population",
@@ -4347,25 +4389,39 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
+    "tool": "scan_ihs_windows",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.ScanForSelection(standardizedScores, windowSize, extremeThreshold)",
+    "docPath": "docs/mcp/tools/population/scan_ihs_windows.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
     "tool": "scan_selection_signals",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.ScanForSelection(regions, thresholds)",
     "docPath": "docs/mcp/tools/population/scan_selection_signals.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L882"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
+    "tool": "standardize_ihs",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.StandardizeIHS",
+    "docPath": "docs/mcp/tools/population/standardize_ihs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "tajimas_d",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateTajimasD",
     "docPath": "docs/mcp/tools/population/tajimas_d.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L415"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "wattersons_theta",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateWattersonTheta",
     "docPath": "docs/mcp/tools/population/wattersons_theta.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L387"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "weir_cockerham_fst",

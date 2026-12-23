@@ -69,6 +69,50 @@ public class PopulationTools
         return new FilterVariantsByMafResult(filtered);
     }
 
+    [McpServerTool(Name = "multiallelic_allele_frequencies", Title = "Population — Multi-allelic Allele Frequencies", ReadOnly = true)]
+    [Description("Frequency of every allele at one locus (any number of alleles, any ploidy) from per-individual genotype calls, as scikit-allel count_alleles().to_frequencies(). A call lists the allele indices an individual carries (0 = reference, 1.. = alternates, as VCF GT); a negative index is a missing allele and is excluded. Element i is the frequency of allele i, up to the highest observed index; empty when no allele is called.")]
+    public static MultiallelicAlleleFrequenciesResult MultiallelicAlleleFrequencies(
+        [Description("One genotype call per individual, e.g. [[0,1],[2,2],[-1,0]]; allele indices up to 100000, negative = missing.")] int[][] genotypeCalls)
+    {
+        CheckAlleleIndices(genotypeCalls);
+        return new MultiallelicAlleleFrequenciesResult(
+            PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(genotypeCalls));
+    }
+
+    [McpServerTool(Name = "multiallelic_minor_allele_frequency", Title = "Population — Multi-allelic Minor Allele Frequency", ReadOnly = true)]
+    [Description("Minor allele frequency of a multi-allelic locus from per-individual genotype calls (see multiallelic_allele_frequencies): the second most common allele (default) or all non-major alleles (PLINK 2 'nonmajor'). 0 for a monomorphic locus; null when no allele is called.")]
+    public static MinorAlleleFrequencyResult MultiallelicMinorAlleleFrequency(
+        [Description("One genotype call per individual; allele indices up to 100000, negative = missing.")] int[][] genotypeCalls,
+        [Description("second_most_common (default) or non_major; case-insensitive.")] string? definition = "second_most_common")
+    {
+        var kind = NormalizeOption(definition) switch
+        {
+            "" or "secondmostcommon" => PopulationGeneticsAnalyzer.MinorAlleleDefinition.SecondMostCommon,
+            "nonmajor" => PopulationGeneticsAnalyzer.MinorAlleleDefinition.NonMajor,
+            _ => throw new ArgumentException($"Unknown definition '{definition}': expected second_most_common or non_major.", nameof(definition)),
+        };
+        CheckAlleleIndices(genotypeCalls);
+        return new MinorAlleleFrequencyResult(
+            NullIfNotFinite(PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(genotypeCalls, kind)));
+    }
+
+    // Bounds the size of the frequency vector of one server call.
+    private static void CheckAlleleIndices(int[][] genotypeCalls)
+    {
+        ArgumentNullException.ThrowIfNull(genotypeCalls);
+        if (genotypeCalls.Any(call => call is not null && call.Any(allele => allele > 100_000)))
+            throw new ArgumentException("Allele indices are limited to 100000.", nameof(genotypeCalls));
+    }
+
+    [McpServerTool(Name = "observed_heterozygosity", Title = "Population — Observed Heterozygosity", ReadOnly = true)]
+    [Description("Observed heterozygosity of one locus: the fraction of genotyped individuals carrying at least two different alleles (scikit-allel heterozygosity_observed). A call that is empty or has a negative (missing) allele is excluded; null when no individual is genotyped.")]
+    public static ObservedHeterozygosityResult ObservedHeterozygosity(
+        [Description("One genotype call per individual: the allele indices it carries, e.g. [[0,1],[1,1]].")] int[][] genotypeCalls)
+    {
+        return new ObservedHeterozygosityResult(
+            NullIfNotFinite(PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity(genotypeCalls)));
+    }
+
     // -------- Diversity Statistics --------
 
     [McpServerTool(Name = "nucleotide_diversity", Title = "Population — Nucleotide Diversity (π)", ReadOnly = true)]
@@ -661,6 +705,46 @@ public class PopulationTools
         "excludechromosome" => PopulationGeneticsAnalyzer.MissingAlleleHandling.ExcludeChromosome,
         _ => throw new ArgumentException($"Unknown missingAlleleHandling '{value}': expected assume_shared or exclude_chromosome.", nameof(value)),
     };
+
+    [McpServerTool(Name = "ehh", Title = "Population — Extended Haplotype Homozygosity", ReadOnly = true)]
+    [Description("Extended haplotype homozygosity (EHH; Sabeti et al. 2002) of a set of extended haplotypes: the fraction of chromosome pairs identical over the whole window. 1 for one chromosome, 0 for none. Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel, default) or exclude_chromosome (rehh; null when fewer than two chromosomes remain). For the decay around a core SNP use ehh_decay.")]
+    public static EhhResult Ehh(
+        [Description("Extended haplotypes over the window, one string per core-carrying chromosome, all of equal length.")] string[] haplotypes,
+        [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
+        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+    {
+        return new EhhResult(NullIfNotFinite(PopulationGeneticsAnalyzer.CalculateEhh(
+            haplotypes, ParseMissingHandling(missingAlleleHandling), missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles)));
+    }
+
+    [McpServerTool(Name = "standardize_ihs", Title = "Population — Standardize iHS", ReadOnly = true)]
+    [Description("Standardize unstandardized iHS values within equal-width derived-allele-frequency bins: (x - bin mean) / bin sample SD (Voight et al. 2006; rehh ihh2ihs). Input the values and frequencies returned by ihs_from_haplotypes for many SNPs. Output is aligned with the input; null where the input is null, or the SNP is alone in its bin or the bin has no spread.")]
+    public static StandardizeIhsResult StandardizeIhs(
+        [Description("One entry per SNP: unstandardized iHS (null = undefined) and derived allele frequency in [0,1].")] IhsScoreItem[] scores,
+        [Description("Number of equal-width frequency bins over [0,1] (default 20, width 0.05).")] int binCount = 20)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        if (scores.Any(s => s is null))
+            throw new ArgumentException("A score entry cannot be null.", nameof(scores));
+        var input = scores.Select(s => (s.Unstandardized ?? double.NaN, s.DerivedAlleleFrequency)).ToList();
+        return new StandardizeIhsResult(
+            PopulationGeneticsAnalyzer.StandardizeIHS(input, binCount).Select(NullIfNotFinite).ToList());
+    }
+
+    [McpServerTool(Name = "scan_ihs_windows", Title = "Population — Windowed iHS Selection Scan", ReadOnly = true)]
+    [Description("Genome scan of standardized iHS values in consecutive non-overlapping windows of SNPs, reporting per window the proportion of SNPs with |iHS| above the threshold (Voight et al. 2006). SNPs must be in genomic order; null (no score) entries are skipped before the windows are cut; the last window may be shorter.")]
+    public static IhsWindowScanResult ScanIhsWindows(
+        [Description("Standardized iHS of each SNP in genomic order (null = no score).")] double?[] standardizedScores,
+        [Description("Number of scored SNPs per window (default 50).")] int windowSize = 50,
+        [Description("|iHS| above which a SNP is extreme (default 2).")] double extremeThreshold = 2.0)
+    {
+        ArgumentNullException.ThrowIfNull(standardizedScores);
+        var windows = PopulationGeneticsAnalyzer
+            .ScanForSelection(standardizedScores.Select(s => s ?? double.NaN).ToList(), windowSize, extremeThreshold)
+            .Select(w => new IhsWindowItem(w.WindowIndex, w.SnpCount, w.ExtremeCount, w.ProportionExtreme))
+            .ToList();
+        return new IhsWindowScanResult(windows);
+    }
 
     [McpServerTool(Name = "scan_selection_signals", Title = "Population — Scan Selection Signals", ReadOnly = true)]
     [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution).")]

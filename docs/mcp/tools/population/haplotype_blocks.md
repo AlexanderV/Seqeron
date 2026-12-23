@@ -18,7 +18,7 @@ Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (200
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L2694](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L2694)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Linkage_Disequilibrium.md](../../../algorithms/Population_Genetics/Linkage_Disequilibrium.md)
 
 ## Input Schema

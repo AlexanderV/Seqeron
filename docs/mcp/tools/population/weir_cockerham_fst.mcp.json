@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateWeirCockerham",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Weir & Cockerham (1984) theta (Fst), F (Fit) and f (Fis) from diploid genotypes of two or more populations at multi-allelic loci: variance components a, b, c per allele, summed over alleles and loci (hierfstat wc, scikit-allel weir_cockerham_fst).",
+  "description": "Weir & Cockerham (1984) estimators theta (Fst), F (Fit) and f (Fis) from diploid genotypes of two or more populations at loci with any number of alleles: variance components a, b, c per allele, summed over alleles and loci (hierfstat wc, scikit-allel weir_cockerham_fst). A genotype is [allele1, allele2]; a negative allele is missing and leaves the individual out of that locus. Loci with fewer than two populations or mean sample size <= 1 are skipped; null when undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {

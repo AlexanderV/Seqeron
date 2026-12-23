@@ -3,7 +3,7 @@
 **Test Unit ID:** MRNA-TAIL-CAP-001
 **Area:** MolTools (mRNA construct design)
 **Algorithm:** 5' cap compatibility and poly(A) tail design (`MrnaTailCap`)
-**Status:** ☐ In Progress (U3: TestSpec written before any code; research-grade, alpha, not for clinical or diagnostic use)
+**Status:** ☑ Implemented (U5 green; U3 TestSpec written before any code; research-grade, alpha, not for clinical or diagnostic use)
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-12-23
 
@@ -118,7 +118,7 @@ Issue codes (strings, stable): `NO_T7_PROMOTER` (Error), `START_TOO_SHORT` (Erro
 |----|-----------|------------|----------|
 | INV-1 | `Build*PolyATail(...).Length` = sum of segment lengths + sum of spacer lengths | Yes | construction; S7 (2) (126, 132, 121), S5 (4) (110) |
 | INV-2 | `ToCodingStrandDna(t)` has no `U`; reverse complement of `ToTemplateStrandDna(t)` equals `ToCodingStrandDna(t)`; lengths equal | Yes | Watson-Crick complementarity; oracle (Biopython) |
-| INV-3 | `Analyze(Build(...))` `Length` equals the built length; `ARuns` + `NonAElements` cover every position exactly once | Yes | definition of the report |
+| INV-3 | `Analyze(Build(...))` `Length` equals the built length; every A lies in exactly one entry of `ARuns` (their sum is the A count; A inside an element, e.g. the three A of the linker, are runs of their own) and `NonAElements` are disjoint and cover every non-A position exactly once | Yes | definition of the report |
 | INV-4 | `IsCompatible` is true iff no issue has Severity Error | Yes | API contract |
 | INV-5 | Input case and `T`/`U` spelling do not change any report (except the reported strings in upper case) | Yes | contract; S2 (T7 promoter written in DNA) |
 | INV-6 | Linker `GCAUAUGACU` has composition 2G 2C 3U 3A and no run of 4 A | Yes | S6 (5), [0026] |

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs",
-  "description": "Unsupervised ADMIXTURE: joint maximum-likelihood estimation of ancestry proportions and the allele frequencies of K ancestral populations, optionally with block-bootstrap standard errors.",
+  "description": "Unsupervised ADMIXTURE: joint maximum-likelihood estimation of the ancestry proportions of every individual and the allele frequencies of K ancestral populations (block relaxation with quasi-Newton acceleration), optionally with block-bootstrap standard errors. A local maximum that depends on the seed; population labels K1..Kk are arbitrary.",
   "inputSchema": {
     "type": "object",
     "properties": {

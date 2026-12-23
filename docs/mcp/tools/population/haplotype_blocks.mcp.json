@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L2694",
-  "description": "Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block. Variants of one chromosome; founders only and hemizygous chromosome-X males on request.",
   "inputSchema": {
     "type": "object",
     "properties": {

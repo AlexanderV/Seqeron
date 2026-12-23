@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 661 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 669 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 661 | 661 |
-| Schema+Binding tests | 661 | 661 |
-| Docs (.md + .mcp.json) | 661 | 661 |
+| Gold-standard binding | 669 | 669 |
+| Schema+Binding tests | 669 | 669 |
+| Docs (.md + .mcp.json) | 669 | 669 |
 
 ## Per-server summary
 
@@ -26,8 +26,8 @@
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
-| Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
-| Population | Seqeron.Mcp.Population | 31 | 31/31 | 31/31 | 31/31 | ✅ done |
+| Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
+| Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
 ## Per-tool ledger
 
@@ -676,7 +676,7 @@
 | 58 | `find_sites_custom_enzyme` | ☑ | ☑ | ☑ |
 | 59 | `restriction_digest_custom_enzyme` | ☑ | ☑ | ☑ |
 
-### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 13 tools
+### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 15 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -690,45 +690,53 @@
 | 8 | `patristic_distance` | ☑ | ☑ | ☑ |
 | 9 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
 | 10 | `to_newick` | ☑ | ☑ | ☑ |
-| 11 | `tree_depth` | ☑ | ☑ | ☑ |
-| 12 | `tree_leaves` | ☑ | ☑ | ☑ |
-| 13 | `tree_length` | ☑ | ☑ | ☑ |
+| 11 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
+| 12 | `tree_depth` | ☑ | ☑ | ☑ |
+| 13 | `tree_leaves` | ☑ | ☑ | ☑ |
+| 14 | `tree_length` | ☑ | ☑ | ☑ |
+| 15 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
 
-### Population (Seqeron.Mcp.Population) — 31 tools
+### Population (Seqeron.Mcp.Population) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `allele_frequencies` | ☑ | ☑ | ☑ |
 | 2 | `diversity_statistics` | ☑ | ☑ | ☑ |
-| 3 | `ehh_decay` | ☑ | ☑ | ☑ |
-| 4 | `estimate_ancestry` | ☑ | ☑ | ☑ |
-| 5 | `estimate_ancestry_unsupervised` | ☑ | ☑ | ☑ |
-| 6 | `f_statistics` | ☑ | ☑ | ☑ |
-| 7 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
-| 8 | `fst` | ☑ | ☑ | ☑ |
-| 9 | `haplotype_blocks` | ☑ | ☑ | ☑ |
-| 10 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
-| 11 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
-| 12 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
-| 13 | `ihh12_from_haplotypes` | ☑ | ☑ | ☑ |
-| 14 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
-| 15 | `ihs_unphased` | ☑ | ☑ | ☑ |
-| 16 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
-| 17 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
-| 18 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
-| 19 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
-| 20 | `nei_gst` | ☑ | ☑ | ☑ |
-| 21 | `nsl_from_haplotypes` | ☑ | ☑ | ☑ |
-| 22 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
-| 23 | `pairwise_fst` | ☑ | ☑ | ☑ |
-| 24 | `rehh_cross_population` | ☑ | ☑ | ☑ |
-| 25 | `rehh_scan` | ☑ | ☑ | ☑ |
-| 26 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
-| 27 | `scan_selection_signals` | ☑ | ☑ | ☑ |
-| 28 | `tajimas_d` | ☑ | ☑ | ☑ |
-| 29 | `wattersons_theta` | ☑ | ☑ | ☑ |
-| 30 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
-| 31 | `xpehh_scan` | ☑ | ☑ | ☑ |
+| 3 | `ehh` | ☑ | ☑ | ☑ |
+| 4 | `ehh_decay` | ☑ | ☑ | ☑ |
+| 5 | `estimate_ancestry` | ☑ | ☑ | ☑ |
+| 6 | `estimate_ancestry_unsupervised` | ☑ | ☑ | ☑ |
+| 7 | `f_statistics` | ☑ | ☑ | ☑ |
+| 8 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
+| 9 | `fst` | ☑ | ☑ | ☑ |
+| 10 | `haplotype_blocks` | ☑ | ☑ | ☑ |
+| 11 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
+| 12 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
+| 13 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
+| 14 | `ihh12_from_haplotypes` | ☑ | ☑ | ☑ |
+| 15 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
+| 16 | `ihs_unphased` | ☑ | ☑ | ☑ |
+| 17 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
+| 18 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
+| 19 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
+| 20 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 21 | `multiallelic_allele_frequencies` | ☑ | ☑ | ☑ |
+| 22 | `multiallelic_minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 23 | `nei_gst` | ☑ | ☑ | ☑ |
+| 24 | `nsl_from_haplotypes` | ☑ | ☑ | ☑ |
+| 25 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
+| 26 | `observed_heterozygosity` | ☑ | ☑ | ☑ |
+| 27 | `pairwise_fst` | ☑ | ☑ | ☑ |
+| 28 | `rehh_cross_population` | ☑ | ☑ | ☑ |
+| 29 | `rehh_scan` | ☑ | ☑ | ☑ |
+| 30 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
+| 31 | `scan_ihs_windows` | ☑ | ☑ | ☑ |
+| 32 | `scan_selection_signals` | ☑ | ☑ | ☑ |
+| 33 | `standardize_ihs` | ☑ | ☑ | ☑ |
+| 34 | `tajimas_d` | ☑ | ☑ | ☑ |
+| 35 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 36 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
+| 37 | `xpehh_scan` | ☑ | ☑ | ☑ |
 
 ## Planned (not started, 2026-11-10) — oncology and the neoantigen vaccine pipeline
 
