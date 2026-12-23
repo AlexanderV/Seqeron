@@ -5,12 +5,12 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-VCF-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Complete |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-VCF parsing reads Variant Call Format records and their header metadata for genomic variation exchange.[1][2] In this repository, `VcfParser` parses VCF content from files and strings, optionally returns a structured header, classifies variants, filters records, inspects genotype/sample fields, computes summary statistics, calculates transition/transversion ratios, writes records, and exposes INFO helpers. The implementation follows the VCF text model closely for common workflows, but it remains simplified because most semantic validation is deferred to callers rather than enforced during parsing.[1]
+VCF parsing reads Variant Call Format records and their header metadata for genomic variation exchange.[1][2] In this repository, `VcfParser` parses VCF content from files and strings, optionally returns a structured header, classifies variants, filters records, inspects genotype/sample fields, computes summary statistics, calculates transition/transversion ratios, writes records, and exposes INFO helpers. The implementation follows the VCF text model closely for common workflows, and, like htslib, leaves INFO/FORMAT value typing to callers.[1]
 
 ## 2. Scientific / Formal Basis
 
@@ -112,22 +112,40 @@ Genotype notation preserved from the current document is:[1]
 
 Variant classification preserved from the current document and aligned to repository behavior is:
 
+Allele types follow htslib `bcf_set_variant_type` (used by `bcftools view -v` / `stats`): after `*`, `.`,
+symbolic and breakend forms, the bases shared by REF and ALT at the start and end are ignored (case-insensitive).
+
 | Type | Condition | Example |
 |------|-----------|---------|
-| `SNP` | `len(REF) = 1` and `len(ALT) = 1` | `A -> G` |
-| `MNP` | `len(REF) = len(ALT) > 1` | `AT -> GC` |
-| `Insertion` | `len(REF) = 1` and `len(ALT) > 1` | `A -> ATG` |
-| `Deletion` | `len(REF) > 1` and `len(ALT) = 1` | `ATG -> A` |
-| `Symbolic` | `ALT` is `*`, starts with `<`, or contains `[` or `]` | `A -> <DEL>` |
-| `Complex` | Any other unequal-length non-symbolic case | `ATG -> CT` |
+| `SNP` | one substituted base remains | `A>G`, `AT>GT`, `TA>TG` |
+| `MNP` | several substituted bases, equal length | `AC>GT` |
+| `Insertion` | REF is consumed, ALT adds bases | `A>ATG`, `GTC>GTCT` |
+| `Deletion` | ALT is consumed, REF has extra bases | `ATG>A`, `GTC>G` |
+| `Complex` | any other sequence change (htslib "other") | `A>TG`, `ACG>TG`, `AT>G` |
+| `Symbolic` | `*`, `<ID>`, mate or single breakend | `<DEL>`, `G]17:198982]`, `A.` |
+| `Reference` | no variation: `.`, ALT = REF, `<*>`, `<NON_REF>` | `T>.` |
 
-The transition/transversion ratio is computed over SNP alleles using the current document's definition:
+Record-level predicates and filters (`IsSNP`, `IsIndel`, `FilterByType`) match **any** ALT allele, and
+`CalculateStatistics` counts a record once under every type among its alleles, as `bcftools stats` does.
+
+`GetVariantLength` is |len(ALT) - len(REF)| for sequence alleles; for symbolic/breakend alleles it is |SVLEN| of
+the allele, else (single-ALT `<ID>` record) `END - POS`, else 0 (also for `*` and reference alleles).
+
+Ti/Tv uses the canonical `SubstitutionClassifier` (Core) on the differing base of every SNP allele:
 
 $$
 Ti/Tv = \frac{count(AG, GA, CT, TC)}{count(AC, CA, AT, TA, GC, CG, GT, TG)}
 $$
 
-Zygosity helpers use the `GT` sample field and split genotypes on `/` or `|` to distinguish homozygous reference, homozygous alternate, and heterozygous calls.
+N and other ambiguity symbols are neither (as `bcftools stats`); the ratio is null without transversions.
+One intentional difference from bcftools 1.19: for a SNP written with padding (`TA>TG`) bcftools reads the
+first base of each allele (equal, so it skips the record); here the substituted base `A>G` is classified.
+
+Zygosity helpers follow htslib `bcf_gt_type` for any ploidy: a genotype with a missing allele is none of the
+three; all alleles `0` = homozygous reference and all the same ALT = homozygous alternate (haploid calls
+included, as `bcftools view -g hom`); otherwise heterozygous. A leading phasing indicator (VCF 4.4 `|0|1`) is
+ignored. Allele frequency is AC/AN over called alleles, counting the called alleles of partial genotypes
+(`bcftools +fill-tags`).
 
 ### 4.3 Complexity
 
@@ -153,24 +171,29 @@ Zygosity helpers use the `GT` sample field and split genotypes on `/` or `|` to 
 
 ### 5.2 Current Behavior
 
-`ParseFileWithHeader(...)` returns a default `VCFv4.3` header and no records when the file path is missing. `ParseHeader(...)` structures INFO, FORMAT, and FILTER metadata and stores other `##key=value` metadata in `OtherMetadata`. Sample fields are parsed only when a `#CHROM` header defines sample names. `ClassifyVariant(...)` treats spanning deletions (`*`), symbolic alleles (`<...>`), and breakend notation containing `[` or `]` as `Symbolic`. `FilterPassing(...)` returns only records whose FILTER column is exactly `PASS`; records with `.` are excluded because they represent a different VCF state. `WriteToStream(...)` always writes a `##fileformat=` line and formats `QUAL` with two decimal places.
+- `ParseFile` / `ParseFileWithHeader` read plain and gzip/BGZF (`.vcf.gz`) text (detected by magic bytes).
+- Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
+- `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
+- INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
+- A header without a `#CHROM` line keeps the first data line. Quoted header values honour `\"` and `\\`.
+- `VcfHeader.MetaLines` keeps every `##` line (repeated `##contig`, `##ALT`, extra attributes such as `Source`);
+  `OtherMetadata` holds the last value per key. The writer emits all meta lines, regenerating only those whose
+  header field was changed.
+- The writer prints `QUAL` at full precision, writes `.` for FORMAT/sample columns of a record without
+  genotypes when the file has sample columns (as pysam), and keeps `key=true` for INFO keys the header declares
+  with a value type. Output is UTF-8 without a byte order mark.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+Parsing, header handling, allele typing, genotype classes, AC/AN, statistics and Ti/Tv were checked against the
+VCF v4.3 specification, bcftools 1.19 / htslib and pysam 0.24.1.
 
-- Parsing of VCF header metadata, `#CHROM` sample layout, and 8 mandatory data columns.[1]
-- Multi-allelic ALT parsing and INFO key/value handling.[1]
-- Distinct FILTER treatment for `PASS` versus `.`.[1]
+**Not enforced (same as htslib/pysam, which keep the text):** INFO/FORMAT values are exposed as strings without
+checking header `Number`/`Type`; percent-encoded characters are not decoded; REF/ALT base content is not
+validated. Callers must not put tab or newline characters into record fields they write.
 
-**Intentionally simplified:**
-
-- The parser stores INFO values and sample fields as strings without enforcing header-declared `Number` and `Type`; **consequence:** semantic inconsistencies remain caller-visible.
-- Only INFO, FORMAT, and FILTER metadata are promoted into specialized header structures; **consequence:** other metadata remains as raw key/value strings.
-
-**Not implemented:**
-
-- Full allele-content validation and support for compressed BCF or BGZF-indexed workflows; **users should rely on:** no current alternative in this repository.
+**Out of scope:** the BCF2 binary format and tabix/CSI indexed access are separate formats, not part of this
+text parser.
 
 ## 6. Edge Cases and Limitations
 
@@ -179,17 +202,13 @@ Zygosity helpers use the `GT` sample field and split genotypes on `/` or `|` to 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Null or empty content in `Parse(...)` | Returns no records | Explicit early-return guard |
-| Empty content in `ParseWithHeader(...)` | Returns a default header and no records | The reader exhausts immediately without header or data lines |
+| Empty content in `ParseWithHeader(...)` | Default header, no records | Nothing to read |
 | Null content in `ParseWithHeader(...)` | Throws | `StringReader` requires non-null content |
-| Missing `QUAL` (`.`) | Stored as `null` | Repository normalization behavior |
-| Missing `FILTER` (`.`) | Stored as an empty array | Distinct state from `PASS` |
-| Data line with fewer than 8 columns | Skipped | Minimum structural validation |
-| Non-integer `POS` | Skipped | Mandatory numeric coordinate parsing |
-| INFO flag without `=` | Stored with value `true` | Flag-style INFO handling |
-
-### 6.2 Limitations
-
-The parser favors broad interoperability over strict validation. INFO and sample values remain stringly typed, semantic checks against header declarations are not enforced, and the writer normalizes output formatting rather than preserving the exact original text.
+| Missing `QUAL` (`.`) | `null` | VCF missing value |
+| Missing `FILTER` (`.`) | Empty array | Distinct from `PASS` |
+| Fewer than 8 columns, non-integer or negative `POS` | Line skipped | Structural validation |
+| INFO flag without `=` | Value `true` | Flag representation |
+| `AD` = `.` | `GetAlleleDepth` returns null; partial missing entries are null in `GetAlleleDepthValues`, 0 in `GetAlleleDepth` | No fabricated depth |
 
 ## 7. Examples and Related Material
 
@@ -203,3 +222,4 @@ The parser favors broad interoperability over strict validation. INFO and sample
 
 1. SAMtools. HTS-specs: VCF Specification. https://samtools.github.io/hts-specs/
 2. Wikipedia contributors. Variant Call Format. Wikipedia. https://en.wikipedia.org/wiki/Variant_Call_Format
+3. htslib `vcf.c` (`bcf_set_variant_type`), `vcfutils.c` (`bcf_gt_type`); bcftools `vcfstats.c` (`do_snp_stats`). https://github.com/samtools/htslib , https://github.com/samtools/bcftools

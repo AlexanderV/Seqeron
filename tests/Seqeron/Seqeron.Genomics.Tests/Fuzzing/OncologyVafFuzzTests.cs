@@ -369,12 +369,12 @@ public sealed class OncologyVafFuzzTests
     [Test]
     public void CalculateVAFConfidenceInterval_KnownExample_MatchesDocumentedBounds()
     {
-        // Docs §7.1 numerical walk-through: 25/100 at 95% ⇒ [0.1754509, 0.3430465].
+        // Docs §7.1 numerical walk-through: 25/100 at 95% ⇒ [0.1754521, 0.3430446].
         var ci = CalculateVAFConfidenceInterval(25, 100);
 
         ci.Vaf.Should().BeApproximately(0.25, 1e-9);
-        ci.Lower.Should().BeApproximately(0.1754509, 1e-6);
-        ci.Upper.Should().BeApproximately(0.3430465, 1e-6);
+        ci.Lower.Should().BeApproximately(0.1754521, 1e-6);
+        ci.Upper.Should().BeApproximately(0.3430446, 1e-6);
     }
 
     [Test]
@@ -405,17 +405,35 @@ public sealed class OncologyVafFuzzTests
     }
 
     [Test]
-    public void CalculateVAFConfidenceInterval_UnsupportedConfidence_ThrowsArgumentOutOfRange()
+    public void CalculateVAFConfidenceInterval_ConfidenceOutsideUnitInterval_ThrowsArgumentOutOfRange()
     {
-        // Only 0.95 (z = 1.96) is supported; other levels / out-of-(0,1) ⇒ throw
-        // (§3.3, §5.3 "Intentionally simplified").
-        var actOther = () => CalculateVAFConfidenceInterval(25, 100, confidence: 0.99);
-        var actHigh = () => CalculateVAFConfidenceInterval(25, 100, confidence: 1.5);
-        var actLow = () => CalculateVAFConfidenceInterval(25, 100, confidence: 0.0);
+        foreach (double confidence in new[] { 1.5, 1.0, 0.0, -1.0, double.NaN, double.PositiveInfinity })
+        {
+            var act = () => CalculateVAFConfidenceInterval(25, 100, confidence);
+            act.Should().Throw<ArgumentOutOfRangeException>();
+        }
+    }
 
-        actOther.Should().Throw<ArgumentOutOfRangeException>();
-        actHigh.Should().Throw<ArgumentOutOfRangeException>();
-        actLow.Should().Throw<ArgumentOutOfRangeException>();
+    [Test]
+    public void CalculateVAFConfidenceInterval_RandomConfidence_NestedAndBracketsVaf()
+    {
+        var rng = new Random(20261222);
+        for (int i = 0; i < 2000; i++)
+        {
+            int total = rng.Next(1, 100000);
+            int alt = rng.Next(0, total + 1);
+            double c1 = rng.NextDouble();
+            if (c1 == 0.0) continue;
+            double c2 = c1 + (1.0 - c1) * rng.NextDouble() * 0.999999;
+
+            var narrow = CalculateVAFConfidenceInterval(alt, total, c1);
+            var wide = CalculateVAFConfidenceInterval(alt, total, c2);
+
+            wide.Lower.Should().BeLessThanOrEqualTo(narrow.Lower + 1e-15);
+            wide.Upper.Should().BeGreaterThanOrEqualTo(narrow.Upper - 1e-15);
+            narrow.Lower.Should().BeInRange(0.0, narrow.Vaf + 1e-12);
+            narrow.Upper.Should().BeInRange(narrow.Vaf - 1e-12, 1.0);
+        }
     }
 
     #endregion

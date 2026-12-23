@@ -130,7 +130,7 @@ ORIGIN
     {
         var record = GenBankParser.Parse(SimpleGenBankRecord).First();
 
-        Assert.That(record.Definition, Is.EqualTo("Test sequence for unit testing."));
+        Assert.That(record.Definition, Is.EqualTo("Test sequence for unit testing"));
     }
 
     [Test]

@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-Pan-genome construction partitions the gene-cluster (ortholog group) repertoire of a set of genomes into the **core** genome (gene families present in essentially all genomes), the **accessory / dispensable** genome (present in some but not all), and the **unique / strain-specific** genome (present in exactly one genome) [1][2]. It additionally summarises gene-level diversity with **genome fluidity** [3] and classifies the pan-genome as **open** or **closed** using the Heaps'-law decay exponent of newly observed gene clusters per added genome [2][6]. The partitioning is exact given a cluster occupancy table; the openness call delegates to the canonical permutation-averaged Heaps' law fit (`FitHeapsLaw`, micropan `heaps()`).
+Pan-genome construction partitions the gene-cluster (ortholog group) repertoire of a set of genomes into the **core** genome (gene families present in essentially all genomes), the **accessory / dispensable** genome (present in some but not all), and the **unique / strain-specific** genome (present in exactly one genome) [1][2]. It additionally summarises gene-level diversity with **genome fluidity** [3] and classifies the pan-genome as **open** or **closed** using the Heaps'-law decay exponent of newly observed gene clusters per added genome [2][6]. The partitioning is exact given a cluster occupancy table; the openness call delegates to the canonical Heaps' law fit averaged over all genome orderings (`FitHeapsLaw`, micropan `heaps()`).
 
 ## 2. Scientific / Formal Basis
 
@@ -34,7 +34,7 @@ Let there be `N` genomes and a set of gene-family clusters, each cluster having 
 
 where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and only in genome `l`, and `M_k`, `M_l` are the total numbers of gene families in `k` and `l` [3]. The per-pair term `(U_k+U_l)/(M_k+M_l)` is the symmetric difference over the union (by size) of the two genomes' family sets.
 
-**Open vs closed (Heaps' law)** [2][5][6]: the number of *new* gene clusters contributed by the `k`-th genome, observed over **random genome orderings**, follows `n_new(k) = K · k^(−α)`; micropan `heaps()` pools the new-cluster counts of `n.perm` random permutations at `k = 2..N` and minimises `J = sqrt(Σ(y − K·x^(−α))²)/|x|` over `K ∈ [0,10000]`, `α ∈ [0,2]`. The pan-genome is **open** when `α < 1` and **closed** when `α > 1` [2][5]. Because the fit averages over orderings, the call is independent of the order in which genomes are supplied; clusters seen in a single genome contribute a flat expected curve (each appears first at any position with probability 1/N).
+**Open vs closed (Heaps' law)** [2][5][6]: the number of *new* gene clusters contributed by the `k`-th genome, observed over **random genome orderings**, follows `n_new(k) = K · k^(−α)`; micropan `heaps()` samples the new-cluster counts over `n.perm` random orderings at `k = 2..N` (Seqeron averages over all orderings in closed form, the n.perm → ∞ limit) and minimises `J = sqrt(Σ(y − K·x^(−α))²)/|x|` over `K ∈ [0,10000]`, `α ∈ [0,2]`. The pan-genome is **open** when `α < 1` and **closed** when `α > 1` [2][5]. Because the fit averages over orderings, the call is independent of the order in which genomes are supplied; clusters seen in a single genome contribute a flat expected curve (each appears first at any position with probability 1/N).
 
 ### 2.3 Modeling Assumptions
 
@@ -92,7 +92,7 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 1. Cluster all genes into ortholog groups (`ClusterGenes`), giving each cluster an occupancy (distinct genome count).
 2. For each cluster: core if `occupancy / N ≥ coreFraction` (present in ≥ coreFraction of genomes), else unique if occupancy = 1, else accessory.
 3. Compute genome fluidity over all genome pairs from each genome's cluster-ID set [3].
-4. Build the presence/absence matrix of the clusters (`CreatePresenceAbsenceMatrix`, membership by the genome each member came from) and fit Heaps' law with the canonical `FitHeapsLaw` (100 seeded random permutations, micropan objective); Open if α<1, else Closed; N<3 → Closed [2][5].
+4. Build the presence/absence matrix of the clusters (`CreatePresenceAbsenceMatrix`, membership by the genome each member came from) and fit Heaps' law with the canonical `FitHeapsLaw` (all-orderings mean curve, micropan objective); Open if α<1, else Closed; N<3 → Closed [2][5].
 
 ### 4.2 Decision Rules, Scoring, Reference Tables
 
@@ -105,7 +105,7 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 |-----------|------|-------|-------|
 | ConstructPanGenome | O(g²·s) | O(g) | g = total genes, s = sequence length (all-vs-all clustering dominates) |
 | Genome fluidity | O(N²·C) | O(N·C) | N genomes, C clusters; pairwise set differences |
-| Heaps α fit | O(P·N·C) | O(N·C) | P = 100 permutations (delegated to `FitHeapsLaw`) |
+| Heaps α fit | O(N·C + N²) | O(N·C) | closed-form mean over all orderings (delegated to `FitHeapsLaw`) |
 
 ## 5. Implementation Notes
 
@@ -121,7 +121,7 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 
 ### 5.2 Current Behavior
 
-Clustering uses the in-repo CD-HIT greedy clusterer (PANGEN-CLUSTER-001), not BLAST. The repository **suffix tree was evaluated and not used**: this unit performs set-occupancy counting and arithmetic over already-formed clusters, not substring/occurrence search, so the suffix tree does not apply (exact-match occurrence enumeration is irrelevant here). The open/closed exponent is obtained from the canonical `FitHeapsLaw` (micropan `heaps()`, 100 seeded random permutations); the former single dictionary-order log-log regression (with zero-novelty steps floored to 1) was removed in the 2026-09 review.
+Clustering uses the in-repo CD-HIT greedy clusterer (PANGEN-CLUSTER-001), not BLAST. The repository **suffix tree was evaluated and not used**: this unit performs set-occupancy counting and arithmetic over already-formed clusters, not substring/occurrence search, so the suffix tree does not apply (exact-match occurrence enumeration is irrelevant here). The open/closed exponent is obtained from the canonical `FitHeapsLaw` (micropan `heaps()` objective over the all-orderings mean curve); the former single dictionary-order log-log regression (with zero-novelty steps floored to 1) was removed in the 2026-09 review.
 
 ### 5.3 Conformance to Theory / Spec
 

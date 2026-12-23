@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.FitHeapsLaw",
   "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L588",
-  "description": "Fit Heaps' law n(N) = Intercept * N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1.",
+  "description": "Fit Heaps' law n(N) = Intercept * N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,7 +30,7 @@
         }
       },
       "identityThreshold": { "type": "number", "description": "Ortholog-clustering identity threshold (default 0.9).", "default": 0.9 },
-      "permutations": { "type": "integer", "description": "Number of random genome-order permutations to pool over (default 100).", "default": 100, "minimum": 1 }
+      "permutations": { "type": "integer", "description": "0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).", "default": 0, "minimum": 0 }
     },
     "required": ["genomes"]
   },

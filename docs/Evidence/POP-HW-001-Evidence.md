@@ -213,3 +213,35 @@ The `TestHardyWeinberg` method in `PopulationGeneticsAnalyzer.cs`:
 | HW-E04 | Zero samples (0, 0, 0) | Edge case | InEquilibrium = true, PValue = 1 |
 | HW-E05 | Fixed allele (100, 0, 0) | Definition | InEquilibrium = true |
 | HW-E06 | All heterozygotes (0, 100, 0) | Extreme deviation | InEquilibrium = false |
+
+---
+
+## 9. Review 2026-09 (campaign B16, 2026-12-23): exact test and tail accuracy
+
+### 9.1 Sources opened
+
+- Wigginton, Cutler & Abecasis reference code `snp_hwe.c` (https://csg.sph.umich.edu/abecasis/Exact/snp_hwe.c): het-count recursion, p-value = sum of probabilities not larger than the observed one, fatal error on a negative count.
+- PLINK 1.9 `SNPHWE2` (https://raw.githubusercontent.com/chrchang/plink-ng/master/1.9/plink_stats.c): tie tolerance, mid-p subtracting half of every tied configuration, n = 0 gives 1 (mid-p 0.5). Read for behaviour only (GPL); the implementation is written from the recursion, not copied.
+- CRAN HardyWeinberg `HWExact.R` (https://raw.githubusercontent.com/cran/HardyWeinberg/master/R/HWExact.R): same exact p-value; its mid-p keeps only half of the observed configuration and drops other ties. PLINK's convention is followed.
+
+### 9.2 Reference comparison (623 genotype triples: hand cases, 600 random, n up to 10^6)
+
+| Quantity | Reference | Result |
+|----------|-----------|--------|
+| chi-square | exact rational arithmetic | max relative difference 2.3e-13 |
+| chi-square p-value | SciPy 1.18.1 `chi2.sf` | max relative difference 1.1e-13 |
+| exact / mid-p (617 cases with n <= 3000, 8 with ties) | exact rational enumeration | max relative difference 2.1e-15 |
+| exact / mid-p (617 cases with n <= 5000) | PLINK 1.9 `--hardy` / `midp` | 0 differences at the 4 printed digits |
+| exact / mid-p, large samples | PLINK 1.9 | same 4 digits |
+
+### 9.3 Sample values
+
+| AA, Aa, aa | chi-square p | exact p | mid-p |
+|------------|--------------|---------|-------|
+| 1469, 138, 5 | 0.3619984934750926 | 0.38251866746268326 | 0.3181306516737047 |
+| 46, 49, 5 | 0.07503308464166027 | 0.09570899752040483 | 0.07387909984970976 |
+| 0, 100, 0 | 1.5239706048320995e-23 | 1.51139082730558e-29 | 8.114066226818625e-30 |
+| 3, 2, 1 | 0.5402913746074198 | 1 | 17/33 |
+
+Section 2.4's `1 - CDF` form loses the tail in double precision (0 for (0,100,0)); the upper tail `Q(1/2, x/2)` is now computed directly.
+

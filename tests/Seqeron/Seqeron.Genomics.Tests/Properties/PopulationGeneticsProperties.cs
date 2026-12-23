@@ -436,14 +436,14 @@ public class PopulationGeneticsProperties
             int len = Math.Min(g1.Length, g2.Length);
             var pairs = g1.Take(len).Zip(g2.Take(len), (a, b) => (Geno1: a, Geno2: b));
             var ld = PopulationGeneticsAnalyzer.CalculateLD("v1", "v2", pairs, 100);
-            return (ld.RSquared >= -0.001 && ld.RSquared <= 1.001)
+            return (double.IsNaN(ld.RSquared) || ld.RSquared is >= 0 and <= 1)
                 .Label($"r²={ld.RSquared:F6} must be in [0, 1]");
         });
     }
 
     /// <summary>
     /// INV-LD2: D' ∈ [0, 1] for random genotype data.
-    /// Evidence: D' = |D|/D_max, clamped to [0,1] by construction.
+    /// Evidence: D' = |D|/D_max of the maximum-likelihood haplotype frequencies; NaN if monomorphic.
     /// Source: Lewontin (1964).
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -458,7 +458,7 @@ public class PopulationGeneticsProperties
             int len = Math.Min(g1.Length, g2.Length);
             var pairs = g1.Take(len).Zip(g2.Take(len), (a, b) => (Geno1: a, Geno2: b));
             var ld = PopulationGeneticsAnalyzer.CalculateLD("v1", "v2", pairs, 100);
-            return (ld.DPrime >= -0.001 && ld.DPrime <= 1.001)
+            return (double.IsNaN(ld.DPrime) || ld.DPrime is >= 0 and <= 1)
                 .Label($"D'={ld.DPrime:F6} must be in [0, 1]");
         });
     }

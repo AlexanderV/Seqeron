@@ -110,27 +110,17 @@ public sealed class OncologyDriverFuzzTests
         c.RecurrentMissenseFraction.Should().BeInRange(0.0, 1.0, "f_OG = count/N ∈ [0, 1] (§2.2)");
         c.MutationCount.Should().BeGreaterThanOrEqualTo(0, "the denominator N is a count");
 
-        // Role must be the exact deterministic 20/20-rule decision (§2.2, §4.1, §5.4).
-        bool isTsg = c.TruncatingFraction > Threshold;
-        bool isOg = c.RecurrentMissenseFraction > Threshold;
+        // Role must be the exact deterministic 20/20-rule decision.
         DriverGeneRole expected;
-        if (isTsg && isOg)
+        if (c.RecurrentMissenseFraction > Threshold)
         {
-            expected = c.TruncatingFraction > c.RecurrentMissenseFraction ? DriverGeneRole.TumorSuppressor
-                     : c.RecurrentMissenseFraction > c.TruncatingFraction ? DriverGeneRole.Oncogene
-                     : DriverGeneRole.Ambiguous;
-        }
-        else if (isTsg)
-        {
-            expected = DriverGeneRole.TumorSuppressor;
-        }
-        else if (isOg)
-        {
-            expected = DriverGeneRole.Oncogene;
+            expected = c.TruncatingFraction <= OncogeneMaxTruncatingFraction
+                ? DriverGeneRole.Oncogene
+                : DriverGeneRole.TumorSuppressor;
         }
         else
         {
-            expected = DriverGeneRole.Ambiguous;
+            expected = c.TruncatingFraction > Threshold ? DriverGeneRole.TumorSuppressor : DriverGeneRole.Ambiguous;
         }
 
         c.Role.Should().Be(expected, "Role must follow the strict-'>' 20/20 rule from the fractions");
@@ -392,17 +382,17 @@ public sealed class OncologyDriverFuzzTests
     }
 
     // Duplicate hotspot at a NON-driver gene: the hotspot rule alone must catch every
-    // occurrence even though the gene fails the 20/20 rule (single Other mutations).
+    // occurrence even though the gene fails the 20/20 rule (2/11 recurrent ≤ 0.20).
     [Test]
     public void IdentifyDriverMutations_DuplicateHotspot_NonDriverGene_HotspotRuleCatchesAll()
     {
         var hotspots = Hotspots(("WEIRD", 50));
         var input = new[]
         {
-            Other("WEIRD", 50),  // hotspot position, non-truncating, gene is Ambiguous
-            Other("WEIRD", 50),  // duplicate hotspot
-            Other("WEIRD", 99),  // same gene, NOT a hotspot position → not a driver
-        };
+            Mis("WEIRD", 50),    // hotspot position, gene is Ambiguous
+            Mis("WEIRD", 50),    // duplicate hotspot
+            Other("WEIRD", 50),  // silent change at the hotspot codon → not a driver
+        }.Concat(Enumerable.Range(0, 8).Select(i => Other("WEIRD", 99 + i))).ToArray();
 
         ClassifyGene(input).Role.Should().Be(DriverGeneRole.Ambiguous, "no 20/20 signal");
 
