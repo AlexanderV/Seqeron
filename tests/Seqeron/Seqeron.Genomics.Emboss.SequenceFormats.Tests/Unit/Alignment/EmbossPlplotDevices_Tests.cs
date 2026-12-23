@@ -196,11 +196,17 @@ public class EmbossPlplotDevices_Tests
 
     [Test]
     public void Tek_EndOfInput_IsRefused_BecauseTheReferenceLoopsWithoutEnd()
-        => Assert.Throws<InvalidOperationException>(() => Dottup("xterm", stdin: ""));
+    {
+        WithFonts([]); // outside Assert.Throws: an Ignore thrown inside it would count as a failure
+        Assert.Throws<InvalidOperationException>(() => Dottup("xterm", stdin: ""));
+    }
 
     [Test]
     public void Tek_LocateMode_WithAnEmptyReportLine_IsRefused()
-        => Assert.Throws<InvalidOperationException>(() => Dottup("tek", stdin: "L\naO_LE\n\u001b\n\n\n"));
+    {
+        WithFonts([]); // outside Assert.Throws: an Ignore thrown inside it would count as a failure
+        Assert.Throws<InvalidOperationException>(() => Dottup("tek", stdin: "L\naO_LE\n\u001b\n\n\n"));
+    }
 
     [Test]
     public void Tek_LocateMode_ReportsThePositionOfTheCursor()
