@@ -63,16 +63,34 @@ public class PhylogeneticsTools
 
     /// <summary>Compute the pairwise distance matrix for aligned sequences.</summary>
     [McpServerTool(Name = "distance_matrix", Title = "Phylogenetics — Distance Matrix", ReadOnly = true)]
-    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument).")]
+    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument). Options as ape dist.dna: completeDeletion, gammaShape (JukesCantor/Kimura2Parameter), variance (adds a 'variances' matrix; not for Hamming).")]
     public static DistanceMatrixResult DistanceMatrix(
         [Description("Aligned sequences (equal length).")] string[] alignedSequences,
-        [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null)
+        [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null,
+        [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default false (pairwise deletion).")] bool completeDeletion = false,
+        [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null,
+        [Description("Also return the sampling variance (delta method; PDistance, JukesCantor, Kimura2Parameter). Default false.")] bool variance = false)
     {
         if (alignedSequences is null || alignedSequences.Length == 0)
             throw new ArgumentException("At least one aligned sequence is required.", nameof(alignedSequences));
 
         var dm = ParseDistanceMethod(method);
-        var matrix = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateDistanceMatrix(alignedSequences, dm);
+        var options = new global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions
+        {
+            CompleteDeletion = completeDeletion,
+            GammaShape = gammaShape
+        };
+        double[,] matrix;
+        double[,]? variances = null;
+        if (variance)
+        {
+            var estimate = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.EstimateDistanceMatrix(alignedSequences, dm, options);
+            (matrix, variances) = (estimate.Distances, estimate.Variances);
+        }
+        else
+        {
+            matrix = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateDistanceMatrix(alignedSequences, dm, options);
+        }
         int n = alignedSequences.Length;
         var cells = new double?[n][];
         var nonFinite = new List<NonFiniteDistance>();
@@ -86,16 +104,19 @@ public class PhylogeneticsTools
                     nonFinite.Add(new NonFiniteDistance(i, j, DistanceStatus(matrix[i, j])));
             }
         }
-        return new DistanceMatrixResult(cells, nonFinite);
+        return new DistanceMatrixResult(cells, nonFinite, variances is null ? null : ToNullableJagged(variances));
     }
 
     /// <summary>Calculate evolutionary distance between two aligned sequences.</summary>
     [McpServerTool(Name = "pairwise_distance", Title = "Phylogenetics — Pairwise Distance", ReadOnly = true)]
-    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). U (RNA) is read as T. JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or a base other than A/C/G/T/U: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'.")]
+    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). U (RNA) is read as T. JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or a base other than A/C/G/T/U: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'. Options as ape dist.dna: gammaShape (JukesCantor/Kimura2Parameter); variance=true adds variance (null when the distance is null) and comparableSites (not for Hamming). completeDeletion is accepted for symmetry with distance_matrix (identical to pairwise deletion for two sequences).")]
     public static PairwiseDistanceResult PairwiseDistance(
         [Description("First aligned sequence.")] string seq1,
         [Description("Second aligned sequence (same length as seq1).")] string seq2,
-        [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null)
+        [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null,
+        [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default false (pairwise deletion).")] bool completeDeletion = false,
+        [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null,
+        [Description("Also return the sampling variance (delta method; PDistance, JukesCantor, Kimura2Parameter). Default false.")] bool variance = false)
     {
         if (seq1 is null)
             throw new ArgumentException("First sequence cannot be null.", nameof(seq1));
@@ -105,7 +126,18 @@ public class PhylogeneticsTools
             throw new ArgumentException("Sequences must have the same length.", nameof(seq2));
 
         var dm = ParseDistanceMethod(method);
-        var d = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculatePairwiseDistance(seq1, seq2, dm);
+        var options = new global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions
+        {
+            CompleteDeletion = completeDeletion,
+            GammaShape = gammaShape
+        };
+        if (variance)
+        {
+            var estimate = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.EstimatePairwiseDistance(seq1, seq2, dm, options);
+            return new PairwiseDistanceResult(FiniteOrNull(estimate.Distance), DistanceStatus(estimate.Distance),
+                FiniteOrNull(estimate.Variance), estimate.ComparableSites);
+        }
+        var d = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculatePairwiseDistance(seq1, seq2, dm, options);
         return new PairwiseDistanceResult(FiniteOrNull(d), DistanceStatus(d));
     }
 
@@ -225,12 +257,15 @@ public class PhylogeneticsTools
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
+    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance). blockSize=3 resamples whole codons (ape boot.phylo block). supportType TransferBootstrapExpectation (Lemoine et al. 2018, as booster -a tbe) reports splits with at least 2 taxa on each side.")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
         [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
-        [Description("Tree construction method: UPGMA | NeighborJoining. Default: UPGMA.")] string? treeMethod = null)
+        [Description("Tree construction method: UPGMA | NeighborJoining. Default: UPGMA.")] string? treeMethod = null,
+        [Description("Randomize the taxon order in each replicate so distance ties do not follow input order (ape jumble). Default: true.")] bool jumble = true,
+        [Description("Adjacent columns resampled together; 3 = codons. The alignment length must be a multiple of it. Default: 1.")] int blockSize = 1,
+        [Description("Support type: Felsenstein | TransferBootstrapExpectation (or TBE). Default: Felsenstein.")] string? supportType = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
@@ -241,7 +276,9 @@ public class PhylogeneticsTools
 
         var dm = ParseDistanceMethod(distanceMethod);
         var tm = ParseTreeMethod(treeMethod);
-        var support = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.Bootstrap(sequences, replicates, dm, tm);
+        var st = ParseSupportType(supportType);
+        var support = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates, dm, tm, jumble: jumble, blockSize: blockSize, supportType: st);
         var items = support.Select(kvp => new BootstrapSupportItem(kvp.Key, kvp.Value)).ToList();
         return new BootstrapSupportResult(items);
     }
@@ -274,6 +311,18 @@ public class PhylogeneticsTools
         };
     }
 
+    private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType ParseSupportType(string? s)
+    {
+        var k = (s ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+        return k switch
+        {
+            "" or "felsenstein" or "fbp" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType.Felsenstein,
+            "transferbootstrapexpectation" or "tbe" or "transfer" =>
+                global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType.TransferBootstrapExpectation,
+            _ => throw new ArgumentException($"Unknown support type: '{s}'. Expected: Felsenstein | TransferBootstrapExpectation.")
+        };
+    }
+
     private static string DistanceStatus(double d)
     {
         if (double.IsFinite(d))
@@ -294,6 +343,9 @@ public class PhylogeneticsTools
         }
         return result;
     }
+
+    private static double?[][] ToNullableJagged(double[,] m) =>
+        ToJagged(m).Select(row => row.Select(FiniteOrNull).ToArray()).ToArray();
 
     private static double[,] ToMultiDim(double[][] m, int expectedSize)
     {

@@ -194,3 +194,9 @@ where S = transitions / comparableSites
 3. Felsenstein J (2004). Inferring Phylogenies. Sinauer Associates.
 4. Wikipedia contributors. "Models of DNA evolution." Wikipedia, The Free Encyclopedia.
 5. Wikipedia contributors. "Distance matrices in phylogeny." Wikipedia, The Free Encyclopedia.
+
+## B16 WP5: complete deletion, gamma rates, variance
+
+- Source opened: ape `src/dist_dna.c` (raw.githubusercontent.com/cran/ape/master): `GlobalDeletionDNA`, `COMPUTE_DIST_JC69`, `COMPUTE_DIST_K80`, `distDNA_raw*`; R `dist.dna` (ape 5.7.1). Gamma distances: Jin & Nei (1990) as implemented there.
+- Oracle: ape 5.7.1 numbers, locked in `PhylogeneticAnalyzer_DistanceMatrix_Tests` (WP5 region).
+- ape computes no variance for `raw` (buffer left unset), so p uses `p(1-p)/L`. ape's gamma JC69 variance `p(1-p)/(L (1-4p/3)^(-2/(α+1)))` does not tend to the equal-rate variance as α → ∞; the delta-method `p(1-p)/(L (1-4p/3)^(2(1+1/α)))` is used and was confirmed by numerical differentiation of the ape distance formula.

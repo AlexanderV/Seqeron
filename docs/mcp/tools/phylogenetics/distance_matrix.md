@@ -20,6 +20,8 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 
 **Non-finite values.** A pair without a finite distance is null in the matrix and listed once in nonFinitePairs (row < column, zero-based) as `undefined` (no comparable site) or `saturated` (JC69/K80); JSON has no NaN/Infinity.
 
+**Options (ape `dist.dna`).** `completeDeletion`, `gammaShape` (JC69: `¾α((1−4p/3)^(−1/α) − 1)`; K80: `α(a₁^(−1/α) + ½a₂^(−1/α) − 3/2)/2`) and `variance` (PDistance `p(1−p)/L`; JC69 / K80 delta method). The gamma JC69 variance is the delta-method expression; ape 5.8 uses a different (inconsistent) exponent there.
+
 ## Core Documentation Reference
 
 - Source: [PhylogeneticAnalyzer.cs#L199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199)
@@ -30,6 +32,9 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 |-----------|------|----------|-------------|
 | `alignedSequences` | array of string | Yes | Aligned sequences, equal length (≥1) |
 | `method` | string | No | `PDistance` \| `JukesCantor` \| `Kimura2Parameter` \| `Hamming` (default `JukesCantor`) |
+| `completeDeletion` | boolean | No | Complete deletion (ape `pairwise.deletion = FALSE`); default `false`. For a single pair it equals pairwise deletion |
+| `gammaShape` | number | No | Shape α > 0 of gamma-distributed rates; `JukesCantor` / `Kimura2Parameter` only |
+| `variance` | boolean | No | Also return the delta-method sampling variance; not for `Hamming` |
 
 ## Returns
 
@@ -37,6 +42,7 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 |-------|------|-------------|
 | `matrix` | (number \| null)[][] | Symmetric `n × n` distance matrix; diagonal is zero |
 | `nonFinitePairs` | object[] | `{row, column, status}` for each pair without a finite distance; empty when all are finite |
+| `variances` | (number \| null)[][] | Only with `variance: true` |
 
 ## Errors
 
@@ -45,6 +51,7 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 | 1001 | At least one aligned sequence is required |
 | 1002 | Sequences must have the same length |
 | 1003 | Unknown distance method |
+| 1004 | Invalid gamma shape, or a method without a gamma correction / variance estimator |
 
 ## Example
 
