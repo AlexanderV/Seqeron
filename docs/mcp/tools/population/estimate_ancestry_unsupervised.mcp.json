@@ -139,6 +139,24 @@
         "minimum": 1,
         "maximum": 1000,
         "default": 3
+      },
+      "haploid": {
+        "type": "string",
+        "description": "Haploid genotypes (ADMIXTURE --haploid): \"*\" or \"sex:chromosomes\" with sex male, female or * and chromosomes * or a comma-separated list, e.g. \"male:23,24\". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid."
+      },
+      "sexes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female."
+      },
+      "snpChromosomes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions."
       }
     },
     "required": [
@@ -254,7 +272,8 @@
     "lambda negative, epsilon outside (0, 1), or a penalty with the em algorithm",
     "a label count different from the individual count, or no labelled individual",
     "crossValidationFolds below 2 or above the number of observed genotypes, crossValidationIterations below 1",
-    "a documented limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000)"
+    "a documented limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000)",
+    "an invalid haploid specification, missing sexes or chromosomes it needs, or a heterozygous haploid genotype"
   ],
   "examples": [
     {

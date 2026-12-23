@@ -289,6 +289,22 @@ one is dropped for contamination (own ADJUSTED_IMAF 0.05 > 0.01) and one for dep
 
 Cut-offs: 0.0003125 (specificity 0.625) without sizes, 0.00085 (0.875) with sizes.
 
+### Dataset: INVAR2 pileup filters (review B25, 2026-12-23)
+
+**Source:** `R/1_parse/formatAndAnnotateMutations.R` (run as a script) and `main()` of `R/1_parse/createMutationsTable.R` (INVAR2 6b9ecf36),
+unmodified, run by `tools/review/oracles/B25/mrd_invar2_pileup_oracle.R` on 32 records of three samples (listed in the script, repeated in the test).
+
+| Setting | Dropped besides missing/≤ 0.01 MQSB, SNP, soft-masked, 1 read deep | Blacklist (alleles, min, max reads) |
+|---|---|---|
+| script defaults | depth ≥ 1500; < 5 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| `nextflow.config` | depth ≥ 500; 0 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| minor allele ≥ 1 read | as script | 300 (3, 2, 3), 301 (3, 1, 8) |
+| ≥ 2 alleles | as script | 300, 302 (2, 18, 18), 303 (2, 18, 18) |
+| COSMIC threshold 1 | as script, off-target COSMIC with one entry kept | 300 (3, 2, 3) |
+
+The minor-allele count is summed over samples (position 300: allele A has one read in each of two samples), and an allele whose record already
+failed a filter does not count (position 303).
+
 ---
 
 ## Assumptions

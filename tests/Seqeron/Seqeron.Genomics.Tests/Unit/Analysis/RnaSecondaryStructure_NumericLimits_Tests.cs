@@ -164,26 +164,221 @@ public class RnaSecondaryStructure_NumericLimits_Tests
             Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(y is 0 or 1 or 6 or 7 ? 0.0 : 1.0).Within(1e-4));
     }
 
-    // No single pf_scale holds an A-only run next to a long GC helix. A pairs with neither G, C nor A, so only the A
-    // next to the helix (its 5' dangle) matters: Z(A×700 + helix) = Z(A + helix), pairs shifted by 699.
+    // No single pf_scale holds an A-only run next to a long GC helix (n = 504 at 220 K; the same happens at 37 °C from
+    // ≈ 1300 nt). A pairs with neither G, C nor A, so only the A next to the helix (its 5' dangle) matters:
+    // Z(A×300 + helix) = Z(A + helix), pairs shifted by 299.
     [Test]
     public void PartitionFunction_ARunNextToGcHelix_EqualsOneADangle()
     {
-        string stem = new string('G', 298) + "GAAA" + new string('C', 298);
-        var r = CalculatePartitionFunction(new string('A', 700) + stem);
-        var oneA = CalculatePartitionFunction("A" + stem);
+        const double t = 220;
+        string stem = new string('G', 100) + "GAAA" + new string('C', 100);
+        string aRun = new string('A', 300) + stem;
+        var r = CalculatePartitionFunction(aRun, temperature: t);
+        var oneA = CalculatePartitionFunction("A" + stem, temperature: t);
 
-        Assert.That(r.LogPartitionFunction, Is.EqualTo(oneA.LogPartitionFunction).Within(1e-9).Percent);
-        Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(oneA.EnsembleFreeEnergy).Within(1e-6));
-        Assert.That(r.EnsembleFreeEnergy, Is.LessThan(r.MfeFreeEnergy - 0.1));
-        Assert.That(r.MfeProbability, Is.EqualTo(oneA.MfeProbability).Within(1e-6).Percent);
-        Assert.That(r.MfeProbability, Is.LessThan(0.9));
+        Assert.That(r.LogPartitionFunction, Is.EqualTo(oneA.LogPartitionFunction).Within(1e-9));
+        Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(oneA.EnsembleFreeEnergy).Within(1e-9));
+        Assert.That(r.MfeProbability, Is.EqualTo(oneA.MfeProbability).Within(1e-9));
+        Assert.That(r.MfeProbability, Is.LessThan(0.9999)); // not the ground state
         foreach (var ((i, j), p) in oneA.BasePairProbabilities.Where(kv => kv.Value > 1e-6))
-            Assert.That(r.BasePairProbabilities[(i + 699, j + 699)], Is.EqualTo(p).Within(1e-7), $"pair {i},{j}");
+            Assert.That(r.BasePairProbabilities[(i + 299, j + 299)], Is.EqualTo(p).Within(1e-9), $"pair {i},{j}");
 
-        // One region (5' arm of the helix): each call is two O(n³) fills.
-        Assert.That(CalculateRegionOpeningEnergy(new string('A', 700) + stem, 999, 14),
-            Is.EqualTo(CalculateRegionOpeningEnergy("A" + stem, 300, 14)).Within(1e-6));
+        Assert.That(CalculateRegionOpeningEnergy(aRun, 399, 14, temperature: t),
+            Is.EqualTo(CalculateRegionOpeningEnergy("A" + stem, 100, 14, temperature: t)).Within(1e-9));
+    }
+
+    // Each scaled Q beside a long unpaired flank is representable but Q(a,i−1)·Q(j+1,b) is not (both flanks of a helix),
+    // so the double pass must be rejected. All pairs lie within the 84-nt G/C core (A cannot pair), hence W = n, L = 100
+    // is the whole-sequence ensemble, and that of the core with one A on each side, shifted.
+    [TestCase(220.0, 230)]
+    [TestCase(273.15, 420)]
+    public void WindowedPartition_HelixBetweenLongFlanks_NoSilentUnderflow(double t, int flank)
+    {
+        const string arm = "GGGCCGGCGCGGGCCCGCCCCGGGCGCGCCCCCGCCCGCC";
+        string core = arm + "GAAA" + new string(arm.Reverse().Select(c => c == 'G' ? 'C' : 'G').ToArray());
+        string s = new string('A', flank) + core + new string('A', flank);
+        var r = CalculateWindowedPartition(s, s.Length, 100, 4, temperature: t);
+        var reference = CalculatePartitionFunction("A" + core + "A", temperature: t);
+
+        Assert.That(r.BasePairProbabilities[(flank + 20, flank + 63)], Is.GreaterThan(0.999));
+        foreach (var ((i, j), p) in reference.BasePairProbabilities.Where(kv => kv.Value > 1e-9))
+            Assert.That(r.BasePairProbabilities[(i + flank - 1, j + flank - 1)], Is.EqualTo(p).Within(1e-9), $"pair {i},{j}");
+        for (int i = 0; i < reference.UnpairedProbabilities.Count; i++)
+            Assert.That(r.UnpairedProbabilities[i + flank - 1][0], Is.EqualTo(reference.UnpairedProbabilities[i]).Within(1e-9),
+                $"position {i}");
+    }
+
+    // Unpaired probabilities far below the rounding error of 1: summing unpaired runs by add-and-subtract (or forming
+    // 1 − ΣP) leaves noise there. The reference is the region routine, Z_open / Z, which has no subtraction. 150 K uses
+    // the extended-exponent pass for the windowed and whole-sequence routines.
+    [TestCase(310.15)]
+    [TestCase(150.0)]
+    public void UnpairedProbabilities_FarBelowRoundingOfOne_AreRelativelyAccurate(double t)
+    {
+        const string arm = "GGGCGCGGCCGGGCGCCGCG";
+        string s = arm + "GAAA" + new string(arm.Reverse().Select(c => c == 'G' ? 'C' : 'G').ToArray());
+        var windowed = CalculateWindowedPartition(s, s.Length, s.Length, 14, temperature: t).UnpairedProbabilities;
+        var whole = CalculatePartitionFunction(s, temperature: t).UnpairedProbabilities;
+        int tiny = 0;
+
+        for (int y = 0; y < s.Length; y++)
+        {
+            foreach (int u in new[] { 1, 4, 10, 14 }.Where(u => u <= y + 1))
+            {
+                double exact = CalculateRegionUnpairedProbability(s, y, u, temperature: t);
+                if (exact < 1e-13) tiny++;
+                Assert.That(windowed[y][u - 1], Is.EqualTo(exact).Within(1e-9 * exact), $"region {y}, {u}");
+                if (u == 1)
+                    Assert.That(whole[y], Is.EqualTo(exact).Within(1e-9 * exact), $"position {y}");
+            }
+        }
+        Assert.That(tiny, Is.GreaterThan(20));
+    }
+
+    // NNDB: the special GGUC/CUGG total REPLACES the three stacks, also below ≈ 45 K where their sum is the more stable
+    // value. The reference is brute force: every pseudoknot-free structure scored by CalculateFreeEnergy. Sequences: the
+    // motif alone, inside a longer helix, and two motifs in tandem.
+    private static readonly string[] GgucSequences =
+        ["GGUCGAAAGGUC", "GGGGUCGAAAGGUCCCC", "GGUCGGUCGAAAGGUCGGUC", "GGUCGAAAGGAAAUGGUC"]; // last: a rival stem wins
+
+    [Test]
+    public void GgucCuggMotif_VeryLowTemperature_EveryEngineEqualsBruteForce(
+        [ValueSource(nameof(GgucSequences))] string s, [Values(30.0, 5.0, 1.0)] double t)
+    {
+        double rt = 1.98717e-3 * t;
+        var all = AllStructures(s).Select(d => (Structure: d, Energy: CalculateFreeEnergy(s, d, temperature: t))).ToList();
+        double min = all.Min(x => x.Energy);
+        double g = min - rt * Math.Log(all.Sum(x => Math.Exp(-(x.Energy - min) / rt)));
+
+        var mfe = CalculateMfeStructure(s, temperature: t);
+        Assert.That(mfe.FreeEnergy, Is.EqualTo(min).Within(1e-9));
+        Assert.That(CalculateFreeEnergy(s, mfe.DotBracket, temperature: t), Is.EqualTo(mfe.FreeEnergy).Within(1e-9));
+        Assert.That(CalculateMinimumFreeEnergy(s, temperature: t), Is.EqualTo(min).Within(1e-9));
+        var window = CalculateWindowMfe(s, s.Length, s.Length, temperature: t).Single();
+        Assert.That(window.FreeEnergy, Is.EqualTo(min).Within(1e-9));
+        Assert.That(CalculateFreeEnergy(s, window.Structure.DotBracket, temperature: t), Is.EqualTo(min).Within(1e-9));
+
+        var r = CalculatePartitionFunction(s, temperature: t);
+        Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(g).Within(1e-9));
+        var w = CalculateWindowedPartition(s, s.Length, s.Length, 1, temperature: t);
+        for (int i = 0; i < s.Length; i++)
+        {
+            double unpaired = all.Where(x => x.Structure[i] == '.').Sum(x => Math.Exp((g - x.Energy) / rt));
+            Assert.That(r.UnpairedProbabilities[i], Is.EqualTo(unpaired).Within(1e-9 * unpaired + 1e-300), $"position {i}");
+            Assert.That(w.UnpairedProbabilities[i][0], Is.EqualTo(unpaired).Within(1e-9 * unpaired + 1e-300), $"window {i}");
+        }
+        foreach (var (i, j) in r.BasePairProbabilities.Keys.Union(w.BasePairProbabilities.Keys))
+        {
+            double p = all.Where(x => Pairs(x.Structure).Contains((i, j))).Sum(x => Math.Exp((g - x.Energy) / rt));
+            Assert.That(r.BasePairProbabilities.GetValueOrDefault((i, j)), Is.EqualTo(p).Within(1e-9 * p + 1e-300), $"{i},{j}");
+            Assert.That(w.BasePairProbabilities.GetValueOrDefault((i, j)), Is.EqualTo(p).Within(1e-9 * p + 1e-300), $"{i},{j}");
+        }
+        // Opening the whole sequence leaves the open chain (energy 0).
+        Assert.That(CalculateRegionOpeningEnergy(s, s.Length - 1, s.Length, temperature: t), Is.EqualTo(-g).Within(1e-9));
+    }
+
+    // Stem-loop assembly: the chosen stem is the best unbranched chain closing its hairpin, every chain scored as an
+    // isolated motif by CalculateFreeEnergy.
+    [TestCase(30.0)]
+    [TestCase(5.0)]
+    public void GgucCuggMotif_VeryLowTemperature_StemLoopsAreOptimalUnderTheStructureEnergy(double t)
+    {
+        foreach (string s in GgucSequences)
+        {
+            var all = AllStructures(s).ToList();
+            foreach (var stem in FindStemLoops(s, 2, temperature: t, maxInternalLoopSize: 30))
+            {
+                int p = stem.Loop.Start - 1, q = stem.Loop.End + 1;
+                double best = double.MaxValue;
+                foreach (var d in all)
+                {
+                    var pairs = Pairs(d).OrderBy(x => x.I).ToList();
+                    // Unbranched chain whose innermost pair is (p,q): the pairs are totally nested and end there.
+                    if (pairs.Count == 0 || pairs[^1] != (p, q)
+                        || pairs.Zip(pairs.Skip(1)).Any(z => z.Second.J >= z.First.J))
+                        continue;
+                    var (a, b) = pairs[0];
+                    best = Math.Min(best, CalculateFreeEnergy(s[a..(b + 1)], d[a..(b + 1)], temperature: t));
+                }
+                Assert.That(stem.TotalFreeEnergy, Is.EqualTo(best).Within(1e-9), $"{s} hairpin ({p},{q})");
+            }
+        }
+    }
+
+    // The special G·U closure (G·U closing pair after GG) applies to a stem-loop only if the stem reaches two bases 5′ of
+    // that pair, so which chain is best depends on how far it extends. Every hairpin of every sequence against brute force
+    // over unbranched chains, each scored as an isolated motif; above ≈ 364 K the bonus is a penalty.
+    [Test]
+    public void StemLoops_SpecialGuClosure_AreTheBestUnbranchedChain(
+        [Values("AGGGGGGGGUCACGGUCAGG", "GGGCGAAAGCGGUCGGUCAUC", "GGGGAAACUCCC", "CAGGGGAAAAUCCUG")] string s,
+        [Values(5.0, 30.0, 310.15, 400.0)] double t)
+    {
+        var all = AllStructures(s).ToList();
+        int reported = 0;
+        foreach (var stem in FindStemLoops(s, 1, temperature: t, maxInternalLoopSize: 30))
+        {
+            reported++;
+            int p = stem.Loop.Start - 1, q = stem.Loop.End + 1;
+            double best = BestUnbranchedChain(s, all, p, q, t);
+            Assert.That(stem.TotalFreeEnergy, Is.EqualTo(best).Within(1e-8), $"hairpin ({p},{q})");
+            Assert.That(CalculateFreeEnergy(s.Substring(stem.Start, stem.End - stem.Start + 1), stem.DotBracketNotation, temperature: t),
+                Is.EqualTo(stem.TotalFreeEnergy).Within(1e-9), $"hairpin ({p},{q})");
+        }
+        Assert.That(reported, Is.GreaterThan(0));
+    }
+
+    // Minimum over the structures that are one unbranched chain closing the hairpin (p,q), each as an isolated motif.
+    private static double BestUnbranchedChain(string s, List<string> all, int p, int q, double t)
+    {
+        double best = double.MaxValue;
+        foreach (var d in all)
+        {
+            var pairs = Pairs(d).OrderBy(x => x.I).ToList();
+            if (pairs.Count == 0 || pairs[^1] != (p, q) || pairs.Zip(pairs.Skip(1)).Any(z => z.Second.J >= z.First.J))
+                continue;
+            var (a, b) = pairs[0];
+            best = Math.Min(best, CalculateFreeEnergy(s[a..(b + 1)], d[a..(b + 1)], temperature: t));
+        }
+        return best;
+    }
+
+    // The pseudoknot helix energies follow the rule too: helix a of this H-type knot is the four-pair motif. At 5 K the
+    // separate stacks are 0.355667 kcal/mol more stable than the special total; offering them gave −94.860858.
+    [Test]
+    public void GgucCuggMotif_VeryLowTemperature_PseudoknotHelixUsesTheSpecialTotal()
+    {
+        var knot = PredictStructurePseudoknot("GGUCAAGCGCGAGGUCAAACGCGC", temperature: 5);
+        Assert.That(knot.DotBracket, Is.EqualTo("((((..[[[[[.))))...]]]]]"));
+        Assert.That(knot.FreeEnergy, Is.EqualTo(-94.505191).Within(1e-6));
+    }
+
+    // Dot-brackets of every pseudoknot-free structure with hairpins of at least 3 nucleotides.
+    private static List<string> AllStructures(string s)
+    {
+        var memo = new Dictionary<(int, int), List<string>>();
+        List<string> Fold(int i, int j)
+        {
+            if (i > j) return [""];
+            if (memo.TryGetValue((i, j), out var known)) return known;
+            var result = Fold(i + 1, j).Select(x => "." + x).ToList();
+            for (int k = i + 4; k <= j; k++)
+                if (CanPair(s[i], s[k]))
+                    result.AddRange(from inner in Fold(i + 1, k - 1)
+                                    from rest in Fold(k + 1, j)
+                                    select "(" + inner + ")" + rest);
+            return memo[(i, j)] = result;
+        }
+        return Fold(0, s.Length - 1);
+    }
+
+    private static List<(int I, int J)> Pairs(string dotBracket)
+    {
+        var open = new Stack<int>();
+        var pairs = new List<(int I, int J)>();
+        for (int i = 0; i < dotBracket.Length; i++)
+            if (dotBracket[i] == '(') open.Push(i);
+            else if (dotBracket[i] == ')') pairs.Add((open.Pop(), i));
+        return pairs;
     }
 
     // T → 0 in the whole-sequence routines: the same ensemble the windowed pass gives.
@@ -332,5 +527,17 @@ public class RnaSecondaryStructure_NumericLimits_Tests
                 Assert.That(ex?.Message, Does.Contain("too long"), name);
             }
         });
+    }
+
+    // Below about 45 K the three separate stacks of the GGUC/CUGG motif are more stable than its special total; the
+    // energy of the MFE structure must still be the MFE.
+    [TestCase(30.0)]
+    [TestCase(5.0)]
+    public void GgucCuggMotif_VeryLowTemperature_StructureEnergyEqualsMfe(double t)
+    {
+        const string s = "GGUCGAAAGGUC";
+        var mfe = CalculateMfeStructure(s, temperature: t);
+        Assert.That(mfe.DotBracket, Is.EqualTo("((((....))))"));
+        Assert.That(CalculateFreeEnergy(s, mfe.DotBracket, temperature: t), Is.EqualTo(mfe.FreeEnergy).Within(1e-9));
     }
 }

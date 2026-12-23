@@ -42,6 +42,14 @@ With `populationLabels` this is ADMIXTURE `--supervised` (Alexander & Lange 2011
 | `epsilon` | number | No | Penalty shape in (0, 1) (ADMIXTURE `-e`). Default 0.1 |
 | `crossValidationFolds` | integer | No | ADMIXTURE `--cv` folds (2-100; its default is 5). Default 0 = none |
 | `crossValidationIterations` | integer | No | Iterations per fold (ADMIXTURE `-c`). Default 3, at most 1000 |
+| `haploid` | string | No | Haploid genotypes (ADMIXTURE --haploid): "*" or "sex:chromosomes" with sex male, female or * and chromosomes * or a comma-separated list, e.g. "male:23,24". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid. |
+| `sexes` | integer[] | No | Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female. |
+| `snpChromosomes` | string[] | No | Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions. |
+
+## Haploid data
+
+`haploid` is ADMIXTURE's `--haploid` argument (manual 1.3, section 2.13). A haploid genotype is one allele: it is coded 0 or 2 and contributes half of the diploid log-likelihood term (same estimates and log-likelihood as ADMIXTURE 1.3.0). A sex of `*` covers individuals of unknown sex too, as the manual states ("All data is haploid"); the 1.3.0 binary leaves them diploid. A specification that matches no individual or SNP changes nothing. ADMIXTURE requires numeric chromosome names; here they are compared as text.
+With `crossValidationFolds` the residual of a haploid genotype is the binomial deviance of its single allele (half of the diploid formula); the 1.3.0 binary reports 0 for haploid entries.
 
 ## Output Schema
 
@@ -57,7 +65,7 @@ With `populationLabels` this is ADMIXTURE `--supervised` (Alexander & Lange 2011
 
 ## Errors
 
-No individuals, unequal genotype lengths, an individual without any genotype, K below 1 or different from the number of labels, no labelled individual, negative options, `lambda` < 0 or `epsilon` outside (0, 1), a penalty with `em`, an unknown `algorithm`, a bootstrap without a usable block size, folds below 2 or above the number of genotypes, or a limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000).
+No individuals, unequal genotype lengths, an individual without any genotype, K below 1 or different from the number of labels, no labelled individual, negative options, `lambda` < 0 or `epsilon` outside (0, 1), a penalty with `em`, an unknown `algorithm`, a bootstrap without a usable block size, folds below 2 or above the number of genotypes, an invalid haploid specification, missing sexes or chromosomes it needs, or a heterozygous haploid genotype, or a limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000).
 
 ## Examples
 
