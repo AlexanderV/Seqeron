@@ -377,51 +377,50 @@ public class ProteinMotifProperties
 
     #endregion
 
-    #region PROTMOTIF-CC-001: R: score ∈ [0,1]; P: heptad periodicity detected; D: deterministic
+    #region PROTMOTIF-CC-001: R: probability ∈ [0,1]; P: heptad periodicity detected; D: deterministic
 
-    // PredictCoiledCoils scores each window by the fraction of heptad a/d core positions occupied by a
-    // hydrophobic core residue (I/L/V), maximised over the 7 registers (Lupas 1991; Mason & Arndt 2004).
-    // Contiguous windows ≥ threshold form a region spanning at least 3 heptads (21 residues).
+    // COILS (Lupas 1991): residue probability from the best window score; regions are maximal runs with P ≥ threshold.
 
     /// <summary>
-    /// INV-1 (R): every reported coiled-coil region has a score in [threshold,1], valid positions,
-    /// and a length of at least 3 heptads (21 residues).
+    /// INV-1 (R): regions are the maximal runs of residues with P ≥ 0.5, and (20-letter input) no shorter than a
+    /// window, because every residue of a window scores at least the window's score.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property CoiledCoil_Regions_AreValid()
     {
         return Prop.ForAll(ProteinArbitrary(40), seq =>
         {
-            var regions = ProteinMotifFinder.PredictCoiledCoils(seq).ToList();
-            bool ok = regions.All(r =>
-                r.Score >= 0.5 - 1e-9 && r.Score <= 1.0 + 1e-9 &&
-                r.Start >= 0 && r.Start <= r.End && r.End < seq.Length &&
-                r.End - r.Start + 1 >= 21);
-            return ok.Label("a coiled-coil region had an out-of-range score, position, or length");
+            var profile = ProteinMotifFinder.PredictCoiledCoilProfile(seq);
+            var covered = new bool[seq.Length];
+            bool ok = profile.All(r => r.Probability is >= 0 and <= 1);
+            int previousEnd = -2;
+            foreach (var (start, end, score) in ProteinMotifFinder.PredictCoiledCoils(seq))
+            {
+                ok &= start > previousEnd + 1 && end < seq.Length && end - start + 1 >= 28;
+                ok &= score == profile.Skip(start).Take(end - start + 1).Max(r => r.Probability);
+                Array.Fill(covered, true, start, end - start + 1);
+                previousEnd = end;
+            }
+
+            ok &= profile.All(r => covered[r.Position] == (r.Probability >= 0.5));
+            return ok.Label("regions are not the maximal runs of residues with P >= 0.5");
         });
     }
 
     /// <summary>
-    /// INV-2 (P): A sequence with hydrophobic core residues placed at every heptad a/d position is
-    /// detected as a coiled coil with peak occupancy 1.0; a sequence with no core residues is not.
+    /// INV-2 (P): the GCN4 leucine zipper is a coiled coil (ncoils: S = 1.758, P = 1.000); poly-Ala is not (P = 0.001).
     /// </summary>
     [Test]
     [Category("Property")]
     public void CoiledCoil_HeptadPeriodicity_IsDetected()
     {
-        // 6 heptads (42 residues): L at positions a(0) and d(3) of each heptad, A elsewhere.
-        var chars = new char[42];
-        for (int i = 0; i < 42; i++) chars[i] = (i % 7 == 0 || i % 7 == 3) ? 'L' : 'A';
-        string coiled = new string(chars);
-        string noCore = new string('A', 42);
+        var regions = ProteinMotifFinder.PredictCoiledCoils("RMKQLEDKVEELLSKNYHLENEVARLKKLVGER").ToList();
 
-        var regions = ProteinMotifFinder.PredictCoiledCoils(coiled).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(regions, Is.Not.Empty, "perfect heptad pattern must be detected");
-            Assert.That(regions.Max(r => r.Score), Is.EqualTo(1.0).Within(1e-9), "a/d core fully occupied → score 1");
-            Assert.That(ProteinMotifFinder.PredictCoiledCoils(noCore), Is.Empty,
-                "no hydrophobic core residues → no coiled coil");
+            Assert.That(regions, Has.Count.EqualTo(1));
+            Assert.That(regions[0].Score, Is.EqualTo(0.99997751).Within(1e-8));
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(new string('A', 42)), Is.Empty);
         });
     }
 

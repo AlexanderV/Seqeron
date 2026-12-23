@@ -5,14 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.PredictCoiledCoils",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1255",
-  "description": "Heptad-repeat-based coiled-coil prediction: windows whose heptad-periodicity score >= threshold are reported as coiled-coil regions with start, end and peak score.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.CoiledCoils.cs#L168",
+  "description": "Coiled-coil regions by the COILS method (Lupas 1991): heptad residue frequencies in a sliding window, converted to a probability per residue. Score = highest probability in the region (0-based inclusive start and end).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
-      "windowSize": { "type": "integer", "description": "Sliding window size (default 28)", "minimum": 1, "default": 28 },
-      "threshold": { "type": "number", "description": "Score threshold (default 0.5)", "default": 0.5 }
+      "windowSize": { "type": "integer", "description": "Window size: 14, 21 or 28 (default 28)", "enum": [14, 21, 28], "default": 28 },
+      "threshold": { "type": "number", "description": "Lowest coiled-coil probability of a region's residues (default 0.5)", "default": 0.5 },
+      "matrix": { "type": "string", "description": "Residue-frequency matrix: MTIDK (default) or MTK (the 1991 paper)", "enum": ["MTIDK", "MTK"], "default": "MTIDK" },
+      "weightCorePositions": { "type": "boolean", "description": "Weight the core positions a and d 2.5 times (ncoils -w)", "default": false },
+      "scoreAllRegisters": { "type": "boolean", "description": "Score each window in all seven registers (as EMBOSS pepcoil)", "default": false }
     },
     "required": ["proteinSequence"]
   },
@@ -36,13 +39,14 @@
   },
   "errors": [
     { "code": 1001, "message": "Sequence cannot be null or empty" },
-    { "code": 1002, "message": "Window size must be at least 1" }
+    { "code": 1002, "message": "Window size must be 14, 21 or 28" },
+    { "code": 1003, "message": "Matrix must be 'MTIDK' or 'MTK'" }
   ],
   "examples": [
     {
-      "name": "Perfect heptad (LAALAAA)x5",
-      "input": { "proteinSequence": "LAALAAALAALAAALAALAAALAALAAALAALAAA", "windowSize": 28, "threshold": 0.5 },
-      "output": { "items": [ { "start": 0, "end": 34, "score": 1.0 } ] }
+      "name": "GCN4 leucine zipper",
+      "input": { "proteinSequence": "RMKQLEDKVEELLSKNYHLENEVARLKKLVGER", "windowSize": 28, "threshold": 0.5 },
+      "output": { "items": [ { "start": 1, "end": 28, "score": 0.9999775069 } ] }
     },
     {
       "name": "No coiled coil (poly-G)",

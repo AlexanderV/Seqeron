@@ -225,18 +225,16 @@ public class ProteinMotifMetamorphicTests
     // Unit: PROTMOTIF-CC-001 — coiled-coil prediction (ProteinMotif).
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 163.
     //
-    // API under test (ProteinMotifFinder.PredictCoiledCoils):
-    //   Scores heptad a/d hydrophobic-core (I/L/V) occupancy in a sliding window and reports
-    //   contiguous above-threshold regions (Lupas 1991; Mason & Arndt 2004).
+    // API under test (ProteinMotifFinder.PredictCoiledCoils / PredictCoiledCoilProfile): COILS (Lupas 1991).
     //
-    // Relations (derived from the heptad-occupancy model, NOT from output):
-    //   • INV  (deterministic): the prediction is a pure function of the sequence.
-    //   • SHIFT (prepend flank shifts positions): a non-coiled-coil 5' flank moves the region's 3'
-    //          boundary by exactly the flank length (the flank cannot extend the core past its end).
+    // Relations (from the definition: residue score = highest geometric mean of the windows containing the residue):
+    //   • INV   : the prediction is a pure function of the sequence.
+    //   • SHIFT : a flank that cannot score (Pro) moves the region by exactly the flank length.
+    //   • MON   : more context (a longer sequence, or all seven registers) never lowers a residue's score.
     // ───────────────────────────────────────────────────────────────────────────
 
-    // Five perfect heptads (I/L/V at every a and d position) ⇒ one strong coiled-coil region.
-    private static readonly string CoiledCoil = string.Concat(Enumerable.Repeat("LAALAAA", 5));
+    // Five heptads with Leu at a and d and Glu/Lys at the outer positions ⇒ one coiled-coil region.
+    private static readonly string CoiledCoil = string.Concat(Enumerable.Repeat("LEALEKK", 5));
 
     #region PROTMOTIF-CC-001 INV — the prediction is deterministic
 
@@ -246,31 +244,51 @@ public class ProteinMotifMetamorphicTests
     {
         ProteinMotifFinder.PredictCoiledCoils(CoiledCoil).ToList()
             .Should().Equal(ProteinMotifFinder.PredictCoiledCoils(CoiledCoil).ToList(),
-                because: "the heptad-occupancy prediction has no hidden state");
+                because: "the prediction has no hidden state");
     }
 
     #endregion
 
-    #region PROTMOTIF-CC-001 SHIFT — a prepended flank shifts the region's 3' boundary
+    #region PROTMOTIF-CC-001 SHIFT — a prepended flank shifts the region
 
     [Test]
-    [Description("SHIFT: prepending a non-coiled-coil flank shifts the detected region's 3' end by exactly the flank length, keeping the same region count and peak score.")]
-    public void CoiledCoils_PrependFlank_ShiftsEndBoundary()
+    [Description("SHIFT: a proline flank shifts the region by exactly the flank length and keeps the peak probability.")]
+    public void CoiledCoils_PrependFlank_ShiftsRegion()
     {
         var original = ProteinMotifFinder.PredictCoiledCoils(CoiledCoil).ToList();
-        original.Should().ContainSingle(because: "five perfect heptads form one coiled-coil region");
-        int originalEnd = original[0].End;
-        double originalScore = original[0].Score;
+        original.Should().ContainSingle(because: "five heptads form one coiled-coil region");
 
         foreach (int flankLen in new[] { 5, 10 })
         {
-            string flank = new string('P', flankLen); // proline: never a hydrophobic-core a/d residue
+            string flank = new string('P', flankLen);
             var shifted = ProteinMotifFinder.PredictCoiledCoils(flank + CoiledCoil).ToList();
 
             shifted.Should().ContainSingle(because: "the proline flank adds no coiled-coil region of its own");
-            shifted[0].End.Should().Be(originalEnd + flankLen,
-                because: $"the {flankLen}-residue 5' flank shifts the 3' boundary by {flankLen} without extending it");
-            shifted[0].Score.Should().BeApproximately(originalScore, 1e-12, because: "the core heptad occupancy is unchanged");
+            shifted[0].Start.Should().Be(original[0].Start + flankLen);
+            shifted[0].End.Should().Be(original[0].End + flankLen);
+            shifted[0].Score.Should().BeApproximately(original[0].Score, 1e-12);
+        }
+    }
+
+    #endregion
+
+    #region PROTMOTIF-CC-001 MON — more windows never lower a score
+
+    [Test]
+    [Description("MON: extending the sequence or scoring all seven registers only adds windows, so no residue score drops.")]
+    public void CoiledCoils_MoreWindows_NeverLowerAScore()
+    {
+        const string zipper = "RMKQLEDKVEELLSKNYHLENEVARLKKLVGER";
+        var allRegisters = new ProteinMotifFinder.CoiledCoilOptions { ScoreAllRegisters = true };
+
+        var baseline = ProteinMotifFinder.PredictCoiledCoilProfile(zipper);
+        var extended = ProteinMotifFinder.PredictCoiledCoilProfile("GSAAE" + zipper + "SEEK");
+        var everyRegister = ProteinMotifFinder.PredictCoiledCoilProfile(zipper, allRegisters);
+
+        for (int i = 0; i < zipper.Length; i++)
+        {
+            extended[i + 5].Score.Should().BeGreaterThanOrEqualTo(baseline[i].Score);
+            everyRegister[i].Score.Should().BeGreaterThanOrEqualTo(baseline[i].Score);
         }
     }
 

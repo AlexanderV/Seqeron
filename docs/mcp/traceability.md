@@ -286,8 +286,8 @@
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
 | find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L89 | 2/2 | ✓ | ✓ | Ready |
-| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1543 | 0/0 | – | – | Build-Ready |
-| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1404 | 0/0 | – | – | Build-Ready |
+| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1397 | 0/0 | – | – | Build-Ready |
+| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1258 | 0/0 | – | – | Build-Ready |
 | find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L247 | 0/0 | – | – | Build-Ready |
 | find_reciprocal_best_hits | Analysis | ComparativeGenomics.FindReciprocalBestHits | ComparativeGenomics.cs#L260 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1051 | 0/0 | – | – | Build-Ready |
@@ -333,7 +333,7 @@
 | oligo_analysis | Analysis | MotifFinder.DiscoverMotifs | MotifFinder.OligoAnalysis.cs#L58 | 2/2 | ✓ | ✓ | Ready |
 | parse_dot_bracket | Analysis | RnaSecondaryStructure.ParseDotBracket | RnaSecondaryStructure.cs#L2173 | 0/0 | – | – | Build-Ready |
 | predict_chou_fasman | Analysis | SequenceStatistics.PredictSecondaryStructure | SequenceStatistics.cs#L2064 | 0/0 | – | – | Build-Ready |
-| predict_coiled_coils | Analysis | ProteinMotifFinder.PredictCoiledCoils | ProteinMotifFinder.cs#L1255 | 0/0 | – | – | Build-Ready |
+| predict_coiled_coils | Analysis | ProteinMotifFinder.PredictCoiledCoils | ProteinMotifFinder.CoiledCoils.cs#L168 | 0/0 | – | – | Build-Ready |
 | predict_disorder | Analysis | DisorderPredictor.PredictDisorder | DisorderPredictor.cs#L185 | 0/0 | – | – | Build-Ready |
 | predict_low_complexity_seg | Analysis | DisorderPredictor.PredictLowComplexityRegions | DisorderPredictor.cs#L425 | 0/0 | – | – | Build-Ready |
 | predict_morfs | Analysis | DisorderPredictor.PredictMoRFs | DisorderPredictor.cs#L505 | 0/0 | – | – | Build-Ready |

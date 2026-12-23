@@ -53,7 +53,7 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein low-complexity (SEG) — from the motif engine | `find_protein_low_complexity_regions` / `ProteinMotifFinder.FindLowComplexityRegions` |
 | N-terminal signal peptide + cleavage site | `predict_signal_peptide` / `ProteinMotifFinder.PredictSignalPeptide` |
 | Transmembrane helices + membrane topology | `predict_transmembrane_helices` (`method="toppred"` for topology) / `ProteinMotifFinder.PredictTransmembraneHelices`, `.PredictMembraneTopology` |
-| Coiled-coil regions (heptad / MTIDK-style) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
+| Coiled-coil regions (COILS, MTIDK / MTK) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
 | Protein domains | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
@@ -83,7 +83,7 @@ tool doc. Report the base explicitly.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** from pipeline (e); a called signal peptide occupies the N-terminus and should not be double-counted as TM1.
 
 ### (c) Structural / functional motifs → coiled-coils + domains + PROSITE
-1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28, threshold?=0.5) → coiled-coil intervals + score.
+1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28 (14/21/28), threshold?=0.5, weightCorePositions?) → coiled-coil intervals + probability; confirm charged or Gln-rich hits with `weightCorePositions=true`.
 2. **[MCP]** `find_protein_domains`(proteinSequence) → domain calls; `find_protein_motifs`(proteinSequence) → common motifs.
 3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first.
 - **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomains(...)` · `.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.

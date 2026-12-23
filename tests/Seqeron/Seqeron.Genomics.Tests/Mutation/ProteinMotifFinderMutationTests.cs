@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Mutation;
 /// Evidence:
 ///  - PROSITE PA-line → regex grammar incl. N/C-terminus '&lt;','&gt;' inside brackets
 ///    (PROSITE User Manual §IV.E; De Castro et al. 2006).
-///  - Coiled-coil heptad a/d occupancy (Lupas 1991; Mason &amp; Arndt 2004).
+///  - COILS scores and probabilities (Lupas 1991; ncoils 2002).
 ///  - Disorder propensity sliding window normalised to [0,1].
 ///  - von Heijne (1986) signal-peptide weight-matrix acceptance threshold.
 ///  - Kyte &amp; Doolittle (1982) transmembrane hydropathy window.
@@ -53,20 +53,18 @@ public class ProteinMotifFinderMutationTests
 
     #endregion
 
-    #region PredictCoiledCoils — heptad a/d occupancy & minimum length boundary
+    #region PredictCoiledCoils — one-window sequence
 
     [Test]
-    public void PredictCoiledCoils_PerfectHeptad_ExactRegionAtMinLength()
+    public void PredictCoiledCoils_SequenceOfOneWindow_IsScored()
     {
-        // Heptad (abcdefg) with I at a(0) and d(3): "IAAIAAA" ×3 = 21 residues.
-        // windowSize 21 (== MinCoiledCoilRegion 3 heptads): one window, occupancy 1.0,
-        // region exactly 21 residues ⇒ kept by the strict '< MinCoiledCoilRegion' length guard.
-        string seq = string.Concat(Enumerable.Repeat("IAAIAAA", 3)); // 21 nt
+        // One 21-residue window of "LEALEKK": S = 2.545967 (geometric mean of the MTIDK entries), P ~ 1 (ncoils -win 21).
+        string seq = string.Concat(Enumerable.Repeat("LEALEKK", 3));
         var regions = PredictCoiledCoils(seq, windowSize: 21, threshold: 0.5).ToList();
 
         Assert.That(regions, Has.Count.EqualTo(1));
         Assert.That(regions[0].Start, Is.EqualTo(0));
-        Assert.That(regions[0].End, Is.EqualTo(20));        // 0 + 21 - 1
+        Assert.That(regions[0].End, Is.EqualTo(20));
         Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(Tol));
     }
 

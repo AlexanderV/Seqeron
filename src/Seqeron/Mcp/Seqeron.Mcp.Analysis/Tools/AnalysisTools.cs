@@ -2401,20 +2401,37 @@ public class AnalysisTools
             segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)).ToArray();
     }
 
-    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils", ReadOnly = true)]
-    [Description("Heptad-repeat-based coiled-coil prediction.")]
+    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils (COILS)", ReadOnly = true)]
+    [Description("Coiled-coil regions by the COILS method (Lupas 1991): heptad residue frequencies in a sliding window, converted to a probability per residue. Score = highest probability in the region.")]
     public static PredictCoiledCoilsResult PredictCoiledCoils(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 28).")] int windowSize = 28,
-        [Description("Score threshold (default 0.5).")] double threshold = 0.5)
+        [Description("Window size: 14, 21 or 28 (default 28).")] int windowSize = 28,
+        [Description("Lowest coiled-coil probability of a region's residues (default 0.5).")] double threshold = 0.5,
+        [Description("Residue-frequency matrix: 'MTIDK' (default) or 'MTK' (the 1991 paper).")] string matrix = "MTIDK",
+        [Description("True: weight the core positions a and d 2.5 times (ncoils -w); rejects charged or Gln-rich sequences without a hydrophobic core.")] bool weightCorePositions = false,
+        [Description("True: score each window in all seven registers (as EMBOSS pepcoil); predicts more and longer regions.")] bool scoreAllRegisters = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
-        if (windowSize < 1)
-            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (windowSize is not (14 or 21 or 28))
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be 14, 21 or 28");
+
+        var coilMatrix = matrix?.ToUpperInvariant() switch
+        {
+            "MTIDK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtidk,
+            "MTK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtk,
+            _ => throw new ArgumentException("Matrix must be 'MTIDK' or 'MTK'", nameof(matrix)),
+        };
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictCoiledCoils(proteinSequence, windowSize, threshold)
+            .PredictCoiledCoils(proteinSequence, new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions
+            {
+                Matrix = coilMatrix,
+                WindowSize = windowSize,
+                Threshold = threshold,
+                WeightCorePositions = weightCorePositions,
+                ScoreAllRegisters = scoreAllRegisters,
+            })
             .Select(t => new RegionScoreItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictCoiledCoilsResult(items);

@@ -34,7 +34,7 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 
 ## 3. Coiled-coils + domains + PROSITE / common motifs
 
-- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5) → coiled-coil intervals + score.
+- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5, `weightCorePositions`?) → coiled-coil intervals + probability (COILS).
 - `find_protein_domains`(**proteinSequence**) → domain calls.
 - `find_protein_motifs`(**proteinSequence**) → common protein sequence motifs.
 - Targeted PROSITE: `prosite_to_regex`(**prositePattern**) → inspect the compiled regex, then
