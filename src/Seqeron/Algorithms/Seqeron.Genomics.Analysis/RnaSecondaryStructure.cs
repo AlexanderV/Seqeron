@@ -853,6 +853,17 @@ public static partial class RnaSecondaryStructure
     }
 
     /// <summary>
+    /// <see cref="CalculateLoopEnergy(string, int, int, int, int, double)"/> under the given parameter set.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static double CalculateLoopEnergy(
+        string rnaSequence, RnaEnergyParameters parameters, int i, int j, int p = -1, int q = -1,
+        double temperature = DefaultTemperatureKelvin)
+    {
+        return new LoopEvaluator(rnaSequence, parameters, temperature).Energy(i, j, p, q);
+    }
+
+    /// <summary>
     /// A sequence prepared once (base-coded, Turner parameter set resolved for one temperature) for repeated
     /// <see cref="CalculateLoopEnergy"/> queries: <see cref="Energy"/> is exactly
     /// <c>CalculateLoopEnergy(sequence, i, j, p, q, temperature)</c> (same value, same exceptions) without re-encoding the
@@ -874,6 +885,16 @@ public static partial class RnaSecondaryStructure
         {
             ArgumentNullException.ThrowIfNull(rnaSequence);
             _model = ModelFor(temperature);
+            _s = TurnerModel.Encode(rnaSequence);
+        }
+
+        /// <summary>The same under the given parameter set.</summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+        public LoopEvaluator(string rnaSequence, RnaEnergyParameters parameters, double temperature = DefaultTemperatureKelvin)
+        {
+            ArgumentNullException.ThrowIfNull(rnaSequence);
+            _model = ModelFor(parameters, temperature);
             _s = TurnerModel.Encode(rnaSequence);
         }
 
@@ -1087,9 +1108,23 @@ public static partial class RnaSecondaryStructure
     public static double CalculateMinimumFreeEnergy(
         string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
-    {
-        var model = ModelFor(temperature);
+        => MinimumFreeEnergyOf(ModelFor(temperature), rnaSequence, minLoopSize, cancellationToken);
 
+    /// <summary>
+    /// <see cref="CalculateMinimumFreeEnergy(string, int, double, CancellationToken)"/> under the given parameter set
+    /// (<see cref="RnaEnergyParameters.Turner2004"/> gives the same result as that overload).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static double CalculateMinimumFreeEnergy(
+        string rnaSequence, RnaEnergyParameters parameters, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+        => MinimumFreeEnergyOf(ModelFor(parameters, temperature), rnaSequence, minLoopSize, cancellationToken);
+
+    private static double MinimumFreeEnergyOf(TurnerModel model, string rnaSequence, int minLoopSize,
+        CancellationToken cancellationToken)
+    {
         // NNDB Turner 2004: "The nearest neighbor rules prohibit hairpin loops
         // with fewer than 3 nucleotides."
         minLoopSize = ClampMinLoop(minLoopSize);
@@ -1146,6 +1181,14 @@ public static partial class RnaSecondaryStructure
     {
         ValidateTemperature(temperature);
         return TurnerModel.ForTemperature(temperature);
+    }
+
+    // The same for an explicit parameter set.
+    private static TurnerModel ModelFor(RnaEnergyParameters parameters, double temperature)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ValidateTemperature(temperature);
+        return parameters.ModelAt(temperature);
     }
 
     // Upper-cases an RNA/DNA sequence and reads DNA thymine as uracil (the shared tables are A/C/G/U keyed);
@@ -1332,7 +1375,7 @@ public static partial class RnaSecondaryStructure
 
         // Special GGUC/CUGG 3-stack (NNDB GU pairs, note b). The two middle pairs are not read through V(i+3,j−3), so
         // require their cells to be finite: a position forbidden to pair (constrained MFE) leaves them ∞.
-        if (TurnerModel.IsSpecialGgucCuggStack(s, i, j)
+        if (m.HasGgucCuggStack && TurnerModel.IsSpecialGgucCuggStack(s, i, j)
             && vBuf[(i + 1) * n + (j - 1)] < INF && vBuf[(i + 2) * n + (j - 2)] < INF)
         {
             double vInner3 = vBuf[(i + 3) * n + (j - 3)];
@@ -1491,9 +1534,23 @@ public static partial class RnaSecondaryStructure
     public static MfeStructure CalculateMfeStructure(
         string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
-    {
-        var model = ModelFor(temperature);
+        => MfeStructureOf(ModelFor(temperature), rnaSequence, minLoopSize, cancellationToken);
 
+    /// <summary>
+    /// <see cref="CalculateMfeStructure(string, int, double, CancellationToken)"/> under the given parameter set, for
+    /// example <see cref="RnaEnergyParameters.Turner1999"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static MfeStructure CalculateMfeStructure(
+        string rnaSequence, RnaEnergyParameters parameters, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+        => MfeStructureOf(ModelFor(parameters, temperature), rnaSequence, minLoopSize, cancellationToken);
+
+    private static MfeStructure MfeStructureOf(TurnerModel model, string rnaSequence, int minLoopSize,
+        CancellationToken cancellationToken)
+    {
         // NNDB Turner 2004: hairpin loops < 3 nt are prohibited.
         minLoopSize = ClampMinLoop(minLoopSize);
 
@@ -1546,9 +1603,19 @@ public static partial class RnaSecondaryStructure
     public static SecondaryStructure PredictStructureMfe(
         string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
-    {
-        var mfe = CalculateMfeStructure(rnaSequence, minLoopSize, temperature, cancellationToken);
+        => ToSecondaryStructure(CalculateMfeStructure(rnaSequence, minLoopSize, temperature, cancellationToken));
 
+    /// <summary>
+    /// <see cref="PredictStructureMfe(string, int, double, CancellationToken)"/> under the given parameter set.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static SecondaryStructure PredictStructureMfe(
+        string rnaSequence, RnaEnergyParameters parameters, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+        => ToSecondaryStructure(CalculateMfeStructure(rnaSequence, parameters, minLoopSize, temperature, cancellationToken));
+
+    private static SecondaryStructure ToSecondaryStructure(MfeStructure mfe)
+    {
         var basePairs = new List<BasePair>(mfe.BasePairs.Count);
         foreach (var (p1, p2) in mfe.BasePairs)
         {
@@ -1687,7 +1754,7 @@ public static partial class RnaSecondaryStructure
                 }
                 if (found) continue;
 
-                if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
+                if (m.HasGgucCuggStack && TurnerModel.IsSpecialGgucCuggStack(s, i, j))
                 {
                     double vInner3 = vBuf[(i + 3) * n + (j - 3)];
                     if (vInner3 < INF && Math.Abs(target - (m.GgucCugg3Stack + vInner3)) <= EPS)
@@ -1782,12 +1849,29 @@ public static partial class RnaSecondaryStructure
     /// </exception>
     public static double CalculateFreeEnergy(
         string rnaSequence, string dotBracket, double temperature = DefaultTemperatureKelvin)
+        => FreeEnergyOf(rnaSequence, dotBracket, () => ModelFor(temperature));
+
+    /// <summary>
+    /// <see cref="CalculateFreeEnergy(string, string, double)"/> under the given parameter set: the loop-by-loop free
+    /// energy of the structure in exactly the model minimised by
+    /// <see cref="CalculateMfeStructure(string, RnaEnergyParameters, int, double, CancellationToken)"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static double CalculateFreeEnergy(
+        string rnaSequence, string dotBracket, RnaEnergyParameters parameters,
+        double temperature = DefaultTemperatureKelvin)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return FreeEnergyOf(rnaSequence, dotBracket, () => ModelFor(parameters, temperature));
+    }
+
+    private static double FreeEnergyOf(string rnaSequence, string dotBracket, Func<TurnerModel> model)
     {
         ArgumentNullException.ThrowIfNull(rnaSequence);
         ArgumentNullException.ThrowIfNull(dotBracket);
         if (dotBracket.AsSpan().IndexOfAnyExcept("().") >= 0)
             throw new ArgumentException("Only '(', ')' and '.' are allowed (pseudoknot-free structure).", nameof(dotBracket));
-        return EvaluateStructureEnergy(rnaSequence, dotBracket, ModelFor(temperature));
+        return EvaluateStructureEnergy(rnaSequence, dotBracket, model());
     }
 
     internal static double EvaluateStructureEnergy(string rnaSequence, string dotBracket, TurnerModel? model = null)
@@ -1832,7 +1916,7 @@ public static partial class RnaSecondaryStructure
     // Energy of the loop closed by (i,j) plus everything nested inside it.
     private static double LoopEnergyClosedBy(TurnerModel m, byte[] s, int[] partner, int i, int j)
     {
-        if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) &&
+        if (m.HasGgucCuggStack && TurnerModel.IsSpecialGgucCuggStack(s, i, j) &&
             partner[i + 1] == j - 1 && partner[i + 2] == j - 2 && partner[i + 3] == j - 3)
             return m.GgucCugg3Stack + LoopEnergyClosedBy(m, s, partner, i + 3, j - 3);
 
@@ -1858,9 +1942,13 @@ public static partial class RnaSecondaryStructure
         }
 
         double e = m.MultiloopClosing(s, i, j);
+        int unpaired = j - i - 1;
         foreach (var (p, q) in branches)
+        {
             e += m.MultiloopStem(s, p, q) + LoopEnergyClosedBy(m, s, partner, p, q);
-        return e;
+            unpaired -= q - p + 1;
+        }
+        return e + m.MlBase * unpaired; // ML_BASE is 0 in the bundled sets, not necessarily in a parameter file
     }
 
     // Pair classification (0 = none, 1 = WC, 2 = wobble) shared by CanPair/GetBasePairType and the hot paths.

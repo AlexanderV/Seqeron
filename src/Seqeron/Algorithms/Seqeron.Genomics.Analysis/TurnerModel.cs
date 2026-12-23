@@ -77,7 +77,7 @@ internal sealed class TurnerModel
     // both at 37 °C as published (R = 1.987), scaled by T/310.15 like ViennaRNA's lxc.
     private const double InternalLoopLxc37 = 1.08;
     private const double HairpinBulgeLxc37 = 1.75 * 1.987 * ReferenceTemperatureKelvin / 1000.0;
-    private const double MaxNinio = 3.0;
+    private const double MaxNinio2004 = 3.0;
 
     private const int MaxTabulatedLoop = 30;
 
@@ -143,6 +143,13 @@ internal sealed class TurnerModel
 
     /// <summary>Mismatch-mediated coaxial stack on the second helix (discontinuous backbone) ΔG(T): −2.1 at 37 °C, ΔH −8.46.</summary>
     public double CoaxialDiscontinuousStack { get; }
+
+    /// <summary>True when the model has the NNDB 2004 5'GGUC/3'CUGG three-stack rule (Turner 2004 only).</summary>
+    public bool HasGgucCuggStack { get; } = true;
+
+    // True for a parameter-file model: the loop rules of ViennaRNA's energy model instead of the NNDB 2004 rules.
+    private readonly bool viennaRules;
+    private readonly double maxNinio = MaxNinio2004;
 
     private readonly double specialGuClosureBonus;
     private readonly double allCPerNt;
@@ -234,6 +241,121 @@ internal sealed class TurnerModel
         byte[] motif = Encode("GGUCGAAAGGUC");
         GgucCuggSeparateStacks = InteriorTerm(motif, 0, 11, 1, 10) + InteriorTerm(motif, 1, 10, 2, 9) + InteriorTerm(motif, 2, 9, 3, 8);
         SeparateGgucCuggStacksExcluded = GgucCugg3Stack > GgucCuggSeparateStacks;
+    }
+
+    /// <summary>
+    /// A parameter-file model (<see cref="RnaEnergyParameters"/>) at <paramref name="kelvin"/> with the ViennaRNA 2.x
+    /// loop rules: no special G·U closure, all-C, special-C bulge, bulge degeneracy or GGUC/CUGG term; loops longer than
+    /// 30 nt are X(30) + lxc·ln(n/30). Every NNDB 2004-only field stays 0.
+    /// </summary>
+    public TurnerModel(ViennaParameterTables p, double kelvin)
+    {
+        Temperature = kelvin;
+        RT = GasConstantCalPerMolK * kelvin / 1000.0;
+        TempFactor = kelvin / ReferenceTemperatureKelvin;
+        IsReference = kelvin == ReferenceTemperatureKelvin;
+        viennaRules = true;
+        HasGgucCuggStack = false;
+
+        TerminalAu = Scaled(p.TerminalAu, p.TerminalAuH);
+        MlClosing = Scaled(p.MlClosing, p.MlClosingH);
+        MlIntern = Scaled(p.MlIntern, p.MlInternH);
+        MlBase = Scaled(p.MlBase, p.MlBaseH);
+        ninio = Scaled(p.Ninio, p.NinioH);
+        maxNinio = p.MaxNinio / 100.0;
+        lxcHairpinBulge = lxcInternal = p.Lxc / 100.0 * TempFactor;
+
+        for (int n = 0; n <= MaxTabulatedLoop; n++)
+        {
+            hairpinInit[n] = Scaled(p.Hairpin[n], p.HairpinH[n]);
+            bulgeInit[n] = Scaled(p.Bulge[n], p.BulgeH[n]);
+            internalInit[n] = Scaled(p.Interior[n], p.InteriorH[n]);
+        }
+
+        FillFromFile(p);
+
+        foreach (var (loop, g, h) in p.SpecialHairpins)
+        {
+            var codes = new byte[loop.Length];
+            for (int i = 0; i < codes.Length; i++) codes[i] = CodeOf(loop[i]);
+            specialHairpin[SpecialKey(codes)] = Scaled(g, h);
+        }
+    }
+
+    // A file value (dcal/mol) at T: ΔG(T) = ΔH − (ΔH − ΔG37)·f; an INF entry stays prohibitive. Not truncated to whole
+    // dcal/mol as ViennaRNA RESCALE_dG does: ΔG(T) stays linear in T, as in the Turner 2004 constructor.
+    private double Scaled(int dG, int dH)
+    {
+        if (dG >= ViennaParameterTables.Inf) return Inf;
+        if (IsReference || dH >= ViennaParameterTables.Inf) return dG / 100.0;
+        return (dH - (dH - dG) * TempFactor) / 100.0;
+    }
+
+    private void FillFromFile(ViennaParameterTables p)
+    {
+        const int types = ViennaParameterTables.Types, bases = ViennaParameterTables.Bases;
+
+        // File pair types are 1..7 → rows 0..6; stack[type][rtype(type2)] as in the constructor above.
+        for (int t = 1; t <= 6; t++)
+            for (int t2 = 1; t2 <= 6; t2++)
+            {
+                var (c, d) = TypeLetters[t2];
+                int ix = (t - 1) * types + PairType(CodeOf(d), CodeOf(c)) - 1;
+                stack[t * 8 + t2] = Scaled(p.Stack[ix], p.StackH[ix]);
+            }
+
+        for (int t = 1; t <= types; t++)
+            for (int k = 0; k < bases * bases; k++)
+            {
+                int file = (t - 1) * bases * bases + k, o = t * bases * bases + k;
+                mismatchInterior[o] = Scaled(p.MismatchInterior[file], p.MismatchInteriorH[file]);
+                mismatch1n[o] = Scaled(p.Mismatch1n[file], p.Mismatch1nH[file]);
+                mismatch23[o] = Scaled(p.Mismatch23[file], p.Mismatch23H[file]);
+                if (t > 6) continue;
+                double au = Turner2004InteriorLoopTables.IsAuGu(t) ? TerminalAu : 0.0;
+                hairpinMismatchAu[o] = Scaled(p.MismatchHairpin[file], p.MismatchHairpinH[file]);
+                hairpinMismatch[o] = hairpinMismatchAu[o] - au;
+                coaxMismatch[o] = Scaled(p.MismatchExterior[file], p.MismatchExteriorH[file]);
+                // Dangles and exterior / multibranch mismatches never destabilise (ViennaRNA params.c).
+                extMismatch[o] = Math.Min(0.0, coaxMismatch[o]);
+                multiMismatch[o] = Math.Min(0.0, Scaled(p.MismatchMulti[file], p.MismatchMultiH[file]));
+            }
+
+        for (int t = 1; t <= 6; t++)
+            for (int x = 0; x < bases; x++)
+            {
+                int file = (t - 1) * bases + x, o = t * bases + x;
+                dangle5[o] = Math.Min(0.0, Scaled(p.Dangle5[file], p.Dangle5H[file]));
+                dangle3[o] = Math.Min(0.0, Scaled(p.Dangle3[file], p.Dangle3H[file]));
+            }
+
+        for (int t = 1; t <= types; t++)
+            for (int t2 = 1; t2 <= types; t2++)
+                for (int ab = 0; ab < bases * bases; ab++)
+                {
+                    int file = ((t - 1) * types + (t2 - 1)) * 25 + ab, o = (t * 8 + t2) * 25 + ab;
+                    int11[o] = Scaled(p.Int11[file], p.Int11H[file]);
+                    for (int c = 0; c < bases; c++)
+                        int21[o * 5 + c] = Scaled(p.Int21[file * 5 + c], p.Int21H[file * 5 + c]);
+                }
+
+        // int22 lists CG..UA and A/C/G/U only; an unknown base N takes the maximum over the four bases.
+        for (int t = 1; t <= 6; t++)
+            for (int t2 = 1; t2 <= 6; t2++)
+                for (int k = 0; k < 625; k++)
+                {
+                    double max = double.NegativeInfinity;
+                    int a = k / 125, b = k / 25 % 5, c = k / 5 % 5, d = k % 5;
+                    for (int x = a == 0 ? 1 : a; x <= (a == 0 ? 4 : a); x++)
+                        for (int y = b == 0 ? 1 : b; y <= (b == 0 ? 4 : b); y++)
+                            for (int z = c == 0 ? 1 : c; z <= (c == 0 ? 4 : c); z++)
+                                for (int w = d == 0 ? 1 : d; w <= (d == 0 ? 4 : d); w++)
+                                {
+                                    int file = ((t - 1) * 6 + (t2 - 1)) * 256 + (x - 1) * 64 + (y - 1) * 16 + (z - 1) * 4 + (w - 1);
+                                    max = Math.Max(max, Scaled(p.Int22[file], p.Int22H[file]));
+                                }
+                    int22[(t * 8 + t2) * 625 + k] = max;
+                }
     }
 
     /// <summary>The model at <paramref name="kelvin"/> (cached; exactly the 37 °C model at 310.15 K).</summary>
@@ -481,6 +603,7 @@ internal sealed class TurnerModel
 
         double e;
         if (size >= 3 && size <= MaxTabulatedLoop) e = hairpinInit[size];
+        else if (size > MaxTabulatedLoop && viennaRules) e = hairpinInit[MaxTabulatedLoop] + LongLoop(lxcHairpinBulge, size);
         else if (size > MaxTabulatedLoop) e = hairpinInit[9] + lxcHairpinBulge * Math.Log(size / 9.0); // NNDB: ΔG(9) + 1.75RT·ln(n/9)
         else return 100.0; // loops < 3 nt are sterically impossible
 
@@ -526,7 +649,10 @@ internal sealed class TurnerModel
         int numStates = 1, bool? bulgeOn5PrimeStrand = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(numStates, 1);
-        double e = size <= MaxTabulatedLoop ? bulgeInit[size] : bulgeInit[6] + lxcHairpinBulge * Math.Log(size / 6.0);
+        double e;
+        if (size <= MaxTabulatedLoop) e = bulgeInit[size];
+        else if (viennaRules) e = bulgeInit[MaxTabulatedLoop] + LongLoop(lxcHairpinBulge, size);
+        else e = bulgeInit[6] + lxcHairpinBulge * Math.Log(size / 6.0);
         int t1 = PairType(outer5, outer3), t2 = PairType(inner5, inner3);
         if (size == 1)
         {
@@ -534,8 +660,8 @@ internal sealed class TurnerModel
             bool on5 = outer5 == 2 || inner5 == 2;
             bool on3 = outer3 == 2 || inner3 == 2;
             bool adjacentC = bulgeOn5PrimeStrand switch { true => on5, false => on3, null => on5 && on3 };
-            if (bulged == 2 && adjacentC) e += bulgeSpecialC;
-            if (numStates > 1) e -= RT * Math.Log(numStates);
+            if (bulged == 2 && adjacentC) e += bulgeSpecialC; // 0 under the ViennaRNA rules
+            if (numStates > 1 && !viennaRules) e -= RT * Math.Log(numStates);
         }
         else
         {
@@ -546,9 +672,21 @@ internal sealed class TurnerModel
     }
 
     private double InternalInit(long n) // long: n1 + n2 of the public evaluator
-        => n <= MaxTabulatedLoop ? internalInit[n] : internalInit[6] + lxcInternal * Math.Log(n / 6.0);
+    {
+        if (n <= MaxTabulatedLoop) return internalInit[n];
+        return viennaRules
+            ? internalInit[MaxTabulatedLoop] + LongLoop(lxcInternal, n)
+            : internalInit[6] + lxcInternal * Math.Log(n / 6.0);
+    }
 
-    private double Asymmetry(long d) => Math.Min(MaxNinio, ninio * d);
+    // ViennaRNA: (int)(lxc37 · ln(n / 30)) dcal at 37 °C.
+    private double LongLoop(double lxc, long n)
+    {
+        double e = lxc * Math.Log(n / (double)MaxTabulatedLoop);
+        return IsReference ? Math.Truncate(e * 100.0) / 100.0 : e;
+    }
+
+    private double Asymmetry(long d) => Math.Min(maxNinio, ninio * d);
 
     /// <summary>
     /// Degree-2 loop with n1 / n2 unpaired nucleotides (ViennaRNA <c>vrna_E_internal</c>): stack (0,0), bulge (one side
