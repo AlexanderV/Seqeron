@@ -1105,25 +1105,34 @@ public partial class AnnotationTools
 
     /// <summary>Identify differentially methylated regions between two samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window.")]
+    [Description("Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.")]
     public static FindDmrsResult FindDmrs(
-        [Description("Methylation sites for sample 1")] IReadOnlyList<MethylationSiteDto> sample1,
-        [Description("Methylation sites for sample 2")] IReadOnlyList<MethylationSiteDto> sample2,
-        [Description("Window size (bp)")] int windowSize = 1000,
-        [Description("Minimum mean methylation difference for a DMR (0..1)")] double minDifference = 0.25,
-        [Description("Minimum CpG count per window")] int minCpGCount = 3)
+        [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
+        [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
+        [Description("Tiling window width (bp)")] int windowSize = 1000,
+        [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
+        [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
+        [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
+        [Description("Multiple-testing adjustment of the Fisher p-values: 'SLIM' (methylKit default) or 'BH'")] string qValueMethod = "SLIM")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
         if (sample1.Count == 0 && sample2.Count == 0)
             throw new ArgumentException("Both samples cannot be empty", nameof(sample1));
 
+        var method = (qValueMethod ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "SLIM" => EpigeneticsAnalyzer.DmrQValueMethod.Slim,
+            "BH" => EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiHochberg,
+            _ => throw new ArgumentException("qValueMethod must be 'SLIM' or 'BH'", nameof(qValueMethod))
+        };
+
         var regions = EpigeneticsAnalyzer
             .FindDMRs(
                 sample1.Select(FromDto),
                 sample2.Select(FromDto),
-                windowSize, minDifference, minCpGCount)
-            .Select(r => new DmrDto(r.Start, r.End, r.MeanDifference, r.PValue, r.CpGCount, r.Annotation))
+                windowSize, minDifference, minCpGCount, maxQValue, method)
+            .Select(r => new DmrDto(r.Start, r.End, r.MeanDifference, r.PValue, r.CpGCount, r.Annotation, r.QValue))
             .ToList();
         return new FindDmrsResult(regions);
     }

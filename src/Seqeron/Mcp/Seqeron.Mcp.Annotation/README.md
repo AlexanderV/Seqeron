@@ -70,7 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_cpg_sites` | Return all CpG dinucleotide start positions in a sequence. |
 | `find_deletions` | Detect only deletions between two DNA sequences. |
 | `find_discordant_pairs` | Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation). |
-| `find_dmrs` | Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window. |
+| `find_dmrs` | Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs. |
 | `find_dominant_isoforms` | For each gene, identify the most-expressed transcript isoform and report its share of the total per-gene expression. |
 | `find_donor_sites` | Find 5' (donor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score5; optional GC and U12 /RTATCCTY donors. |
 | `find_indels` | Detect insertions and deletions (indels) between two DNA sequences. |

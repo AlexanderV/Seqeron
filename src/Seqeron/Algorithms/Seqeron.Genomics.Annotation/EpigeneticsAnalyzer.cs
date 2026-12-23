@@ -42,15 +42,38 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
-    /// Represents a differentially methylated region.
+    /// Represents a differentially methylated region (a methylKit tiling window called differentially methylated).
     /// </summary>
+    /// <param name="Start">0-based position of the first covered cytosine of the window.</param>
+    /// <param name="End">0-based position of the last covered cytosine of the window.</param>
+    /// <param name="MeanDifference">Window methylation difference, treatment − control, as a fraction in [−1, 1]:
+    /// methylKit <c>meth.diff</c> = C₂/(C₂+T₂) − C₁/(C₁+T₁) of the window's pooled read counts (coverage-weighted).</param>
+    /// <param name="PValue">Two-sided Fisher's exact test p-value of the pooled 2×2 table.</param>
+    /// <param name="CpGCount">Number of distinct covered cytosine positions in the window (union of both samples).</param>
+    /// <param name="Annotation">"Hypermethylated" / "Hypomethylated" (or a feature label after <see cref="AnnotateDMRs"/>).</param>
+    /// <param name="QValue">Multiple-testing-adjusted p-value over all tested windows (methylKit <c>qvalue</c>);
+    /// <see cref="double.NaN"/> when the region was constructed without one.</param>
     public readonly record struct DifferentiallyMethylatedRegion(
         int Start,
         int End,
         double MeanDifference,
         double PValue,
         int CpGCount,
-        string Annotation);
+        string Annotation,
+        double QValue = double.NaN);
+
+    /// <summary>
+    /// Multiple-testing adjustment of the per-window Fisher p-values in <see cref="FindDMRs(IEnumerable{MethylationSite}, IEnumerable{MethylationSite}, int, double, int, double, DmrQValueMethod)"/>
+    /// (methylKit <c>calculateDiffMeth(adjust = ...)</c>).
+    /// </summary>
+    public enum DmrQValueMethod
+    {
+        /// <summary>SLIM (Wang, Tuominen &amp; Tsai 2011) — the methylKit default.</summary>
+        Slim,
+
+        /// <summary>Benjamini–Hochberg FDR (methylKit <c>adjust = "BH"</c>).</summary>
+        BenjaminiHochberg
+    }
 
     /// <summary>
     /// Represents a methylation profile.
@@ -914,51 +937,144 @@ public static partial class EpigeneticsAnalyzer
     private const double DefaultMinDifference = 0.25;
 
     // A DMR is a region of *adjacent* CpG sites (Akalin et al. 2012); a single
-    // site is not a region. Minimum number of covered cytosines per reported region.
+    // site is not a region. Minimum number of covered cytosines per sample and window
+    // (methylKit tileMethylCounts cov.bases, there default 0; the repository default is 3).
     private const int DefaultMinCpGCount = 3;
 
+    // methylKit getMethylDiff default q-value cutoff (qvalue = 0.01).
+    private const double DefaultMaxQValue = 0.01;
+
     /// <summary>
-    /// Identifies differentially methylated regions (DMRs) between two single-sample
-    /// methylation profiles using the methylKit tiling-window model: positions are
-    /// grouped into fixed-size genomic windows; within each window the per-site
-    /// methylation differences (sample2 − sample1, in fraction units) are averaged,
-    /// and significance is assessed with a two-sided Fisher's exact test on the pooled
-    /// methylated/unmethylated read counts of the window.
+    /// Identifies differentially methylated regions (DMRs) between two single-sample methylation profiles
+    /// with the methylKit pipeline (Akalin et al. 2012): <c>tileMethylCounts</c> → <c>unite</c> →
+    /// <c>calculateDiffMeth</c> (Fisher's exact test, SLIM q-values) → <c>getMethylDiff</c>, with methylKit's
+    /// defaults (q-value &lt; 0.01, |difference| &gt; 25 %). See the full overload for the exact rules.
     /// </summary>
     /// <param name="sample1">Control sample methylation sites (per-site level + coverage).</param>
     /// <param name="sample2">Treatment sample methylation sites.</param>
-    /// <param name="windowSize">Tiling window width in bp. Default 1000 (methylKit win.size).</param>
-    /// <param name="minDifference">
-    /// Minimum absolute mean methylation difference to report, as a fraction in [0,1].
-    /// Default 0.25 (methylKit difference=25%). The cutoff is strict: |meanDiff| must be
-    /// greater than this value (methylKit getMethylDiff uses <c>meth.diff &gt; difference</c>).
-    /// </param>
-    /// <param name="minCpGCount">Minimum number of covered cytosines for a window to be a region. Default 3.</param>
-    /// <returns>
-    /// DMRs ordered by start position. Each region is annotated "Hypermethylated" when the
-    /// treatment has higher methylation than control (positive difference) and
-    /// "Hypomethylated" when lower (negative difference), per methylKit getMethylDiff.
-    /// </returns>
+    /// <param name="windowSize">Tiling window width in bp (win.size = step.size). Default 1000.</param>
+    /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1], strict. Default 0.25.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window. Default 3.</param>
+    /// <returns>DMRs ordered by window position.</returns>
     /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
     public static IEnumerable<DifferentiallyMethylatedRegion> FindDMRs(
         IEnumerable<MethylationSite> sample1,
         IEnumerable<MethylationSite> sample2,
         int windowSize = DefaultWindowSize,
         double minDifference = DefaultMinDifference,
         int minCpGCount = DefaultMinCpGCount)
-    {
-        ArgumentNullException.ThrowIfNull(sample1);
-        ArgumentNullException.ThrowIfNull(sample2);
+        => FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount, DefaultMaxQValue, DmrQValueMethod.Slim);
 
-        return FindDMRsIterator(sample1, sample2, windowSize, minDifference, minCpGCount);
-    }
-
-    private static IEnumerable<DifferentiallyMethylatedRegion> FindDMRsIterator(
+    /// <summary>
+    /// Identifies differentially methylated regions (DMRs) between two single-sample methylation profiles with the
+    /// methylKit pipeline (Akalin et al. 2012, Genome Biology 13:R87), reproduced rule by rule:
+    /// <list type="number">
+    /// <item><description><b>Tiling</b> (<c>tileMethylCounts</c>, win.size = step.size = <paramref name="windowSize"/>): fixed,
+    /// non-overlapping genomic windows anchored at coordinate 0 — position p belongs to window ⌊p / windowSize⌋. Per sample
+    /// the window's methylated reads C, unmethylated reads T and number of covered cytosines are summed over its sites
+    /// (C = round(level · coverage); a site with coverage 0 is not covered). A window is kept for a sample when it has at
+    /// least <paramref name="minCpGCount"/> covered cytosines (<c>cov.bases</c>).</description></item>
+    /// <item><description><b>Unite</b>: only windows kept in <em>both</em> samples are tested; a window missing in one sample
+    /// is not tested (no zero-fill).</description></item>
+    /// <item><description><b>Test</b> (<c>calculateDiffMeth</c>, one sample per group): two-sided Fisher's exact test on the pooled
+    /// 2×2 table [[C₁,T₁],[C₂,T₂]]; the window difference is <c>meth.diff</c> = C₂/(C₂+T₂) − C₁/(C₁+T₁) (treatment −
+    /// control, coverage-weighted, as a fraction); q-values are computed over <em>all</em> tested windows
+    /// (<paramref name="qValueMethod"/>).</description></item>
+    /// <item><description><b>Select</b> (<c>getMethylDiff</c>): q-value &lt; <paramref name="maxQValue"/> and |meth.diff| &gt;
+    /// <paramref name="minDifference"/> (both strict); hyper-methylated when meth.diff &gt; 0, hypo-methylated when &lt; 0.</description></item>
+    /// </list>
+    /// With ≥ 2 samples per group methylKit uses logistic regression instead; that regime is not covered here.
+    /// </summary>
+    /// <param name="sample1">Control sample methylation sites (per-site level + coverage; one record per position, the last wins).</param>
+    /// <param name="sample2">Treatment sample methylation sites.</param>
+    /// <param name="windowSize">Tiling window width in bp (&gt; 0).</param>
+    /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1] (methylKit <c>difference</c>/100), strict.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 1; methylKit <c>cov.bases</c>).</param>
+    /// <param name="maxQValue">q-value cutoff in (0,1] (methylKit <c>qvalue</c>, strict <c>&lt;</c>).</param>
+    /// <param name="qValueMethod">Adjustment of the Fisher p-values (methylKit <c>adjust</c>; default SLIM).</param>
+    /// <returns>
+    /// DMRs ordered by window position; <see cref="DifferentiallyMethylatedRegion.Start"/>/<see cref="DifferentiallyMethylatedRegion.End"/>
+    /// are the first/last covered cytosine of the window.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
+    public static IEnumerable<DifferentiallyMethylatedRegion> FindDMRs(
         IEnumerable<MethylationSite> sample1,
         IEnumerable<MethylationSite> sample2,
         int windowSize,
         double minDifference,
-        int minCpGCount)
+        int minCpGCount,
+        double maxQValue,
+        DmrQValueMethod qValueMethod = DmrQValueMethod.Slim)
+    {
+        ArgumentNullException.ThrowIfNull(sample1);
+        ArgumentNullException.ThrowIfNull(sample2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minCpGCount, 1);
+        if (!(minDifference >= 0.0 && minDifference <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "Minimum difference must be in [0, 1].");
+        if (!(maxQValue > 0.0 && maxQValue <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(maxQValue), maxQValue, "q-value cutoff must be in (0, 1].");
+        if (!Enum.IsDefined(qValueMethod))
+            throw new ArgumentOutOfRangeException(nameof(qValueMethod), qValueMethod, "Unknown q-value method.");
+
+        var list1 = sample1.ToList();
+        var list2 = sample2.ToList();
+        ValidateProfileSites(list1);
+        ValidateProfileSites(list2);
+
+        return FindDMRsIterator(list1, list2, windowSize, minDifference, minCpGCount, maxQValue, qValueMethod);
+    }
+
+    // Per-sample, per-window pooled counts (methylKit regionCounts: sum of numCs, numTs and the number of covered bases).
+    private sealed class TileCounts
+    {
+        public long Methylated;
+        public long Unmethylated;
+        public readonly List<int> Positions = new();
+        public int Covered => Positions.Count;
+    }
+
+    private static SortedDictionary<long, TileCounts> TileSample(
+        Dictionary<int, MethylationSite> sites, int windowSize, int minCovered)
+    {
+        var tiles = new SortedDictionary<long, TileCounts>();
+        foreach (var (position, site) in sites)
+        {
+            if (site.Coverage <= 0)
+                continue; // not a covered base: methylKit input contains covered bases only
+
+            long tile = FloorDiv(position, windowSize);
+            if (!tiles.TryGetValue(tile, out var counts))
+                tiles[tile] = counts = new TileCounts();
+
+            long methylated = MethylatedReads(site);
+            counts.Methylated += methylated;
+            counts.Unmethylated += site.Coverage - methylated;
+            counts.Positions.Add(position);
+        }
+
+        foreach (var key in tiles.Where(t => t.Value.Covered < minCovered).Select(t => t.Key).ToList())
+            tiles.Remove(key); // regionCounts: sum.dt[covered >= cov.bases]
+
+        return tiles;
+    }
+
+    private static long FloorDiv(int value, int divisor)
+    {
+        long q = value / divisor;
+        return value % divisor < 0 ? q - 1 : q;
+    }
+
+    private static IEnumerable<DifferentiallyMethylatedRegion> FindDMRsIterator(
+        List<MethylationSite> sample1,
+        List<MethylationSite> sample2,
+        int windowSize,
+        double minDifference,
+        int minCpGCount,
+        double maxQValue,
+        DmrQValueMethod qValueMethod)
     {
         var sites1 = new Dictionary<int, MethylationSite>();
         foreach (var s in sample1)
@@ -968,94 +1084,52 @@ public static partial class EpigeneticsAnalyzer
         foreach (var s in sample2)
             sites2[s.Position] = s;
 
-        var allPositions = sites1.Keys.Union(sites2.Keys).OrderBy(p => p).ToList();
-        if (allPositions.Count == 0)
+        var tiles1 = TileSample(sites1, windowSize, minCpGCount);
+        var tiles2 = TileSample(sites2, windowSize, minCpGCount);
+
+        // unite(): windows kept in both samples, in window order.
+        var tested = tiles1.Keys.Where(tiles2.ContainsKey).ToList();
+        if (tested.Count == 0)
             yield break;
 
-        int start = allPositions[0];
-        var window = new List<int>();
-
-        foreach (var pos in allPositions)
+        var pValues = new double[tested.Count];
+        for (int i = 0; i < tested.Count; i++)
         {
-            // methylKit tiling: a window spans [start, start+windowSize). A position
-            // at or beyond windowSize from the window start opens a new window.
-            if (pos - start >= windowSize)
-            {
-                if (TryBuildRegion(window, sites1, sites2, start, minDifference, minCpGCount, out var dmr))
-                    yield return dmr;
-
-                start = pos;
-                window.Clear();
-            }
-
-            window.Add(pos);
+            var t1 = tiles1[tested[i]];
+            var t2 = tiles2[tested[i]];
+            pValues[i] = StatisticsHelper.FisherExactTwoSidedPValue(t1.Methylated, t1.Unmethylated, t2.Methylated, t2.Unmethylated);
         }
 
-        if (TryBuildRegion(window, sites1, sites2, start, minDifference, minCpGCount, out var lastDmr))
-            yield return lastDmr;
-    }
+        double[] qValues = qValueMethod == DmrQValueMethod.Slim
+            ? StatisticsHelper.SlimQValues(pValues)
+            : StatisticsHelper.BenjaminiHochbergAdjust(pValues);
 
-    private static bool TryBuildRegion(
-        List<int> positions,
-        IReadOnlyDictionary<int, MethylationSite> sites1,
-        IReadOnlyDictionary<int, MethylationSite> sites2,
-        int start,
-        double minDifference,
-        int minCpGCount,
-        out DifferentiallyMethylatedRegion region)
-    {
-        region = default;
-
-        if (positions.Count < minCpGCount)
-            return false;
-
-        double sumDiff = 0;
-        // Pooled 2x2 contingency table for the window's Fisher's exact test:
-        //              methylated      unmethylated
-        //   sample1    numC1           numT1
-        //   sample2    numC2           numT2
-        long numC1 = 0, numT1 = 0, numC2 = 0, numT2 = 0;
-
-        foreach (var pos in positions)
+        for (int i = 0; i < tested.Count; i++)
         {
-            double level1 = sites1.TryGetValue(pos, out var s1) ? s1.MethylationLevel : 0;
-            double level2 = sites2.TryGetValue(pos, out var s2) ? s2.MethylationLevel : 0;
-            sumDiff += level2 - level1;
+            var t1 = tiles1[tested[i]];
+            var t2 = tiles2[tested[i]];
 
-            // Reconstruct integer C/T read counts from fractional level x coverage.
-            // methylKit operates on numCs/numTs directly (C/(C+T)); MethylationSite
-            // stores a fraction + coverage, so counts are recovered by rounding.
-            if (sites1.TryGetValue(pos, out var c1) && c1.Coverage > 0)
-            {
-                long meth = (long)Math.Round(c1.MethylationLevel * c1.Coverage);
-                numC1 += meth;
-                numT1 += c1.Coverage - meth;
-            }
+            // meth.diff = 100 * C2/(C2+T2) - 100 * C1/(C1+T1), as a fraction.
+            double meanDiff = (double)t2.Methylated / (t2.Methylated + t2.Unmethylated)
+                            - (double)t1.Methylated / (t1.Methylated + t1.Unmethylated);
 
-            if (sites2.TryGetValue(pos, out var c2) && c2.Coverage > 0)
-            {
-                long meth = (long)Math.Round(c2.MethylationLevel * c2.Coverage);
-                numC2 += meth;
-                numT2 += c2.Coverage - meth;
-            }
+            // getMethylDiff: qvalue < qvalue.cutoff & |meth.diff| > difference (both strict).
+            if (!(qValues[i] < maxQValue) || Math.Abs(meanDiff) <= minDifference)
+                continue;
+
+            var covered = new HashSet<int>(t1.Positions);
+            covered.UnionWith(t2.Positions);
+
+            yield return new DifferentiallyMethylatedRegion(
+                Start: covered.Min(),
+                End: covered.Max(),
+                MeanDifference: meanDiff,
+                PValue: pValues[i],
+                CpGCount: covered.Count,
+                // hyper = treatment higher than control; hypo = lower (Akalin et al. 2012).
+                Annotation: meanDiff > 0 ? "Hypermethylated" : "Hypomethylated",
+                QValue: qValues[i]);
         }
-
-        double meanDiff = sumDiff / positions.Count;
-
-        // methylKit getMethylDiff cutoff is STRICT: |meth.diff| > difference.
-        if (Math.Abs(meanDiff) <= minDifference)
-            return false;
-
-        region = new DifferentiallyMethylatedRegion(
-            Start: start,
-            End: positions[^1],
-            MeanDifference: meanDiff,
-            PValue: FisherExactTwoSided(numC1, numT1, numC2, numT2),
-            CpGCount: positions.Count,
-            // hyper = treatment higher than control; hypo = lower (Akalin et al. 2012).
-            Annotation: meanDiff > 0 ? "Hypermethylated" : "Hypomethylated");
-
-        return true;
     }
 
     /// <summary>
@@ -1104,82 +1178,11 @@ public static partial class EpigeneticsAnalyzer
     /// Probability of a single 2×2 contingency table under fixed margins
     /// (the hypergeometric probability that underlies Fisher's exact test):
     /// p = (a+b)!(c+d)!(a+c)!(b+d)! / (a! b! c! d! n!), with n = a+b+c+d.
+    /// Delegates to <see cref="StatisticsHelper.FisherTableProbability"/>.
     /// </summary>
     /// <remarks>Fisher's exact test, hypergeometric form (Fisher 1922, 1935).</remarks>
     public static double FisherExactProbability(long a, long b, long c, long d)
-    {
-        if (a < 0 || b < 0 || c < 0 || d < 0)
-            throw new ArgumentOutOfRangeException(nameof(a), "Contingency-table cells must be non-negative.");
-
-        long n = a + b + c + d;
-        if (n == 0)
-            return 1.0;
-
-        // Compute in log space to avoid factorial overflow, then exponentiate.
-        double logP = LogFactorial(a + b) + LogFactorial(c + d)
-                    + LogFactorial(a + c) + LogFactorial(b + d)
-                    - LogFactorial(a) - LogFactorial(b)
-                    - LogFactorial(c) - LogFactorial(d) - LogFactorial(n);
-
-        return Math.Exp(logP);
-    }
-
-    /// <summary>
-    /// Two-sided Fisher's exact test p-value for a 2×2 table: the sum of the
-    /// probabilities of every table with the same margins whose hypergeometric
-    /// probability is ≤ that of the observed table (Fisher's exact test, two-sided rule).
-    /// </summary>
-    private static double FisherExactTwoSided(long a, long b, long c, long d)
-    {
-        long n = a + b + c + d;
-        if (n == 0)
-            return 1.0;
-
-        long row1 = a + b;          // sample1 total reads
-        long colMeth = a + c;       // total methylated reads
-        // Degenerate margins (a row or column total is 0) admit only one table → p = 1.
-        if (row1 == 0 || (c + d) == 0 || colMeth == 0 || (b + d) == 0)
-            return 1.0;
-
-        double pObserved = FisherExactProbability(a, b, c, d);
-
-        // Enumerate all tables sharing the fixed margins by varying the top-left cell x.
-        // Constraints: x in [max(0, colMeth - (c+d)), min(row1, colMeth)].
-        long xMin = Math.Max(0, colMeth - (c + d));
-        long xMax = Math.Min(row1, colMeth);
-
-        // Numerical tolerance so a table tied with the observed one is included.
-        const double Tolerance = 1e-7;
-
-        double pValue = 0;
-        for (long x = xMin; x <= xMax; x++)
-        {
-            long xa = x;
-            long xb = row1 - x;
-            long xc = colMeth - x;
-            long xd = (c + d) - (colMeth - x);
-
-            double p = FisherExactProbability(xa, xb, xc, xd);
-            if (p <= pObserved * (1 + Tolerance))
-                pValue += p;
-        }
-
-        return Math.Min(1.0, pValue);
-    }
-
-    private static double LogFactorial(long k)
-    {
-        // log(k!) = lgamma(k+1). Math has no Lgamma; use the standard series via
-        // sum of logs for the modest counts arising from read coverage.
-        if (k < 2)
-            return 0.0;
-
-        double sum = 0;
-        for (long i = 2; i <= k; i++)
-            sum += Math.Log(i);
-
-        return sum;
-    }
+        => StatisticsHelper.FisherTableProbability(a, b, c, d);
 
     #endregion
 

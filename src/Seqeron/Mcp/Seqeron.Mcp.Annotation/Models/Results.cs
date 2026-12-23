@@ -357,7 +357,8 @@ public record DmrDto(
     double MeanDifference,
     double PValue,
     int CpGCount,
-    string Annotation);
+    string Annotation,
+    double QValue = double.NaN);
 
 /// <summary>Histone modification interval (input to annotation).</summary>
 public record HistoneModificationInputDto(int Start, int End, string Mark, double Signal);
