@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VcfParser.Filter*",
   "docRef": "Seqeron.Genomics/VcfParser.cs#L539",
-  "description": "Filter VCF variants by type, quality, chromosome, or PASS status.",
+  "description": "Filter VCF variants by type, quality, chromosome or region, or PASS status.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -32,6 +32,20 @@
         "type": "boolean",
         "default": false,
         "description": "Only include PASS variants"
+      },
+      "start": {
+        "type": "integer",
+        "description": "Region start (1-based, inclusive); requires chrom"
+      },
+      "end": {
+        "type": "integer",
+        "description": "Region end (1-based, inclusive); requires chrom"
+      },
+      "regionsOverlap": {
+        "type": "string",
+        "enum": ["pos", "record", "variant", "0", "1", "2"],
+        "default": "record",
+        "description": "How start/end select records (bcftools --regions-overlap)"
       }
     },
     "required": ["content"]
@@ -60,7 +74,9 @@
   },
   "errors": [
     { "code": 1001, "message": "Content cannot be null or empty" },
-    { "code": 1002, "message": "Invalid variant type" }
+    { "code": 1002, "message": "Invalid variant type" },
+    { "code": 1003, "message": "start and end require chrom" },
+    { "code": 1004, "message": "Invalid regionsOverlap" }
   ],
   "examples": [
     {

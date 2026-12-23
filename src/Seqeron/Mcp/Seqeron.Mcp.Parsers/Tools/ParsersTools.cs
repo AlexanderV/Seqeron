@@ -556,19 +556,38 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_filter", Title = "VCF — Filter", ReadOnly = true)]
-    [Description("Filter VCF variants by type, quality, chromosome, or PASS status.")]
+    [Description("Filter VCF variants by type, quality, chromosome or region, or PASS status.")]
     public static VcfFilterResult VcfFilter(
         [Description("VCF format content to filter")] string content,
         [Description("Filter by variant type (any ALT allele): 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', 'symbolic'")] string? variantType = null,
         [Description("Filter by chromosome name")] string? chrom = null,
         [Description("Minimum quality score")] double? minQuality = null,
-        [Description("Only include PASS variants")] bool passOnly = false)
+        [Description("Only include PASS variants")] bool passOnly = false,
+        [Description("Region start (1-based, inclusive); requires chrom")] int? start = null,
+        [Description("Region end (1-based, inclusive); requires chrom")] int? end = null,
+        [Description("How start/end select records, as bcftools --regions-overlap: 'record' (default, the record's span overlaps), 'pos' (POS inside), 'variant' (overlap after the bases shared by REF and all ALTs)")] string regionsOverlap = "record")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
         var records = VcfParser.Parse(content).ToList();
         IEnumerable<VcfParser.VcfRecord> filtered = records;
+
+        // Filter by region
+        if (start.HasValue || end.HasValue)
+        {
+            if (string.IsNullOrEmpty(chrom))
+                throw new ArgumentException("start and end require chrom", nameof(chrom));
+
+            var overlap = regionsOverlap?.ToLowerInvariant() switch
+            {
+                "pos" or "0" => VcfParser.VcfRegionOverlap.Position,
+                null or "record" or "1" => VcfParser.VcfRegionOverlap.Record,
+                "variant" or "2" => VcfParser.VcfRegionOverlap.Variant,
+                _ => throw new ArgumentException($"Invalid regionsOverlap: {regionsOverlap}. Use 'pos', 'record' or 'variant'", nameof(regionsOverlap))
+            };
+            filtered = VcfParser.FilterByRegion(filtered, chrom, start ?? 0, end ?? int.MaxValue, overlap);
+        }
 
         // Filter by variant type
         if (!string.IsNullOrEmpty(variantType))
