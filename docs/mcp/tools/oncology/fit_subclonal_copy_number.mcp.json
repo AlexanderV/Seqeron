@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_subclonal_copy_number",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Sub-clonal Copy Number",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitSubclonalCopyNumber",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Battenberg determine_copynumber on segment summaries: a segment within maxdist 0.01 of a whole-number corner is called clonal with cell fraction 1, otherwise it is a mixture of the two states of the NEAREST EDGE of the copy-number square (the states differ in one allele), with their cell fractions (Nik-Zainal et al. 2012, Cell 149(5):994-1007). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segment summaries with a locus count >= 1, a finite logR and a BAF in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity rho in (0, 1]."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Tumour ploidy psi_t (> 0)."
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma (> 0; sequencing default 1)."
+      }
+    },
+    "required": ["segments", "purity", "ploidy"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one fit per segment, in input order",
+    "items": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"],
+          "description": "The segment that was fitted."
+        },
+        "primaryState": {
+          "type": "object",
+          "properties": {
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Copy number of the major allele in this state."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Copy number of the minor allele in this state."
+            },
+            "cellFraction": {
+              "type": "number",
+              "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+            },
+            "totalCopyNumber": {
+              "type": "integer",
+              "description": "Major + minor copy number of this state."
+            }
+          },
+          "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"],
+          "description": "The first copy-number state (Battenberg nMaj1_A / nMin1_A)."
+        },
+        "secondaryState": {
+          "type": "object",
+          "properties": {
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Copy number of the major allele in this state."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Copy number of the minor allele in this state."
+            },
+            "cellFraction": {
+              "type": "number",
+              "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+            },
+            "totalCopyNumber": {
+              "type": "integer",
+              "description": "Major + minor copy number of this state."
+            }
+          },
+          "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"],
+          "description": "The second state of a sub-clonal segment, or null for a clonal one."
+        },
+        "isSubclonal": {
+          "type": "boolean",
+          "description": "Whether the segment needs two states."
+        }
+      },
+      "required": ["segment", "primaryState", "secondaryState", "isSubclonal"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; an empty chromosome label; a locus count below 1; a logR that is not finite; a BAF outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A purity outside (0, 1] or not finite; a ploidy or gamma that is zero, negative or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A sub-clonal segment on the (1,1)-(2,1) edge (TestSpec 5.5, abridged)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000,
+            "locusCount": 100,
+            "meanLogR": 0.1,
+            "meanBaf": 0.55
+          }
+        ],
+        "purity": 0.8,
+        "ploidy": 2.2
+      },
+      "output": [
+        {
+          "primaryState": {
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1,
+            "cellFraction": 0.7000000000000005,
+            "totalCopyNumber": 2
+          },
+          "secondaryState": {
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1,
+            "cellFraction": 0.2999999999999995,
+            "totalCopyNumber": 3
+          },
+          "isSubclonal": true
+        }
+      ]
+    }
+  ]
+}

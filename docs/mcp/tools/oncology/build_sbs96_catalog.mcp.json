@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_sbs96_catalog",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Build SBS96 Catalog",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.Build96ContextCatalog",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Tally substitutions into the 96-channel COSMIC SBS catalogue: purine-reference variants are folded onto the pyrimidine strand and all 96 channels are returned, unpopulated ones with count 0 (Alexandrov et al. 2020, Nature 578:94-101; SigProfiler). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "description": "The substitutions, each with its 5' base, reference base, alternate base and 3' base.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "fivePrime": {
+              "type": "string",
+              "description": "The 5' flanking base (one of A, C, G, T)."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "The substituted reference base (one of A, C, G, T)."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "The alternate base (one of A, C, G, T), different from the reference."
+            },
+            "threePrime": {
+              "type": "string",
+              "description": "The 3' flanking base (one of A, C, G, T)."
+            }
+          },
+          "required": ["fivePrime", "referenceAllele", "alternateAllele", "threePrime"]
+        }
+      }
+    },
+    "required": ["variants"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "catalog": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "description": "All 96 channels with their counts; unpopulated channels are present with 0."
+      }
+    },
+    "required": ["catalog"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant list or null entry; a base that is not a single A, C, G or T; an alternate base equal to the reference base."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two mutations folding into one channel (TestSpec D019)",
+      "input": {
+        "variants": [
+          {
+            "fivePrime": "A",
+            "referenceAllele": "C",
+            "alternateAllele": "A",
+            "threePrime": "A"
+          },
+          {
+            "fivePrime": "T",
+            "referenceAllele": "G",
+            "alternateAllele": "T",
+            "threePrime": "T"
+          }
+        ]
+      },
+      "output": {
+        "catalog": {
+          "A[C>A]A": 2,
+          "A[C>A]C": 0,
+          "A[C>A]G": 0,
+          "A[C>A]T": 0,
+          "C[C>A]A": 0,
+          "C[C>A]C": 0,
+          "C[C>A]G": 0,
+          "C[C>A]T": 0,
+          "G[C>A]A": 0,
+          "G[C>A]C": 0,
+          "G[C>A]G": 0,
+          "G[C>A]T": 0,
+          "T[C>A]A": 0,
+          "T[C>A]C": 0,
+          "T[C>A]G": 0,
+          "T[C>A]T": 0,
+          "A[C>G]A": 0,
+          "A[C>G]C": 0,
+          "A[C>G]G": 0,
+          "A[C>G]T": 0,
+          "C[C>G]A": 0,
+          "C[C>G]C": 0,
+          "C[C>G]G": 0,
+          "C[C>G]T": 0,
+          "G[C>G]A": 0,
+          "G[C>G]C": 0,
+          "G[C>G]G": 0,
+          "G[C>G]T": 0,
+          "T[C>G]A": 0,
+          "T[C>G]C": 0,
+          "T[C>G]G": 0,
+          "T[C>G]T": 0,
+          "A[C>T]A": 0,
+          "A[C>T]C": 0,
+          "A[C>T]G": 0,
+          "A[C>T]T": 0,
+          "C[C>T]A": 0,
+          "C[C>T]C": 0,
+          "C[C>T]G": 0,
+          "C[C>T]T": 0,
+          "G[C>T]A": 0,
+          "G[C>T]C": 0,
+          "G[C>T]G": 0,
+          "G[C>T]T": 0,
+          "T[C>T]A": 0,
+          "T[C>T]C": 0,
+          "T[C>T]G": 0,
+          "T[C>T]T": 0,
+          "A[T>A]A": 0,
+          "A[T>A]C": 0,
+          "A[T>A]G": 0,
+          "A[T>A]T": 0,
+          "C[T>A]A": 0,
+          "C[T>A]C": 0,
+          "C[T>A]G": 0,
+          "C[T>A]T": 0,
+          "G[T>A]A": 0,
+          "G[T>A]C": 0,
+          "G[T>A]G": 0,
+          "G[T>A]T": 0,
+          "T[T>A]A": 0,
+          "T[T>A]C": 0,
+          "T[T>A]G": 0,
+          "T[T>A]T": 0,
+          "A[T>C]A": 0,
+          "A[T>C]C": 0,
+          "A[T>C]G": 0,
+          "A[T>C]T": 0,
+          "C[T>C]A": 0,
+          "C[T>C]C": 0,
+          "C[T>C]G": 0,
+          "C[T>C]T": 0,
+          "G[T>C]A": 0,
+          "G[T>C]C": 0,
+          "G[T>C]G": 0,
+          "G[T>C]T": 0,
+          "T[T>C]A": 0,
+          "T[T>C]C": 0,
+          "T[T>C]G": 0,
+          "T[T>C]T": 0,
+          "A[T>G]A": 0,
+          "A[T>G]C": 0,
+          "A[T>G]G": 0,
+          "A[T>G]T": 0,
+          "C[T>G]A": 0,
+          "C[T>G]C": 0,
+          "C[T>G]G": 0,
+          "C[T>G]T": 0,
+          "G[T>G]A": 0,
+          "G[T>G]C": 0,
+          "G[T>G]G": 0,
+          "G[T>G]T": 0,
+          "T[T>G]A": 0,
+          "T[T>G]C": 0,
+          "T[T>G]G": 0,
+          "T[T>G]T": 0
+        }
+      }
+    }
+  ]
+}

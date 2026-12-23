@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_purity_peaks",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Analyze Purity Peaks",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.AnalyzePurityPeaks",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "CNAqc analyze_peaks: for each of the five simple clonal karyotypes (1:0, 1:1, 2:0, 2:1, 2:2) the expected VAF peaks v_m = m x pi / [CN_n x (1 - pi) + pi x n] are compared with the peaks of the mutations' VAF density inside the band delta_m = 2 x m x epsilon / (2 + pi x (ploidy - 2))^2, which QCs the supplied purity (Antonello et al. 2024, Genome Biology 25(1):38). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutations": {
+        "type": "array",
+        "description": "Mutations with their karyotype; VAF in [0, 1] and major >= minor >= 0.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "vaf": {
+              "type": "number",
+              "description": "Variant allele frequency of the mutation, a fraction in [0, 1]."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the mutation's karyotype."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the mutation's karyotype."
+            },
+            "alternateReads": {
+              "type": "integer",
+              "default": 0,
+              "description": "Alternate read count of the mutation (CNAqc NV)."
+            },
+            "depth": {
+              "type": "integer",
+              "default": 0,
+              "description": "Sequencing depth of the mutation (CNAqc DP)."
+            }
+          },
+          "required": ["vaf", "majorCopyNumber", "minorCopyNumber"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "The tumour purity under QC, in (0, 1]."
+      },
+      "options": {
+        "type": "object",
+        "description": "Optional CNAqc options: karyotypes, minimum karyotype size and count, purity error, VAF tolerance, kernel adjustment, matching strategy and mixture peaks.",
+        "properties": {
+          "karyotypes": {
+            "type": "array",
+            "description": "Karyotypes to analyse; omit for CNAqc's five simple clonal karyotypes 1:0, 1:1, 2:0, 2:1, 2:2.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "description": "Major allele copy number."
+                },
+                "minor": {
+                  "type": "integer",
+                  "description": "Minor allele copy number."
+                }
+              },
+              "required": ["major", "minor"]
+            }
+          },
+          "minKaryotypeSize": {
+            "type": "number",
+            "default": 0.0,
+            "description": "Minimum fraction of mutations a karyotype must carry (CNAqc min_karyotype_size), in [0, 1]."
+          },
+          "minAbsoluteKaryotypeMutations": {
+            "type": "integer",
+            "default": 100,
+            "description": "Minimum absolute mutation count per karyotype (CNAqc min_absolute_karyotype_mutations)."
+          },
+          "purityError": {
+            "type": "number",
+            "default": 0.05,
+            "description": "Purity error epsilon of the matching band (CNAqc purity_error), in [0, 1)."
+          },
+          "vafTolerance": {
+            "type": "number",
+            "default": 0.015,
+            "description": "VAF tolerance of the peak matching (CNAqc VAF_tolerance), in [0, 1]."
+          },
+          "kernelAdjust": {
+            "type": "number",
+            "default": 1.0,
+            "description": "Kernel-density bandwidth adjustment (CNAqc adjust), positive."
+          },
+          "matchingStrategy": {
+            "type": "string",
+            "enum": ["Closest", "Rightmost"],
+            "description": "Peak-matching strategy, case-insensitive: Closest (default) or Rightmost."
+          },
+          "minVaf": {
+            "type": "number",
+            "default": 0.0,
+            "description": "Minimum VAF a mutation must have to enter the analysis (CNAqc min_VAF), in [0, 1]."
+          },
+          "mixturePeaks": {
+            "type": "array",
+            "description": "Caller-supplied mixture peaks per karyotype; omit to estimate the peaks from the data.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "description": "Major allele copy number of the karyotype."
+                },
+                "minor": {
+                  "type": "integer",
+                  "description": "Minor allele copy number of the karyotype."
+                },
+                "peaks": {
+                  "type": "array",
+                  "description": "The mixture peak positions of that karyotype.",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": ["major", "minor", "peaks"]
+            }
+          },
+          "legacyDensityCoordinates": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether CNAqc's legacy density coordinates are used."
+          },
+          "fitMixturePeaks": {
+            "type": ["boolean", "null"],
+            "description": "Whether mixture peaks are fitted; omit for the CNAqc default of the chosen karyotype."
+          },
+          "bootstrapCount": {
+            "type": "integer",
+            "default": 1,
+            "description": "Number of bootstrap replicates of the peak estimation (CNAqc n_bootstrap), at least 1."
+          },
+          "seed": {
+            "type": "integer",
+            "default": 0,
+            "description": "Seed of the bootstrap resampling; the default 0 keeps the result a pure function of the arguments."
+          }
+        }
+      }
+    },
+    "required": ["mutations", "purity"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "The purity that was QC'd."
+      },
+      "score": {
+        "type": "number",
+        "description": "CNAqc's overall score of the purity."
+      },
+      "pass": {
+        "type": ["boolean", "null"],
+        "description": "Whether the purity passes CNAqc's QC; null when no karyotype was analysed."
+      },
+      "karyotypes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the karyotype."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the karyotype."
+            },
+            "mutationCount": {
+              "type": "integer",
+              "description": "Mutations on this karyotype."
+            },
+            "weight": {
+              "type": "number",
+              "description": "CNAqc's weight of this karyotype."
+            },
+            "score": {
+              "type": "number",
+              "description": "CNAqc's score of this karyotype."
+            },
+            "pass": {
+              "type": "boolean",
+              "description": "Whether the karyotype passes CNAqc's QC."
+            },
+            "density": {
+              "type": "object",
+              "description": "The VAF kernel-density estimate of this karyotype.",
+              "properties": {
+                "x": {
+                  "type": "array",
+                  "description": "The grid the density was evaluated on.",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "y": {
+                  "type": "array",
+                  "description": "The density at each grid point.",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "bandwidth": {
+                  "type": "number",
+                  "description": "The bandwidth of the kernel."
+                }
+              },
+              "required": ["x", "y", "bandwidth"]
+            },
+            "peaks": {
+              "type": "array",
+              "description": "The peaks of that density.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "VAF position of the peak."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Density height of the peak."
+                  },
+                  "countsPerBin": {
+                    "type": ["integer", "null"],
+                    "description": "Mutations in the peak's bin, or null when CNAqc does not count them."
+                  },
+                  "discarded": {
+                    "type": "boolean",
+                    "description": "Whether CNAqc discarded the peak."
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": ["Kde", "Mixture"],
+                    "description": "Where the peak came from: Kde or Mixture."
+                  }
+                },
+                "required": ["x", "y", "countsPerBin", "discarded", "source"]
+              }
+            },
+            "matches": {
+              "type": "array",
+              "description": "The expected peaks and their matches.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "majorCopyNumber": {
+                    "type": "integer",
+                    "description": "Major copy number of the karyotype."
+                  },
+                  "minorCopyNumber": {
+                    "type": "integer",
+                    "description": "Minor copy number of the karyotype."
+                  },
+                  "multiplicity": {
+                    "type": "integer",
+                    "description": "Mutation multiplicity m of the expected peak."
+                  },
+                  "expectedPeak": {
+                    "type": "number",
+                    "description": "The expected VAF peak v_m."
+                  },
+                  "deltaVaf": {
+                    "type": "number",
+                    "description": "The half-width of the matching band delta_m."
+                  },
+                  "matchedPeak": {
+                    "type": "object",
+                    "description": "The data peak that was matched.",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "VAF position of the peak."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Density height of the peak."
+                      },
+                      "countsPerBin": {
+                        "type": ["integer", "null"],
+                        "description": "Mutations in the peak's bin, or null when CNAqc does not count them."
+                      },
+                      "discarded": {
+                        "type": "boolean",
+                        "description": "Whether CNAqc discarded the peak."
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": ["Kde", "Mixture"],
+                        "description": "Where the peak came from: Kde or Mixture."
+                      }
+                    },
+                    "required": ["x", "y", "countsPerBin", "discarded", "source"]
+                  },
+                  "offsetVaf": {
+                    "type": "number",
+                    "description": "Offset of the matched peak from the expected peak in VAF units."
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Offset in units of the matching band."
+                  },
+                  "weight": {
+                    "type": "number",
+                    "description": "CNAqc's weight of this peak."
+                  },
+                  "matched": {
+                    "type": "boolean",
+                    "description": "Whether the data peak falls inside the band."
+                  }
+                },
+                "required": ["majorCopyNumber", "minorCopyNumber", "multiplicity", "expectedPeak", "deltaVaf", "matchedPeak", "offsetVaf", "offset", "weight", "matched"]
+              }
+            }
+          },
+          "required": ["majorCopyNumber", "minorCopyNumber", "mutationCount", "weight", "score", "pass", "density", "peaks", "matches"]
+        },
+        "description": "One analysis per analysed karyotype."
+      },
+      "matches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the karyotype."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the karyotype."
+            },
+            "multiplicity": {
+              "type": "integer",
+              "description": "Mutation multiplicity m of the expected peak."
+            },
+            "expectedPeak": {
+              "type": "number",
+              "description": "The expected VAF peak v_m."
+            },
+            "deltaVaf": {
+              "type": "number",
+              "description": "The half-width of the matching band delta_m."
+            },
+            "matchedPeak": {
+              "type": "object",
+              "description": "The data peak that was matched.",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "VAF position of the peak."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Density height of the peak."
+                },
+                "countsPerBin": {
+                  "type": ["integer", "null"],
+                  "description": "Mutations in the peak's bin, or null when CNAqc does not count them."
+                },
+                "discarded": {
+                  "type": "boolean",
+                  "description": "Whether CNAqc discarded the peak."
+                },
+                "source": {
+                  "type": "string",
+                  "enum": ["Kde", "Mixture"],
+                  "description": "Where the peak came from: Kde or Mixture."
+                }
+              },
+              "required": ["x", "y", "countsPerBin", "discarded", "source"]
+            },
+            "offsetVaf": {
+              "type": "number",
+              "description": "Offset of the matched peak from the expected peak in VAF units."
+            },
+            "offset": {
+              "type": "number",
+              "description": "Offset in units of the matching band."
+            },
+            "weight": {
+              "type": "number",
+              "description": "CNAqc's weight of this peak."
+            },
+            "matched": {
+              "type": "boolean",
+              "description": "Whether the data peak falls inside the band."
+            }
+          },
+          "required": ["majorCopyNumber", "minorCopyNumber", "multiplicity", "expectedPeak", "deltaVaf", "matchedPeak", "offsetVaf", "offset", "weight", "matched"]
+        },
+        "description": "Every expected peak with its match, across the karyotypes."
+      }
+    },
+    "required": ["purity", "score", "pass", "karyotypes", "matches"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null mutation list or null entry; a VAF outside [0, 1] or not finite; a negative copy number or a minor above the major; a purity outside (0, 1] or not finite; an option out of range (a fraction outside its interval, a non-positive kernel adjustment, a bootstrap count below 1); an unknown matching-strategy name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "The 1:1 peak at purity 0.7 (TestSpec 5.5, abridged)",
+      "input": {
+        "mutations": [
+          {
+            "vaf": 0.35,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          },
+          {
+            "vaf": 0.34,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          },
+          {
+            "vaf": 0.36,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          }
+        ],
+        "purity": 0.7,
+        "options": {
+          "minAbsoluteKaryotypeMutations": 1
+        }
+      },
+      "output": {
+        "purity": 0.7,
+        "matches": [
+          {
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1,
+            "multiplicity": 1,
+            "expectedPeak": 0.35,
+            "deltaVaf": 0.025,
+            "matched": true
+          }
+        ]
+      }
+    }
+  ]
+}

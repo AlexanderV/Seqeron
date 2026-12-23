@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "strand_odds_ratio",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Strand Odds Ratio",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateStrandOddsRatio",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "GATK StrandOddsRatio (SOR): the symmetric, depth-tolerant odds ratio of the strand contingency table, which keeps its value as coverage grows where FisherStrand does not (GATK StrandOddsRatio annotation). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "refForward": {
+        "type": "integer",
+        "description": "Reference-supporting reads on the forward strand (>= 0)."
+      },
+      "refReverse": {
+        "type": "integer",
+        "description": "Reference-supporting reads on the reverse strand (>= 0)."
+      },
+      "altForward": {
+        "type": "integer",
+        "description": "Alternate-supporting reads on the forward strand (>= 0)."
+      },
+      "altReverse": {
+        "type": "integer",
+        "description": "Alternate-supporting reads on the reverse strand (>= 0)."
+      }
+    },
+    "required": ["refForward", "refReverse", "altForward", "altReverse"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": ["number", "null"],
+        "description": "GATK symmetric odds-ratio SOR; null when not finite."
+      }
+    },
+    "required": ["score"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A negative read count."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Perfectly balanced table",
+      "input": {
+        "refForward": 20,
+        "refReverse": 20,
+        "altForward": 10,
+        "altReverse": 10
+      },
+      "output": {
+        "score": 0.6931471805599453
+      }
+    },
+    {
+      "name": "Alternate allele on one strand only",
+      "input": {
+        "refForward": 20,
+        "refReverse": 20,
+        "altForward": 20,
+        "altReverse": 0
+      },
+      "output": {
+        "score": 6.091309882077699
+      }
+    }
+  ]
+}

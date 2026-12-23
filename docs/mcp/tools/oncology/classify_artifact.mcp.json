@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_artifact",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Sequencing Artifact",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyArtifact",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Classify a substitution as FfpeDeamination (C>T or G>A), OxoG (G>T or C>A confirmed by a GIV above 1.5) or None, reporting the GIV and FisherStrand evidence behind the call (Do and Dobrovic 2015, Clinical Chemistry 61(1):64-71; Chen et al. 2017, Science 355(6326):752-756). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "observation": {
+        "type": "object",
+        "description": "The candidate substitution with its strand-resolved and read-resolved counts.",
+        "properties": {
+          "referenceAllele": {
+            "type": "string",
+            "description": "Reference base (one of A, C, G, T)."
+          },
+          "alternateAllele": {
+            "type": "string",
+            "description": "Alternate base (one of A, C, G, T)."
+          },
+          "refForward": {
+            "type": "integer",
+            "description": "Reference-supporting reads on the forward strand."
+          },
+          "refReverse": {
+            "type": "integer",
+            "description": "Reference-supporting reads on the reverse strand."
+          },
+          "altForward": {
+            "type": "integer",
+            "description": "Alternate-supporting reads on the forward strand."
+          },
+          "altReverse": {
+            "type": "integer",
+            "description": "Alternate-supporting reads on the reverse strand."
+          },
+          "altReadsR1": {
+            "type": "integer",
+            "description": "Alternate-supporting reads in read 1."
+          },
+          "altReadsR2": {
+            "type": "integer",
+            "description": "Alternate-supporting reads in read 2."
+          }
+        },
+        "required": ["referenceAllele", "alternateAllele", "refForward", "refReverse", "altForward", "altReverse", "altReadsR1", "altReadsR2"]
+      }
+    },
+    "required": ["observation"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "Artifact type name: None, FfpeDeamination or OxoG."
+      },
+      "givScore": {
+        "type": ["number", "null"],
+        "description": "Global imbalance value read1 / read2; null when not finite."
+      },
+      "strandBiasPhred": {
+        "type": ["number", "null"],
+        "description": "GATK FisherStrand FS in Phred units; null when not finite."
+      },
+      "isArtifact": {
+        "type": "boolean",
+        "description": "Whether the evidence crosses the damage thresholds."
+      }
+    },
+    "required": ["type", "givScore", "strandBiasPhred", "isArtifact"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null observation; a reference or alternate allele that is not a single A, C, G or T; a negative read count."
+    }
+  ],
+  "examples": [
+    {
+      "name": "C>T, the FFPE deamination class (TestSpec D036)",
+      "input": {
+        "observation": {
+          "referenceAllele": "C",
+          "alternateAllele": "T",
+          "refForward": 20,
+          "refReverse": 20,
+          "altForward": 10,
+          "altReverse": 10,
+          "altReadsR1": 10,
+          "altReadsR2": 10
+        }
+      },
+      "output": {
+        "type": "FfpeDeamination",
+        "givScore": 1.0,
+        "strandBiasPhred": 0.0,
+        "isArtifact": false
+      }
+    },
+    {
+      "name": "G>T with a read-1 excess and one-sided strand support (TestSpec D036)",
+      "input": {
+        "observation": {
+          "referenceAllele": "G",
+          "alternateAllele": "T",
+          "refForward": 20,
+          "refReverse": 20,
+          "altForward": 20,
+          "altReverse": 0,
+          "altReadsR1": 20,
+          "altReadsR2": 10
+        }
+      },
+      "output": {
+        "type": "OxoG",
+        "givScore": 2.0,
+        "strandBiasPhred": 44.50671453211897,
+        "isArtifact": true
+      }
+    }
+  ]
+}

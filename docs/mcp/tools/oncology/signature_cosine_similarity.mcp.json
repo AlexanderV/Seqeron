@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "signature_cosine_similarity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Signature Cosine Similarity",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CosineSimilarity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Cosine similarity of two mutational-signature or catalogue vectors, the measure COSMIC uses to compare signatures; a zero vector has no direction, so the similarity is undefined (Alexandrov et al. 2020, Nature 578:94-101). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "a": {
+        "type": "array",
+        "description": "First vector, e.g. a 96-channel signature; finite values, at least one element.",
+        "items": {
+          "type": "number"
+        }
+      },
+      "b": {
+        "type": "array",
+        "description": "Second vector of the same length as the first; finite values.",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": ["a", "b"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cosineSimilarity": {
+        "type": ["number", "null"],
+        "description": "Cosine similarity of the two vectors; null when a vector has no direction."
+      }
+    },
+    "required": ["cosineSimilarity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null vector; vectors of different length; an empty vector; a value that is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Orthogonal-ish pair (TestSpec D177)",
+      "input": {
+        "a": [1.0, 1.0],
+        "b": [1.0, 0.0]
+      },
+      "output": {
+        "cosineSimilarity": 0.7071067811865475
+      }
+    },
+    {
+      "name": "Collinear pair (TestSpec D177)",
+      "input": {
+        "a": [3.0, 4.0],
+        "b": [6.0, 8.0]
+      },
+      "output": {
+        "cosineSimilarity": 1.0
+      }
+    }
+  ]
+}

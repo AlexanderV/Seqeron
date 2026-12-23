@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_bethesda_panel",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Bethesda Panel",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyBethesdaPanel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Classify a Bethesda marker panel: on the five-marker reference panel two or more unstable markers are MSI_High and one is MSI_Low; a larger panel uses the MSI-High fraction (default 0.30) (Boland et al. 1998, Cancer Research 58:5248-5257). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "unstableMarkers": {
+        "type": "integer",
+        "description": "Number of unstable markers (0 <= unstableMarkers <= totalMarkers)."
+      },
+      "totalMarkers": {
+        "type": "integer",
+        "description": "Number of markers in the panel (> 0)."
+      },
+      "largePanelMsiHighFraction": {
+        "type": "number",
+        "default": 0.3,
+        "description": "MSI-High fraction applied to panels larger than five markers, in (0, 1]; library default 0.30."
+      }
+    },
+    "required": ["unstableMarkers", "totalMarkers"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "MSI status name: MSS, MSI_Low or MSI_High."
+      }
+    },
+    "required": ["status"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative unstable-marker count; total marker count of zero or less; unstable count above the total; MSI-High fraction outside (0, 1] or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One unstable Bethesda marker (TestSpec D037)",
+      "input": {
+        "unstableMarkers": 1,
+        "totalMarkers": 5
+      },
+      "output": {
+        "status": "MSI_Low"
+      }
+    },
+    {
+      "name": "Two unstable Bethesda markers (TestSpec D037)",
+      "input": {
+        "unstableMarkers": 2,
+        "totalMarkers": 5
+      },
+      "output": {
+        "status": "MSI_High"
+      }
+    },
+    {
+      "name": "No unstable marker (TestSpec D037)",
+      "input": {
+        "unstableMarkers": 0,
+        "totalMarkers": 5
+      },
+      "output": {
+        "status": "MSS"
+      }
+    }
+  ]
+}

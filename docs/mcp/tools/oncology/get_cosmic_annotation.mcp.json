@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "get_cosmic_annotation",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Get COSMIC Annotation",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.GetCOSMICAnnotation",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Look a variant up in a caller-supplied COSMIC catalogue by gene and protein change; a variant that is not catalogued has no identifier (COSMIC, Tate et al. 2019, Nucleic Acids Research 47(D1):D941-D947). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variant": {
+        "type": "object",
+        "description": "The variant to look up; only its gene and protein change are used.",
+        "properties": {
+          "gene": {
+            "type": "string",
+            "description": "Gene symbol."
+          },
+          "proteinChange": {
+            "type": "string",
+            "description": "Protein-level change, e.g. p.V600E."
+          },
+          "evidenceLevel": {
+            "type": "string",
+            "enum": ["None", "A", "B", "C", "D"],
+            "description": "Clinical evidence level name: None, A, B, C or D."
+          },
+          "populationMaf": {
+            "type": "number",
+            "description": "Population minor allele frequency in [0, 1]."
+          },
+          "hasCancerAssociation": {
+            "type": "boolean",
+            "description": "Whether the variant has a published cancer association."
+          },
+          "hasBenignEvidence": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the variant has published benign evidence."
+          }
+        },
+        "required": ["gene", "proteinChange", "evidenceLevel", "populationMaf", "hasCancerAssociation"]
+      },
+      "cosmicCatalog": {
+        "type": "object",
+        "description": "The caller's COSMIC catalogue: each key is the gene and the protein change joined by a vertical bar, e.g. \"BRAF|p.V600E\", and each value the COSMIC identifier.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "required": ["variant", "cosmicCatalog"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cosmicId": {
+        "type": ["string", "null"],
+        "description": "The catalogued COSMIC identifier, or null when the variant is not catalogued."
+      }
+    },
+    "required": ["cosmicId"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant or catalogue; an empty gene symbol or protein change; a population minor allele frequency outside [0, 1]; a catalogue key that is not a gene and a protein change joined by a vertical bar."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Catalogued variant",
+      "input": {
+        "variant": {
+          "gene": "BRAF",
+          "proteinChange": "p.V600E",
+          "evidenceLevel": "A",
+          "populationMaf": 0.0,
+          "hasCancerAssociation": true
+        },
+        "cosmicCatalog": {
+          "BRAF|p.V600E": "COSM476"
+        }
+      },
+      "output": {
+        "cosmicId": "COSM476"
+      }
+    },
+    {
+      "name": "Variant absent from the catalogue (TestSpec D114)",
+      "input": {
+        "variant": {
+          "gene": "ERBB2",
+          "proteinChange": "p.L755S",
+          "evidenceLevel": "C",
+          "populationMaf": 0.0,
+          "hasCancerAssociation": true
+        },
+        "cosmicCatalog": {
+          "BRAF|p.V600E": "COSM476"
+        }
+      },
+      "output": {
+        "cosmicId": null
+      }
+    }
+  ]
+}

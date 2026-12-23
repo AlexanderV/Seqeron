@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "score_driver_potential",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Score Driver Potential",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ScoreDriverPotential",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Driver potential of a gene in [0, 1]: the larger of its recurrent-missense and truncating mutation fractions (Vogelstein et al. 2013, Science 339:1546-1558). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutations": {
+        "type": "array",
+        "description": "All observed mutations of the gene; at least one, since the score is a fraction of them.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon / residue position of the mutation."
+            },
+            "consequence": {
+              "type": "string",
+              "enum": ["Missense", "Nonsense", "Frameshift", "SpliceSite", "Other", "InframeIndel", "TranslationStartSite"],
+              "description": "Mutation consequence name: Missense, Nonsense, Frameshift, SpliceSite, Other, InframeIndel or TranslationStartSite."
+            }
+          },
+          "required": ["gene", "proteinPosition", "consequence"]
+        }
+      }
+    },
+    "required": ["mutations"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "driverScore": {
+        "type": "number",
+        "description": "The larger of the recurrent-missense and truncating fractions, in [0, 1]."
+      }
+    },
+    "required": ["driverScore"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null or empty mutation list; null entry; an empty gene symbol; a protein position of zero or less; an unknown consequence name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "IDH1 hotspot set (TestSpec D169)",
+      "input": {
+        "mutations": [
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          }
+        ]
+      },
+      "output": {
+        "driverScore": 1.0
+      }
+    }
+  ]
+}

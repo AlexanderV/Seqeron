@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_whole_genome_doubling_supplied_length",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect Whole-Genome Doubling (Supplied Length)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.DetectWholeGenomeDoublingFromSuppliedLength",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Whole-genome-doubling call against the INTERROGATED span instead of a reference assembly: the denominator is per autosome max(end) - min(start) of the supplied segments, so a gap inside a chromosome still counts (facets-suite get_sample_genome; Bielski et al. 2018, Nature Genetics 50(8):1189-1195). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Allele-specific copy-number segments; at least one autosomal segment is required, start <= end and copy numbers >= 0.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        }
+      }
+    },
+    "required": ["segments"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isWholeGenomeDoubled": {
+        "type": "boolean",
+        "description": "Whether more than half the interrogated autosomal span has major copy number >= 2."
+      }
+    },
+    "required": ["isWholeGenomeDoubled"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; no autosomal segment at all (the fraction would be 0/0, facets-suite NA); an empty chromosome label; a segment whose end is before its start; a negative copy number."
+    }
+  ],
+  "examples": [
+    {
+      "name": "The whole interrogated span is doubled",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "isWholeGenomeDoubled": true
+      }
+    },
+    {
+      "name": "One third of the span is doubled",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 50000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr1",
+            "start": 50000000,
+            "end": 150000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "isWholeGenomeDoubled": false
+      }
+    }
+  ]
+}

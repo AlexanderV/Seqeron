@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_tmb",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Tumour Mutational Burden",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateTMB",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Tumour mutational burden in mutations per megabase: the counted somatic mutations divided by the sequenced coding region in megabases (Chalmers et al. 2017, Genome Medicine 9:34). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutationCount": {
+        "type": "integer",
+        "description": "Number of counted somatic mutations (>= 0)."
+      },
+      "targetRegionMb": {
+        "type": "number",
+        "description": "Size of the sequenced coding region in megabases (finite, > 0); TMB is undefined at 0 Mb."
+      }
+    },
+    "required": ["mutationCount", "targetRegionMb"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tmbPerMb": {
+        "type": "number",
+        "description": "Tumour mutational burden in mutations per megabase."
+      }
+    },
+    "required": ["tmbPerMb"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative mutation count; target region size that is zero, negative or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "11 mutations on a 1.1 Mb panel (TestSpec D023)",
+      "input": {
+        "mutationCount": 11,
+        "targetRegionMb": 1.1
+      },
+      "output": {
+        "tmbPerMb": 10.0
+      }
+    },
+    {
+      "name": "No mutations",
+      "input": {
+        "mutationCount": 0,
+        "targetRegionMb": 1.1
+      },
+      "output": {
+        "tmbPerMb": 0.0
+      }
+    }
+  ]
+}

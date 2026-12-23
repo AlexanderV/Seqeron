@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "segment_allele_specific",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Segment Allele-Specific",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.SegmentAlleleSpecific",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Allele-specific segmentation of a logR / BAF track: runs ASCAT's ascat.aspcf at its default penalty 70 and returns one summary (mean logR, mirrored BAF level) per segment. The legacy greedy thresholds are accepted for compatibility and have no effect on the ASPCF dynamic programme (Nilsen et al. 2012, BMC Genomics 13:591; Van Loo et al. 2010, PNAS 107(39):16910-16915). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "description": "Per-locus measurements in genome order; logR must be finite and BAF a fraction in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label; loci of one chromosome must be contiguous in the input."
+            },
+            "position": {
+              "type": "integer",
+              "description": "Locus position in base pairs."
+            },
+            "logR": {
+              "type": "number",
+              "description": "Tumour logR at the locus (finite, or NaN for R's NA where the overload allows it)."
+            },
+            "baf": {
+              "type": "number",
+              "description": "Tumour B-allele frequency at the locus, a fraction in [0, 1] (or NaN for NA)."
+            }
+          },
+          "required": ["chromosome", "position", "logR", "baf"]
+        }
+      },
+      "logRChangeThreshold": {
+        "type": "number",
+        "default": 0.5,
+        "description": "Legacy greedy logR threshold; ignored by the ASPCF segmentation (default 0.5)."
+      },
+      "bafChangeThreshold": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Legacy greedy BAF threshold; ignored by the ASPCF segmentation (library default 0.1)."
+      },
+      "minLociPerSegment": {
+        "type": "integer",
+        "default": 1,
+        "description": "Legacy minimum loci per segment; ignored by the ASPCF segmentation (library default 1)."
+      }
+    },
+    "required": ["loci"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+        },
+        "description": "One summary per segment, in genome order."
+      }
+    },
+    "required": ["segments"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null locus list or null entry; an empty chromosome label; a logR that is infinite; a BAF outside [0, 1]; loci of one chromosome that are not contiguous in the input."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A flat track collapses to one segment",
+      "input": {
+        "loci": [
+          {
+            "chromosome": "chr1",
+            "position": 1000,
+            "logR": 0.0,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 2000,
+            "logR": 0.0,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 3000,
+            "logR": 0.0,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 4000,
+            "logR": 0.0,
+            "baf": 0.5
+          }
+        ]
+      },
+      "output": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 4000,
+            "locusCount": 4,
+            "meanLogR": 0.0,
+            "meanBaf": 0.5
+          }
+        ]
+      }
+    }
+  ]
+}

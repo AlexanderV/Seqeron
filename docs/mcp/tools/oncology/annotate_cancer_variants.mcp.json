@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "annotate_cancer_variants",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Annotate Cancer Variants",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.AnnotateCancerVariants",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Assign the AMP/ASCO/CAP tier of every variant of a batch, one annotation per input variant in input order (Li et al. 2017, Journal of Molecular Diagnostics 19(1):4-23). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "description": "The variants with their gene, protein change, clinical evidence level, population MAF and cancer / benign evidence flags.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinChange": {
+              "type": "string",
+              "description": "Protein-level change, e.g. p.V600E."
+            },
+            "evidenceLevel": {
+              "type": "string",
+              "enum": ["None", "A", "B", "C", "D"],
+              "description": "Clinical evidence level name: None, A, B, C or D."
+            },
+            "populationMaf": {
+              "type": "number",
+              "description": "Population minor allele frequency in [0, 1]."
+            },
+            "hasCancerAssociation": {
+              "type": "boolean",
+              "description": "Whether the variant has a published cancer association."
+            },
+            "hasBenignEvidence": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether the variant has published benign evidence."
+            }
+          },
+          "required": ["gene", "proteinChange", "evidenceLevel", "populationMaf", "hasCancerAssociation"]
+        }
+      }
+    },
+    "required": ["variants"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "annotations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "object",
+              "description": "The variant that was annotated.",
+              "properties": {
+                "gene": {
+                  "type": "string",
+                  "description": "Gene symbol."
+                },
+                "proteinChange": {
+                  "type": "string",
+                  "description": "Protein-level change, e.g. p.V600E."
+                },
+                "evidenceLevel": {
+                  "type": "string",
+                  "enum": ["None", "A", "B", "C", "D"],
+                  "description": "Clinical evidence level name: None, A, B, C or D."
+                },
+                "populationMaf": {
+                  "type": "number",
+                  "description": "Population minor allele frequency in [0, 1]."
+                },
+                "hasCancerAssociation": {
+                  "type": "boolean",
+                  "description": "Whether the variant has a published cancer association."
+                },
+                "hasBenignEvidence": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Whether the variant has published benign evidence."
+                }
+              },
+              "required": ["gene", "proteinChange", "evidenceLevel", "populationMaf", "hasCancerAssociation"]
+            },
+            "tier": {
+              "type": "string",
+              "description": "The AMP/ASCO/CAP tier name."
+            }
+          },
+          "required": ["variant", "tier"]
+        },
+        "description": "One annotation per input variant, in input order."
+      }
+    },
+    "required": ["annotations"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant list or null entry; an empty gene symbol or protein change; a population minor allele frequency outside [0, 1] or not finite; an unknown evidence-level name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Mixed batch of four variants (TestSpec D007)",
+      "input": {
+        "variants": [
+          {
+            "gene": "BRAF",
+            "proteinChange": "p.V600E",
+            "evidenceLevel": "A",
+            "populationMaf": 0.0,
+            "hasCancerAssociation": true
+          },
+          {
+            "gene": "ERBB2",
+            "proteinChange": "p.L755S",
+            "evidenceLevel": "C",
+            "populationMaf": 0.0,
+            "hasCancerAssociation": true
+          },
+          {
+            "gene": "OR4F5",
+            "proteinChange": "p.A10T",
+            "evidenceLevel": "None",
+            "populationMaf": 0.1,
+            "hasCancerAssociation": false
+          },
+          {
+            "gene": "ZNF492",
+            "proteinChange": "p.R50Q",
+            "evidenceLevel": "None",
+            "populationMaf": 0.0001,
+            "hasCancerAssociation": false
+          }
+        ]
+      },
+      "output": {
+        "annotations": [
+          {
+            "variant": {
+              "gene": "BRAF",
+              "proteinChange": "p.V600E",
+              "evidenceLevel": "A",
+              "populationMaf": 0.0,
+              "hasCancerAssociation": true,
+              "hasBenignEvidence": false
+            },
+            "tier": "TierI_StrongClinicalSignificance"
+          },
+          {
+            "variant": {
+              "gene": "ERBB2",
+              "proteinChange": "p.L755S",
+              "evidenceLevel": "C",
+              "populationMaf": 0.0,
+              "hasCancerAssociation": true,
+              "hasBenignEvidence": false
+            },
+            "tier": "TierII_PotentialClinicalSignificance"
+          },
+          {
+            "variant": {
+              "gene": "OR4F5",
+              "proteinChange": "p.A10T",
+              "evidenceLevel": "None",
+              "populationMaf": 0.1,
+              "hasCancerAssociation": false,
+              "hasBenignEvidence": false
+            },
+            "tier": "TierIV_BenignOrLikelyBenign"
+          },
+          {
+            "variant": {
+              "gene": "ZNF492",
+              "proteinChange": "p.R50Q",
+              "evidenceLevel": "None",
+              "populationMaf": 0.0001,
+              "hasCancerAssociation": false,
+              "hasBenignEvidence": false
+            },
+            "tier": "TierIII_UnknownClinicalSignificance"
+          }
+        ]
+      }
+    }
+  ]
+}

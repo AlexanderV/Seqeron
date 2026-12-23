@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "match_cancer_hotspots",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Match Cancer Hotspots",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.MatchCancerHotspots",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Test whether a mutation sits on a known cancer hotspot: a hotspot is a specific codon of a specific gene, so neither the gene alone nor the codon alone matches (Chang et al. 2016, Nature Biotechnology 34(2):155-163). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutation": {
+        "type": "object",
+        "description": "The mutation to test, with its gene and 1-based codon position.",
+        "properties": {
+          "gene": {
+            "type": "string",
+            "description": "Gene symbol."
+          },
+          "proteinPosition": {
+            "type": "integer",
+            "description": "1-based codon / residue position of the mutation."
+          },
+          "consequence": {
+            "type": "string",
+            "enum": ["Missense", "Nonsense", "Frameshift", "SpliceSite", "Other", "InframeIndel", "TranslationStartSite"],
+            "description": "Mutation consequence name: Missense, Nonsense, Frameshift, SpliceSite, Other, InframeIndel or TranslationStartSite."
+          }
+        },
+        "required": ["gene", "proteinPosition", "consequence"]
+      },
+      "knownHotspots": {
+        "type": "array",
+        "description": "The caller-supplied hotspot set, each entry a gene and a codon position.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon position of the hotspot."
+            }
+          },
+          "required": ["gene", "proteinPosition"]
+        }
+      }
+    },
+    "required": ["mutation", "knownHotspots"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isHotspot": {
+        "type": "boolean",
+        "description": "Whether the (gene, codon) pair is in the supplied hotspot set."
+      }
+    },
+    "required": ["isHotspot"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null mutation or hotspot set; null entry; an empty gene symbol; a protein position of zero or less; an unknown consequence name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Mutation on a listed hotspot (TestSpec D149)",
+      "input": {
+        "mutation": {
+          "gene": "BRAF",
+          "proteinPosition": 600,
+          "consequence": "Missense"
+        },
+        "knownHotspots": [
+          {
+            "gene": "BRAF",
+            "proteinPosition": 600
+          },
+          {
+            "gene": "KRAS",
+            "proteinPosition": 12
+          }
+        ]
+      },
+      "output": {
+        "isHotspot": true
+      }
+    },
+    {
+      "name": "Right gene, wrong codon",
+      "input": {
+        "mutation": {
+          "gene": "BRAF",
+          "proteinPosition": 601,
+          "consequence": "Missense"
+        },
+        "knownHotspots": [
+          {
+            "gene": "BRAF",
+            "proteinPosition": 600
+          }
+        ]
+      },
+      "output": {
+        "isHotspot": false
+      }
+    }
+  ]
+}

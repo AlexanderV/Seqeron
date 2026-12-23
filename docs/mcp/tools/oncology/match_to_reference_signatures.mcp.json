@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "match_to_reference_signatures",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Match to Reference Signatures",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.MatchToReferenceSignatures",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Match de novo extracted signatures to a reference catalogue such as COSMIC SBS, reporting for each extracted signature its best reference and their cosine similarity (Alexandrov et al. 2020, Nature 578:94-101; SigProfilerExtractor). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "extractedSignatures": {
+        "type": "array",
+        "description": "The extracted signatures, each with one finite non-negative weight per channel.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "referenceSignatures": {
+        "type": "array",
+        "description": "The reference signatures, spanning the same channels as the extracted ones; at least one.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "oneToOne": {
+        "type": "boolean",
+        "default": false,
+        "description": "false (library default): every extracted signature takes its best reference, so two may share one. true: each reference is assigned at most once, greedily by similarity."
+      }
+    },
+    "required": ["extractedSignatures", "referenceSignatures"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "matches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "extractedIndex": {
+              "type": "integer",
+              "description": "Index of the extracted signature."
+            },
+            "referenceIndex": {
+              "type": "integer",
+              "description": "Index of the best-matching reference signature."
+            },
+            "cosineSimilarity": {
+              "type": ["number", "null"],
+              "description": "Cosine similarity of that match; null when not finite."
+            }
+          },
+          "required": ["extractedIndex", "referenceIndex", "cosineSimilarity"]
+        },
+        "description": "One match per extracted signature, in input order."
+      }
+    },
+    "required": ["matches"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null matrix or null row; a ragged matrix; references that do not span the extracted signatures' channels; an empty reference catalogue."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Each extracted signature takes its cosine-nearest reference (TestSpec 5.5)",
+      "input": {
+        "extractedSignatures": [
+          [1.0, 0.0],
+          [0.0, 1.0]
+        ],
+        "referenceSignatures": [
+          [1.0, 0.0],
+          [0.0, 1.0]
+        ]
+      },
+      "output": {
+        "matches": [
+          {
+            "extractedIndex": 0,
+            "referenceIndex": 0,
+            "cosineSimilarity": 1.0
+          },
+          {
+            "extractedIndex": 1,
+            "referenceIndex": 1,
+            "cosineSimilarity": 1.0
+          }
+        ]
+      }
+    }
+  ]
+}

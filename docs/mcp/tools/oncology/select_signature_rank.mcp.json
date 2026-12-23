@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "select_signature_rank",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Select Signature Rank",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.SelectRank",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Choose the number of mutational signatures a count matrix supports: each candidate rank is factorised several times, the runs are clustered, and the rank is picked from the silhouette stability and the reconstruction error (SigProfilerExtractor stability-versus-error block; Islam et al. 2022, Cell Genomics 2(11):100179; Brunet et al. 2004, PNAS 101(12):4164-4169). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "countMatrix": {
+        "type": "array",
+        "description": "The count matrix: one row per mutation channel, one column per sample; rectangular, with finite non-negative counts.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "minRank": {
+        "type": "integer",
+        "description": "Smallest candidate rank (>= 1)."
+      },
+      "maxRank": {
+        "type": "integer",
+        "description": "Largest candidate rank (>= minRank and at most the number of channels)."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the run series; the same arguments always give the same selection."
+      },
+      "runs": {
+        "type": "integer",
+        "default": 20,
+        "description": "Independent factorisations per rank (>= 1); above rank 1 more than one run is needed, since stability comes from clustering the runs. Library default 20."
+      },
+      "objective": {
+        "type": ["string", "null"],
+        "enum": ["KullbackLeibler", "Frobenius"],
+        "description": "NMF objective, case-insensitive: KullbackLeibler (library default) or Frobenius."
+      },
+      "stabilityThreshold": {
+        "type": "number",
+        "default": 0.8,
+        "description": "Average silhouette stability a rank must reach, in [0, 1]; library default 0.80."
+      },
+      "minStability": {
+        "type": "number",
+        "default": 0.2,
+        "description": "Smallest per-signature stability a rank must reach, in [0, 1]; library default 0.20."
+      },
+      "maxIterations": {
+        "type": "integer",
+        "default": 10000,
+        "description": "Maximum multiplicative updates per run (>= 1); library default 10000."
+      },
+      "tolerance": {
+        "type": "number",
+        "default": 1e-10,
+        "description": "Relative objective change at which a run stops (>= 0); library default 1e-10."
+      },
+      "resample": {
+        "type": "boolean",
+        "default": true,
+        "description": "true (library default): each run resamples the count matrix, as SigProfilerExtractor does; false: every run sees the observed matrix."
+      },
+      "combinedStability": {
+        "type": "number",
+        "default": 1.0,
+        "description": "Combined-stability threshold of the selection block, a fraction in [0, 1]; library default 1.0."
+      }
+    },
+    "required": ["countMatrix", "minRank", "maxRank", "seed"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "selectedRank": {
+        "type": "integer",
+        "description": "The rank the selection block picks."
+      },
+      "perRank": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "rank": {
+              "type": "integer",
+              "description": "The candidate rank."
+            },
+            "copheneticCorrelation": {
+              "type": ["number", "null"],
+              "description": "Cophenetic correlation of the consensus matrix; null when not finite."
+            },
+            "averageStability": {
+              "type": ["number", "null"],
+              "description": "Average silhouette of the signature clusters; null when not finite."
+            },
+            "minimumStability": {
+              "type": ["number", "null"],
+              "description": "Smallest cluster silhouette; null when not finite."
+            },
+            "meanReconstructionError": {
+              "type": ["number", "null"],
+              "description": "Mean reconstruction error over the runs; null when not finite."
+            },
+            "medianSampleRelativeL2Error": {
+              "type": ["number", "null"],
+              "description": "Median per-sample relative L2 error; null when not finite."
+            },
+            "rankSumPValue": {
+              "type": ["number", "null"],
+              "description": "Wilcoxon rank-sum p against the next rank; null when not computed."
+            }
+          },
+          "required": ["rank", "copheneticCorrelation", "averageStability", "minimumStability", "meanReconstructionError", "medianSampleRelativeL2Error", "rankSumPValue"]
+        },
+        "description": "Diagnostics of every evaluated rank, in ascending rank order."
+      }
+    },
+    "required": ["selectedRank", "perRank"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null matrix or null row; a ragged matrix; a negative or non-finite count; minRank below 1; maxRank below minRank or above the number of channels; runs below 1; a stability threshold outside [0, 1]; maxIterations below 1; negative tolerance; unknown objective name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three-signature cohort (TestSpec 5.5: rank 3) — shape",
+      "input": {
+        "countMatrix": [
+          [10.0, 0.0, 5.0],
+          [0.0, 10.0, 5.0],
+          [5.0, 5.0, 10.0]
+        ],
+        "minRank": 1,
+        "maxRank": 3,
+        "seed": 42,
+        "runs": 5
+      },
+      "output": {
+        "selectedRank": 3,
+        "perRank": [
+          {
+            "rank": 3,
+            "copheneticCorrelation": 1.0,
+            "averageStability": 1.0,
+            "minimumStability": 1.0,
+            "meanReconstructionError": 0.0,
+            "medianSampleRelativeL2Error": 0.0,
+            "rankSumPValue": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "giv_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — GIV Score",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateGivScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Global imbalance value (GIV): alternate-supporting read-1 observations divided by read-2 observations; 1 means balanced, above 1.5 means a damaged library, and one-sided support with no read-2 observation has no finite ratio (Chen et al. 2017, Science 355(6326):752-756). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "r1Count": {
+        "type": "integer",
+        "description": "Alternate-supporting reads in read 1 (>= 0)."
+      },
+      "r2Count": {
+        "type": "integer",
+        "description": "Alternate-supporting reads in read 2 (>= 0)."
+      }
+    },
+    "required": ["r1Count", "r2Count"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": ["number", "null"],
+        "description": "Global imbalance value read1 / read2; null when the ratio is not finite (no read-2 observation against a non-empty read 1)."
+      }
+    },
+    "required": ["score"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A negative read count."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two-fold read-1 excess (TestSpec 5.5: 2.0)",
+      "input": {
+        "r1Count": 20,
+        "r2Count": 10
+      },
+      "output": {
+        "score": 2.0
+      }
+    },
+    {
+      "name": "Zero denominator (TestSpec 5.5: null)",
+      "input": {
+        "r1Count": 10,
+        "r2Count": 0
+      },
+      "output": {
+        "score": null
+      }
+    },
+    {
+      "name": "No observation at all",
+      "input": {
+        "r1Count": 0,
+        "r2Count": 0
+      },
+      "output": {
+        "score": 1.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_gene",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Driver Gene",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyGene",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Classify a gene as Oncogene, TumorSuppressor or Ambiguous by the Vogelstein 20/20 rule: over 20 % of its mutations recurrent missense (oncogene) or over 20 % inactivating (tumour suppressor) (Vogelstein et al. 2013, Science 339:1546-1558). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutations": {
+        "type": "array",
+        "description": "All observed mutations of the gene, one entry per mutation.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon / residue position of the mutation."
+            },
+            "consequence": {
+              "type": "string",
+              "enum": ["Missense", "Nonsense", "Frameshift", "SpliceSite", "Other", "InframeIndel", "TranslationStartSite"],
+              "description": "Mutation consequence name: Missense, Nonsense, Frameshift, SpliceSite, Other, InframeIndel or TranslationStartSite."
+            }
+          },
+          "required": ["gene", "proteinPosition", "consequence"]
+        }
+      },
+      "minOncogeneRecurrentMutations": {
+        "type": "integer",
+        "default": 0,
+        "description": "Recurrent missense / in-frame mutations an oncogene call needs (>= 0); 0 (library default) applies the fraction rule alone, 10 reproduces the Vogelstein count thresholds."
+      },
+      "minTumorSuppressorInactivatingMutations": {
+        "type": "integer",
+        "default": 0,
+        "description": "Inactivating mutations a tumour-suppressor call needs (>= 0); 0 (library default) applies the fraction rule alone, 7 reproduces the Vogelstein count thresholds."
+      },
+      "recurrentPositionMinCount": {
+        "type": "integer",
+        "default": 2,
+        "description": "Mutations at the same codon before that codon counts as recurrent (>= 2); library default 2."
+      }
+    },
+    "required": ["mutations"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "gene": {
+        "type": "string",
+        "description": "The gene the mutations belong to."
+      },
+      "role": {
+        "type": "string",
+        "description": "Driver-gene role name: Oncogene, TumorSuppressor or Ambiguous."
+      },
+      "truncatingFraction": {
+        "type": "number",
+        "description": "Fraction of inactivating (truncating) mutations."
+      },
+      "recurrentMissenseFraction": {
+        "type": "number",
+        "description": "Fraction of missense mutations at recurrent positions."
+      },
+      "mutationCount": {
+        "type": "integer",
+        "description": "Number of mutations the fractions were computed over."
+      }
+    },
+    "required": ["gene", "role", "truncatingFraction", "recurrentMissenseFraction", "mutationCount"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null mutation list or null entry; an empty or whitespace gene symbol; a protein position of zero or less (positions are 1-based); an unknown consequence name; mutations of more than one gene; a negative count threshold or a recurrent-position count below 2."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ten IDH1 missense mutations at codon 132 (TestSpec D043)",
+      "input": {
+        "mutations": [
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          }
+        ]
+      },
+      "output": {
+        "gene": "IDH1",
+        "role": "Oncogene",
+        "truncatingFraction": 0.0,
+        "recurrentMissenseFraction": 1.0,
+        "mutationCount": 10
+      }
+    },
+    {
+      "name": "Eight inactivating of ten mutations (TestSpec D043)",
+      "input": {
+        "mutations": [
+          {
+            "gene": "TP53",
+            "proteinPosition": 196,
+            "consequence": "Nonsense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 213,
+            "consequence": "Nonsense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 237,
+            "consequence": "Nonsense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 245,
+            "consequence": "Nonsense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 282,
+            "consequence": "Nonsense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 110,
+            "consequence": "Frameshift"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 209,
+            "consequence": "Frameshift"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 331,
+            "consequence": "SpliceSite"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 175,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "TP53",
+            "proteinPosition": 248,
+            "consequence": "Missense"
+          }
+        ]
+      },
+      "output": {
+        "gene": "TP53",
+        "role": "TumorSuppressor",
+        "truncatingFraction": 0.8,
+        "recurrentMissenseFraction": 0.0,
+        "mutationCount": 10
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "derive_mutation_multiplicity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Derive Mutation Multiplicity",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.DeriveMultiplicity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Recover a mutation's multiplicity (how many tumour copies carry it) from its VAF, the tumour purity and the segment's allele-specific copy number, bounded by the major copy number (Van Loo et al. 2010, PNAS 107(39):16910-16915, ASCAT). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "vaf": {
+        "type": "number",
+        "description": "Variant allele frequency of the mutation, a fraction in [0, 1]."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity rho in (0, 1]."
+      },
+      "totalCopyNumber": {
+        "type": "integer",
+        "description": "Total copy number of the segment (>= 1)."
+      },
+      "majorCopyNumber": {
+        "type": "integer",
+        "description": "Major allele copy number of the segment (>= 1 and <= the total copy number)."
+      }
+    },
+    "required": ["vaf", "purity", "totalCopyNumber", "majorCopyNumber"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "multiplicity": {
+        "type": "integer",
+        "description": "The mutation multiplicity m, at least 1 and at most the major copy number."
+      }
+    },
+    "required": ["multiplicity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A VAF outside [0, 1] or not finite; a purity outside (0, 1] or not finite; a total or major copy number below 1; a major copy number above the total copy number."
+    }
+  ],
+  "examples": [
+    {
+      "name": "VAF 0.40 at purity 0.80 on a 1:1 segment (TestSpec D065)",
+      "input": {
+        "vaf": 0.4,
+        "purity": 0.8,
+        "totalCopyNumber": 2,
+        "majorCopyNumber": 1
+      },
+      "output": {
+        "multiplicity": 1
+      }
+    }
+  ]
+}

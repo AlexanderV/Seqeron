@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_driver_mutations",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Identify Driver Mutations",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.IdentifyDriverMutations",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Select the driver mutations of a sample: each gene is classified by the Vogelstein 20/20 rule and only the mutations that make up its score are kept (an oncogene's recurrent mutations, a tumour suppressor's inactivating ones), plus any mutation on a supplied hotspot. The result is a subset of the input, in input order (Vogelstein et al. 2013; Pereira et al. 2016, Nature Communications 7:11479). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutations": {
+        "type": "array",
+        "description": "All somatic coding mutations of the sample, one entry per observed mutation.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon / residue position of the mutation."
+            },
+            "consequence": {
+              "type": "string",
+              "enum": ["Missense", "Nonsense", "Frameshift", "SpliceSite", "Other", "InframeIndel", "TranslationStartSite"],
+              "description": "Mutation consequence name: Missense, Nonsense, Frameshift, SpliceSite, Other, InframeIndel or TranslationStartSite."
+            }
+          },
+          "required": ["gene", "proteinPosition", "consequence"]
+        }
+      },
+      "knownHotspots": {
+        "type": "array",
+        "description": "Optional hotspot set; a mutation on one of these codons is a driver whatever its gene's role. Omit for none.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon position of the hotspot."
+            }
+          },
+          "required": ["gene", "proteinPosition"]
+        }
+      },
+      "minOncogeneRecurrentMutations": {
+        "type": "integer",
+        "default": 0,
+        "description": "Recurrent missense / in-frame mutations an oncogene call needs (>= 0); 0 (library default) applies the fraction rule alone."
+      },
+      "minTumorSuppressorInactivatingMutations": {
+        "type": "integer",
+        "default": 0,
+        "description": "Inactivating mutations a tumour-suppressor call needs (>= 0); 0 (library default) applies the fraction rule alone."
+      },
+      "recurrentPositionMinCount": {
+        "type": "integer",
+        "default": 2,
+        "description": "Mutations at the same codon before that codon counts as recurrent (>= 2); library default 2."
+      }
+    },
+    "required": ["mutations"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mutations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol."
+            },
+            "proteinPosition": {
+              "type": "integer",
+              "description": "1-based codon / residue position of the mutation."
+            },
+            "consequence": {
+              "type": "string",
+              "enum": ["Missense", "Nonsense", "Frameshift", "SpliceSite", "Other", "InframeIndel", "TranslationStartSite"],
+              "description": "Mutation consequence name: Missense, Nonsense, Frameshift, SpliceSite, Other, InframeIndel or TranslationStartSite."
+            }
+          },
+          "required": ["gene", "proteinPosition", "consequence"]
+        },
+        "description": "The subset of the input that falls in a curated driver gene, in input order."
+      }
+    },
+    "required": ["mutations"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null mutation list or null entry; an empty gene symbol; a protein position of zero or less; an unknown consequence name; a negative count threshold or a recurrent-position count below 2."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Driver gene plus a passenger gene (TestSpec D130)",
+      "input": {
+        "mutations": [
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "OR4F5",
+            "proteinPosition": 50,
+            "consequence": "Missense"
+          }
+        ]
+      },
+      "output": {
+        "mutations": [
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          },
+          {
+            "gene": "IDH1",
+            "proteinPosition": 132,
+            "consequence": "Missense"
+          }
+        ]
+      }
+    }
+  ]
+}

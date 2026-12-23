@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_purity_from_vaf",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate Purity from VAF",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.EstimatePurityFromVaf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "description": "Tumour purity of a single clonal heterozygous mutation in a diploid region: purity = 2 x VAF (CNAqc, Antonello et al. 2024, Genome Biology 25(1):38). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "vaf": {
+        "type": "number",
+        "description": "Variant allele frequency of the mutation, a fraction in [0, 1]."
+      }
+    },
+    "required": ["vaf"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "Twice the allele frequency."
+      }
+    },
+    "required": ["purity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A VAF outside [0, 1] or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "VAF 0.30 (TestSpec D088)",
+      "input": {
+        "vaf": 0.3
+      },
+      "output": {
+        "purity": 0.6
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_msi_status",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify MSI Status",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyMSIStatus",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Classify an MSI score against the MSIsensor2 cut-off: a score of at least 20 % is MSI_High, otherwise MSS (MSIsensor2 README). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "number",
+        "description": "MSI score in [0, 1] (finite)."
+      }
+    },
+    "required": ["score"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "MSI status name: MSS, MSI_Low or MSI_High."
+      }
+    },
+    "required": ["status"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Score outside [0, 1] or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "At the cut-off (TestSpec D046)",
+      "input": {
+        "score": 0.2
+      },
+      "output": {
+        "status": "MSI_High"
+      }
+    },
+    {
+      "name": "Below the cut-off (TestSpec D046)",
+      "input": {
+        "score": 0.16
+      },
+      "output": {
+        "status": "MSS"
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_msi",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect MSI",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.DetectMSI",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Detect microsatellite instability from per-locus instability flags: counts the unstable loci, divides by the evaluated loci and classifies the score against the MSIsensor2 cut-off (MSIsensor2 README; Niu et al. 2014). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "locusUnstableFlags": {
+        "type": "array",
+        "description": "One flag per evaluated microsatellite locus; true = unstable. At least one locus is required.",
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": ["locusUnstableFlags"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "unstableLoci": {
+        "type": "integer",
+        "description": "Number of unstable loci."
+      },
+      "totalLoci": {
+        "type": "integer",
+        "description": "Number of evaluated loci."
+      },
+      "score": {
+        "type": "number",
+        "description": "Unstable loci divided by evaluated loci."
+      },
+      "status": {
+        "type": "string",
+        "description": "MSI status name: MSS, MSI_Low or MSI_High."
+      }
+    },
+    "required": ["unstableLoci", "totalLoci", "score", "status"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null flag vector; empty flag vector (the score needs at least one evaluated locus)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "25 loci, 5 unstable (TestSpec D075)",
+      "input": {
+        "locusUnstableFlags": [true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+      },
+      "output": {
+        "unstableLoci": 5,
+        "totalLoci": 25,
+        "score": 0.2,
+        "status": "MSI_High"
+      }
+    }
+  ]
+}

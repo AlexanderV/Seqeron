@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_sbs_context",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify SBS96 Context",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifySbsContext",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Name the COSMIC SBS96 channel of a substitution in its trinucleotide context, e.g. A[C>A]A; a purine-reference substitution is reverse-complemented onto the pyrimidine strand, so T>G>T>A becomes T[C>A]A (Alexandrov et al. 2020, Nature 578:94-101; SigProfiler). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fivePrime": {
+        "type": "string",
+        "description": "The 5' flanking base: A, C, G or T."
+      },
+      "referenceBase": {
+        "type": "string",
+        "description": "The substituted reference base: A, C, G or T."
+      },
+      "alternateBase": {
+        "type": "string",
+        "description": "The alternate base: A, C, G or T, different from the reference base."
+      },
+      "threePrime": {
+        "type": "string",
+        "description": "The 3' flanking base: A, C, G or T."
+      }
+    },
+    "required": ["fivePrime", "referenceBase", "alternateBase", "threePrime"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "channel": {
+        "type": "string",
+        "description": "The COSMIC SBS96 channel, e.g. A[C>A]A."
+      }
+    },
+    "required": ["channel"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A base that is not a single A, C, G or T; an alternate base equal to the reference base."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pyrimidine reference (TestSpec D048)",
+      "input": {
+        "fivePrime": "A",
+        "referenceBase": "C",
+        "alternateBase": "A",
+        "threePrime": "A"
+      },
+      "output": {
+        "channel": "A[C>A]A"
+      }
+    },
+    {
+      "name": "Purine reference folded onto the pyrimidine strand (TestSpec D048)",
+      "input": {
+        "fivePrime": "T",
+        "referenceBase": "G",
+        "alternateBase": "T",
+        "threePrime": "A"
+      },
+      "output": {
+        "channel": "T[C>A]A"
+      }
+    }
+  ]
+}

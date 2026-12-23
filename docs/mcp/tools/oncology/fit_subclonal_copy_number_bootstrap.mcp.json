@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_subclonal_copy_number_bootstrap",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Sub-clonal Copy Number (Bootstrap)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitSubclonalCopyNumberWithBootstrap",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Battenberg determine_copynumber with the bootstrap: returns the sub-clone table - p-value, BAF, total copy number and the six alternative solutions A-F, each with its two states, cell fractions, analytic and bootstrap standard deviations and the 95 % interval of the first fraction. An unreachable solution is NA in R and reaches the model as null (Nik-Zainal et al. 2012, Cell 149(5):994-1007). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segments with their phased SNP BAFs; each needs at least one BAF in [0, 1], because the bootstrap resamples them.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "object",
+              "description": "The segment summary (logR level and BAFseg).",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the segment."
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Position of the segment's first locus."
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Position of the segment's last locus."
+                },
+                "locusCount": {
+                  "type": "integer",
+                  "description": "Number of loci in the segment (at least 1)."
+                },
+                "meanLogR": {
+                  "type": "number",
+                  "description": "Segmented logR level of the segment (finite)."
+                },
+                "meanBaf": {
+                  "type": "number",
+                  "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+                }
+              },
+              "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+            },
+            "phasedSnpBafs": {
+              "type": "array",
+              "description": "The segment's phased SNP BAFs (Battenberg BAFke), each a fraction in [0, 1]; may be empty.",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": ["segment", "phasedSnpBafs"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity rho in (0, 1]."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Tumour ploidy psi_t (> 0)."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "R set.seed value of the bootstrap; required, so that two identical calls give identical results."
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma (> 0; sequencing default 1)."
+      },
+      "significanceLevel": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Battenberg siglevel, the t-test cut-off (default 0.05)."
+      },
+      "maxBafDistance": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Battenberg maxdist, the BAF distance within which a segment is clonal (default 0.01)."
+      },
+      "permutations": {
+        "type": "integer",
+        "default": 1000,
+        "description": "Battenberg noperms, the number of bootstrap resamples (>= 1; default 1000)."
+      }
+    },
+    "required": ["segments", "purity", "ploidy", "seed"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one sub-clone call per segment, in input order",
+    "items": {
+      "type": "object",
+      "properties": {
+        "fit": {
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "object",
+              "description": "The segment that was fitted.",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the segment."
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Position of the segment's first locus."
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Position of the segment's last locus."
+                },
+                "locusCount": {
+                  "type": "integer",
+                  "description": "Number of loci in the segment (at least 1)."
+                },
+                "meanLogR": {
+                  "type": "number",
+                  "description": "Segmented logR level of the segment (finite)."
+                },
+                "meanBaf": {
+                  "type": "number",
+                  "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+                }
+              },
+              "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+            },
+            "primaryState": {
+              "type": "object",
+              "description": "The first copy-number state (Battenberg nMaj1_A / nMin1_A).",
+              "properties": {
+                "majorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the major allele in this state."
+                },
+                "minorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the minor allele in this state."
+                },
+                "cellFraction": {
+                  "type": "number",
+                  "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+                },
+                "totalCopyNumber": {
+                  "type": "integer",
+                  "description": "Major + minor copy number of this state."
+                }
+              },
+              "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"]
+            },
+            "secondaryState": {
+              "type": "object",
+              "description": "The second state of a sub-clonal segment, or null for a clonal one.",
+              "properties": {
+                "majorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the major allele in this state."
+                },
+                "minorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the minor allele in this state."
+                },
+                "cellFraction": {
+                  "type": "number",
+                  "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+                },
+                "totalCopyNumber": {
+                  "type": "integer",
+                  "description": "Major + minor copy number of this state."
+                }
+              },
+              "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"]
+            },
+            "isSubclonal": {
+              "type": "boolean",
+              "description": "Whether the segment needs two states."
+            }
+          },
+          "required": ["segment", "primaryState", "secondaryState", "isSubclonal"],
+          "description": "The sub-clonal fit of the segment."
+        },
+        "pValue": {
+          "type": "number",
+          "description": "The per-SNP t-test p-value (Battenberg pval)."
+        },
+        "baf": {
+          "type": "number",
+          "description": "The segment's BAFseg (Battenberg BAF)."
+        },
+        "totalCopyNumber": {
+          "type": "number",
+          "description": "The segment's total copy number (Battenberg ntot)."
+        },
+        "solutions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "majorCopyNumber1": {
+                "type": ["integer", "null"],
+                "description": "Major copy number of the first state, or null (NA)."
+              },
+              "minorCopyNumber1": {
+                "type": ["integer", "null"],
+                "description": "Minor copy number of the first state, or null (NA)."
+              },
+              "fraction1": {
+                "type": ["number", "null"],
+                "description": "Cell fraction of the first state, or null (NA)."
+              },
+              "majorCopyNumber2": {
+                "type": ["integer", "null"],
+                "description": "Major copy number of the second state, or null (NA)."
+              },
+              "minorCopyNumber2": {
+                "type": ["integer", "null"],
+                "description": "Minor copy number of the second state, or null (NA)."
+              },
+              "fraction2": {
+                "type": ["number", "null"],
+                "description": "Cell fraction of the second state, or null (NA)."
+              },
+              "fractionSd": {
+                "type": ["number", "null"],
+                "description": "Analytic standard deviation of the fraction, or null (NA)."
+              },
+              "fractionBootstrapSd": {
+                "type": ["number", "null"],
+                "description": "Bootstrap standard deviation of the fraction, or null (NA)."
+              },
+              "fraction1Lower": {
+                "type": ["number", "null"],
+                "description": "2.5th percentile of the bootstrapped first fraction, or null (NA)."
+              },
+              "fraction1Upper": {
+                "type": ["number", "null"],
+                "description": "97.5th percentile of the bootstrapped first fraction, or null (NA)."
+              }
+            },
+            "required": ["majorCopyNumber1", "minorCopyNumber1", "fraction1", "majorCopyNumber2", "minorCopyNumber2", "fraction2", "fractionSd", "fractionBootstrapSd", "fraction1Lower", "fraction1Upper"]
+          },
+          "description": "The six alternative solutions A-F, in Battenberg order."
+        },
+        "isMasked": {
+          "type": "boolean",
+          "description": "Whether mask_high_copy_number_segments masked this segment."
+        }
+      },
+      "required": ["fit", "pValue", "baf", "totalCopyNumber", "solutions", "isMasked"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list, null entry or a segment with no SNP BAF; an empty chromosome label; a locus count below 1; a logR that is not finite; a BAF outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A purity outside (0, 1] or not finite; a ploidy or gamma that is zero, negative or not finite."
+    },
+    {
+      "code": 1001,
+      "message": "A significance level or maximum BAF distance that is not finite; a permutation count below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One bootstrapped segment (TestSpec 5.5, abridged)",
+      "input": {
+        "segments": [
+          {
+            "segment": {
+              "chromosome": "chr1",
+              "start": 1,
+              "end": 100000,
+              "locusCount": 3,
+              "meanLogR": 0.1,
+              "meanBaf": 0.56
+            },
+            "phasedSnpBafs": [0.55, 0.56, 0.57]
+          }
+        ],
+        "purity": 0.8,
+        "ploidy": 2.2,
+        "seed": 42,
+        "permutations": 1000
+      },
+      "output": [
+        {
+          "pValue": 2.10208586143735e-05,
+          "solutions": [
+            {
+              "majorCopyNumber1": 2,
+              "minorCopyNumber1": 0,
+              "fraction1": 0.156050245445912,
+              "majorCopyNumber2": 2,
+              "minorCopyNumber2": 1,
+              "fraction2": 0.843949754554088,
+              "fractionBootstrapSd": 0.00582901597055886
+            }
+          ],
+          "isMasked": false
+        }
+      ]
+    }
+  ]
+}

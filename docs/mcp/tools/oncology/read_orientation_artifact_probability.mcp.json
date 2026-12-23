@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "read_orientation_artifact_probability",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Read-Orientation Artifact Probability",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateReadOrientationArtifactProbability",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Posterior probability that a candidate alternate allele is a read-orientation (F1R2 / F2R1) artifact, given the learned prior of its reference context and conditional on the site not being homozygous reference; a context that is not modelled carries no evidence and scores 0 (GATK ReadOrientationFilter). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "prior": {
+        "type": "object",
+        "description": "The learned prior of the site's reference context, from learn_read_orientation_model; its context must be the site's context.",
+        "properties": {
+          "referenceContext": {
+            "type": "string",
+            "description": "The three-base reference context this prior belongs to."
+          },
+          "probabilities": {
+            "type": "array",
+            "description": "Prior probability of each of the 12 artifact / genotype states, in the order F1R2A, F1R2C, F1R2G, F1R2T, F2R1A, F2R1C, F2R1G, F2R1T, HomRef, GermlineHet, SomaticHet, HomVar.",
+            "items": {
+              "type": "number"
+            }
+          },
+          "numExamples": {
+            "type": "integer",
+            "description": "Sites of this context the EM saw."
+          },
+          "numAltExamples": {
+            "type": "integer",
+            "description": "Sites of this context that carry an alternate read."
+          }
+        },
+        "required": ["referenceContext", "probabilities", "numExamples", "numAltExamples"]
+      },
+      "site": {
+        "type": "object",
+        "description": "The candidate site's read-orientation counts.",
+        "properties": {
+          "referenceContext": {
+            "type": "string",
+            "description": "The three-base reference context, the site being the middle base."
+          },
+          "alternateAllele": {
+            "type": "string",
+            "description": "Alternate base (one of A, C, G, T), different from the middle base."
+          },
+          "refF1R2": {
+            "type": "integer",
+            "description": "Reference-supporting reads in the F1R2 orientation."
+          },
+          "refF2R1": {
+            "type": "integer",
+            "description": "Reference-supporting reads in the F2R1 orientation."
+          },
+          "altF1R2": {
+            "type": "integer",
+            "description": "Alternate-supporting reads in the F1R2 orientation."
+          },
+          "altF2R1": {
+            "type": "integer",
+            "description": "Alternate-supporting reads in the F2R1 orientation."
+          },
+          "otherCount": {
+            "type": "integer",
+            "default": 0,
+            "description": "Reads supporting neither allele."
+          }
+        },
+        "required": ["referenceContext", "alternateAllele", "refF1R2", "refF2R1", "altF1R2", "altF2R1"]
+      }
+    },
+    "required": ["prior", "site"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "artifactProbability": {
+        "type": ["number", "null"],
+        "description": "Posterior probability in [0, 1] that the alternate allele is a read-orientation artifact; null when not finite. 0 for a reference context that is not modelled (a base other than A, C, G, T)."
+      }
+    },
+    "required": ["artifactProbability"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null prior, null site or null probability vector; a reference context that is not three bases; an alternate allele that is not a single nucleotide; a negative count; a probability vector that is not the 12 modelled states."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Reference context the model cannot represent",
+      "input": {
+        "prior": {
+          "referenceContext": "NCN",
+          "probabilities": [
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333,
+            0.0833333333333333
+          ],
+          "numExamples": 0,
+          "numAltExamples": 0
+        },
+        "site": {
+          "referenceContext": "NCN",
+          "alternateAllele": "T",
+          "refF1R2": 50,
+          "refF2R1": 50,
+          "altF1R2": 10,
+          "altF2R1": 0
+        }
+      },
+      "output": {
+        "artifactProbability": 0.0
+      }
+    }
+  ]
+}

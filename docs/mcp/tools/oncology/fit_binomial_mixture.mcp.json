@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_binomial_mixture",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Binomial Mixture",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitBinomialMixture",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "BMix binomial mixture of read counts: fits a K-component binomial mixture for every requested K by expectation maximisation from k-means starts and selects the K with the best integrated complete likelihood (ICL); a K that R's kmeans cannot start is reported as a missing grid entry (BMix bmixfit, Caravagna et al.). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alternateReads": {
+        "type": "array",
+        "description": "Alternate read count per mutation (>= 0 and <= its depth).",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "depths": {
+        "type": "array",
+        "description": "Sequencing depth per mutation (> 0), one per alternate count.",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "description": "R set.seed value of the k-means starts; required, so that two identical calls give identical results."
+      },
+      "components": {
+        "type": "array",
+        "description": "Component counts to try (BMix K.Binomials, each >= 1); omit for the library's default grid.",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": ["alternateReads", "depths", "seed"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "best": {
+        "type": "object",
+        "properties": {
+          "components": {
+            "type": "integer",
+            "description": "Number of binomial components K of the fit."
+          },
+          "means": {
+            "type": "array",
+            "description": "The K binomial means.",
+            "items": {
+              "type": "number"
+            }
+          },
+          "mixingProportions": {
+            "type": "array",
+            "description": "The K mixing proportions, which sum to 1.",
+            "items": {
+              "type": "number"
+            }
+          },
+          "negativeLogLikelihood": {
+            "type": "number",
+            "description": "Negative log-likelihood of the fit."
+          },
+          "bic": {
+            "type": "number",
+            "description": "Bayesian information criterion of the fit."
+          },
+          "icl": {
+            "type": "number",
+            "description": "Integrated complete likelihood of the fit (BMix's selection criterion)."
+          }
+        },
+        "required": ["components", "means", "mixingProportions", "negativeLogLikelihood", "bic", "icl"],
+        "description": "The ICL-selected fit."
+      },
+      "grid": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "components": {
+              "type": "integer",
+              "description": "Number of binomial components K of the fit."
+            },
+            "means": {
+              "type": "array",
+              "description": "The K binomial means.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "mixingProportions": {
+              "type": "array",
+              "description": "The K mixing proportions, which sum to 1.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "negativeLogLikelihood": {
+              "type": "number",
+              "description": "Negative log-likelihood of the fit."
+            },
+            "bic": {
+              "type": "number",
+              "description": "Bayesian information criterion of the fit."
+            },
+            "icl": {
+              "type": "number",
+              "description": "Integrated complete likelihood of the fit (BMix's selection criterion)."
+            }
+          },
+          "required": ["components", "means", "mixingProportions", "negativeLogLikelihood", "bic", "icl"]
+        },
+        "description": "One entry per requested component count, in that order; null where R's kmeans could not start that K."
+      }
+    },
+    "required": ["best", "grid"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null alternate-read or depth array; a depth below 1, a negative alternate count or an alternate count above its depth; arrays of different lengths; a requested component count below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two clusters of read counts (TestSpec 5.5: best K = 2, abridged)",
+      "input": {
+        "alternateReads": [10, 11, 12, 48, 50, 52],
+        "depths": [100, 100, 100, 100, 100, 100],
+        "seed": 42,
+        "components": [1, 2]
+      },
+      "output": {
+        "best": {
+          "components": 2
+        }
+      }
+    }
+  ]
+}

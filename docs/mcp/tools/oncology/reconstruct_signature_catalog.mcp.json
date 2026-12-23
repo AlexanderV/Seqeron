@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "reconstruct_signature_catalog",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Reconstruct Signature Catalog",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ReconstructCatalog",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Reconstruct a mutation catalogue from signatures and their exposures: the per-channel sum of each signature weighted by its exposure (MutationalPatterns; deconstructSigs). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "signatures": {
+        "type": "array",
+        "description": "The signatures, each with one finite non-negative weight per channel; all signatures span the same channels.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "exposures": {
+        "type": "array",
+        "description": "One finite exposure per signature, in signature order; normally non-negative.",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": ["signatures", "exposures"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "catalog": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "The reconstructed per-channel counts, signatures times exposures."
+      }
+    },
+    "required": ["catalog"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null matrix, null row or null exposure vector; ragged signature matrix; a value that is not finite; a different number of exposures than signatures."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two flat signatures at exposure 5 each (TestSpec 5.5: 5.0 per channel)",
+      "input": {
+        "signatures": [
+          [0.5, 0.5],
+          [0.5, 0.5]
+        ],
+        "exposures": [5.0, 5.0]
+      },
+      "output": {
+        "catalog": [5.0, 5.0]
+      }
+    }
+  ]
+}

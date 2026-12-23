@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "segment_allele_specific_as_multipcf",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Segment Allele-Specific (asmultipcf)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.SegmentAlleleSpecificAsMultiPcf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "ASCAT ascat.asmultipcf: JOINT allele-specific segmentation of a cohort over one shared probe set, so every sample receives the same breakpoints. At least two samples are required and every sample must carry the same probes (Nilsen et al. 2012, BMC Genomics 13:591; Ross et al. 2021, Bioinformatics 37(13):1909-1911). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "description": "One locus list per sample, all over the same probe set and in genome order; at least two samples.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chromosome": {
+                "type": "string",
+                "description": "Chromosome label; loci of one chromosome must be contiguous in the input."
+              },
+              "position": {
+                "type": "integer",
+                "description": "Locus position in base pairs."
+              },
+              "logR": {
+                "type": "number",
+                "description": "Tumour logR at the locus (finite, or NaN for R's NA where the overload allows it)."
+              },
+              "baf": {
+                "type": "number",
+                "description": "Tumour B-allele frequency at the locus, a fraction in [0, 1] (or NaN for NA)."
+              }
+            },
+            "required": ["chromosome", "position", "logR", "baf"]
+          }
+        }
+      },
+      "germlineHeterozygous": {
+        "type": "array",
+        "description": "One shared germline genotype per probe (true = heterozygous); omit for all heterozygous.",
+        "items": {
+          "type": "boolean"
+        }
+      },
+      "penalty": {
+        "type": "number",
+        "default": 70.0,
+        "description": "Joint PCF penalty gamma per breakpoint (> 0, finite); ASCAT's default is 70."
+      },
+      "options": {
+        "type": "object",
+        "description": "Optional sample weights (length S or 2S, non-negative), PCF algorithm (Exact or Fast) and breakpoint refinement.",
+        "properties": {
+          "sampleWeights": {
+            "type": "array",
+            "description": "Per-sample weights (ASCAT wsample), of length S or 2S, non-negative and finite; omit for equal weights.",
+            "items": {
+              "type": "number"
+            }
+          },
+          "algorithm": {
+            "type": "string",
+            "enum": ["Exact", "Fast"],
+            "description": "PCF algorithm, case-insensitive: Exact (default) or Fast."
+          },
+          "refine": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether the joint breakpoints are refined (ASCAT refine, default true)."
+          }
+        }
+      }
+    },
+    "required": ["samples"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one segmentation per sample, in input order, all sharing the breakpoints",
+    "items": {
+      "type": "object",
+      "properties": {
+        "loci": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chromosome": {
+                "type": "string",
+                "description": "Chromosome label; loci of one chromosome must be contiguous in the input."
+              },
+              "position": {
+                "type": "integer",
+                "description": "Locus position in base pairs."
+              },
+              "logR": {
+                "type": "number",
+                "description": "Tumour logR at the locus (finite, or NaN for R's NA where the overload allows it)."
+              },
+              "baf": {
+                "type": "number",
+                "description": "Tumour B-allele frequency at the locus, a fraction in [0, 1] (or NaN for NA)."
+              }
+            },
+            "required": ["chromosome", "position", "logR", "baf"]
+          },
+          "description": "The loci that were segmented, in input order."
+        },
+        "germlineHeterozygous": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "description": "Germline genotype per locus after any re-genotyping (true = heterozygous)."
+        },
+        "segmentedLogR": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Segmented logR per locus; NaN is R's NA, as in ASCAT's own vector."
+        },
+        "segmentedBaf": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Segmented BAF per locus; NaN is R's NA (a homozygous or dropped probe)."
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chromosome": {
+                "type": "string",
+                "description": "Chromosome label of the segment."
+              },
+              "start": {
+                "type": "integer",
+                "description": "Position of the segment's first locus."
+              },
+              "end": {
+                "type": "integer",
+                "description": "Position of the segment's last locus."
+              },
+              "locusCount": {
+                "type": "integer",
+                "description": "Number of loci in the segment."
+              },
+              "heterozygousLocusCount": {
+                "type": "integer",
+                "description": "Number of germline-heterozygous loci that carry a segmented BAF."
+              },
+              "meanLogR": {
+                "type": "number",
+                "description": "Segmented logR level of the segment."
+              },
+              "meanBaf": {
+                "type": ["number", "null"],
+                "description": "Segmented BAF level, or null when the segment has none (R's NA)."
+              }
+            },
+            "required": ["chromosome", "start", "end", "locusCount", "heterozygousLocusCount", "meanLogR", "meanBaf"]
+          },
+          "description": "The segments, in genome order."
+        }
+      },
+      "required": ["loci", "germlineHeterozygous", "segmentedLogR", "segmentedBaf", "segments"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null sample list, null sample or null locus; fewer than two samples; samples that do not carry the same probes; an empty chromosome label; an infinite logR; a BAF outside [0, 1] that is not NaN; a penalty that is zero, negative or not finite; a weight vector whose length is neither S nor 2S or which holds a negative or non-finite weight; an unknown algorithm name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two samples over one shared probe set (contract example)",
+      "input": {
+        "samples": [
+          [
+            {
+              "chromosome": "chr1",
+              "position": 1000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 2000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 3000,
+              "logR": 0.0,
+              "baf": 0.5
+            }
+          ],
+          [
+            {
+              "chromosome": "chr1",
+              "position": 1000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 2000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 3000,
+              "logR": 0.0,
+              "baf": 0.5
+            }
+          ]
+        ],
+        "germlineHeterozygous": [true, true, true],
+        "penalty": 70.0
+      },
+      "output": [
+        {
+          "loci": [
+            {
+              "chromosome": "chr1",
+              "position": 1000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 2000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 3000,
+              "logR": 0.0,
+              "baf": 0.5
+            }
+          ],
+          "germlineHeterozygous": [true, true, true],
+          "segmentedLogR": [0.0, 0.0, 0.0],
+          "segmentedBaf": [0.5, 0.5, 0.5],
+          "segments": [
+            {
+              "chromosome": "chr1",
+              "start": 1000,
+              "end": 3000,
+              "locusCount": 3,
+              "heterozygousLocusCount": 3,
+              "meanLogR": 0.0,
+              "meanBaf": 0.5
+            }
+          ]
+        },
+        {
+          "loci": [
+            {
+              "chromosome": "chr1",
+              "position": 1000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 2000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 3000,
+              "logR": 0.0,
+              "baf": 0.5
+            }
+          ],
+          "germlineHeterozygous": [true, true, true],
+          "segmentedLogR": [0.0, 0.0, 0.0],
+          "segmentedBaf": [0.5, 0.5, 0.5],
+          "segments": [
+            {
+              "chromosome": "chr1",
+              "start": 1000,
+              "end": 3000,
+              "locusCount": 3,
+              "heterozygousLocusCount": 3,
+              "meanLogR": 0.0,
+              "meanBaf": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_battenberg_segments",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Build Battenberg Segments",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.BuildBattenbergSegments",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Turn segmented SNPs and logR probes into Battenberg segments: one segment per run of equal BAFseg within a chromosome, carrying the mean logR of the probes inside it (infinite probes are dropped, a segment with no usable probe gets logR 0) and the segment's phased SNP BAFs (Nik-Zainal et al. 2012, Cell 149(5):994-1007). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segmentedSnps": {
+        "type": "array",
+        "description": "Segmented SNPs as returned by segment_phased_baf; BAFs are fractions in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the SNP."
+            },
+            "position": {
+              "type": "integer",
+              "description": "SNP position in base pairs."
+            },
+            "baf": {
+              "type": "number",
+              "description": "The SNP's input BAF (a fraction in [0, 1], or NaN for R's NA)."
+            },
+            "bafPhased": {
+              "type": "number",
+              "description": "The SNP's BAF after the haplotype-block correction (Battenberg BAFphased)."
+            },
+            "bafSegment": {
+              "type": "number",
+              "description": "The segment's BAF level (Battenberg BAFseg); NaN where it was masked."
+            }
+          },
+          "required": ["chromosome", "position", "baf", "bafPhased", "bafSegment"]
+        }
+      },
+      "logR": {
+        "type": "array",
+        "description": "LogR probes of the same sample, in genome order.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the probe."
+            },
+            "position": {
+              "type": "integer",
+              "description": "Probe position in base pairs."
+            },
+            "logR": {
+              "type": "number",
+              "description": "The probe's logR; NaN (R's NA) and infinite probes are dropped by Battenberg."
+            }
+          },
+          "required": ["chromosome", "position", "logR"]
+        }
+      }
+    },
+    "required": ["segmentedSnps", "logR"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one segment per BAFseg run, in genome order, with its phased SNP BAFs",
+    "items": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"],
+          "description": "The segment summary (logR level and BAFseg)."
+        },
+        "phasedSnpBafs": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The segment's phased SNP BAFs (Battenberg BAFke), each a fraction in [0, 1]; may be empty."
+        }
+      },
+      "required": ["segment", "phasedSnpBafs"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null SNP or probe list, or a null entry; an empty chromosome label; a BAF outside [0, 1] that is not NaN."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two BAFseg runs, one of them without probes",
+      "input": {
+        "segmentedSnps": [
+          {
+            "chromosome": "chr1",
+            "position": 1000,
+            "baf": 0.5,
+            "bafPhased": 0.5,
+            "bafSegment": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 2000,
+            "baf": 0.5,
+            "bafPhased": 0.5,
+            "bafSegment": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 3000,
+            "baf": 0.5,
+            "bafPhased": 0.5,
+            "bafSegment": 0.5
+          },
+          {
+            "chromosome": "chr2",
+            "position": 1000,
+            "baf": 0.75,
+            "bafPhased": 0.75,
+            "bafSegment": 0.75
+          },
+          {
+            "chromosome": "chr2",
+            "position": 2000,
+            "baf": 0.75,
+            "bafPhased": 0.75,
+            "bafSegment": 0.75
+          },
+          {
+            "chromosome": "chr2",
+            "position": 3000,
+            "baf": 0.75,
+            "bafPhased": 0.75,
+            "bafSegment": 0.75
+          }
+        ],
+        "logR": [
+          {
+            "chromosome": "chr1",
+            "position": 1500,
+            "logR": 0.0
+          },
+          {
+            "chromosome": "chr1",
+            "position": 2500,
+            "logR": 0.0
+          }
+        ]
+      },
+      "output": [
+        {
+          "segment": {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 3000,
+            "locusCount": 3,
+            "meanLogR": 0.0,
+            "meanBaf": 0.5
+          },
+          "phasedSnpBafs": [0.5, 0.5, 0.5]
+        },
+        {
+          "segment": {
+            "chromosome": "chr2",
+            "start": 1000,
+            "end": 3000,
+            "locusCount": 3,
+            "meanLogR": 0.0,
+            "meanBaf": 0.75
+          },
+          "phasedSnpBafs": [0.75, 0.75, 0.75]
+        }
+      ]
+    }
+  ]
+}

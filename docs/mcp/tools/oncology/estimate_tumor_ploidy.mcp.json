@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_tumor_ploidy",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate Tumor Ploidy",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.EstimatePloidy",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Tumour ploidy of an allele-specific copy-number profile: the length-weighted mean total copy number sum(CN x length) / sum(length), or the probe-weighted mean when a probe count per segment is given (Patchwork, Mayrhofer et al. 2013, Genome Medicine 5(1):4; ASCAT). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Allele-specific copy-number segments; start < end and copy numbers >= 0.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        }
+      },
+      "probeCounts": {
+        "type": "array",
+        "description": "Probe count per segment (>= 1), one per segment; omit for the length weighting.",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": ["segments"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ploidy": {
+        "type": "number",
+        "description": "The weighted mean total copy number."
+      }
+    },
+    "required": ["ploidy"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; an empty chromosome label; a segment whose end is at or before its start; a negative copy number; a probe-count array that is not one entry per segment or holds a count below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Length-weighted mean of three segments (TestSpec D090)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 100000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr2",
+            "start": 0,
+            "end": 100000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr3",
+            "start": 0,
+            "end": 50000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "ploidy": 3.0
+      }
+    },
+    {
+      "name": "Equal probe counts weight every segment alike",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 100000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr2",
+            "start": 0,
+            "end": 100000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr3",
+            "start": 0,
+            "end": 50000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ],
+        "probeCounts": [1, 1, 1]
+      },
+      "output": {
+        "ploidy": 3.0
+      }
+    }
+  ]
+}

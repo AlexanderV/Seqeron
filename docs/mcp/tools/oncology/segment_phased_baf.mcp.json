@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "segment_phased_baf",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Segment Phased BAF",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.SegmentPhasedBaf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Battenberg segment.baf.phased: corrects the phased BAFs block by block (a block whose mean sits below 0.5 is mirrored), segments them with the PCF dynamic programme and gives every SNP its segment's BAF level (BAFseg) (Nik-Zainal et al. 2012, Cell 149(5):994-1007; Nilsen et al. 2012, BMC Genomics 13:591). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "snps": {
+        "type": "array",
+        "description": "Phased SNPs in genome order; each BAF is a fraction in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the SNP."
+            },
+            "position": {
+              "type": "integer",
+              "description": "SNP position in base pairs."
+            },
+            "baf": {
+              "type": "number",
+              "description": "Phased B-allele frequency of the SNP, a fraction in [0, 1]."
+            }
+          },
+          "required": ["chromosome", "position", "baf"]
+        }
+      },
+      "options": {
+        "type": "object",
+        "description": "Optional PCF options: gamma, phaseGamma, kmin, phaseKmin, noSegmentation, the segment BAF statistic (Median, Mean, MedianUnlessExtreme) and prior breakpoints.",
+        "properties": {
+          "gamma": {
+            "type": "number",
+            "default": 10.0,
+            "description": "PCF penalty of the BAF segmentation (Battenberg gamma)."
+          },
+          "phaseGamma": {
+            "type": "number",
+            "default": 3.0,
+            "description": "PCF penalty of the haplotype-block phasing step (Battenberg phasegamma)."
+          },
+          "kmin": {
+            "type": "integer",
+            "default": 3,
+            "description": "Minimum SNPs per segment (Battenberg kmin, at least 1)."
+          },
+          "phaseKmin": {
+            "type": "integer",
+            "default": 3,
+            "description": "Minimum SNPs per phasing block (Battenberg phasekmin, at least 1)."
+          },
+          "noSegmentation": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the segmentation is skipped (Battenberg no.segmentation)."
+          },
+          "segmentBafOption": {
+            "type": "string",
+            "enum": ["Median", "Mean", "MedianUnlessExtreme"],
+            "description": "Segment BAF statistic, case-insensitive: Median, Mean or MedianUnlessExtreme (default)."
+          },
+          "priorBreakpoints": {
+            "type": "array",
+            "description": "Prior breakpoints that every segmentation must respect; omit for none.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the breakpoint."
+                },
+                "position": {
+                  "type": "integer",
+                  "description": "Position of the breakpoint in base pairs."
+                }
+              },
+              "required": ["chromosome", "position"]
+            }
+          }
+        }
+      }
+    },
+    "required": ["snps"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one row per input SNP, in input order",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string",
+          "description": "Chromosome label of the SNP."
+        },
+        "position": {
+          "type": "integer",
+          "description": "SNP position in base pairs."
+        },
+        "baf": {
+          "type": "number",
+          "description": "The SNP's input BAF (a fraction in [0, 1], or NaN for R's NA)."
+        },
+        "bafPhased": {
+          "type": "number",
+          "description": "The SNP's BAF after the haplotype-block correction (Battenberg BAFphased)."
+        },
+        "bafSegment": {
+          "type": "number",
+          "description": "The segment's BAF level (Battenberg BAFseg); NaN where it was masked."
+        }
+      },
+      "required": ["chromosome", "position", "baf", "bafPhased", "bafSegment"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null SNP list or null entry; an empty chromosome label; a BAF outside [0, 1]; a gamma or phaseGamma that is not finite; a kmin or phaseKmin below 1; an unknown segment-BAF option name; a prior breakpoint with an empty chromosome label."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A balanced track keeps its level",
+      "input": {
+        "snps": [
+          {
+            "chromosome": "chr1",
+            "position": 1000,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 2000,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 3000,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 4000,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 5000,
+            "baf": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "position": 6000,
+            "baf": 0.5
+          }
+        ]
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "position": 1000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        },
+        {
+          "chromosome": "chr1",
+          "position": 2000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        },
+        {
+          "chromosome": "chr1",
+          "position": 3000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        },
+        {
+          "chromosome": "chr1",
+          "position": 4000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        },
+        {
+          "chromosome": "chr1",
+          "position": 5000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        },
+        {
+          "chromosome": "chr1",
+          "position": 6000,
+          "baf": 0.5,
+          "bafPhased": 0.5,
+          "bafSegment": 0.5
+        }
+      ]
+    }
+  ]
+}

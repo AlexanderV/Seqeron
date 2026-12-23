@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "get_mutational_process",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Get Mutational Process",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.GetMutationalProcess",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "The curated COSMIC aetiology of a single-base-substitution signature label, e.g. SBS2 is APOBEC activity and SBS4 tobacco smoking; a label with no curated aetiology is Unknown (COSMIC Mutational Signatures v3.4; Alexandrov et al. 2020, Nature 578:94-101). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "signatureLabel": {
+        "type": "string",
+        "description": "The COSMIC signature label, e.g. SBS1; matched exactly."
+      }
+    },
+    "required": ["signatureLabel"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "process": {
+        "type": "string",
+        "description": "The curated COSMIC aetiology name, or Unknown."
+      }
+    },
+    "required": ["process"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null, empty or whitespace signature label."
+    }
+  ],
+  "examples": [
+    {
+      "name": "APOBEC signature (TestSpec D115)",
+      "input": {
+        "signatureLabel": "SBS2"
+      },
+      "output": {
+        "process": "Apobec"
+      }
+    },
+    {
+      "name": "Tobacco signature (TestSpec D115)",
+      "input": {
+        "signatureLabel": "SBS4"
+      },
+      "output": {
+        "process": "TobaccoSmoking"
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bootstrap_signature_exposures",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Bootstrap Signature Exposures",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.BootstrapExposures",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Bootstrap confidence intervals of signature exposures: the catalogue is resampled, the signatures are refitted in every replicate, and the percentile bounds are reported beside the point estimate (Huang et al. 2018, Bioinformatics 34(2):330-337; sigminer sig_fit_bootstrap). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "catalog": {
+        "type": "array",
+        "description": "The observed catalogue: one non-negative mutation count per channel.",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "signatures": {
+        "type": "array",
+        "description": "The signatures to fit, each with one finite non-negative weight per catalogue channel.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the resampling; the same arguments always give the same intervals."
+      },
+      "replicates": {
+        "type": "integer",
+        "default": 1000,
+        "description": "Bootstrap replicates (>= 1); library default 1000."
+      },
+      "confidence": {
+        "type": "number",
+        "default": 0.95,
+        "description": "Two-sided confidence level in (0, 1), exclusive; library default 0.95."
+      }
+    },
+    "required": ["catalog", "signatures", "seed"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "intervals": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pointEstimate": {
+              "type": "number",
+              "description": "Exposure fitted on the observed catalogue."
+            },
+            "mean": {
+              "type": "number",
+              "description": "Mean exposure over the bootstrap replicates."
+            },
+            "lower": {
+              "type": "number",
+              "description": "Lower percentile bound."
+            },
+            "upper": {
+              "type": "number",
+              "description": "Upper percentile bound."
+            },
+            "confidence": {
+              "type": "number",
+              "description": "The two-sided confidence level."
+            }
+          },
+          "required": ["pointEstimate", "mean", "lower", "upper", "confidence"]
+        },
+        "description": "One interval per signature, in signature order."
+      }
+    },
+    "required": ["intervals"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null catalogue, null signature matrix or null row; a negative count; a signature whose length differs from the catalogue; replicates below 1; confidence outside the open interval (0, 1)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Degenerate one-channel catalogue (TestSpec D016)",
+      "input": {
+        "catalog": [10],
+        "signatures": [
+          [1.0]
+        ],
+        "seed": 42,
+        "replicates": 100
+      },
+      "output": {
+        "intervals": [
+          {
+            "pointEstimate": 10.0,
+            "mean": 10.0,
+            "lower": 10.0,
+            "upper": 10.0,
+            "confidence": 0.95
+          }
+        ]
+      }
+    }
+  ]
+}

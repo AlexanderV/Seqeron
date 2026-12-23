@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_signatures",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Signatures",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitSignatures",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Fit known mutational signatures to an observed catalogue by non-negative least squares, returning the exposures, the exposures normalised to sum to 1, the reconstructed catalogue and its cosine similarity to the observation (Lawson and Hanson 1974; deconstructSigs). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "catalog": {
+        "type": "array",
+        "description": "The observed catalogue: one finite non-negative count per channel, e.g. 96 channels.",
+        "items": {
+          "type": "number"
+        }
+      },
+      "signatures": {
+        "type": "array",
+        "description": "The signatures to fit, each with one finite non-negative weight per catalogue channel.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "required": ["catalog", "signatures"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "exposures": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Non-negative exposure of every signature."
+      },
+      "normalizedExposures": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "The exposures divided by their sum."
+      },
+      "reconstruction": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "The catalogue the fitted exposures reproduce."
+      },
+      "reconstructionCosineSimilarity": {
+        "type": ["number", "null"],
+        "description": "Cosine similarity between the observed and the reconstructed catalogue; null when not finite."
+      }
+    },
+    "required": ["exposures", "normalizedExposures", "reconstruction", "reconstructionCosineSimilarity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null catalogue, null signature matrix or null row; a negative or non-finite value; a signature whose length differs from the catalogue."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Single signature that reproduces the catalogue exactly",
+      "input": {
+        "catalog": [10.0],
+        "signatures": [
+          [1.0]
+        ]
+      },
+      "output": {
+        "exposures": [10.0],
+        "normalizedExposures": [1.0],
+        "reconstruction": [10.0],
+        "reconstructionCosineSimilarity": 1.0
+      }
+    }
+  ]
+}

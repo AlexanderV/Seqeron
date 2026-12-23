@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "msi_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — MSI Score",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateMSIScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Microsatellite-instability score: unstable microsatellite sites divided by all valid sites (MSIsensor2 README; Niu et al. 2014). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "unstableLoci": {
+        "type": "integer",
+        "description": "Number of unstable loci (0 <= unstableLoci <= totalLoci)."
+      },
+      "totalLoci": {
+        "type": "integer",
+        "description": "Number of valid, evaluable loci (> 0); the score is undefined without one."
+      }
+    },
+    "required": ["unstableLoci", "totalLoci"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "number",
+        "description": "Fraction of unstable loci among the valid loci."
+      }
+    },
+    "required": ["score"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative unstable-locus count; total locus count of zero or less; unstable count above the total."
+    }
+  ],
+  "examples": [
+    {
+      "name": "5 unstable of 25 loci (TestSpec D155)",
+      "input": {
+        "unstableLoci": 5,
+        "totalLoci": 25
+      },
+      "output": {
+        "score": 0.2
+      }
+    },
+    {
+      "name": "No unstable locus",
+      "input": {
+        "unstableLoci": 0,
+        "totalLoci": 25
+      },
+      "output": {
+        "score": 0.0
+      }
+    }
+  ]
+}

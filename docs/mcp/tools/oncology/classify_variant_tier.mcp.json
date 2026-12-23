@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_variant_tier",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Variant Tier",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyVariantTier",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Assign the AMP/ASCO/CAP tier of a somatic cancer variant: evidence level A or B is Tier I (strong clinical significance), C or D is Tier II (potential significance), a common population variant is Tier IV and the rest is Tier III (Li et al. 2017, Journal of Molecular Diagnostics 19(1):4-23). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variant": {
+        "type": "object",
+        "description": "The variant with its gene, protein change, clinical evidence level, population MAF and cancer / benign evidence flags.",
+        "properties": {
+          "gene": {
+            "type": "string",
+            "description": "Gene symbol."
+          },
+          "proteinChange": {
+            "type": "string",
+            "description": "Protein-level change, e.g. p.V600E."
+          },
+          "evidenceLevel": {
+            "type": "string",
+            "enum": ["None", "A", "B", "C", "D"],
+            "description": "Clinical evidence level name: None, A, B, C or D."
+          },
+          "populationMaf": {
+            "type": "number",
+            "description": "Population minor allele frequency in [0, 1]."
+          },
+          "hasCancerAssociation": {
+            "type": "boolean",
+            "description": "Whether the variant has a published cancer association."
+          },
+          "hasBenignEvidence": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the variant has published benign evidence."
+          }
+        },
+        "required": ["gene", "proteinChange", "evidenceLevel", "populationMaf", "hasCancerAssociation"]
+      }
+    },
+    "required": ["variant"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tier": {
+        "type": "string",
+        "description": "Variant tier name: TierI_StrongClinicalSignificance, TierII_PotentialClinicalSignificance, TierIII_UnknownClinicalSignificance or TierIV_BenignOrLikelyBenign."
+      }
+    },
+    "required": ["tier"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant; an empty gene symbol or protein change; a population minor allele frequency outside [0, 1] or not finite; an unknown evidence-level name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Level A evidence (TestSpec D051)",
+      "input": {
+        "variant": {
+          "gene": "BRAF",
+          "proteinChange": "p.V600E",
+          "evidenceLevel": "A",
+          "populationMaf": 0.0,
+          "hasCancerAssociation": true
+        }
+      },
+      "output": {
+        "tier": "TierI_StrongClinicalSignificance"
+      }
+    },
+    {
+      "name": "Level C evidence (TestSpec D051)",
+      "input": {
+        "variant": {
+          "gene": "ERBB2",
+          "proteinChange": "p.L755S",
+          "evidenceLevel": "C",
+          "populationMaf": 0.0,
+          "hasCancerAssociation": true
+        }
+      },
+      "output": {
+        "tier": "TierII_PotentialClinicalSignificance"
+      }
+    }
+  ]
+}

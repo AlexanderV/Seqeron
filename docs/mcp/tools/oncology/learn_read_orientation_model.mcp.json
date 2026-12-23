@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "learn_read_orientation_model",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Learn Read-Orientation Model",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.LearnReadOrientationModel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Learn the GATK read-orientation artifact priors by expectation maximisation: one prior per three-base reference context, a context pooled with its reverse complement, contexts without evidence keeping the flat prior, and all 64 contexts returned (GATK LearnReadOrientationModel). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array",
+        "description": "Read-orientation counts of the sample's candidate sites; the reference context is three bases and the alternate base differs from its middle base.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "referenceContext": {
+              "type": "string",
+              "description": "The three-base reference context, the site being the middle base."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate base (one of A, C, G, T), different from the middle base."
+            },
+            "refF1R2": {
+              "type": "integer",
+              "description": "Reference-supporting reads in the F1R2 orientation."
+            },
+            "refF2R1": {
+              "type": "integer",
+              "description": "Reference-supporting reads in the F2R1 orientation."
+            },
+            "altF1R2": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in the F1R2 orientation."
+            },
+            "altF2R1": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in the F2R1 orientation."
+            },
+            "otherCount": {
+              "type": "integer",
+              "default": 0,
+              "description": "Reads supporting neither allele."
+            }
+          },
+          "required": ["referenceContext", "alternateAllele", "refF1R2", "refF2R1", "altF1R2", "altF2R1"]
+        }
+      },
+      "convergenceThreshold": {
+        "type": "number",
+        "default": 0.0001,
+        "description": "The EM stops when the Euclidean change of the prior is at most this (finite, > 0); library default 1e-4 (GATK)."
+      },
+      "maxIterations": {
+        "type": "integer",
+        "default": 20,
+        "description": "Maximum EM iterations (>= 1); library default 20 (GATK)."
+      },
+      "maxDepth": {
+        "type": "integer",
+        "default": 200,
+        "description": "Depth cap of reference and single-alternate-read sites (>= 1); library default 200 (GATK)."
+      }
+    },
+    "required": ["sites"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "priors": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "referenceContext": {
+              "type": "string",
+              "description": "The three-base reference context this prior belongs to."
+            },
+            "probabilities": {
+              "type": "array",
+              "description": "Prior probability of each of the 12 artifact / genotype states, in the order F1R2A, F1R2C, F1R2G, F1R2T, F2R1A, F2R1C, F2R1G, F2R1T, HomRef, GermlineHet, SomaticHet, HomVar.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "numExamples": {
+              "type": "integer",
+              "description": "Sites of this context the EM saw."
+            },
+            "numAltExamples": {
+              "type": "integer",
+              "description": "Sites of this context that carry an alternate read."
+            }
+          },
+          "required": ["referenceContext", "probabilities", "numExamples", "numAltExamples"]
+        },
+        "description": "The prior of every three-base reference context, keyed by that context."
+      }
+    },
+    "required": ["priors"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null site list or null entry; a reference context that is not three bases; an alternate allele that is not a single nucleotide or equals the middle context base; a negative count; a convergence threshold that is zero, negative or not finite; maxIterations or maxDepth below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One context with alternate evidence — field layout",
+      "input": {
+        "sites": [
+          {
+            "referenceContext": "ACA",
+            "alternateAllele": "T",
+            "refF1R2": 50,
+            "refF2R1": 50,
+            "altF1R2": 10,
+            "altF2R1": 0,
+            "otherCount": 0
+          },
+          {
+            "referenceContext": "ACA",
+            "alternateAllele": "T",
+            "refF1R2": 60,
+            "refF2R1": 60,
+            "altF1R2": 0,
+            "altF2R1": 0,
+            "otherCount": 0
+          }
+        ]
+      },
+      "output": {
+        "priors": {
+          "ACA": {
+            "referenceContext": "ACA",
+            "probabilities": [
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333,
+              0.0833333333333333
+            ],
+            "numExamples": 2,
+            "numAltExamples": 1
+          }
+        }
+      }
+    }
+  ]
+}

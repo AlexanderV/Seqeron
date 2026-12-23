@@ -1,0 +1,376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_subclonal_purity_peaks",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Analyze Sub-clonal Purity Peaks",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.AnalyzeSubclonalPurityPeaks",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "CNAqc analyze_peaks_subclonal: on a segment that carries two sub-clonal karyotypes, the candidate evolutionary models (linear orderings and the branching one) each predict VAF peaks, which are matched against the segment's VAF density and ranked by the matched proportion (Antonello et al. 2024, Genome Biology 25(1):38). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Sub-clonal segments: two simple clonal karyotypes, the first subclone's CCF in (0, 1) and the mutation VAFs in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the first subclone."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the first subclone."
+            },
+            "secondMajorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the second subclone."
+            },
+            "secondMinorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the second subclone."
+            },
+            "ccf": {
+              "type": "number",
+              "description": "Cancer cell fraction of the first subclone, in (0, 1)."
+            },
+            "vafs": {
+              "type": "array",
+              "description": "The segment's mutation VAFs, each in [0, 1].",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber", "secondMajorCopyNumber", "secondMinorCopyNumber", "ccf", "vafs"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "The tumour purity under QC, in (0, 1]."
+      },
+      "options": {
+        "type": "object",
+        "description": "Optional CNAqc options: minimum mutations, epsilon, kernel adjustment and the ancestral starting state.",
+        "properties": {
+          "minMutations": {
+            "type": "integer",
+            "default": 100,
+            "description": "Minimum mutations a segment must exceed to be analysed (CNAqc)."
+          },
+          "epsilon": {
+            "type": "number",
+            "default": 0.05,
+            "description": "Purity error epsilon of the matching band (CNAqc epsilon), in [0, 1)."
+          },
+          "kernelAdjust": {
+            "type": "number",
+            "default": 1.0,
+            "description": "Kernel-density bandwidth adjustment (CNAqc adjust), positive."
+          },
+          "startingState": {
+            "type": "object",
+            "description": "The ancestral karyotype the models start from (CNAqc, default 1:1).",
+            "properties": {
+              "major": {
+                "type": "integer",
+                "description": "Major allele copy number."
+              },
+              "minor": {
+                "type": "integer",
+                "description": "Minor allele copy number."
+              }
+            },
+            "required": ["major", "minor"]
+          },
+          "seed": {
+            "type": "integer",
+            "default": 0,
+            "description": "Seed of the bootstrap resampling; the default 0 keeps the result a pure function of the arguments."
+          },
+          "legacyDensityCoordinates": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether CNAqc's legacy density coordinates are used."
+          },
+          "bootstrapCount": {
+            "type": "integer",
+            "default": 1,
+            "description": "Number of bootstrap replicates (CNAqc n_bootstrap), at least 1."
+          }
+        }
+      }
+    },
+    "required": ["segments", "purity"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one analysis per analysed segment",
+    "items": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the first subclone."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the first subclone."
+            },
+            "secondMajorCopyNumber": {
+              "type": "integer",
+              "description": "Major copy number of the second subclone."
+            },
+            "secondMinorCopyNumber": {
+              "type": "integer",
+              "description": "Minor copy number of the second subclone."
+            },
+            "ccf": {
+              "type": "number",
+              "description": "Cancer cell fraction of the first subclone, in (0, 1)."
+            },
+            "vafs": {
+              "type": "array",
+              "description": "The segment's mutation VAFs, each in [0, 1].",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber", "secondMajorCopyNumber", "secondMinorCopyNumber", "ccf", "vafs"],
+          "description": "The analysed segment."
+        },
+        "density": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "array",
+              "description": "The grid the density was evaluated on.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "y": {
+              "type": "array",
+              "description": "The density at each grid point.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "bandwidth": {
+              "type": "number",
+              "description": "The bandwidth of the kernel."
+            }
+          },
+          "required": ["x", "y", "bandwidth"],
+          "description": "The VAF kernel-density estimate of the segment."
+        },
+        "peaks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "VAF position of the peak."
+              },
+              "y": {
+                "type": "number",
+                "description": "Density height of the peak."
+              },
+              "countsPerBin": {
+                "type": ["integer", "null"],
+                "description": "Mutations in the peak's bin, or null when CNAqc does not count them."
+              },
+              "discarded": {
+                "type": "boolean",
+                "description": "Whether CNAqc discarded the peak."
+              },
+              "source": {
+                "type": "string",
+                "enum": ["Kde", "Mixture"],
+                "description": "Where the peak came from: Kde or Mixture."
+              }
+            },
+            "required": ["x", "y", "countsPerBin", "discarded", "source"]
+          },
+          "description": "The peaks of that density."
+        },
+        "expectedPeaks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "modelId": {
+                "type": "string",
+                "description": "The model's genotype path, e.g. \"A1B1 -> A1A2B1 | A1B1\"."
+              },
+              "model": {
+                "type": "string",
+                "enum": ["Branching", "Linear"],
+                "description": "The model class: Branching or Linear."
+              },
+              "mutationId": {
+                "type": "string",
+                "description": "CNAqc's identifier of the mutation group this peak belongs to."
+              },
+              "firstCloneCopies": {
+                "type": "integer",
+                "description": "Mutant copies in the first subclone."
+              },
+              "secondCloneCopies": {
+                "type": "integer",
+                "description": "Mutant copies in the second subclone."
+              },
+              "firstCloneGenotype": {
+                "type": ["string", "null"],
+                "description": "Genotype of the first subclone, or null."
+              },
+              "secondCloneGenotype": {
+                "type": ["string", "null"],
+                "description": "Genotype of the second subclone, or null."
+              },
+              "shared": {
+                "type": "boolean",
+                "description": "Whether both subclones carry the mutation."
+              },
+              "expectedPeak": {
+                "type": "number",
+                "description": "The expected VAF peak."
+              },
+              "matched": {
+                "type": "boolean",
+                "description": "Whether a data peak was matched to it."
+              }
+            },
+            "required": ["modelId", "model", "mutationId", "firstCloneCopies", "secondCloneCopies", "firstCloneGenotype", "secondCloneGenotype", "shared", "expectedPeak", "matched"]
+          },
+          "description": "The expected peaks of every candidate model."
+        },
+        "rankings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "modelId": {
+                "type": "string",
+                "description": "The model's genotype path."
+              },
+              "model": {
+                "type": "string",
+                "enum": ["Branching", "Linear"],
+                "description": "The model class: Branching or Linear."
+              },
+              "matchedProportion": {
+                "type": "number",
+                "description": "Fraction of the model's expected peaks that were matched."
+              }
+            },
+            "required": ["modelId", "model", "matchedProportion"]
+          },
+          "description": "The candidate models with their matched proportion."
+        },
+        "bestModels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "modelId": {
+                "type": "string",
+                "description": "The model's genotype path."
+              },
+              "model": {
+                "type": "string",
+                "enum": ["Branching", "Linear"],
+                "description": "The model class: Branching or Linear."
+              },
+              "matchedProportion": {
+                "type": "number",
+                "description": "Fraction of the model's expected peaks that were matched."
+              }
+            },
+            "required": ["modelId", "model", "matchedProportion"]
+          },
+          "description": "The best-scoring models."
+        }
+      },
+      "required": ["segment", "density", "peaks", "expectedPeaks", "rankings", "bestModels"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; an empty chromosome label; a segment whose end is before its start; a karyotype that is not one of CNAqc's simple clonal ones; a CCF outside (0, 1); a VAF outside [0, 1] or not finite; a purity outside (0, 1] or not finite; an option out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A segment with two sub-clonal karyotypes (TestSpec 5.5, abridged)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 1000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1,
+            "secondMajorCopyNumber": 2,
+            "secondMinorCopyNumber": 1,
+            "ccf": 0.6,
+            "vafs": [0.11570247933884296, 0.17355371900826447, 0.2892561983471074, 0.46280991735537186]
+          }
+        ],
+        "purity": 0.7,
+        "options": {
+          "minMutations": 1
+        }
+      },
+      "output": [
+        {
+          "expectedPeaks": [
+            {
+              "modelId": "A1B1 -> A1A2B1 | A1B1",
+              "model": "Branching",
+              "expectedPeak": 0.11570247933884296,
+              "matched": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

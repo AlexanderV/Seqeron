@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "strand_bias",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Strand Bias (FisherStrand)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateStrandBias",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "GATK FisherStrand (FS): the Phred-scaled Fisher exact p-value of the strand contingency table; 0 means no strand bias (GATK FisherStrand annotation). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "refForward": {
+        "type": "integer",
+        "description": "Reference-supporting reads on the forward strand (>= 0)."
+      },
+      "refReverse": {
+        "type": "integer",
+        "description": "Reference-supporting reads on the reverse strand (>= 0)."
+      },
+      "altForward": {
+        "type": "integer",
+        "description": "Alternate-supporting reads on the forward strand (>= 0)."
+      },
+      "altReverse": {
+        "type": "integer",
+        "description": "Alternate-supporting reads on the reverse strand (>= 0)."
+      }
+    },
+    "required": ["refForward", "refReverse", "altForward", "altReverse"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": ["number", "null"],
+        "description": "GATK FisherStrand FS in Phred units; null when not finite."
+      }
+    },
+    "required": ["score"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A negative read count."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Perfectly balanced table",
+      "input": {
+        "refForward": 20,
+        "refReverse": 20,
+        "altForward": 10,
+        "altReverse": 10
+      },
+      "output": {
+        "score": 0.0
+      }
+    },
+    {
+      "name": "Alternate allele on one strand only",
+      "input": {
+        "refForward": 20,
+        "refReverse": 20,
+        "altForward": 20,
+        "altReverse": 0
+      },
+      "output": {
+        "score": 44.50671453211897
+      }
+    }
+  ]
+}

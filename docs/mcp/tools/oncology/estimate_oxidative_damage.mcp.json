@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_oxidative_damage",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate Oxidative Damage",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.EstimateDamage",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Library-wide damage estimate from the read-1 and read-2 samtools mpileups: per substitution family the read-oriented counts become a frequency over the reference-base totals, and GIV is that frequency over its reverse complement's (Ettwiller Damage-estimator estimate_damage.pl; Chen et al. 2017, Science 355(6326):752-756). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "read1Mpileup": {
+        "type": "array",
+        "description": "mpileup lines of the first-in-pair reads, as produced by samtools mpileup -O -s.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "read2Mpileup": {
+        "type": "array",
+        "description": "mpileup lines of the second-in-pair reads, as produced by samtools mpileup -O -s.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "qualityScore": {
+        "type": "integer",
+        "default": 30,
+        "description": "A base counts only if its Phred+33 quality is strictly above this (estimate_damage.pl --qualityscore); library default 30."
+      },
+      "minCoverageLimit": {
+        "type": "integer",
+        "default": 1,
+        "description": "Smallest mpileup depth of a usable position (estimate_damage.pl --min_coverage_limit); library default 1, and must not exceed maxCoverageLimit."
+      },
+      "maxCoverageLimit": {
+        "type": "integer",
+        "default": 100,
+        "description": "Largest mpileup depth of a usable position (estimate_damage.pl --max_coverage_limit); library default 100."
+      },
+      "excludeSoftMaskedReference": {
+        "type": "boolean",
+        "default": true,
+        "description": "true (default): skip lower-case (soft-masked) reference positions, as estimate_damage.pl --soft_masked 1 does."
+      }
+    },
+    "required": ["read1Mpileup", "read2Mpileup"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "estimates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "referenceBase": {
+              "type": "string",
+              "description": "Reference base of the family."
+            },
+            "readBase": {
+              "type": "string",
+              "description": "Observed read base of the family."
+            },
+            "variantType": {
+              "type": "string",
+              "description": "The family label, reference base and read base joined by an underscore."
+            },
+            "count": {
+              "type": "integer",
+              "description": "Number of reads in the family."
+            },
+            "frequency": {
+              "type": "number",
+              "description": "Family count over the reference-base totals."
+            },
+            "givScore": {
+              "type": ["number", "null"],
+              "description": "Family frequency over that of its reverse complement; null when not finite."
+            }
+          },
+          "required": ["referenceBase", "readBase", "variantType", "count", "frequency", "givScore"]
+        },
+        "description": "One row per substitution family, in the reference tool's order."
+      }
+    },
+    "required": ["estimates"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null mpileup array; an inverted coverage window (minCoverageLimit above maxCoverageLimit); a malformed mpileup line."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two mpileup positions — field layout (TestSpec 5.5: eight families)",
+      "input": {
+        "read1Mpileup": ["chr1\t100\tG\t4\t.,T.\tIIII", "chr1\t101\tC\t4\t....\tIIII"],
+        "read2Mpileup": ["chr1\t100\tG\t4\t....\tIIII", "chr1\t101\tC\t4\t....\tIIII"],
+        "maxCoverageLimit": 100
+      },
+      "output": {
+        "estimates": [
+          {
+            "referenceBase": "G",
+            "readBase": "T",
+            "variantType": "G_T",
+            "count": 1,
+            "frequency": 0.25,
+            "givScore": null
+          }
+        ]
+      }
+    }
+  ]
+}

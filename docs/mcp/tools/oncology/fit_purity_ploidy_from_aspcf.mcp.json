@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_purity_ploidy_from_aspcf",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Purity and Ploidy (ASPCF)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitPurityPloidyFromAspcf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "ASCAT grid search for purity and ploidy directly on an ASPCF segmentation: the objective runs over the germline-heterozygous autosomal probes that carry a segmented BAF, exactly as ascat.runAscat does after ascat.aspcf. Feed back a segmentation returned by segment_allele_specific_aspcf, _samples or _as_multipcf (Van Loo et al. 2010, PNAS 107(39):16910-16915). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segmentation": {
+        "type": "object",
+        "description": "An ASPCF segmentation as returned by the segmentation tools, fed back unchanged.",
+        "properties": {
+          "loci": {
+            "type": "array",
+            "description": "The loci that were segmented, in input order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label; loci of one chromosome must be contiguous in the input."
+                },
+                "position": {
+                  "type": "integer",
+                  "description": "Locus position in base pairs."
+                },
+                "logR": {
+                  "type": "number",
+                  "description": "Tumour logR at the locus (finite, or NaN for R's NA where the overload allows it)."
+                },
+                "baf": {
+                  "type": "number",
+                  "description": "Tumour B-allele frequency at the locus, a fraction in [0, 1] (or NaN for NA)."
+                }
+              },
+              "required": ["chromosome", "position", "logR", "baf"]
+            }
+          },
+          "germlineHeterozygous": {
+            "type": "array",
+            "description": "Germline genotype per locus after any re-genotyping (true = heterozygous).",
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "segmentedLogR": {
+            "type": "array",
+            "description": "Segmented logR per locus; NaN is R's NA, as in ASCAT's own vector.",
+            "items": {
+              "type": "number"
+            }
+          },
+          "segmentedBaf": {
+            "type": "array",
+            "description": "Segmented BAF per locus; NaN is R's NA (a homozygous or dropped probe).",
+            "items": {
+              "type": "number"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "description": "The segments, in genome order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the segment."
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Position of the segment's first locus."
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Position of the segment's last locus."
+                },
+                "locusCount": {
+                  "type": "integer",
+                  "description": "Number of loci in the segment."
+                },
+                "heterozygousLocusCount": {
+                  "type": "integer",
+                  "description": "Number of germline-heterozygous loci that carry a segmented BAF."
+                },
+                "meanLogR": {
+                  "type": "number",
+                  "description": "Segmented logR level of the segment."
+                },
+                "meanBaf": {
+                  "type": ["number", "null"],
+                  "description": "Segmented BAF level, or null when the segment has none (R's NA)."
+                }
+              },
+              "required": ["chromosome", "start", "end", "locusCount", "heterozygousLocusCount", "meanLogR", "meanBaf"]
+            }
+          }
+        },
+        "required": ["loci", "germlineHeterozygous", "segmentedLogR", "segmentedBaf", "segments"]
+      },
+      "sexModel": {
+        "type": "object",
+        "description": "Sex model (gender XX or XY with an optional X non-PAR interval); omit for ASCAT's female default.",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": ["XX", "XY"],
+            "description": "ASCAT gender, case-insensitive: XX or XY."
+          },
+          "xNonParStart": {
+            "type": ["integer", "null"],
+            "description": "Start of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          },
+          "xNonParEnd": {
+            "type": ["integer", "null"],
+            "description": "End of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          }
+        },
+        "required": ["gender"]
+      },
+      "purityMin": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Lower bound of the purity grid (library default 0.1)."
+      },
+      "purityMax": {
+        "type": "number",
+        "default": 1.05,
+        "description": "Upper bound of the purity grid (library default 1.05)."
+      },
+      "purityStep": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Step of the purity grid (> 0; library default 0.01)."
+      },
+      "ploidyMin": {
+        "type": "number",
+        "default": 1.5,
+        "description": "Lower bound of the ploidy grid (library default 1.5)."
+      },
+      "ploidyMax": {
+        "type": "number",
+        "default": 5.5,
+        "description": "Upper bound of the ploidy grid (library default 5.5)."
+      },
+      "ploidyStep": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Step of the ploidy grid (> 0; library default 0.05)."
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma (> 0; sequencing default 1)."
+      }
+    },
+    "required": ["segmentation"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "Fitted tumour purity rho."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Probe-weighted mean total copy number of the fitted profile."
+      },
+      "goodnessOfFit": {
+        "type": "number",
+        "description": "ASCAT goodness of fit in percent."
+      },
+      "psi": {
+        "type": "number",
+        "description": "The psi the fit was scored at (ASCAT psi)."
+      },
+      "isNonAberrant": {
+        "type": "boolean",
+        "description": "Whether ASCAT judged the sample non-aberrant."
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        },
+        "description": "The fitted integer allele-specific segments, in input order."
+      }
+    },
+    "required": ["purity", "ploidy", "goodnessOfFit", "psi", "isNonAberrant", "segments"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A null segmentation or a vector that is not one entry per locus; an empty chromosome label; an infinite logR; a BAF outside [0, 1] that is not NaN; a segment whose locus count is below 1"
+    },
+    {
+      "code": 1001,
+      "message": "A grid bound that is not finite, a maximum below its minimum or a step that is zero, negative or not finite; a gamma that is zero, negative or not finite."
+    },
+    {
+      "code": 1001,
+      "message": "A gender that is neither XX nor XY."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A segmentation fed back from ASPCF (TestSpec 5.5, abridged)",
+      "input": {
+        "segmentation": {
+          "loci": [
+            {
+              "chromosome": "chr1",
+              "position": 1000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 2000,
+              "logR": 0.0,
+              "baf": 0.5
+            },
+            {
+              "chromosome": "chr1",
+              "position": 3000,
+              "logR": 0.0,
+              "baf": 0.5
+            }
+          ],
+          "germlineHeterozygous": [true, true, true],
+          "segmentedLogR": [0.0, 0.0, 0.0],
+          "segmentedBaf": [0.5, 0.5, 0.5],
+          "segments": [
+            {
+              "chromosome": "chr1",
+              "start": 1000,
+              "end": 3000,
+              "locusCount": 3,
+              "heterozygousLocusCount": 3,
+              "meanLogR": 0.0,
+              "meanBaf": 0.5
+            }
+          ]
+        }
+      },
+      "output": {
+        "purity": 0.8,
+        "ploidy": 2.2,
+        "goodnessOfFit": 100.0
+      }
+    }
+  ]
+}

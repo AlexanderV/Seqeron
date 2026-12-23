@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_mutational_process",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Mutational Process",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyMutationalProcess",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Turn fitted signature exposures into active mutational processes: the exposures are normalised by their sum, signatures below the deconstructSigs cut-off of 0.06 are dropped, and the rest are aggregated by their COSMIC aetiology, naming the dominant process (Rosenthal et al. 2016, Genome Biology 17:31; COSMIC). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "exposures": {
+        "type": "array",
+        "description": "The fitted exposures, each a COSMIC signature label with a finite non-negative exposure.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "signature": {
+              "type": "string",
+              "description": "COSMIC signature label, e.g. SBS2."
+            },
+            "exposure": {
+              "type": "number",
+              "description": "Non-negative exposure of that signature."
+            }
+          },
+          "required": ["signature", "exposure"]
+        }
+      },
+      "contributionCutoff": {
+        "type": "number",
+        "default": 0.06,
+        "description": "Normalised contribution a signature must exceed to count as active, in [0, 1); library default 0.06 (deconstructSigs signature.cutoff)."
+      }
+    },
+    "required": ["exposures"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "activeProcesses": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "process": {
+              "type": "string",
+              "description": "The curated COSMIC aetiology name."
+            },
+            "contribution": {
+              "type": "number",
+              "description": "Its share of the normalised exposure, in [0, 1]."
+            }
+          },
+          "required": ["process", "contribution"]
+        },
+        "description": "The processes above the contribution cut-off."
+      },
+      "dominantProcess": {
+        "type": "string",
+        "description": "The process with the largest contribution."
+      }
+    },
+    "required": ["activeProcesses", "dominantProcess"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null exposure list, null entry or null label; an empty label; a negative exposure; a contribution cut-off outside [0, 1)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "APOBEC-dominant sample, SBS4 below the cut-off (TestSpec D047)",
+      "input": {
+        "exposures": [
+          {
+            "signature": "SBS2",
+            "exposure": 50.0
+          },
+          {
+            "signature": "SBS13",
+            "exposure": 30.0
+          },
+          {
+            "signature": "SBS1",
+            "exposure": 15.0
+          },
+          {
+            "signature": "SBS4",
+            "exposure": 5.0
+          }
+        ]
+      },
+      "output": {
+        "activeProcesses": [
+          {
+            "process": "Apobec",
+            "contribution": 0.8
+          },
+          {
+            "process": "Aging",
+            "contribution": 0.15
+          }
+        ],
+        "dominantProcess": "Apobec"
+      }
+    }
+  ]
+}

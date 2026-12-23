@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "filter_artifacts",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Filter Sequencing Artifacts",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FilterArtifacts",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs",
+  "description": "Remove the sequencing artifacts from a variant set: every substitution the artifact classifier flags as FFPE deamination or confirmed OxoG is dropped, the rest are kept in input order (Do and Dobrovic 2015; Chen et al. 2017). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "description": "The candidate substitutions with their strand-resolved and read-resolved counts.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference base (one of A, C, G, T)."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate base (one of A, C, G, T)."
+            },
+            "refForward": {
+              "type": "integer",
+              "description": "Reference-supporting reads on the forward strand."
+            },
+            "refReverse": {
+              "type": "integer",
+              "description": "Reference-supporting reads on the reverse strand."
+            },
+            "altForward": {
+              "type": "integer",
+              "description": "Alternate-supporting reads on the forward strand."
+            },
+            "altReverse": {
+              "type": "integer",
+              "description": "Alternate-supporting reads on the reverse strand."
+            },
+            "altReadsR1": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in read 1."
+            },
+            "altReadsR2": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in read 2."
+            }
+          },
+          "required": ["referenceAllele", "alternateAllele", "refForward", "refReverse", "altForward", "altReverse", "altReadsR1", "altReadsR2"]
+        }
+      }
+    },
+    "required": ["variants"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference base (one of A, C, G, T)."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate base (one of A, C, G, T)."
+            },
+            "refForward": {
+              "type": "integer",
+              "description": "Reference-supporting reads on the forward strand."
+            },
+            "refReverse": {
+              "type": "integer",
+              "description": "Reference-supporting reads on the reverse strand."
+            },
+            "altForward": {
+              "type": "integer",
+              "description": "Alternate-supporting reads on the forward strand."
+            },
+            "altReverse": {
+              "type": "integer",
+              "description": "Alternate-supporting reads on the reverse strand."
+            },
+            "altReadsR1": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in read 1."
+            },
+            "altReadsR2": {
+              "type": "integer",
+              "description": "Alternate-supporting reads in read 2."
+            }
+          },
+          "required": ["referenceAllele", "alternateAllele", "refForward", "refReverse", "altForward", "altReverse", "altReadsR1", "altReadsR2"]
+        },
+        "description": "The observations that survive the artifact filter, in input order."
+      }
+    },
+    "required": ["variants"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant list or null entry; a reference or alternate allele that is not a single A, C, G or T; a negative read count."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Strand-biased C>T dropped, balanced A>G kept (TestSpec D099)",
+      "input": {
+        "variants": [
+          {
+            "referenceAllele": "C",
+            "alternateAllele": "T",
+            "refForward": 20,
+            "refReverse": 20,
+            "altForward": 20,
+            "altReverse": 0,
+            "altReadsR1": 20,
+            "altReadsR2": 10
+          },
+          {
+            "referenceAllele": "A",
+            "alternateAllele": "G",
+            "refForward": 20,
+            "refReverse": 20,
+            "altForward": 10,
+            "altReverse": 10,
+            "altReadsR1": 10,
+            "altReadsR2": 10
+          }
+        ]
+      },
+      "output": {
+        "variants": [
+          {
+            "referenceAllele": "A",
+            "alternateAllele": "G",
+            "refForward": 20,
+            "refReverse": 20,
+            "altForward": 10,
+            "altReverse": 10,
+            "altReadsR1": 10,
+            "altReadsR2": 10
+          }
+        ]
+      }
+    }
+  ]
+}

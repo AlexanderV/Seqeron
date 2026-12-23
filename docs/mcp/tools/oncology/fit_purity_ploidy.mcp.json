@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_purity_ploidy",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Purity and Ploidy",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitPurityPloidy",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "ASCAT grid search for tumour purity and ploidy over segment summaries: scores every (rho, psi) of the grid by the distance of the implied allele copy numbers to whole numbers and returns the best solution with its goodness of fit and integer allele-specific segments (Van Loo et al. 2010, PNAS 107(39):16910-16915, ascat.runAscat). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segment summaries with a locus count >= 1, a finite logR and a BAF in [0, 1]; at least one segment.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+        }
+      },
+      "sexModel": {
+        "type": "object",
+        "description": "Sex model (gender XX or XY with an optional X non-PAR interval); omit for ASCAT's female default.",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": ["XX", "XY"],
+            "description": "ASCAT gender, case-insensitive: XX or XY."
+          },
+          "xNonParStart": {
+            "type": ["integer", "null"],
+            "description": "Start of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          },
+          "xNonParEnd": {
+            "type": ["integer", "null"],
+            "description": "End of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          }
+        },
+        "required": ["gender"]
+      },
+      "purityMin": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Lower bound of the purity grid (library default 0.1)."
+      },
+      "purityMax": {
+        "type": "number",
+        "default": 1.05,
+        "description": "Upper bound of the purity grid (library default 1.05)."
+      },
+      "purityStep": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Step of the purity grid (> 0; library default 0.01)."
+      },
+      "ploidyMin": {
+        "type": "number",
+        "default": 1.5,
+        "description": "Lower bound of the ploidy grid (library default 1.5)."
+      },
+      "ploidyMax": {
+        "type": "number",
+        "default": 5.5,
+        "description": "Upper bound of the ploidy grid (library default 5.5)."
+      },
+      "ploidyStep": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Step of the ploidy grid (> 0; library default 0.05)."
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma, the fraction of the logR shift a copy-number change produces (> 0; sequencing default 1)."
+      }
+    },
+    "required": ["segments"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "Fitted tumour purity rho."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Probe-weighted mean total copy number of the fitted profile."
+      },
+      "goodnessOfFit": {
+        "type": "number",
+        "description": "ASCAT goodness of fit in percent."
+      },
+      "psi": {
+        "type": "number",
+        "description": "The psi the fit was scored at (ASCAT psi)."
+      },
+      "isNonAberrant": {
+        "type": "boolean",
+        "description": "Whether ASCAT judged the sample non-aberrant."
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        },
+        "description": "The fitted integer allele-specific segments, in input order."
+      }
+    },
+    "required": ["purity", "ploidy", "goodnessOfFit", "psi", "isNonAberrant", "segments"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list, null entry or an empty segment list; an empty chromosome label; a locus count below 1; a logR that is not finite; a BAF outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A grid bound that is not finite, a maximum below its minimum or a step that is zero, negative or not finite; a gamma that is zero, negative or not finite."
+    },
+    {
+      "code": 1001,
+      "message": "A gender that is neither XX nor XY, or an X non-PAR interval that is given only in part."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Segments synthesised at rho 0.80 / psi 2.2 (TestSpec D104, abridged)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000,
+            "locusCount": 100,
+            "meanLogR": 0.0,
+            "meanBaf": 0.5
+          },
+          {
+            "chromosome": "chr2",
+            "start": 1,
+            "end": 100000,
+            "locusCount": 100,
+            "meanLogR": 0.3,
+            "meanBaf": 0.67
+          }
+        ],
+        "gamma": 1.0
+      },
+      "output": {
+        "purity": 0.8,
+        "ploidy": 2.2,
+        "goodnessOfFit": 100.0
+      }
+    }
+  ]
+}

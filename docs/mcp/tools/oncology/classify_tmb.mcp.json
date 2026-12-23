@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_tmb",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify TMB",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyTMB",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Classify a tumour mutational burden as Low or High against the FDA TMB-H definition of at least 10 mutations per megabase (inclusive; Marcus et al. 2021). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tmb": {
+        "type": "number",
+        "description": "Tumour mutational burden in mutations per megabase (finite, >= 0)."
+      }
+    },
+    "required": ["tmb"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "TMB status name: Low or High."
+      }
+    },
+    "required": ["status"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative or non-finite tumour mutational burden."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Just below the cut-off (TestSpec D049)",
+      "input": {
+        "tmb": 9.9
+      },
+      "output": {
+        "status": "Low"
+      }
+    },
+    {
+      "name": "At the cut-off (inclusive, TestSpec D049)",
+      "input": {
+        "tmb": 10.0
+      },
+      "output": {
+        "status": "High"
+      }
+    }
+  ]
+}

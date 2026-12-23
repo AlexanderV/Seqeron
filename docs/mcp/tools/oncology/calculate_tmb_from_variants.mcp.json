@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_tmb_from_variants",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — TMB from Annotated Variants",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.CalculateTMB",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Tumour mutational burden from annotated variants under a named assay counting rule (foundation_one_cdx, chalmers_2017 or non_synonymous_exome); germline and non-coding variants are always excluded (Chalmers et al. 2017, Genome Medicine 9:34; FDA SSED P170019/S016; Marcus et al. 2021). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "description": "Annotated tumour variants with effect, tumour VAF, germline flag and driver flag.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "effect": {
+              "type": "string",
+              "enum": ["NonSynonymous", "Synonymous", "NonCoding"],
+              "description": "Coding effect: NonSynonymous, Synonymous or NonCoding."
+            },
+            "tumorVaf": {
+              "type": "number",
+              "description": "Tumour variant allele frequency in [0, 1]."
+            },
+            "isGermline": {
+              "type": "boolean",
+              "default": false,
+              "description": "Germline by any evidence the caller has; never counted."
+            },
+            "isKnownOrLikelyDriver": {
+              "type": "boolean",
+              "default": false,
+              "description": "Known or likely somatic driver; excluded when the rules say so."
+            }
+          },
+          "required": ["effect", "tumorVaf"]
+        }
+      },
+      "targetRegionMb": {
+        "type": "number",
+        "description": "Size of the sequenced coding region in megabases (finite, > 0)."
+      },
+      "countingRules": {
+        "type": "string",
+        "enum": ["foundation_one_cdx", "chalmers_2017", "non_synonymous_exome"],
+        "description": "Counting-rule preset, case-insensitive: foundation_one_cdx (VAF >= 0.05, synonymous counted, drivers removed), chalmers_2017 (no VAF floor, synonymous counted, drivers removed) or non_synonymous_exome (non-synonymous only, drivers kept)."
+      }
+    },
+    "required": ["variants", "targetRegionMb", "countingRules"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tmbPerMb": {
+        "type": "number",
+        "description": "Tumour mutational burden in mutations per megabase."
+      }
+    },
+    "required": ["tmbPerMb"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Empty or unknown counting-rule preset name (the message lists the three allowed names); unknown variant effect name; target region size that is zero, negative or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three countable variants, one germline, one non-coding (TestSpec D025)",
+      "input": {
+        "variants": [
+          {
+            "effect": "NonSynonymous",
+            "tumorVaf": 0.3
+          },
+          {
+            "effect": "NonSynonymous",
+            "tumorVaf": 0.25
+          },
+          {
+            "effect": "NonSynonymous",
+            "tumorVaf": 0.2
+          },
+          {
+            "effect": "NonSynonymous",
+            "tumorVaf": 0.48,
+            "isGermline": true
+          },
+          {
+            "effect": "NonCoding",
+            "tumorVaf": 0.3
+          }
+        ],
+        "targetRegionMb": 1.0,
+        "countingRules": "chalmers_2017"
+      },
+      "output": {
+        "tmbPerMb": 3.0
+      }
+    }
+  ]
+}

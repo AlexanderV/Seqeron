@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_purity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate Purity",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.EstimatePurity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "description": "Estimate tumour purity from mutations whose multiplicity and segment copy number are known: each variant inverts the allele-frequency model v = m x pi / [CN_n x (1 - pi) + pi x n] and the estimate is their median (CNAqc, Antonello et al. 2024, Genome Biology 25(1):38; Carter et al. 2012, Nature Biotechnology 30(5):413-421). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "description": "Mutations: VAF in [0, 1], multiplicity >= 1 and <= the total copy number, normal copy number > 0 (default 2).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "vaf": {
+              "type": "number",
+              "description": "Variant allele frequency of the mutation, a fraction in [0, 1]."
+            },
+            "multiplicity": {
+              "type": "integer",
+              "description": "Mutation multiplicity m (mutant copies per tumour cell), at least 1 and at most the total copy number."
+            },
+            "tumorTotalCopyNumber": {
+              "type": "integer",
+              "description": "Total tumour copy number n of the segment the mutation sits on."
+            },
+            "normalCopyNumber": {
+              "type": "integer",
+              "default": 2,
+              "description": "Normal (germline) copy number CN_n at the locus; 2 on an autosome, 1 on the non-PAR X/Y of an XY individual."
+            }
+          },
+          "required": ["vaf", "multiplicity", "tumorTotalCopyNumber"]
+        }
+      }
+    },
+    "required": ["variants"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "Median per-variant tumour purity."
+      }
+    },
+    "required": ["purity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null variant list, null entry or an empty variant list; a VAF outside [0, 1] or not finite; a multiplicity below 1 or above the total copy number; a normal copy number below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Clonal heterozygous mutation on a 1:1 segment (TestSpec 5.5: 0.60)",
+      "input": {
+        "variants": [
+          {
+            "vaf": 0.3,
+            "multiplicity": 1,
+            "tumorTotalCopyNumber": 2
+          }
+        ]
+      },
+      "output": {
+        "purity": 0.6
+      }
+    }
+  ]
+}

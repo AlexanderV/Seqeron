@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_whole_genome_doubling",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect Whole-Genome Doubling",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.DetectWholeGenomeDoubling",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Whole-genome-doubling call against a reference assembly: true when segments with MAJOR allele copy number >= 2 cover strictly more than half of the autosomal genome (sum of chr1-22) (Bielski et al. 2018, Nature Genetics 50(8):1189-1195; facets-suite is_genome_doubled). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Allele-specific copy-number segments; start <= end and copy numbers >= 0. An empty profile is not doubled.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        }
+      },
+      "genome": {
+        "type": "string",
+        "enum": ["GRCh38", "GRCh37"],
+        "description": "Reference assembly of the autosomal genome length, case-insensitive: GRCh38 (default) or GRCh37."
+      }
+    },
+    "required": ["segments"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isWholeGenomeDoubled": {
+        "type": "boolean",
+        "description": "Whether more than half the reference autosomal genome has major copy number >= 2."
+      }
+    },
+    "required": ["isWholeGenomeDoubled"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; an empty chromosome label; a segment whose end is before its start; a negative copy number; a genome name that is neither GRCh38 nor GRCh37."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A doubled profile over the eight largest autosomes",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 240000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr2",
+            "start": 1,
+            "end": 235000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr3",
+            "start": 1,
+            "end": 190000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr4",
+            "start": 1,
+            "end": 185000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr5",
+            "start": 1,
+            "end": 178000000,
+            "majorCopyNumber": 3,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr6",
+            "start": 1,
+            "end": 168000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          },
+          {
+            "chromosome": "chr7",
+            "start": 1,
+            "end": 155000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "chr8",
+            "start": 1,
+            "end": 140000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 2
+          }
+        ],
+        "genome": "GRCh38"
+      },
+      "output": {
+        "isWholeGenomeDoubled": true
+      }
+    },
+    {
+      "name": "A single doubled segment is not a doubled genome",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "isWholeGenomeDoubled": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_tmb_tier",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify TMB Tier",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ClassifyTmbTier",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs",
+  "description": "Classify a tumour mutational burden into the three FoundationOne bands: Low below 6, Intermediate from 6, High from 20 mutations per megabase. The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tmb": {
+        "type": "number",
+        "description": "Tumour mutational burden in mutations per megabase (finite, >= 0)."
+      }
+    },
+    "required": ["tmb"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tier": {
+        "type": "string",
+        "description": "TMB tier name: Low, Intermediate or High."
+      }
+    },
+    "required": ["tier"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative or non-finite tumour mutational burden."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Low band (TestSpec D050)",
+      "input": {
+        "tmb": 3.0
+      },
+      "output": {
+        "tier": "Low"
+      }
+    },
+    {
+      "name": "Intermediate band (TestSpec D050)",
+      "input": {
+        "tmb": 12.0
+      },
+      "output": {
+        "tier": "Intermediate"
+      }
+    },
+    {
+      "name": "High band (TestSpec D050)",
+      "input": {
+        "tmb": 25.0
+      },
+      "output": {
+        "tier": "High"
+      }
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "extract_signatures",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Extract Signatures (NMF)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ExtractSignatures",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "description": "Extract mutational signatures de novo from a channels-by-samples count matrix by multiplicative-update non-negative matrix factorisation; the signatures are L1-normalised and the scale is absorbed in the exposures (Lee and Seung 2001, NIPS 13:556-562; Alexandrov et al. 2013, Cell Reports 3(1):246-259). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "countMatrix": {
+        "type": "array",
+        "description": "The count matrix: one row per mutation channel, one column per sample; rectangular, with finite non-negative counts.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "rank": {
+        "type": "integer",
+        "description": "Number of signatures to extract (>= 1 and at most the number of channels)."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the initial factors; the same arguments always give the same factorisation."
+      },
+      "maxIterations": {
+        "type": "integer",
+        "default": 10000,
+        "description": "Maximum multiplicative updates (>= 1); library default 10000."
+      },
+      "tolerance": {
+        "type": "number",
+        "default": 1e-10,
+        "description": "Relative objective change at which the run stops (>= 0); library default 1e-10, and 0 uses every iteration."
+      },
+      "objective": {
+        "type": ["string", "null"],
+        "enum": ["Frobenius", "KullbackLeibler"],
+        "description": "NMF objective, case-insensitive: Frobenius (default, squared error) or KullbackLeibler (the divergence of the count model)."
+      }
+    },
+    "required": ["countMatrix", "rank", "seed"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "signatures": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "The extracted signatures (channels x rank), L1-normalised per signature."
+      },
+      "exposures": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "The per-sample exposures (rank x samples)."
+      },
+      "finalResidual": {
+        "type": "number",
+        "description": "Value of the objective after the last update."
+      },
+      "iterations": {
+        "type": "integer",
+        "description": "Number of multiplicative updates performed."
+      },
+      "objectiveHistory": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "The objective after each recorded update."
+      }
+    },
+    "required": ["signatures", "exposures", "finalResidual", "iterations", "objectiveHistory"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null matrix or null row; a ragged matrix; a negative or non-finite count; rank below 1 or above the number of channels; maxIterations below 1; negative tolerance; unknown objective name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Rank-1 factorisation, every iteration used (TestSpec 5.5: 200 iterations)",
+      "input": {
+        "countMatrix": [
+          [2.0, 4.0],
+          [1.0, 2.0]
+        ],
+        "rank": 1,
+        "seed": 42,
+        "maxIterations": 200,
+        "tolerance": 0.0
+      },
+      "output": {
+        "iterations": 200
+      }
+    }
+  ]
+}

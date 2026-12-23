@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ascat_genome_metrics",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — ASCAT Genome Metrics",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.ComputeAscatGenomeMetrics",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "ASCAT ascat.metrics of an allele-specific profile: the length-weighted modal minor and major allele copy numbers (capped at 5), the whole-genome-doubling status derived from the major mode (0 / 1 / 1+ / NA), the genomic instability GI and the LOH length fraction. Sex chromosomes are excluded (Van Loo et al. 2010, PNAS 107(39):16910-16915; Ross et al. 2021, Bioinformatics 37(13):1909-1911). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Allele-specific copy-number segments; at least one autosomal segment is required, start <= end and copy numbers >= 0.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        }
+      }
+    },
+    "required": ["segments"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "modeMinorAllele": {
+        "type": "integer",
+        "description": "ASCAT mode_minA: size-weighted modal minor allele copy number, capped at 5."
+      },
+      "modeMajorAllele": {
+        "type": "integer",
+        "description": "ASCAT mode_majA: size-weighted modal major allele copy number, capped at 5."
+      },
+      "wgdStatus": {
+        "type": "string",
+        "description": "Status name: NoWgd, Wgd, WgdPlus or NotAvailable."
+      },
+      "wgdLabel": {
+        "type": "string",
+        "description": "ASCAT's WGD label: \"0\", \"1\", \"1+\" or \"NA\"."
+      },
+      "genomicInstability": {
+        "type": ["number", "null"],
+        "description": "ASCAT GI: autosomal fraction away from the baseline state, rounded to four decimals; null when the WGD status is NotAvailable."
+      },
+      "lossOfHeterozygosity": {
+        "type": ["number", "null"],
+        "description": "ASCAT LOH: autosomal fraction with minor copy number 0, rounded to four decimals; null when not finite."
+      }
+    },
+    "required": ["modeMinorAllele", "modeMajorAllele", "wgdStatus", "wgdLabel", "genomicInstability", "lossOfHeterozygosity"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list or null entry; no autosomal segment at all; an empty chromosome label; a segment whose end is before its start; a negative copy number."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A 2:1 profile (TestSpec 5.5: mode_minA 1, mode_majA 2)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 200000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "modeMinorAllele": 1,
+        "modeMajorAllele": 2,
+        "wgdStatus": "Wgd",
+        "wgdLabel": "1",
+        "genomicInstability": 1.0,
+        "lossOfHeterozygosity": 0.0
+      }
+    }
+  ]
+}

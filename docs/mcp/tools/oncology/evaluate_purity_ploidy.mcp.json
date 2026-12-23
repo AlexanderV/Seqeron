@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "evaluate_purity_ploidy",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Evaluate Purity and Ploidy",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.EvaluatePurityPloidy",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Score ONE purity / ploidy pair instead of searching: ASCAT's manual (rho, psi) path returns the implied integer allele-specific segments and the goodness of fit at that pair, so a caller-supplied solution can be checked (Van Loo et al. 2010, PNAS 107(39):16910-16915, ascat.runAscat rho_manual / psi_manual). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segment summaries with a locus count >= 1, a finite logR and a BAF in [0, 1]; at least one segment.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Position of the segment's first locus."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the segment's last locus."
+            },
+            "locusCount": {
+              "type": "integer",
+              "description": "Number of loci in the segment (at least 1)."
+            },
+            "meanLogR": {
+              "type": "number",
+              "description": "Segmented logR level of the segment (finite)."
+            },
+            "meanBaf": {
+              "type": "number",
+              "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+            }
+          },
+          "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity rho in (0, 1]."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Tumour ploidy psi (> 0)."
+      },
+      "sexModel": {
+        "type": "object",
+        "description": "Sex model (gender XX or XY with an optional X non-PAR interval); omit for ASCAT's female default.",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": ["XX", "XY"],
+            "description": "ASCAT gender, case-insensitive: XX or XY."
+          },
+          "xNonParStart": {
+            "type": ["integer", "null"],
+            "description": "Start of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          },
+          "xNonParEnd": {
+            "type": ["integer", "null"],
+            "description": "End of the X non-PAR interval (ASCAT X_nonPAR); omit for no interval."
+          }
+        },
+        "required": ["gender"]
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma (> 0; sequencing default 1)."
+      }
+    },
+    "required": ["segments", "purity", "ploidy"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": "number",
+        "description": "Fitted tumour purity rho."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Probe-weighted mean total copy number of the fitted profile."
+      },
+      "goodnessOfFit": {
+        "type": "number",
+        "description": "ASCAT goodness of fit in percent."
+      },
+      "psi": {
+        "type": "number",
+        "description": "The psi the fit was scored at (ASCAT psi)."
+      },
+      "isNonAberrant": {
+        "type": "boolean",
+        "description": "Whether ASCAT judged the sample non-aberrant."
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome label of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "description": "Major allele copy number of the segment."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "description": "Minor allele copy number of the segment."
+            }
+          },
+          "required": ["chromosome", "start", "end", "majorCopyNumber", "minorCopyNumber"]
+        },
+        "description": "The fitted integer allele-specific segments, in input order."
+      }
+    },
+    "required": ["purity", "ploidy", "goodnessOfFit", "psi", "isNonAberrant", "segments"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list, null entry or an empty segment list; an empty chromosome label; a locus count below 1; a logR that is not finite; a BAF outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A purity outside (0, 1] or not finite; a ploidy or gamma that is zero, negative or not finite; a gender that is neither XX nor XY."
+    }
+  ],
+  "examples": [
+    {
+      "name": "The planted (2, 1) solution (TestSpec 5.5: GoF 100, abridged)",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000,
+            "locusCount": 100,
+            "meanLogR": 0.3,
+            "meanBaf": 0.67
+          }
+        ],
+        "purity": 0.8,
+        "ploidy": 2.2
+      },
+      "output": {
+        "goodnessOfFit": 100.0,
+        "psi": 2.2,
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 1,
+            "end": 100000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          }
+        ]
+      }
+    }
+  ]
+}

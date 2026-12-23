@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_subclonal_copy_number_snp_test",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Fit Sub-clonal Copy Number (SNP Test)",
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "methodId": "OncologyAnalyzer.FitSubclonalCopyNumberWithSnpTest",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Battenberg determine_copynumber with the per-SNP t-test: the segment's phased SNP BAFs are tested against the BAF the nearest clonal state would produce, and only a p-value at or below siglevel (0.05) makes the segment sub-clonal, which can override the maxdist rule in either direction (Nik-Zainal et al. 2012, Cell 149(5):994-1007). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segments with their phased SNP BAFs; each needs at least one BAF in [0, 1].",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "object",
+              "description": "The segment summary (logR level and BAFseg).",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the segment."
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Position of the segment's first locus."
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Position of the segment's last locus."
+                },
+                "locusCount": {
+                  "type": "integer",
+                  "description": "Number of loci in the segment (at least 1)."
+                },
+                "meanLogR": {
+                  "type": "number",
+                  "description": "Segmented logR level of the segment (finite)."
+                },
+                "meanBaf": {
+                  "type": "number",
+                  "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+                }
+              },
+              "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+            },
+            "phasedSnpBafs": {
+              "type": "array",
+              "description": "The segment's phased SNP BAFs (Battenberg BAFke), each a fraction in [0, 1]; may be empty.",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": ["segment", "phasedSnpBafs"]
+        }
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity rho in (0, 1]."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Tumour ploidy psi_t (> 0)."
+      },
+      "gamma": {
+        "type": "number",
+        "default": 1.0,
+        "description": "ASCAT gamma (> 0; sequencing default 1)."
+      },
+      "significanceLevel": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Battenberg siglevel, the t-test cut-off (default 0.05)."
+      },
+      "maxBafDistance": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Battenberg maxdist, the BAF distance within which a segment is clonal (default 0.01)."
+      }
+    },
+    "required": ["segments", "purity", "ploidy"]
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "one tested fit per segment, in input order",
+    "items": {
+      "type": "object",
+      "properties": {
+        "fit": {
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "object",
+              "description": "The segment that was fitted.",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome label of the segment."
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Position of the segment's first locus."
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Position of the segment's last locus."
+                },
+                "locusCount": {
+                  "type": "integer",
+                  "description": "Number of loci in the segment (at least 1)."
+                },
+                "meanLogR": {
+                  "type": "number",
+                  "description": "Segmented logR level of the segment (finite)."
+                },
+                "meanBaf": {
+                  "type": "number",
+                  "description": "Segmented (mirrored) BAF level of the segment, in [0, 1] or NaN for R's NA."
+                }
+              },
+              "required": ["chromosome", "start", "end", "locusCount", "meanLogR", "meanBaf"]
+            },
+            "primaryState": {
+              "type": "object",
+              "description": "The first copy-number state (Battenberg nMaj1_A / nMin1_A).",
+              "properties": {
+                "majorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the major allele in this state."
+                },
+                "minorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the minor allele in this state."
+                },
+                "cellFraction": {
+                  "type": "number",
+                  "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+                },
+                "totalCopyNumber": {
+                  "type": "integer",
+                  "description": "Major + minor copy number of this state."
+                }
+              },
+              "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"]
+            },
+            "secondaryState": {
+              "type": "object",
+              "description": "The second state of a sub-clonal segment, or null for a clonal one.",
+              "properties": {
+                "majorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the major allele in this state."
+                },
+                "minorCopyNumber": {
+                  "type": "integer",
+                  "description": "Copy number of the minor allele in this state."
+                },
+                "cellFraction": {
+                  "type": "number",
+                  "description": "Fraction of tumour cells carrying this state (Battenberg frac)."
+                },
+                "totalCopyNumber": {
+                  "type": "integer",
+                  "description": "Major + minor copy number of this state."
+                }
+              },
+              "required": ["majorCopyNumber", "minorCopyNumber", "cellFraction", "totalCopyNumber"]
+            },
+            "isSubclonal": {
+              "type": "boolean",
+              "description": "Whether the segment needs two states."
+            }
+          },
+          "required": ["segment", "primaryState", "secondaryState", "isSubclonal"],
+          "description": "The sub-clonal fit of the segment."
+        },
+        "pValue": {
+          "type": "number",
+          "description": "The per-SNP t-test p-value against the nearest clonal BAF (Battenberg pval)."
+        }
+      },
+      "required": ["fit", "pValue"]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Null segment list, null entry or a segment with no SNP BAF; an empty chromosome label; a locus count below 1; a logR that is not finite; a BAF outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A purity outside (0, 1] or not finite; a ploidy or gamma that is zero, negative or not finite."
+    },
+    {
+      "code": 1001,
+      "message": "A significance level or maximum BAF distance that is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "The SNPs reject the clonal state (TestSpec 5.5, abridged)",
+      "input": {
+        "segments": [
+          {
+            "segment": {
+              "chromosome": "chr1",
+              "start": 1,
+              "end": 100000,
+              "locusCount": 3,
+              "meanLogR": 0.1,
+              "meanBaf": 0.56
+            },
+            "phasedSnpBafs": [0.55, 0.56, 0.57]
+          }
+        ],
+        "purity": 0.8,
+        "ploidy": 2.2
+      },
+      "output": [
+        {
+          "fit": {
+            "primaryState": {
+              "majorCopyNumber": 2,
+              "minorCopyNumber": 0,
+              "cellFraction": 0.156050245445912,
+              "totalCopyNumber": 2
+            },
+            "secondaryState": {
+              "majorCopyNumber": 2,
+              "minorCopyNumber": 1,
+              "cellFraction": 0.843949754554088,
+              "totalCopyNumber": 3
+            },
+            "isSubclonal": true
+          },
+          "pValue": 2.10208586143735e-05
+        }
+      ]
+    }
+  ]
+}
