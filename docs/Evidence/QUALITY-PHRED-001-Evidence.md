@@ -22,7 +22,7 @@
 3. **Phred quality score definition:** Q = −10 log₁₀(P), where P is the estimated probability of a base-call error.
 4. **Char ↔ score relation (Sanger):** ASCII character = chr(Q + 33); i.e. Q = ord(char) − 33. The same relation with offset 64 applies to Illumina 1.3+.
 5. **Cross-variant conversion:** The Phred quality score is invariant across the Sanger and Illumina 1.3+ variants; only the ASCII offset differs. Converting between "fastq-sanger" (offset 33) and "fastq-illumina" (offset 64) is a pure re-offset of the same Phred score. (Solexa scores, by contrast, require Equation (3) numeric conversion and are not Phred — out of scope for this unit.)
-6. **Solexa note (out of scope):** Solexa quality scores are defined as Q_solexa = −10 log₁₀(P/(1−P)) with offset 64 (ASCII 59–126, scores −5 to 62). Conversion Solexa→Phred is lossy. This unit handles only the two Phred variants.
+6. **Solexa variant:** Solexa scores are Q_solexa = −10 log₁₀(P/(1−P)) with offset 64 (ASCII 59–126, scores −5 to 62). Conversion to Phred is lossy for low scores. In scope since the 2026-12-23 review (see the addendum below).
 
 ---
 
@@ -103,3 +103,16 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+
+## 2026-12-23 addendum (B20 review)
+
+Sources opened: Biopython 1.89 `Bio/SeqIO/QualityIO.py` (installed copy); FastQC `Sequence/QualityEncoding/PhredEncoding.java` (raw.githubusercontent.com/s-andrews/FastQC, master). The Cock et al. article was not re-fetched in this review.
+
+Biopython reference values:
+
+- `phred_quality_from_solexa`: −5 → 1.1933104806609456, 0 → 3.0102999566398116, 10 → 10.41392685158225, 20 → 20.043213737826427.
+- `solexa_quality_from_phred`: 0, 1 → −5.0; 2 → −2.329234333362482; 3 → −0.020624399283004465; 10 → 9.542425094393248; negative → ValueError.
+- `fastq-solexa` reader: accepts ASCII 59..126; rejects 58 and 127 (InvalidCharError).
+- `SeqIO.convert` of all characters for solexa → sanger / illumina / solexa and sanger / illumina → solexa: literals in `QualityScoreAnalyzer_ParseQualityString_Tests`.
+
+FastQC observation: `PhredEncoding.getFastQEncodingOffset` names no Solexa encoding, so Solexa is not auto-detected here either.

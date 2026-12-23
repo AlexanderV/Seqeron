@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.PhredToErrorProbability",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L206",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L277",
   "description": "Convert Phred quality score to error probability. Formula: P = 10^(-Q/10).",
   "inputSchema": {
     "type": "object",

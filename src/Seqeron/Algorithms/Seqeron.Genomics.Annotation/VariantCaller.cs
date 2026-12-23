@@ -345,12 +345,19 @@ public static class VariantCaller
     #region Variant Effect Prediction
 
     /// <summary>
-    /// Predicts the effect of a variant in a coding sequence.
+    /// Predicts the effect of a variant in a coding sequence (standard genetic code), using the Ensembl VEP
+    /// consequence rules of <see cref="VariantAnnotator.PredictFunctionalImpact"/> on a single-exon transcript
+    /// spanning <paramref name="codingSequence"/>; the most severe protein-level consequence is returned
+    /// (<c>protein_altering_variant</c> as <see cref="VariantEffect.Missense"/>,
+    /// <c>stop_retained_variant</c> / <c>start_retained_variant</c> as <see cref="VariantEffect.Synonymous"/>).
     /// </summary>
-    /// <param name="variant">The variant to analyze.</param>
-    /// <param name="codingSequence">The complete coding sequence.</param>
-    /// <param name="variantPosition">Position of variant in the coding sequence.</param>
-    /// <returns>Predicted variant effect.</returns>
+    /// <param name="variant">The variant; <c>"-"</c> alleles or VCF-style padded alleles. Its
+    /// <see cref="Variant.Position"/> is not used.</param>
+    /// <param name="codingSequence">The complete coding sequence, starting at the initiation codon.</param>
+    /// <param name="variantPosition">0-based index in the coding sequence of the first reference-allele base
+    /// (for an empty reference allele: of the base the insertion precedes).</param>
+    /// <returns>The effect; <see cref="VariantEffect.Unknown"/> outside the sequence or when no protein-level
+    /// consequence can be determined (incomplete or ambiguous codon).</returns>
     public static VariantEffect PredictEffect(
         Variant variant,
         DnaSequence codingSequence,
@@ -358,51 +365,49 @@ public static class VariantCaller
     {
         ArgumentNullException.ThrowIfNull(codingSequence);
 
-        if (variant.Type == VariantType.Insertion || variant.Type == VariantType.Deletion)
-        {
-            // Sequence Ontology: frameshift_variant (SO:0001589) requires a net length change that is
-            // not a multiple of three; otherwise inframe_insertion (SO:0001821) / inframe_deletion
-            // (SO:0001822). The difference also covers VCF-style padded alleles.
-            int netLength = AlleleBases(variant.AlternateAllele).Length - AlleleBases(variant.ReferenceAllele).Length;
-            if (netLength % 3 != 0)
-                return VariantEffect.Frameshift;
-            return variant.Type == VariantType.Insertion
-                ? VariantEffect.InframeInsertion
-                : VariantEffect.InframeDeletion;
-        }
-
-        if (variant.Type != VariantType.SNP)
-            return VariantEffect.Unknown;
-
         string seq = codingSequence.Sequence;
         if (variantPosition < 0 || variantPosition >= seq.Length)
             return VariantEffect.Unknown;
 
-        // Find codon position
-        int codonStart = (variantPosition / 3) * 3;
-        if (codonStart + 3 > seq.Length)
-            return VariantEffect.Unknown;
+        var exon = new[] { (1, seq.Length) };
+        var transcript = new VariantAnnotator.Transcript("CDS", "CDS", "CDS", "CDS", 1, seq.Length, '+',
+            exon, exon, 1, seq.Length);
+        var impact = VariantAnnotator.PredictFunctionalImpact(
+            new VariantAnnotator.Variant("CDS", variantPosition + 1, variant.ReferenceAllele, variant.AlternateAllele,
+                VariantAnnotator.ClassifyVariant(variant.ReferenceAllele, variant.AlternateAllele)),
+            transcript,
+            seq);
 
-        // Get reference and mutant codons
-        string refCodon = seq.Substring(codonStart, 3);
-        char[] mutCodonChars = refCodon.ToCharArray();
-        mutCodonChars[variantPosition - codonStart] = variant.AlternateAllele[0];
-        string mutCodon = new string(mutCodonChars);
+        foreach (var term in impact.Consequences)
+        {
+            VariantEffect? effect = term switch
+            {
+                VariantAnnotator.ConsequenceType.StopGained => VariantEffect.Nonsense,
+                VariantAnnotator.ConsequenceType.FrameshiftVariant => VariantEffect.Frameshift,
+                VariantAnnotator.ConsequenceType.StopLost => VariantEffect.StopLoss,
+                VariantAnnotator.ConsequenceType.StartLost => VariantEffect.StartLost,
+                VariantAnnotator.ConsequenceType.InframeInsertion => VariantEffect.InframeInsertion,
+                VariantAnnotator.ConsequenceType.InframeDeletion => VariantEffect.InframeDeletion,
+                VariantAnnotator.ConsequenceType.MissenseVariant
+                    or VariantAnnotator.ConsequenceType.ProteinAlteringVariant => VariantEffect.Missense,
+                VariantAnnotator.ConsequenceType.SynonymousVariant
+                    or VariantAnnotator.ConsequenceType.StopRetained
+                    or VariantAnnotator.ConsequenceType.StartRetained => VariantEffect.Synonymous,
+                _ => default(VariantEffect?)
+            };
 
-        // Translate codons
-        char refAa = GeneticCode.Standard.Translate(refCodon);
-        char mutAa = GeneticCode.Standard.Translate(mutCodon);
+            if (effect is not { } mapped)
+                continue;
 
-        if (refAa == mutAa)
-            return VariantEffect.Synonymous;
+            // SO:0001589: a net length change that is not a multiple of three is never in frame. (VEP reports
+            // inframe_insertion with stop_retained_variant for some such insertions into an incomplete
+            // coding sequence.)
+            bool inframe = mapped is VariantEffect.InframeInsertion or VariantEffect.InframeDeletion;
+            int netLength = AlleleBases(variant.AlternateAllele).Length - AlleleBases(variant.ReferenceAllele).Length;
+            return inframe && netLength % 3 != 0 ? VariantEffect.Frameshift : mapped;
+        }
 
-        if (mutAa == '*')
-            return VariantEffect.Nonsense;
-
-        if (refAa == '*')
-            return VariantEffect.StopLoss;
-
-        return VariantEffect.Missense;
+        return VariantEffect.Unknown;
     }
 
     /// <summary>
@@ -649,7 +654,9 @@ public enum VariantEffect
     Frameshift,    // Insertion/deletion causes frameshift
     Unknown,
     InframeInsertion, // Insertion of a multiple of three bases (SO:0001821)
-    InframeDeletion   // Deletion of a multiple of three bases (SO:0001822)
+    InframeDeletion,  // Deletion of a multiple of three bases (SO:0001822)
+    /// <summary>The initiation codon is lost (SO:0002012).</summary>
+    StartLost
 }
 
 /// <summary>

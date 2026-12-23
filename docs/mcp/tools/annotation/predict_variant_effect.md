@@ -14,11 +14,8 @@ Predict the protein-level effect of a variant in a coding sequence.
 
 ## Description
 
-Predicts a variant's protein-level consequence within a coding sequence. The reference and mutant codons
-at `variantPosition` are translated (standard genetic code): equal amino acids → `Synonymous`; a new
-stop → `Nonsense`; loss of a stop → `StopLoss`; any other change → `Missense`. Insertions/deletions
-return `Frameshift` when the net length change is not a multiple of 3, else `InframeInsertion` /
-`InframeDeletion`;  out-of-range positions or other cases return `Unknown`.
+Predict the protein-level effect of a variant in a coding sequence starting at its initiation codon, by Ensembl VEP consequence rules (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown).
+An in-frame indel creating a stop is Nonsense; a change of the first codon ATG is StartLost.
 
 ## Core Documentation Reference
 
