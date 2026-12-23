@@ -26,7 +26,7 @@ reports name, accession (Pfam, or PROSITE for the P-loop), start, end, score and
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1402](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1402)
+- Source: [ProteinMotifFinder.cs#L1442](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1442)
 
 ## Input Schema
 

@@ -25,7 +25,7 @@ of the original paper, to look for a signal peptide only. For bacterial proteins
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L990](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L990)
+- Source: [ProteinMotifFinder.cs#L1000](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1000)
 
 ## Input Schema
 
@@ -36,12 +36,13 @@ of the original paper, to look for a signal peptide only. For bacterial proteins
 | `minWeight` | number | No | Lowest score of a reported site (default 3.5) |
 | `searchLength` | integer | No | Last position that may be the first mature residue, ≥ 1; 40 = von Heijne (1986). Default: whole chain |
 | `originalZeroCounts` | boolean | No | Replacement of a zero count at positions −3 and −1: false (default) = 1e-10 (von Heijne 1987, `sigcleave`), true = 1/N with N aligned sequences (von Heijne 1986) |
+| `truncatedWindows` | boolean | No | Also score sites with fewer than 13 upstream residues, exactly as `sigcleave` 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position −13, so these values do not measure a cleavage site |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Sites, best first: `{ cleavagePosition, score, signalSequence, windowSequence }`. `cleavagePosition` is the 1-based first mature residue; `signalSequence` all residues before it; `windowSequence` positions −13..+2. Empty when no site qualifies or the sequence has fewer than 15 residues |
+| `items` | array | Sites, best first: `{ cleavagePosition, score, signalSequence, windowSequence }`. `cleavagePosition` is the 1-based first mature residue; `signalSequence` all residues before it; `windowSequence` positions −13..+2. Empty when no site qualifies or the sequence has fewer than 15 residues (without `truncatedWindows`) |
 
 ## Errors
 

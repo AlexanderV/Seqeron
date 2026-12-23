@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using Seqeron.Genomics.Tests.Helpers;
 using Seqeron.Mcp.Analysis.Tools;
@@ -123,6 +124,41 @@ public class ScanPrositeDatabaseTests
             Assert.That((off.ProfilesScanned, off.ProfilesNotScanned, off.ProfileHits.Length), Is.EqualTo((0, 1, 0)));
             Assert.That((frequent.ProfilesScanned, frequent.ProfilesNotScanned), Is.EqualTo((0, 1)));
         });
+    }
+
+    // ps_scan.pl 1.91 with pfscan 2.3 on artificial profiles (prosite_profile_ps_scan_oracle.py); --nopp = postProcessProfiles: false.
+    [TestCase("", 0, true, 134)]
+    [TestCase("--nopp", 0, false, 131)]
+    [TestCase("-l -1", -1, true, 173)]
+    [TestCase("-l -1 --nopp", -1, false, 191)]
+    public void ScanPrositeDatabase_PostProcessing_EqualsPsScan(string psScanOptions, int profileLevel, bool postProcess, int hitCount)
+    {
+        string[] expected = OracleData.ReadLines("prosite_profile_synthetic_ps_scan_oracle.tsv")
+            .Where(line => line.StartsWith(psScanOptions + "\t", StringComparison.Ordinal)).ToArray();
+        string database = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(database, OracleData.ReadAllText("prosite_profile_synthetic.dat"));
+            var actual = new List<string>();
+            foreach (string record in OracleData.ReadAllText("prosite_profile_sequences.fa").Split('>', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] lines = record.Split('\n');
+                var result = AnalysisTools.ScanPrositeDatabase(
+                    string.Concat(lines.Skip(1)), database, profileLevel: profileLevel, postProcessProfiles: postProcess);
+                actual.AddRange(result.ProfileHits.Select(h => string.Create(CultureInfo.InvariantCulture,
+                    $"{psScanOptions}\t{lines[0].Split(' ')[0]}\t{h.Accession}\t{h.Start + 1}\t{h.End + 1}\t{h.NormalizedScore:F3}\t{h.Level}\t{h.LevelTag}")));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(expected, Has.Length.EqualTo(hitCount));
+                Assert.That(actual, Is.EquivalentTo(expected));
+            });
+        }
+        finally
+        {
+            File.Delete(database);
+        }
     }
 
     [Test]

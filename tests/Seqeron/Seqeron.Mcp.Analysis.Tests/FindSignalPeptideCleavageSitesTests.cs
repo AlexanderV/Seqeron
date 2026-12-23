@@ -57,4 +57,17 @@ public class FindSignalPeptideCleavageSitesTests
             Assert.That(best.Score, Is.EqualTo(17.007).Within(5.1e-4));
         });
     }
+
+    // sigcleave -minweight 0: 5.635, 3.449 and 1.146 for residues 1->3, 2->4 and 3->5.
+    [Test]
+    public void FindSignalPeptideCleavageSites_ForwardsTruncatedWindows()
+    {
+        const string protein = "LLLAADEKRSTNQGHPDEKR";
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.FindSignalPeptideCleavageSites(protein, minWeight: 0, truncatedWindows: true).Items
+                .Select(i => (i.CleavagePosition, Math.Round(i.Score, 3))), Is.EqualTo(new[] { (4, 5.635), (5, 3.449), (6, 1.146) }));
+            Assert.That(AnalysisTools.FindSignalPeptideCleavageSites(protein, minWeight: 0).Items, Is.Empty);
+        });
+    }
 }

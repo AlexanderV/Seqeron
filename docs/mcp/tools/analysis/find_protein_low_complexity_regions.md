@@ -31,7 +31,7 @@ To get the regions of the stand-alone `seg` program instead, pass `compatibility
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1291](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1291)
+- Source: [ProteinMotifFinder.cs#L1331](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1331)
 
 ## Input Schema
 

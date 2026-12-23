@@ -55,7 +55,7 @@ The core model has two stages. First, parse the PROSITE pattern from left to rig
 
 ### 3.3 Preconditions and Validation
 
-`ConvertPrositeToRegex(...)` returns the empty string for null or empty input. `FindMotifByProsite(...)` returns no matches for null or empty sequence or pattern input. Matching is case-insensitive because the repository uppercases the sequence before scanning. Coordinates are inclusive 0-based indexes. If conversion produced a malformed regex, the delegated matcher would return no hits rather than throw, because `FindMotifByPattern(...)` catches regex compilation failures.
+`ConvertPrositeToRegex(...)` returns the empty string for null or empty input. `FindMotifByProsite(...)` returns no matches for null or empty sequence or pattern input. Matching is case-insensitive because the repository uppercases the sequence before scanning. Coordinates are inclusive 0-based indexes. Both methods throw `FormatException` for a pattern that is not valid PROSITE syntax (unbalanced or empty brackets, a repeat without an element, a non-numeric or descending repeat count, a stray `*`, `?` or `+`).
 
 ## 4. Algorithm
 

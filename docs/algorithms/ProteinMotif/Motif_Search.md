@@ -140,7 +140,7 @@ Repository-specific behavior confirmed by source and tests:
 
 - Live synchronization with the full PROSITE catalog; **users should rely on:** `FindPrositeEntryMatches` with a downloaded `prosite.dat` (see PROSITE_Pattern_Matching.md §4.4).
 - Profile-HMM scoring in these two methods; **users should rely on:** `FindDomainsByHmm` (bundled SH3, PDZ, WD40) or `Plan7ProfileHmm.HmmSearch` with any HMMER3 `.hmm` file ([Profile_HMM_Domain_Detection](./Profile_HMM_Domain_Detection.md)).
-- PROSITE generalized profiles (`MA` lines); **users should rely on:** PROSITE's `pfscan`.
+- PROSITE generalized profiles (`MA` lines) in these two methods; **users should rely on:** `FindPrositeProfileMatches` with a downloaded `prosite.dat` (see [PROSITE_Pattern_Matching](./PROSITE_Pattern_Matching.md) §4.5).
 
 ### 5.4 Deviations and Assumptions
 

@@ -2437,7 +2437,8 @@ public class AnalysisTools
         [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
         [Description("Acceptance threshold for isLikelySignalPeptide (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
         [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
-        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false,
+        [Description("Also score sites with fewer than 13 upstream residues exactly as EMBOSS sigcleave 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position -13, so the values do not measure a cleavage site.")] bool truncatedWindows = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2445,7 +2446,7 @@ public class AnalysisTools
         var sp = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictSignalPeptide(proteinSequence,
                 new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
-                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts));
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts, truncatedWindows));
         if (sp is null)
             return new SignalPeptideResult(false, 0, 0.0, "", "", false);
         var v = sp.Value;
@@ -2459,7 +2460,8 @@ public class AnalysisTools
         [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
         [Description("Lowest score of a reported site (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
         [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
-        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false,
+        [Description("Also score sites with fewer than 13 upstream residues exactly as EMBOSS sigcleave 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position -13, so the values do not measure a cleavage site.")] bool truncatedWindows = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2467,7 +2469,7 @@ public class AnalysisTools
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .FindSignalPeptideCleavageSites(proteinSequence,
                 new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
-                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts))
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts, truncatedWindows))
             .Select(s => new SignalPeptideCleavageSiteItem(s.CleavagePosition, s.Score, s.SignalSequence, s.WindowSequence))
             .ToArray();
         return new FindSignalPeptideCleavageSitesResult(items);
