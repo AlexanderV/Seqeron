@@ -399,56 +399,6 @@ public static partial class StatisticsHelper
 
     // ---------------------------------------------------------------- limma variance squeezing (Smyth 2004)
 
-    /// <summary>
-    /// Trigamma function ψ′(x), x &gt; 0: recurrence ψ′(x) = ψ′(x + 1) + 1/x² up to x ≥ 10, then the asymptotic series
-    /// 1/x + 1/(2x²) + Σ B₂ₖ/x^(2k+1) through B₁₄.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> is not a finite positive number.</exception>
-    public static double Trigamma(double x)
-    {
-        if (!(x > 0) || double.IsPositiveInfinity(x))
-            throw new ArgumentOutOfRangeException(nameof(x), x, "Trigamma is implemented for finite x > 0.");
-        double result = 0.0;
-        while (x < 10.0)
-        {
-            result += 1.0 / (x * x);
-            x += 1.0;
-        }
-        double inv = 1.0 / x, inv2 = inv * inv;
-        double series = 1.0 / 6 - inv2 * (1.0 / 30 - inv2 * (1.0 / 42 - inv2 * (1.0 / 30
-            - inv2 * (5.0 / 66 - inv2 * (691.0 / 2730 - inv2 * (7.0 / 6))))));
-        return result + inv + 0.5 * inv2 + inv * inv2 * series;
-    }
-
-    // ψ″(x), x > 0 (only used for the Newton step of TrigammaInverse).
-    private static double Tetragamma(double x)
-    {
-        double result = 0.0;
-        while (x < 10.0)
-        {
-            result -= 2.0 / (x * x * x);
-            x += 1.0;
-        }
-        double inv = 1.0 / x, inv2 = inv * inv;
-        return result - inv2 - inv * inv2 - inv2 * inv2 * (0.5 - inv2 * (1.0 / 6 - inv2 * (1.0 / 6 - inv2 * (3.0 / 10 - inv2 * (5.0 / 6)))));
-    }
-
-    // limma trigammaInverse: solve trigamma(y) = x.
-    private static double TrigammaInverse(double x)
-    {
-        if (x > 1e7) return 1.0 / Math.Sqrt(x);
-        if (x < 1e-6) return 1.0 / x;
-        double y = 0.5 + 1.0 / x;
-        for (int iteration = 0; iteration <= 50; iteration++)
-        {
-            double tri = Trigamma(y);
-            double step = tri * (1 - tri / x) / Tetragamma(y);
-            y += step;
-            if (-step / y < 1e-8) break;
-        }
-        return y;
-    }
-
     /// <summary>Result of <see cref="EstimateVariancePrior"/>.</summary>
     /// <param name="DegreesOfFreedom">Prior degrees of freedom d₀ (may be +∞).</param>
     /// <param name="Variance">Prior variance s₀².</param>
