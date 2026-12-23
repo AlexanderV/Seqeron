@@ -152,15 +152,11 @@ public class ProteinMotifCombinatorialTests
     // Spec: tests/TestSpecs/PROTMOTIF-CC-001.md (canonical PredictCoiledCoils). ADVANCED §10.
     // Dimensions: windowSize(3) × threshold(3) × seqLen(3). Grid 3×3×3 = 27 (full, exhaustive).
     //
-    // Model (Lupas 1991; Mason & Arndt 2004): a coiled coil shows the heptad repeat (abcdefg)ₙ with
-    // hydrophobic core residues {I,L,V} at the a and d positions. PredictCoiledCoils scores each
-    // window by the BEST a/d occupancy over the 7 registers (fraction of a/d positions filled by a
-    // core residue) and reports maximal runs scoring ≥ threshold, of length ≥ 21 (3 heptads).
+    // Model (COILS, Lupas 1991): the score is the geometric mean of the heptad residue frequencies in a window of
+    // 14, 21 or 28 residues, converted to a probability with the score distributions of that window length.
     //
-    // Engineered construct: a perfect heptad "LQQLQQQ" (a=d=L, others the non-core filler Q) repeated
-    // — register 0 gives occupancy 1.0 at every window. The combinatorial point: window width,
-    // threshold and protein length jointly bound detection; a perfect coiled coil scores 1.0 and is
-    // reported (Score∈[0,1], length ≥21, peak ≥ threshold) at every cell, while occupancy gates it.
+    // Construct: the heptad "LQQLQQQ" (a = d = L, Gln elsewhere). Its MTIDK score is 2.638936 in every window, so all
+    // residues have the same probability and the region is the whole protein in every cell.
     // ═══════════════════════════════════════════════════════════════════════
 
     private static string PerfectHeptads(int count) => string.Concat(Enumerable.Repeat("LQQLQQQ", count));
@@ -171,36 +167,32 @@ public class ProteinMotifCombinatorialTests
         [Values(0.3, 0.5, 0.7)] double threshold,
         [Values(5, 7, 10)] int heptadCount)
     {
-        string protein = PerfectHeptads(heptadCount); // length 7·heptadCount ≥ 35
+        string protein = PerfectHeptads(heptadCount);
 
-        var regions = ProteinMotifFinder.PredictCoiledCoils(protein, windowSize, threshold).ToList();
+        var region = ProteinMotifFinder.PredictCoiledCoils(protein, windowSize, threshold).Should().ContainSingle().Subject;
 
-        regions.Should().NotBeEmpty("a perfect a/d=L heptad repeat scores occupancy 1.0 ≥ threshold");
-
-        regions.Should().OnlyContain(r => r.Score >= -1e-12 && r.Score <= 1.0 + 1e-12, "Score ∈ [0,1] (INV-1)");
-        regions.Should().OnlyContain(r => r.Score >= threshold - 1e-12, "a region requires a window ≥ threshold (INV-5)");
-        regions.Should().OnlyContain(r => r.End - r.Start + 1 >= 21, "regions span ≥ 3 heptads (INV-2)");
-        regions.Should().OnlyContain(r => r.Start >= 0 && r.Start <= r.End && r.End < protein.Length, "valid coords (INV-3)");
-        regions.Select(r => r.Start).Should().BeInAscendingOrder("regions are ordered by Start (INV-3)");
-
-        regions.Should().Contain(r => Math.Abs(r.Score - 1.0) < 1e-9, "the perfect heptad core reaches full a/d occupancy");
+        region.Start.Should().Be(0);
+        region.End.Should().Be(protein.Length - 1);
+        region.Score.Should().BeApproximately(windowSize == 14 ? 0.9999989327 : 1.0, 1e-9, "values of the ncoils port");
     }
 
     /// <summary>
-    /// Interaction witness — occupancy gates detection by threshold: a half-occupied heptad
-    /// ("LQQQQQQ", one core residue per heptad ⇒ best a/d occupancy 0.5) is reported at threshold
-    /// 0.3 but not 0.7, while a core-free poly-Q peptide is never a coiled coil.
+    /// Window and threshold interact: poly-Gln scores 1.528162 in every window, which is P = 0.2422, 0.7905 and 0.9876
+    /// with the distributions of the 14-, 21- and 28-residue window (ncoils).
     /// </summary>
-    [Test]
-    public void ProtMotifCC_OccupancyGatesDetection()
+    [Test, Combinatorial]
+    public void ProtMotifCC_ProbabilityDependsOnWindowLength(
+        [Values(14, 21, 28)] int windowSize,
+        [Values(0.2, 0.5, 0.9)] double threshold)
     {
-        string half = string.Concat(Enumerable.Repeat("LQQQQQQ", 8)); // ≤0.5 occupancy (one L per heptad)
+        double probability = windowSize switch { 14 => 0.2422, 21 => 0.7905, _ => 0.9876 };
 
-        ProteinMotifFinder.PredictCoiledCoils(half, 21, 0.3).Should().NotBeEmpty("0.5 ≥ 0.3");
-        ProteinMotifFinder.PredictCoiledCoils(half, 21, 0.7).Should().BeEmpty("0.5 < 0.7");
+        var regions = ProteinMotifFinder.PredictCoiledCoils(new string('Q', 56), windowSize, threshold).ToList();
 
-        ProteinMotifFinder.PredictCoiledCoils(new string('Q', 56), 21, 0.3)
-            .Should().BeEmpty("a sequence with no core {I,L,V} residues is not a coiled coil");
+        if (probability < threshold)
+            regions.Should().BeEmpty();
+        else
+            regions.Should().ContainSingle().Which.Score.Should().BeApproximately(probability, 5e-5);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -288,7 +280,8 @@ public class ProteinMotifCombinatorialTests
     //
     // Model (Wootton & Federhen 1993, SEG): window complexity K = −Σ pᵢ·log₂(pᵢ) bits/residue, in
     // [0, log₂20]. A window with K ≤ K1 (trigger) starts a low-complexity segment, extended over
-    // adjacent windows with K ≤ K2 (extension, default 2.5). A homopolymer window has K = 0 exactly.
+    // adjacent windows with K ≤ K2 (extension, default 2.5); the raw segment is then reduced to its subsequence of
+    // lowest probability P0. A homopolymer has K = 0 exactly.
     //
     // Axis mapping (documented): threshold → the trigger cutoff K1 (extension kept at the SEG default
     // 2.5, so K1 ≤ K2). Engineered construct: a poly-A block (K=0) embedded in a high-complexity
@@ -310,29 +303,23 @@ public class ProteinMotifCombinatorialTests
 
         var regions = ProteinMotifFinder.FindLowComplexityRegions(protein, windowSize, trigger).ToList();
 
-        regions.Should().NotBeEmpty("a 30-residue poly-A block (K=0) triggers at any K1 ≥ 0");
-        regions.Should().OnlyContain(r => r.Start >= 0 && r.Start <= r.End && r.End < protein.Length, "INV-4");
-        regions.Should().OnlyContain(r => r.Complexity <= 2.5 + 1e-9, "reported region complexity ≤ K2 (INV-3)");
-
-        // A region covers the poly-A block, and its (minimum) complexity is exactly 0 (homopolymer, INV-2).
-        var blockRegion = regions.Where(r => r.Start <= LowComplexityBlockStart + windowSize && r.End >= blockEnd - windowSize)
-            .ToList();
-        blockRegion.Should().NotBeEmpty("the poly-A block is reported");
-        blockRegion.Should().Contain(r => Math.Abs(r.Complexity) < 1e-9, "a homopolymer window has complexity 0 (INV-2)");
+        // segmasker 2.12.0 at every cell: the block, plus the A that starts the second flank (residue blockEnd + 1).
+        regions.Should().Equal((LowComplexityBlockStart, blockEnd + 1, 0.0));
     }
 
     /// <summary>
-    /// Interaction witness — the trigger cutoff gates by complexity: a two-residue "AB" repeat
+    /// Interaction witness — the trigger cutoff gates by complexity: a two-residue "AC" repeat
     /// (K = 1 bit) is a low-complexity segment at K1 = 1.5 but not at K1 = 0.5; a fully diverse
     /// 20-residue cycle (K = log₂20 ≈ 4.32) is never low-complexity.
     /// </summary>
     [Test]
     public void ProtMotifLC_ComplexityThresholdGates()
     {
-        string ab = string.Concat(Enumerable.Repeat("AB", 20)); // K = 1 bit/residue
+        // B is an ambiguity code that SEG does not count, so the repeat uses two standard residues.
+        string ac = string.Concat(Enumerable.Repeat("AC", 20)); // K = 1 bit/residue
 
-        ProteinMotifFinder.FindLowComplexityRegions(ab, 12, 1.5, 1.5).Should().NotBeEmpty("K=1 ≤ 1.5");
-        ProteinMotifFinder.FindLowComplexityRegions(ab, 12, 0.5, 0.5).Should().BeEmpty("K=1 > 0.5");
+        ProteinMotifFinder.FindLowComplexityRegions(ac, 12, 1.5, 1.5).Should().NotBeEmpty("K=1 ≤ 1.5");
+        ProteinMotifFinder.FindLowComplexityRegions(ac, 12, 0.5, 0.5).Should().BeEmpty("K=1 > 0.5");
 
         ProteinMotifFinder.FindLowComplexityRegions(HighComplexityFlank, 12, 2.2)
             .Should().BeEmpty("a fully diverse window (K ≈ 4.32) is not low-complexity");

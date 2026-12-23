@@ -2350,17 +2350,23 @@ public class AnalysisTools
         return new SignalPeptideResult(true, v.CleavagePosition, v.Score, v.SignalSequence, v.WindowSequence, v.IsLikelySignalPeptide);
     }
 
-    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle)", ReadOnly = true)]
-    [Description("Hydropathy-based transmembrane helix prediction (Kyte-Doolittle, ≥15 aa).")]
+    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle / TopPred)", ReadOnly = true)]
+    [Description("Transmembrane helix prediction: Kyte-Doolittle hydropathy windows (default), or TopPred (von Heijne 1992), which also ranks membrane topologies by the positive-inside rule.")]
     public static PredictTransmembraneHelicesResult PredictTransmembraneHelices(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 19).")] int windowSize = 19,
-        [Description("Hydropathy threshold (default 1.6).")] double threshold = 1.6)
+        [Description("Kyte-Doolittle sliding window size (default 19).")] int windowSize = 19,
+        [Description("Kyte-Doolittle hydropathy threshold; a window mean must be greater (default 1.6).")] double threshold = 1.6,
+        [Description("'kyte-doolittle' (default) or 'toppred'; toppred uses its own parameters and ignores windowSize and threshold.")] string method = "kyte-doolittle",
+        [Description("TopPred only: true for a eukaryotic protein (the N-terminal charge always counts).")] bool eukaryote = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (string.Equals(method, "toppred", StringComparison.OrdinalIgnoreCase))
+            return PredictMembraneTopology(proteinSequence, eukaryote);
+        if (!string.Equals(method, "kyte-doolittle", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Method must be 'kyte-doolittle' or 'toppred'", nameof(method));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictTransmembraneHelices(proteinSequence, windowSize, threshold)
@@ -2369,27 +2375,70 @@ public class AnalysisTools
         return new PredictTransmembraneHelicesResult(items);
     }
 
-    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils", ReadOnly = true)]
-    [Description("Heptad-repeat-based coiled-coil prediction.")]
+    // TopPred prints its 16 best topologies.
+    private const int MaxReportedTopologies = 16;
+
+    private static PredictTransmembraneHelicesResult PredictMembraneTopology(string proteinSequence, bool eukaryote)
+    {
+        var prediction = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PredictMembraneTopology(
+            proteinSequence,
+            new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions { Eukaryote = eukaryote });
+
+        var topologies = prediction.Topologies
+            .Take(MaxReportedTopologies)
+            .Select(t => new MembraneTopologyItem(
+                ToItems(t.Segments),
+                t.Loops.Select(l => new MembraneLoopItem(l.Start, l.End, l.LysArgCount, l.Side.ToString())).ToArray(),
+                t.ChargeBias,
+                t.NTerminus.ToString(),
+                t.CytExtDifference,
+                t.NTerminalChargeDifference,
+                t.Probability))
+            .ToArray();
+        return new PredictTransmembraneHelicesResult(ToItems(prediction.CandidateSegments), topologies);
+
+        static RegionScoreItem[] ToItems(IEnumerable<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneSegment> segments) =>
+            segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)).ToArray();
+    }
+
+    [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils (COILS)", ReadOnly = true)]
+    [Description("Coiled-coil regions by the COILS method (Lupas 1991): heptad residue frequencies in a sliding window, converted to a probability per residue. Score = highest probability in the region.")]
     public static PredictCoiledCoilsResult PredictCoiledCoils(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 28).")] int windowSize = 28,
-        [Description("Score threshold (default 0.5).")] double threshold = 0.5)
+        [Description("Window size: 14, 21 or 28 (default 28).")] int windowSize = 28,
+        [Description("Lowest coiled-coil probability of a region's residues (default 0.5).")] double threshold = 0.5,
+        [Description("Residue-frequency matrix: 'MTIDK' (default) or 'MTK' (the 1991 paper).")] string matrix = "MTIDK",
+        [Description("True: weight the core positions a and d 2.5 times (ncoils -w); rejects charged or Gln-rich sequences without a hydrophobic core.")] bool weightCorePositions = false,
+        [Description("True: score each window in all seven registers (as EMBOSS pepcoil); predicts more and longer regions.")] bool scoreAllRegisters = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
-        if (windowSize < 1)
-            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (windowSize is not (14 or 21 or 28))
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be 14, 21 or 28");
+
+        var coilMatrix = matrix?.ToUpperInvariant() switch
+        {
+            "MTIDK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtidk,
+            "MTK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtk,
+            _ => throw new ArgumentException("Matrix must be 'MTIDK' or 'MTK'", nameof(matrix)),
+        };
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictCoiledCoils(proteinSequence, windowSize, threshold)
+            .PredictCoiledCoils(proteinSequence, new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions
+            {
+                Matrix = coilMatrix,
+                WindowSize = windowSize,
+                Threshold = threshold,
+                WeightCorePositions = weightCorePositions,
+                ScoreAllRegisters = scoreAllRegisters,
+            })
             .Select(t => new RegionScoreItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictCoiledCoilsResult(items);
     }
 
     [McpServerTool(Name = "find_protein_low_complexity_regions", Title = "Protein — Low-Complexity Regions", ReadOnly = true)]
-    [Description("Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-pass trigger/extension.")]
+    [Description("Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): windows with Shannon entropy <= K1 trigger, windows <= K2 extend, then each raw segment is reduced to its lowest-probability subsequence. Coordinates are 0-based inclusive; complexity is the entropy (bits/residue) of the whole region.")]
     public static FindProteinLowComplexityRegionsResult FindProteinLowComplexityRegions(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Sliding window size W (default 12).")] int windowSize = 12,
