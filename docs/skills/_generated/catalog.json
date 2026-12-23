@@ -1743,6 +1743,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GcSkewCalculator.cs#L147"
   },
   {
+    "tool": "align_bisulfite_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",
+    "docPath": "docs/mcp/tools/annotation/align_bisulfite_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257"
+  },
+  {
     "tool": "align_mirna_to_target",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.AlignMiRnaToTarget",
@@ -2181,7 +2188,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
     "docPath": "docs/mcp/tools/annotation/epigenetic_age.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1709"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1711"
   },
   {
     "tool": "fickett_scan",
@@ -2503,7 +2510,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.HorvathAntiTransform",
     "docPath": "docs/mcp/tools/annotation/horvath_anti_transform.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1795"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1797"
   },
   {
     "tool": "hybrid_impute_clock_matrix",
@@ -2580,7 +2587,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeStrands",
     "docPath": "docs/mcp/tools/annotation/merge_methylation_strands.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L205"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214"
   },
   {
     "tool": "merge_overlapping_svs",
@@ -2594,7 +2601,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L71"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80"
+  },
+  {
+    "tool": "methylation_from_bisulfite_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads",
+    "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535"
   },
   {
     "tool": "methylation_profile",
@@ -2706,14 +2720,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
     "docPath": "docs/mcp/tools/annotation/predict_imprinted_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1370"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1372"
   },
   {
     "tool": "predict_imprinted_genes_from_allele_counts",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts",
     "docPath": "docs/mcp/tools/annotation/predict_imprinted_genes_from_allele_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1522"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1524"
   },
   {
     "tool": "predict_introns",
@@ -4053,11 +4067,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_aup_init",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateAupInit",
+    "docPath": "docs/mcp/tools/moltools/mrna_aup_init.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
     "tool": "mrna_cap_start_check",
     "server": "MolTools",
     "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
     "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
+    "tool": "mrna_cleavage_rate",
+    "server": "MolTools",
+    "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
+    "docPath": "docs/mcp/tools/moltools/mrna_cleavage_rate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_codon_count_codings",
@@ -4086,6 +4114,13 @@
     "methodId": "MrnaCodonStructure.CalculateObjective",
     "docPath": "docs/mcp/tools/moltools/mrna_codon_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171"
+  },
+  {
+    "tool": "mrna_degscore",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateDegScore",
+    "docPath": "docs/mcp/tools/moltools/mrna_degscore.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_immunostim_profile",
@@ -4205,6 +4240,20 @@
     "methodId": "MrnaSignal.Insert",
     "docPath": "docs/mcp/tools/moltools/mrna_signal_insert.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaSignal.cs#L60"
+  },
+  {
+    "tool": "mrna_stability_assess",
+    "server": "MolTools",
+    "methodId": "MrnaStability.AssessStability",
+    "docPath": "docs/mcp/tools/moltools/mrna_stability_assess.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
+    "tool": "mrna_unpaired_profile",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateUnpairedProfile",
+    "docPath": "docs/mcp/tools/moltools/mrna_unpaired_profile.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_utr_analyze_five_prime",

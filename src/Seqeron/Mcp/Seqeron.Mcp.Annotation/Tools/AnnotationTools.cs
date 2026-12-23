@@ -784,22 +784,59 @@ public partial class AnnotationTools
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
         [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
-        [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("ClinVar germline classification, exact term (e.g. 'Likely pathogenic' or CLNSIG 'Pathogenic/Likely_pathogenic'); used only with useReputableSourceCriteria")] string? clinvarSignificance = null,
+        [Description("Removed: free-text labels are not interpreted. A non-empty list is rejected; use functionalStudyResult.")] IReadOnlyList<string>? functionalEvidence = null,
         [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
-        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null,
+        [Description("Result of a well-established functional study: Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive")] string? functionalStudyResult = null,
+        [Description("Strength of PS3/BS3: Supporting, Moderate, Strong (default) or VeryStrong (Brnich 2019)")] string? functionalStudyStrength = null,
+        [Description("Apply PP5/BP6 from the ClinVar classification (retired by ClinGen SVI; default false)")] bool useReputableSourceCriteria = false,
+        [Description("Transcript model of the annotation; with referenceSequence it decides the PVS1 strength (needed for null variants other than transcript ablation when loss of function is a known mechanism)")] TranscriptDto? transcript = null,
+        [Description("Forward-strand reference covering every exon of the transcript")] string? referenceSequence = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1,
+        [Description("PVS1: protein intervals critical to function")] IReadOnlyList<ProteinRegionDto>? criticalProteinRegions = null,
+        [Description("PVS1: loss-of-function variants in the affected exon are frequent in the general population")] bool lofVariantsFrequentInExon = false,
+        [Description("PVS1: the affected exon is absent from biologically relevant transcripts")] bool exonAbsentFromRelevantTranscripts = false,
+        [Description("PVS1 initiation codon: another functional transcript uses an alternative start codon")] bool alternativeStartTranscript = false,
+        [Description("PVS1 initiation codon: protein positions of known pathogenic variants")] IReadOnlyList<int>? pathogenicProteinPositions = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        if (functionalEvidence is { Count: > 0 })
+            throw new ArgumentException(
+                "Free-text functional evidence is not interpreted; supply functionalStudyResult (Damaging, NoDamagingEffect or Inconclusive).",
+                nameof(functionalEvidence));
+
+        var converted = FromDto(annotation);
+        VariantAnnotator.Pvs1Assessment? pvs1 = null;
+        if (transcript is not null && referenceSequence is not null)
+        {
+            pvs1 = VariantAnnotator.AssessPvs1(converted.Variant, FromDto(transcript), referenceSequence,
+                new VariantAnnotator.Pvs1Evidence
+                {
+                    CriticalProteinRegions = criticalProteinRegions?.Select(r => (r.Start, r.End)).ToList() ?? [],
+                    LofVariantsFrequentInExon = lofVariantsFrequentInExon,
+                    ExonAbsentFromRelevantTranscripts = exonAbsentFromRelevantTranscripts,
+                    AlternativeStartTranscript = alternativeStartTranscript,
+                    PathogenicProteinPositions = pathogenicProteinPositions ?? []
+                },
+                sequenceStart);
+        }
+        else if (transcript is not null || referenceSequence is not null)
+        {
+            throw new ArgumentException("transcript and referenceSequence are needed together.", nameof(transcript));
+        }
 
         var pred = VariantAnnotator.PredictPathogenicity(
-            FromDto(annotation),
+            converted,
             populationFrequency,
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence,
+            ParseFunctionalEvidence(functionalStudyResult, functionalStudyStrength),
             lossOfFunctionIsKnownMechanism,
-            maxCredibleAlleleFrequency);
+            maxCredibleAlleleFrequency,
+            useReputableSourceCriteria,
+            pvs1);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -807,6 +844,23 @@ public partial class AnnotationTools
             pred.EvidenceCriteria.ToList(),
             pred.ClinicalSignificance,
             pred.IsActionable));
+    }
+
+    private static VariantAnnotator.FunctionalEvidence? ParseFunctionalEvidence(string? result, string? strength)
+    {
+        if (result is null)
+        {
+            return strength is null
+                ? null
+                : throw new ArgumentException("functionalStudyStrength needs functionalStudyResult.", nameof(strength));
+        }
+
+        if (!TryParseEnum<VariantAnnotator.FunctionalStudyOutcome>(result, out var outcome))
+            throw new ArgumentException($"Unknown functional study result '{result}'.", nameof(result));
+        var level = VariantAnnotator.EvidenceStrength.Strong;
+        if (strength is not null && !TryParseEnum(strength, out level))
+            throw new ArgumentException($"Unknown evidence strength '{strength}'.", nameof(strength));
+        return new VariantAnnotator.FunctionalEvidence(outcome, level);
     }
 
     /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>

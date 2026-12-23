@@ -127,7 +127,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt); `translationTable` (Prodigal `-g`, default 11); `additionalRecords` for multi-record input (returns `recordIndices`). |
 | `predict_imprinted_genes` | Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences. |
 | `predict_introns` | Predict introns by pairing donors and acceptors (U2 GT-AG/GC-AG; U12 needs donor + UUCCUUAAC branch site) and locating yUnAy branch points. |
-| `predict_pathogenicity` | ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, ClinVar and functional evidence. |
+| `predict_pathogenicity` | ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, a typed functional-study result (PS3/BS3); PVS1 strength by the ClinGen SVI tree from `transcript` + `referenceSequence`; ClinVar PP5/BP6 only on request. |
 | `predict_tf_binding_change` | Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs. |
 | `predict_variant_effect` | Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown). |
 | `quantile_normalize` | Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. |

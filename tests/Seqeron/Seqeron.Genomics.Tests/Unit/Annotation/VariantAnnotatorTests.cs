@@ -311,7 +311,8 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true,
+            pvs1: new VariantAnnotator.Pvs1Assessment(VariantAnnotator.EvidenceStrength.VeryStrong, "predicted to undergo NMD"));
 
         Assert.That(prediction.Classification,
             Is.EqualTo(VariantAnnotator.PathogenicityClass.Pathogenic)
@@ -372,7 +373,7 @@ public class VariantAnnotatorTests
             null, null, null, null, null);
 
         var prediction = VariantAnnotator.PredictPathogenicity(
-            annotation, inClinvar: true, clinvarSignificance: "Pathogenic");
+            annotation, inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("ClinVar"));
     }

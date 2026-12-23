@@ -76,6 +76,8 @@ public class VariantAnnotator_MutationKillers6_Tests
 
     #region PredictPathogenicity — evidence points
 
+    private static readonly Pvs1Assessment VeryStrongPvs1 = new(EvidenceStrength.VeryStrong, "predicted to undergo NMD");
+
     private static VariantAnnotation Ann(ConsequenceType c, ImpactLevel imp, double? sift = null, double? poly = null) =>
         new(new Variant("chr1", 100, "A", "G", VariantType.SNV),
             "ENST", "ENSG", "GENE", c, imp, null, null, null, null, sift, poly, null, null, null);
@@ -130,19 +132,70 @@ public class VariantAnnotator_MutationKillers6_Tests
     [TestCase(true, "Benign", -1)]
     [TestCase(false, "Pathogenic", 0)]
     [TestCase(true, "Conflicting interpretations of pathogenicity", 0)]
+    [TestCase(true, "Conflicting classifications of pathogenicity", 0)]
+    // Exact ClinVar terms only (audit R1-4): substrings of other phrases are not assertions.
+    [TestCase(true, "no known pathogenicity", 0)]
+    [TestCase(true, "non-pathogenic", 0)]
+    [TestCase(true, "Uncertain significance", 0)]
+    [TestCase(true, "Likely risk allele", 0)]
+    [TestCase(true, "Likely pathogenic", 1)]
+    [TestCase(true, "Pathogenic/Likely pathogenic", 1)]
+    [TestCase(true, "Pathogenic, low penetrance", 1)]
+    [TestCase(true, "Pathogenic/Likely_pathogenic|drug_response", 1)] // VCF CLNSIG spelling
+    [TestCase(true, "Pathogenic; risk factor", 1)]
+    [TestCase(true, "Benign/Likely_benign", -1)]
+    [TestCase(true, "Pathogenic/Benign", 0)]
+    [TestCase(true, "drug_response|Pathogenic", 0)] // germline classification comes first
     public void PredictPathogenicity_ClinVarIsSupportingEvidence(bool inClinvar, string significance, int expectedNet)
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            inClinvar: inClinvar, clinvarSignificance: significance);
+            inClinvar: inClinvar, clinvarSignificance: significance, useReputableSourceCriteria: true);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
     }
 
-    [Test]
-    public void PredictPathogenicity_FunctionalLofPoint()
+    // Biesecker & Harrison 2018 (ClinGen SVI): PP5 / BP6 are not applied unless asked for.
+    [TestCase("Pathogenic")]
+    [TestCase("Benign")]
+    public void PredictPathogenicity_ReputableSourceCriteria_OffByDefault(string significance)
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            functionalEvidence: new[] { "LOF functional assay", "LOF in vivo" });
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(4).Within(Tol)); // PS3, counted once
+            inClinvar: true, clinvarSignificance: significance);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(0));
+        Assert.That(p.EvidenceCriteria, Is.Empty);
+    }
+
+    // PS3 / BS3 (Richards 2015) at the Brnich 2019 strength, Tavtigian 2020 points (1/2/4/8).
+    [TestCase(FunctionalStudyOutcome.Damaging, EvidenceStrength.Strong, 4, "PS3: ")]
+    [TestCase(FunctionalStudyOutcome.Damaging, EvidenceStrength.Supporting, 1, "PS3_Supporting: ")]
+    [TestCase(FunctionalStudyOutcome.Damaging, EvidenceStrength.VeryStrong, 8, "PS3_VeryStrong: ")]
+    [TestCase(FunctionalStudyOutcome.NoDamagingEffect, EvidenceStrength.Strong, -4, "BS3: ")]
+    [TestCase(FunctionalStudyOutcome.NoDamagingEffect, EvidenceStrength.Moderate, -2, "BS3_Moderate: ")]
+    public void PredictPathogenicity_FunctionalEvidence(
+        FunctionalStudyOutcome outcome, EvidenceStrength strength, int expectedNet, string prefix)
+    {
+        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
+            functionalEvidence: new FunctionalEvidence(outcome, strength, "assay X"));
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(expectedNet));
+        Assert.That(p.EvidenceCriteria, Is.EqualTo(new[] { prefix + "assay X" }));
+    }
+
+    [Test]
+    public void PredictPathogenicity_InconclusiveFunctionalStudy_AddsNothing()
+    {
+        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
+            functionalEvidence: new FunctionalEvidence(FunctionalStudyOutcome.Inconclusive));
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(0));
+        Assert.That(p.EvidenceCriteria, Is.Empty);
+    }
+
+    [TestCase((FunctionalStudyOutcome)99, EvidenceStrength.Strong)]
+    [TestCase(FunctionalStudyOutcome.Damaging, (EvidenceStrength)99)]
+    public void PredictPathogenicity_UndefinedFunctionalValue_Throws(
+        FunctionalStudyOutcome outcome, EvidenceStrength strength)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PredictPathogenicity(
+            Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
+            functionalEvidence: new FunctionalEvidence(outcome, strength)));
     }
 
     [Test]
@@ -151,7 +204,7 @@ public class VariantAnnotator_MutationKillers6_Tests
         var annotation = Ann(ConsequenceType.StopGained, ImpactLevel.High);
 
         Assert.That(PredictPathogenicity(annotation).ClinicalSignificance, Is.EqualTo(0));
-        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true).ClinicalSignificance, Is.EqualTo(8));
+        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1).ClinicalSignificance, Is.EqualTo(8));
     }
 
     [Test]
@@ -178,7 +231,8 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // PVS1(8) + PM2_Supporting(1) + PP5(1).
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true);
+            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1,
+            useReputableSourceCriteria: true);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(10));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
         Assert.That(p.ConfidenceScore, Is.EqualTo(Posterior(10)).Within(Tol));
@@ -188,7 +242,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     public void Classify_Net9_IsLikelyPathogenic()
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            lossOfFunctionIsKnownMechanism: true);
+            lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(9));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
     }
@@ -198,7 +252,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // PM4 stop loss(2) + PS3(4).
         var p = PredictPathogenicity(Ann(ConsequenceType.StopLost, ImpactLevel.High),
-            functionalEvidence: new[] { "LOF" });
+            functionalEvidence: new FunctionalEvidence(FunctionalStudyOutcome.Damaging));
         Assert.That(p.ClinicalSignificance, Is.EqualTo(6));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
         Assert.That(p.ConfidenceScore, Is.EqualTo(Posterior(6)).Within(Tol));
@@ -212,7 +266,8 @@ public class VariantAnnotator_MutationKillers6_Tests
         // BS1(4) + BP4(1) + BP6(1), plus BP7(1) for the synonymous variant.
         var consequence = synonymous ? ConsequenceType.SynonymousVariant : ConsequenceType.MissenseVariant;
         var p = PredictPathogenicity(Ann(consequence, ImpactLevel.Low, sift: 0.9, poly: 0.1), populationFrequency: 0.02,
-            inClinvar: true, clinvarSignificance: "Likely benign", maxCredibleAlleleFrequency: 0.001);
+            inClinvar: true, clinvarSignificance: "Likely benign", maxCredibleAlleleFrequency: 0.001,
+            useReputableSourceCriteria: true);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(expectedNet));
         Assert.That(p.Classification, Is.EqualTo(expected));
         Assert.That(p.IsActionable, Is.False);

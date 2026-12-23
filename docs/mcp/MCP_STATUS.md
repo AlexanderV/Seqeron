@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 771 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 773 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 771 | 771 |
-| Schema+Binding tests | 771 | 771 |
-| Docs (.md + .mcp.json) | 771 | 771 |
+| Gold-standard binding | 773 | 773 |
+| Schema+Binding tests | 773 | 773 |
+| Docs (.md + .mcp.json) | 773 | 773 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 165 | 165/165 | 165/165 | 165/165 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -407,7 +407,7 @@
 | 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 165 tools
+### Annotation (Seqeron.Mcp.Annotation) — 167 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -564,18 +564,20 @@
 | 151 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
 | 152 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
 | 153 | `call_peaks` | ☑ | ☑ | ☑ |
-| 154 | `calculate_size_factors` | ☑ | ☑ | ☑ |
-| 155 | `calculate_tmm_factors` | ☑ | ☑ | ☑ |
-| 156 | `count_model_wald_test` | ☑ | ☑ | ☑ |
-| 157 | `count_model_likelihood_ratio_test` | ☑ | ☑ | ☑ |
-| 158 | `count_model_shrink_fold_changes` | ☑ | ☑ | ☑ |
-| 159 | `gene_set_enrichment_analysis` | ☑ | ☑ | ☑ |
-| 160 | `find_alternative_splicing_events` | ☑ | ☑ | ☑ |
-| 161 | `calculate_event_psi` | ☑ | ☑ | ☑ |
-| 162 | `test_differential_splicing` | ☑ | ☑ | ☑ |
-| 163 | `test_differential_splicing_by_rank` | ☑ | ☑ | ☑ |
-| 164 | `test_differential_splicing_by_likelihood_ratio` | ☑ | ☑ | ☑ |
-| 165 | `test_isoform_switching` | ☑ | ☑ | ☑ |
+| 154 | `align_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 155 | `methylation_from_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 156 | `calculate_size_factors` | ☑ | ☑ | ☑ |
+| 157 | `calculate_tmm_factors` | ☑ | ☑ | ☑ |
+| 158 | `count_model_wald_test` | ☑ | ☑ | ☑ |
+| 159 | `count_model_likelihood_ratio_test` | ☑ | ☑ | ☑ |
+| 160 | `count_model_shrink_fold_changes` | ☑ | ☑ | ☑ |
+| 161 | `gene_set_enrichment_analysis` | ☑ | ☑ | ☑ |
+| 162 | `find_alternative_splicing_events` | ☑ | ☑ | ☑ |
+| 163 | `calculate_event_psi` | ☑ | ☑ | ☑ |
+| 164 | `test_differential_splicing` | ☑ | ☑ | ☑ |
+| 165 | `test_differential_splicing_by_rank` | ☑ | ☑ | ☑ |
+| 166 | `test_differential_splicing_by_likelihood_ratio` | ☑ | ☑ | ☑ |
+| 167 | `test_isoform_switching` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
 

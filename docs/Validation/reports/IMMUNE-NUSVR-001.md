@@ -1,10 +1,45 @@
 # Validation Report: IMMUNE-NUSVR-001 — CIBERSORT ν-SVR Immune Deconvolution (+ bundled ABIS)
 
-- **Validated:** 2026-06-25   **Area:** Oncology
-- **Canonical method(s):** `ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr`, `LoadBundledAbisSignatureMatrix`, `LoadSignatureMatrix`
-- **Stage A verdict:** ✅ PASS
-- **Stage B verdict:** ✅ PASS
-- **State:** ✅ CLEAN
+- **Validated:** 2026-12-23 (B26 full review; supersedes 2026-06-25)   **Area:** Oncology
+- **Canonical method(s):** `ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr`, `RunCibersort` (new), `LoadBundledAbisSignatureMatrix`, `LoadSignatureMatrix`; internal `LibSvmNuSvr`; R stream via the canonical `Infrastructure/RDefaultRandom`
+- **Stage A verdict:** PASS-WITH-NOTES (the 2026-06-25 PASS compared with scikit-learn on a pipeline that is not CIBERSORT's: per-column population z-score, custom SMO, RMSE on raw scale; description rewritten from the CIBERSORT script, LIBSVM and R sources)
+- **Stage B verdict:** FIXED (was PASS) — solver, standardisation, ν selection, missing CIBERSORT pipeline stages and a corrupted resource found and fixed; now equal to R `e1071` / `preprocessCore` / `set.seed`+`sample`
+- **State:** ✅ FIXED (limitation: LM22 caller-supplied by licence; `DefaultSignatureMatrix` illustrative — documented)
+
+> **Superseded (B26 review, 2026-12-23):** everything below the next section is the report of 2026-06-25 and is kept as history. Its claims "agreement with scikit-learn < 1e-6 / pipeline step for step identical to CIBERSORT" are **withdrawn**: the previous code standardised each signature column separately with the population standard deviation and used a hand-written SMO; CIBERSORT standardises the whole matrix with one mean and the sample standard deviation and runs LIBSVM. Evidence: `docs/Evidence/IMMUNE-NUSVR-001-Evidence.md`.
+
+---
+
+## 2026-12-23 — B26 full review (real CIBERSORT / LIBSVM comparison)
+
+### Sources opened
+CIBERSORT R script v1.04 (read only; copies in the IOBR and CIBERSORT GitHub packages), LIBSVM `svm.cpp` (github.com/cjlin1/libsvm) and the `e1071` copy, `preprocessCore` `qnorm.c`, R `RNG.c`/`random.c`, Monaco 2019 and the authors' `giannimonaco/ABIS` files, Newman 2015, Schölkopf 2000. Reference runs: R 4.3.3, `e1071` 1.7-14, `preprocessCore` 1.64.0.
+
+### Stage A — description
+The documented ν-SVR dual, ν sweep and zero-clip / sum-to-1 were correct. Divergences from the CIBERSORT script found in the description / pipeline: (1) the signature matrix is standardised **globally** (one mean, sample sd), not per column; (2) the mixture uses the sample sd (n − 1); (3) the selected ν is the one with the lowest RMSE of the **clipped, normalised** weights on the standardised scale, with `which.min` skipping NaN; (4) the script's log detection, quantile normalisation, permutation P-value and absolute mode were not provided at all; (5) genes are sorted by name. Verdict PASS-WITH-NOTES (notes: LM22 caller-supplied by licence; default matrix illustrative; real R returns absent types ≈ 1e-6, planted fractions only to the SMO tolerance).
+
+### Stage B — findings
+| # | Defect | Reference value | Fix |
+|---|--------|-----------------|-----|
+| F-A | Per-column population z-score of `X`, population sd of `y` | R `(X−mean(X))/sd(as.vector(X))`; toy 3×3: ν=0.25, 0.5909 / 0.1096 / 0.2995 (old code: 0.5085 / 0.1796 / 0.3120, ν=0.75) | `Standardize` (sample sd) / `StandardizeMatrix` (global), ExtendedPrecision sums as R |
+| F-B | ν chosen / RMSE reported on raw scale and on unclipped weights | R `which.min(rmse)` on clipped, normalised weights, standardised scale | `CibersortCore`; `Rmse` / `Correlation` now CIBERSORT's columns (documented behaviour change) |
+| F-C | Custom SMO with a 200·ℓ iteration cap, not LIBSVM | `e1071` coefficients on 1296×17: old solver differs by up to ~1e-3 (path dependent) | `LibSvmNuSvr` (LIBSVM `Solver_NU` port); max coefficient difference to R 0.0 |
+| F-D | No CIBERSORT pipeline (anti-log, quantile normalisation, permutation P-value, absolute modes) | R script outputs for 8 configurations | `RunCibersort`, `QuantileNormalize` (R stream: canonical `RDefaultRandom`); P-values equal R |
+| F-E | Bundled ABIS resource: two gene names stored as Excel date serials (`43162`, `43161`) | authors' `sigmatrixRNAseq.txt`: `MARCH3`, `MARC2` (1294 names equal, 22,032 values within 5.6e-17) | resource corrected; test ABIS-B6 |
+| F-F | ν with all weights ≤ 0 (0/0) could be selected | R `which.min` ignores NaN | NaN-skipping selection |
+| F-J | Loader accepted duplicate genes / cell types, empty names, NaN/Infinity, quoted LM22 fields as is | CIBERSORT requires unique names and numeric data; LM22.txt is quoted | strict `LoadSignatureMatrix` |
+
+Numbers (C# vs R): LIBSVM coefficients identical (1296×17, three ν); 12 ABIS mixtures QN off/on worst 2.2e-16; small case 8 configurations ≤ 1.1e-16 with identical P-values; real PBMC TPM (12 samples, 17,487 genes) worst 5.6e-17; planted toy/default/ABIS ≤ 3.6e-15.
+
+### Tests
+`ImmuneAnalyzer_CibersortReference_Tests` (new; R-sourced expected values), re-sourced NSVR-M2, `NuParameterChangesSolution`, ABIS-B3/B4, `OncologyMetamorphicTests`; new ABIS-B6 and loader-strictness tests. See `tests/TestSpecs/IMMUNE-NUSVR-001.md` and the Evidence file for commands.
+
+### Verdict
+Stage A PASS-WITH-NOTES, Stage B FIXED. Boundary kept: LM22 not bundled (licence); not verified with LM22 itself. LIBSVM (BSD-3) port with notice `Resources/LIBSVM_NOTICE.txt`.
+
+---
+
+## 2026-06-25 — original report (superseded, kept as history)
 
 ## Canonical method(s)
 `DeconvoluteImmuneCellsNuSvr`, `LoadBundledAbisSignatureMatrix`, `LoadSignatureMatrix`

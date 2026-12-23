@@ -105,9 +105,47 @@ public static partial class VariantAnnotator
         Benign
     }
 
+    /// <summary>
+    /// Result of a well-established in vitro or in vivo functional study, the input of ACMG/AMP 2015 PS3 / BS3
+    /// (Richards et al., Genet. Med. 17:405; Brnich et al. 2019, Genome Med. 12:3).
+    /// </summary>
+    public enum FunctionalStudyOutcome
+    {
+        /// <summary>Supportive of a damaging effect on the gene or gene product (PS3).</summary>
+        Damaging,
+        /// <summary>No damaging effect on protein function or splicing (BS3).</summary>
+        NoDamagingEffect,
+        /// <summary>Indeterminate or conflicting readout: no criterion.</summary>
+        Inconclusive
+    }
+
+    /// <summary>
+    /// Strength at which a criterion is applied (Richards et al. 2015; modified per assay as in Brnich et al.
+    /// 2019), with the points of Tavtigian et al. 2020: supporting 1, moderate 2, strong 4, very strong 8.
+    /// </summary>
+    public enum EvidenceStrength
+    {
+        Supporting,
+        Moderate,
+        Strong,
+        VeryStrong
+    }
+
     #endregion
 
     #region Records
+
+    /// <summary>
+    /// Functional evidence for one variant, as judged by the curator: whether the assay is well established and
+    /// which strength it supports (Brnich et al. 2019) are decided outside this library.
+    /// </summary>
+    /// <param name="Outcome">What the study showed.</param>
+    /// <param name="Strength">Strength of PS3 / BS3; Strong is the Richards et al. 2015 default.</param>
+    /// <param name="Source">Assay or citation, copied into the evidence criterion.</param>
+    public sealed record FunctionalEvidence(
+        FunctionalStudyOutcome Outcome,
+        EvidenceStrength Strength = EvidenceStrength.Strong,
+        string? Source = null);
 
     /// <summary>
     /// Represents a genetic variant.
@@ -703,19 +741,37 @@ public static partial class VariantAnnotator
     /// benign −1 to −6, Benign ≤ −7; BA1 is stand-alone benign.
     /// <list type="bullet">
     /// <item>PVS1: nonsense, frameshift, canonical splice site, initiation codon or transcript ablation, only
-    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>. PM4: stop loss.</item>
-    /// <item>PS3: a functional-evidence label containing "LOF".</item>
+    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>, at the strength of
+    /// <paramref name="pvs1"/> (ClinGen SVI decision tree, <see cref="AssessPvs1"/>). Without an assessment only
+    /// transcript ablation can be decided (very strong); any other null variant is rejected, because the
+    /// strength depends on the exon structure. PM4: stop loss.</item>
+    /// <item>PS3 / BS3: <paramref name="functionalEvidence"/> with a damaging / no damaging effect, at its
+    /// strength (Strong by default); an inconclusive result adds nothing.</item>
     /// <item>PM2 (supporting, ClinGen SVI): absent from controls (frequency 0). BA1: frequency &gt; 5%.
     /// BS1: frequency above <paramref name="maxCredibleAlleleFrequency"/>.</item>
     /// <item>PP3 / BP4: at least two computational lines, all agreeing — SIFT (deleterious &lt; 0.05),
     /// PolyPhen-2 (damaging &gt; 0.446), GERP++ RS (conserved &gt; 2). Not with PVS1.</item>
     /// <item>BP7: synonymous without a splice-region consequence at a position not known to be conserved.</item>
-    /// <item>PP5 / BP6: a ClinVar pathogenic / benign assertion (not "Conflicting …").</item>
+    /// <item>PP5 / BP6 (only with <paramref name="useReputableSourceCriteria"/>): a ClinVar germline
+    /// classification of Pathogenic / Likely pathogenic (low-penetrance forms included) or Benign / Likely
+    /// benign. Exact ClinVar terms, also in the VCF <c>CLNSIG</c> spelling; every other value (conflicting,
+    /// uncertain, risk alleles, drug response, …) adds nothing. ClinGen SVI recommends not using PP5 and BP6
+    /// (Biesecker &amp; Harrison 2018, Genet. Med. 20:1687), because the assertion cannot be evaluated and may
+    /// count the same evidence twice, so they are off by default; InterVar still applies them.</item>
     /// </list>
     /// </summary>
     /// <param name="annotation">Annotation of the variant on one transcript.</param>
     /// <param name="populationFrequency">Alternate allele frequency in controls (0–1); null if unknown.</param>
     /// <param name="conservationScore">GERP++ rejected-substitution score of the position.</param>
+    /// <param name="inClinvar">Whether ClinVar holds the variant.</param>
+    /// <param name="clinvarSignificance">ClinVar germline classification.</param>
+    /// <param name="functionalEvidence">Curated functional-study result; null when there is none.</param>
+    /// <param name="lossOfFunctionIsKnownMechanism">Loss of function is a disease mechanism of the gene.</param>
+    /// <param name="maxCredibleAlleleFrequency">Maximum credible allele frequency for the disorder.</param>
+    /// <param name="useReputableSourceCriteria">Apply the retired PP5 / BP6 criteria (InterVar behaviour).</param>
+    /// <param name="pvs1">PVS1 decision-tree result for this variant and transcript.</param>
+    /// <exception cref="ArgumentException">A null variant other than transcript ablation in a
+    /// loss-of-function gene without <paramref name="pvs1"/>.</exception>
     /// <returns>
     /// <see cref="PathogenicityPrediction.ClinicalSignificance"/> is the point total (BA1 counted as −8) and
     /// <see cref="PathogenicityPrediction.ConfidenceScore"/> the posterior probability of pathogenicity
@@ -727,9 +783,11 @@ public static partial class VariantAnnotator
         double? conservationScore = null,
         bool inClinvar = false,
         string? clinvarSignificance = null,
-        IEnumerable<string>? functionalEvidence = null,
+        FunctionalEvidence? functionalEvidence = null,
         bool lossOfFunctionIsKnownMechanism = false,
-        double? maxCredibleAlleleFrequency = null)
+        double? maxCredibleAlleleFrequency = null,
+        bool useReputableSourceCriteria = false,
+        Pvs1Assessment? pvs1 = null)
     {
         ValidateFrequency(populationFrequency, nameof(populationFrequency));
         ValidateFrequency(maxCredibleAlleleFrequency, nameof(maxCredibleAlleleFrequency));
@@ -746,16 +804,16 @@ public static partial class VariantAnnotator
         bool nullVariant = terms.Any(t => t is ConsequenceType.StopGained or ConsequenceType.FrameshiftVariant
             or ConsequenceType.SpliceDonorVariant or ConsequenceType.SpliceAcceptorVariant
             or ConsequenceType.StartLost or ConsequenceType.TranscriptAblation);
-        bool pvs1 = nullVariant && lossOfFunctionIsKnownMechanism;
-        if (pvs1)
-            Add(VeryStrong, "PVS1: Null variant in a gene where loss of function is a disease mechanism");
+        bool pvs1Applied = false;
+        // The assessment reads truncation from the protein, so it can find a null variant the terms do not name.
+        if ((nullVariant || pvs1?.Strength is not null) && lossOfFunctionIsKnownMechanism)
+            pvs1Applied = AddPvs1(terms, pvs1, Add);
 
         if (terms.Contains(ConsequenceType.StopLost))
             Add(Moderate, "PM4: Protein length change (stop loss)");
 
-        var functional = functionalEvidence?.FirstOrDefault(f => f.Contains("LOF", StringComparison.OrdinalIgnoreCase));
-        if (functional != null)
-            Add(Strong, $"PS3: {functional}");
+        if (functionalEvidence is not null)
+            AddFunctionalEvidence(functionalEvidence, Add);
 
         bool standAloneBenign = populationFrequency > 0.05;
         if (standAloneBenign)
@@ -765,7 +823,7 @@ public static partial class VariantAnnotator
         else if (populationFrequency == 0)
             Add(Supporting, "PM2_Supporting: Absent from controls");
 
-        AddComputationalEvidence(annotation, conservationScore, pvs1, Add);
+        AddComputationalEvidence(annotation, conservationScore, pvs1Applied, Add);
 
         bool synonymous = terms.Contains(ConsequenceType.SynonymousVariant);
         bool splice = terms.Any(t => t is ConsequenceType.SpliceRegionVariant or ConsequenceType.SpliceDonorVariant
@@ -774,13 +832,17 @@ public static partial class VariantAnnotator
         if (synonymous && !splice && !(conservationScore > ConservedGerpScore))
             Add(-Supporting, "BP7: Synonymous variant without predicted splice impact");
 
-        if (inClinvar && clinvarSignificance != null &&
-            !clinvarSignificance.Contains("Conflicting", StringComparison.OrdinalIgnoreCase))
+        if (useReputableSourceCriteria && inClinvar)
         {
-            if (clinvarSignificance.Contains("Pathogenic", StringComparison.OrdinalIgnoreCase))
-                Add(Supporting, "PP5: ClinVar pathogenic");
-            else if (clinvarSignificance.Contains("Benign", StringComparison.OrdinalIgnoreCase))
-                Add(-Supporting, "BP6: ClinVar benign");
+            switch (ClinVarAssertion(clinvarSignificance))
+            {
+                case > 0:
+                    Add(Supporting, "PP5: ClinVar pathogenic");
+                    break;
+                case < 0:
+                    Add(-Supporting, "BP6: ClinVar benign");
+                    break;
+            }
         }
 
         var classification = standAloneBenign ? PathogenicityClass.Benign : ClassifyByPoints(points);
@@ -798,6 +860,80 @@ public static partial class VariantAnnotator
     {
         if (frequency is { } value && !(value >= 0 && value <= 1))
             throw new ArgumentOutOfRangeException(name, value, "An allele frequency lies in [0, 1].");
+    }
+
+    // PVS1 at the strength of the decision tree; false when the tree says it does not apply.
+    private static bool AddPvs1(
+        IReadOnlyList<ConsequenceType> terms, Pvs1Assessment? assessment, Action<int, string> add)
+    {
+        assessment ??= terms.Contains(ConsequenceType.TranscriptAblation)
+            ? new Pvs1Assessment(EvidenceStrength.VeryStrong, "Full gene deletion")
+            : throw new ArgumentException(
+                "PVS1 strength depends on the transcript structure: pass the result of AssessPvs1.", nameof(assessment));
+        if (assessment.Strength is not { } strength)
+            return false;
+
+        string code = strength == EvidenceStrength.VeryStrong ? "PVS1" : $"PVS1_{strength}";
+        add(PointsOf(strength), $"{code}: {assessment.Path}");
+        return true;
+    }
+
+    private static int PointsOf(EvidenceStrength strength) => strength switch
+    {
+        EvidenceStrength.Supporting => Supporting,
+        EvidenceStrength.Moderate => Moderate,
+        EvidenceStrength.Strong => Strong,
+        EvidenceStrength.VeryStrong => VeryStrong,
+        _ => throw new ArgumentOutOfRangeException(nameof(strength), strength, "Unknown evidence strength.")
+    };
+
+    // PS3 (damaging) / BS3 (no damaging effect), Richards et al. 2015, at the strength of Brnich et al. 2019.
+    private static void AddFunctionalEvidence(FunctionalEvidence evidence, Action<int, string> add)
+    {
+        int weight = PointsOf(evidence.Strength);
+        (string code, int sign, string text) = evidence.Outcome switch
+        {
+            FunctionalStudyOutcome.Damaging => ("PS3", 1, "Functional studies support a damaging effect"),
+            FunctionalStudyOutcome.NoDamagingEffect => ("BS3", -1, "Functional studies show no damaging effect"),
+            FunctionalStudyOutcome.Inconclusive => ("", 0, ""),
+            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence.Outcome, "Unknown functional outcome.")
+        };
+        if (sign == 0)
+            return;
+
+        // ClinGen notation: the criterion code carries the strength when it is not the default.
+        if (evidence.Strength != EvidenceStrength.Strong)
+            code += $"_{evidence.Strength}";
+        add(sign * weight, $"{code}: {(string.IsNullOrWhiteSpace(evidence.Source) ? text : evidence.Source)}");
+    }
+
+    // ClinVar germline classification terms (lower case). Aggregates join them with "/".
+    private static readonly HashSet<string> ClinVarPathogenicTerms = new(StringComparer.Ordinal)
+    {
+        "pathogenic", "likely pathogenic", "pathogenic, low penetrance", "likely pathogenic, low penetrance"
+    };
+
+    private static readonly HashSet<string> ClinVarBenignTerms = new(StringComparer.Ordinal)
+    {
+        "benign", "likely benign"
+    };
+
+    private static readonly char[] ClinVarValueSeparators = ['|', ';'];
+
+    // +1 for a pathogenic assertion, -1 for a benign one, 0 otherwise. In CLNSIG spaces are underscores and
+    // the germline classification precedes the other values ("|drug_response"; "; " on the web pages).
+    private static int ClinVarAssertion(string? significance)
+    {
+        if (string.IsNullOrWhiteSpace(significance))
+            return 0;
+
+        var terms = significance.Split(ClinVarValueSeparators)[0]
+            .Replace('_', ' ')
+            .ToLowerInvariant()
+            .Split('/', StringSplitOptions.TrimEntries);
+        if (Array.TrueForAll(terms, ClinVarPathogenicTerms.Contains))
+            return 1;
+        return Array.TrueForAll(terms, ClinVarBenignTerms.Contains) ? -1 : 0;
     }
 
     // PP3 / BP4: counted once, only when several computational predictions agree (Richards et al. 2015).

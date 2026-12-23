@@ -1006,12 +1006,14 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
     #region CIBERSORT nu-SVR Deconvolution (DeconvoluteImmuneCellsNuSvr, LoadSignatureMatrix)
 
     // Tolerance for planted-truth fraction recovery. nu-SVR is a regularised, epsilon-insensitive
-    // (robust) estimator, so recovered fractions approximate — but do not exactly equal — the
-    // planted fractions; the tube width and z-standardisation introduce a small, bounded deviation.
+    // (robust) estimator and the SMO solver stops at its tolerance (0.001), so recovered fractions approximate — but do not
+    // exactly equal — the planted fractions (the real CIBERSORT/e1071 run recovers the 22-type default matrix to ~1e-4 and
+    // reports ~1e-6 for absent types, see ImmuneAnalyzer_CibersortReference_Tests).
     private const double NuSvrRecoveryTolerance = 0.025;
 
-    // Tolerance for agreement with the scikit-learn / libsvm NuSVR reference (cross-implementation).
-    private const double NuSvrReferenceTolerance = 2e-3;
+    // Tolerance for agreement with the e1071 (LIBSVM) reference of the CIBERSORT core algorithm. C# and R run the same
+    // arithmetic on the same doubles, so the real agreement is ~1e-15; the bound only leaves room for libm differences.
+    private const double NuSvrReferenceTolerance = 1e-9;
 
     /// <summary>
     /// Builds a synthetic bulk mixture m = B·f from a signature matrix B and planted fractions f.
@@ -1073,16 +1075,21 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         });
     }
 
-    // NSVR-M2 — Cross-implementation reference match against scikit-learn 1.6.1 NuSVR (libsvm).
-    // Identical standardized linear problem; selected nu = 0.75 (lowest RMSE); sklearn normalized
-    // fractions = [0.508497, 0.179491, 0.312012]. This is the decisive correctness check: it would
-    // FAIL for any solver that does not faithfully implement the Schölkopf (2000) nu-SVR dual.
-    // Evidence: scikit-learn NuSVR(kernel='linear', nu, C=1.0) — verbatim reference numbers
-    // recomputed this session; Schölkopf et al. (2000), Neural Computation 12:1207.
+    // NSVR-M2 — Cross-implementation reference match against the REAL CIBERSORT core algorithm (R e1071::svm = LIBSVM).
+    // R: svm(X, y, type = "nu-regression", kernel = "linear", nu, scale = FALSE) on the globally standardised signature matrix
+    // and the standardised mixture, nu in {0.25, 0.5, 0.75}, weights clipped at 0 and divided by their sum, lowest RMSE wins
+    // (tools/review/oracles/B26/cibersort_toy_oracle.R, case toy_all):
+    //   selected nu = 0.25, fractions = [0.5908624569000885, 0.10964913584442743, 0.299488407255484],
+    //   Correlation 0.9852599454718438, RMSE 0.4898460706624863.
+    // History: this test used to pin scikit-learn numbers (0.508497 / 0.179491 / 0.312012, nu = 0.75) computed on a matrix
+    // standardised PER COLUMN — not what CIBERSORT does (one mean and one sd for the whole matrix); the faithful pipeline selects
+    // nu = 0.25 here. This is the decisive correctness check: it fails for any solver or standardisation that deviates from
+    // CIBERSORT/LIBSVM.
+    // Evidence: CIBERSORT R script v1.04 (CoreAlg); Newman et al. (2015); Chang & Lin (2011) LIBSVM.
     [Test]
     public void DeconvoluteImmuneCellsNuSvr_MatchesLibsvmNuSvrReference()
     {
-        // Arrange — 3 cell types, 3 disjoint markers each (same matrix used against sklearn).
+        // Arrange — 3 cell types, 3 disjoint markers each (same matrix used against R).
         var signature = new Dictionary<string, IReadOnlyDictionary<string, double>>
         {
             ["TypeA"] = new Dictionary<string, double> { ["a1"] = 10, ["a2"] = 8, ["a3"] = 6 },
@@ -1092,10 +1099,10 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         var planted = new Dictionary<string, double> { ["TypeA"] = 0.5, ["TypeB"] = 0.2, ["TypeC"] = 0.3 };
         var mixture = BuildPlantedMixture(signature, planted);
 
-        // scikit-learn 1.6.1 NuSVR reference (selected nu = 0.75), normalized after zero-clip.
-        const double refA = 0.508497;
-        const double refB = 0.179491;
-        const double refC = 0.312012;
+        // R e1071 reference (selected nu = 0.25), clipped at 0 and normalised.
+        const double refA = 0.5908624569000885;
+        const double refB = 0.10964913584442743;
+        const double refC = 0.299488407255484;
 
         // Act
         var result = ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr(mixture, signature);
@@ -1103,14 +1110,18 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(result.BestNu, Is.EqualTo(0.75).Within(ExactTolerance),
-                "the lowest-RMSE nu for this problem is 0.75 (matches sklearn selection)");
+            Assert.That(result.BestNu, Is.EqualTo(0.25).Within(ExactTolerance),
+                "the lowest-RMSE nu for this problem is 0.25 (R which.min(rmse))");
             Assert.That(result.CellFractions["TypeA"], Is.EqualTo(refA).Within(NuSvrReferenceTolerance),
-                "TypeA fraction must match the libsvm/sklearn NuSVR reference");
+                "TypeA fraction must match the e1071/LIBSVM reference");
             Assert.That(result.CellFractions["TypeB"], Is.EqualTo(refB).Within(NuSvrReferenceTolerance),
-                "TypeB fraction must match the libsvm/sklearn NuSVR reference");
+                "TypeB fraction must match the e1071/LIBSVM reference");
             Assert.That(result.CellFractions["TypeC"], Is.EqualTo(refC).Within(NuSvrReferenceTolerance),
-                "TypeC fraction must match the libsvm/sklearn NuSVR reference");
+                "TypeC fraction must match the e1071/LIBSVM reference");
+            Assert.That(result.Correlation, Is.EqualTo(0.9852599454718438).Within(NuSvrReferenceTolerance),
+                "CIBERSORT 'Correlation' (standardised scale)");
+            Assert.That(result.Rmse, Is.EqualTo(0.4898460706624863).Within(NuSvrReferenceTolerance),
+                "CIBERSORT 'RMSE' (standardised scale)");
         });
     }
 
@@ -1403,10 +1414,10 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
 
     // NSVR-S10 — ν-parameter effect: holding the problem fixed, the recovered weight vector depends
     // on ν (the ε-insensitive tube width / SV-fraction budget). A single-ν sweep at ν = 0.25 yields a
-    // materially different fraction than at ν = 0.75 for the disjoint 3×3 problem, and each run reports
+    // different fraction than at ν = 0.75 for the disjoint 3×3 problem, and each run reports
     // the ν it was given. This proves ν is wired through the solver, not ignored.
-    // Reference numbers (this session, matching the C# engine):
-    //   ν = 0.25 → TypeA ≈ 0.7374 ; ν = 0.75 → TypeA ≈ 0.5085 (= sklearn-matched 0.508464).
+    // Reference numbers (R e1071, cibersort_toy_oracle.R cases toy_nu0.25 / toy_nu0.75):
+    //   ν = 0.25 → TypeA = 0.5908624569000885 ; ν = 0.75 → TypeA = 0.5000698124166165.
     // Evidence: Schölkopf et al. (2000) — ν bounds the SV fraction / tube width, so it changes the fit.
     [Test]
     public void DeconvoluteImmuneCellsNuSvr_NuParameterChangesSolution()
@@ -1432,13 +1443,13 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
                 "a single-ν sweep must report the ν it was given (0.25)");
             Assert.That(highNu.BestNu, Is.EqualTo(0.75).Within(ExactTolerance),
                 "a single-ν sweep must report the ν it was given (0.75)");
-            Assert.That(lowNu.CellFractions["TypeA"], Is.EqualTo(0.7374).Within(5e-4),
-                "at ν = 0.25 the recovered TypeA fraction matches the engine reference ≈ 0.7374");
-            Assert.That(highNu.CellFractions["TypeA"], Is.EqualTo(0.508464).Within(NuSvrReferenceTolerance),
-                "at ν = 0.75 the recovered TypeA fraction matches the sklearn reference ≈ 0.508464");
+            Assert.That(lowNu.CellFractions["TypeA"], Is.EqualTo(0.5908624569000885).Within(NuSvrReferenceTolerance),
+                "at ν = 0.25 the recovered TypeA fraction matches the e1071 reference");
+            Assert.That(highNu.CellFractions["TypeA"], Is.EqualTo(0.5000698124166165).Within(NuSvrReferenceTolerance),
+                "at ν = 0.75 the recovered TypeA fraction matches the e1071 reference");
             Assert.That(Math.Abs(lowNu.CellFractions["TypeA"] - highNu.CellFractions["TypeA"]),
-                Is.GreaterThan(1e-3),
-                "ν must materially change the recovered solution (ν is genuinely wired through the solver)");
+                Is.GreaterThan(1e-2),
+                "ν must change the recovered solution (ν is genuinely wired through the solver)");
         });
     }
 
@@ -1561,12 +1572,15 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         });
     }
 
-    // Tolerance for planted-truth recovery on the FULL bundled ABIS matrix. Unlike the disjoint-marker
-    // synthetic matrix (NSVR-M1, ≤0.025), ABIS has 1296 shared genes spanning ~4 orders of magnitude;
-    // after z-standardisation the epsilon-insensitive (robust) nu-SVR recovers the proportions of
-    // well-separated lineages to within a small bounded deviation. This is the genuine recovery quality
-    // of the unmodified engine on the real matrix — not a weakened assertion.
+    // Tolerance for planted-truth recovery on the FULL bundled ABIS matrix. ABIS has 1296 shared genes spanning ~4 orders of
+    // magnitude; the epsilon-insensitive (robust) nu-SVR run by the real CIBERSORT/e1071 recovers a planted 0.6/0.4 NK/Monocyte
+    // mixture to 1e-5 and reports absent cell types as ~1e-6 (not exactly 0: SMO stops at its tolerance 0.001). Both numbers
+    // are R's own output (cibersort_toy_oracle.R, cases abis_nk_monoc / abis_monoc_pure); the bound below is a loose
+    // planted-truth bound, the exact R agreement is asserted in ImmuneAnalyzer_CibersortReference_Tests.
     private const double AbisRecoveryTolerance = 0.06;
+
+    // Largest fraction R reports for a cell type that is absent from the mixture (2.9e-6 on these cases), with margin.
+    private const double AbisAbsentTolerance = 1e-5;
 
     // ABIS-B3 — Planted-truth deconvolution on the BUNDLED ABIS matrix: bulk = ABIS·f for a known f,
     // nu-SVR must recover f (same evidence-based m = B·f pattern as NSVR-M1, on the real bundled
@@ -1598,12 +1612,16 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
                     $"nu-SVR on the bundled ABIS matrix must recover the planted fraction for {kvp.Key} (planted {kvp.Value})");
             }
 
-            // Every cell type absent from the mixture must recover an exactly-zero fraction.
+            // Every cell type absent from the mixture must recover a (numerically) zero fraction — R reports <= 2.9e-6.
             foreach (var ct in abis.Keys.Where(c => !planted.ContainsKey(c)))
             {
-                Assert.That(result.CellFractions[ct], Is.EqualTo(0.0).Within(1e-9),
-                    $"absent cell type {ct} must recover a zero fraction");
+                Assert.That(result.CellFractions[ct], Is.EqualTo(0.0).Within(AbisAbsentTolerance),
+                    $"absent cell type {ct} must recover a (numerically) zero fraction");
             }
+
+            // R e1071: NK 0.5999908702350415, Monocytes C 0.39999570045324323 (Correlation 0.99999999998606548).
+            Assert.That(result.CellFractions["NK"], Is.EqualTo(0.5999908702350415).Within(NuSvrReferenceTolerance));
+            Assert.That(result.CellFractions["Monocytes C"], Is.EqualTo(0.39999570045324323).Within(NuSvrReferenceTolerance));
 
             Assert.That(result.CellFractions["NK"], Is.GreaterThan(result.CellFractions["Monocytes C"]),
                 "the dominant planted type (NK, 0.60) must have the larger recovered fraction");
@@ -1616,10 +1634,10 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         });
     }
 
-    // ABIS-B4 — Single-population planted truth on the bundled ABIS matrix recovers EXACTLY.
-    // bulk = ABIS·(Monocytes C = 1.0) → fraction 1.0 for Monocytes C, 0 elsewhere, correlation 1.0.
-    // This is the exact, discriminating planted-truth case: a wrong solver or a corrupted matrix
-    // would not return a clean one-hot recovery.
+    // ABIS-B4 — Single-population planted truth on the bundled ABIS matrix recovers (almost) exactly.
+    // bulk = ABIS·(Monocytes C = 1.0) → fraction 0.99998744596872158 for Monocytes C (R e1071), <= 3.1e-6 elsewhere,
+    // correlation 0.99999999998257. This is the discriminating planted-truth case: a wrong solver or a corrupted matrix
+    // would not return a near one-hot recovery.
     // Evidence: m = B·e_k planted-truth construction; Newman et al. (2015) nu-SVR recovery.
     [Test]
     public void LoadBundledAbisSignatureMatrix_SinglePopulationPlantedTruth_RecoversExactly()
@@ -1635,15 +1653,15 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(result.CellFractions["Monocytes C"], Is.EqualTo(1.0).Within(1e-6),
-                "a pure Monocytes-C bulk must deconvolute to fraction 1.0 for Monocytes C");
+            Assert.That(result.CellFractions["Monocytes C"], Is.EqualTo(0.99998744596872158).Within(NuSvrReferenceTolerance),
+                "a pure Monocytes-C bulk must deconvolute to fraction ≈ 1 for Monocytes C (R e1071: 0.99998744596872158)");
             foreach (var ct in abis.Keys.Where(c => c != "Monocytes C"))
             {
-                Assert.That(result.CellFractions[ct], Is.EqualTo(0.0).Within(1e-6),
-                    $"a pure Monocytes-C bulk must recover 0 for {ct}");
+                Assert.That(result.CellFractions[ct], Is.EqualTo(0.0).Within(AbisAbsentTolerance),
+                    $"a pure Monocytes-C bulk must recover ≈ 0 for {ct}");
             }
-            Assert.That(result.Correlation, Is.EqualTo(1.0).Within(1e-6),
-                "a single-population reconstruction must correlate perfectly with the bulk");
+            Assert.That(result.Correlation, Is.EqualTo(0.99999999998257494).Within(NuSvrReferenceTolerance),
+                "a single-population reconstruction must correlate perfectly with the bulk (R: 0.99999999998257)");
         });
     }
 
@@ -1662,6 +1680,86 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
             Assert.That(b["T CD8 Memory"]["CD8A"], Is.EqualTo(a["T CD8 Memory"]["CD8A"]).Within(ExactTolerance),
                 "a sampled value must be identical across loads");
         });
+    }
+
+    // ABIS-B6 — The two gene symbols that Excel had turned into date serials in the supplementary xlsx are restored.
+    // Evidence: in mmc6.xlsx (Table S5, sheet "ABIS-Seq") two rows carry the numbers 43161 and 43162 (the Excel serials of
+    // 2-Mar-2018 and 3-Mar-2018, i.e. gene names auto-converted to dates); the authors' own matrix (github.com/giannimonaco/ABIS,
+    // data/sigmatrixRNAseq.txt) has MARC2 and MARCH3 at those rows with identical values (max |difference| 5.6e-17 over all cells).
+    [Test]
+    public void LoadBundledAbisSignatureMatrix_ExcelDateArtefactsAreRestoredToGeneSymbols()
+    {
+        var matrix = ImmuneAnalyzer.LoadBundledAbisSignatureMatrix();
+        var genes = matrix.Values.SelectMany(d => d.Keys).ToHashSet();
+        Assert.Multiple(() =>
+        {
+            Assert.That(genes, Does.Contain("MARCH3"));
+            Assert.That(genes, Does.Contain("MARC2"));
+            Assert.That(genes, Does.Not.Contain("43161"));
+            Assert.That(genes, Does.Not.Contain("43162"));
+            Assert.That(genes.Any(g => g.All(char.IsDigit)), Is.False, "no gene symbol is a bare number (a spreadsheet date artefact)");
+        });
+    }
+
+    #endregion
+
+    #region LoadSignatureMatrix — strict parsing (CIBERSORT: unique row names, no missing values)
+
+    // R read.table(row.names = 1) refuses duplicate row names; the CIBERSORT script requires "no missing values".
+    [Test]
+    public void LoadSignatureMatrix_DuplicateGeneSymbol_Throws()
+    {
+        var lines = new[] { "Gene symbol\tA\tB", "G1\t1\t2", "G2\t3\t4", "G1\t5\t6" };
+        var ex = Assert.Throws<FormatException>(() => ImmuneAnalyzer.LoadSignatureMatrix(lines))!;
+        Assert.That(ex.Message, Does.Contain("G1"));
+    }
+
+    [Test]
+    public void LoadSignatureMatrix_DuplicateCellTypeName_Throws()
+    {
+        var lines = new[] { "Gene symbol\tA\tA", "G1\t1\t2" };
+        Assert.Throws<FormatException>(() => ImmuneAnalyzer.LoadSignatureMatrix(lines));
+    }
+
+    [Test]
+    public void LoadSignatureMatrix_EmptyCellTypeNameOrGeneSymbol_Throws()
+    {
+        Assert.Throws<FormatException>(() => ImmuneAnalyzer.LoadSignatureMatrix(new[] { "Gene symbol\tA\t", "G1\t1\t2" }));
+        Assert.Throws<FormatException>(() => ImmuneAnalyzer.LoadSignatureMatrix(new[] { "Gene symbol\tA", "\t1" }));
+    }
+
+    [TestCase("NaN")]
+    [TestCase("Infinity")]
+    [TestCase("-Infinity")]
+    public void LoadSignatureMatrix_NonFiniteValue_Throws(string value)
+    {
+        Assert.Throws<FormatException>(() => ImmuneAnalyzer.LoadSignatureMatrix(new[] { "Gene symbol\tA", $"G1\t{value}" }));
+    }
+
+    [Test]
+    public void LoadSignatureMatrix_QuotedFields_AreUnquoted()
+    {
+        // LM22.txt is distributed as a quoted table; R read.table strips the quotes.
+        var m = ImmuneAnalyzer.LoadSignatureMatrix(new[]
+        {
+            "\"Gene symbol\"\t\"B cells naive\"\t\"T cells CD8\"",
+            "\"ABCB4\"\t\"555.7\"\t\"12\"",
+            "ACAP1\t\"3.5\"\t8",
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(m.Keys, Is.EquivalentTo(new[] { "B cells naive", "T cells CD8" }));
+            Assert.That(m["B cells naive"]["ABCB4"], Is.EqualTo(555.7));
+            Assert.That(m["T cells CD8"]["ACAP1"], Is.EqualTo(8.0));
+            Assert.That(m["B cells naive"]["ACAP1"], Is.EqualTo(3.5));
+        });
+    }
+
+    [Test]
+    public void LoadSignatureMatrix_GeneSymbolsAreCaseSensitive()
+    {
+        var m = ImmuneAnalyzer.LoadSignatureMatrix(new[] { "Gene symbol\tA", "Cd3d\t1", "CD3D\t2" });
+        Assert.That(m["A"], Has.Count.EqualTo(2), "CIBERSORT matches gene names exactly");
     }
 
     #endregion
