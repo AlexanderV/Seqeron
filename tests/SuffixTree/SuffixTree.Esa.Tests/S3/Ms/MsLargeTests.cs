@@ -158,6 +158,28 @@ public class MsLargeTests : LargeFixtureBase
     [TestCase(TwoTo31 + 10)]
     public void TheDeepStream_APowKB(long n) => DeepStream(PeriodicText.AkB(n, 1000));
 
+    /// <summary>
+    /// <c>Locate</c> over the top ranks of a container of 2^31 + 10 symbols (a hole with the real bytes of both ends, 5-byte positions): the ranks and the positions are above 2^31 / below it, the page starts at a rank above 2^31. The closed form of
+    /// <c>a^n</c>: <c>SA[r] = n - r</c>.
+    /// </summary>
+    [Test]
+    public void Locate_AtTheTopRanksAbove2e31_ReadsThePositionsOfTheClosedForm()
+    {
+        long n = TwoTo31 + 10;
+        ClosedFormText f = new PowerOfA(n);
+        SparseSpec spec = SparseSpec.For(f, 0, psi: true, rmq: false);
+        string path = WriteContainer("ms-locate", spec, SparseContainer.EndPatches(f, SparseContainer.Plan(spec), 4096));
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Checked });
+        var positions = new long[8];
+        Assert.That(MatchingStatistics.Locate(tree, n - 5, n, 2, positions), Is.EqualTo(4));
+        Assert.That(positions.Take(4), Is.EqualTo(new long[] { 3, 2, 1, 0 }), "ranks n - 3 .. n of the interval [n - 5, n] after skipping two");
+        Assert.That(MatchingStatistics.Locate(tree, TwoTo31 + 6, n, 0, positions), Is.EqualTo(5));
+        Assert.That(positions.Take(5), Is.EqualTo(new long[] { 4, 3, 2, 1, 0 }), "a page that starts at a rank above 2^31");
+        Assert.That(MatchingStatistics.Locate(tree, TwoTo31 + 6, n, 3, positions.AsSpan(0, 1)), Is.EqualTo(1));
+        Assert.That(positions[0], Is.EqualTo(1), "the skip is added to a rank above 2^31 before it is read");
+        TestContext.Out.WriteLine("S34-REPORT definition=locate-above-2e31 n=" + n);
+    }
+
     /// <summary>R7 (c): over a sparse container (a hole: a few MB on disk) of one symbol more than the stated n, without the RMQ section, the public members refuse by name before they read anything; with the section they do not refuse on the limit.</summary>
     [Test]
     public void AboveTheStatedN_IsUnsupportedByName_OverASparseContainer()

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BedParser.Intersect",
   "docRef": "Seqeron.Genomics/BedParser.cs#L319",
-  "description": "Find intersecting regions between two BED datasets. Returns overlapping portions of features.",
+  "description": "Find intersecting regions between two BED datasets, like bedtools intersect: one record per overlapping (A, B) pair with the overlapping part as coordinates and A's name, score and strand.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,6 +19,17 @@
         "type": "string",
         "description": "Second BED format content (reference features)",
         "minLength": 1
+      },
+      "sameStrand": {
+        "type": "boolean",
+        "description": "bedtools -s: report overlaps only between features on the same strand ('+' or '-')",
+        "default": false
+      },
+      "format": {
+        "type": "string",
+        "description": "BED format of both contents: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)",
+        "enum": ["bed3", "bed4", "bed5", "bed6", "bed12", "auto"],
+        "default": "auto"
       }
     },
     "required": ["contentA", "contentB"]

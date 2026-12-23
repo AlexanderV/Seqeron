@@ -2402,7 +2402,8 @@ public static partial class MiRnaAnalyzer
 
     /// <summary>
     /// TargetScan's "Conserved" call for a site (<c>selectConservationForThisSite</c>): conserved
-    /// iff Bls ≥ the threshold for its site type; a 6mer is never conserved.
+    /// iff Bls ≥ the threshold for its site type; a 6mer is never conserved, and neither are offset 6mers and
+    /// centered sites (<c>false</c> for every type other than 8mer / 7mer-m8 / 7mer-A1).
     /// </summary>
     /// <param name="branchLengthScore">The branch-length score from <see cref="ComputeBranchLengthScore"/>.</param>
     /// <param name="siteType">The site type.</param>
@@ -2710,9 +2711,9 @@ public static partial class MiRnaAnalyzer
     }
 
     /// <summary>
-    /// Finds pre-miRNA hairpins by folding each candidate window with the validated Zuker–Stiegler
-    /// MFE engine (<see cref="Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure"/>,
-    /// RNA-STRUCT-001) and deriving the hairpin features (single terminal loop, paired-stem count,
+    /// Finds pre-miRNA hairpins from one banded Zuker–Stiegler MFE fill over all candidate windows
+    /// (<see cref="Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe"/>, RNA-STRUCT-001); the
+    /// structure is traced only for windows that pass the MFEI screen. It derives the hairpin features (single terminal loop, paired-stem count,
     /// ΔG°, AMFE, MFEI) from the ACTUAL MFE dot-bracket structure. This is the scan behind the default of
     /// <see cref="FindPreMiRnaHairpins"/> (which maps its windows onto <see cref="PreMiRna"/> with mature/star
     /// labels); the consecutive-pairing screen is its opt-in alternative (useConsecutiveScreen = true).
@@ -2759,7 +2760,7 @@ public static partial class MiRnaAnalyzer
         // structure is). Those tracebacks are independent folds: they run in parallel and are emitted in the sequential
         // order (start ascending, length ascending).
         var screened = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe(
-                upper, minHairpinLength, maxHairpinLength, 1, minLoopSize)
+                upper, minHairpinLength, maxHairpinLength, 1, FolderMinLoop(minLoopSize, upper))
             .Where(w => MfeIndexOrZero(w.FreeEnergy, w.Length, w.Sequence.CalculateGcContentFast()) >= minMfei)
             .ToList();
 
@@ -2784,6 +2785,10 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // A hairpin loop cannot exceed the sequence, so capping at its length changes no fold (no pair is possible either way);
+    // it keeps the folder's minLoopSize + 1 / + 2 bounds from overflowing for huge caller values.
+    private static int FolderMinLoop(int minLoopSize, string sequence) => Math.Min(minLoopSize, sequence.Length);
+
     /// <summary>
     /// Folds a single candidate with the MFE engine and, if its MFE structure is a single dominant
     /// hairpin meeting the pre-miRNA structural thresholds, returns the derived features; otherwise
@@ -2801,7 +2806,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         return AssessFoldedHairpin(
-            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, minLoopSize), minMfei);
+            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, FolderMinLoop(minLoopSize, candidate)), minMfei);
     }
 
     // Shared core of AssessHairpinByMfe and the window scan: the structural (single hairpin, ≥ 16 bp, loop 3–25 nt)
@@ -3470,7 +3475,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return null;
 
-        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize);
+        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, FolderMinLoop(minLoopSize, sequence));
         string seq = mfe.Sequence;
         int n = seq.Length;
         if (n == 0)
@@ -3499,7 +3504,7 @@ public static partial class MiRnaAnalyzer
     /// background/shuffled sequence using the bundled trained logistic-regression model over the
     /// published structure/sequence features (see <see cref="PreMiRnaFeatures"/>). This is an OPT-IN
     /// method — the existing detection methods (<see cref="FindPreMiRnaHairpins"/>,
-    /// <see cref="FindPreMiRnaHairpinsByMfe"/>) and their defaults are unchanged. The model was
+    /// <see cref="FindPreMiRnaHairpinsByMfe"/>) are unaffected by this classifier. The model was
     /// trained from PUBLIC-DOMAIN miRBase precursors against dinucleotide-shuffled negatives
     /// (Bonnet et al. 2004 convention); NO trained GPL miRDeep2 code or weights are used.
     /// <para>
@@ -3578,6 +3583,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         const double Epsilon = 0.0000001; // randfold.c: epsilon for comparing doubles
+        minLoopSize = FolderMinLoop(minLoopSize, sequence);
         double mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize).FreeEnergy;
         int lowerOrEqual = 0;
         for (int i = 0; i < iterations; i++)

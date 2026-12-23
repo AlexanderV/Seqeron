@@ -14,7 +14,7 @@ Friedman 2009 branch-length score (Bls) of a site on a Newick or bundled TargetS
 
 ## Description
 
-Total branch length of the minimal subtree connecting `speciesWithSite`, rounded to 4 decimals (targetscan_70_BL_PCT.pl getBranchLength); one species, none, or species that are not leaves give 0. Provide exactly one tree: `newick` (passed unchanged to `PhylogeneticAnalyzer.ParseNewick`; single-line recommended, the tool does not normalise whitespace) or `targetScanBin` 1-10 (bundled TargetScan 7.0 `Tree.bin_NN`, 84 species as NCBI taxonomy ids).
+Total branch length of the minimal subtree connecting `speciesWithSite`, rounded to 4 decimals (targetscan_70_BL_PCT.pl getBranchLength); one species, none, or species that are not leaves give 0. Provide exactly one tree: `newick` (passed unchanged to `PhylogeneticAnalyzer.ParseNewick`; whitespace between tokens is skipped since B13 F52, so raw multi-line trees parse) or `targetScanBin` 1-10 (bundled TargetScan 7.0 `Tree.bin_NN`, 84 species as NCBI taxonomy ids).
 
 ## Core Documentation Reference
 

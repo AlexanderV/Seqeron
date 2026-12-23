@@ -679,7 +679,13 @@ public static class PhylogeneticAnalyzer
     /// unquoted label or a number. Unquoted labels end at whitespace. Single-quoted labels
     /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks. Underscores are kept as-is
     /// (same as Biopython 1.88 <c>Bio.Phylo.read(..., "newick")</c>).
+    /// Every <c>:</c> must be followed by a number (sign, decimal point and exponent allowed);
+    /// an omitted branch length is written without the <c>:</c>.
     /// </summary>
+    /// <exception cref="ArgumentException">The input is null, empty or whitespace.</exception>
+    /// <exception cref="FormatException">Unbalanced parentheses, trailing input, unterminated quoted
+    /// label, excessive nesting, or a <c>:</c> not followed by a numeric branch length. Biopython 1.88
+    /// is lenient here (it drops the colon or splits the token); this parser follows the grammar.</exception>
     public static PhyloNode ParseNewick(string newick)
     {
         if (string.IsNullOrWhiteSpace(newick))
@@ -843,8 +849,14 @@ public static class PhylogeneticAnalyzer
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Reads the branch length that must follow a <c>:</c>. The Newick grammar requires a number
+    /// there (Olsen: <c>branch_length ==&gt; signed_number | unsigned_number</c>; Felsenstein: "a real
+    /// number, with or without decimal point"), so an empty or unparsable token is rejected.
+    /// </summary>
     private static double ParseNumber(string newick, ref int pos)
     {
+        int start = pos;
         var sb = new StringBuilder();
         while (pos < newick.Length &&
                (char.IsDigit(newick[pos]) || newick[pos] == '.' ||
@@ -856,7 +868,10 @@ public static class PhylogeneticAnalyzer
         }
         // Use InvariantCulture: Newick format always uses '.' as decimal separator
         // regardless of the system locale (Wikipedia grammar: Length → ":" number).
-        return double.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val) ? val : 0;
+        if (!double.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+            throw new FormatException(
+                $"Malformed Newick string: ':' must be followed by a numeric branch length, found '{sb}' at position {start}.");
+        return val;
     }
 
     /// <summary>

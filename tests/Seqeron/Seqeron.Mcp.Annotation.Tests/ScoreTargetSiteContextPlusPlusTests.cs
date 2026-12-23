@@ -108,6 +108,16 @@ public class ScoreTargetSiteContextPlusPlusTests
     }
 
     [Test]
+    public void ScoreTargetSiteContextPlusPlus_SuppliedPlfoldZero_SaContributionZeroAndSaOmitted()
+    {
+        // targetscan_70_context_scores.pl: `if (! $plfold || $plfold eq "NA") { return 0; }` — a supplied 0 is not "compute it".
+        var r = AnnotationTools.ScoreTargetSiteContextPlusPlus(Utr, MiRnaTestSequences.Let7a, 30, 37, "Seed8mer",
+            orfSequence: WorkedExampleOrf, plfoldUnpairedProbability: 0.0);
+        Assert.That(r.Score.SaContribution, Is.EqualTo(0.0));
+        Assert.That(r.Score.OmittedFeatures, Has.Some.StartsWith("SA"));
+    }
+
+    [Test]
     public void ScoreTargetSiteContextPlusPlus_8mer_Contributions_EqualPerlColumns()
     {
         // perl columns of the 8mer 31-38 row (3 decimals): intercept -0.589, 3P -0.048, local AU -0.115, Min_dist 0.004,

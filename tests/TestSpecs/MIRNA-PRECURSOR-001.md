@@ -260,6 +260,10 @@ Rows M4-M17, S1-S4, C1-C2 and the R-F8/F9/F10 rows run the **opt-in consecutive 
 - **Removed from existing file:** Pre-miRNA Tests region from `MiRnaAnalyzerTests.cs` (3 weak tests replaced)
 - **Kept in existing file:** All other tests (reverse complement, base pairing, context, family, utility)
 
+### 5.4b Window-scan equivalence (B13 F51, FU-1/FU-2)
+
+`MiRnaAnalyzer_WindowScanEquivalence_Tests.cs` (Unit/Annotation; MIRNA-PRECURSOR-001, shared with MIRNA-PAIR-001): the MFE-fold window scan (`FindPreMiRnaHairpinsByMfe`, energies read from `RnaSecondaryStructure.CalculateWindowMfe`, structure traced only for windows passing the MFEI screen) equals the previous one-independent-fold-per-window implementation exactly, and `FoldMiRnaDuplex` with `RnaSecondaryStructure.CalculateLoopEnergy` equals the previous duplex loop term (no value change; B13.md F51).
+
 ### 5.5 Final State
 
 | File | Role | Test Count |
