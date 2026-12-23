@@ -14,24 +14,31 @@ Predict imprinted genes from allele-specific methylation differences.
 
 ## Description
 
-Flags candidate imprinted genes from parent-of-origin methylation. A gene is reported when the absolute
-difference between its maternal and paternal methylation is at least `minDifference` (default 0.4). Each
-hit records:
+Flags candidate imprinted genes with an allelic-methylation-difference screen: a gene is reported when the absolute
+difference between its maternal- and paternal-allele methylation fractions (both in [0, 1]) is at least
+`minDifference` (in (0, 1], default 0.4; inclusive). This is the allelic-DMR criterion of genome-wide imprinting
+screens (|Δ| > 0.30 over ≥ 3 probes, Court et al. 2014, Genome Res 24:554; |Δ| > 0.20 with p < 0.001, Akbari et al.
+2022, eLife 11:e77898); the default 0.4 is a library policy stricter than both. Each hit records:
 
-- `parentalOrigin` — **Maternal** when maternal methylation is higher, otherwise **Paternal**.
-- `imprintingScore` — `|diff| / (maternal + paternal + 0.01)`, capped at 1.
-- `hasDMR` — `true` when `|diff| > 0.5` (a differentially methylated region).
+- `parentalOrigin` — **Maternal** when the maternal allele is the more methylated one, otherwise **Paternal** (the
+  methylated parental allele, not the expressed allele).
+- `imprintingScore` — `|diff| / (maternal + paternal + 0.01)`, capped at 1 (a library relative-difference score, not published).
+- `hasDMR` — `true` when `|diff| > 0.5` (library flag, not published).
+
+For a statistical allele-specific test on read counts (Fisher exact + Benjamini–Hochberg, Akbari 2022 defaults) use the
+C# API `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts`. Sequence/epigenomic-feature classifiers (Luedi et
+al. 2005/2007) are trained models whose parameters are not published and are not implemented.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1371](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1371)
+- Source: [EpigeneticsAnalyzer.cs#PredictImprintedGenes](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1371)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `genes` | array | Yes | Per-gene `{ geneId, start, end, maternalMethylation, paternalMethylation }` |
-| `minDifference` | number | No | Minimum allele methylation difference (default 0.4) |
+| `minDifference` | number | No | Minimum allele methylation difference, in (0, 1] (default 0.4) |
 
 ## Output Schema
 
@@ -49,6 +56,7 @@ hit records:
 | Code | Message |
 |------|---------|
 | 1001 | genes cannot be null |
+| — | a methylation fraction outside [0, 1] / not finite, or `minDifference` not in (0, 1] (`ArgumentOutOfRangeException`) |
 
 ## Examples
 

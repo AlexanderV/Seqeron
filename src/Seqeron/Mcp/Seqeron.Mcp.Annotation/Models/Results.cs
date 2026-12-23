@@ -380,7 +380,8 @@ public record AccessibilityRegionDto(
     int End,
     double AccessibilityScore,
     string PeakType,
-    IReadOnlyList<string> NearbyGenes);
+    IReadOnlyList<string> NearbyGenes,
+    int SummitPosition = 0);
 
 /// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
 public record ImprintedGeneInputDto(

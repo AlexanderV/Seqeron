@@ -123,7 +123,13 @@ public static partial class EpigeneticsAnalyzer
         BivalentEnhancer,
 
         /// <summary>Quiescent / low signal (Roadmap Quies) — no mark present.</summary>
-        LowSignal
+        LowSignal,
+
+        /// <summary>
+        /// ZNF genes &amp; repeats (Roadmap ZNF/Rpts) — H3K36me3 together with H3K9me3. Returned by
+        /// <see cref="EpigeneticsAnalyzer.PredictRoadmapChromatinState"/>; appended so the existing ordinals are unchanged.
+        /// </summary>
+        ZnfRepeats
     }
 
     /// <summary>
@@ -144,7 +150,11 @@ public static partial class EpigeneticsAnalyzer
         int End,
         double AccessibilityScore,
         string PeakType,
-        IReadOnlyList<string> NearbyGenes);
+        IReadOnlyList<string> NearbyGenes)
+    {
+        /// <summary>Peak summit position (MACS3 convention: the middle bin among those tied for the maximum score).</summary>
+        public int SummitPosition { get; init; }
+    }
 
     /// <summary>
     /// Represents an imprinted gene prediction.
@@ -155,7 +165,14 @@ public static partial class EpigeneticsAnalyzer
         int End,
         double ImprintingScore,
         string ParentalOrigin,
-        bool HasDMR);
+        bool HasDMR)
+    {
+        /// <summary>Fisher exact p-value of the allelic difference (set by <see cref="EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts"/>).</summary>
+        public double? PValue { get; init; }
+
+        /// <summary>Benjamini–Hochberg adjusted p-value (set by <see cref="EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts"/>).</summary>
+        public double? QValue { get; init; }
+    }
 
     /// <summary>
     /// Represents a genomic feature annotation (e.g. a gene or regulatory element)
@@ -1234,6 +1251,13 @@ public static partial class EpigeneticsAnalyzer
         IEnumerable<(int Start, int End, string Mark, double Signal)> modifications,
         double presenceThreshold = DefaultMarkPresenceThreshold)
     {
+        ArgumentNullException.ThrowIfNull(modifications);
+        return AnnotateHistoneModificationsCore(modifications, presenceThreshold);
+    }
+
+    private static IEnumerable<HistoneModification> AnnotateHistoneModificationsCore(
+        IEnumerable<(int Start, int End, string Mark, double Signal)> modifications, double presenceThreshold)
+    {
         foreach (var (start, end, mark, signal) in modifications)
         {
             var state = InferStateFromMark(mark, signal, presenceThreshold);
@@ -1247,14 +1271,15 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
-    private static ChromatinState InferStateFromMark(string mark, double signal, double presenceThreshold)
+    private static ChromatinState InferStateFromMark(string? mark, double signal, double presenceThreshold)
     {
-        // Mark not present (below the ChromHMM-style binarization call) → no enrichment.
-        if (signal < presenceThreshold)
+        // Mark not present (below the ChromHMM-style binarization call, or not a number) → no enrichment.
+        // `!(signal >= t)` rather than `signal < t`: a NaN signal is absent, not present.
+        if (!(signal >= presenceThreshold) || mark == null)
             return ChromatinState.LowSignal;
 
-        // Single-mark Roadmap signature mapping (Roadmap Epigenomics 15/18-state models).
-        return mark.ToUpperInvariant() switch
+        // Single-mark Roadmap signature mapping (Roadmap Epigenomics 15/18-state models); ASCII case fold (mark names are ASCII).
+        return SequenceCase.ToUpperAscii(mark) switch
         {
             "H3K4ME3" => ChromatinState.ActivePromoter,       // TssA (Liang 2004)
             "H3K4ME1" => ChromatinState.WeakEnhancer,         // Enh, weak without H3K27ac (Rada-Iglesias 2018)
@@ -1272,81 +1297,130 @@ public static partial class EpigeneticsAnalyzer
     #region Chromatin Accessibility
 
     /// <summary>
-    /// Identifies accessible chromatin regions (ATAC-seq like analysis).
+    /// Identifies accessible chromatin regions from a per-position accessibility score track (ATAC-/DNase-seq): the
+    /// <b>MACS3 <c>bdgpeakcall</c></b> narrow-peak caller (Zhang et al. 2008, Genome Biol 9:R137; MACS3
+    /// <c>BedGraph.call_peaks</c>) applied to a score track, each sample being a 1-bp bedGraph bin
+    /// <c>[Position, Position + 1)</c>. For tracks binned wider than 1 bp use the overload with <c>binWidth</c>.
     /// </summary>
+    /// <remarks>
+    /// A sample is above the cutoff when <c>Signal &gt;= threshold</c> (MACS <c>-c</c>); successive above-cutoff bins are
+    /// merged while the gap between them (next start − previous end, in bp) is <b>&lt;= maxGap</b> (MACS <c>-g</c>); a merged
+    /// peak is kept when its length (last end − first start) is <b>&gt;= minWidth</b> (MACS <c>-l</c>). Unsampled positions
+    /// count as below the cutoff. <see cref="AccessibilityRegion.Start"/> is the first bin's start and
+    /// <see cref="AccessibilityRegion.End"/> the last covered base (inclusive; the MACS bed end is <c>End + 1</c>);
+    /// <see cref="AccessibilityRegion.AccessibilityScore"/> is the maximum signal and
+    /// <see cref="AccessibilityRegion.SummitPosition"/> the MACS summit (the middle one of the runs of equal-valued adjacent bins that tie for the maximum; a run's position is its midpoint).
+    /// <see cref="AccessibilityRegion.PeakType"/> is a presentation label only (not part of MACS).
+    /// Verified bin-for-bin against <c>macs3 bdgpeakcall</c> 3.1.0 (EPIGEN-CHROM-001 oracle).
+    /// </remarks>
+    /// <param name="accessibilitySignal">(position, score) samples; order is irrelevant, positions must be distinct.</param>
+    /// <param name="threshold">Score cutoff (inclusive).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
         double threshold = 0.5,
         int minWidth = 100,
         int maxGap = 50)
+        => FindAccessibleRegions(accessibilitySignal, threshold, minWidth, maxGap, binWidth: 1);
+
+    /// <inheritdoc cref="FindAccessibleRegions(IEnumerable{ValueTuple{int, double}}, double, int, int)"/>
+    /// <param name="accessibilitySignal">(bin start, score) samples; each covers <c>[Position, Position + binWidth)</c>.</param>
+    /// <param name="threshold">Score cutoff (inclusive).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <param name="binWidth">Width of every sample's bin in bp (&gt;= 1). <see cref="AccessibilityRegion.End"/> is the
+    /// last covered base, <c>lastBinStart + binWidth − 1</c>.</param>
+    public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
+        IEnumerable<(int Position, double Signal)> accessibilitySignal,
+        double threshold,
+        int minWidth,
+        int maxGap,
+        int binWidth)
     {
+        ArgumentNullException.ThrowIfNull(accessibilitySignal);
+        if (double.IsNaN(threshold))
+            throw new ArgumentOutOfRangeException(nameof(threshold), "The threshold must not be NaN.");
+        ArgumentOutOfRangeException.ThrowIfNegative(minWidth);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+        ArgumentOutOfRangeException.ThrowIfLessThan(binWidth, 1);
+
         var signalList = accessibilitySignal.OrderBy(s => s.Position).ToList();
-
-        if (signalList.Count == 0)
-            yield break;
-
-        int? regionStart = null;
-        int lastPosition = 0;
-        double maxSignal = 0;
-
-        foreach (var (pos, signal) in signalList)
+        for (int i = 0; i < signalList.Count; i++)
         {
-            if (signal >= threshold)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = pos;
-                    maxSignal = signal;
-                }
-                else if (pos - lastPosition > maxGap)
-                {
-                    // End previous region, start new one
-                    if (lastPosition - regionStart.Value >= minWidth)
-                    {
-                        yield return new AccessibilityRegion(
-                            Start: regionStart.Value,
-                            End: lastPosition,
-                            AccessibilityScore: maxSignal,
-                            PeakType: ClassifyPeakType(maxSignal),
-                            NearbyGenes: new List<string>());
-                    }
-                    regionStart = pos;
-                    maxSignal = signal;
-                }
-                else
-                {
-                    maxSignal = Math.Max(maxSignal, signal);
-                }
-
-                lastPosition = pos;
-            }
-            else if (regionStart != null && pos - lastPosition > maxGap)
-            {
-                if (lastPosition - regionStart.Value >= minWidth)
-                {
-                    yield return new AccessibilityRegion(
-                        Start: regionStart.Value,
-                        End: lastPosition,
-                        AccessibilityScore: maxSignal,
-                        PeakType: ClassifyPeakType(maxSignal),
-                        NearbyGenes: new List<string>());
-                }
-                regionStart = null;
-                maxSignal = 0;
-            }
+            if (double.IsNaN(signalList[i].Signal))
+                throw new ArgumentException($"The score at position {signalList[i].Position} is NaN.", nameof(accessibilitySignal));
+            if (i > 0 && signalList[i].Position == signalList[i - 1].Position)
+                throw new ArgumentException($"Position {signalList[i].Position} occurs more than once.", nameof(accessibilitySignal));
         }
 
-        // Handle final region
-        if (regionStart != null && lastPosition - regionStart.Value >= minWidth)
-        {
-            yield return new AccessibilityRegion(
-                Start: regionStart.Value,
-                End: lastPosition,
-                AccessibilityScore: maxSignal,
-                PeakType: ClassifyPeakType(maxSignal),
-                NearbyGenes: new List<string>());
-        }
+        return CallAccessiblePeaks(signalList, threshold, minWidth, maxGap, binWidth);
     }
+
+    // MACS3 BedGraph.call_peaks / __close_peak (v3.1.0) on one chromosome. MACS loads a bedGraph with add_loc, which merges
+    // adjacent rows of equal value into one interval, so the summit candidates are runs of equal-valued contiguous bins.
+    private static IEnumerable<AccessibilityRegion> CallAccessiblePeaks(
+        List<(int Position, double Signal)> bins, double cutoff, int minLength, int maxGap, int binWidth)
+    {
+        var runs = new List<(int Start, int End, double Value)>();
+        foreach (var (pos, value) in bins)
+        {
+            if (value < cutoff)
+                continue;
+            if (runs.Count > 0 && runs[^1].End == pos && runs[^1].Value == value)
+                runs[^1] = (runs[^1].Start, pos + binWidth, value);
+            else
+                runs.Add((pos, pos + binWidth, value));
+        }
+
+        bool open = false;
+        int peakStart = 0, lastEnd = 0;
+        double summitValue = 0;
+        var summits = new List<int>();
+
+        foreach (var (start, end, value) in runs)
+        {
+            if (open && start - lastEnd > maxGap)
+            {
+                if (lastEnd - peakStart >= minLength)
+                    yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+                open = false;
+            }
+
+            if (!open)
+            {
+                open = true;
+                peakStart = start;
+                summitValue = 0;
+                summits.Clear();
+            }
+
+            // MACS: `if not summit_value or summit_value < tvalue` restarts the tie list; equal values extend it.
+            int mid = (int)Math.Truncate((start + (double)end) / 2.0);
+            if (summitValue == 0 || summitValue < value)
+            {
+                summits.Clear();
+                summits.Add(mid);
+                summitValue = value;
+            }
+            else if (summitValue == value)
+            {
+                summits.Add(mid);
+            }
+
+            lastEnd = end;
+        }
+
+        if (open && lastEnd - peakStart >= minLength)
+            yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+    }
+
+    private static AccessibilityRegion MakePeak(int start, int endExclusive, double score, List<int> summits) =>
+        new(start, endExclusive - 1, score, ClassifyPeakType(score), new List<string>())
+        {
+            SummitPosition = summits[(int)((summits.Count + 1) / 2.0) - 1]   // MACS: tsummit[int((len+1)/2)-1]
+        };
 
     // Descriptive strength labels for an accessibility peak's normalized [0,1] score.
     // These cutoffs set only the cosmetic PeakType label; they do not affect which
@@ -1369,11 +1443,44 @@ public static partial class EpigeneticsAnalyzer
     #region Imprinting Analysis
 
     /// <summary>
-    /// Predicts imprinted genes based on allele-specific methylation.
+    /// Flags candidate imprinted genes from allele-specific methylation: a gene is reported when its maternal-allele and
+    /// paternal-allele methylation fractions differ by at least <paramref name="minDifference"/> — the allelic-DMR criterion
+    /// of genome-wide imprinting screens (|Δ methylation| &gt; 0.30 over ≥ 3 probes, Court et al. 2014, Genome Res
+    /// 24:554; |Δ| &gt; 0.20 with p &lt; 0.001, Akbari et al. 2022, eLife 11:e77898).
     /// </summary>
+    /// <remarks>
+    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice
+    /// stricter than both published values; <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| / (maternal + paternal +
+    /// 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
+    /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
+    /// hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele. For a statistical
+    /// allele-specific test on read counts use <see cref="PredictImprintedGenesFromAlleleCounts"/>. Sequence/epigenomic-feature
+    /// classifiers (Luedi et al. 2005/2007) are trained models whose parameters are not published, and are not implemented.
+    /// </remarks>
+    /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
+    /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite, or <paramref name="minDifference"/> is not in (0, 1].</exception>
     public static IEnumerable<ImprintedGene> PredictImprintedGenes(
         IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
         double minDifference = 0.4)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (!(minDifference > 0 && minDifference <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in (0, 1].");
+
+        var list = genes.ToList();
+        foreach (var (geneId, _, _, maternal, paternal) in list)
+        {
+            if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
+                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
+        }
+
+        return PredictImprintedGenesCore(list, minDifference);
+    }
+
+    private static IEnumerable<ImprintedGene> PredictImprintedGenesCore(
+        List<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
+        double minDifference)
     {
         foreach (var (geneId, start, end, maternal, paternal) in genes)
         {
@@ -1393,6 +1500,72 @@ public static partial class EpigeneticsAnalyzer
                     HasDMR: diff > 0.5);
             }
         }
+    }
+
+    /// <summary>
+    /// Allele-specific methylation test on read counts: per gene, a two-sided Fisher exact test of the 2×2 table
+    /// (maternal methylated/unmethylated × paternal methylated/unmethylated) (<c>scipy.stats.fisher_exact</c>), Benjamini–Hochberg
+    /// adjusted over all genes; a gene is reported when q &lt; <paramref name="maxQValue"/> and |Δ| &gt; <paramref name="minDifference"/>
+    /// (Akbari et al. 2022, eLife 11:e77898: allelic DMRs at p &lt; 0.001 and |Δ methylation| &gt; 0.20 — defaults here;
+    /// the BH adjustment of p is this library's addition).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ImprintedGene.ImprintingScore"/> is |Δ| = |maternal fraction − paternal fraction|;
+    /// <see cref="ImprintedGene.HasDMR"/> is <c>true</c> (the gene passed the allelic-DMR criterion);
+    /// <see cref="ImprintedGene.PValue"/>/<see cref="ImprintedGene.QValue"/> are set. A gene with no informative reads on an
+    /// allele cannot be tested (p = 1) and is never reported.
+    /// </remarks>
+    /// <param name="genes">(id, start, end, maternal methylated, maternal unmethylated, paternal methylated, paternal unmethylated) read counts.</param>
+    /// <param name="maxQValue">Adjusted p-value cutoff in (0, 1] (strict).</param>
+    /// <param name="minDifference">Minimum |Δ| in [0, 1] (strict).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative or a cutoff is out of range.</exception>
+    public static IEnumerable<ImprintedGene> PredictImprintedGenesFromAlleleCounts(
+        IEnumerable<(string GeneId, int Start, int End, long MaternalMethylated, long MaternalUnmethylated, long PaternalMethylated, long PaternalUnmethylated)> genes,
+        double maxQValue = 0.001,
+        double minDifference = 0.20)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (!(maxQValue > 0 && maxQValue <= 1))
+            throw new ArgumentOutOfRangeException(nameof(maxQValue), maxQValue, "The q-value cutoff must lie in (0, 1].");
+        if (!(minDifference >= 0 && minDifference <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in [0, 1].");
+
+        var list = genes.ToList();
+        var pValues = new double[list.Count];
+        var delta = new double[list.Count];
+        for (int i = 0; i < list.Count; i++)
+        {
+            var (id, _, _, mm, mu, pm, pu) = list[i];
+            if (mm < 0 || mu < 0 || pm < 0 || pu < 0)
+                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{id}': read counts must be non-negative.");
+            long mTotal = mm + mu, pTotal = pm + pu;
+            if (mTotal == 0 || pTotal == 0)
+            {
+                pValues[i] = 1.0;
+                continue;
+            }
+
+            delta[i] = (double)mm / mTotal - (double)pm / pTotal;
+            pValues[i] = StatisticsHelper.FisherExactTwoSidedPValue(mm, mu, pm, pu);
+        }
+
+        double[] q = StatisticsHelper.BenjaminiHochbergAdjust(pValues);
+        var result = new List<ImprintedGene>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            double abs = Math.Abs(delta[i]);
+            if (q[i] < maxQValue && abs > minDifference)
+            {
+                var g = list[i];
+                result.Add(new ImprintedGene(g.GeneId, g.Start, g.End, abs, delta[i] > 0 ? "Maternal" : "Paternal", HasDMR: true)
+                {
+                    PValue = pValues[i],
+                    QValue = q[i]
+                });
+            }
+        }
+
+        return result;
     }
 
     #endregion

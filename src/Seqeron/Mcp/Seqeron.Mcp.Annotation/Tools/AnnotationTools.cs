@@ -1206,32 +1206,33 @@ public partial class AnnotationTools
         return new AnnotateHistoneModificationsResult(annotations);
     }
 
-    /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from per-position signal.</summary>
+    /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from a per-position score track (MACS3 bdgpeakcall).</summary>
     [McpServerTool(Name = "find_accessible_regions", Title = "Epigenetics — Find Accessible Regions", ReadOnly = true)]
-    [Description("Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal.")]
+    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
-        [Description("Signal threshold for an accessible position")] double threshold = 0.5,
+        [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
         [Description("Minimum region width (bp)")] int minWidth = 100,
-        [Description("Maximum gap between accessible positions before splitting a region (bp)")] int maxGap = 50)
+        [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
+        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
 
         var input = accessibilitySignal.Select(s => (s.Position, s.Signal));
         var regions = EpigeneticsAnalyzer
-            .FindAccessibleRegions(input, threshold, minWidth, maxGap)
+            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth)
             .Select(r => new AccessibilityRegionDto(
-                r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList()))
+                r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList(), r.SummitPosition))
             .ToList();
         return new FindAccessibleRegionsResult(regions);
     }
 
     /// <summary>Predict imprinted genes from allele-specific methylation differences.</summary>
     [McpServerTool(Name = "predict_imprinted_genes", Title = "Epigenetics — Predict Imprinted Genes", ReadOnly = true)]
-    [Description("Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences.")]
+    [Description("Flag candidate imprinted genes where the maternal- and paternal-allele methylation fractions (0..1) differ by at least minDifference (allelic-DMR screen; library policy, default 0.4 — published screens use 0.2-0.3). parentalOrigin names the parent whose allele is the more methylated one.")]
     public static PredictImprintedGenesResult PredictImprintedGenes(
         [Description("Per-gene allele-specific methylation values")] IReadOnlyList<ImprintedGeneInputDto> genes,
-        [Description("Minimum methylation difference between alleles")] double minDifference = 0.4)
+        [Description("Minimum methylation difference between alleles, in (0, 1]")] double minDifference = 0.4)
     {
         ArgumentNullException.ThrowIfNull(genes);
 

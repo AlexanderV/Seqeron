@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindAccessibleRegions",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1274",
-  "description": "Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#FindAccessibleRegions",
+  "description": "Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit. Each sample covers [position, position + binWidth).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,7 +24,8 @@
       },
       "threshold": { "type": "number", "description": "Signal threshold for an accessible position", "default": 0.5 },
       "minWidth": { "type": "integer", "description": "Minimum region width (bp)", "default": 100 },
-      "maxGap": { "type": "integer", "description": "Maximum gap between accessible positions before splitting", "default": 50 }
+      "maxGap": { "type": "integer", "description": "Maximum gap in bp between accessible bins merged into one region", "default": 50 },
+      "binWidth": { "type": "integer", "description": "Width in bp of every sample's bin (>= 1)", "default": 1 }
     },
     "required": ["accessibilitySignal"]
   },
@@ -37,7 +38,8 @@
           "type": "object",
           "properties": {
             "start": { "type": "integer" },
-            "end": { "type": "integer" },
+            "end": { "type": "integer", "description": "Last covered base (inclusive)" },
+            "summitPosition": { "type": "integer", "description": "MACS summit position" },
             "accessibilityScore": { "type": "number", "description": "Maximum signal in the region" },
             "peakType": { "type": "string", "description": "Strong (>0.8), Moderate (>0.5), or Weak" },
             "nearbyGenes": { "type": "array", "items": { "type": "string" } }
