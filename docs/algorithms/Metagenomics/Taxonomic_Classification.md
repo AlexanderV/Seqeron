@@ -149,6 +149,8 @@ taxa**; per-read classification tree weighted by k-mer count; **maximum-scoring 
 with **LCA-of-leaves** tie-break; no-hit → unclassified (root); `C/Q` confidence; ambiguous-k-mer
 exclusion from `Q`.
 
+The `Kingdom` field holds the D-level taxon (NCBI rank `superkingdom` or `domain`, as kraken2 `src/reports.cc`); a `kingdom` node is used only when there is no D-level node.
+
 **Not implemented:** the minimizer / spaced-seed and compact-hash index of Kraken 2 (this is the
 exact-k-mer Kraken 1 model); paired-end concatenation; the `--confidence` re-walk threshold.
 

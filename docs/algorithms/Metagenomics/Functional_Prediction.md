@@ -46,7 +46,7 @@ Given a background universe of N genes containing M members of a pathway, and a 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-04 | p-value ∈ [0, 1] | It is a probability; result is clamped to [0,1] [4] |
-| INV-05 | p-value = 1 when x = 0, or M = 0, or n = 0 | Empty sum / degenerate margins ⇒ no over-representation [4] |
+| INV-05 | P(X ≥ 0) = 1; with M = 0 or n = 0, P(X ≥ x) = 0 for x ≥ 1 | Empty sum for x = 0; X = 0 surely for empty margins (SciPy `hypergeom.sf`, R `phyper`) |
 
 ## 3. Contract
 
@@ -72,7 +72,7 @@ Given a background universe of N genes containing M members of a pathway, and a 
 
 ### 3.3 Preconditions and Validation
 
-Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `ArgumentNullException`. Empty or whitespace protein sequences and empty signatures are skipped (no annotation). Signature matching and BLOSUM62 lookup are case-insensitive (ASCII); residues are scored by the NCBI matrix (B 4, Z 4, X −1, * 1, other letters as X); a signature with self-score ≤ 0 is never a hit. Genes that match no signature yield no annotation. The query is always included in the background universe.
+Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `ArgumentNullException`. Empty or whitespace protein sequences and empty signatures are skipped (no annotation). Signature matching and BLOSUM62 lookup are case-insensitive (ASCII); residues are scored by the NCBI matrix (B 4, Z 4, X −1, * 1, other letters as X); a signature with self-score ≤ 0 is never a hit. Genes that match no signature yield no annotation. Query and pathway genes outside the background universe are discarded (see [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md)).
 
 ## 4. Algorithm
 
@@ -100,7 +100,7 @@ lowest E-value, then highest score, then database order. These are the statistic
 
 1. Build the query set and the background universe (explicit, else union of all pathway members; query genes outside it are discarded).
 2. For each pathway, intersect its members with the background to get M, and count the overlap x with the query (n = query size, N = background size).
-3. Compute P(X ≥ x) in log-space (log-Gamma); sort pathways ascending by p-value.
+3. Compute P(X ≥ x) with `StatisticsHelper.HypergeometricUpperTail`; adjust the p-values of pathways with x > 0 by Benjamini-Hochberg; sort pathways ascending by p-value.
 
 #### Decision Rules / Reference Tables
 
@@ -149,7 +149,8 @@ reported hits; profile/HMM or orthology-group annotation.
 **Implemented (verbatim from the cited theory/spec):**
 
 - Hypergeometric right-tail p-value `P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M,n−i)/C(N,n)` [4].
-- Degenerate-margin / empty-sum handling (p = 1) [4].
+- Degenerate margins and empty sums (INV-05); query genes outside the background discarded.
+- Benjamini-Hochberg adjusted p-values (`PathwayEnrichment.AdjustedPValue`); details, options and references in [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md).
 
 **Intentionally simplified:**
 
@@ -157,7 +158,7 @@ reported hits; profile/HMM or orthology-group annotation.
 
 **Not implemented:**
 
-- Multiple-testing correction across pathways; **users should rely on:** applying BH/Bonferroni to the returned p-values.
+- Multiple-testing corrections other than Benjamini-Hochberg (Bonferroni, Storey q-values) and gene-length bias correction; **users should rely on:** applying their own procedure to the returned raw p-values.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -175,13 +176,13 @@ reported hits; profile/HMM or orthology-group annotation.
 | Gene matches no signature | No annotation emitted | Homology transfer needs a hit |
 | Empty or null function database | No annotations | No signatures to match |
 | Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` | `ArgumentNullException` | Input validation |
-| Pathway overlap x = 0, or M = 0, or query n = 0 | p-value = 1.0 | Empty sum / degenerate margins [4] |
+| Pathway overlap x = 0 (includes M = 0 and query n = 0) | p-value = 1.0, adjusted p-value 1 | Empty sum [4] |
 
 ### 6.2 Limitations
 
 Motif mode finds only verbatim sub-sequences. The alignment mode applies no composition-based statistics or
 SEG masking (compositionally biased queries get smaller E-values than default `blastp`), and scans the whole
-database per query. No FDR control over pathway p-values; no profile/HMM modelling.
+database per query. Pathway p-values are adjusted by Benjamini-Hochberg only; no profile/HMM modelling.
 
 ## 7. Examples and Related Material (Optional)
 

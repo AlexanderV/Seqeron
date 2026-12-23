@@ -28,14 +28,14 @@
 4. Complement statistic `U2 = n1·n2 − U1`; continuity correction reduces `|U − μ|` by 0.5; default on for asymptotic method — Source 2.
 5. Reference output: x=[19,22,16,29,24], y=[20,11,17,12] → U1=17, U2=3, p(cc)=0.11134688653314041, p(no-cc)=0.0864107329737 — Source 2.
 6. Wilcoxon rank-sum identifies statistically significant differences in microbial taxa/OTUs between two sample groups — Source 3.
-7. Repository `NormalCDF`/`Erf` is A&S 7.1.26 with the listed constants; |ε|≤1.5×10⁻⁷, so p-values match exact normal CDF to ≈1×10⁻⁶ — Source 4.
+7. The normal tail is `StatisticsHelper.Erfc` (double precision); before campaign B17 it was A&S 7.1.26 (Source 4, |ε|≤1.5×10⁻⁷).
 
 ### 1.3 Documented Corner Cases
 
 - Ties → midranks + tie-corrected σ (Source 1).
 - All-tied / zero-variance groups → σ → 0, z undefined → report p = 1 (degenerate case from σ formula).
-- Small samples → asymptotic approximation only (Source 2).
-- Multiple taxa tested independently; no multiplicity correction applied here (Source 3).
+- Small samples without ties (min(n1,n2) ≤ 8) → exact distribution by default (Source 2, `method="auto"`).
+- Multiple taxa tested independently; Benjamini-Hochberg adjusted p-values reported beside the raw ones.
 
 ### 1.4 Known Failure Modes / Pitfalls
 
@@ -48,8 +48,9 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindSignificantTaxa(profiles, groups, pThreshold, useContinuityCorrection)` | MetagenomicsAnalyzer | Canonical | Per-taxon two-group Mann–Whitney; returns (Taxon, U, Z, PValue, Significant). |
-| `MannWhitneyU(group1, group2, useContinuityCorrection)` | MetagenomicsAnalyzer | Canonical | Core statistic + asymptotic two-tailed p-value; tie-corrected σ. |
+| `FindSignificantTaxa(profiles, groups, pThreshold, useContinuityCorrection, method, useAdjustedPValue)` | MetagenomicsAnalyzer | Canonical | Per-taxon two-group Mann–Whitney; returns (Taxon, U, Z, PValue, Significant, AdjustedPValue). |
+| `MannWhitneyU(group1, group2, useContinuityCorrection, method)` | MetagenomicsAnalyzer | Canonical | Core statistic + exact or asymptotic two-tailed p-value; tie-corrected σ. |
+| `AnalyzeDifferentialAbundance` / `DifferentialAbundance` | MetagenomicsAnalyzer | Canonical | log2 fold change, Welch t-test, BH. |
 
 ---
 
@@ -102,7 +103,7 @@
 
 ### 5.1 Discovery Summary
 
-- No existing test file for `FindSignificantTaxa` or `MannWhitneyU`. No existing `FindSignificantTaxa` method in `MetagenomicsAnalyzer` (a `DifferentialAbundance` method exists using a Welch-t normal approximation — out of scope for this unit, untouched).
+- No existing test file for `FindSignificantTaxa` or `MannWhitneyU`. No existing `FindSignificantTaxa` method in `MetagenomicsAnalyzer` (the then `DifferentialAbundance` used a Welch-t normal approximation and was out of scope; since campaign B17 it belongs to this unit, section 8).
 
 ### 5.2 Coverage Classification
 
@@ -192,8 +193,10 @@ All three are reference-implementation/standard-practice defaults (not invented 
 
 ## 7. Open Questions / Decisions
 
-1. Exact (permutation) p-values for very small n are not implemented; the asymptotic normal approximation is used per Source 1/2. Documented as a limitation, not a defect.
-2. Multiplicity correction across taxa is the caller's responsibility (Source 3); not part of this unit.
+None open. Both former entries are resolved (campaign B17, section 8):
+
+1. Exact p-values are implemented (`method: Auto` / `Exact`, as `scipy.stats.mannwhitneyu`).
+2. Benjamini-Hochberg adjusted p-values are reported for every taxon; `useAdjustedPValue` judges significance on them.
 
 ---
 
