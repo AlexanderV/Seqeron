@@ -3181,12 +3181,15 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "calculate_ani", Title = "Comparative — Average Nucleotide Identity (ANI)", ReadOnly = true)]
-    [Description("Average Nucleotide Identity (ANI) between two genome sequences (fragment-and-match).")]
+    [Description("Average Nucleotide Identity, ANIb (Goris et al. 2007, as pyani): genome 1 is cut into fragments, each searched in genome 2 with a BLASTN-style search (both strands); identities of matches passing the cut-offs are averaged.")]
     public static AniResult CalculateAni(
-        [Description("Genome 1 sequence.")] string genome1Sequence,
-        [Description("Genome 2 sequence.")] string genome2Sequence,
-        [Description("Fragment size (default 1000).")] int fragmentSize = 1000,
-        [Description("Minimum per-fragment identity (0-1) to keep a match (default 0.7).")] double minFragmentIdentity = 0.7)
+        [Description("Genome 1 sequence (query, fragmented).")] string genome1Sequence,
+        [Description("Genome 2 sequence (reference).")] string genome2Sequence,
+        [Description("Fragment size (default 1020).")] int fragmentSize = 1020,
+        [Description("Identity over the fragment length a match must exceed (0-1, default 0.3).")] double minFragmentIdentity = 0.30,
+        [Description("Minimum fraction of the fragment that must align (0-1, default 0.7).")] double minAlignableFraction = 0.70,
+        [Description("Gapped search (default true); false = ungapped BLASTN.")] bool gapped = true,
+        [Description("Average both directions (1->2 and 2->1), default false.")] bool reciprocal = false)
     {
         if (string.IsNullOrEmpty(genome1Sequence))
             throw new ArgumentException("Genome 1 sequence cannot be null or empty", nameof(genome1Sequence));
@@ -3195,8 +3198,11 @@ public class AnalysisTools
         if (fragmentSize <= 0)
             throw new ArgumentException("Fragment size must be positive", nameof(fragmentSize));
 
-        var ani = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CalculateANI(genome1Sequence, genome2Sequence, fragmentSize, minFragmentIdentity);
+        var ani = reciprocal
+            ? global::Seqeron.Genomics.Analysis.ComparativeGenomics.CalculateReciprocalAni(
+                genome1Sequence, genome2Sequence, fragmentSize, minFragmentIdentity, minAlignableFraction, gapped)
+            : global::Seqeron.Genomics.Analysis.ComparativeGenomics.CalculateANI(
+                genome1Sequence, genome2Sequence, fragmentSize, minFragmentIdentity, minAlignableFraction, gapped);
         return new AniResult(ani);
     }
 
