@@ -68,7 +68,8 @@ Alignments that cannot reach 95 % are skipped with an exact q-gram bound.
 Every monomer gets the class of its closest consensus; the family is that of the most monomers (tie: `Unknown`).
 `FamilySupport` is their fraction. The default reference is `LoadSuprachromosomalFamilyReference()`, with 37
 classes of SF1-SF17, SF01 and SF02: the monomers of SF1-SF5, SF01 and SF02 are derived from the CC0 T2T-CHM13v2.0 assembly, those
-of the older layers are the published consensus monomers of Altemose et al. 2022 (PMC9233505; CC BY 4.0) (see `Resources/README.md` of the project).
+of the older layers are the published consensus monomers of Altemose et al. 2022 (PMC9233505; taken from the alignment
+doi:10.6084/m9.figshare.19299857, CC BY 4.0) (see `Resources/README.md` of the project).
 
 With reference monomers that carry no family, only the A/B types of the HOR unit are available: alternating A·B gives
 `Sf1OrSf2Dimeric` (guarded by the `CHROM-CENT-001` limitation policy), B B B A A gives SF3, anything else is `Unknown`.

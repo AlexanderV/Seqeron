@@ -12,7 +12,7 @@
     "properties": {
       "cds": {
         "type": "string",
-        "description": "Coding sequence (A, C, G, U/T; at least 14 nt together with the 5'UTR)."
+        "description": "Coding sequence (A, C, G, U/T; at least 14 nt: the AUP_init,14 window is its first 14 nucleotides)."
       },
       "codon_usage": {
         "type": "object",
@@ -77,7 +77,7 @@
     },
     {
       "code": 1003,
-      "message": "5'UTR + CDS shorter than the 14-nt window."
+      "message": "CDS shorter than the 14-nt AUP_init,14 window."
     }
   ],
   "examples": [

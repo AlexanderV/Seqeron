@@ -3,7 +3,7 @@ namespace Seqeron.Genomics.Annotation;
 // Differential expression of raw read counts with the negative binomial model of DESeq2 (Love, Huber & Anders 2014, Genome
 // Biology 15:550). This file holds the two-group comparison and the fit of a gene for any design matrix; other designs, contrasts
 // and the likelihood-ratio test are in TranscriptomeAnalyzer.CountDesigns.cs. Written from the Methods section of the paper; constants the paper leaves
-// open follow PyDESeq2 (Muzellec et al. 2023, MIT licence) or were found by comparison with the output of DESeq2 1.42.0. No code
+// open follow PyDESeq2 (Muzellec et al. 2023, MIT licence, see Data/TranscriptomeAnalyzer.LICENSE.md) or were found by comparison with the output of DESeq2 1.42.0. No code
 // of the LGPL-licensed R package was used. Oracles: tools/review/oracles/B19/diff_count_model_oracle.py and diff_deseq2_oracle.R.
 public static partial class TranscriptomeAnalyzer
 {

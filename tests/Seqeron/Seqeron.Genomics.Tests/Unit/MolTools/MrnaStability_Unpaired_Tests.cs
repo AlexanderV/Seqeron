@@ -120,6 +120,22 @@ public class MrnaStability_Unpaired_Tests
         Assert.That(p.PUnpaired.Count, Is.EqualTo(n), id);
     }
 
+    // M9 (U8, tightened independent of the ViennaRNA parameter file): the reported energies are internally consistent to machine precision, which the loosened
+    // 3.04 kcal/mol bound alone could not show: (1) the ensemble free energy G = -RT ln Z never exceeds the energy of any single structure, so G <= MFE (Z >= exp(-MFE/RT));
+    // (2) the reported MFE equals the free energy of the reported MFE structure re-evaluated by the loop-by-loop evaluator (a different code path from the DP).
+    [TestCaseSource(nameof(ShortRows))]
+    public void CalculateUnpairedProfile_ShortRows_EnergiesAreInternallyConsistent(JsonElement row)
+    {
+        string seq = Rows.Str(row, "sequence");
+        string id = $"short row {Rows.Int(row, "id")}";
+
+        var p = MrnaStability.CalculateUnpairedProfile(seq);
+
+        Assert.That(p.EnsembleFreeEnergy, Is.LessThanOrEqualTo(p.MfeFreeEnergy + 1e-9), id + ": G_ensemble <= MFE (the MFE structure is one member of the ensemble)");
+        Assert.That(RnaSecondaryStructure.CalculateFreeEnergy(seq, p.MfeStructure), Is.EqualTo(p.MfeFreeEnergy).Within(1e-6), id + ": MFE = free energy of the reported MFE structure");
+        Assert.That(p.MfeStructure.Length, Is.EqualTo(seq.Length), id);
+    }
+
     // M10 - the 24 Nluc CDS (621 nt) of Leppek 2022: AUP and SUP vs the oracle and AUP vs the authors' published value
     [TestCaseSource(nameof(ConstructRows))]
     [Category("Assumption")]
@@ -408,7 +424,8 @@ public class MrnaStability_Unpaired_Tests
         Assert.That(report.DegScoreCds.PerPosition.Count, Is.EqualTo(construct.Length), "the window sees the UTRs");
         var profile = MrnaStability.CalculateUnpairedProfile(construct);
         Assert.That(report.Unpaired.Aup, Is.EqualTo(profile.Aup).Within(1e-12), "Unpaired is the construct profile");
-        Assert.That(report.Translation.AupInit14, Is.EqualTo(MrnaStability.CalculateAupInit(utr5 + cds, utr5.Length)).Within(1e-12), "section 2: AUP_init,14 of the UTR5 + CDS context");
+        Assert.That(report.Translation.AupInit14, Is.EqualTo(report.Unpaired.PUnpaired.Skip(utr5.Length).Take(14).Average()).Within(1e-12), "section 2 (U8): AUP_init,14 of the whole-construct fold = window mean of the report's own profile");
+        Assert.That(report.Translation.AupInit14, Is.EqualTo(Rows.Num(Rows.Node(row, "vienna"), "construct_aup_init14")).Within(AupInitTol), "M12: the oracle's whole-construct AUP_init,14 (A4)");
         Assert.That(report.Translation.Cai, Is.EqualTo(CodonOptimizer.CalculateCAI(cds, table)), "INV-11");
         string limits = string.Join(" | ", report.Limitations).ToLowerInvariant();
         Assert.That(report.Limitations, Is.Not.Empty, "the report always carries its limitations");

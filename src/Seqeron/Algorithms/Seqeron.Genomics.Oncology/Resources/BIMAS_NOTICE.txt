@@ -1,0 +1,60 @@
+BIMAS HLA class I coefficient tables (bimas_hla_class1.tsv)
+===========================================================
+
+This product embeds the BIMAS HLA class I peptide-binding coefficient tables (41 tables: 8 for 8-mers, 33 for 9-mers)
+as the resource Resources/bimas_hla_class1.tsv, read by OncologyAnalyzer.LoadBundledBimasMatrix.
+
+Scientific origin
+  Parker KC, Bednarek MA, Coligan JE. Scheme for ranking potential HLA-A2 binding peptides based on independent binding
+  of individual peptide side-chains. J Immunol 152(1):163-175 (1994).
+  The tables are those of the BIMAS web server of the US National Institutes of Health (Bioinformatics and Molecular
+  Analysis Section), "HLA Peptide Binding Predictions", https://www-bimas.cit.nih.gov/molbio/hla_bind/ . The coefficient of
+  a residue at a position is a multiplier; the half-time of dissociation estimate of a peptide is the table's final constant
+  times the product of the coefficients of its residues.
+
+Where this copy comes from
+  The values were taken from the epytope Python package, version 4.0.1 (wheel epytope-4.0.1-py3-none-any.whl, sha256
+  5c7a94222f2d1a189a1a0baf990f794b108e7937a8cba7064d23a3c0203b3c12, https://pypi.org/project/epytope/ ,
+  https://github.com/KohlbacherLab/epytope), files epytope/Data/pssms/bimas/mat/<LOCUS>_<ALLELE>_<LENGTH>.py, which store
+  ln(coefficient) per position and residue and ln(final constant). The conversion (exp, rounded to 2 significant digits,
+  which reproduces every stored ln value to better than 5e-12) is done by tools/review/oracles/B26/bimas_tables.py in the
+  Seqeron repository. The only things this copy changes are the representation (decimal coefficients in a tab-separated
+  text file) and the allele labels, which are written in the IEDB style (HLA-A*02:01) instead of epytope's file names.
+  The mapping table is in the header of bimas_hla_class1.tsv.
+
+What was opened to write this notice
+  - epytope-4.0.1.dist-info/METADATA of that wheel: "License-Expression: BSD-3-Clause" and "License-File: LICENSE.txt".
+  - epytope-4.0.1.dist-info/licenses/LICENSE.txt of that wheel: reproduced verbatim below.
+  - The mat/*.py data files carry no licence header of their own (a one-line Python dict each); the package's
+    EpitopePrediction/PSSM.py documents the BIMAS predictor with the Parker 1994 citation.
+  No statement about the licence status of the BIMAS tables themselves is made here beyond what is written above:
+  the tables are the output of the NIH BIMAS server, and epytope redistributes them inside a package it licenses under the
+  BSD 3-Clause licence below. The BIMAS server itself could not be reached from the build environment to read any terms of
+  use that it may publish.
+
+epytope licence (verbatim copy of epytope-4.0.1.dist-info/licenses/LICENSE.txt)
+--------------------------------------------------------------------------------
+
+Copyright (c) 2020, Benjamin Schuber, Mathias Walzer, Philipp Brachvogel, Andras Szolek, Christopher Mohr, and Oliver Kohlbacher
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and
+  the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+  and the following disclaimer in the documentation and/or other materials provided with the
+  distribution.
+* Neither the name of the <copyright holder> nor the names of its contributors may be used to
+  endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+

@@ -40,6 +40,9 @@
     <EmbeddedResource Include="Resources\AlphaSatelliteReference.fasta" />
     <EmbeddedResource Include="Resources\AlphaSatelliteFamilyReference.fasta" />
     <EmbeddedResource Include="Resources\SatelliteReference.fasta" />
+    <!-- Attribution (CC BY 4.0) and licence texts (seqtk, Ginkgo, SyRI) that must accompany redistributions. -->
+    <None Include="Resources\README.md" Pack="true" PackagePath="licenses/" />
+    <None Include="Resources\ChromosomeAnalyzer.LICENSE.md" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 
 </Project>

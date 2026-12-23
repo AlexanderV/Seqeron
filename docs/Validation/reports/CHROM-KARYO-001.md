@@ -16,7 +16,7 @@
 > 5. New `EstimatePloidyFromSegmentedDepth` (Ginkgo sum-of-squares) for depth profiles without a diploid calibration,
 >    where `DetectPloidy` always returns 2; checked against a numpy transcription of Ginkgo `process.R`.
 > 6. All ten sequence folds of `ChromosomeAnalyzer` are ASCII-only (`SequenceCase.ToUpperAscii`).
->    `DetectHigherOrderRepeat` and `AssignSuprachromosomalFamily` still read U+017F as S through `SequenceAligner.GlobalAlign` (open B09 item).
+>    Symbols that are no nucleotide code reach `SequenceAligner.GlobalAlign` as N, so its invariant fold (open B09 item) has no effect here.
 >
 > End state: **FIXED** for the karyotype and ploidy methods. Line numbers below refer to the 2026-06-24 code.
 

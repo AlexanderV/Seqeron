@@ -81,7 +81,9 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 5. **Lian 2008** (arXiv 0709.1307, full text): MOST Eq. 6-8.
 6. **Lee et al. 2008** (PLoS XML, full text): combined z-score and greedy CORG search; t cites Fisher 1925.
 7. **GSVA** devel `R/ssgsea.R`, `R/zscore.R`; **singscore** `R/rankAndScoring.R`; **copa** 1.82.0 `R/copa.R`: original functions run by `tools/review/oracles/B25/expr_outlier_oracle.R` (R 4.3.3; no package code stored).
-8. Tomlins 2005, Barbie 2009, Foroutan 2018 and Bhuva 2020 were **not** opened; their methods are taken from 3, 4 and 7.
+8. Tomlins 2005 and Bhuva 2020 were **not** opened; their methods are taken from 3, 4 and 7.
+9. **Barbie 2009** (PMC2783335, NCBI BioC JSON; the equations are images there): list ordered from the highest rank N to 1, score = sum over the list of the difference between the weighted ECDF of the signature and the ECDF of the remaining genes, rank exponent α = 1/4. Agrees with the implementation. The signature values were "normalized using the entire set" of samples, without a formula; the division by the range is that of GSVA.
+10. **Foroutan 2018** (PMC6219008; equations from the page at bmcbioinformatics.biomedcentral.com): directed sets S_min = (k + 1)/2, S_max = (2N − k + 1)/2, centred and added: agrees. Undirected sets, Eq. 5-8: distance from the rank ⌈N/2⌉, S_min = (⌈k/2⌉ + 1)/2, S_max = (N − ⌈k/2⌉ + 1)/2. The package of the same authors takes the distance from ⌈median rank⌉ (one rank higher for even N) and bounds with ⌊k/2⌋ and 2⌈N/2⌉ (`singleSingscore`, `calcBoundsUnknownDir`), so the scores differ, e.g. ranks 19 and 20 of 20: 0.944 (paper), 0.833 (package). Neither form spans 0 to 1 exactly (all sets of 5 of 20: −0.114 to 0.971 and −0.038 to 0.913). The package is followed, because its values can be checked.
 
 **Comparison:** 60 random matrices (12-59 genes, 8-23 samples, half of them rounded to one decimal so that ties occur), 26 085 values: COPA, singscore and CORG genes identical to at most 5e-16; combined z-score 9e-16; OS 4e-15; ORT and ssGSEA 1.4e-14 (largest absolute differences). OS, ORT and CORG were compared with R code written from the equations, because no original program was found.
 
@@ -214,3 +216,4 @@ With the default settings of the package 55 of 770 genes differ in θ by more th
 
 - **2026-06-15**: Initial documentation.
 - **2026-12-23**: Review B25: NA handling corrected; cohort z-score programs, outlier statistics and signature scores added.
+- **2026-12-23** (audit R2-B4): Barbie 2009 and Foroutan 2018 read and compared.

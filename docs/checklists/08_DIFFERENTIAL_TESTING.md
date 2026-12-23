@@ -272,7 +272,7 @@ Plan7 local+glocal DP проти незалежного перебору шля�
 | 243 | ☐ | PROBE-LNATM-001 | MolTools | C# LNA NN | MELTING 5 | Tm ±0.2°C |
 | 244 | ☐ | PROBE-EVALUE-001 | MolTools | C# Karlin-Altschul | NCBI BLAST stats / published λ | λ≈1.374, E within tolerance |
 | 245 | ☐ | MHC-NN-001 | Oncology | C# MHCflurry port | mhcflurry 2.0.6 / 2.1.5 / 2.5.45 (models_class1_pan 20200610; 49 cases, 18 alleles, lengths 5-15; B26 2026-12-23) | ensemble 2.3e-7, per network 1.4e-6 rel. (IC50 < 0.03%) |
-| 246 | ☐ | MHC-MATRIX-001 | Oncology | C# SMM/BIMAS | IEDB mhc_i SMM code + live IEDB API (HLA-A*02:01 9-mer: 50.95 / 2931.64 / 48.65 nM); BIMAS worked examples (caller matrix) | exact on anchor cases |
+| 246 | ☐ | MHC-MATRIX-001 | Oncology | C# SMM/BIMAS | IEDB mhc_i SMM code + live IEDB API (HLA-A*02:01 9-mer: 50.95 / 2931.64 / 48.65 nM); bundled BIMAS A*02:01 table vs the epytope 4.0.1 formula and four published BIMAS scores (Shao 2020 Table 1); IEDB SMM / SMMPMBEC dump check is opt-in | exact on anchor cases |
 | 247 | ☑ | IMMUNE-NUSVR-001 | Oncology | C# CIBERSORT core + pipeline (`RunCibersort`, LIBSVM ν-SVR port, quantile normalisation, R-compatible permutation stream) and numeric kernels (Gaussian elim, Pearson, z-score) | REF: R `e1071::svm` / `preprocessCore` / `set.seed`+`sample` (CIBERSORT script re-expressed); closed-form kernel values | fractions 1e-9…1e-10, P-values 1e-12, solver coefficients 1e-12; kernels exact within 1e-10 (ImmuneAnalyzer_CibersortReference_Tests; B26 2026-12-23) |
 | 248 | ☐ | META-CHECKM-001 | Metagenomics | C# CheckM formula | CheckM markerSets.py | completeness/contamination exact on synthetic bin |
 | 249 | ☐ | META-TETRA-001 | Metagenomics | C# TETRA z-score | TETRA reference (Teeling) | z-vector ±1e-6 |
