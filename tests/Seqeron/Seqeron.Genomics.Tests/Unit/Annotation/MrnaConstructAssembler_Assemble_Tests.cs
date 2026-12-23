@@ -866,6 +866,56 @@ public class MrnaConstructAssembler_Assemble_Tests
         Assert.That(all[^1].IsValid, Is.False, "the XhoI-in-3'UTR case has an Error");
     }
 
+    #region U8 independent check (B32 U8g)
+
+    // U8g F1 - a non-ASCII look-alike (U+017F long s upper-cases to 'S' under ToUpperInvariant) is rejected and the message quotes the character the caller wrote,
+    // not its case-folded image (a message "Character 'S' is not A, C, G, T or U" misleads). Same for the standalone checks.
+    [Test]
+    public void NonAsciiLookAlike_IsRejectedAndQuotedAsWritten()
+    {
+        const string longS = "\u017F";
+        string body = AssembleW1().Cds[..^3];
+        var supplied = Assert.Throws<ArgumentException>(() => MrnaConstructAssembler.Assemble(W1Epitopes,
+            SuppliedOptions(Worked(W1)) with { SuppliedCds = body[..5] + longS + body[6..] }));
+        var tail = Assert.Throws<ArgumentException>(() => MrnaConstructAssembler.Assemble(W1Epitopes, SuppliedOptions(Worked(W1)) with { PolyATail = "AAA" + longS }));
+        var gc = Assert.Throws<ArgumentException>(() => MrnaConstructAssembler.AnalyzeGc("GC" + longS + "C", 2, 0.3, 0.7));
+        var rt = Assert.Throws<ArgumentException>(() => MrnaConstructAssembler.VerifyRoundTrip("ATGAAA" + longS + "GA", "MK"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(supplied!.Message, Does.Contain(longS), "supplied CDS");
+            Assert.That(tail!.Message, Does.Contain(longS), "poly(A) tail");
+            Assert.That(gc!.Message, Does.Contain(longS), "AnalyzeGc");
+            Assert.That(rt!.Message, Does.Contain(longS), "VerifyRoundTrip");
+        });
+    }
+
+    // U8g F2 - AssessStability with a coding sequence shorter than the 14-nt AUP_init window throws ArgumentOutOfRangeException (documented) and does so BEFORE
+    // the immunostimulation fold is spent: the failing call must cost less than a complete assembly of the same transcript (a 1 100 nt 3'UTR makes the fold dominant;
+    // before the fix the failing call folded the transcript, filled the memo and threw afterwards, so the later complete assembly was the cheaper one).
+    [Test]
+    public void AssessStability_ShortCds_FailsBeforeTheImmunostimFold()
+    {
+        var rng = new Random(20261223);
+        var utr3 = new UtrElement("custom", UtrPart.ThreePrime, new string(Enumerable.Range(0, 1100).Select(_ => "ACGT"[rng.Next(4)]).ToArray()), "test", Array.Empty<UtrSegment>());
+        var options = new MrnaConstructOptions { AddMitd = false, ThreePrimeUtr = utr3, CodonMode = CodonMode.Supplied, SuppliedCds = "ATGGCT" };
+        string[] epitopes = ["A"];
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<ArgumentOutOfRangeException>(() => MrnaConstructAssembler.Assemble(epitopes, options with { AssessStability = true }));
+        TimeSpan failing = sw.Elapsed;
+        sw.Restart();
+        var complete = MrnaConstructAssembler.Assemble(epitopes, options);
+        TimeSpan full = sw.Elapsed;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(complete.Stability, Is.Null);
+            Assert.That(failing, Is.LessThan(full), "the failing call must not fold the transcript");
+        });
+    }
+
+    #endregion
+
     // sanity of the corpus shape used by every test above: the five worked examples plus one reference, negative-control, formula and enzyme row.
     [Test]
     public void OracleCorpus_HasTheDocumentedRowKinds()
