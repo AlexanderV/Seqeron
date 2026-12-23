@@ -93,10 +93,10 @@
 | methylation_from_bisulfite | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfite | Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L59 | 0/0 | – | – | Build-Ready |
 | methylation_profile | Annotation | EpigeneticsAnalyzer.GenerateMethylationProfile | Annotation/EpigeneticsAnalyzer.cs#L764 | 0/0 | – | – | Build-Ready |
 | find_dmrs | Annotation | EpigeneticsAnalyzer.FindDMRs | Annotation/EpigeneticsAnalyzer.cs#L963 | 0/0 | – | – | Build-Ready |
-| predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1186 | 0/0 | – | – | Build-Ready |
-| annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1250 | 0/0 | – | – | Build-Ready |
-| find_accessible_regions | Annotation | EpigeneticsAnalyzer.FindAccessibleRegions | Annotation/EpigeneticsAnalyzer.cs#L1335 | 0/0 | – | – | Build-Ready |
-| predict_imprinted_genes | Annotation | EpigeneticsAnalyzer.PredictImprintedGenes | Annotation/EpigeneticsAnalyzer.cs#L1463 | 0/0 | – | – | Build-Ready |
+| predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1220 | 0/0 | – | – | Build-Ready |
+| annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1309 | 0/0 | – | – | Build-Ready |
+| find_accessible_regions | Annotation | EpigeneticsAnalyzer.FindAccessibleRegions | Annotation/EpigeneticsAnalyzer.cs#L1423 | 0/0 | – | – | Build-Ready |
+| predict_imprinted_genes | Annotation | EpigeneticsAnalyzer.PredictImprintedGenes | Annotation/EpigeneticsAnalyzer.cs#L1580 | 0/0 | – | – | Build-Ready |
 | epigenetic_age | Annotation | EpigeneticsAnalyzer.CalculateEpigeneticAge | Annotation/EpigeneticsAnalyzer.cs#L1672 | 0/0 | – | – | Build-Ready |
 | mirna_seed_sequence | Annotation | MiRnaAnalyzer.GetSeedSequence | Annotation/MiRnaAnalyzer.cs#L134 | 3/3 | ✓ | ✓ | Ready |
 | create_mirna | Annotation | MiRnaAnalyzer.CreateMiRna | Annotation/MiRnaAnalyzer.cs#L148 | 2/2 | ✓ | ✓ | Ready |

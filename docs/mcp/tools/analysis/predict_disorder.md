@@ -48,7 +48,7 @@ a region must be at least `minRegionLength` residues.
 |-------|------|-------------|
 | `sequence` | string | Echoed sequence |
 | `residuePredictions` | array | Per-residue `{ position, residue, disorderScore, isDisordered }` |
-| `disorderedRegions` | array | IDRs `{ start, end, meanScore, confidence (null unless includeConfidence), regionType }` |
+| `disorderedRegions` | array | IDRs `{ start, end, meanScore, confidence (null unless includeConfidence), regionType, scoreMargin, flavor }`. `scoreMargin` = meanScore − 0.542 (Campen 2008 cut-off; no calibration) and `flavor` = MobiDB-lite 3.0 / Das-Pappu disorder flavor of the region (Necci 2020: Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar, WeaklyCharged) are the sourced fields; `regionType` is the legacy library label (0.25 composition rule) and `confidence` the legacy rescaling of `scoreMargin` |
 | `overallDisorderContent` | number | Fraction of disordered residues |
 | `meanDisorderScore` | number | Mean per-residue disorder score |
 

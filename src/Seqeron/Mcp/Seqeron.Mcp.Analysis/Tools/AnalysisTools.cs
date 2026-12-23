@@ -2844,7 +2844,7 @@ public class AnalysisTools
     #region DisorderPredictor
 
     [McpServerTool(Name = "predict_disorder", Title = "Disorder — TOP-IDP Prediction", ReadOnly = true)]
-    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with subtype classification. Works under every limitation mode; the uncalibrated per-region confidence is returned only when includeConfidence=true (requires Permissive mode, otherwise the guard error is surfaced).")]
+    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions; each region carries scoreMargin (mean TOP-IDP score minus the 0.542 cut-off) and flavor (MobiDB-lite 3.0 / Das-Pappu disorder flavor, Necci 2020) — the sourced classification — plus the legacy regionType label (library 0.25 composition rule). Works under every limitation mode; the uncalibrated per-region confidence is returned only when includeConfidence=true (requires Permissive mode, otherwise the guard error is surfaced).")]
     public static PredictDisorderResult PredictDisorder(
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
@@ -2862,7 +2862,7 @@ public class AnalysisTools
             .Select(p => new DisorderResiduePredictionItem(p.Position, p.Residue, p.DisorderScore, p.IsDisordered))
             .ToArray();
         var regions = r.DisorderedRegions
-            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, double.IsNaN(g.Confidence) ? null : g.Confidence, g.RegionType))
+            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, double.IsNaN(g.Confidence) ? null : g.Confidence, g.RegionType, g.ScoreMargin, g.Flavor.ToString()))
             .ToArray();
         return new PredictDisorderResult(r.Sequence, residues, regions, r.OverallDisorderContent, r.MeanDisorderScore);
     }

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictDisorderRegions",
   "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238",
-  "description": "TOP-IDP intrinsic-disorder prediction (Campen 2008): per-residue disorder scores plus contiguous disordered regions with subtype classification.",
+  "description": "TOP-IDP intrinsic-disorder prediction (Campen 2008): per-residue disorder scores plus contiguous disordered regions; each region carries scoreMargin (mean score minus 0.542) and flavor (MobiDB-lite 3.0 disorder flavor, Necci 2020), plus the legacy regionType label.",
   "inputSchema": {
     "type": "object",
     "properties": {
