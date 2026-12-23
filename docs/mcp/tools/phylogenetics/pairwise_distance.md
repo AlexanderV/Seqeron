@@ -27,6 +27,8 @@ Calculates the distance between two equal-length aligned sequences:
 
 Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 
+**Options (ape `dist.dna`).** `completeDeletion`, `gammaShape` (JC69: `¾α((1−4p/3)^(−1/α) − 1)`; K80: `α(a₁^(−1/α) + ½a₂^(−1/α) − 3/2)/2`) and `variance` (PDistance `p(1−p)/L`; JC69 / K80 delta method). The gamma JC69 variance is the delta-method expression; ape 5.8 uses a different (inconsistent) exponent there.
+
 ## Core Documentation Reference
 
 - Source: [PhylogeneticAnalyzer.cs#L223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223)
@@ -38,6 +40,9 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 | `seq1` | string | Yes | First aligned sequence |
 | `seq2` | string | Yes | Second aligned sequence (same length as `seq1`) |
 | `method` | string | No | `PDistance` \| `JukesCantor` \| `Kimura2Parameter` \| `Hamming` (default `JukesCantor`) |
+| `completeDeletion` | boolean | No | Complete deletion (ape `pairwise.deletion = FALSE`); default `false`. For a single pair it equals pairwise deletion |
+| `gammaShape` | number | No | Shape α > 0 of gamma-distributed rates; `JukesCantor` / `Kimura2Parameter` only |
+| `variance` | boolean | No | Also return the delta-method sampling variance; not for `Hamming` |
 
 ## Returns
 
@@ -45,6 +50,8 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 |-------|------|-------------|
 | `distance` | number \| null | The evolutionary distance; `null` when undefined or saturated |
 | `status` | string | `ok`, `undefined` (no comparable site) or `saturated` |
+| `variance` | number | Only with `variance: true` and a finite distance |
+| `comparableSites` | integer | Only with `variance: true` |
 
 ## Errors
 
@@ -54,6 +61,7 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 | 1002 | Second sequence cannot be null |
 | 1003 | Sequences must have the same length |
 | 1004 | Unknown distance method |
+| 1005 | Invalid gamma shape, or a method without a gamma correction / variance estimator |
 
 ## Example
 

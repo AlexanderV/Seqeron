@@ -130,6 +130,37 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
+    /// Options of the distance estimators beyond the substitution model (ape <c>dist.dna</c>).
+    /// The default instance reproduces <see cref="CalculatePairwiseDistance(string, string, DistanceMethod)"/>.
+    /// </summary>
+    public sealed record DistanceOptions
+    {
+        /// <summary>
+        /// <c>true</c>: <b>complete deletion</b> (ape <c>pairwise.deletion = FALSE</c>): a column is used only
+        /// when <em>every</em> sequence of the call carries A/C/G/T/U there. <c>false</c> (default): pairwise
+        /// deletion. For a single pair the two are identical.
+        /// </summary>
+        public bool CompleteDeletion { get; init; }
+
+        /// <summary>
+        /// Shape α of the gamma distribution of substitution rates among sites (ape <c>gamma = α</c>);
+        /// <c>null</c> (default) = equal rates. Finite and &gt; 0. Defined here for
+        /// <see cref="DistanceMethod.JukesCantor"/> and <see cref="DistanceMethod.Kimura2Parameter"/> only.
+        /// </summary>
+        public double? GammaShape { get; init; }
+    }
+
+    /// <summary>A pairwise distance with its large-sample variance.</summary>
+    /// <param name="Distance">The distance (see <see cref="CalculatePairwiseDistance(string, string, DistanceMethod)"/>).</param>
+    /// <param name="Variance">Sampling variance of the distance; NaN when there is no comparable site,
+    /// +∞ when the distance is saturated.</param>
+    /// <param name="ComparableSites">Number of columns used (L).</param>
+    public readonly record struct DistanceEstimate(double Distance, double Variance, int ComparableSites);
+
+    /// <summary>Distance matrix and the matrix of the sampling variances (zero diagonals).</summary>
+    public sealed record DistanceMatrixEstimate(double[,] Distances, double[,] Variances);
+
+    /// <summary>
     /// Tree construction methods.
     /// </summary>
     public enum TreeMethod
@@ -138,6 +169,17 @@ public static class PhylogeneticAnalyzer
         UPGMA,
         /// <summary>Neighbor-Joining algorithm.</summary>
         NeighborJoining
+    }
+
+    /// <summary>
+    /// Kinds of bootstrap branch support.
+    /// </summary>
+    public enum BootstrapSupportType
+    {
+        /// <summary>Felsenstein's bootstrap proportion (FBP): fraction of replicate trees that contain the branch.</summary>
+        Felsenstein,
+        /// <summary>Transfer bootstrap expectation (TBE; Lemoine et al. 2018, Nature 556:452).</summary>
+        TransferBootstrapExpectation
     }
 
     /// <summary>
@@ -365,24 +407,187 @@ public static class PhylogeneticAnalyzer
         if (seq1.Length != seq2.Length)
             throw new ArgumentException("Sequences must have the same length.");
 
-        int differences = 0;
+        return DistanceFromCounts(CountSites(seq1, seq2, usable: null), method, gammaShape: null);
+    }
+
+    /// <summary>
+    /// <see cref="CalculatePairwiseDistance(string, string, DistanceMethod)"/> with gamma-distributed
+    /// rates (for two sequences complete and pairwise deletion coincide).
+    /// </summary>
+    /// <remarks>
+    /// Gamma distances (ape <c>dist.dna(gamma = α)</c>): JC69
+    /// d = ¾·α·((1 − 4p/3)^(−1/α) − 1); K80 d = α·(a₁^(−1/α) + ½·a₂^(−1/α) − 3/2)/2 with
+    /// a₁ = 1 − 2P − Q, a₂ = 1 − 2Q (Jin &amp; Nei 1990). α → ∞ gives the equal-rate distances.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A sequence or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException">The sequences differ in length, or a gamma shape is given for
+    /// <see cref="DistanceMethod.PDistance"/> / <see cref="DistanceMethod.Hamming"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value, or a gamma
+    /// shape that is not finite and positive.</exception>
+    public static double CalculatePairwiseDistance(
+        string seq1, string seq2, DistanceMethod method, DistanceOptions options)
+    {
+        ValidatePair(seq1, seq2, method, options);
+        return DistanceFromCounts(CountSites(seq1, seq2, usable: null), method, options.GammaShape);
+    }
+
+    /// <summary>
+    /// Distance between two aligned sequences together with its sampling variance
+    /// (ape <c>dist.dna(variance = TRUE)</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>Delta-method (large-sample) variances, L = comparable columns:
+    /// p-distance p(1 − p)/L (binomial; Nei &amp; Kumar 2000); JC69 p(1 − p)/(L·(1 − 4p/3)²)
+    /// (Kimura &amp; Ota 1972), with gamma rates p(1 − p)/(L·(1 − 4p/3)^(2(1 + 1/α)));
+    /// K80 (c₁²P + c₃²Q − (c₁P + c₃Q)²)/L with c₁ = a₁^(−1), c₂ = a₂^(−1), c₃ = (c₁ + c₂)/2
+    /// (Kimura 1980), and the exponent −(1 + 1/α) instead of −1 with gamma rates (Jin &amp; Nei 1990).</para>
+    /// <para>ape 5.8 computes the gamma JC69 variance with the exponent −2/(α + 1) in place of
+    /// 2(1 + 1/α), which does not tend to the equal-rate variance for α → ∞; the delta-method
+    /// expression above is used here. All other variances equal ape's.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A sequence or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException">As <see cref="CalculatePairwiseDistance(string, string, DistanceMethod, DistanceOptions)"/>;
+    /// also <see cref="DistanceMethod.Hamming"/> (a raw count has no variance estimator here).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined method or invalid gamma shape.</exception>
+    public static DistanceEstimate EstimatePairwiseDistance(
+        string seq1, string seq2, DistanceMethod method = DistanceMethod.JukesCantor,
+        DistanceOptions? options = null)
+    {
+        options ??= new DistanceOptions();
+        ValidatePair(seq1, seq2, method, options);
+        ValidateVarianceMethod(method);
+        return EstimateFromCounts(CountSites(seq1, seq2, usable: null), method, options.GammaShape);
+    }
+
+    /// <summary>
+    /// <see cref="CalculateDistanceMatrix(IReadOnlyList{string}, DistanceMethod)"/> with
+    /// <see cref="DistanceOptions"/> (complete deletion, gamma rates).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The list, a sequence or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException">Unequal lengths, or gamma shape with p-distance / Hamming.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined method or invalid gamma shape.</exception>
+    public static double[,] CalculateDistanceMatrix(
+        IReadOnlyList<string> alignedSequences, DistanceMethod method, DistanceOptions options)
+    {
+        var usable = PrepareMatrix(alignedSequences, method, options);
+        int n = alignedSequences.Count;
+        var matrix = new double[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++)
+                matrix[i, j] = matrix[j, i] = DistanceFromCounts(
+                    CountSites(alignedSequences[i], alignedSequences[j], usable), method, options.GammaShape);
+        return matrix;
+    }
+
+    /// <summary>
+    /// Distance matrix and variance matrix (ape <c>dist.dna(variance = TRUE)</c>); formulas as in
+    /// <see cref="EstimatePairwiseDistance"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The list or a sequence is null.</exception>
+    /// <exception cref="ArgumentException">Unequal lengths, Hamming, or gamma shape with p-distance.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined method or invalid gamma shape.</exception>
+    public static DistanceMatrixEstimate EstimateDistanceMatrix(
+        IReadOnlyList<string> alignedSequences,
+        DistanceMethod method = DistanceMethod.JukesCantor,
+        DistanceOptions? options = null)
+    {
+        options ??= new DistanceOptions();
+        var usable = PrepareMatrix(alignedSequences, method, options);
+        ValidateVarianceMethod(method);
+        int n = alignedSequences.Count;
+        var distances = new double[n, n];
+        var variances = new double[n, n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = i + 1; j < n; j++)
+            {
+                var estimate = EstimateFromCounts(
+                    CountSites(alignedSequences[i], alignedSequences[j], usable), method, options.GammaShape);
+                distances[i, j] = distances[j, i] = estimate.Distance;
+                variances[i, j] = variances[j, i] = estimate.Variance;
+            }
+        }
+
+        return new DistanceMatrixEstimate(distances, variances);
+    }
+
+    private static void ValidateOptions(DistanceMethod method, DistanceOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.GammaShape is not { } alpha)
+            return;
+        if (!(alpha > 0) || !double.IsFinite(alpha))
+            throw new ArgumentOutOfRangeException(nameof(options), alpha, "Gamma shape must be finite and > 0.");
+        if (method is not (DistanceMethod.JukesCantor or DistanceMethod.Kimura2Parameter))
+            throw new ArgumentException(
+                "The gamma correction is defined for JukesCantor and Kimura2Parameter only.", nameof(options));
+    }
+
+    private static void ValidateVarianceMethod(DistanceMethod method)
+    {
+        if (method == DistanceMethod.Hamming)
+            throw new ArgumentException(
+                "No variance estimator for the Hamming count; use PDistance, JukesCantor or Kimura2Parameter.",
+                nameof(method));
+    }
+
+    private static void ValidatePair(string seq1, string seq2, DistanceMethod method, DistanceOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(seq1);
+        ArgumentNullException.ThrowIfNull(seq2);
+        ValidateMethod(method, nameof(method));
+        ValidateOptions(method, options);
+        if (seq1.Length != seq2.Length)
+            throw new ArgumentException("Sequences must have the same length.");
+    }
+
+    /// <summary>Validates a matrix request and returns the complete-deletion column mask (or null).</summary>
+    private static bool[]? PrepareMatrix(
+        IReadOnlyList<string> alignedSequences, DistanceMethod method, DistanceOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(alignedSequences);
+        ValidateMethod(method, nameof(method));
+        ValidateOptions(method, options);
+        foreach (var sequence in alignedSequences)
+        {
+            if (sequence is null)
+                throw new ArgumentNullException(nameof(alignedSequences), "Sequences cannot be null.");
+            if (sequence.Length != alignedSequences[0].Length)
+                throw new ArgumentException("Sequences must have the same length.", nameof(alignedSequences));
+        }
+
+        if (!options.CompleteDeletion || alignedSequences.Count == 0)
+            return null;
+
+        // ape GlobalDeletionDNA: keep a column only if every sequence has a known base there.
+        var usable = new bool[alignedSequences[0].Length];
+        for (int i = 0; i < usable.Length; i++)
+            usable[i] = alignedSequences.All(s => IsStandardBase(NormalizeBase(s[i])));
+        return usable;
+    }
+
+    /// <summary>Comparable columns (L) and the transition / transversion differences of a pair.</summary>
+    private readonly record struct SiteCounts(int Sites, int Transitions, int Transversions);
+
+    private static SiteCounts CountSites(string seq1, string seq2, bool[]? usable)
+    {
         int transitions = 0;
         int transversions = 0;
         int comparableSites = 0;
 
         for (int i = 0; i < seq1.Length; i++)
         {
+            if (usable != null && !usable[i]) continue;
+
             char c1 = NormalizeBase(seq1[i]);
             char c2 = NormalizeBase(seq2[i]);
 
             // Skip gaps and ambiguous bases (only compare A, C, G, T)
-            if (c1 == '-' || c2 == '-') continue;
             if (!IsStandardBase(c1) || !IsStandardBase(c2)) continue;
             comparableSites++;
 
             if (c1 != c2)
             {
-                differences++;
                 if (IsTransition(c1, c2))
                     transitions++;
                 else
@@ -390,23 +595,65 @@ public static class PhylogeneticAnalyzer
             }
         }
 
+        return new SiteCounts(comparableSites, transitions, transversions);
+    }
+
+    private static double DistanceFromCounts(SiteCounts counts, DistanceMethod method, double? gammaShape)
+    {
+        int differences = counts.Transitions + counts.Transversions;
+
         // No comparable site: the difference count is 0, but every proportion-based distance is
         // 0/0 and therefore undefined (ape dist.dna pairwise deletion and scikit-bio both yield NaN).
-        if (comparableSites == 0)
+        if (counts.Sites == 0)
             return method == DistanceMethod.Hamming ? 0 : double.NaN;
 
-        double p = (double)differences / comparableSites;
+        double p = (double)differences / counts.Sites;
 
         return method switch
         {
             DistanceMethod.Hamming => differences,
             DistanceMethod.PDistance => p,
-            DistanceMethod.JukesCantor => JukesCantorDistance(p),
+            DistanceMethod.JukesCantor => JukesCantorDistance(p, gammaShape),
             DistanceMethod.Kimura2Parameter => Kimura2ParameterDistance(
-                (double)transitions / comparableSites,
-                (double)transversions / comparableSites),
+                (double)counts.Transitions / counts.Sites,
+                (double)counts.Transversions / counts.Sites,
+                gammaShape),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown DistanceMethod.")
         };
+    }
+
+    private static DistanceEstimate EstimateFromCounts(SiteCounts counts, DistanceMethod method, double? gammaShape)
+    {
+        double distance = DistanceFromCounts(counts, method, gammaShape);
+        int l = counts.Sites;
+        if (!double.IsFinite(distance))
+            return new DistanceEstimate(distance, distance, l);
+
+        double p = (double)(counts.Transitions + counts.Transversions) / l;
+        // Delta method: derivative exponent is -1 for equal rates and -(1 + 1/alpha) with gamma rates.
+        double exponent = gammaShape is { } alpha ? -(1 + 1 / alpha) : -1;
+        double variance;
+        switch (method)
+        {
+            case DistanceMethod.JukesCantor:
+                double derivative = Math.Pow(1 - 4 * p / 3, exponent);
+                variance = p * (1 - p) * derivative * derivative / l;
+                break;
+            case DistanceMethod.Kimura2Parameter:
+                double ts = (double)counts.Transitions / l;
+                double tv = (double)counts.Transversions / l;
+                double c1 = Math.Pow(1 - 2 * ts - tv, exponent);
+                double c2 = Math.Pow(1 - 2 * tv, exponent);
+                double c3 = (c1 + c2) / 2;
+                double mean = c1 * ts + c3 * tv;
+                variance = (c1 * c1 * ts + c3 * c3 * tv - mean * mean) / l;
+                break;
+            default: // PDistance (Hamming is rejected by ValidateVarianceMethod)
+                variance = p * (1 - p) / l;
+                break;
+        }
+
+        return new DistanceEstimate(distance, variance, l);
     }
 
     /// <summary>Upper-cases a site and reads uracil as thymine.</summary>
@@ -427,21 +674,26 @@ public static class PhylogeneticAnalyzer
         return bothPurines || bothPyrimidines;
     }
 
-    private static double JukesCantorDistance(double p)
+    private static double JukesCantorDistance(double p, double? gammaShape)
     {
-        // JC69 correction: d = -3/4 * ln(1 - 4p/3)
+        // JC69 correction: d = -3/4 * ln(1 - 4p/3); gamma rates: 3/4 * a * ((1 - 4p/3)^(-1/a) - 1)
         double arg = 1 - (4 * p / 3);
         if (arg <= 0) return double.PositiveInfinity;
-        return -0.75 * Math.Log(arg);
+        return gammaShape is { } alpha
+            ? 0.75 * alpha * (Math.Pow(arg, -1 / alpha) - 1)
+            : -0.75 * Math.Log(arg);
     }
 
-    private static double Kimura2ParameterDistance(double s, double v)
+    private static double Kimura2ParameterDistance(double s, double v, double? gammaShape)
     {
-        // K80: d = -0.5 * ln((1 - 2S - V) * sqrt(1 - 2V))
+        // K80: d = -0.5 * ln((1 - 2S - V) * sqrt(1 - 2V)); gamma rates (Jin & Nei 1990):
+        // d = a/2 * ((1 - 2S - V)^(-1/a) + (1 - 2V)^(-1/a)/2 - 3/2)
         double arg1 = 1 - 2 * s - v;
         double arg2 = 1 - 2 * v;
         if (arg1 <= 0 || arg2 <= 0) return double.PositiveInfinity;
-        return -0.5 * Math.Log(arg1 * Math.Sqrt(arg2));
+        return gammaShape is { } alpha
+            ? alpha * (Math.Pow(arg1, -1 / alpha) + 0.5 * Math.Pow(arg2, -1 / alpha) - 1.5) / 2
+            : -0.5 * Math.Log(arg1 * Math.Sqrt(arg2));
     }
 
     /// <summary>
@@ -1487,6 +1739,12 @@ public static class PhylogeneticAnalyzer
     /// <param name="treeMethod">Tree-construction method used for the reference and replicate trees.</param>
     /// <param name="seed">RNG seed; a fixed value makes results reproducible.</param>
     /// <param name="jumble">Randomize the taxon order in each replicate (tie-breaking).</param>
+    /// <param name="blockSize">Number of adjacent columns resampled together (ape <c>boot.phylo(block = )</c>);
+    /// 1 (default) = independent sites, 3 = codons. The alignment length must be a multiple of it (for other
+    /// lengths ape drops or recycles columns).</param>
+    /// <param name="supportType">Felsenstein proportion (default) or transfer bootstrap expectation; for the
+    /// latter see <see cref="TransferBootstrapSupport"/> (branches are read as splits, also for UPGMA, and
+    /// a branch with a single taxon on one side is not reported).</param>
     /// <returns>Map from clade key to bootstrap support in [0,1].</returns>
     /// <exception cref="ArgumentNullException">When <paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, <paramref name="replicates"/> &lt; 1,
@@ -1497,13 +1755,18 @@ public static class PhylogeneticAnalyzer
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
         TreeMethod treeMethod = TreeMethod.UPGMA,
         int seed = DefaultBootstrapSeed,
-        bool jumble = true)
+        bool jumble = true,
+        int blockSize = 1,
+        BootstrapSupportType supportType = BootstrapSupportType.Felsenstein)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (sequences.Count < 2)
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
         if (replicates < 1)
             throw new ArgumentException("At least 1 replicate required.", nameof(replicates));
+        if (blockSize < 1)
+            throw new ArgumentOutOfRangeException(nameof(blockSize), blockSize, "Block size must be at least 1.");
+        ValidateMethod(supportType, nameof(supportType));
 
         // Build reference tree (validates the alignment).
         var refTree = BuildTree(sequences, distanceMethod, treeMethod);
@@ -1511,6 +1774,11 @@ public static class PhylogeneticAnalyzer
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
         int alignmentLength = seqs[0].Length;
+        if (alignmentLength % blockSize != 0)
+            throw new ArgumentException(
+                $"The alignment length ({alignmentLength}) is not a multiple of the block size ({blockSize}).",
+                nameof(blockSize));
+        int blocks = alignmentLength / blockSize;
 
         // Neighbor-Joining trees are unrooted: compare splits, read from a fixed reference leaf.
         bool unrooted = treeMethod == TreeMethod.NeighborJoining;
@@ -1522,6 +1790,9 @@ public static class PhylogeneticAnalyzer
         CollectClusters(refTree.Root, index, maxClusterSize, referenceLeaf);
         var branches = GetReferenceBranches(refTree.Root, index, maxClusterSize, referenceLeaf);
         var supportCounts = branches.Keys.ToDictionary(interval => interval, _ => 0);
+        var transfer = supportType == BootstrapSupportType.TransferBootstrapExpectation
+            ? new TransferAccumulator(refTree.Root)
+            : null;
 
         var random = new Random(seed);
         var order = Enumerable.Range(0, taxa.Count).ToArray();
@@ -1530,10 +1801,14 @@ public static class PhylogeneticAnalyzer
 
         for (int rep = 0; rep < replicates; rep++)
         {
-            // Resample alignmentLength columns with replacement (Felsenstein 1985:
-            // pseudo-alignments are the same size as the original).
-            for (int i = 0; i < alignmentLength; i++)
-                columns[i] = random.Next(alignmentLength);
+            // Resample whole blocks with replacement (Felsenstein 1985: pseudo-alignments are the
+            // same size as the original; ape boot.phylo samples the blocks of `block` columns).
+            for (int b = 0; b < blocks; b++)
+            {
+                int first = random.Next(blocks) * blockSize;
+                for (int k = 0; k < blockSize; k++)
+                    columns[b * blockSize + k] = first + k;
+            }
 
             if (jumble)
                 random.Shuffle(order);
@@ -1553,6 +1828,12 @@ public static class PhylogeneticAnalyzer
             var bootTree = BuildTreeFromMatrix(
                 repTaxa, CalculateDistanceMatrix(repSeqs, distanceMethod), treeMethod);
 
+            if (transfer != null)
+            {
+                transfer.Add(bootTree.Root);
+                continue;
+            }
+
             foreach (var (min, max, size) in CollectClusters(bootTree.Root, index, maxClusterSize, referenceLeaf))
             {
                 if (max - min + 1 == size && supportCounts.ContainsKey((min, max)))
@@ -1560,11 +1841,157 @@ public static class PhylogeneticAnalyzer
             }
         }
 
+        if (transfer != null)
+            return transfer.Support();
+
         // Convert to proportions
         return supportCounts.ToDictionary(
             kvp => branches[kvp.Key],
             kvp => (double)kvp.Value / replicates,
             StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Transfer bootstrap expectation (TBE) of the branches of a reference tree from a set of replicate
+    /// (bootstrap) trees on the same taxa (Lemoine et al. 2018, Nature 556:452; the computation of the
+    /// authors' tool <c>booster -a tbe</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>For a reference branch splitting the n taxa, with p taxa on its smaller side, the transfer
+    /// distance to a branch of a replicate tree is the number of taxa that must be moved to turn one split
+    /// into the other, min(H, n − H) with H the Hamming distance of the two 0/1 side vectors. φ is the
+    /// minimum over <em>all</em> branches of the replicate tree, leaf branches included (so φ ≤ p − 1), and
+    /// TBE = 1 − mean(φ)/(p − 1), in [0,1].</para>
+    /// <para>All trees are read as unrooted. Branches with p &lt; 2 carry no support value. Keys are the leaf
+    /// names below each node of the reference tree, written as in <see cref="Bootstrap"/>; the two branches
+    /// at a bifurcating root are one split and get the same value. Cost O(n²) per replicate.</para>
+    /// </remarks>
+    /// <param name="referenceTree">Tree whose branches are scored.</param>
+    /// <param name="replicateTrees">Replicate trees (≥1) with the same leaf names.</param>
+    /// <returns>Map from clade key to TBE support; empty when no branch has p ≥ 2.</returns>
+    /// <exception cref="ArgumentNullException">A tree or the sequence of trees is null.</exception>
+    /// <exception cref="ArgumentException">No replicate tree, repeated leaf names, or different leaf sets.</exception>
+    public static IReadOnlyDictionary<string, double> TransferBootstrapSupport(
+        PhyloNode referenceTree, IEnumerable<PhyloNode> replicateTrees)
+    {
+        ArgumentNullException.ThrowIfNull(referenceTree);
+        ArgumentNullException.ThrowIfNull(replicateTrees);
+
+        var accumulator = new TransferAccumulator(referenceTree);
+        foreach (var replicate in replicateTrees)
+        {
+            if (replicate is null)
+                throw new ArgumentNullException(nameof(replicateTrees), "A replicate tree is null.");
+            accumulator.Add(replicate);
+        }
+
+        if (accumulator.Replicates == 0)
+            throw new ArgumentException("At least 1 replicate tree required.", nameof(replicateTrees));
+
+        return accumulator.Support();
+    }
+
+    /// <summary>Sums, over replicate trees, the minimum transfer distance of each reference branch.</summary>
+    private sealed class TransferAccumulator
+    {
+        private readonly Dictionary<string, int> _taxa = new(StringComparer.Ordinal);
+        private readonly List<(string Key, bool[] Members, int Size)> _branches = new();
+        private readonly long[] _sums;
+
+        public int Replicates { get; private set; }
+
+        public TransferAccumulator(PhyloNode reference)
+        {
+            foreach (var leaf in GetLeaves(reference))
+            {
+                if (!_taxa.TryAdd(leaf.Name, _taxa.Count))
+                    throw new ArgumentException("Leaf names must be unique within a tree.", nameof(reference));
+            }
+
+            int n = _taxa.Count;
+            var (nodes, _) = Flatten(reference);
+            foreach (var node in nodes)
+            {
+                var clade = GetLeaves(node).Select(l => l.Name).ToList();
+                if (Math.Min(clade.Count, n - clade.Count) < 2)
+                    continue;
+
+                var members = new bool[n];
+                foreach (var name in clade)
+                    members[_taxa[name]] = true;
+                _branches.Add((FormatCladeKey(clade), members, clade.Count));
+            }
+
+            _sums = new long[_branches.Count];
+        }
+
+        public void Add(PhyloNode tree)
+        {
+            int n = _taxa.Count;
+            var (nodes, firstChild) = Flatten(tree);
+
+            // Leaf number of every leaf node (-1 for internal nodes) and subtree sizes, bottom-up.
+            var taxon = new int[nodes.Count];
+            var size = new int[nodes.Count];
+            var seen = new bool[n];
+            int leaves = 0;
+            for (int v = nodes.Count - 1; v >= 0; v--)
+            {
+                taxon[v] = -1;
+                if (nodes[v].IsLeaf)
+                {
+                    if (!_taxa.TryGetValue(nodes[v].Name, out int t) || seen[t])
+                        throw new ArgumentException(
+                            "A replicate tree must have exactly the leaf names of the reference tree.", nameof(tree));
+                    seen[t] = true;
+                    taxon[v] = t;
+                    size[v] = 1;
+                    leaves++;
+                }
+
+                for (int c = 0; c < nodes[v].Children.Count; c++)
+                    size[v] += size[firstChild[v] + c];
+            }
+
+            if (leaves != n)
+                throw new ArgumentException(
+                    "A replicate tree must have exactly the leaf names of the reference tree.", nameof(tree));
+
+            var common = new int[nodes.Count];
+            for (int b = 0; b < _branches.Count; b++)
+            {
+                var (_, members, branchSize) = _branches[b];
+                int best = Math.Min(branchSize, n - branchSize) - 1; // reached by a leaf branch
+                for (int v = nodes.Count - 1; v >= 0; v--)
+                {
+                    int shared = taxon[v] >= 0 && members[taxon[v]] ? 1 : 0;
+                    for (int c = 0; c < nodes[v].Children.Count; c++)
+                        shared += common[firstChild[v] + c];
+                    common[v] = shared;
+
+                    int hamming = size[v] + branchSize - 2 * shared;
+                    if (v != 0) // the root is not a branch
+                        best = Math.Min(best, Math.Min(hamming, n - hamming));
+                }
+
+                _sums[b] += best;
+            }
+
+            Replicates++;
+        }
+
+        public IReadOnlyDictionary<string, double> Support()
+        {
+            var support = new Dictionary<string, double>(StringComparer.Ordinal);
+            for (int b = 0; b < _branches.Count; b++)
+            {
+                var (key, _, branchSize) = _branches[b];
+                int p = Math.Min(branchSize, _taxa.Count - branchSize);
+                support[key] = 1.0 - (double)_sums[b] / Replicates / (p - 1);
+            }
+
+            return support;
+        }
     }
 
     /// <summary>

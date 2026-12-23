@@ -727,4 +727,117 @@ public class PhylogeneticAnalyzer_DistanceMatrix_Tests
     }
 
     #endregion
+
+    #region WP5: complete deletion, variance, gamma rates (ape dist.dna)
+
+    private static readonly string[] ApeSet =
+    {
+        "ACGTACGTACGTAAGGCCTTACGTACGTAC", "ACGTACATACGTAAGGCTTTACGAACGTAT",
+        "GCGTACGTNCGCAAAGCCTTAC-TACGGAC", "ACATTCGTACGTTAGGCCTCACGTRCGTGC"
+    };
+
+    private const PhylogeneticAnalyzer.DistanceMethod P = PhylogeneticAnalyzer.DistanceMethod.PDistance;
+    private const PhylogeneticAnalyzer.DistanceMethod JC = PhylogeneticAnalyzer.DistanceMethod.JukesCantor;
+    private const PhylogeneticAnalyzer.DistanceMethod K80 = PhylogeneticAnalyzer.DistanceMethod.Kimura2Parameter;
+
+    private static double[] Lower(double[,] m) =>
+        new[] { m[0, 1], m[0, 2], m[0, 3], m[1, 2], m[1, 3], m[2, 3] };
+
+    private static void AssertClose(double[] actual, double[] expected, double tolerance = 1e-13)
+    {
+        for (int i = 0; i < expected.Length; i++)
+            Assert.That(actual[i], Is.EqualTo(expected[i]).Within(tolerance), $"pair {i}");
+    }
+
+    // Values: ape 5.7.1 dist.dna(x, model, pairwise.deletion, gamma = 0.5, variance = TRUE).
+    [TestCase(true, P, null, new[] { 0.14814814814814814, 0.14814814814814814, 0.18518518518518517, 0.29629629629629628, 0.33333333333333331, 0.33333333333333331 })]
+    [TestCase(false, P, null, new[] { 0.13333333333333333, 0.14285714285714285, 0.17241379310344829, 0.28571428571428570, 0.31034482758620691, 0.33333333333333331 })]
+    [TestCase(true, JC, null, new[] { 0.16504641358260122, 0.16504641358260122, 0.21268146787434561, 0.37697164242135905, 0.44083999867658918, 0.44083999867658918 })]
+    [TestCase(false, JC, null, new[] { 0.14680843284457151, 0.15848182025040519, 0.19591162444771326, 0.35967981019641465, 0.40056186444769337, 0.44083999867658918 })]
+    [TestCase(true, K80, null, new[] { 0.16929255650920114, 0.16929255650920114, 0.21578460593773907, 0.40552941679019094, 0.46829371517839091, 0.46829371517839091 })]
+    [TestCase(false, K80, null, new[] { 0.15009980073824067, 0.16236802926432090, 0.19849169741109382, 0.38511126023678721, 0.42206965369993865, 0.46829371517839091 })]
+    [TestCase(true, JC, 0.5, new[] { 0.20733727810650890, 0.20733727810650890, 0.28621338349905934, 0.64972927946688874, 0.83999999999999986, 0.83999999999999986 })]
+    [TestCase(false, JC, 0.5, new[] { 0.17969320672023381, 0.19723183391003463, 0.25729561149476510, 0.60355029585798814, 0.71626297577854658, 0.83999999999999986 })]
+    [TestCase(true, K80, 0.5, new[] { 0.22642500000000010, 0.22642500000000010, 0.30210662463541205, 0.87566134606995427, 1.09725765306122414, 1.09725765306122414 })]
+    [TestCase(false, K80, 0.5, new[] { 0.19382571081362598, 0.21441485864562781, 0.26995736961451255, 0.79513888888888884, 0.89642808919408945, 1.09725765306122414 })]
+    public void DistanceMatrix_Options_MatchApeDistDna(
+        bool completeDeletion, PhylogeneticAnalyzer.DistanceMethod method, double? gamma, double[] expected)
+    {
+        var options = new PhylogeneticAnalyzer.DistanceOptions { CompleteDeletion = completeDeletion, GammaShape = gamma };
+        AssertClose(Lower(PhylogeneticAnalyzer.CalculateDistanceMatrix(ApeSet, method, options)), expected);
+    }
+
+    // Values: ape 5.7.1 attr(d, "variance"); p-distance rows are the binomial p(1-p)/L (ape computes none for
+    // "raw"); gamma JC69 rows are the delta method checked by numerical differentiation (ape's gamma JC69
+    // variance uses a wrong exponent and does not tend to the equal-rate value).
+    [TestCase(true, P, null, new[] { 0.0046740842351267586, 0.0046740842351267586, 0.005588578976781995, 0.007722400040644211, 0.00823045267489712, 0.00823045267489712 })]
+    [TestCase(true, JC, null, new[] { 0.0072583826429980262, 0.0072583826429980262, 0.0098539819045059592, 0.0211023184784117739, 0.0266666666666666649, 0.0266666666666666649 })]
+    [TestCase(false, JC, null, new[] { 0.0056975894813732662, 0.0066732575383094414, 0.0082961415260291438, 0.0190194420963651703, 0.0214771506980073919, 0.0266666666666666649 })]
+    [TestCase(true, K80, null, new[] { 0.0081166666666666679, 0.0081166666666666679, 0.0105392323710480056, 0.0302084615011763459, 0.0365646258503401420, 0.0365646258503401420 })]
+    [TestCase(false, K80, null, new[] { 0.0062752570309787432, 0.0074209787465281968, 0.0088095707248416616, 0.0265288407029478472, 0.0280625547918143814, 0.0365646258503401420 })]
+    [TestCase(true, K80, 0.5, new[] { 0.025318469254500008, 0.025318469254500008, 0.038986014129620043, 0.527082362104337454, 0.856836550917613016, 0.856836550917613016 })]
+    [TestCase(false, K80, 0.5, new[] { 0.017117336769767923, 0.022051947776984847, 0.029201384994811827, 0.397350263970686013, 0.470409285125145349, 0.856836550917613016 })]
+    [TestCase(true, JC, 0.5, new[] { 0.017503564862855675, 0.017503564862855675, 0.030636030687181567, 0.1575744966745606, 0.2799359999930779, 0.2799359999930779 })]
+    [TestCase(false, JC, 0.5, new[] { 0.012466206408125067, 0.015538868059931233, 0.023585981408575683, 0.1295094750988994, 0.18187498500272567, 0.2799359999930779 })]
+    public void EstimateDistanceMatrix_Variances_MatchReference(
+        bool completeDeletion, PhylogeneticAnalyzer.DistanceMethod method, double? gamma, double[] expected)
+    {
+        var options = new PhylogeneticAnalyzer.DistanceOptions { CompleteDeletion = completeDeletion, GammaShape = gamma };
+        var estimate = PhylogeneticAnalyzer.EstimateDistanceMatrix(ApeSet, method, options);
+
+        // Numerically differentiated values are accurate to ~1e-9.
+        AssertClose(Lower(estimate.Variances), expected, tolerance: 1e-9);
+        AssertClose(Lower(estimate.Distances), Lower(PhylogeneticAnalyzer.CalculateDistanceMatrix(ApeSet, method, options)), 0);
+    }
+
+    [Test]
+    public void DistanceOptions_Default_EqualsPlainMatrix_AndLargeShapeTendsToEqualRates()
+    {
+        var plain = PhylogeneticAnalyzer.CalculateDistanceMatrix(ApeSet, K80);
+        Assert.That(PhylogeneticAnalyzer.CalculateDistanceMatrix(ApeSet, K80, new()), Is.EqualTo(plain));
+
+        var large = new PhylogeneticAnalyzer.DistanceOptions { GammaShape = 1e7 };
+        foreach (var method in new[] { JC, K80 })
+        {
+            var a = PhylogeneticAnalyzer.EstimatePairwiseDistance(ApeSet[0], ApeSet[2], method);
+            var b = PhylogeneticAnalyzer.EstimatePairwiseDistance(ApeSet[0], ApeSet[2], method, large);
+            Assert.That(b.Distance, Is.EqualTo(a.Distance).Within(1e-6));
+            Assert.That(b.Variance, Is.EqualTo(a.Variance).Within(1e-6));
+        }
+    }
+
+    [Test]
+    public void EstimatePairwiseDistance_UndefinedAndSaturated()
+    {
+        var none = PhylogeneticAnalyzer.EstimatePairwiseDistance("--", "NN", JC);
+        var saturated = PhylogeneticAnalyzer.EstimatePairwiseDistance("AAAA", "CCCC", JC, new() { GammaShape = 1 });
+        Assert.Multiple(() =>
+        {
+            Assert.That(none.Distance, Is.NaN);
+            Assert.That(none.Variance, Is.NaN);
+            Assert.That(none.ComparableSites, Is.Zero);
+            Assert.That(saturated.Distance, Is.EqualTo(double.PositiveInfinity));
+            Assert.That(saturated.Variance, Is.EqualTo(double.PositiveInfinity));
+            Assert.That(saturated.ComparableSites, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public void DistanceOptions_InvalidRequests_Throw()
+    {
+        var gamma = new PhylogeneticAnalyzer.DistanceOptions { GammaShape = 1 };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.CalculateDistanceMatrix(ApeSet, P, gamma));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                PhylogeneticAnalyzer.CalculatePairwiseDistance("A", "C", JC, new() { GammaShape = 0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                PhylogeneticAnalyzer.CalculatePairwiseDistance("A", "C", JC, new() { GammaShape = double.PositiveInfinity }));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.EstimateDistanceMatrix(
+                ApeSet, PhylogeneticAnalyzer.DistanceMethod.Hamming));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.CalculateDistanceMatrix(new[] { "AC", "A" }, JC, new()));
+        });
+    }
+
+    #endregion
 }

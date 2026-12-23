@@ -58,4 +58,40 @@ public class PairwiseDistanceTests
                 Is.EqualTo(0.0));
         });
     }
+
+    // ape 5.7.1: dist.dna(x, "K80", variance = TRUE, gamma = 0.5) for the first two sequences of the
+    // PHYLO-DIST-001 reference set.
+    [Test]
+    public void PairwiseDistance_GammaAndVariance_MatchApe()
+    {
+        var result = PhylogeneticsTools.PairwiseDistance(
+            "ACGTACGTACGTAAGGCCTTACGTACGTAC", "ACGTACATACGTAAGGCTTTACGAACGTAT",
+            "K80", gammaShape: 0.5, variance: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Distance, Is.EqualTo(0.19382571081362598).Within(1e-12));
+            Assert.That(result.Variance, Is.EqualTo(0.017117336769767923).Within(1e-12));
+            Assert.That(result.ComparableSites, Is.EqualTo(30));
+        });
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.PairwiseDistance("AC", "AG", "PDistance", gammaShape: 1));
+    }
+
+    [Test]
+    public void DistanceMatrix_CompleteDeletionAndVariance_MatchApe()
+    {
+        var result = PhylogeneticsTools.DistanceMatrix(
+            new[]
+            {
+                "ACGTACGTACGTAAGGCCTTACGTACGTAC", "ACGTACATACGTAAGGCTTTACGAACGTAT",
+                "GCGTACGTNCGCAAAGCCTTAC-TACGGAC", "ACATTCGTACGTTAGGCCTCACGTRCGTGC"
+            },
+            "JC69", completeDeletion: true, variance: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Matrix[0][1], Is.EqualTo(0.16504641358260122).Within(1e-12));
+            Assert.That(result.Variances![0][1], Is.EqualTo(0.0072583826429980262).Within(1e-12));
+        });
+    }
 }

@@ -37,14 +37,20 @@ public record NonFiniteDistance(int Row, int Column, string Status);
 
 /// <summary>
 /// Result of distance_matrix. A cell without a finite distance is null and its pair is listed once in
-/// <see cref="NonFinitePairs"/> with status "undefined" or "saturated".
+/// <see cref="NonFinitePairs"/> with status "undefined" or "saturated". <see cref="Variances"/> is present only
+/// when requested.
 /// </summary>
-public record DistanceMatrixResult(double?[][] Matrix, IReadOnlyList<NonFiniteDistance> NonFinitePairs);
+public record DistanceMatrixResult(
+    double?[][] Matrix,
+    IReadOnlyList<NonFiniteDistance> NonFinitePairs,
+    double?[][]? Variances = null);
 
 /// <summary>Result of pairwise_distance.</summary>
 public record PairwiseDistanceResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Distance,
-    string Status);
+    string Status,
+    double? Variance = null,
+    int? ComparableSites = null);
 
 /// <summary>Result of to_newick.</summary>
 public record ToNewickResult(string Newick);

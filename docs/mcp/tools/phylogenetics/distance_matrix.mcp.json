@@ -13,17 +13,41 @@
       "alignedSequences": {
         "type": "array",
         "description": "Aligned sequences (equal length).",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "minItems": 1
       },
       "method": {
         "type": "string",
         "description": "Distance method.",
-        "enum": ["PDistance", "JukesCantor", "Kimura2Parameter", "Hamming"],
+        "enum": [
+          "PDistance",
+          "JukesCantor",
+          "Kimura2Parameter",
+          "Hamming"
+        ],
         "default": "JukesCantor"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default: pairwise deletion.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Shape alpha of gamma-distributed rates among sites (JukesCantor / Kimura2Parameter only). Omit for equal rates."
+      },
+      "variance": {
+        "type": "boolean",
+        "description": "Also return the sampling variance (not for Hamming).",
+        "default": false
       }
     },
-    "required": ["alignedSequences"]
+    "required": [
+      "alignedSequences"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -66,6 +90,19 @@
             "status"
           ]
         }
+      },
+      "variances": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "n×n sampling variances; present only when requested."
       }
     },
     "required": [
@@ -74,9 +111,22 @@
     ]
   },
   "errors": [
-    { "code": 1001, "message": "At least one aligned sequence is required" },
-    { "code": 1002, "message": "Sequences must have the same length" },
-    { "code": 1003, "message": "Unknown distance method" }
+    {
+      "code": 1001,
+      "message": "At least one aligned sequence is required"
+    },
+    {
+      "code": 1002,
+      "message": "Sequences must have the same length"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown distance method"
+    },
+    {
+      "code": 1004,
+      "message": "Invalid gamma shape or method without a gamma correction / variance estimator"
+    }
   ],
   "examples": [
     {
