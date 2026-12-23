@@ -137,7 +137,8 @@ public static partial class VcfParser
         MissingFinalNewline,
         /// <summary>A line ends with a lone CR (VCF 4.3 allows CR+LF and LF).</summary>
         InvalidLineSeparator,
-        /// <summary>A control character VCF 4.3 disallows, or bytes that are not UTF-8.</summary>
+        /// <summary>A control character VCF 4.3 disallows, bytes that are not UTF-8, '=' in an INFO AA value, or
+        /// white space in an INFO value of a VCF 4.1 / 4.2 file.</summary>
         InvalidCharacter,
         /// <summary>The records of a CHROM do not form one contiguous block.</summary>
         NonContiguousChrom,
@@ -153,7 +154,8 @@ public static partial class VcfParser
         ValueOutOfRange,
         /// <summary>An INFO CIGAR value is not a SAM CIGAR string.</summary>
         InvalidCigar,
-        /// <summary>A structural-variant or tandem-repeat INFO/FORMAT rule of VCF 4.4 is broken.</summary>
+        /// <summary>A structural-variant or tandem-repeat INFO/FORMAT rule is broken: SVTYPE, END (all versions),
+        /// SVLEN (before 4.4) or the rules added by VCF 4.4.</summary>
         InvalidStructuralVariant,
         /// <summary>A PSL, PSO or PSQ sample value breaks the phasing rules of VCF 4.4.</summary>
         InvalidPhasing
@@ -185,7 +187,7 @@ public static partial class VcfParser
             return Validate(ReadText(filePath));
 
         byte[] bytes;
-        using (var stream = OpenDecompressed(filePath))
+        using (var stream = CompressedTextInput.OpenDetected(filePath))
         using (var buffer = new MemoryStream())
         {
             stream.CopyTo(buffer);
@@ -612,8 +614,7 @@ public static partial class VcfParser
             if (info && type == "Flag" && hasNumber && number != "0")
                 Add(VcfDiagnosticKind.InvalidMetaValue, id, "A Flag has Number=0.");
 
-            if (hasNumber && hasType && ReservedDefinitions(fileFormat, info) is { } table &&
-                table.TryGetValue(id, out var reserved) &&
+            if (hasNumber && hasType && TryGetReserved(fileFormat, info, id, out var reserved) &&
                 ((reserved.Number != "." && reserved.Number != number) || (reserved.Type != "." && reserved.Type != type)))
             {
                 Add(VcfDiagnosticKind.ReservedKeyMismatch, id,
@@ -689,6 +690,7 @@ public static partial class VcfParser
         private readonly bool _probabilityRange;
         private readonly string _version;
         private readonly bool _structuralVariantRules;
+        private readonly bool _localAlleles;
         private int _line;
 
         // Order of the records (§1.6.1) and variants already seen on the current CHROM.
@@ -706,6 +708,7 @@ public static partial class VcfParser
             _version = header.FileFormat;
             _structuralVariantRules = IsVersionAtLeast(header.FileFormat, "VCFv4.4");
             _leadingPhase = IsVersionAtLeast(header.FileFormat, "VCFv4.4");
+            _localAlleles = IsVersionAtLeast(header.FileFormat, "VCFv4.5");
             // VCF 4.1 and 4.2 define GP as phred-scaled; from 4.3 it is a probability.
             _probabilityRange = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
         }
@@ -769,6 +772,15 @@ public static partial class VcfParser
             }
 
             var info = CheckInfo(fields[7], alts.Length);
+            if (_version.StartsWith("VCFv4.", StringComparison.Ordinal))
+            {
+                CheckSvType(info);
+                if (!_structuralVariantRules)
+                    CheckSvLengthDifference(fields[3], alts, info);
+                if (hasPosition && BasesRegex().IsMatch(fields[3]))
+                    CheckEnd(position, fields, alts, info);
+            }
+
             if (_structuralVariantRules)
                 CheckStructuralVariants(alts, info, fields.Length > 8 ? fields[8].Split(':') : []);
             if (fields.Length > 8)
@@ -908,6 +920,8 @@ public static partial class VcfParser
                     Add(VcfDiagnosticKind.DuplicateKey, key, $"INFO key '{key}' is repeated.");
                 info.TryAdd(key, value);
 
+                if (value != null)
+                    CheckInfoCharacters(key, value);
                 if (value != null && key == "AF")
                     CheckProbabilities(key, value, sample: null);
                 else if (value != null && key == "CIGAR")
@@ -975,13 +989,16 @@ public static partial class VcfParser
                 int? ploidy = null;
                 if (gt >= 0 && gt < values.Length)
                     ploidy = CheckGenotype(values[gt], altCount, sample);
+                int? localAlts = _localAlleles ? CheckLocalAlleles(keys, values, altCount, sample) : null;
 
                 for (int k = 0; k < keys.Length && k < values.Length; k++)
                 {
                     if (_probabilityRange && keys[k] is "GP" or "CNP")
                         CheckProbabilities(keys[k], values[k], sample);
-                    if (k != gt && _format.TryGetValue(keys[k], out var definition))
-                        CheckValues(keys[k], values[k], definition, altCount, ploidy, sample);
+                    // An empty LAA is the empty list (the specification's "0/0::30:0").
+                    if (k != gt && !(_localAlleles && keys[k] == "LAA" && values[k].Length == 0) &&
+                        _format.TryGetValue(keys[k], out var definition))
+                        CheckValues(keys[k], values[k], definition, altCount, ploidy, sample, localAlts);
                 }
 
                 if (_structuralVariantRules && gt == 0)
@@ -1010,7 +1027,8 @@ public static partial class VcfParser
         }
 
         private void CheckValues(
-            string key, string value, (string Number, string Type) definition, int altCount, int? ploidy, int? sample)
+            string key, string value, (string Number, string Type) definition, int altCount, int? ploidy, int? sample,
+            int? localAlts = null)
         {
             // A single '.' stands for the whole missing field, whatever its Number (VCF 4.3 §1.6.2).
             if (value == ".")
@@ -1019,6 +1037,11 @@ public static partial class VcfParser
             var values = value.Split(',');
             bool countOk = definition.Number switch
             {
+                "LA" => localAlts is not int la || values.Length == la,
+                "LR" => localAlts is not int lr || values.Length == lr + 1,
+                "LG" => localAlts is not int lg || (ploidy is int lp
+                    ? values.Length == GenotypeCount(lg + 1, lp)
+                    : values.Length == lg + 1 || values.Length == GenotypeCount(lg + 1, 2)),
                 "A" => values.Length == altCount,
                 "R" => values.Length == altCount + 1,
                 "P" => ploidy is not int alleles || values.Length == alleles,

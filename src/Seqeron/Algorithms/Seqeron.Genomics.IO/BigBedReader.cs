@@ -260,7 +260,33 @@ public sealed partial class BigBedReader : IDisposable
             output.Write(chunk, 0, read);
         }
 
-        return output.ToArray();
+        // ZLibStream returns a truncated stream as if it were whole, so the trailer is required (RFC 1950 §2.2).
+        var content = output.ToArray();
+        if (raw.Length < 6 || BinaryPrimitives.ReadUInt32BigEndian(raw.AsSpan(raw.Length - 4)) != Adler32(content))
+            throw new InvalidDataException("A bigBed data block is truncated or corrupt (wrong Adler-32).");
+        return content;
+    }
+
+    // RFC 1950 §8.2.
+    private static uint Adler32(ReadOnlySpan<byte> data)
+    {
+        const uint modulus = 65521;
+        uint a = 1, b = 0;
+        while (!data.IsEmpty)
+        {
+            // 5552 bytes is the longest run without overflow of 32 bits (zlib adler32.c, NMAX).
+            var run = data[..Math.Min(5552, data.Length)];
+            foreach (byte value in run)
+            {
+                a += value;
+                b += a;
+            }
+            a %= modulus;
+            b %= modulus;
+            data = data[run.Length..];
+        }
+
+        return b << 16 | a;
     }
 
     // ── Indexes ───────────────────────────────────────────────────────────────────────────

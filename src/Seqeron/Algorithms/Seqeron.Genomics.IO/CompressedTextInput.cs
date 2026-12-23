@@ -4,24 +4,66 @@ using System.IO.Compression;
 namespace Seqeron.Genomics.IO;
 
 /// <summary>
-/// Opens a text input of <c>bedToBigBed</c> (BED, chrom.sizes) as kent <c>lineFileOpen</c> does: a file named
-/// <c>*.gz</c> or <c>*.zip</c> is decompressed, any other is read as it is. gzip is read as <c>gzip -dc</c> reads it
-/// (concatenated members, zero padding; a truncated file or trailing data is an error); a zip archive must hold one
-/// entry. <c>*.Z</c> and <c>*.bz2</c>, which kent hands to <c>gzip -dc</c> and <c>bzip2 -dc</c>, have no decoder in
-/// .NET and are rejected.
+/// The one decompressing reader of the file inputs. A gzip or BGZF input that is truncated or corrupt is an
+/// <see cref="InvalidDataException"/>, never a shorter result: members are read as <c>gzip -dc</c> reads them
+/// (concatenated members, zero padding; a truncated file, a wrong CRC-32 or ISIZE or trailing data is an error),
+/// and a BGZF file must also end with the end-of-file marker block, as <c>bcftools</c> and pysam require
+/// (a cut on a block boundary leaves a valid gzip file).
 /// </summary>
 internal static class CompressedTextInput
 {
+    /// <summary>
+    /// Text input of the sequence, annotation and variant parsers: gzip is recognised by its magic bytes, as zlib
+    /// <c>gzopen</c> and htslib do, and decompressed.
+    /// </summary>
+    public static StreamReader OpenText(string filePath) => new(OpenDetected(filePath));
+
+    /// <summary>The bytes of a file, decompressed when it starts with the gzip magic.</summary>
+    public static Stream OpenDetected(string filePath)
+    {
+        var file = File.OpenRead(filePath);
+        int first = file.ReadByte();
+        int second = file.ReadByte();
+        file.Position = 0;
+        return first == 0x1f && second == 0x8b ? OpenGzip(file) : file;
+    }
+
+    /// <summary>
+    /// A text input of <c>bedToBigBed</c> (BED, chrom.sizes), chosen by the name as kent <c>lineFileOpen</c> does: a
+    /// file named <c>*.gz</c> or <c>*.zip</c> is decompressed, any other is read as it is; a zip archive must hold one
+    /// entry. <c>*.Z</c> and <c>*.bz2</c>, which kent hands to <c>gzip -dc</c> and <c>bzip2 -dc</c>, have no decoder
+    /// in .NET and are rejected.
+    /// </summary>
     public static Stream Open(string filePath)
     {
         if (filePath.EndsWith(".gz", StringComparison.Ordinal))
-            return new GzipMembersStream(File.OpenRead(filePath));
+            return OpenGzip(File.OpenRead(filePath));
         if (filePath.EndsWith(".zip", StringComparison.Ordinal))
             return OpenZip(filePath);
         if (filePath.EndsWith(".bz2", StringComparison.Ordinal) || filePath.EndsWith(".Z", StringComparison.Ordinal))
             throw new InvalidDataException(
                 $"'{filePath}': bzip2 and compress (.Z) input cannot be decompressed by .NET; decompress it first.");
         return File.OpenRead(filePath);
+    }
+
+    /// <summary>
+    /// The uncompressed bytes of a seekable gzip stream; every member is verified when it ends. The missing BGZF
+    /// end-of-file marker is not checked here.
+    /// </summary>
+    public static Stream Inflate(Stream gzip) => new GzipMembersStream(gzip);
+
+    // BGZF goes through BgzfReader, which verifies a block before it hands out any of its bytes, as htslib does;
+    // the marker is looked for when the file is opened, as bcftools and pysam do.
+    private static Stream OpenGzip(FileStream file)
+    {
+        if (!BgzfReader.HasBlockHeader(file))
+            return Inflate(file);
+
+        var bgzf = new BgzfReader(file);
+        if (bgzf.HasEofMarker())
+            return bgzf;
+        bgzf.Dispose();
+        throw new InvalidDataException($"'{file.Name}' has no BGZF end-of-file marker: the file is truncated.");
     }
 
     private static MemoryStream OpenZip(string filePath)
@@ -64,7 +106,7 @@ internal static class CompressedTextInput
 
     // GZipStream returns a truncated stream as if it were whole and ignores trailing data, so each member is inflated
     // by DeflateStream and its CRC-32 and ISIZE trailer is then located and required.
-    private sealed class GzipMembersStream(FileStream file) : Stream
+    private sealed class GzipMembersStream(Stream file) : Stream
     {
         // DeflateStream reads ahead by less than this.
         private const int ReadAhead = 1 << 17;
@@ -115,8 +157,12 @@ internal static class CompressedTextInput
                 throw Corrupt();
 
             int flags = header[3];
-            if ((flags & 4) != 0) // FEXTRA
-                file.Position += Byte() | Byte() << 8;
+            if ((flags & 4) != 0) // FEXTRA: XLEN, then that many bytes
+            {
+                int length = Byte() | Byte() << 8; // read first: Position moves with the two bytes
+                file.Position += length;
+            }
+
             for (int name = 8; name <= 16; name <<= 1) // FNAME, FCOMMENT: zero-terminated
             {
                 if ((flags & name) != 0)
@@ -150,7 +196,10 @@ internal static class CompressedTextInput
             _member = null;
 
             long from = Math.Max(_dataStart, file.Position - ReadAhead);
-            var tail = new byte[Math.Min(file.Length, file.Position + 8) - from];
+            long to = Math.Min(file.Length, file.Position + 8);
+            if (to - from < 8)
+                throw Corrupt();
+            var tail = new byte[to - from];
             file.Position = from;
             file.ReadExactly(tail);
 

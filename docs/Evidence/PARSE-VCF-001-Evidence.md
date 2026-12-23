@@ -435,3 +435,11 @@ values), `record.cpp` (SVLEN, SVCLAIM, tandem repeats, intervals, PSL/PSO/PSQ, C
 - 45 one-rule 4.4 records compared with `vcf_validator`: the same verdict in 40; the other 5 are "must" sentences
   of the specification it does not check (RUS alphabet, CIRB / CIPOS / CIEND bounds, PS with PSL).
 - The specification's verbatim examples gain no diagnostic apart from placeholder templates (`url`, `URL`).
+
+## Truncated input and reserved values (B20 R3-WP5, F131-F136)
+
+Opened: htslib behaviour run (bcftools / bgzip / tabix 1.19, pysam 0.24.1, gzip 1.12) on files cut inside the first
+block, on and after a block boundary, before and inside the end-of-file marker; VCF 4.1-4.5 (INFO text, SV INFO
+keys, END, local alleles, reserved tables); vcf-validator 0.10.2 `record.cpp` and binary run on the same records.
+`bcftools view` and pysam fail on every cut, also on a block boundary ("no BGZF EOF marker"); `bgzip -t`, `gzip -t`
+and `tabix` accept the boundary cut. Corpus of 1002 files: diagnostics unchanged.

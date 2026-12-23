@@ -52,6 +52,44 @@ public static partial class VcfParser
         CommonFormat + ",AD R Integer,ADF R Integer,ADR R Integer,CICN 2 Float,CN 1 Float,CNL G Float," +
         "CNP G Float,PSL P String,PSO P Integer,PSQ P Integer");
 
+    // VCF 4.5: the tables "Reserved INFO keys" and "Reserved genotype keys" and the ##INFO / ##FORMAT lines of the
+    // structural variant sections. The base modification keys are in TryGetReserved.
+    private static readonly Dictionary<string, (string Number, string Type)> ReservedInfo45 = ReservedKeys(
+        "AA 1 String,AC A Integer,AD R Integer,ADF R Integer,ADR R Integer,AF A Float,AN 1 Integer,BQ 1 Float," +
+        "CIGAR A String,DB 0 Flag,DP 1 Integer,END 1 Integer,H2 0 Flag,H3 0 Flag,MQ 1 Float,MQ0 1 Integer," +
+        "NS 1 Integer,SB 4 Integer,SOMATIC 0 Flag,VALIDATED 0 Flag,1000G 0 Flag,IMPRECISE 0 Flag,NOVEL 0 Flag," +
+        "SVTYPE 1 String,SVLEN A Integer,SVCLAIM A String,BKPTID A String,CICN . Float,CIEND . Integer," +
+        "CILEN . Integer,CIPOS . Integer,CIRB . Integer,CIRUC . Float,CN A Float,DBRIPID A String," +
+        "DBVARID A String,DGVID A String,EVENT A String,EVENTTYPE A String,HOMLEN A Integer,HOMSEQ A String," +
+        "MATEID A String,MEINFO . String,METRANS . String,PARID A String,RB . Integer,RN A Integer," +
+        "RUB . Integer,RUC . Float,RUL . Integer,RUS . String");
+
+    private static readonly Dictionary<string, (string Number, string Type)> ReservedFormat45 = ReservedKeys(
+        "AD R Integer,ADF R Integer,ADR R Integer,DP 1 Integer,EC A Integer,LEN 1 Integer,FT 1 String,GL G Float," +
+        "GP G Float,GQ 1 Integer,GT 1 String,HQ 2 Integer,LA . Integer,LAA . Integer,LAD LR Integer," +
+        "LADF LR Integer,LADR LR Integer,LEC LA Integer,LGL LG Float,LGP LG Float,LPL LG Integer," +
+        "LPP LG Integer,MQ 1 Integer,PL G Integer,PP G Integer,PQ 1 Integer,PS 1 Integer,PSL P String," +
+        "PSO P Integer,PSQ P Integer,CN 1 Float,CICN 2 Float,CNQ 1 Float,CNL G Float,CNP G Float," +
+        "NQ 1 Integer,HAP 1 Integer,AHAP 1 Integer");
+
+    // M[0-9]+[ACGTUN], DPM.., ADM.. and the named aliases of the ChEBI ids (VCF 4.5, base modifications).
+    [GeneratedRegex("^(DP|AD)?M([0-9]+[ACGTUN]|5mC|5hmC|5fC|5caC|5hmU|5fU|5caU|6mA|8oxoG|XaoN)$")]
+    private static partial Regex BaseModificationRegex();
+
+    private static bool TryGetReserved(string fileFormat, bool info, string id, out (string Number, string Type) reserved)
+    {
+        reserved = default;
+        if (ReservedDefinitions(fileFormat, info) is not { } table)
+            return false;
+        if (table.TryGetValue(id, out reserved))
+            return true;
+        if (info || fileFormat != "VCFv4.5" || BaseModificationRegex().Match(id) is not { Success: true } modification)
+            return false;
+
+        reserved = ("M", modification.Groups[1].Success ? "Integer" : "Float");
+        return true;
+    }
+
     // Null for versions whose definitions are not checked.
     private static Dictionary<string, (string Number, string Type)>? ReservedDefinitions(string fileFormat, bool info) =>
         fileFormat switch
@@ -59,6 +97,7 @@ public static partial class VcfParser
             "VCFv4.1" or "VCFv4.2" => info ? ReservedInfo41 : ReservedFormat41,
             "VCFv4.3" => info ? ReservedInfo43 : ReservedFormat43,
             "VCFv4.4" => info ? ReservedInfo44 : ReservedFormat44,
+            "VCFv4.5" => info ? ReservedInfo45 : ReservedFormat45,
             _ => null
         };
 
@@ -200,6 +239,158 @@ public static partial class VcfParser
 
         private static double? Number(string value) =>
             double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : null;
+
+        // AA: vcf-validator's pattern is printable characters without ',', ';' and '=' (a ',' is already a matter of
+        // Number=1). VCF 4.1 / 4.2: "no white-space" in INFO. A literal '=' in other values is not reported, although
+        // the specification excludes it: vcf-validator's passing corpus and htslib take it.
+        private void CheckInfoCharacters(string key, string value)
+        {
+            if (key == "AA" && value.Contains('='))
+                Add(VcfDiagnosticKind.InvalidCharacter, key, "INFO 'AA' has '=' in its value.");
+            if (_version is "VCFv4.1" or "VCFv4.2" && value.Any(char.IsWhiteSpace))
+                Add(VcfDiagnosticKind.InvalidCharacter, key, $"INFO '{key}' has white space in its value.");
+        }
+
+        // "Value should be one of DEL, INS, DUP, INV, CNV, BND" (vcf-validator, every version); '.' is missing.
+        private void CheckSvType(Dictionary<string, string?> info)
+        {
+            if (info.TryGetValue("SVTYPE", out var type) && type is not (null or ".") && !IsSvType(type) && type != "BND")
+                AddStructural("SVTYPE", $"SVTYPE '{type}' is not DEL, INS, DUP, INV, CNV or BND.");
+        }
+
+        // VCF 4.1 - 4.3: SVLEN is the "difference in length between REF and ALT alleles", positive for longer ALT
+        // alleles and negative for shorter ones. As vcf-validator: one value per ALT, checked for base alleles and
+        // for the sign of <INS>, <DUP> and <DEL>. A '.' value is missing.
+        private void CheckSvLengthDifference(string reference, string[] alts, Dictionary<string, string?> info)
+        {
+            if (Values(info, "SVLEN") is not { } lengths || lengths.Length != alts.Length)
+                return;
+
+            for (int i = 0; i < alts.Length; i++)
+            {
+                if (!TryInteger(lengths[i], out long length))
+                    continue;
+
+                if (BasesRegex().IsMatch(alts[i]))
+                {
+                    if (length != alts[i].Length - reference.Length)
+                        AddStructural("SVLEN", $"SVLEN {length} of allele {alts[i]} is not len(ALT) - len(REF) = {alts[i].Length - reference.Length}.");
+                }
+                else if (SvTypeOf(alts[i]) is "INS" or "DUP" ? length < 0 : SvTypeOf(alts[i]) == "DEL" && length > 0)
+                {
+                    AddStructural("SVLEN", $"SVLEN {length} has the wrong sign for allele {alts[i]}.");
+                }
+            }
+        }
+
+        // "For precise variants, END is POS + length of REF allele - 1". Records do not say that they are precise, and
+        // vcf-validator's passing corpus has other END values, so before 4.5 the rule applies as in vcf-validator:
+        // with IMPRECISE=0 (from 4.4, where symbolic alleles have their own END, only for spelled-out alleles).
+        // VCF 4.5: END, when present, "must be set to the maximum end reference position" of REF, POS + SVLEN of the
+        // symbolic structural variants and the FORMAT LEN blocks of <*>.
+        private void CheckEnd(long position, string[] fields, string[] alts, Dictionary<string, string?> info)
+        {
+            if (Values(info, "END") is not [var text] || !TryInteger(text, out long end))
+                return;
+
+            long referenceEnd = position + fields[3].Length - 1;
+            if (!_localAlleles)
+            {
+                if (info.TryGetValue("IMPRECISE", out var imprecise) && imprecise == "0" && end != referenceEnd &&
+                    (!_structuralVariantRules || alts.All(a => BasesRegex().IsMatch(a))))
+                {
+                    AddStructural("END", $"END {end} of a precise variant is not POS + len(REF) - 1 = {referenceEnd}.");
+                }
+
+                return;
+            }
+
+            if (LongestEnd(position, referenceEnd, fields, alts, info) is long expected && end != expected)
+                AddStructural("END", $"END {end} is not {expected}, the end of the longest allele.");
+        }
+
+        // Null when an allele leaves its end open (breakends, other symbolic alleles, a missing SVLEN or LEN).
+        private static long? LongestEnd(
+            long position, long referenceEnd, string[] fields, string[] alts, Dictionary<string, string?> info)
+        {
+            long longest = referenceEnd;
+            var lengths = Values(info, "SVLEN");
+            for (int i = 0; i < alts.Length; i++)
+            {
+                if (alts[i] == "*" || BasesRegex().IsMatch(alts[i]) || SvTypeOf(alts[i]) == "INS")
+                    continue;
+
+                if (alts[i] == "<*>")
+                {
+                    int len = fields.Length > 8 ? Array.IndexOf(fields[8].Split(':'), "LEN") : -1;
+                    bool any = false;
+                    for (int s = 9; len >= 0 && s < fields.Length; s++)
+                    {
+                        var values = fields[s].Split(':');
+                        if (len < values.Length && TryInteger(values[len], out long block) && block is > 0 and <= int.MaxValue)
+                        {
+                            longest = Math.Max(longest, position + block - 1);
+                            any = true;
+                        }
+                    }
+
+                    if (!any)
+                        return null;
+                }
+                else if (SvTypeOf(alts[i]) != null && lengths != null && i < lengths.Length &&
+                         TryInteger(lengths[i], out long length) && length is >= -int.MaxValue and <= int.MaxValue)
+                {
+                    longest = Math.Max(longest, position + Math.Abs(length));
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            return longest;
+        }
+
+        private static bool TryInteger(string value, out long number) =>
+            long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number);
+
+        // VCF 4.5 local alleles: LAA lists distinct ALT indices, is present whenever a local-allele field has a value
+        // and precedes every field but GT. Returns their number, or null when it cannot be told.
+        private int? CheckLocalAlleles(string[] keys, string[] values, int altCount, int sample)
+        {
+            void Broken(string message) =>
+                Add(VcfDiagnosticKind.InvalidGenotype, "LAA", message, sample: sample);
+
+            bool HasValue(int k) => k < values.Length && values[k].Split(',').Any(v => v is not ("" or "."));
+
+            int laa = Array.IndexOf(keys, "LAA");
+            bool used = Enumerable.Range(0, keys.Length).Any(k =>
+                _format.TryGetValue(keys[k], out var d) && d.Number is "LA" or "LR" or "LG" && HasValue(k));
+            if (laa < 0 || laa >= values.Length)
+            {
+                if (used)
+                    Broken("A local-allele field needs LAA.");
+                return null;
+            }
+
+            if (laa != (keys[0] == "GT" ? 1 : 0))
+                Broken("LAA precedes every field but GT.");
+            if (values[laa] is "" or ".")
+                return 0;
+
+            var seen = new HashSet<int>();
+            foreach (var item in values[laa].Split(','))
+            {
+                if (!int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out int index) ||
+                    index < 1 || index > altCount || !seen.Add(index))
+                {
+                    Broken($"LAA '{values[laa]}' is not a list of distinct 1-based ALT indices.");
+                    return null;
+                }
+            }
+
+            return seen.Count;
+        }
 
         private void CheckStructuralVariants(string[] alts, Dictionary<string, string?> info, string[] formatKeys)
         {

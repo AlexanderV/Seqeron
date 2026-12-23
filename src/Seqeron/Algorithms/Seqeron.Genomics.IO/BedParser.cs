@@ -99,7 +99,7 @@ public static class BedParser
     /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<BedRecord> ParseFile(string filePath, BedFormat format = BedFormat.Auto)
     {
-        using var reader = new StreamReader(filePath);
+        using var reader = CompressedTextInput.OpenText(filePath);
         foreach (var record in Parse(reader, format))
         {
             yield return record;
@@ -163,7 +163,7 @@ public static class BedParser
     /// <summary><see cref="ParseFile(string, BedFormat)"/> with an explicit score rule.</summary>
     public static IEnumerable<BedRecord> ParseFile(string filePath, BedFormat format, BedScoreRule scoreRule)
     {
-        using var reader = new StreamReader(filePath);
+        using var reader = CompressedTextInput.OpenText(filePath);
         foreach (var record in Parse(reader, format, scoreRule))
         {
             yield return record;

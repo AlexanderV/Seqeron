@@ -292,3 +292,11 @@ REF, repeated variant (symbolic alleles exempt); AF, GP, CNP in [0, 1] (GP not f
 pedigreeDB URLs, META, SAMPLE, PEDIGREE, ALT subtype prefixes; VCF 4.4 SVLEN, SVCLAIM, intervals, tandem repeats,
 CICN and PSL/PSO. Verdicts equal EBI vcf-validator 0.10.2 except RUS alphabet, CIRB/CIPOS/CIEND bounds and PS with
 PSL, which the 4.4 text requires and that tool accepts.
+
+## Truncated input and reserved values (F131-F136)
+
+- `CompressedInput_Truncation_Tests`: every file reader (VCF, BCF, FASTA, FASTQ, GFF, BED, GenBank, EMBL, indexed
+  readers, tabix index, bigBed) reads whole gzip / BGZF input and raises `InvalidDataException` on cuts at several
+  offsets, a wrong CRC, trailing data and corrupt blocks.
+- `VcfParser_ReservedValueRules_Tests`: SVTYPE, SVLEN before 4.4, AA / INFO characters, END, VCF 4.5 definitions
+  and local alleles.

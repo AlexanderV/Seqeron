@@ -196,7 +196,7 @@ unique sample names, no trailing tab. EBI vcf-validator 0.10.2 accepts some of w
 `##fileformat`); these are reported.
 
 Version-dependent header rules: reserved INFO/FORMAT definitions of the declared version 4.1, 4.2, 4.3 or 4.4
-(vcf-validator's tables); `##assembly` and `##pedigreeDB` values are `scheme://…` URLs (assembly without angle
+(vcf-validator's tables) and 4.5 (the specification's tables; vcf-validator does not read 4.5); `##assembly` and `##pedigreeDB` values are `scheme://…` URLs (assembly without angle
 brackets; an empty authority such as `file:///x` is taken); ALT IDs and symbolic ALT alleles with a subtype (`:`)
 start with DEL, INS, DUP, INV, CNV (and BND before 4.4); META (4.3+) has Number=`.`, Type=String and a
 `[a, b]` Values list; SAMPLE IDs are identifiers (`[A-Za-z0-9._+-]`), with Genomes, Mixture and Description in
@@ -209,6 +209,22 @@ ALT; CIPOS (and CIEND of SV alleles) span 0; `<CNV:TR>` needs RUS or RUL; RUS/RU
 is IUPAC, RUL equals the RUS length; CIRUC/CIRB two per value, only beside a RUC/RB value, spanning 0; RUB needs
 integer RUC and has their sum; FORMAT CICN only with CN; PSL `.` for unphased alleles, not together with PS;
 PSO/PSQ `.` where PSL is.
+
+Reserved values (all 4.x): INFO SVTYPE is DEL, INS, DUP, INV, CNV or BND (`.` = missing; vcf-validator rejects the
+`.` too); before 4.4 INFO SVLEN, one value per ALT, equals len(ALT) - len(REF) for base alleles, is not negative
+for `<INS>`/`<DUP>` and not positive for `<DEL>` (vcf-validator; `.` = missing); INFO AA has no `=` (vcf-validator's
+pattern; its `,` part is Number=1); INFO values of 4.1/4.2 have no white space. END: before 4.5 it is checked as
+vcf-validator does, when the record says `IMPRECISE=0` (POS + len(REF) - 1; from 4.4 only for spelled-out alleles,
+symbolic ones having their own END). In 4.5 END, when present, is the maximum of the REF end, POS + |SVLEN| of
+`<DEL>`/`<DUP>`/`<INV>`/`<CNV>` and POS + LEN - 1 of the `<*>` blocks; it is not checked when an allele leaves its
+end open (breakend, other symbolic allele, no SVLEN or LEN). VCF 4.5 local alleles: LAA holds distinct 1-based ALT
+indices, precedes every FORMAT key but GT, is given when a `Number=LA`/`LR`/`LG` field has a value, and fixes the
+number of values of those fields.
+
+Not checked: a literal `=` in an INFO value other than AA (the specification excludes it, but vcf-validator's
+passing corpus has one and htslib reads it); END of precise records that do not say `IMPRECISE=0` (the same corpus
+has SNVs with `END=0` and `END=2184`, and a 4.4 `<CNV:TR>` with END different from POS + SVLEN); the number of
+`Number=M` base-modification values (4.5); non-ASCII INFO values are accepted as UTF-8, which vcf-validator refuses.
 
 Not rules (no requirement in the text and none enforced by vcf-validator, or not testable): the order of META and
 PEDIGREE fields (the specification's examples write `Type` before `Number` and `Mother` before `Father`, which
@@ -224,7 +240,7 @@ QUAL; ID and FILTER (white space, repeats, reserved `0`); REF `[ACGTNacgtn]+`; A
 count for `Number` = integer, `A`, `R`, `G` (ploidy from GT; without it, haploid or diploid count) and Flag;
 value `Type` (32-bit Integer without the 8 reserved values, Float syntax of §1.3, single Character after
 decoding); GT syntax and allele index (a leading phasing indicator only from VCF 4.4). A single `.` satisfies
-any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted.
+any `Number`. `P` is the ploidy, `LA`/`LR`/`LG` follow LAA; `.` and `M` are not counted.
 `RejectedByHtslib` marks the lines htslib 1.24 refuses (FORMAT number or GT it cannot read, more sample values
 than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, bad POS).
 
@@ -255,7 +271,8 @@ than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, ba
 ### 5.2 Current Behavior
 
 - `ParseFile` / `ParseFileWithHeader` / `ValidateFile` read plain and gzip/BGZF (`.vcf.gz`) text and BCF2 (all
-  detected from the content; a BCF is read as the VCF text of 5.4).
+  detected from the content; a BCF is read as the VCF text of 5.4). A truncated or corrupt gzip, BGZF or BCF file
+  is an `InvalidDataException`, never a shorter result (see 5.4).
 - Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
 - `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
 - INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
@@ -279,6 +296,12 @@ against bcftools/pysam 1.24, validation against EBI vcf-validator 0.10.2 and hts
 tab or newline characters into record fields they write (encode them, 4.4).
 
 ### 5.4 Binary and indexed access (BGZF, BCF2, tabix, CSI)
+
+Truncated input (all file readers, `CompressedTextInput`): a gzip member must end with its CRC-32 and ISIZE and
+nothing but another member or zero padding may follow (`gzip -dc`). A BGZF file is read block by block through
+`BgzfReader`, which verifies a block before it hands out its bytes, and must end with the end-of-file marker block
+(SAMv1 4.1.2), as `bcftools view` and pysam require; `bgzip -t`, `gzip -t` and `tabix` accept a file cut on a block
+boundary. `IndexedVcfReader` and `TabixReader` look for the marker when they open.
 
 | Type | Purpose |
 |------|---------|

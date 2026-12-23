@@ -255,3 +255,7 @@ suffix decides decompression; `gzip -dc` fails on truncation and trailing data, 
 fails; `-fixScores` leaves a last-column score unchanged and writes 0 over a custom column 5. .NET 10 `GZipStream`
 returns 169 bytes of a truncated 10,000-byte member without error and ignores trailing data.
 `writers_crosscheck.py bedinput`: 571 cases (306 accepted, 265 rejected by the binary), 0 differences.
+
+## Truncated input (B20 R3-WP5, F131-F133)
+
+`bgzip` output (FEXTRA field) was rejected as corrupt; a zlib bigBed block cut short was returned as partial data.

@@ -234,3 +234,7 @@ MCP wrapper tests remain separate with smoke-level coverage only.
 `Unit/IO/BigBedInput_Tests.cs`: gzip members, padding and damage; zip (one entry), `.bz2` / `.Z` rejected; gzip
 chrom.sizes; non-UTF-8 bytes; `-fixScores`; one-base block overlap through `ReadRecords`. Compared with
 `bedToBigBed` 2.10 by `writers_crosscheck.py bedinput` (571 cases, 0 differences).
+
+## Compressed input
+
+- `CompressedInput_Truncation_Tests` (F131-F133): gzip / BGZF BED (also `bgzip` output in `ReadBedItems`), truncated input, extra field, truncated bigBed data block.
