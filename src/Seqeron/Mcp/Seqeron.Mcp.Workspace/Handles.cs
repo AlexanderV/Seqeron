@@ -58,6 +58,10 @@ public enum WorkspaceError
     TooLarge,
     /// <summary>No job with that id (never existed, or evicted after the retention period).</summary>
     JobNotFound,
+    /// <summary>The handle names something that is not a regular file (a FIFO, socket, device node or similar).</summary>
+    NotRegularFile,
+    /// <summary>An exclusive lock on a workspace file could not be taken in time (another process holds it).</summary>
+    Busy,
 }
 
 /// <summary>

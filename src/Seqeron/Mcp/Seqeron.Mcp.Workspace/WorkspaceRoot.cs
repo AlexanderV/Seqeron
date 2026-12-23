@@ -225,19 +225,20 @@ public sealed class WorkspaceRoot
 
     /// <summary>Size and streaming SHA-256 of a file.</summary>
     /// <exception cref="WorkspaceException"><see cref="WorkspaceError.NotFound"/> if absent or a directory.</exception>
-    public FileHandle Describe(string handle)
+    public FileHandle Describe(string handle, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string path = ResolveCanonical(handle);
         using Stream stream = OpenExisting(path, handle);
-        (string hash, long size) = HashStream(stream);
+        (string hash, long size) = HashStream(stream, cancellationToken);
         return new FileHandle(handle, size, hash);
     }
 
     /// <summary>Re-describes the file of <paramref name="expected"/>.</summary>
     /// <exception cref="WorkspaceException"><see cref="WorkspaceError.StaleHandle"/> when size or hash differ; NotFound when deleted.</exception>
-    public FileHandle Verify(FileHandle expected)
+    public FileHandle Verify(FileHandle expected, CancellationToken cancellationToken = default)
     {
-        FileHandle actual = Describe(expected.Path);
+        FileHandle actual = Describe(expected.Path, cancellationToken);
         if (actual.Size != expected.Size || !string.Equals(actual.Sha256, expected.Sha256, StringComparison.Ordinal))
             throw new WorkspaceException(WorkspaceError.StaleHandle, $"The file '{expected.Path}' no longer matches its handle (size or SHA-256 changed).");
         return actual;
@@ -260,8 +261,9 @@ public sealed class WorkspaceRoot
 
     /// <summary>Writes a file (creating parent directories inside the root).</summary>
     /// <exception cref="WorkspaceException"><see cref="WorkspaceError.AlreadyExists"/> unless <paramref name="overwrite"/>.</exception>
-    public FileHandle Write(string handle, ReadOnlySpan<byte> content, bool overwrite = false)
+    public FileHandle Write(string handle, ReadOnlySpan<byte> content, bool overwrite = false, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string path = ResolveCanonical(handle);
         if (Directory.Exists(path) || (!overwrite && File.Exists(path)))
             throw new WorkspaceException(WorkspaceError.AlreadyExists, $"'{handle}' already exists.");
@@ -340,9 +342,9 @@ public sealed class WorkspaceRoot
     public static string Sha256Hex(ReadOnlySpan<byte> data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
     /// <summary>Streaming SHA-256 of a stream (fixed 81,920-byte buffer, independent of the size).</summary>
-    public static string Sha256Hex(Stream data) => HashStream(data).Hash;
+    public static string Sha256Hex(Stream data, CancellationToken cancellationToken = default) => HashStream(data, cancellationToken).Hash;
 
-    private static (string Hash, long Size) HashStream(Stream stream)
+    private static (string Hash, long Size) HashStream(Stream stream, CancellationToken cancellationToken = default)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[HashBufferSize];
@@ -350,6 +352,7 @@ public sealed class WorkspaceRoot
         int read;
         while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             hasher.AppendData(buffer, 0, read);
             total += read;
         }
