@@ -13,6 +13,15 @@
 // wild-type agretope at
 // the same coordinates) — NOT copied from the implementation output.
 // Reference protein (1-based): M1 K2 T3 A4 Y5 I6 A7 K8 Q9 R10 S11 T12 V13 W14 L15 N16 D17 E18 F19 G20 H21.
+//
+// pVACseq rules (audit A1-7): the per-length variant drop, the supported-residue trimming and the mutantResidue
+// validation are locked by expected sets produced by tools/review/oracles/B26/pvacseq_windows.py, a line-by-line copy of
+// pVACtools pvactools/lib/fasta_generator.py (l.70-96, 184-209, 254-298), run_utils.py (l.172-179) and output_parser.py
+// (l.564-583, 1031), version pvactools 7.1.7 (= GitHub master, fetched 2026-12-23). Regenerate the [TestCase] lines with
+//   python3 -I tools/review/oracles/B26/pvacseq_windows.py --testcases
+// and run the randomised 6 000-case equivalence ([Explicit], below) with
+//   python3 -I tools/review/oracles/B26/pvacseq_windows.py --dump 6000 20261223 > cases.tsv
+//   SEQERON_PVACSEQ_CASES=cases.tsv dotnet test ... --filter "FullyQualifiedName~OncologyAnalyzer_GenerateNeoantigenPeptides_Tests"
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -244,6 +253,233 @@ public class OncologyAnalyzer_GenerateNeoantigenPeptides_Tests
             Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides(WildType, '*', 21, 8, 8), Is.Empty,
                 "H21* C-terminal stop-gain → 0 (pVACseq: 0)");
         });
+    }
+
+    #endregion
+
+    #region pVACseq fasta_generator rules (A1-7)
+
+    private static string Describe(IEnumerable<OncologyAnalyzer.NeoantigenPeptide> peptides) =>
+        peptides.Any()
+            ? string.Join(' ', peptides.Select(p => $"{p.Length}:{p.StartPosition}:{p.MutantPeptide}/{p.WildTypePeptide}@{p.MutationOffset}"))
+            : "-";
+
+    // The expected strings are the oracle's `fmt(expected_csharp(...))` ("-" = nothing), k:start:mutant/wildtype@offset.
+    // Each case is pVACseq's own answer for that variant and length range (fasta_generator.py + output_parser.py):
+    //   * RepeatDropsOnlyKEight / Period2Repeat...: l.288-292 drops a length when every mutant k-mer of the window already
+    //     occurs in the wild-type window (A10G in AGGGGGGGGAGGG: k = 8 only; the period-2 reversion G2C: k = 8..15);
+    //   * X / U / lower case inside the window: l.277-286 skips the length; at a window end one residue is trimmed (l.273-276);
+    //     two at one end leave one inside; a trimmed window shorter than k yields nothing (l.297-298);
+    //   * a wild-type X at the mutated end residue leaves no scorable agretope (documented divergence, see the method doc).
+    // Every row here is also cross-checked against the 6 000-case run recorded in docs/Evidence/ONCO-NEO-001-Evidence.md.
+        [TestCase("AGGGGGGGGAGGG", 10, 'G', 8, 13, "9:2:GGGGGGGGG/GGGGGGGGA@8 9:3:GGGGGGGGG/GGGGGGGAG@7 9:4:GGGGGGGGG/GGGGGGAGG@6 9:5:GGGGGGGGG/GGGGGAGGG@5 10:1:AGGGGGGGGG/AGGGGGGGGA@9 10:2:GGGGGGGGGG/GGGGGGGGAG@8 10:3:GGGGGGGGGG/GGGGGGGAGG@7 10:4:GGGGGGGGGG/GGGGGGAGGG@6 11:1:AGGGGGGGGGG/AGGGGGGGGAG@9 11:2:GGGGGGGGGGG/GGGGGGGGAGG@8 11:3:GGGGGGGGGGG/GGGGGGGAGGG@7 12:1:AGGGGGGGGGGG/AGGGGGGGGAGG@9 12:2:GGGGGGGGGGGG/GGGGGGGGAGGG@8 13:1:AGGGGGGGGGGGG/AGGGGGGGGAGGG@9", TestName = "RepeatDropsOnlyKEight")]
+        [TestCase("AGACACACACACACACAC", 2, 'C', 8, 16, "16:1:ACACACACACACACAC/AGACACACACACACAC@1 16:2:CACACACACACACACA/GACACACACACACACA@0", TestName = "Period2RepeatDropsKEightToFifteen")]
+        [TestCase("AAAAAAAAGAAAAAAAA", 9, 'A', 6, 7, "6:4:AAAAAA/AAAAAG@5 6:5:AAAAAA/AAAAGA@4 6:6:AAAAAA/AAAGAA@3 6:7:AAAAAA/AAGAAA@2 6:8:AAAAAA/AGAAAA@1 6:9:AAAAAA/GAAAAA@0 7:3:AAAAAAA/AAAAAAG@6 7:4:AAAAAAA/AAAAAGA@5 7:5:AAAAAAA/AAAAGAA@4 7:6:AAAAAAA/AAAGAAA@3 7:7:AAAAAAA/AAGAAAA@2 7:8:AAAAAAA/AGAAAAA@1 7:9:AAAAAAA/GAAAAAA@0", TestName = "SingleReversionInARunIsNotDropped")]
+        [TestCase("MKTAYXAKQRSTVWLNDEFGH", 5, 'C', 8, 10, "-", TestName = "XInsideWindowDropsLength")]
+        [TestCase("MKTAYIAKQRSTVWLNDEFGHXKA", 5, 'C', 8, 14, "8:1:MKTACIAK/MKTAYIAK@4 8:2:KTACIAKQ/KTAYIAKQ@3 8:3:TACIAKQR/TAYIAKQR@2 8:4:ACIAKQRS/AYIAKQRS@1 8:5:CIAKQRST/YIAKQRST@0 9:1:MKTACIAKQ/MKTAYIAKQ@4 9:2:KTACIAKQR/KTAYIAKQR@3 9:3:TACIAKQRS/TAYIAKQRS@2 9:4:ACIAKQRST/AYIAKQRST@1 9:5:CIAKQRSTV/YIAKQRSTV@0 10:1:MKTACIAKQR/MKTAYIAKQR@4 10:2:KTACIAKQRS/KTAYIAKQRS@3 10:3:TACIAKQRST/TAYIAKQRST@2 10:4:ACIAKQRSTV/AYIAKQRSTV@1 10:5:CIAKQRSTVW/YIAKQRSTVW@0 11:1:MKTACIAKQRS/MKTAYIAKQRS@4 11:2:KTACIAKQRST/KTAYIAKQRST@3 11:3:TACIAKQRSTV/TAYIAKQRSTV@2 11:4:ACIAKQRSTVW/AYIAKQRSTVW@1 11:5:CIAKQRSTVWL/YIAKQRSTVWL@0", TestName = "XInsideOnlyTheLongerWindows")]
+        [TestCase("MKTAYIAKQRSTUWLNDEFGH", 12, 'C', 8, 9, "-", TestName = "UInsideWindowDropsLength")]
+        [TestCase("UKTAYIAKQRSTVWLNDEFGH", 5, 'C', 8, 8, "8:2:KTACIAKQ/KTAYIAKQ@3 8:3:TACIAKQR/TAYIAKQR@2 8:4:ACIAKQRS/AYIAKQRS@1 8:5:CIAKQRST/YIAKQRST@0", TestName = "UAtProteinStartIsTrimmed")]
+        [TestCase("MKTAYIAKQRSTVWLNDEFGX", 17, 'C', 8, 9, "8:10:RSTVWLNC/RSTVWLND@7 8:11:STVWLNCE/STVWLNDE@6 8:12:TVWLNCEF/TVWLNDEF@5 8:13:VWLNCEFG/VWLNDEFG@4 9:9:QRSTVWLNC/QRSTVWLND@8 9:10:RSTVWLNCE/RSTVWLNDE@7 9:11:STVWLNCEF/STVWLNDEF@6 9:12:TVWLNCEFG/TVWLNDEFG@5", TestName = "XAtProteinEndIsTrimmed")]
+        [TestCase("MKTAYIAKQRSTVWLNDEFGH*", 20, 'C', 8, 8, "8:13:VWLNDEFC/VWLNDEFG@7 8:14:WLNDEFCH/WLNDEFGH@6", TestName = "TrailingStopIsTrimmed")]
+        [TestCase("MKTAYIAKQRSTVWLNDEFGH*", 21, 'W', 8, 8, "8:14:WLNDEFGW/WLNDEFGH@7", TestName = "TrailingStopMutationAtLastResidue")]
+        [TestCase("UUKTAYIAKQRSTVWLNDEFGH", 6, 'C', 8, 8, "-", TestName = "TwoUnsupportedAtOneEndDropsLength")]
+        [TestCase("MKTAYIAKQRSTVwLNDEFGH", 5, 'C', 8, 8, "-", TestName = "LowerCaseInsideDropsLength")]
+        [TestCase("mKTAYIAKQRSTVWLNDEFGH", 5, 'C', 8, 8, "8:2:KTACIAKQ/KTAYIAKQ@3 8:3:TACIAKQR/TAYIAKQR@2 8:4:ACIAKQRS/AYIAKQRS@1 8:5:CIAKQRST/YIAKQRST@0", TestName = "LowerCaseAtStartIsTrimmed")]
+        [TestCase("UMKTAYIAKU", 6, 'C', 8, 8, "8:2:MKTACIAK/MKTAYIAK@4", TestName = "UnsupportedAtBothEndsOfShortProtein")]
+        [TestCase("UKTAYIAK", 5, 'C', 8, 8, "-", TestName = "TrimmedWindowShorterThanK")]
+        [TestCase("MKTAYIAKU", 5, 'C', 8, 8, "8:1:MKTACIAK/MKTAYIAK@4", TestName = "SupportedMutantAtEdgeNextToUnsupported")]
+        [TestCase("XKTAYIAKQRSTVWLNDEFGH", 1, 'C', 8, 8, "-", TestName = "WildTypeXAtMutatedFirstResidue")]
+        [TestCase("MKTAYIAKQRSTVWLNDEFGX", 21, 'C', 8, 8, "-", TestName = "WildTypeXAtMutatedLastResidue")]
+    public void GenerateNeoantigenPeptides_PvacseqFastaGeneratorRules_MatchTheOracle(
+        string protein, int position, char mutant, int minLength, int maxLength, string expected)
+    {
+        Assert.That(Describe(OncologyAnalyzer.GenerateNeoantigenPeptides(protein, mutant, position, minLength, maxLength)),
+            Is.EqualTo(expected));
+    }
+
+    // The per-length drop never removes only some windows of a length: it is all or nothing (l.288-292), and it is
+    // decided per length. A10G in AGGGGGGGGAGGG: the 8-mer window set is empty although 5 spanning windows exist.
+    [Test]
+    public void GenerateNeoantigenPeptides_NoNovelMutantKmer_DropsTheWholeLengthNotTheOtherLengths()
+    {
+        var peptides = OncologyAnalyzer.GenerateNeoantigenPeptides("AGGGGGGGGAGGG", 'G', 10, 8, 13);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(peptides.Any(p => p.Length == 8), Is.False, "k=8: every mutant 8-mer (AGGGGGGG, GGGGGGGG) occurs in the wild type");
+            Assert.That(peptides.Select(p => p.Length).Distinct(), Is.EqualTo(new[] { 9, 10, 11, 12, 13 }),
+                "k=9..13 contain GGGGGGGGG..., which the wild type lacks");
+            Assert.That(peptides.Count(p => p.Length == 9), Is.EqualTo(4),
+                "the 9-mer window is the whole 13-mer protein: starts 2..5 span position 10");
+        });
+    }
+
+    // A window pair whose mutant and wild-type residues differ only by the substitution but whose k-mers all recur
+    // elsewhere in the wild type is reachable with a plain repeat (period 2) too; k = 16 is the first length whose
+    // window (the whole 18-mer) no longer repeats it.
+    [Test]
+    public void GenerateNeoantigenPeptides_Period2RepeatReversion_IsDroppedUntilTheWindowOutgrowsTheRepeat()
+    {
+        const string protein = "AGACACACACACACACAC";
+        for (int k = 8; k <= 15; k++)
+        {
+            Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides(protein, 'C', 2, k, k), Is.Empty, $"k={k}");
+        }
+
+        var k16 = OncologyAnalyzer.GenerateNeoantigenPeptides(protein, 'C', 2, 16, 16);
+        Assert.That(k16.Select(p => (p.StartPosition, p.MutantPeptide)),
+            Is.EqualTo(new[] { (1, "ACACACACACACACAC"), (2, "CACACACACACACACA") }));
+    }
+
+    // A random protein over the 20 amino acids essentially never repeats a spanning k-mer: the drop must not fire on the
+    // documented worked example (Y5C, 35 peptides) nor on any default-length variant of it.
+    [Test]
+    public void GenerateNeoantigenPeptides_WorkedExampleEveryPosition_NeverDropsALength()
+    {
+        for (int position = 1; position <= WildType.Length; position++)
+        {
+            char mutant = WildType[position - 1] == 'W' ? 'A' : 'W';
+            var peptides = OncologyAnalyzer.GenerateNeoantigenPeptides(WildType, mutant, position);
+            int expected = 0;
+            for (int k = 8; k <= 14; k++)
+            {
+                expected += Math.Max(0, Math.Min(position, WildType.Length - k + 1) - Math.Max(1, position - k + 1) + 1);
+            }
+            Assert.That(peptides, Has.Count.EqualTo(expected), $"position {position}");
+        }
+    }
+
+    // mutantResidue: the 20 upper-case standard residues and '*' only (run_utils.supported_amino_acids(),
+    // fasta_generator.py l.192-199); everything else is an ArgumentException on the parameter, before any window work.
+    [Test]
+    public void GenerateNeoantigenPeptides_MutantResidue_AcceptsOnlyTheTwentyStandardResiduesAndStop()
+    {
+        const string standard = "ACDEFGHIKLMNPQRSTVWY";
+        const string nonStandard = "XUBZJO*acdefghiklmnpqrstvwyxubzjo0123456789 -_.?\t\n\0";
+        const string proteinStartingWithAlanine = "AKTAYIAKQRSTVWLNDEFGH"; // position 1 = 'A'
+
+        Assert.Multiple(() =>
+        {
+            foreach (char residue in standard.Where(c => c != 'A'))
+            {
+                Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides(proteinStartingWithAlanine, residue, 1, 8, 8), Has.Count.EqualTo(1),
+                    $"standard residue {residue}");
+            }
+            Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides("MKTAYIAKQRSTVWLNDEFGH", 'A', 1, 8, 8), Has.Count.EqualTo(1), "A over M");
+
+            foreach (char residue in nonStandard.Where(c => c != '*'))
+            {
+                var exception = Assert.Throws<ArgumentException>(
+                    () => OncologyAnalyzer.GenerateNeoantigenPeptides(proteinStartingWithAlanine, residue, 1, 8, 8),
+                    $"U+{(int)residue:X4}");
+                Assert.That(exception!.ParamName, Is.EqualTo("mutantResidue"), $"U+{(int)residue:X4}");
+            }
+
+            Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides(proteinStartingWithAlanine, '*', 1, 8, 8), Is.Empty,
+                "the stop symbol is a valid (stop-gain) substitution");
+        });
+    }
+
+    // The mutant residue is validated even when no window of the requested lengths fits the protein.
+    [Test]
+    public void GenerateNeoantigenPeptides_InvalidMutantResidue_ThrowsEvenForAProteinShorterThanEveryLength()
+    {
+        Assert.That(() => OncologyAnalyzer.GenerateNeoantigenPeptides("MKT", 'X', 2), NUnit.Framework.Throws.TypeOf<ArgumentException>());
+        Assert.That(() => OncologyAnalyzer.GenerateNeoantigenPeptides("MKT", 'x', 2), NUnit.Framework.Throws.TypeOf<ArgumentException>());
+        Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides("MKT", 'A', 2), Is.Empty);
+    }
+
+    // The alphabet is the canonical ProteinSequence.StandardAminoAcids (no private copy): 20 residues, upper case.
+    [Test]
+    public void GenerateNeoantigenPeptides_Alphabet_IsTheCanonicalTwentyStandardResidues()
+    {
+        Assert.That(string.Concat(ProteinSequence.StandardAminoAcids.OrderBy(c => c)), Is.EqualTo("ACDEFGHIKLMNPQRSTVWY"));
+    }
+
+    // A stop-gain at residue 1: pVACseq raises IndexError (empty mutant sub-sequence, fasta_generator.py l.280); here the
+    // documented stop-gain result is an empty list at every position, the first included.
+    [Test]
+    public void GenerateNeoantigenPeptides_StopGainAtFirstResidue_IsEmptyNotACrash()
+    {
+        Assert.That(OncologyAnalyzer.GenerateNeoantigenPeptides(WildType, '*', 1), Is.Empty);
+    }
+
+    // maxLength above the protein length is skipped (pVACseq: the sub-sequence is shorter than k); int.MaxValue used to
+    // loop forever (k++ overflowed past maxLength).
+    [Test]
+    [CancelAfter(20_000)]
+    public void GenerateNeoantigenPeptides_MaxLengthIntMaxValue_ReturnsTheSameAsTheProteinLength()
+    {
+        var unbounded = OncologyAnalyzer.GenerateNeoantigenPeptides(WildType, 'C', 5, 8, int.MaxValue);
+        var bounded = OncologyAnalyzer.GenerateNeoantigenPeptides(WildType, 'C', 5, 8, WildType.Length);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Describe(unbounded), Is.EqualTo(Describe(bounded)));
+            Assert.That(unbounded.Max(p => p.Length), Is.EqualTo(WildType.Length), "the longest peptide is the whole protein");
+        });
+    }
+
+    // Peptides never carry a residue outside the 20 standard amino acids, whatever the protein holds at its ends or inside.
+    [Test]
+    public void GenerateNeoantigenPeptides_ReturnedPeptides_AreMadeOfStandardResiduesOnly()
+    {
+        string[] proteins =
+        {
+            "UKTAYIAKQRSTVWLNDEFGH", "MKTAYIAKQRSTVWLNDEFGX", "MKTAYIAKQRSTVWLNDEFGH*", "mKTAYIAKQRSTVWLNDEFGH",
+            "XMKTAYIAKQRSTVWLNDEFGHX", "MKTAYIAKQRSTVWLNDEFGHXKA",
+        };
+        Assert.Multiple(() =>
+        {
+            foreach (string protein in proteins)
+            {
+                for (int position = 1; position <= protein.Length; position++)
+                {
+                    char wildType = protein[position - 1];
+                    char mutant = wildType == 'W' ? 'A' : 'W';
+                    foreach (var p in OncologyAnalyzer.GenerateNeoantigenPeptides(protein, mutant, position, 8, 14))
+                    {
+                        Assert.That(p.MutantPeptide.All(ProteinSequence.StandardAminoAcids.Contains), Is.True, $"{protein} {position} {p.MutantPeptide}");
+                        Assert.That(p.WildTypePeptide.All(ProteinSequence.StandardAminoAcids.Contains), Is.True, $"{protein} {position} {p.WildTypePeptide}");
+                        Assert.That(p.WildTypePeptide, Is.EqualTo(protein.Substring(p.StartPosition - 1, p.Length)));
+                    }
+                }
+            }
+        });
+    }
+
+    // Opt-in randomised equivalence with the oracle (low-complexity repeats, non-standard residues at the ends and inside,
+    // stop-gains, length ranges from 1): every case of the TSV written by `pvacseq_windows.py --dump N SEED`.
+    // Review run (2026-12-23): 6 000 requested cases, 0 differences (see the Evidence).
+    [Test]
+    [Explicit("Needs a case file written by tools/review/oracles/B26/pvacseq_windows.py --dump: set SEQERON_PVACSEQ_CASES to it.")]
+    public void GenerateNeoantigenPeptides_RandomCasesFile_MatchesTheOracle()
+    {
+        string? path = Environment.GetEnvironmentVariable("SEQERON_PVACSEQ_CASES");
+        Assert.That(path, Is.Not.Null.And.Not.Empty, "SEQERON_PVACSEQ_CASES is not set");
+
+        int cases = 0;
+        var mismatches = new List<string>();
+        foreach (string line in File.ReadLines(path!))
+        {
+            if (line.Length == 0 || line[0] == '#')
+            {
+                continue;
+            }
+
+            string[] f = line.Split('\t');
+            string actual = Describe(OncologyAnalyzer.GenerateNeoantigenPeptides(
+                f[0], f[2][0], int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture),
+                int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture), int.Parse(f[4], System.Globalization.CultureInfo.InvariantCulture)));
+            cases++;
+            if (actual != f[5])
+            {
+                mismatches.Add($"{f[0]} pos={f[1]} mut={f[2]} k={f[3]}..{f[4]}");
+            }
+        }
+
+        Assert.That(cases, Is.GreaterThan(0));
+        Assert.That(mismatches, Is.Empty, $"{mismatches.Count} of {cases} cases differ, first: {mismatches.FirstOrDefault()}");
     }
 
     #endregion

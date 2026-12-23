@@ -5,7 +5,7 @@
 **Algorithm:** Neoantigen Candidate Peptide Window Generation (somatic missense mutation)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-09-28
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -20,6 +20,7 @@
 | 3 | Jurtz et al. (2017), NetMHCpan-4.0, J Immunol 199(9):3360–3368 | 1 | https://doi.org/10.4049/jimmunol.1700893 | 2026-06-14 |
 | 4 | NetMHCpan-4.1 web service (DTU) | 3 | https://services.healthtech.dtu.dk/services/NetMHCpan-4.1/ | 2026-06-14 |
 | 5 | Wells et al. (2020), TESLA, Cell 183(3):818–834 | 1 | https://doi.org/10.1016/j.cell.2020.09.015 | 2026-06-14 |
+| 6 | pVACtools source (pvactools 7.1.7 = griffithlab/pVACtools master): `lib/fasta_generator.py`, `run_utils.py`, `pipeline.py`, `output_parser.py` | 3 | https://raw.githubusercontent.com/griffithlab/pVACtools/master/pvactools/lib/fasta_generator.py ; https://files.pythonhosted.org/packages/20/9a/c612047dee2e8c678e960882a46e3d01bad4a58500d643fcd530e37650f3/pvactools-7.1.7-py3-none-any.whl | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -27,8 +28,13 @@
 2. Candidate peptides are built by centring the substitution with flanks "on each side" of the mutation (21-mer, 10 flanks each side) and extracting the windows that overlap the mutated residue — Li et al. (2020).
 3. Each mutant peptide is paired with the wild-type peptide at the same coordinates (the agretope); the two differ only at the substituted residue — Wells et al. (2020) DAI; Hundal et al. (2020).
 4. Length 9 is the dominant class I ligand length but enumeration spans 8–11 because length preference varies by allele — NetMHCpan-4.1 service.
+5. pVACseq builds one (2k−1)-residue window per epitope length (`pipeline.py` l.285, `fasta_generator.py` l.70-96), trims one non-standard residue from each end of the wild-type and mutant window and skips the length if one is left inside (l.272-286), and skips the length when every mutant k-mer of the window already occurs in the wild-type window (l.288-292); a trimmed window shorter than k is skipped (l.297-298) — pVACtools source.
 
 ### 1.3 Documented Corner Cases
+
+- Low-complexity repeats: a length whose mutant k-mers all occur in the local wild-type window yields nothing (`AGGGGGGGGAGGG`, A10G: k = 8 dropped, k = 9–13 kept) — pVACseq `fasta_generator.py` l.288-292.
+- Non-standard residues (`X`, `U`, `*`, `B`, `Z`, `J`, `O`, lower case) in the protein: one trimmed at each window end, otherwise the length is dropped — l.272-286; such residues never reach a returned peptide.
+- `mutantResidue` must be a standard residue or `*`; anything else is rejected (pVACseq would treat `X` like a stop; see the Evidence).
 
 - Mutation near a terminus: fewer than k windows of length k exist; only the windows that fit while spanning the mutation are produced (pVACtools centres / ProGeo-neo builds 21-mer "if possible").
 - Variant producing no amino-acid change: no candidate peptide (only protein-altering variants — pVACtools).
@@ -60,8 +66,10 @@
 | INV-2 | Every peptide spans the mutation: `0 ≤ MutationOffset < Length` and `StartPosition + MutationOffset == mutationPosition` | Yes | Li (2020) |
 | INV-3 | `MutantPeptide` and `WildTypePeptide` have equal length and differ at exactly one index — the `MutationOffset` | Yes | Wells (2020); Hundal (2020) |
 | INV-4 | `MutantPeptide[MutationOffset]` == mutant residue; `WildTypePeptide[MutationOffset]` == original wild-type residue | Yes | Wells (2020) |
-| INV-5 | For length k with the mutation ≥ k−1 residues from both ends, exactly k windows of length k are produced | Yes | windowing definition (Li 2020) |
+| INV-5 | For length k with the mutation ≥ k−1 residues from both ends, exactly k windows of length k are produced (unless INV-8 drops the length: repeats / non-standard residues) | Yes | windowing definition (Li 2020) |
 | INV-6 | Peptides are ordered by length ascending, then start position ascending; count never exceeds Σ k over the range | Yes | implementation contract |
+| INV-7 | Every returned peptide (mutant and wild type) consists of the 20 standard residues only | Yes | pVACseq `supported_amino_acids()` (run_utils.py l.172-173) |
+| INV-8 | Per length the result is all-or-nothing with respect to the no-novel-epitope rule: if any spanning mutant k-mer is absent from the wild-type window, all spanning windows of that length (inside the trimmed windows) are returned; otherwise none | Yes | `fasta_generator.py` l.288-292 |
 
 ---
 
@@ -84,6 +92,16 @@ Protein `MKTAYIAKQRSTVWLNDEFGH` (L=21), missense `Y5C` unless stated.
 | R1 | pVACseq cross-check, C-terminal clamp | `E18K`, k=9 | starts 10–13; MT `RSTVWLNDK`,`STVWLNDKF`,`TVWLNDKFG`,`VWLNDKFGH`; WT with E | pVACtools source (fasta_generator/output_parser) |
 | R2 | pVACseq default lengths | `Y5C`, maxLength 11 | 20 peptides | pVACtools `--class-i-epitope-length 8,9,10,11` |
 | R3 | Stop-gain | `Y5*`, `V13*` (k=9), `H21*` (k=8) | empty result | pVACtools fasta_generator stop truncation |
+| R4 | No novel epitope, repeat | `AGGGGGGGGAGGG` A10G, k=8..13 | k=8 empty; k=9..13 → 4+4+3+2+1 rows (exact strings in the test) | `fasta_generator.py` l.288-292, oracle |
+| R5 | No novel epitope, period-2 repeat | `AGACACACACACACACAC` G2C, k=8..16 | k=8..15 empty; k=16 → 2 rows | same |
+| R6 | Reversion in a run is not dropped | `AAAAAAAAGAAAAAAAA` G9A, k=6..7 | all spanning windows returned (6+7 rows) | same (window 2k−1 splits the run) |
+| R7 | Non-standard residue inside the window | `X` / `U` / lower case inside; `X` beyond the window of the shorter k only | that length empty; shorter lengths unchanged | l.272-286 |
+| R8 | Non-standard residue at the window end | leading `U`, trailing `X`, trailing `*`, leading lower case | one residue trimmed; windows containing it are not returned | l.273-276 |
+| R9 | Two non-standard residues at one end; trimmed window shorter than k | `UUKTAY…`; `UKTAYIAK` k=8 | empty | l.277-286, l.297-298 |
+| R10 | Wild-type X at the mutated end residue | `XKTAY…` X1C, `…FGX` X21C, k=8 | empty (no scorable agretope; pVACseq's own parser breaks) | documented divergence |
+| R11 | `mutantResidue` alphabet | all 20 standard residues accepted; `X U B Z J O`, lower case, digits, space, `-`, `?`, `\t \n \0` → `ArgumentException` (`ParamName == "mutantResidue"`); `*` → empty | | `run_utils.py` l.172-173 |
+| R12 | `maxLength = int.MaxValue` | Y5C, k=8..int.MaxValue | same as k=8..L; no hang | robustness |
+| R13 | Randomised oracle equivalence (opt-in) | 6 000 cases from `pvacseq_windows.py --dump` | 0 differences | oracle |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -94,6 +112,7 @@ Protein `MKTAYIAKQRSTVWLNDEFGH` (L=21), missense `Y5C` unless stated.
 | S3 | Non-substitution | mutant residue == wild-type at position | `ArgumentException` | failure mode 2 |
 | S4 | Position out of range | position 0 or 22 (L=21) | `ArgumentOutOfRangeException` | bounds |
 | S5 | Invalid length range | minLength 0, or maxLength < minLength | `ArgumentException` | bounds |
+| S6 | Invalid mutant residue checked before windows | protein shorter than every length, `mutantResidue` `'X'` / `'x'` | `ArgumentException` | validation order |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -140,7 +159,7 @@ Protein `MKTAYIAKQRSTVWLNDEFGH` (L=21), missense `Y5C` unless stated.
 
 | File | Role | Test Count |
 |------|------|------------|
-| OncologyAnalyzer_GenerateNeoantigenPeptides_Tests.cs | Canonical | 14 |
+| OncologyAnalyzer_GenerateNeoantigenPeptides_Tests.cs | Canonical | 18 before audit A1-7; 46 after (+28: 18 oracle `[TestCase]` rows in one data-driven test, 9 further tests, 1 `[Explicit]` randomised equivalence). `OncologyNeoantigenFuzzTests` 17 → 19 (arbitrary protein characters; invalid mutant residue). |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -187,12 +206,13 @@ Protein `MKTAYIAKQRSTVWLNDEFGH` (L=21), missense `Y5C` unless stated.
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 3
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Single-residue missense substitution only (no indel/frameshift/fusion neopeptides) | scope of method |
+| 1 | Single-residue missense substitution only (no indel/frameshift/fusion neopeptides: NEO-INFRAME-001 / NEO-FRAMESHIFT-001 / NEO-FUSION-001) | scope of method |
 | 2 | Binding affinity / IC50 out of scope (caller-supplied, ONCO-MHC-001) | scope of method |
+| 3 | The wild-type protein is upper case; lower-case and other non-standard residues follow pVACseq's `supported_amino_acids()` rules (trimmed at the window ends, otherwise the length is dropped) | R7-R10 |
 
 ---
 
