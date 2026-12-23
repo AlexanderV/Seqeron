@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Keep the Alignment / Chromosome (B10 assembly) tool docs' `docRef` anchors on the declaration of the method they name.
+"""Keep the Alignment / Chromosome (B10 assembly) and Analysis (B14 protein motif) tool docs' `docRef` anchors on the declaration of the method they name.
 
 Same rule as `sync_moltools_docref.py` (whose `declarations` / `best` / `camel` helpers it reuses): `docRef` of
-`docs/mcp/tools/{alignment,chromosome}/<tool>.mcp.json` is `<Project>/<File>.cs#L<n>` with n the line of the
+`docs/mcp/tools/{alignment,chromosome,analysis}/<tool>.mcp.json` is `<Project>/<File>.cs#L<n>` with n the line of the
 `public static` declaration of the method named by `methodId` (the overload whose parameter names overlap most with the
 tool's input properties); the .md `Source:` / `Algorithm source:` / `[Class.Method](...)` links and the tool's
-`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*` or
-`GenomeAssemblyAnalyzer.*` method are handled.
+`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*`,
+`GenomeAssemblyAnalyzer.*`, `ProteinMotifFinder.*` or (annotation server) `EpigeneticsAnalyzer.*` method are handled.
 
   python3 scripts/docs/sync_assembly_docref.py          # report drift, exit 1 when there is any
   python3 scripts/docs/sync_assembly_docref.py --fix    # rewrite json, md and traceability.md
@@ -32,6 +32,8 @@ TRACE = os.path.join(ROOT, 'docs', 'mcp', 'traceability.md')
 SERVERS = {  # server dir -> (project, class prefix handled)
     'alignment': ('Seqeron.Genomics.Alignment', 'SequenceAssembler'),
     'chromosome': ('Seqeron.Genomics.Chromosome', 'GenomeAssemblyAnalyzer'),
+    'analysis': ('Seqeron.Genomics.Analysis', 'ProteinMotifFinder'),
+    'annotation': ('Seqeron.Genomics.Annotation', 'EpigeneticsAnalyzer'),  # B15: EpigeneticsAnalyzer*.cs partials
 }
 ANCHOR = re.compile(r'^(?P<project>[\w.]+)/(?P<file>[\w.]+\.cs)(?:#L(?P<line>\d+))?$')
 
@@ -67,6 +69,14 @@ def main():
                     keep = cand == file and old in [d[0] for d in decls]
                     target = (cand, old if keep else mol.best(decls, params, old))
                     break
+            if target is None:  # instance method of a nested type (e.g. ChromHmmModel.ReorderStates)
+                for cand in cands:
+                    lines = open(os.path.join(src, cand), encoding='utf-8').read().split('\n')
+                    hits = [i + 1 for i, line in enumerate(lines)
+                            if re.match(r'\s*public [^=]*\b' + re.escape(method) + r'\(', line)]
+                    if hits:
+                        target = (cand, old if cand == file and old in hits else hits[0])
+                        break
             if target is None:
                 print(f'NOT FOUND {tool}: {method} in {file}')
                 drift += 1

@@ -9,8 +9,8 @@ namespace Seqeron.Genomics.Tests.Unit.IO;
 [TestFixture]
 public class QualityScoreAnalyzer_CalculateStatistics_Tests
 {
-    private const QualityScoreAnalyzer.QualityEncoding Phred33 = QualityScoreAnalyzer.QualityEncoding.Phred33;
-    private const QualityScoreAnalyzer.QualityEncoding Phred64 = QualityScoreAnalyzer.QualityEncoding.Phred64;
+    private const QualityEncoding Phred33 = QualityEncoding.Phred33;
+    private const QualityEncoding Phred64 = QualityEncoding.Phred64;
 
     // Phred+33: '5'(53)->20, '?'(63)->30, 'I'(73)->40 (Cock et al. 2010, ord-33).
     private const string Triplet = "5?I"; // decoded 20, 30, 40

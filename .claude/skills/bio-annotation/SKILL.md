@@ -57,7 +57,7 @@ With ~210 tools, route by **family** first, then open the family table in
 | ANI, orthologs, synteny, rearrangements, dot-plot | → **seqeron-comparative-genomics** | see [../seqeron-comparative-genomics/SKILL.md](../seqeron-comparative-genomics/SKILL.md) |
 
 **⚠ Envelope note.** bio-annotation's own units are unguarded. (miRNA envelopes MIRNA-TARGET-001 /
-MIRNA-CLEAVAGE-001 / MIRNA-PRECURSOR-001 now live in seqeron-mirna; disorder DISORDER-REGION-001
+MIRNA-PRECURSOR-001 (documented-only) now live in seqeron-mirna; disorder DISORDER-REGION-001
 in seqeron-protein-features; RNA-structure RNA-STRUCT-001 in seqeron-rna-structure.) If any
 downstream call throws `SeqeronLimitationException` below its MinimumMode, **STOP and report the
 limitation** — do not raise the mode to force output (bio-rigor rule 2). Details:
@@ -81,7 +81,7 @@ says otherwise (`call_variants` `position` is 0-based; `predict_variant_effect` 
 1. **[MCP]** `call_variants`(reference, query) → `variants[{position(0-based),referenceAllele,alternateAllele,type,queryPosition}]`. (Pre-aligned inputs: `call_variants_from_alignment`.)
 2. **[MCP]** `annotate_variants`(reference, query, isCodingSequence=true) → per-variant `{variant, effect, mutationType}` in one shot.
 3. **[MCP]** `classify_variant`(reference, alternate) → SNV/Insertion/Deletion/MNV/Indel/Complex; `predict_variant_effect`(cds, variantPosition, alternate) → protein consequence.
-4. **[MCP]** `variant_statistics`(reference, query) → totals + Ti/Tv + density; `variants_to_vcf`(variants) → VCF v4.2 lines.
+4. **[MCP]** `variant_statistics`(reference, query) → totals + Ti/Tv + density; `variants_to_vcf`(variants, referenceSequence — required for indels) → VCF v4.2 lines.
 - **[C# API]** `VariantCaller.CallVariants` → `VariantCaller.AnnotateVariants` → `VariantAnnotator.ClassifyVariant` / `VariantCaller.PredictEffect` → `VariantCaller.CalculateStatistics` / `VariantCaller.ToVcfLines`.
 - **Pathogenicity (decision-relevant):** `predict_pathogenicity`/`VariantAnnotator.PredictPathogenicity` (ACMG-like) — surface the alpha / not-for-clinical caveat and independently validate.
 - **Cross-check:** `find_snps`+`find_indels` should reconcile with `call_variants`; `classify_mutation`/`VariantCaller.ClassifyMutation` (Ti/Tv/other) should match the type in `variant_statistics`.

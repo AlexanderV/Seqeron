@@ -1,0 +1,391 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "count_model_shrink_fold_changes",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390",
+  "description": "Shrink the log2 fold changes of one coefficient of a count model towards 0, strongly where the counts carry little information, for ranking and plots. Also gives false sign rates and s-values. Tests are done by count_model_wald_test.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "geneId",
+            "counts"
+          ]
+        },
+        "description": "{ geneId, counts }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend.",
+        "minItems": 1
+      },
+      "design": {
+        "type": "object",
+        "description": "Design. Either { variables }, an additive model with intercept: { name, levels, reference? } for a factor (one level per sample; reference defaults to the alphabetically first level) or { name, values } for a numeric covariate; or { coefficientNames, matrix } with one row per sample.",
+        "properties": {
+          "variables": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "levels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": null
+                },
+                "reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "default": null
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "default": null
+          },
+          "coefficientNames": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "default": null
+          },
+          "matrix": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "default": null
+          }
+        }
+      },
+      "coefficient": {
+        "type": "string",
+        "description": "Coefficient to shrink, e.g. condition_trt_vs_ctl."
+      },
+      "prior": {
+        "type": "string",
+        "default": "cauchy",
+        "description": "cauchy (default) or normal.",
+        "enum": [
+          "cauchy",
+          "normal"
+        ]
+      },
+      "handleOutliers": {
+        "type": "boolean",
+        "default": true,
+        "description": "Detect count outliers by Cook's distance; needs groups of three or more replicates (default true)."
+      }
+    },
+    "required": [
+      "genes",
+      "design",
+      "coefficient"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "priorScale": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Scale of the prior, in log2 units; \"NaN\" when no gene has reads."
+      },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "log2FoldChange": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "posteriorDeviation": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "falseSignRate": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "sValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "geneId",
+            "log2FoldChange",
+            "posteriorDeviation",
+            "falseSignRate",
+            "sValue"
+          ]
+        },
+        "description": "{ geneId, log2FoldChange, posteriorDeviation, falseSignRate, sValue } per gene; \"NaN\" for a gene without reads."
+      }
+    },
+    "required": [
+      "priorScale",
+      "results"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "genes or design is null, or genes is empty"
+    },
+    {
+      "code": 1002,
+      "message": "Neither or both of variables and matrix are given, or a variable has both or none of levels and values"
+    },
+    {
+      "code": 1003,
+      "message": "A gene has a count for too few or too many samples"
+    },
+    {
+      "code": 1004,
+      "message": "The design does not have full rank, or has as many coefficients as samples"
+    },
+    {
+      "code": 1005,
+      "message": "The coefficient or the prior is unknown"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two groups",
+      "input": {
+        "genes": [
+          {
+            "geneId": "g1",
+            "counts": [
+              20,
+              24,
+              18,
+              60,
+              75,
+              66
+            ]
+          },
+          {
+            "geneId": "g2",
+            "counts": [
+              100,
+              90,
+              115,
+              95,
+              104,
+              99
+            ]
+          },
+          {
+            "geneId": "g3",
+            "counts": [
+              55,
+              61,
+              48,
+              50,
+              57,
+              63
+            ]
+          },
+          {
+            "geneId": "g4",
+            "counts": [
+              300,
+              280,
+              320,
+              310,
+              295,
+              330
+            ]
+          },
+          {
+            "geneId": "g5",
+            "counts": [
+              12,
+              9,
+              15,
+              11,
+              14,
+              10
+            ]
+          },
+          {
+            "geneId": "g6",
+            "counts": [
+              210,
+              190,
+              205,
+              60,
+              48,
+              55
+            ]
+          },
+          {
+            "geneId": "g7",
+            "counts": [
+              80,
+              85,
+              72,
+              78,
+              90,
+              83
+            ]
+          },
+          {
+            "geneId": "g8",
+            "counts": [
+              150,
+              160,
+              140,
+              155,
+              149,
+              163
+            ]
+          }
+        ],
+        "design": {
+          "variables": [
+            {
+              "name": "condition",
+              "levels": [
+                "ctl",
+                "ctl",
+                "ctl",
+                "trt",
+                "trt",
+                "trt"
+              ],
+              "reference": "ctl"
+            }
+          ]
+        },
+        "coefficient": "condition_trt_vs_ctl"
+      },
+      "output": {
+        "priorScale": 0.8864094291130633,
+        "results": [
+          {
+            "geneId": "g1",
+            "log2FoldChange": 1.615440349130988,
+            "posteriorDeviation": 0.2094637962076092,
+            "falseSignRate": 6.18019656156108e-15,
+            "sValue": 3.09009828078054e-15
+          },
+          {
+            "geneId": "g2",
+            "log2FoldChange": -0.07115680547416516,
+            "posteriorDeviation": 0.11553577568523526,
+            "falseSignRate": 0.2689850560842541,
+            "sValue": 0.0896616853614201
+          },
+          {
+            "geneId": "g3",
+            "log2FoldChange": 0.011052120663537272,
+            "posteriorDeviation": 0.1531270027642543,
+            "falseSignRate": 0.47123085443494,
+            "sValue": 0.2989432606138554
+          },
+          {
+            "geneId": "g4",
+            "log2FoldChange": 0.014670162465427718,
+            "posteriorDeviation": 0.06698475440103474,
+            "falseSignRate": 0.41332210931041535,
+            "sValue": 0.21138017922553037
+          },
+          {
+            "geneId": "g5",
+            "log2FoldChange": -0.062015015209964316,
+            "posteriorDeviation": 0.3010313843321024,
+            "falseSignRate": 0.41839214716412876,
+            "sValue": 0.24588217388196343
+          },
+          {
+            "geneId": "g6",
+            "log2FoldChange": -1.9183616736690696,
+            "posteriorDeviation": 0.12726357342811012,
+            "falseSignRate": 1.2019681959520694e-51,
+            "sValue": 1.2019681959520694e-51
+          },
+          {
+            "geneId": "g7",
+            "log2FoldChange": 0.040902505466144906,
+            "posteriorDeviation": 0.12793589338106082,
+            "falseSignRate": 0.37459373073297614,
+            "sValue": 0.16089469670430911
+          },
+          {
+            "geneId": "g8",
+            "log2FoldChange": 0.013025597986942448,
+            "posteriorDeviation": 0.0942190299764594,
+            "falseSignRate": 0.44502218718412245,
+            "sValue": 0.2743307472108433
+          }
+        ]
+      }
+    }
+  ]
+}

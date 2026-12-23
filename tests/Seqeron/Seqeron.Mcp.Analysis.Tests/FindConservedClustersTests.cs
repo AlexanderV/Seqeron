@@ -36,7 +36,7 @@ public class FindConservedClustersTests
         var genomes = new[] { genome, genome };
         var groups = new Dictionary<string, string> { ["A"] = "g1", ["B"] = "g2", ["C"] = "g3" };
 
-        var clusters = AnalysisTools.FindConservedClusters(genomes, groups, 2, 2).Clusters;
+        var clusters = AnalysisTools.FindConservedClusters(genomes, groups, 2).Clusters;
         Assert.That(clusters, Has.Length.EqualTo(3));
         Assert.Multiple(() =>
         {
@@ -54,5 +54,27 @@ public class FindConservedClustersTests
         var groups = new Dictionary<string, string> { ["A"] = "g1", ["B"] = "g2" };
         var clusters = AnalysisTools.FindConservedClusters(genomes, groups, 2, 2).Clusters;
         Assert.That(clusters, Is.Empty);
+    }
+
+    [Test]
+    public void FindConservedClusters_MaxGap_ReturnsGeneTeamAcrossInsertedGene()
+    {
+        // Genome 2 = C, X, A, B (X has no group). Contiguous: only {g1,g2}. With one gene allowed between
+        // members the gene team (He & Goldwasser 2005) is the maximal set {g1,g2,g3}.
+        var genomes = new[]
+        {
+            new[] { G("A", 0), G("B", 20), G("C", 40) },
+            new[] { G("C", 0), G("X", 20), G("A", 40), G("B", 60) }
+        };
+        var groups = new Dictionary<string, string> { ["A"] = "g1", ["B"] = "g2", ["C"] = "g3" };
+
+        var strict = AnalysisTools.FindConservedClusters(genomes, groups, 2).Clusters;
+        var gapped = AnalysisTools.FindConservedClusters(genomes, groups, 2, 1).Clusters;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(strict, Is.EqualTo(new[] { new[] { "g1", "g2" } }));
+            Assert.That(gapped, Is.EqualTo(new[] { new[] { "g1", "g2", "g3" } }));
+        });
     }
 }

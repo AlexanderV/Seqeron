@@ -5,40 +5,121 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.SimulateBisulfiteConversion",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L379",
-  "description": "Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L648",
+  "description": "Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate and, with methylatedConversionRate, each protected (5mC) cytosine is over-converted with that probability; draws come from a seeded stream in index order (with methylatedConversionRate = 0 one draw per unprotected cytosine only, otherwise one per target cytosine; same seed = same result).",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "sequence": { "type": "string", "description": "Nucleotide sequence", "minLength": 1 },
+      "sequence": {
+        "type": "string",
+        "description": "Nucleotide sequence",
+        "minLength": 1
+      },
       "methylatedPositions": {
-        "type": ["array", "null"],
-        "items": { "type": "integer" },
-        "description": "0-based positions of methylated (protected) cytosines; null = fully unmethylated"
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "description": "0-based positions of methylated (protected) cytosines; null = fully unmethylated. For the bottom strand: the forward index of the opposite G"
+      },
+      "reverseStrand": {
+        "type": "boolean",
+        "default": false,
+        "description": "Convert the bottom strand instead of the top strand (forward G → A, the Bismark GA read orientation)"
+      },
+      "nonConversionRate": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 0,
+        "description": "Probability that an unprotected cytosine escapes conversion (incomplete conversion)"
+      },
+      "seed": {
+        "type": "integer",
+        "default": 0,
+        "description": "Seed of the random stream used when a conversion rate is > 0 (default 0); same arguments and seed give the same sequence"
+      },
+      "methylatedConversionRate": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 0,
+        "description": "Probability in [0,1] that a methylated (protected) cytosine is nevertheless converted (over-conversion); default 0"
       }
     },
-    "required": ["sequence"]
+    "required": [
+      "sequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "converted": { "type": "string", "description": "Bisulfite-converted strand (same length as input)" }
+      "converted": {
+        "type": "string",
+        "description": "Bisulfite-converted strand (same length as input)"
+      }
     },
-    "required": ["converted"]
+    "required": [
+      "converted"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "nonConversionRate or methylatedConversionRate outside [0, 1]"
+    }
   ],
   "examples": [
     {
       "name": "Fully unmethylated conversion",
-      "input": { "sequence": "ACGCGT" },
-      "output": { "converted": "ATGTGT" }
+      "input": {
+        "sequence": "ACGCGT"
+      },
+      "output": {
+        "converted": "ATGTGT"
+      }
     },
     {
       "name": "Protect cytosine at index 1",
-      "input": { "sequence": "ACGCGT", "methylatedPositions": [1] },
-      "output": { "converted": "ACGTGT" }
+      "input": {
+        "sequence": "ACGCGT",
+        "methylatedPositions": [
+          1
+        ]
+      },
+      "output": {
+        "converted": "ACGTGT"
+      }
+    },
+    {
+      "name": "Bottom strand (forward G → A)",
+      "input": {
+        "sequence": "ACGTCGAA",
+        "reverseStrand": true
+      },
+      "output": {
+        "converted": "ACATCAAA"
+      }
+    },
+    {
+      "name": "Complete over-conversion of a methylated cytosine",
+      "input": {
+        "sequence": "ACGCGT",
+        "methylatedPositions": [
+          1
+        ],
+        "methylatedConversionRate": 1
+      },
+      "output": {
+        "converted": "ATGTGT"
+      }
     }
   ]
 }

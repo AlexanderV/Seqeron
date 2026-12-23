@@ -5,12 +5,12 @@
 | Algorithm Group | Variants |
 | Test Unit ID | VARIANT-CALL-001 |
 | Related Projects | Seqeron.Genomics.Annotation, Seqeron.Genomics.Alignment |
-| Implementation Status | Simplified (linear-gap default scoring; see §5.3) |
-| Last Reviewed | 2026-09-28 (B21 review) |
+| Implementation Status | Production |
+| Last Reviewed | 2026-12-22 (B21 review, VARIANT-INDEL-001) |
 
 ## 1. Overview
 
-Variant detection identifies the differences (SNPs, insertions, deletions) of a query DNA sequence relative to a reference. The library performs a pairwise global alignment of reference and query, then scans the resulting gapped alignment column by column: a substituted column is a single-nucleotide polymorphism (SNP), a reference-side gap is an insertion in the query, and a query-side gap is a deletion. SNPs are further classified as transitions or transversions. The procedure is deterministic and specification-driven (the variant classes follow the Variant Call Format [1]); Indels found by `CallVariants` are left-aligned in the sense of Tan et al. [4] (verified against `bcftools norm`, see §5.3); multi-base indels are reported one event per gap column.
+Variant detection identifies the differences (SNPs, insertions, deletions) of a query DNA sequence relative to a reference. The library performs a pairwise global alignment of reference and query, then scans the resulting gapped alignment column by column: a substituted column is a single-nucleotide polymorphism (SNP), a reference-side gap is an insertion in the query, and a query-side gap is a deletion. SNPs are further classified as transitions or transversions. The procedure is deterministic and specification-driven (the variant classes follow the Variant Call Format [1]); Indels found by `CallVariants` are left-aligned in the sense of Tan et al. [4] (verified against `bcftools norm`, see §5.3); a contiguous gap run is one insertion or deletion event.
 
 ## 2. Scientific / Formal Basis
 
@@ -22,8 +22,8 @@ A *variant* is a difference between a sample (query) sequence and a reference. T
 
 Given a global alignment of reference `R` and query `Q` (both strings over `{A,C,G,T,…}` plus the gap symbol `-`), scan positions `i = 0 … L-1` of the aligned strings:
 
-- `R[i] = -`, `Q[i] ≠ -` → **insertion** of `Q[i]` in the query at reference coordinate `refPos`.
-- `R[i] ≠ -`, `Q[i] = -` → **deletion** of `R[i]` from the query at reference coordinate `refPos`.
+- `R[i] = -`, `Q[i] ≠ -` → **insertion** of `Q[i]` in the query at reference coordinate `refPos` (a run of such columns is one insertion).
+- `R[i] ≠ -`, `Q[i] = -` → **deletion** of `R[i]` from the query at reference coordinate `refPos` (a run of such columns is one deletion).
 - `R[i] ≠ -`, `Q[i] ≠ -`, `R[i] ≠ Q[i]` → **SNP** `R[i]→Q[i]` at `refPos`.
 - otherwise → match (no variant).
 
@@ -44,7 +44,7 @@ Reference and query coordinates `refPos`, `queryPos` advance by one for each non
 | INV-04 | Ref-gap → Insertion; query-gap → Deletion; mismatch → SNP. | Column-classification rule of §2.2 [1]. |
 | INV-05 | `ClassifyMutation` = Transition iff {ref,alt}⊆{A,G} or ⊆{C,T}; Transversion for purine↔pyrimidine over A/C/G/T; Other for non-SNPs and for SNPs involving a non-ACGT base such as N (bcftools stats counts A>N as neither ts nor tv). | Definitions of transition/transversion [5][6]. |
 | INV-06 | `CalculateTiTvRatio` = #Ti / #Tv over SNPs, or 0 when #Tv = 0. | Ratio definition; undefined denominator mapped to 0 (see 5.4). |
-| INV-07 | `CallVariants` reports every indel at its leftmost equivalent column (left-aligned [4]). | NW traceback prefers the diagonal move, pushing gap runs left; cross-checked vs `bcftools norm` (§5.3). |
+| INV-07 | `CallVariants` reports a single indel at its leftmost equivalent column (left-aligned [4]). | The affine traceback prefers the substitution state, pushing gap runs left; cross-checked vs `bcftools norm` (§5.3). |
 | INV-08 | Base comparison in the column scan is case-insensitive (a case-only difference is not a variant). | VCF REF/ALT bases are case insensitive [2]; `bcftools norm` rejects REF=G/ALT=g as duplicate alleles. |
 
 ### 2.5 Comparison with Related Methods
@@ -72,25 +72,26 @@ Reference and query coordinates `refPos`, `queryPos` advance by one for each non
 | Field | Type | Description |
 |-------|------|-------------|
 | Variant.Position | int | 0-based reference coordinate of the variant |
-| Variant.ReferenceAllele | string | Reference base, or `"-"` for an insertion |
-| Variant.AlternateAllele | string | Query base, or `"-"` for a deletion |
+| Variant.ReferenceAllele | string | Reference base (all deleted bases for a deletion), or `"-"` for an insertion |
+| Variant.AlternateAllele | string | Query base (all inserted bases for an insertion), or `"-"` for a deletion |
 | Variant.Type | VariantType | SNP / Insertion / Deletion |
 | Variant.QueryPosition | int | 0-based query coordinate |
 | ClassifyMutation → MutationType | enum | Transition / Transversion / Other |
 | CalculateTiTvRatio → double | double | #Ti / #Tv, or 0 when #Tv = 0 |
+| CalculateStatistics → `VariantDensity` | double | variants per kilobase of reference: 1000 × total variants / reference length |
 
 ### 3.3 Preconditions and Validation
 
 - `CallVariants` / `CalculateStatistics`: null reference or query → `ArgumentNullException`.
 - `CallVariantsFromAlignment`: null/empty input → empty result; unequal aligned lengths → `ArgumentException`.
-- Indexing is 0-based for the in-memory `Variant`. Serialized VCF (`ToVcfLines`, out of scope for this unit) shifts to 1-based and applies VCF padding rules [2].
+- Indexing is 0-based for the in-memory `Variant`. Serialized VCF (`ToVcfLines`, see [Indel_Detection](Indel_Detection.md)) is 1-based and pads indels with an adjacent reference base [2].
 - Classification is case-insensitive (REF/ALT bases are case-insensitive in VCF [2]).
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. `CallVariants`: globally align reference and query (`SequenceAligner.GlobalAlign`).
+1. `CallVariants`: globally align reference and query with affine gaps (`SequenceAligner.GlobalAlignAffine`, Gotoh 1982) using GATK's haplotype-to-reference parameters (match 200, mismatch -150, gap open -260, extend -11) [7]; an overload accepts another `ScoringMatrix`.
 2. Scan the aligned columns; emit SNP / insertion / deletion per §2.2, advancing reference and query coordinates.
 3. (Classification) `ClassifyMutation`: for a SNP, compare purine/pyrimidine membership of REF vs ALT.
 4. (Aggregation) `CalculateTiTvRatio`: count transitions and transversions over the SNPs.
@@ -108,7 +109,7 @@ Transition/transversion lookup [5][6]:
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `CallVariants` | O(n×m) | O(n×m) | Needleman-Wunsch global alignment dominates |
+| `CallVariants` | O(n×m) | O(n×m) | Gotoh affine-gap global alignment dominates |
 | `CallVariantsFromAlignment` | O(L) | O(1) extra | L = aligned length; single pass |
 | `ClassifyMutation` | O(1) | O(1) | constant lookup |
 | `CalculateTiTvRatio` | O(k) | O(1) | k = number of variants |
@@ -126,7 +127,7 @@ Transition/transversion lookup [5][6]:
 
 ### 5.2 Current Behavior
 
-The in-memory `Variant` uses a `"-"` gap sentinel for the absent allele of an indel and a 0-based `Position` — this is the internal model, distinct from serialized VCF (which requires a padding base and 1-based POS [2]). `CallVariants` indel positions are the columns produced by `SequenceAligner.GlobalAlign`; its traceback prefers the diagonal move, so every gap run sits at its leftmost equivalent column, i.e. the indel is left-aligned [4]. `CallVariantsFromAlignment` reports a caller-supplied alignment literally (no re-positioning). Column comparison is case-insensitive [2].
+The in-memory `Variant` uses a `"-"` sentinel for the absent allele of an indel and a 0-based `Position`; serialized VCF requires a padding base and 1-based POS [2]. `CallVariants` aligns with `HaplotypeToReferenceScoring` [7]; a single indel is placed at its leftmost equivalent column [4]. `CallVariantsFromAlignment` uses a caller-supplied alignment as given (no re-positioning), merging each contiguous gap run into one event. Column comparison is case-insensitive [2].
 
 **Search reuse (suffix tree):** Not applicable. Variant detection is a scoring-based pairwise *alignment* (edit-distance / Needleman-Wunsch), not exact substring search; the repository suffix tree (`Contains`/`FindAllOccurrences`) addresses exact-match occurrence enumeration and does not fit edit-distance variant calling. No suffix-tree usage.
 
@@ -138,26 +139,26 @@ The in-memory `Variant` uses a `"-"` gap sentinel for the absent allele of an in
 - Transition = A↔G / C↔T; transversion = purine↔pyrimidine [5][6].
 - Ti/Tv ratio = #transitions / #transversions [3].
 - Case-insensitive base handling for classification and for the column scan [2] (B21 fix, 2026-09: `CallVariantsFromAlignment` previously reported `a`/`A` columns as SNPs).
-- Left-alignment [4] of `CallVariants` indels. Reference cross-check: `bcftools norm -f` (htslib/bcftools via pysam 0.24.1) left 1000/1000 randomly generated single-indel records (repeat-rich AC/ACGT sequences, indel length 1–3) unchanged; worked cases `ACGTTTTACG→ACGTTTACG` (norm POS 3 GT>G → Position 3), `CAGAGAGT→CAGAGT` (POS 1 CAG>C → Positions 1,2), `GCACAT→GCACACAT` (POS 1 G>GCA → Position 1 ×2), `ATTG→ATTTG` (POS 1 A>AT → Position 1).
+- Left-alignment [4] of single `CallVariants` indels. Cross-check (`bcftools norm` via pysam): worked cases `ACGTTTTACG→ACGTTTACG`, `CAGAGAGT→CAGAGT` (POS 1 CAG>C), `GCACAT→GCACACAT` (POS 1 G>GCA), `ATTG→ATTTG`; randomized numbers in [Indel_Detection](Indel_Detection.md) §5.3.
+- One event per contiguous gap run, as GATK `EventMap` emits one event per I/D CIGAR element [7].
 
 **Intentionally simplified:**
 
-- Indel representation: a multi-base indel is reported as one event per gap column rather than one VCF record; `CallVariantsFromAlignment` does not re-position gaps of a caller-supplied alignment.
-- Default scoring: `SequenceAligner.SimpleDna` (linear gap −1 = mismatch −1); **consequence:** an adjacent two-base swap in equal-length sequences (`GGACGG→GGCAGG`) is reported as insertion + deletion instead of two substitutions. Read aligners penalise gaps above mismatches with affine costs (BWA-MEM defaults: mismatch 4, gap open 6, extend 1 — `bwa.1`); the library has no public affine (Gotoh) pairwise aligner yet (cross-batch request, B21 2026-09).
-- In-memory allele model uses a `"-"` sentinel rather than the VCF padded-allele representation; **consequence:** users serializing to VCF must add the padding base (handled by `ToVcfLines`, a separate unit).
+- A caller-supplied alignment is not re-positioned by `CallVariantsFromAlignment`.
+- In-memory allele model uses a `"-"` sentinel rather than the VCF padded-allele representation; `ToVcfLines(variants, reference)` writes the padded form.
 
 **Not implemented:**
 
-- MNP / complex-substitution detection; **users should rely on:** no current alternative in this class (out of scope for VARIANT-CALL-001).
-- Normalization of caller-supplied alignments (`CallVariantsFromAlignment`) and merging of per-column events into single VCF records; **users should rely on:** `CallVariants` or external tools (e.g. `bcftools norm`).
+- MNP / complex-substitution events: adjacent substitutions are reported as separate SNPs (GATK's default `maxMnpDistance = 0` does the same).
+- Normalization of caller-supplied alignments; **users should rely on:** `CallVariants`.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Ti/Tv with #Tv = 0 returns 0 | Assumption | undefined ratio mapped to a sentinel rather than +∞/throw | accepted | INV-06; no source mandates a sentinel |
+| 1 | Ti/Tv with #Tv = 0 returns 0 | Convention | the undefined ratio is reported as 0 (not +∞/throw), also when transitions are present | accepted | INV-06; `bcftools stats` prints the same: `tv?(float)ts/tv:0` [8] |
 | 2 | `CallVariantsFromAlignment` reports gaps literally | Design | a non-left-aligned input alignment yields non-left-aligned positions | accepted | `CallVariants` output is left-aligned (INV-07) |
-| 3 | Linear gap cost = mismatch cost (SimpleDna) | Limitation | adjacent swaps become ins+del | declared | needs affine global aligner (cross-batch) |
+| 3 | Alignment parameters are GATK's haplotype-to-reference set | Design | another scoring may be passed to the `CallVariants` overload | accepted | [7] |
 
 ## 6. Edge Cases and Limitations
 
@@ -175,7 +176,7 @@ The in-memory `Variant` uses a `"-"` gap sentinel for the absent allele of an in
 
 ### 6.2 Limitations
 
-Detection quality is bounded by the upstream alignment and its linear scoring (gap = mismatch cost, §5.3). Indel placement from `CallVariants` is left-aligned [4]; caller-supplied alignments are not re-positioned. Multi-nucleotide and complex variants are reported as adjacent SNPs/indels rather than a single combined event. The aligner is O(n×m) in time and space, limiting practical sequence length.
+Detection quality is bounded by the upstream global alignment (parsimony under its scoring). Indel placement from `CallVariants` is left-aligned [4]; caller-supplied alignments are not re-positioned. The aligner is O(n×m) in time and space, limiting practical sequence length.
 
 ## 7. Examples and Related Material
 
@@ -193,7 +194,7 @@ var cls = VariantCaller.ClassifyMutation(variants[0]); // Transversion (G→T)
 
 **Numerical / biological walk-through:**
 
-VCFv4.3 §1.1 microsatellite `GTC → G` is "a deletion of 2 bases (TC)" [2]. Aligning `GTCAA` (ref) to `G--AA` (query) yields two deletion columns at reference positions 1 (`T`) and 2 (`C`) — matching the spec's TC deletion (here split per base in the in-memory model).
+VCFv4.3 §1.1 microsatellite `GTC → G` is "a deletion of 2 bases (TC)" [2]. Aligning `GTCAA` (ref) to `G--AA` (query) yields one deletion `TC` → `-` at reference position 1, the spec's TC deletion.
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -208,3 +209,5 @@ VCFv4.3 §1.1 microsatellite `GTC → G` is "a deletion of 2 bases (TC)" [2]. Al
 4. Tan A, Abecasis GR, Kang HM. 2015. Unified representation of genetic variants. *Bioinformatics* 31(13):2202–2204. https://doi.org/10.1093/bioinformatics/btv112
 5. Wikipedia. Transition (genetics). https://en.wikipedia.org/wiki/Transition_(genetics) (accessed 2026-06-13; primary: Collins & Jukes 1994)
 6. Wikipedia. Transversion. https://en.wikipedia.org/wiki/Transversion (accessed 2026-06-13; primary: Futuyma DJ, *Evolution*, 3rd ed., 2013)
+7. GATK, broadinstitute/gatk master: `SmithWatermanAlignmentConstants.NEW_SW_PARAMETERS`, `utils/haplotype/EventMap.java`. https://github.com/broadinstitute/gatk (accessed 2026-12-22)
+8. bcftools `vcfstats.c` (`TSTV` output), https://github.com/samtools/bcftools (accessed 2026-12-23)

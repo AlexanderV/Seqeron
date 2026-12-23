@@ -18,7 +18,7 @@ Parses GFF3/GTF format content into structured feature records. Supports GFF3, G
 
 ## Core Documentation Reference
 
-- Source: [GffParser.cs#L69](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L69)
+- Source: [GffParser.cs#L77](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L77)
 
 ## Input Schema
 
@@ -45,9 +45,10 @@ Parses GFF3/GTF format content into structured feature records. Supports GFF3, G
 | `end` | integer | End position (1-based, inclusive) |
 | `length` | integer | Feature length in base pairs |
 | `score` | number | Feature score (nullable) |
-| `strand` | string | Strand: '+', '-', or '.' |
+| `strand` | string | Strand: '+', '-', '.', or '?' (GFF3) |
 | `phase` | integer | Reading frame phase for CDS (nullable) |
 | `attributes` | object | Key-value pairs of attributes |
+| `gapBlocks` | array | Gap operations on coordinates: code, length, referenceStart/End, targetStart/End (null when the record has no Gap or Target, they do not match the coordinates, or a block would lie outside 1..2147483647) |
 | `geneName` | string | Extracted gene name (nullable) |
 
 ## Errors
@@ -143,4 +144,12 @@ Parses GFF3/GTF format content into structured feature records. Supports GFF3, G
 
 ## Behaviour note (B11 F70)
 
-For GFF3 input (`format` `gff3`, or `auto` without a GTF/GFF2 version directive) the tool now applies the spec's column rules (exactly nine columns, start >= 1 and start <= end, strand `+ - . ?`, phase `0 1 2 .`, float score, well-formed unique `tag=value` pairs); lines that violate them are skipped instead of being returned, and `##FASTA` / `>` ends the features. GTF and GFF2 are read as before. The wrapper only delegates to `GffParser.Parse`.
+For GFF3 input (`format` `gff3`, or `auto` without a GTF/GFF2 version directive) the tool now applies the spec's column rules (exactly nine columns, start >= 1 and start <= end, strand `+ - . ?`, phase `0 1 2 .`, float score, well-formed unique `tag=value` pairs); lines that violate them are skipped instead of being returned, and `##FASTA` / `>` ends the features. The wrapper only delegates to `GffParser.Parse`.
+
+## Behaviour note (B20)
+
+`auto` reads header-less GTF / GFF2 (dialect from column 9; before, GTF returned no records). An explicit `format` is not overridden by `##gff-version`. GTF / GFF2: quoted values may contain `;`/`#`, trailing `#` comments are dropped, repeated tags are joined with ',' and lines with start < 1, start > end, or a bad score, strand or frame are skipped.
+
+## Target and Gap (B20)
+
+Each record also has `target` (`targetId`, `start`, `end`, `strand`; from the GFF3 `Target` attribute) and `gap` (list of `code` `M I D F R` and `length`; from `Gap`). Both are null when the attribute is absent or malformed; the raw text stays in `attributes`.

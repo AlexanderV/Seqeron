@@ -20,7 +20,7 @@ single base pair has no stacking interaction and returns 0.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L489](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L489)
+- Source: [RnaSecondaryStructure.cs#L583](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L583)
 
 ## Input Schema
 
@@ -38,10 +38,13 @@ single base pair has no stacking interaction and returns 0.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
-| 1001 | Base pairs cannot be null |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1001 | Base pairs cannot be null | basePairs is null |
+| 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

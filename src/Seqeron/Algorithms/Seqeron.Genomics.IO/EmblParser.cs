@@ -28,7 +28,77 @@ public static partial class EmblParser
         IReadOnlyList<Reference> References,
         IReadOnlyList<Feature> Features,
         string Sequence,
-        IReadOnlyDictionary<string, string> AdditionalFields);
+        IReadOnlyDictionary<string, string> AdditionalFields)
+    {
+        private readonly IReadOnlyList<string>? _accessions;
+        private readonly IReadOnlyList<string>? _dates;
+        private readonly IReadOnlyList<DatabaseReference>? _databaseReferences;
+        private readonly string? _lengthUnit;
+        private readonly string? _entryName;
+
+        /// <summary>First token of the ID line: the primary accession, or the entry name in pre-2006 records.</summary>
+        public string EntryName
+        {
+            get => _entryName ?? Accession;
+            init => _entryName = value;
+        }
+
+        /// <summary>Primary accession followed by the secondary accessions (AC lines; ranges kept as written).</summary>
+        public IReadOnlyList<string> Accessions
+        {
+            get => _accessions ?? (string.IsNullOrEmpty(Accession) ? Array.Empty<string>() : new[] { Accession });
+            init => _accessions = value;
+        }
+
+        /// <summary>Unit of the ID line length: "bp", or "aa" for protein (patent) records.</summary>
+        public string LengthUnit
+        {
+            get => _lengthUnit ?? "bp";
+            init => _lengthUnit = value;
+        }
+
+        /// <summary>DT lines, e.g. "12-SEP-1991 (Rel. 29, Created)".</summary>
+        public IReadOnlyList<string> Dates
+        {
+            get => _dates ?? Array.Empty<string>();
+            init => _dates = value;
+        }
+
+        /// <summary>PR line (INSDC project identifier), e.g. "Project:PRJNA60715", or null.</summary>
+        public string? Project { get; init; }
+
+        /// <summary>OG line (organelle or plasmid name), or null.</summary>
+        public string? Organelle { get; init; }
+
+        /// <summary>DR database cross-references.</summary>
+        public IReadOnlyList<DatabaseReference> DatabaseReferences
+        {
+            get => _databaseReferences ?? Array.Empty<DatabaseReference>();
+            init => _databaseReferences = value;
+        }
+
+        /// <summary>CC lines with their line breaks, or null.</summary>
+        public string? Comment { get; init; }
+
+        /// <summary>CO lines of a CON record joined into one location expression, or null.</summary>
+        public string? Construct { get; init; }
+
+        private readonly IReadOnlyList<FlatFileDiagnostic>? _diagnostics;
+
+        /// <summary>
+        /// Non-fatal inconsistencies: ID / SQ length or SQ base composition differing from the
+        /// sequence, and line types occurring more or less often than User Manual 3.3 allows.
+        /// Empty for a conforming record.
+        /// </summary>
+        public IReadOnlyList<FlatFileDiagnostic> Diagnostics
+        {
+            get => _diagnostics ?? Array.Empty<FlatFileDiagnostic>();
+            init => _diagnostics = value;
+        }
+    }
+
+    /// <summary>A DR line: "database_identifier; primary_identifier; secondary_identifier."</summary>
+    public readonly record struct DatabaseReference(string Database, string PrimaryId, string? SecondaryId);
 
     /// <summary>Literature reference</summary>
     public readonly record struct Reference(
@@ -40,13 +110,39 @@ public static partial class EmblParser
         string CrossReference,
         string Comment,
         string Positions,
-        string Group);
+        string Group)
+    {
+        /// <summary>PubMed identifier from "RX   PUBMED; n.", or null.</summary>
+        public string? PubMed { get; init; }
+
+        /// <summary>DOI from "RX   DOI; x.", or null.</summary>
+        public string? Doi { get; init; }
+
+        /// <summary>AGRICOLA identifier from "RX   AGRICOLA; x.", or null.</summary>
+        public string? Agricola { get; init; }
+    }
 
     /// <summary>Sequence feature with location and qualifiers</summary>
+    /// <remarks>
+    /// <see cref="Qualifiers"/> holds one value per qualifier name (the last occurrence);
+    /// <see cref="QualifierValues"/> keeps every occurrence of repeatable qualifiers
+    /// (/db_xref, /note, ...) in file order. A valueless qualifier has the value "true".
+    /// </remarks>
     public readonly record struct Feature(
         string Key,
         Location Location,
-        IReadOnlyDictionary<string, string> Qualifiers);
+        IReadOnlyDictionary<string, string> Qualifiers)
+    {
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<string>>? _values;
+
+        /// <summary>All values of each qualifier, in file order.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> QualifierValues
+        {
+            get => _values ?? (Qualifiers ?? new Dictionary<string, string>())
+                .ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)new[] { kv.Value });
+            init => _values = value;
+        }
+    }
 
     /// <summary>
     /// A single remote-entry segment of a feature location: a span that points into
@@ -84,6 +180,19 @@ public static partial class EmblParser
         string? RemoteVersion = null,
         IReadOnlyList<RemotePart>? RemoteParts = null)
     {
+        private readonly IReadOnlyList<FeatureLocationHelper.LocationSegment>? _segments;
+
+        /// <summary>
+        /// The segments in biological (5'-to-3') order with per-segment strand, remote accession,
+        /// between-site and fuzzy-end information (<see cref="FeatureLocationHelper.TryParseLocation"/>).
+        /// <see cref="IsComplement"/> is true only when every segment is complemented.
+        /// </summary>
+        public IReadOnlyList<FeatureLocationHelper.LocationSegment> Segments
+        {
+            get => _segments ?? Array.Empty<FeatureLocationHelper.LocationSegment>();
+            init => _segments = value;
+        }
+
         /// <summary>
         /// True when this location points into another INSDC entry — either a top-level
         /// remote reference (such as <c>J00194.1:100..202</c>) or a remote reference
@@ -94,67 +203,16 @@ public static partial class EmblParser
 
     #endregion
 
-    #region Line Type Prefixes
-
-    // Standard EMBL line types
-    private const string ID = "ID";   // Identification
-    private const string AC = "AC";   // Accession number
-    private const string SV = "SV";   // Sequence version
-    private const string DE = "DE";   // Description
-    private const string KW = "KW";   // Keywords
-    private const string OS = "OS";   // Organism species
-    private const string OC = "OC";   // Organism classification
-    private const string RN = "RN";   // Reference number
-    private const string RC = "RC";   // Reference comment
-    private const string RP = "RP";   // Reference positions
-    private const string RX = "RX";   // Reference cross-reference
-    private const string RG = "RG";   // Reference group
-    private const string RA = "RA";   // Reference authors
-    private const string RT = "RT";   // Reference title
-    private const string RL = "RL";   // Reference location
-    private const string FH = "FH";   // Feature header
-    private const string FT = "FT";   // Feature table
-    private const string SQ = "SQ";   // Sequence header
-    private const string XX = "XX";   // Spacer line
-
-    #endregion
-
-    #region Controlled Vocabularies
-
-    // INSDC Feature Table v11.3 /mol_type qualifier controlled vocabulary.
-    private static readonly HashSet<string> ValidMolTypes = new(StringComparer.Ordinal)
-    {
-        "genomic DNA", "genomic RNA", "mRNA", "tRNA", "rRNA",
-        "other RNA", "other DNA", "transcribed RNA", "viral cRNA",
-        "unassigned DNA", "unassigned RNA"
-    };
-
-    // EBI EMBL User Manual Release 143, Section 3.1.
-    private static readonly HashSet<string> ValidDataClasses = new(StringComparer.Ordinal)
-    {
-        "CON", "PAT", "EST", "GSS", "HTC", "HTG", "WGS", "TSA", "STS", "STD"
-    };
-
-    // EBI EMBL User Manual Release 143, Section 3.2.
-    private static readonly HashSet<string> ValidDivisions = new(StringComparer.Ordinal)
-    {
-        "PHG", "ENV", "FUN", "HUM", "INV", "MAM", "VRT",
-        "MUS", "PLN", "PRO", "ROD", "SYN", "TGN", "UNC", "VRL"
-    };
-
-    #endregion
-
     #region Main Parsing Methods
 
     /// <summary>
     /// Parses EMBL records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<EmblRecord> ParseFile(string filePath)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
-        foreach (var record in Parse(File.ReadAllText(filePath)))
+        using var reader = CompressedTextInput.OpenText(filePath);
+        foreach (var record in ReadRecords(reader))
         {
             yield return record;
         }
@@ -169,601 +227,546 @@ public static partial class EmblParser
         if (string.IsNullOrEmpty(content))
             yield break;
 
-        // Split by record delimiter
-        var recordTexts = content.Split(new[] { "\n//" }, StringSplitOptions.RemoveEmptyEntries);
-
-        foreach (var recordText in recordTexts)
-        {
-            var trimmed = recordText.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && trimmed.StartsWith("ID", StringComparison.Ordinal))
-            {
-                var record = ParseRecord(trimmed);
-                if (record.HasValue)
-                    yield return record.Value;
-            }
-        }
+        using var reader = new StringReader(content);
+        foreach (var record in ReadRecords(reader))
+            yield return record;
     }
 
     /// <summary>
-    /// Parses a single EMBL record.
+    /// Parses EMBL records from a reader, one record at a time. A record starts at an "ID" line and
+    /// ends at "//" (User Manual 3.3); text before an ID line is ignored. A last record without
+    /// "//" is returned too.
     /// </summary>
-    private static EmblRecord? ParseRecord(string text)
+    public static IEnumerable<EmblRecord> ReadRecords(TextReader reader)
     {
-        var lines = text.Split('\n')
-            .Select(l => l.TrimEnd('\r'))
-            .Where(l => !string.IsNullOrEmpty(l) && l.Length >= 2)
-            .ToList();
+        ArgumentNullException.ThrowIfNull(reader);
+        return ReadRecordsCore(reader);
+    }
 
-        // Extract line groups by prefix
-        var lineGroups = GroupLinesByPrefix(lines);
-
-        // Parse ID line
-        var (accession, version, dataClass, moleculeType, topology, division, seqLength) =
-            ParseIdLine(GetFirstLine(lineGroups, ID));
-
-        // Parse version from separate SV line if not in ID line
-        if (string.IsNullOrEmpty(version))
+    private static IEnumerable<EmblRecord> ReadRecordsCore(TextReader reader)
+    {
+        var lines = new List<string>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
-            version = ParseAccessionLine(GetFirstLine(lineGroups, SV));
-        }
-        if (string.IsNullOrEmpty(accession))
-        {
-            accession = ParseAccessionLine(GetLines(lineGroups, AC).FirstOrDefault() ?? "");
-        }
-
-        // Description
-        var description = JoinLines(GetLines(lineGroups, DE));
-
-        // Keywords
-        var keywords = ParseKeywords(JoinLines(GetLines(lineGroups, KW)));
-
-        // Organism
-        var organism = JoinLines(GetLines(lineGroups, OS)).TrimEnd('.');
-        var classification = ParseClassification(JoinLines(GetLines(lineGroups, OC)));
-
-        // References
-        var references = ParseReferences(lines);
-
-        // Features - parse directly from lines, not via GroupLinesByPrefix
-        var features = ParseFeaturesFromLines(lines);
-
-        // Sequence
-        var sequence = ParseSequence(lines);
-
-        // Additional fields — store both non-standard prefixes and standard prefixes
-        // that are not consumed by dedicated parsers above (DT, DR, CC, OG).
-        var consumedPrefixes = new HashSet<string>(StringComparer.Ordinal)
-        {
-            ID, AC, SV, DE, KW, OS, OC, RN, RC, RP, RX, RG, RA, RT, RL, FH, FT, SQ, XX
-        };
-        var additionalFields = new Dictionary<string, string>();
-        foreach (var (prefix, content) in lineGroups)
-        {
-            if (!consumedPrefixes.Contains(prefix))
+            if (lines.Count == 0)
             {
-                additionalFields[prefix] = content;
+                var candidate = line.TrimStart('\uFEFF', ' ', '\t');
+                if (candidate.StartsWith("ID", StringComparison.Ordinal) &&
+                    (candidate.Length == 2 || char.IsWhiteSpace(candidate[2])))
+                    lines.Add(candidate);
+            }
+            else if (line.StartsWith("//", StringComparison.Ordinal))
+            {
+                yield return ParseRecord(lines, terminated: true);
+                lines = new List<string>();
+            }
+            else
+            {
+                lines.Add(line);
             }
         }
 
+        if (lines.Count > 0)
+            yield return ParseRecord(lines, terminated: false);
+    }
+
+    /// <summary>
+    /// Parses a single EMBL record; lines[0] is the ID line.
+    /// </summary>
+    private static EmblRecord ParseRecord(List<string> lines, bool terminated)
+    {
+        // Header lines by two-letter code (the data starts in column 6, User Manual 3.4), feature
+        // table lines and sequence data lines.
+        var header = new List<(string Code, string Data)>();
+        var featureLines = new List<string> { "FH" };
+        var sequence = new StringBuilder();
+        bool inSequence = false;
+        var lineCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        string? summaryLine = null;
+        int dataLines = 0;
+
+        foreach (var line in lines)
+        {
+            if (line.Length < 2)
+                continue;
+
+            var code = line[..2];
+            if (!char.IsWhiteSpace(code[0]))
+                lineCounts[code] = lineCounts.GetValueOrDefault(code) + 1;
+            else if (inSequence && !string.IsNullOrWhiteSpace(line))
+                dataLines++;
+
+            if (code == "FT")
+                featureLines.Add("  " + line[2..]);
+            else if (code == "SQ")
+            {
+                inSequence = true;
+                summaryLine ??= line;
+            }
+            else if (char.IsWhiteSpace(code[0]))
+            {
+                if (inSequence)
+                    AppendBases(sequence, line);
+            }
+            else
+                header.Add((code, line.Length > 5 ? line[5..].Trim() : ""));
+        }
+
+        IEnumerable<string> Data(string code) =>
+            header.Where(h => h.Code == code && h.Data.Length > 0).Select(h => h.Data);
+        string Joined(string code) => string.Join(" ", Data(code));
+        string? Optional(string code, string separator) =>
+            Data(code).Any() ? string.Join(separator, Data(code)) : null;
+
+        var id = ParseIdLine(header[0].Data);
+
+        // AC: accession numbers terminated by semicolons, primary first (3.4.2).
+        var accessions = Data("AC")
+            .SelectMany(l => l.Split(new[] { ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            .ToList();
+        // In the current (seven-field) ID line the first token is the primary accession; before 2006
+        // it was the entry name, so the AC line is authoritative.
+        if (id.HasPrimaryAccession && id.Name.Length > 0)
+            accessions.Insert(0, id.Name);
+        else if (accessions.Count == 0 && id.Name.Length > 0)
+            accessions.Add(id.Name);
+        accessions = accessions.Distinct(StringComparer.Ordinal).ToList();
+
+        // Sequence version: ID line "SV n", or the pre-2006 "SV   accession.n" line.
+        var version = id.Version.Length > 0 ? id.Version : ParseVersionLine(Joined("SV"));
+
+        var references = ParseReferences(header);
+
+        var features = GenBankParser
+            .ParseFeatures(featureLines,
+                new GenBankParser.LocationContext(
+                    sequence.Length > 0 ? sequence.Length : id.Length, id.Topology == "circular"))
+            .Select(f => new Feature(f.Key, ToEmblLocation(f.Location), f.Qualifiers)
+            {
+                QualifierValues = f.QualifierValues
+            })
+            .ToList();
+
+        // Lines without a dedicated property are kept verbatim by line code.
+        var additionalFields = header
+            .Where(h => !ConsumedCodes.Contains(h.Code))
+            .GroupBy(h => h.Code, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.Data)).Trim(), StringComparer.Ordinal);
+
         return new EmblRecord(
-            accession,
+            accessions.Count > 0 ? accessions[0] : "",
             version,
-            dataClass,
-            moleculeType,
-            topology,
-            division,
-            seqLength,
-            description,
-            keywords,
-            organism,
-            classification,
+            id.DataClass,
+            id.MoleculeType,
+            id.Topology,
+            id.Division,
+            id.Length,
+            Joined("DE"),
+            SplitList(Data("KW")),
+            Joined("OS"),
+            SplitList(Data("OC")),
             references,
             features,
-            sequence,
-            additionalFields
-        );
+            sequence.ToString(),
+            additionalFields)
+        {
+            EntryName = id.Name,
+            Accessions = accessions,
+            LengthUnit = id.LengthUnit,
+            Dates = Data("DT").ToList(),
+            Project = Optional("PR", " ")?.TrimEnd(';'),
+            Organelle = Optional("OG", " "),
+            DatabaseReferences = Data("DR").Select(ParseDatabaseReference).ToList(),
+            Comment = header.Any(h => h.Code == "CC")
+                ? string.Join("\n", header.Where(h => h.Code == "CC").Select(h => h.Data))
+                : null,
+            // Breaks fall after commas; the pieces are contiguous (3.4.14).
+            Construct = Optional("CO", ""),
+            Diagnostics = Validate(id, sequence, summaryLine, lineCounts, dataLines, terminated, header)
+        };
+    }
+
+    /// <summary>
+    /// Returns the CON record with <see cref="EmblRecord.Sequence"/> assembled (upper case) from its CO
+    /// join() through <paramref name="resolver"/>; see
+    /// <see cref="FeatureLocationHelper.AssembleContig"/>. A difference from the ID line length is
+    /// reported in <see cref="EmblRecord.Diagnostics"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The record has no CO line, or an element cannot be assembled.
+    /// </exception>
+    public static EmblRecord AssembleContig(
+        EmblRecord record,
+        FeatureLocationHelper.RemoteSequenceResolver resolver,
+        int? unknownGapLength = null)
+    {
+        if (record.Construct is null)
+            throw new InvalidOperationException("The record has no CO line.");
+
+        var sequence = SequenceExtensions.ToUpperAscii(
+            FeatureLocationHelper.AssembleContig(record.Construct, resolver, unknownGapLength));
+        var diagnostics = record.Diagnostics
+            .Where(d => d.Kind != FlatFileDiagnosticKind.SequenceLengthMismatch)
+            .ToList();
+        if (record.SequenceLength > 0 && sequence.Length != record.SequenceLength)
+            diagnostics.Add(LengthMismatch(record.SequenceLength, sequence.Length, "ID"));
+        return record with { Sequence = sequence, Diagnostics = diagnostics };
+    }
+
+    private static FlatFileDiagnostic LengthMismatch(int expected, int found, string line) =>
+        new(FlatFileDiagnosticKind.SequenceLengthMismatch,
+            $"Expected sequence length {expected}, found {found} ({line}).");
+
+    // Occurrences per entry (User Manual 3.3). CON entries carry CO lines instead of SQ and sequence data.
+    private static readonly (string Code, int Min, int Max)[] LineOccurrences =
+    {
+        ("ID", 1, 1), ("AC", 1, int.MaxValue), ("PR", 0, 1), ("DT", 2, 2), ("DE", 1, int.MaxValue),
+        ("KW", 1, int.MaxValue), ("OS", 1, int.MaxValue), ("OC", 1, int.MaxValue), ("OG", 0, 1),
+        ("RN", 1, int.MaxValue), ("RP", 1, int.MaxValue), ("RT", 1, int.MaxValue), ("RL", 1, int.MaxValue),
+        ("AH", 0, 1), ("FH", 2, 2), ("FT", 2, int.MaxValue), ("SQ", 1, 1)
+    };
+
+    private static IReadOnlyList<FlatFileDiagnostic> Validate(
+        IdLine id,
+        StringBuilder sequence,
+        string? summaryLine,
+        Dictionary<string, int> lineCounts,
+        int dataLines,
+        bool terminated,
+        List<(string Code, string Data)> header)
+    {
+        var diagnostics = new List<FlatFileDiagnostic>();
+        void Occurrence(string message) =>
+            diagnostics.Add(new FlatFileDiagnostic(FlatFileDiagnosticKind.LineOccurrence, message));
+
+        bool isConstruct = lineCounts.ContainsKey("CO");
+        foreach (var (code, min, max) in LineOccurrences)
+        {
+            if (code == "SQ" && isConstruct)
+                continue;
+            int count = lineCounts.GetValueOrDefault(code);
+            if (count < min || count > max)
+            {
+                string allowed = max == int.MaxValue ? $"at least {min}" : $"{min}..{max}";
+                Occurrence($"{code} line occurs {count} times; expected {allowed} per entry.");
+            }
+        }
+        if (!isConstruct && dataLines == 0)
+            Occurrence("No sequence data line; expected at least 1 per entry.");
+        if (!terminated)
+            Occurrence("// termination line is missing.");
+
+        // 3.4.10: each reference block needs RA (or RG), RT and RL.
+        int reference = 0;
+        var block = new HashSet<string>(StringComparer.Ordinal);
+        void CheckBlock()
+        {
+            if (reference == 0)
+                return;
+            if (!block.Contains("RA") && !block.Contains("RG"))
+                Occurrence($"Reference block {reference} has no RA or RG line.");
+            if (!block.Contains("RT"))
+                Occurrence($"Reference block {reference} has no RT line.");
+            if (!block.Contains("RL"))
+                Occurrence($"Reference block {reference} has no RL line.");
+        }
+        foreach (var (code, _) in header)
+        {
+            if (code == "RN")
+            {
+                CheckBlock();
+                reference++;
+                block.Clear();
+            }
+            else if (reference > 0)
+            {
+                block.Add(code);
+            }
+        }
+        CheckBlock();
+
+        if (sequence.Length == 0)
+            return diagnostics;
+
+        if (id.HasLength && id.Length != sequence.Length)
+            diagnostics.Add(LengthMismatch(id.Length, sequence.Length, "ID"));
+
+        // 3.4.17: "SQ   Sequence 1859 BP; 609 A; 314 C; 355 G; 581 T; 0 other;"
+        var summary = summaryLine is null ? Match.Empty : SequenceSummaryRegex().Match(summaryLine);
+        if (!summary.Success || !int.TryParse(summary.Groups[1].Value, NumberStyles.None,
+                CultureInfo.InvariantCulture, out int stated))
+        {
+            return diagnostics;
+        }
+        if (stated != sequence.Length)
+            diagnostics.Add(LengthMismatch(stated, sequence.Length, "SQ"));
+        if (!summary.Groups[2].Value.Equals("BP", StringComparison.OrdinalIgnoreCase))
+            return diagnostics;
+
+        var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["A"] = 0, ["C"] = 0, ["G"] = 0, ["T"] = 0, ["other"] = 0
+        };
+        for (int i = 0; i < sequence.Length; i++)
+        {
+            found[sequence[i] switch { 'A' => "A", 'C' => "C", 'G' => "G", 'T' => "T", _ => "other" }]++;
+        }
+        foreach (Match count in BaseCountRegex().Matches(summaryLine!))
+        {
+            string bases = count.Groups[2].Value;
+            if (int.TryParse(count.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) &&
+                n != found[bases])
+            {
+                diagnostics.Add(new FlatFileDiagnostic(FlatFileDiagnosticKind.BaseCompositionMismatch,
+                    $"SQ line states {n} {bases}, the sequence has {found[bases]}."));
+            }
+        }
+        return diagnostics;
     }
 
     #endregion
 
     #region Line Parsing Helpers
 
-    private static Dictionary<string, string> GroupLinesByPrefix(List<string> lines)
+    [GeneratedRegex(@"Sequence\s+(\d+)\s+(BP|AA)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SequenceSummaryRegex();
+
+    [GeneratedRegex(@";\s*(\d+)\s+(A|C|G|T|other)(?=\s*;)", RegexOptions.IgnoreCase)]
+    private static partial Regex BaseCountRegex();
+
+    private static readonly HashSet<string> ConsumedCodes = new(StringComparer.Ordinal)
     {
-        var groups = new Dictionary<string, StringBuilder>();
+        "ID", "AC", "SV", "DE", "KW", "OS", "OC", "RN", "RC", "RP", "RX", "RG", "RA", "RT", "RL", "FH", "XX"
+    };
 
-        foreach (var line in lines)
+    private readonly record struct IdLine(
+        string Name, string Version, string Topology, string MoleculeType, string DataClass,
+        string Division, int Length, string LengthUnit, bool HasPrimaryAccession, bool HasLength);
+
+    /// <summary>
+    /// Reads the ID line. Current layout (User Manual 3.4.1):
+    /// "accession; SV n; topology; molecule type; data class; division; n BP."; the layouts used
+    /// before 2006 and by the patent protein files (as in Biopython's EmblScanner):
+    /// "name class; [circular] molecule; division; n BP.", "name; molecule; level; n SQ" and
+    /// "name class; data class; n AA.". Fields are positional and kept as written.
+    /// </summary>
+    private static IdLine ParseIdLine(string data)
+    {
+        var fields = data.Split(';').Select(f => f.Trim()).ToArray();
+        var head = fields[0].Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+        var name = head.Length > 0 ? head[0] : "";
+        var headRest = head.Length > 1 ? head[1].Trim() : "";
+
+        string version = "", topology = "", molecule = "", dataClass = "", division = "", lengthField = "";
+        bool hasPrimaryAccession = false;
+
+        if (fields.Length == 7)
         {
-            if (line.Length < 2) continue;
-
-            var prefix = line.Length >= 2 ? line[..2] : line;
-            var content = line.Length > 5 ? line[5..] : "";
-
-            if (!groups.ContainsKey(prefix))
-                groups[prefix] = new StringBuilder();
-
-            if (groups[prefix].Length > 0)
-                groups[prefix].Append(' ');
-            groups[prefix].Append(content.Trim());
+            hasPrimaryAccession = true;
+            version = fields[1].StartsWith("SV ", StringComparison.Ordinal) ? fields[1][3..].Trim() : "";
+            topology = fields[2];
+            molecule = fields[3];
+            dataClass = fields[4];
+            division = fields[5];
+            lengthField = fields[6];
+        }
+        else if (fields.Length == 4 && fields[3].EndsWith(" SQ", StringComparison.Ordinal))
+        {
+            // Non-redundant patent protein clusters: the last field is a cluster size, not a length.
+            molecule = fields[1];
+            division = fields[2];
+        }
+        else if (fields.Length == 4)
+        {
+            dataClass = headRest;
+            molecule = fields[1];
+            foreach (var shape in new[] { "circular", "linear" })
+            {
+                if (molecule.Contains(shape, StringComparison.Ordinal))
+                {
+                    topology = shape;
+                    molecule = molecule.Replace(shape, "", StringComparison.Ordinal).Trim();
+                }
+            }
+            division = fields[2];
+            lengthField = fields[3];
+        }
+        else if (fields.Length == 3)
+        {
+            // KIPO patent proteins: "DI500001  STANDARD;  PRT;  111 AA." (PRT is the data class).
+            dataClass = fields[1];
+            lengthField = fields[2];
+        }
+        else
+        {
+            lengthField = fields.Length > 1 ? fields[^1] : "";
         }
 
-        return groups.ToDictionary(kv => kv.Key, kv => kv.Value.ToString());
-    }
-
-    private static string GetFirstLine(Dictionary<string, string> groups, string prefix)
-    {
-        return groups.GetValueOrDefault(prefix, "");
-    }
-
-    private static IEnumerable<string> GetLines(Dictionary<string, string> groups, string prefix)
-    {
-        if (groups.TryGetValue(prefix, out var content))
-            yield return content;
-    }
-
-    private static string JoinLines(IEnumerable<string> lines)
-    {
-        return string.Join(" ", lines).Trim();
-    }
-
-    private static (string Accession, string Version, string DataClass, string MoleculeType, string Topology,
-        string Division, int Length) ParseIdLine(string line)
-    {
-        if (string.IsNullOrEmpty(line))
-            return ("", "", "", "", "", "", 0);
-
-        // Format: ACCESSION; SV VERSION; TOPOLOGY; MOLECULE; DATA_CLASS; DIVISION; LENGTH BP.
-        var parts = line.Split(';').Select(p => p.Trim()).ToArray();
-
-        string accession = parts.Length > 0 ? parts[0].Split(' ')[0] : "";
-        string version = "";
-        string dataClass = "";
-        string moleculeType = "";
-        string topology = "";
-        string division = "";
         int length = 0;
-
-        foreach (var part in parts.Skip(1))
+        var unit = "bp";
+        var match = LengthRegex().Match(lengthField);
+        bool hasLength = match.Success &&
+            int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out length);
+        if (hasLength && match.Groups[2].Value.Equals("AA", StringComparison.OrdinalIgnoreCase))
         {
-            var trimmed = part.Trim();
-            if (trimmed.EndsWith("BP", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.EndsWith("BP.", StringComparison.OrdinalIgnoreCase))
-            {
-                var lengthMatch = LengthRegex().Match(trimmed);
-                if (lengthMatch.Success)
-                    length = int.Parse(lengthMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-            }
-            else if (trimmed.StartsWith("SV ", StringComparison.OrdinalIgnoreCase))
-            {
-                version = trimmed[3..].Trim();
-            }
-            else if (trimmed is "linear" or "circular")
-            {
-                topology = trimmed;
-            }
-            else if (ValidMolTypes.Contains(trimmed))
-            {
-                moleculeType = trimmed;
-            }
-            else if (ValidDataClasses.Contains(trimmed))
-            {
-                dataClass = trimmed;
-            }
-            else if (ValidDivisions.Contains(trimmed))
-            {
-                division = trimmed;
-            }
+            unit = "aa";
         }
 
-        return (accession, version, dataClass, moleculeType, topology, division, length);
+        return new IdLine(name, version, topology, molecule, dataClass, division, length, unit,
+            hasPrimaryAccession, hasLength);
     }
 
-    private static string ParseAccessionLine(string line)
+    // Pre-2006 "SV   X56734.1" line: the version is the number after the accession.
+    private static string ParseVersionLine(string data)
     {
-        if (string.IsNullOrEmpty(line))
-            return "";
-
-        // Take first accession number (primary)
-        return line.Split(new[] { ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault()?.Trim() ?? "";
+        var token = data.Split(new[] { ';', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        int dot = token.LastIndexOf('.');
+        return dot >= 0 ? token[(dot + 1)..] : token;
     }
 
-    private static IReadOnlyList<string> ParseKeywords(string text)
+    // KW and OC: items separated by ';', the list closed by one full stop (3.4.6, 3.4.8). Stops
+    // inside an item ("sp.", "cv.") are data. An item is never split between lines, so a line end
+    // also separates items (patent files omit the ';' there).
+    private static IReadOnlyList<string> SplitList(IEnumerable<string> lines)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Trim() == ".")
-            return Array.Empty<string>();
-
-        return text
-            .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(k => k.Trim().TrimEnd('.'))
-            .Where(k => !string.IsNullOrEmpty(k))
+        var items = lines
+            .SelectMany(l => l.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .ToList();
-    }
 
-    private static IReadOnlyList<string> ParseClassification(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return Array.Empty<string>();
-
-        return text
-            .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(c => c.Trim().TrimEnd('.'))
-            .Where(c => !string.IsNullOrEmpty(c))
-            .ToList();
-    }
-
-    private static IReadOnlyList<Reference> ParseReferences(List<string> lines)
-    {
-        var references = new List<Reference>();
-
-        int currentRefNum = 0;
-        string citation = "", authors = "", title = "", journal = "", xref = "", comment = "";
-        string positions = "", group = "";
-
-        // Normalize and append a finished reference. Applied identically whether the block is
-        // flushed on encountering the next RN line or at end-of-record, so every reference in a
-        // multi-reference entry has the same trailing-separator trimming.
-        void AddReference()
+        if (items.Count > 0 && items[^1].EndsWith('.'))
         {
-            references.Add(new Reference(currentRefNum, citation, authors.TrimEnd(';', ' '),
-                title.Trim('"', ';', ' '), journal.TrimEnd(';', ' '), xref, comment,
-                positions, group.TrimEnd(';', ' ')));
+            items[^1] = items[^1][..^1].TrimEnd();
+            if (items[^1].Length == 0)
+                items.RemoveAt(items.Count - 1);
         }
 
-        foreach (var line in lines)
-        {
-            if (line.Length < 5) continue;
-
-            var prefix = line[..2];
-            var content = line.Length > 5 ? line[5..].Trim() : "";
-
-            switch (prefix)
-            {
-                case RN:
-                    // Save previous reference
-                    if (currentRefNum > 0)
-                    {
-                        AddReference();
-                    }
-                    // Parse new reference number
-                    var numMatch = ReferenceNumberRegex().Match(content);
-                    currentRefNum = numMatch.Success ? int.Parse(numMatch.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
-                    citation = authors = title = journal = xref = comment = "";
-                    positions = group = "";
-                    break;
-                case RC:
-                    comment = string.IsNullOrEmpty(comment) ? content : comment + " " + content;
-                    break;
-                case RA:
-                    authors = string.IsNullOrEmpty(authors) ? content : authors + " " + content;
-                    break;
-                case RT:
-                    title = string.IsNullOrEmpty(title) ? content : title + " " + content;
-                    break;
-                case RL:
-                    journal = string.IsNullOrEmpty(journal) ? content : journal + " " + content;
-                    break;
-                case RX:
-                    xref = string.IsNullOrEmpty(xref) ? content : xref + "; " + content;
-                    break;
-                case RP:
-                    positions = string.IsNullOrEmpty(positions) ? content : positions + " " + content;
-                    break;
-                case RG:
-                    group = string.IsNullOrEmpty(group) ? content : group + " " + content;
-                    break;
-            }
-        }
-
-        // Save last reference
-        if (currentRefNum > 0)
-        {
-            AddReference();
-        }
-
-        return references;
+        return items;
     }
 
-    /// <summary>
-    /// Parses features directly from FT lines, preserving whitespace structure.
-    /// EMBL FT format:
-    /// FT   key             location
-    /// FT                   /qualifier="value"
-    /// </summary>
-    private static IReadOnlyList<Feature> ParseFeaturesFromLines(List<string> lines)
+    private static DatabaseReference ParseDatabaseReference(string data)
     {
-        var features = new List<Feature>();
+        if (data.EndsWith('.'))
+            data = data[..^1];
+        var parts = data.Split(';', 3, StringSplitOptions.TrimEntries);
+        return new DatabaseReference(parts[0], parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : null);
+    }
 
-        string? currentKey = null;
-        var locationBuilder = new StringBuilder();
-        var currentQualifiers = new Dictionary<string, string>();
-        var qualifierBuilder = new StringBuilder();
-        string? currentQualifierName = null;
-
-        foreach (var line in lines)
+    private static IReadOnlyList<Reference> ParseReferences(List<(string Code, string Data)> header)
+    {
+        // A reference block starts with RN (3.4.10).
+        var blocks = new List<List<(string Code, string Data)>>();
+        foreach (var line in header)
         {
-            if (!line.StartsWith("FT", StringComparison.Ordinal) || line.Length < 5)
-                continue;
+            if (line.Code == "RN")
+                blocks.Add(new List<(string, string)> { line });
+            else if (blocks.Count > 0 && line.Code is "RC" or "RP" or "RX" or "RG" or "RA" or "RT" or "RL")
+                blocks[^1].Add(line);
+        }
 
-            // FT lines: positions 0-1 = "FT", 2-4 = spaces, 5+ = content
-            // Feature key starts at position 5, qualifiers are indented further
-            var content = line.Length > 5 ? line[5..] : "";
+        return blocks.Select(block =>
+        {
+            string Field(string code, string separator = " ") =>
+                string.Join(separator, block.Where(l => l.Code == code && l.Data.Length > 0).Select(l => l.Data));
 
-            if (string.IsNullOrWhiteSpace(content))
-                continue;
+            var number = ReferenceNumberRegex().Match(Field("RN"));
+            _ = int.TryParse(number.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n);
 
-            // Check if this is a new feature (key starts at column 5, not indented)
-            // or a continuation (qualifiers/location continuation are indented)
-            bool isNewFeature = content.Length > 0 && !char.IsWhiteSpace(content[0]) && !content.TrimStart().StartsWith('/');
-            bool isQualifier = content.TrimStart().StartsWith('/');
+            // RT   "title, possibly over several lines";   (a lone ";" when there is no title)
+            var title = Field("RT").TrimEnd(';', ' ');
+            if (title.Length >= 2 && title[0] == '"' && title[^1] == '"')
+                title = title[1..^1];
 
-            if (isNewFeature)
+            // RX   resource_identifier; identifier.
+            string? Identifier(string resource)
             {
-                // Save previous feature
-                if (currentKey != null)
+                foreach (var (code, data) in block)
                 {
-                    // Finish any pending qualifier
-                    FinishQualifier(currentQualifierName, qualifierBuilder, currentQualifiers);
-                    features.Add(CreateFeature(currentKey, locationBuilder.ToString(), currentQualifiers));
-                }
-
-                // Parse new feature: key and location
-                var trimmed = content.Trim();
-                var spaceIdx = trimmed.IndexOf(' ');
-                if (spaceIdx > 0)
-                {
-                    currentKey = trimmed[..spaceIdx];
-                    locationBuilder.Clear().Append(trimmed[(spaceIdx + 1)..].Trim());
-                }
-                else
-                {
-                    currentKey = trimmed;
-                    locationBuilder.Clear();
-                }
-                currentQualifiers = new Dictionary<string, string>();
-                qualifierBuilder.Clear();
-                currentQualifierName = null;
-            }
-            else if (isQualifier)
-            {
-                // Finish previous qualifier if any
-                FinishQualifier(currentQualifierName, qualifierBuilder, currentQualifiers);
-
-                // Parse new qualifier: /name=value or /name (boolean)
-                // Manual parsing instead of regex to correctly handle values containing '/'.
-                var qualContent = content.TrimStart();
-                if (qualContent.StartsWith('/'))
-                {
-                    var eqIdx = qualContent.IndexOf('=', 1);
-                    if (eqIdx > 1)
+                    var parts = data.Split(';', 2, StringSplitOptions.TrimEntries);
+                    if (code == "RX" && parts.Length == 2 &&
+                        parts[0].Equals(resource, StringComparison.OrdinalIgnoreCase))
                     {
-                        currentQualifierName = qualContent[1..eqIdx];
-                        qualifierBuilder.Clear();
-                        qualifierBuilder.Append(qualContent[(eqIdx + 1)..]);
-                    }
-                    else
-                    {
-                        currentQualifierName = qualContent[1..].Trim();
-                        qualifierBuilder.Clear();
-                        qualifierBuilder.Append("true");
+                        return parts[1].EndsWith('.') ? parts[1][..^1] : parts[1];
                     }
                 }
+                return null;
             }
-            else
+
+            return new Reference(n, Field("RN"), Field("RA").TrimEnd(';', ' '), title,
+                Field("RL").TrimEnd(';', ' '), Field("RX", "; "), Field("RC"), Field("RP"),
+                Field("RG").TrimEnd(';', ' '))
             {
-                // Continuation line - could be location or qualifier value continuation
-                var trimmed = content.Trim();
-                if (currentQualifierName != null)
-                {
-                    // Qualifier value continuation
-                    qualifierBuilder.Append(trimmed);
-                }
-                else if (currentKey != null)
-                {
-                    // Location continuation
-                    locationBuilder.Append(trimmed);
-                }
-            }
-        }
-
-        // Save last feature
-        if (currentKey != null)
-        {
-            FinishQualifier(currentQualifierName, qualifierBuilder, currentQualifiers);
-            features.Add(CreateFeature(currentKey, locationBuilder.ToString(), currentQualifiers));
-        }
-
-        return features;
+                PubMed = Identifier("PUBMED"),
+                Doi = Identifier("DOI"),
+                Agricola = Identifier("AGRICOLA")
+            };
+        }).ToList();
     }
 
-    private static void FinishQualifier(string? name, StringBuilder value, Dictionary<string, string> qualifiers)
+    // Sequence data lines carry bases in blocks of ten and a base count (3.4.18).
+    private static void AppendBases(StringBuilder sequence, string line)
     {
-        if (name != null)
+        foreach (var c in line)
         {
-            qualifiers[name] = UnquoteQualifierValue(value.ToString().Trim());
+            if (char.IsLetter(c))
+                sequence.Append(char.ToUpperInvariant(c));
         }
     }
 
     /// <summary>
-    /// Unquotes a free-text qualifier value. When the value is enclosed in double
-    /// quotes, the single outer pair is removed and INSDC-escaped embedded quotes
-    /// (a literal '"' encoded as two consecutive quotes "") are collapsed to one.
-    /// Unquoted values are returned unchanged.
-    /// </summary>
-    /// <remarks>
-    /// Per the INSDC Feature Table Definition (qualifier value format): free text is
-    /// surrounded by double quotation marks and an embedded quotation mark is
-    /// represented by a pair of adjacent quotation marks.
-    /// </remarks>
-    private static string UnquoteQualifierValue(string value)
-    {
-        if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
-        {
-            return value[1..^1].Replace("\"\"", "\"");
-        }
-
-        return value;
-    }
-
-    private static Feature CreateFeature(string key, string rawLocation, Dictionary<string, string> qualifiers)
-    {
-        var location = ParseLocation(rawLocation);
-        return new Feature(key, location, qualifiers);
-    }
-
-    /// <summary>
-    /// Parses a feature location string.
+    /// Parses a feature location string (INSDC Feature Table Definition 3.4) with the parser shared
+    /// with GenBank (<see cref="FeatureLocationHelper.TryParseLocation"/>). A malformed location has
+    /// no parts and Start = End = 0.
     /// </summary>
     public static Location ParseLocation(string locationStr)
     {
         if (string.IsNullOrEmpty(locationStr))
             return new Location(0, 0, false, false, false, false, false,
-                Array.Empty<(int, int)>(), locationStr);
+                Array.Empty<(int, int)>(), locationStr!);
 
-        // INSDC FT 3.4.2.1(e): a remote reference is a remote entry identifier
-        // ("accession[.version]") followed by ':' and a local location descriptor that
-        // applies to that entry's sequence (e.g. "J00194.1:100..202"). Strip and capture
-        // the prefix so the accession-version digits do not leak into the parsed span;
-        // the trailing descriptor is then parsed exactly like a local location.
+        return ToEmblLocation(GenBankParser.ParseLocation(locationStr));
+    }
+
+    // Adds the EMBL-only views (between-site, single-base-from-range, remote references).
+    private static Location ToEmblLocation(GenBankParser.Location location)
+    {
+        var raw = location.RawLocation ?? "";
+        var segments = location.Segments;
+
         string? remoteAccession = null;
         string? remoteVersion = null;
-        string descriptor = locationStr;
-        var remoteMatch = RemoteReferenceRegex().Match(locationStr);
+        IReadOnlyList<RemotePart>? remoteParts = null;
+        var descriptor = raw;
+
+        var remoteMatch = RemoteReferenceRegex().Match(raw);
         if (remoteMatch.Success)
         {
+            // Top-level "accession[.version]:descriptor" (3.4.2.1(e)).
             remoteAccession = remoteMatch.Groups["acc"].Value;
             remoteVersion = remoteMatch.Groups["ver"].Success ? remoteMatch.Groups["ver"].Value : null;
-            descriptor = locationStr[remoteMatch.Length..];
+            descriptor = raw[remoteMatch.Length..];
         }
-
-        // INSDC FT 3.4.2.1(b)/(c): the site-between operator "n^m" (a site between two
-        // adjoining bases) and the deprecated single-base-from-range "n.m" (a single
-        // base somewhere in [n,m]) are both bare two-number forms with a distinct
-        // separator. Detect them before delegating, since the shared range regex only
-        // understands the two-period span "n..m".
-        var betweenMatch = SiteBetweenRegex().Match(descriptor);
-        if (betweenMatch.Success)
+        else if (segments.Any(s => s.Accession is not null))
         {
-            int bStart = int.Parse(betweenMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-            int bEnd = int.Parse(betweenMatch.Groups[2].Value, CultureInfo.InvariantCulture);
-            return new Location(bStart, bEnd, false, false, false, false, false,
-                new[] { (bStart, bEnd) }, locationStr,
-                IsBetween: true, RemoteAccession: remoteAccession, RemoteVersion: remoteVersion);
+            // Remote references nested in an operator, listed as written.
+            var written = raw.TrimStart().StartsWith("complement(", StringComparison.OrdinalIgnoreCase)
+                ? segments.Reverse()
+                : segments;
+            remoteParts = written.Where(s => s.Accession is not null)
+                .Select(s => new RemotePart(s.Accession!, s.Version?.ToString(CultureInfo.InvariantCulture),
+                    s.Start, s.End))
+                .ToList();
         }
 
-        var singleDotMatch = SingleBaseFromRangeRegex().Match(descriptor);
-        if (singleDotMatch.Success)
+        return new Location(location.Start, location.End, location.IsComplement, location.IsJoin,
+            location.IsOrder, location.Is5PrimePartial, location.Is3PrimePartial, location.Parts,
+            location.RawLocation!,
+            IsBetween: segments is [{ IsBetween: true }],
+            IsSingleBaseFromRange: segments.Count == 1 && SingleBaseFromRangeRegex().IsMatch(descriptor),
+            RemoteAccession: remoteAccession, RemoteVersion: remoteVersion, RemoteParts: remoteParts)
         {
-            int sStart = int.Parse(singleDotMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-            int sEnd = int.Parse(singleDotMatch.Groups[2].Value, CultureInfo.InvariantCulture);
-            return new Location(sStart, sEnd, false, false, false, false, false,
-                new[] { (sStart, sEnd) }, locationStr,
-                IsSingleBaseFromRange: true, RemoteAccession: remoteAccession, RemoteVersion: remoteVersion);
-        }
-
-        // INSDC FT 3.4.2.1(e) + 3.4.3: a remote reference may appear NESTED inside a
-        // join/order/complement operator, e.g. "join(1..100,J00194.1:100..202)" — "Joins
-        // region 1..100 of the existing entry with the region 100..202 of remote entry
-        // J00194". The top-level prefix strip above is anchored, so it does not catch these.
-        // Scan the descriptor for embedded "accession[.version]:" prefixes, capture each
-        // segment's remote entry per-part, and REMOVE the prefixes before delegating so the
-        // accession-version digits cannot leak into the local numeric span (the shared range
-        // regex would otherwise read the version, e.g. ".1", as a spurious single-base part).
-        var (cleanedDescriptor, remoteParts) = ExtractNestedRemoteReferences(descriptor);
-
-        var (start, end, isComplement, isJoin, isOrder, is5PrimePartial, is3PrimePartial, parts) =
-            SequenceFormatHelper.ParseLocationParts(cleanedDescriptor, useStartsWithForComplement: false);
-        return new Location(start, end, isComplement, isJoin, isOrder,
-            is5PrimePartial, is3PrimePartial, parts, locationStr,
-            RemoteAccession: remoteAccession, RemoteVersion: remoteVersion,
-            RemoteParts: remoteParts);
-    }
-
-    /// <summary>
-    /// Finds remote-entry references nested inside an operator location descriptor
-    /// (INSDC FT 3.4.2.1(e) / 3.4.3, e.g. <c>J00194.1:100..202</c> inside
-    /// <c>join(1..100,J00194.1:100..202)</c>). For each embedded
-    /// <c>accession[.version]:span</c> it records a <see cref="RemotePart"/> with the
-    /// remote span's bounds, and returns the descriptor with the remote prefixes removed so
-    /// the accession-version digits do not leak into the local numeric parse.
-    /// </summary>
-    /// <returns>
-    /// The descriptor with embedded <c>accession[.version]:</c> prefixes stripped, and the
-    /// list of captured remote segments (<c>null</c> when none were found, so ordinary
-    /// local operator forms are reported exactly as before).
-    /// </returns>
-    private static (string Cleaned, IReadOnlyList<RemotePart>? RemoteParts)
-        ExtractNestedRemoteReferences(string descriptor)
-    {
-        var matches = NestedRemoteReferenceRegex().Matches(descriptor);
-        if (matches.Count == 0)
-            return (descriptor, null);
-
-        var remoteParts = new List<RemotePart>();
-        var cleaned = new StringBuilder(descriptor.Length);
-        int cursor = 0;
-
-        foreach (Match match in matches)
-        {
-            // Append the text before this prefix unchanged.
-            cleaned.Append(descriptor, cursor, match.Index - cursor);
-            cursor = match.Index + match.Length;
-
-            string accession = match.Groups["acc"].Value;
-            string? version = match.Groups["ver"].Success ? match.Groups["ver"].Value : null;
-
-            // The remote span is the bare range descriptor that immediately follows the
-            // stripped "accession[.version]:" prefix, up to the next separator (',' / ')').
-            int spanEnd = cursor;
-            while (spanEnd < descriptor.Length && descriptor[spanEnd] != ',' && descriptor[spanEnd] != ')')
-                spanEnd++;
-            string span = descriptor[cursor..spanEnd];
-
-            var spanMatch = SequenceFormatHelper.LocationRangeRegex().Match(span);
-            int rStart = 0, rEnd = 0;
-            if (spanMatch.Success)
-            {
-                rStart = int.Parse(spanMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-                rEnd = spanMatch.Groups[2].Success
-                    ? int.Parse(spanMatch.Groups[2].Value, CultureInfo.InvariantCulture)
-                    : rStart;
-            }
-
-            remoteParts.Add(new RemotePart(accession, version, rStart, rEnd));
-        }
-
-        // Append the remaining tail after the last prefix.
-        cleaned.Append(descriptor, cursor, descriptor.Length - cursor);
-
-        return (cleaned.ToString(), remoteParts);
-    }
-
-    private static string ParseSequence(List<string> lines)
-    {
-        var sb = new StringBuilder();
-        bool inSequence = false;
-
-        foreach (var line in lines)
-        {
-            if (line.StartsWith("SQ", StringComparison.Ordinal))
-            {
-                inSequence = true;
-                continue;
-            }
-
-            if (inSequence && !line.StartsWith("//", StringComparison.Ordinal))
-            {
-                foreach (var c in line)
-                {
-                    if (char.IsLetter(c))
-                    {
-                        sb.Append(char.ToUpperInvariant(c));
-                    }
-                }
-            }
-        }
-
-        return sb.ToString();
+            Segments = segments
+        };
     }
 
     #endregion
@@ -771,42 +774,129 @@ public static partial class EmblParser
     #region Utility Methods
 
     /// <summary>
-    /// Converts an EMBL record to GenBank format.
+    /// Converts an EMBL record to the GenBank record shape. Division codes and molecule types are
+    /// mapped to the GenBank LOCUS vocabulary as Biopython's GenBank writer does
+    /// (HUM→PRI, MUS→ROD, PRO→BCT, FUN→PLN, other EMBL-only codes→UNK; "genomic DNA"→"DNA").
     /// </summary>
     public static GenBankParser.GenBankRecord ToGenBank(EmblRecord embl)
     {
-        var gbFeatures = embl.Features.Select(f =>
-            new GenBankParser.Feature(
-                f.Key,
-                new GenBankParser.Location(f.Location.Start, f.Location.End, f.Location.IsComplement,
+        var context = new GenBankParser.LocationContext(
+            string.IsNullOrEmpty(embl.Sequence) ? embl.SequenceLength : embl.Sequence.Length,
+            embl.Topology == "circular");
+
+        var gbFeatures = embl.Features.Select(f => new GenBankParser.Feature(
+            f.Key,
+            string.IsNullOrEmpty(f.Location.RawLocation)
+                ? new GenBankParser.Location(f.Location.Start, f.Location.End, f.Location.IsComplement,
                     f.Location.IsJoin, f.Location.IsOrder,
                     f.Location.Is5PrimePartial, f.Location.Is3PrimePartial,
-                    f.Location.Parts, f.Location.RawLocation),
-                f.Qualifiers
-            )).ToList();
+                    f.Location.Parts, f.Location.RawLocation!)
+                : GenBankParser.ParseLocation(f.Location.RawLocation, context),
+            f.Qualifiers)
+        {
+            QualifierValues = f.QualifierValues
+        }).ToList();
 
-        var gbReferences = embl.References.Select(r =>
-            new GenBankParser.Reference(r.Number, r.Authors, r.Title, r.Journal, r.CrossReference, null, null)
-        ).ToList();
+        var gbReferences = embl.References.Select(ToGenBankReference).ToList();
+
+        var version = embl.SequenceVersion;
+        if (!string.IsNullOrEmpty(version) && !string.IsNullOrEmpty(embl.Accession))
+            version = $"{embl.Accession}.{version}";
+
+        var additionalFields = new Dictionary<string, string>(embl.AdditionalFields);
+        if (embl.Construct is { } construct)
+            additionalFields["CONTIG"] = construct;
+
+        var description = embl.Description ?? "";
 
         return new GenBankParser.GenBankRecord(
-            embl.Accession,
+            string.IsNullOrEmpty(embl.EntryName) ? embl.Accession : embl.EntryName,
             embl.SequenceLength,
-            embl.MoleculeType,
+            ToGenBankMoleculeType(embl.MoleculeType),
             embl.Topology,
-            embl.TaxonomicDivision,
-            null,
-            embl.Description,
+            ToGenBankDivision(embl.TaxonomicDivision),
+            LastDate(embl.Dates),
+            description.EndsWith('.') ? description[..^1] : description,
             embl.Accession,
-            embl.SequenceVersion,
+            version,
             embl.Keywords,
             embl.Organism,
             string.Join("; ", embl.OrganismClassification),
             gbReferences,
             gbFeatures,
             embl.Sequence,
-            embl.AdditionalFields
-        );
+            additionalFields)
+        {
+            Contig = embl.Construct,
+            Accessions = embl.Accessions,
+            LengthUnit = embl.LengthUnit,
+            Comment = embl.Comment,
+            DbLinks = embl.Project is { } project && project.StartsWith("Project:", StringComparison.Ordinal)
+                ? new[] { "BioProject: " + project["Project:".Length..] }
+                : Array.Empty<string>()
+        };
+    }
+
+    private static GenBankParser.Reference ToGenBankReference(Reference r)
+    {
+        // RP "1-4, 10-20" is the GenBank "(bases 1 to 4; 10 to 20)".
+        var spans = (r.Positions ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split('-', StringSplitOptions.TrimEntries))
+            .Where(p => p.Length == 2 && p.All(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+            .Select(p => (From: int.Parse(p[0], CultureInfo.InvariantCulture),
+                          To: int.Parse(p[1], CultureInfo.InvariantCulture)))
+            .ToList();
+
+        return new GenBankParser.Reference(r.Number, r.Authors, r.Title, r.Journal, r.PubMed ?? "",
+            spans.Count > 0 ? spans[0].From : null, spans.Count > 0 ? spans[0].To : null)
+        {
+            Consortium = string.IsNullOrEmpty(r.Group) ? null : r.Group,
+            Remark = string.IsNullOrEmpty(r.Comment) ? null : r.Comment,
+            BaseRange = spans.Count > 0
+                ? "bases " + string.Join("; ", spans.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.From} to {s.To}")))
+                : null
+        };
+    }
+
+    // GenBank LOCUS molecule types (release notes 3.4.4.2) have no "genomic"/"other"/"unassigned"
+    // qualifier; protein records have none at all.
+    private static string ToGenBankMoleculeType(string moleculeType)
+    {
+        if (string.IsNullOrEmpty(moleculeType) || moleculeType.Equals("protein", StringComparison.OrdinalIgnoreCase) ||
+            moleculeType == "PRT")
+            return "";
+        if (moleculeType.Length <= 6)
+            return moleculeType;
+        if (moleculeType.EndsWith("cRNA", StringComparison.Ordinal))
+            return "cRNA";
+        return moleculeType.Contains("RNA", StringComparison.Ordinal) ? "RNA" : "DNA";
+    }
+
+    private static string ToGenBankDivision(string division) => division switch
+    {
+        "" or null => "",
+        "FUN" => "PLN",
+        "HUM" => "PRI",
+        "MUS" => "ROD",
+        "PRO" => "BCT",
+        "PHG" or "ENV" or "INV" or "MAM" or "VRT" or "PLN" or "ROD" or "SYN" or "VRL" => division,
+        _ => "UNK"
+    };
+
+    // The GenBank LOCUS date is the last modification date: the latest DT line.
+    private static DateTime? LastDate(IReadOnlyList<string> dates)
+    {
+        DateTime? latest = null;
+        foreach (var line in dates)
+        {
+            var token = line.Split(' ', 2)[0];
+            if (DateTime.TryParseExact(token, "dd-MMM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                    out var date) && (latest is null || date > latest))
+            {
+                latest = date;
+            }
+        }
+        return latest;
     }
 
     /// <summary>
@@ -835,10 +925,12 @@ public static partial class EmblParser
     }
 
     /// <summary>
-    /// Extracts subsequence based on location.
+    /// Extracts subsequence based on location. On a circular record a span written across the origin
+    /// is read through it. Remote segments contribute nothing
+    /// (see <see cref="ResolveLocationSequence"/>).
     /// </summary>
     public static string ExtractSequence(EmblRecord record, Location location)
-        => FeatureLocationHelper.ExtractSequence(record.Sequence, location);
+        => FeatureLocationHelper.ExtractSequence(record.Sequence, location, record.Topology == "circular");
 
     /// <summary>
     /// Assembles the FULL feature sequence for a location that may reference remote entries,
@@ -864,7 +956,7 @@ public static partial class EmblParser
 
     #region Regex Patterns
 
-    [GeneratedRegex(@"(\d+)\s*BP", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(\d+)\s*(BP|AA)\b", RegexOptions.IgnoreCase)]
     private static partial Regex LengthRegex();
 
     [GeneratedRegex(@"\[(\d+)\]")]
@@ -874,26 +966,10 @@ public static partial class EmblParser
     [GeneratedRegex(@"^(?<acc>[A-Za-z][A-Za-z0-9_]*)(?:\.(?<ver>\d+))?:")]
     private static partial Regex RemoteReferenceRegex();
 
-    // INSDC FT 3.4.2.1(e) / 3.4.3: a remote entry identifier "accession[.version]:" that
-    // appears NESTED inside a join/order/complement operator (e.g.
-    // "join(1..100,J00194.1:100..202)"). Anchored via a lookbehind to an operator boundary —
-    // the accession must be immediately preceded by '(' (operator open paren, including a
-    // 'complement(' that wraps the individual segment) or ',' (a join/order element
-    // separator) — so it only matches segment-leading remote prefixes and never a position
-    // number inside a span. The lookbehind is NOT consumed, so any wrapping 'complement(' is
-    // left intact in the descriptor for the shared complement detector.
-    [GeneratedRegex(@"(?<=[(,])(?<acc>[A-Za-z][A-Za-z0-9_]*)(?:\.(?<ver>\d+))?:")]
-    private static partial Regex NestedRemoteReferenceRegex();
-
-    // INSDC FT 3.4.2.1(b): site between two adjoining bases, "n^m" (e.g. 123^124).
-    [GeneratedRegex(@"^(\d+)\^(\d+)$")]
-    private static partial Regex SiteBetweenRegex();
-
     // INSDC FT 3.4.2.1(c): deprecated single base from a range, "n.m" (single period,
-    // e.g. 102.110) — distinct from the two-period sequence span "n..m".
-    [GeneratedRegex(@"^(\d+)\.(\d+)$")]
+    // e.g. 102.110), possibly complemented.
+    [GeneratedRegex(@"^(?:complement\()?\d+\.\d+\)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SingleBaseFromRangeRegex();
 
     #endregion
 }
-

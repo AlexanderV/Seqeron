@@ -92,23 +92,11 @@ Where:
 
 ### 2.4 Heterozygosity
 
-**Observed Heterozygosity — Wikipedia (Zygosity):**
-$$H_o = \frac{\sum_{i=1}^{n} (1 \text{ if } a_{i1} \neq a_{i2})}{n}$$
-
-This formula requires **diploid genotypes** (two alleles per individual). For haploid sequence data, no standard H_o exists.
-
-**Implementation:** Uses Nei's (1978) unbiased gene diversity per site as the haploid analogue:
-$$H_{obs} = \frac{n}{n-1} \cdot \frac{1}{L} \sum_{pos} \left(1 - \sum_i p_i^2\right)$$
-
-This is mathematically equivalent to nucleotide diversity π for haploid sequences (proven identity via the relationship between pairwise differences and allele frequency sums).
-
-**Expected Heterozygosity — Wikipedia (Zygosity):**
-$$H_e = 1 - \sum_{i=1}^{m} f_i^2$$
-
-**Implementation:** Basic gene diversity averaged over all positions:
-$$H_{exp} = \frac{1}{L} \sum_{pos} \left(1 - \sum_i p_i^2\right)$$
-
-The relationship between the two: $H_{obs} = \frac{n}{n-1} \times H_{exp}$, which is the standard Nei (1978) bias correction.
+Observed heterozygosity is the fraction of individuals carrying two different alleles; it needs genotypes and is
+undefined for haploid sequences (pegas `H.loci` stops with "H() requires diploid data"). The former record value
+"observed" was Nei's unbiased gene diversity (identical to π); it is now reported as
+`HeterozygosityExpectedUnbiased` (pegas `H.default`: n(1 − Σp²)/(n − 1)), `HeterozygosityObserved` is NaN, and the
+genotype-based quantity is `CalculateObservedHeterozygosity` (scikit-allel `heterozygosity_observed`).
 
 ---
 
@@ -159,45 +147,38 @@ Person D:  0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0
 
 ## 4. Edge Cases and Boundary Conditions
 
-| Edge Case | Expected Behavior | Source |
-|-----------|-------------------|--------|
-| n = 0 (empty input) | Return zeros | Standard defensive programming |
-| n = 1 (single sequence) | π = 0, θ undefined (return 0) | Definition: need ≥ 2 sequences for comparison |
-| n = 2 | π calculable, Tajima's D undefined (return 0) | Tajima (1989): requires n ≥ 3 |
-| S = 0 (monomorphic) | π = 0, θ = 0, D = 0 | Definition: no polymorphism |
-| All sequences identical | S = 0, all metrics = 0 | Definition |
-| Variance ≤ 0 | D = 0 (implementation guard) | Numerical safety |
+| Edge Case | Behavior | Source |
+|-----------|----------|--------|
+| n < 2 | π, θ, D NaN | 0/0 |
+| S = 0 | π = θ = 0, D NaN | pegas `tajima.test` |
+| n < 4 | D NaN (e₁ = e₂ = 0 at n = 2, 3) | pegas `tajima.test` |
+| gap / N / ambiguity | column removed (complete deletion) | ape `dist.dna(pairwise.deletion=FALSE)`, pegas `nuc.div` |
+| unequal lengths | `ArgumentException` | alignment contract |
 
----
+## 5. Reference cross-checks (2026-12-23)
 
-## 5. Deviations and Assumptions
+Opened: pegas `R/tajima.test.R`, `R/nuc.div.R`, `R/theta.R`, `R/heterozygosity.R` (raw.githubusercontent.com/cran/pegas);
+scikit-allel 1.3.13 `allel.stats.diversity` source; pegas 1.4 installed from CRAN, ape 5.7.1.
+400 seeded random alignments (n 2–15, L 1–60, gaps/N/?/R/Y, mixed case):
+scikit-allel on complete columns: |Δ| ≤ 3.6e-15 for π, θ, D, expected and unbiased heterozygosity;
+pegas/ape: |Δ| ≤ 5.3e-15 (π, θ, D), ≤ 1e-14 (both P-values, 225 cases with D defined); S identical.
 
-**None.** All formulas match their published sources exactly:
+## 5a. Available-case missing data (WP8)
 
-| Component | Source Formula | Implementation | Status |
-|-----------|--------------|----------------|--------|
-| Nucleotide diversity (π) | Σd_ij / (C(n,2) × L) — Nei & Li (1979) | Exact match | ✓ |
-| Watterson's theta (θ_W) | S / (a_n × L) — Watterson (1975), Wikipedia | Exact match | ✓ |
-| Tajima's D | (k̂ − S/a₁) / √(e₁S + e₂S(S−1)) — Tajima (1989), Wikipedia | Exact match | ✓ |
-| Gene diversity (H_exp) | (1 − Σp²) per site — Wikipedia (Zygosity) | Exact match | ✓ |
-| Unbiased gene diversity (H_obs) | n/(n−1) × (1 − Σp²) per site — Nei (1978) | Exact match | ✓ |
-
----
+Opened: pixy 2.2.6 `pixy/calc.py`, `core.py`, `README.md` (github.com/ksamuk/pixy, MIT): `calc_pi`
+(total differences / total comparisons), `calc_watterson_theta` (per-class `s/a1(n)`, denominator = sites
+with an observed allele), `calc_tajima_d`/`calc_tajima_d_stdev` (e1, e2 at the rounded mean observed
+count). Papers cited by pixy (Korunes & Samuk 2021; Bailey et al. 2025) were not opened.
+Oracle run: 2000 seeded random alignments (n 2-25, L 1-40, 0-70 % missing, up to 4 alleles) with pixy's
+own functions and scikit-allel 1.3.13: max relative difference 5.6e-15 for π, θ, D, k̂ and gene diversity;
+difference/comparison/missing counts identical. Deviation: D is NaN when the rounded mean n is 2 or 3
+(313 of the cases), where Tajima's constants are zero and pixy evaluates rounding noise or returns NA.
 
 ## 6. References
 
-1. Nei, M.; Li, W.-H. (1979). "Mathematical Model for Studying Genetic Variation in Terms of Restriction Endonucleases". *PNAS*. 76(10): 5269-73.
-
-2. Watterson, G.A. (1975). "On the number of segregating sites in genetical models without recombination". *Theoretical Population Biology*. 7(2): 256-276.
-
-3. Tajima, F. (1989). "Statistical method for testing the neutral mutation hypothesis by DNA polymorphism". *Genetics*. 123(3): 585-95.
-
-4. Nei, M. (1978). "Estimation of average heterozygosity and genetic distance from a small number of individuals". *Genetics*. 89(3): 583-590.
-
-5. Wikipedia contributors. "Nucleotide diversity". *Wikipedia, The Free Encyclopedia*. Accessed 2026-03-08.
-
-6. Wikipedia contributors. "Watterson estimator". *Wikipedia, The Free Encyclopedia*. Accessed 2026-03-08.
-
-7. Wikipedia contributors. "Tajima's D". *Wikipedia, The Free Encyclopedia*. Accessed 2026-03-08.
-
-8. Wikipedia contributors. "Zygosity" (section: Heterozygosity in population genetics). *Wikipedia, The Free Encyclopedia*. Accessed 2026-03-08.
+1. Nei, M.; Li, W.-H. (1979). PNAS 76(10):5269-73.
+2. Watterson, G.A. (1975). Theor. Popul. Biol. 7(2):256-276.
+3. Tajima, F. (1989). Genetics 123(3):585-95.
+4. Nei, M. (1978). Genetics 89(3):583-590.
+5. Paradis, E. (2010). pegas. Bioinformatics 26:419-420; source https://github.com/cran/pegas
+6. scikit-allel, https://github.com/cggh/scikit-allel

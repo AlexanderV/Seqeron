@@ -1,0 +1,6 @@
+S34-REPORT definition=chain-deep n=2147483658 first=MsEvent { QueryStart = 0, Length = 2147483658, Lo = 2147483658, Hi = 2147483658 } MsEvent { QueryStart = 1, Length = 2147483657, Lo = 2147483657, Hi = 2147483658 } MsEvent { QueryStart = 2, Length = 2147483656, Lo = 2147483656, Hi = 2147483658 }
+Passed TheDeepStream_ChainOfA_At2e31Plus10 [3 s]
+Test Run Successful.
+Total tests: 1
+Passed: 1
+Total time: 5.2009 Seconds

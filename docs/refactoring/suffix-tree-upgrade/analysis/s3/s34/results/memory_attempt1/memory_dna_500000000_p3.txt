@@ -1,0 +1,19 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S34-MEM n=500000000 rmq=False baselineMb=125.8 afterOpenMb=129.6 packBuildPeakMb=215.5 packSamples=111 afterPackMb=215.5 beforeWalkMb=215.5 peakWalkMb=216.2 samples=687 queryLength=10000000 starts=10000000 sumLength=1322272478 sumCount=177950236 limitMb=320
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed RssAnon_AtMost320MB_OverContainers [8 s]
+  Standard Output Messages:
+ S34-MEM n=500000000 rmq=False baselineMb=125.8 afterOpenMb=129.6 packBuildPeakMb=215.5 packSamples=111 afterPackMb=215.5 beforeWalkMb=215.5 peakWalkMb=216.2 samples=687 queryLength=10000000 starts=10000000 sumLength=1322272478 sumCount=177950236 limitMb=320
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 9.9003 Seconds

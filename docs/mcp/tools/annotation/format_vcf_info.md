@@ -14,11 +14,7 @@ Format a variant annotation as a VCF INFO field string.
 
 ## Description
 
-Serialises a `VariantAnnotation` into a semicolon-delimited VCF INFO string. The four mandatory keys
-`GENE`, `TRANSCRIPT`, `CONSEQUENCE`, `IMPACT` are always emitted, in that order. `HGVSP`
-(from `aminoAcidChange`), `HGVSC` (from `codonChange`), `SIFT` and `POLYPHEN` are appended only when
-their source field is non-null. Numeric SIFT/PolyPhen scores are rendered with three decimals using the
-invariant culture (`.` decimal separator, per the VCF v4.x spec).
+Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN), values percent-encoded per VCF 4.3.
 
 ## Core Documentation Reference
 

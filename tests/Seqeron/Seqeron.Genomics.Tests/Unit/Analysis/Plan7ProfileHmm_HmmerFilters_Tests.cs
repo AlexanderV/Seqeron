@@ -9,6 +9,9 @@ using Seqeron.Genomics.Analysis;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
+// The transcription computes in double precision. The filter scores of HMMER, and since B14 R2-6 ours, are float32: Plan7ProfileHmm_FilterSinglePrecision_Tests compares them
+// bit by bit with HMMER's own functions on these same cases. Here the tolerances are the distances between the transcription and HMMER itself (measured on that oracle):
+// bias filter 1.3e-5 nats, MSV filter 7.1e-7 nats, Viterbi filter one unit of 1/500 bit, P-values 6.1e-6 of their value.
 [TestFixture]
 public class Plan7ProfileHmm_HmmerFilters_Tests
 {
@@ -39,14 +42,14 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
             Close(c.GetProperty("msv").GetDouble(), hmm.MsvScore(seq), "MSV nats", i);
             Close(c.GetProperty("vit").GetDouble(), hmm.LocalViterbiScore(seq), "Viterbi nats", i);
             Close(c.GetProperty("fwd").GetDouble(), hmm.LocalForwardScore(seq), "Forward nats", i);
-            Close(c.GetProperty("filter").GetDouble(), hmm.BiasFilterScore(seq), "bias filter nats", i);
+            Assert.That(hmm.BiasFilterScore(seq), Is.EqualTo(c.GetProperty("filter").GetDouble()).Within(1.3e-5), $"bias filter nats, case {i}");
             i++;
         }
 
         Assert.That(i, Is.GreaterThanOrEqualTo(100));
     }
 
-    /// <summary>The integer filters against the independent integer transcription (msvfilter.c / vitfilter.c with the oprofile conversions): equal to float rounding on 150 cases, 12 of which overflow the 8-bit filter.</summary>
+    /// <summary>The integer filters against the independent integer transcription (msvfilter.c / vitfilter.c with the oprofile conversions): equal up to its double precision on 150 cases, 12 of which overflow the 8-bit filter.</summary>
     [Test]
     public void FilterScores_MatchIntegerOracle_150Cases()
     {
@@ -57,10 +60,10 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
             string seq = c.GetProperty("seq").GetString()!;
             var m8 = c.GetProperty("msv8");
             if (m8.ValueKind == JsonValueKind.Null) { Assert.That(hmm.MsvFilterScore(seq), Is.EqualTo(double.PositiveInfinity), $"MSV overflow, case {i}"); overflow++; }
-            else Assert.That(hmm.MsvFilterScore(seq), Is.EqualTo(m8.GetDouble()).Within(1e-9), $"MSV filter nats, case {i}");
+            else Assert.That(hmm.MsvFilterScore(seq), Is.EqualTo(m8.GetDouble()).Within(7.1e-7), $"MSV filter nats, case {i}");
             var v16 = c.GetProperty("vit16");
             if (v16.ValueKind == JsonValueKind.Null) Assert.That(hmm.ViterbiFilterScore(seq), Is.EqualTo(double.PositiveInfinity), $"Viterbi overflow, case {i}");
-            else Assert.That(hmm.ViterbiFilterScore(seq), Is.EqualTo(v16.GetDouble()).Within(1e-9), $"Viterbi filter nats, case {i}");
+            else Assert.That(hmm.ViterbiFilterScore(seq), Is.EqualTo(v16.GetDouble()).Within(Math.Log(2) / 500 + 1e-6), $"Viterbi filter nats, case {i}");
             i++;
         }
 
@@ -85,8 +88,7 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
             {
                 var v = e.GetProperty(name);
                 if (v.ValueKind == JsonValueKind.Null) Assert.That(double.IsNaN(got), $"{name} not run, case {i}");
-                // the oracle's Forward is double precision; the cascade uses the single-precision score of p7_ForwardParser (R24d), which is off by float rounding
-                else Assert.That(got, Is.EqualTo(v.GetDouble()).Within(1e-9 + (name == "fwdP" ? 2e-5 : 1e-7) * v.GetDouble()), $"{name}, case {i}");
+                else Assert.That(got, Is.EqualTo(v.GetDouble()).Within(1e-9 + 6.1e-6 * v.GetDouble()), $"{name}, case {i}");
             }
 
             stages.Add(r.FailedStage);

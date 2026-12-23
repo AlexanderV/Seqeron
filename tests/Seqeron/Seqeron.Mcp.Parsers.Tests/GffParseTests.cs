@@ -21,6 +21,17 @@ chr2	HAVANA	gene	1000	2000	50.5	-	.	ID=gene2;Name=OtherGene";
         Assert.Throws<ArgumentException>(() => ParsersTools.GffParse(null!));
     }
 
+    // Audit A3-6: an R step before position 1 gives no blocks, not an error or negative coordinates.
+    [Test]
+    public void GffParse_GapBlockOutsideCoordinates_GivesNoGapBlocks()
+    {
+        var record = ParsersTools.GffParse(
+            "c\t.\tmatch\t1\t10\t.\t+\t.\tID=m;Target=t 1 10;Gap=R2147483647 F2147483647 M10").Records.Single();
+
+        Assert.That(record.Gap, Has.Count.EqualTo(3));
+        Assert.That(record.GapBlocks, Is.Null);
+    }
+
     [Test]
     public void GffParse_Binding_ParsesRecords()
     {
@@ -179,5 +190,28 @@ chr2	HAVANA	CDS	1100	1900	.	-	0	ID=cds1";
         Assert.That(result.TotalCount, Is.EqualTo(5));
         Assert.That(result.PassedCount, Is.EqualTo(2));
         Assert.That(result.PassedPercentage, Is.EqualTo(40.0));
+    }
+}
+
+[TestFixture]
+public class GffDialectAndRegionTests
+{
+    private const string Gtf = "chr1\ts\texon\t1\t10\t.\t+\t.\tgene_id \"g1\"; transcript_id \"t1\";";
+
+    [Test]
+    public void GffParse_AutoFormat_ReadsGtf()
+    {
+        var result = ParsersTools.GffParse(Gtf);
+
+        Assert.That(result.Count, Is.EqualTo(1));
+        Assert.That(result.Records[0].Attributes["gene_id"], Is.EqualTo("g1"));
+    }
+
+    [Test]
+    public void GffFilter_IncompleteRegion_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => ParsersTools.GffFilter(Gtf, regionStart: 1));
+        Assert.Throws<ArgumentException>(() => ParsersTools.GffFilter(Gtf, regionStart: 1, regionEnd: 5));
+        Assert.That(ParsersTools.GffFilter(Gtf, seqid: "chr1", regionStart: 1, regionEnd: 5).PassedCount, Is.EqualTo(1));
     }
 }

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.PredictTfBindingChange",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1316",
-  "description": "Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Compare the best PWM log-odds site (bits, both strands, windows covering the variant; motifbreakR log method) on the reference and alternate allele of a SNV; reports motifs whose score changes and whose higher score reaches the threshold.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,25 +14,67 @@
         "type": "object",
         "description": "Variant to evaluate (must be type SNV)",
         "properties": {
-          "chromosome": { "type": "string" },
-          "position": { "type": "integer", "description": "1-based variant position" },
-          "reference": { "type": "string" },
-          "alternate": { "type": "string" },
-          "type": { "type": "string", "description": "Must be SNV" }
+          "chromosome": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "description": "1-based variant position"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "alternate": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Must be SNV"
+          }
         },
-        "required": ["chromosome", "position", "reference", "alternate", "type"]
+        "required": [
+          "chromosome",
+          "position",
+          "reference",
+          "alternate",
+          "type"
+        ]
       },
       "motifs": {
         "type": "array",
-        "description": "Transcription-factor motifs (IUPAC codes) with score thresholds",
+        "description": "Transcription-factor motifs: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), with a minimum log-odds score",
         "items": {
           "type": "object",
           "properties": {
-            "tfName": { "type": "string" },
-            "motif": { "type": "string", "description": "IUPAC motif (A/C/G/T/N/R/Y/W/S)" },
-            "threshold": { "type": "number", "description": "Binding score threshold" }
+            "tfName": {
+              "type": "string"
+            },
+            "threshold": {
+              "type": "number",
+              "description": "Minimum log-odds score (bits) of a site"
+            },
+            "sites": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Aligned binding sites of equal length (give this or counts)"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "description": "4 x L count matrix, rows A, C, G, T"
+            }
           },
-          "required": ["tfName", "motif", "threshold"]
+          "required": [
+            "tfName",
+            "threshold"
+          ]
         },
         "minItems": 1
       },
@@ -45,9 +87,20 @@
         "type": "integer",
         "description": "0-based offset of the variant within the reference context",
         "default": 20
+      },
+      "background": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Frequencies of A, C, G, T (default 0.25 each); also the per-base pseudocounts"
       }
     },
-    "required": ["variant", "motifs", "referenceContext"]
+    "required": [
+      "variant",
+      "motifs",
+      "referenceContext"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -57,45 +110,124 @@
         "items": {
           "type": "object",
           "properties": {
-            "tfName": { "type": "string" },
-            "refScore": { "type": "number", "description": "Best motif-match fraction on the reference context (0-1)" },
-            "altScore": { "type": "number", "description": "Best motif-match fraction on the mutated context (0-1)" },
-            "scoreDifference": { "type": "number", "description": "refScore - altScore (positive = binding weakened)" }
+            "tfName": {
+              "type": "string"
+            },
+            "refScore": {
+              "type": "number",
+              "description": "Best log-odds score (bits) on the reference context"
+            },
+            "altScore": {
+              "type": "number",
+              "description": "Best log-odds score (bits) on the mutated context"
+            },
+            "scoreDifference": {
+              "type": "number",
+              "description": "refScore - altScore (positive = binding weakened)"
+            }
           },
-          "required": ["tfName", "refScore", "altScore", "scoreDifference"]
+          "required": [
+            "tfName",
+            "refScore",
+            "altScore",
+            "scoreDifference"
+          ]
         }
       }
     },
-    "required": ["changes"]
+    "required": [
+      "changes"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "variant cannot be null" },
-    { "code": 1001, "message": "Reference context cannot be null or empty" },
-    { "code": 1001, "message": "Motifs cannot be null or empty" },
-    { "code": 1002, "message": "Variant must be of type SNV" }
+    {
+      "code": 1001,
+      "message": "variant cannot be null"
+    },
+    {
+      "code": 1001,
+      "message": "Reference context cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Motifs cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Variant must be of type SNV"
+    },
+    {
+      "code": 1001,
+      "message": "Motif needs either sites or counts"
+    }
   ],
   "examples": [
     {
-      "name": "SNV disrupts an AP-1 (TGACTCA) motif",
+      "name": "SNV weakens an AP-1 site",
       "input": {
-        "variant": { "chromosome": "chr1", "position": 100, "reference": "T", "alternate": "A", "type": "SNV" },
-        "motifs": [ { "tfName": "AP-1", "motif": "TGACTCA", "threshold": 0.9 } ],
-        "referenceContext": "NNNNNNNNNNNNNNNNNNNNTGACTCANNNNNNNNNNNNNN",
+        "variant": {
+          "chromosome": "chr1",
+          "position": 100,
+          "reference": "T",
+          "alternate": "A",
+          "type": "SNV"
+        },
+        "motifs": [
+          {
+            "tfName": "AP-1",
+            "threshold": 5.0,
+            "sites": [
+              "TGACTCA",
+              "TGAGTCA",
+              "TGACTCA",
+              "TGAGTCA",
+              "TGACTAA"
+            ]
+          }
+        ],
+        "referenceContext": "CCGGAAGCTTACGGATCCATTGACTCAGGCCTTAAGGCCAT",
         "contextOffset": 20
       },
       "output": {
-        "changes": [ { "tfName": "AP-1", "refScore": 1.0, "altScore": 0.8571428571428571, "scoreDifference": 0.14285714285714285 } ]
+        "changes": [
+          {
+            "tfName": "AP-1",
+            "refScore": 11.65475216823714,
+            "altScore": 7.26243474545838,
+            "scoreDifference": 4.39231742277876
+          }
+        ]
       }
     },
     {
-      "name": "Silent change is filtered (|diff| <= 0.1)",
+      "name": "Unchanged score is not reported",
       "input": {
-        "variant": { "chromosome": "chr1", "position": 100, "reference": "T", "alternate": "T", "type": "SNV" },
-        "motifs": [ { "tfName": "AP-1", "motif": "TGACTCA", "threshold": 0.9 } ],
-        "referenceContext": "NNNNNNNNNNNNNNNNNNNNTGACTCANNNNNNNNNNNNNN",
+        "variant": {
+          "chromosome": "chr1",
+          "position": 100,
+          "reference": "T",
+          "alternate": "T",
+          "type": "SNV"
+        },
+        "motifs": [
+          {
+            "tfName": "AP-1",
+            "threshold": 5.0,
+            "sites": [
+              "TGACTCA",
+              "TGAGTCA",
+              "TGACTCA",
+              "TGAGTCA",
+              "TGACTAA"
+            ]
+          }
+        ],
+        "referenceContext": "CCGGAAGCTTACGGATCCATTGACTCAGGCCTTAAGGCCAT",
         "contextOffset": 20
       },
-      "output": { "changes": [] }
+      "output": {
+        "changes": []
+      }
     }
   ]
 }

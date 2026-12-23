@@ -5,7 +5,7 @@
 **Algorithm:** HLA allele nomenclature parsing/validation + allele-specific HLA LOH (LOHHLA) classification
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-15
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -50,7 +50,12 @@
 |--------|-------|------|-------|
 | `ParseHlaAllele(string)` | OncologyAnalyzer | Canonical | Parse + validate WHO HLA nomenclature into gene/fields/suffix. |
 | `TryParseHlaAllele(string, out HlaAllele)` | OncologyAnalyzer | Delegate | Non-throwing wrapper over `ParseHlaAllele`. |
-| `DetectHlaLoh(HlaAlleleCopyNumber)` | OncologyAnalyzer | Canonical | LOHHLA classification from caller-supplied per-allele CN + imbalance p. |
+| `ParseHlaAlleleGroup(string)` / `TryParseHlaAlleleGroup` | OncologyAnalyzer | Canonical | P and G group codes. |
+| `FindHlaMismatchSites(AlignmentResult)` | OncologyAnalyzer | Canonical | LOHHLA step 3: differing positions of the two alleles. |
+| `CountHlaUniqueReads(reads, positions)` | OncologyAnalyzer | Canonical | LOHHLA step 3: each read counted once. |
+| `EstimateHlaAlleleLoss(...)` | OncologyAnalyzer | Canonical | LOHHLA steps 3–5 from coverage. |
+| `DetectHlaLoh(HlaAlleleCopyNumber)` | OncologyAnalyzer | Canonical | LOHHLA classification from per-allele CN + imbalance p. |
+| `StudentTQuantile(p, df)` | StatisticsHelper | Helper | R `qt`; used for the 95 % intervals. |
 
 ---
 
@@ -58,7 +63,7 @@
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
-| INV-1 | A parsed allele has 2 ≤ field count ≤ 4 | Yes | Source 1, 2 |
+| INV-1 | A parsed allele has 2 ≤ field count ≤ 4 (1–4 for MICA, MICB, HFE) | Yes | Source 1, 2 |
 | INV-2 | Parsed gene + reconstructed `HLA-...` name round-trips the normalized input | Yes | Source 1 |
 | INV-3 | HLA LOH is called ⇔ (exactly one allele CN < 0.5) ∧ (imbalance p < 0.01) | Yes | Source 3 |
 | INV-4 | When LOH is called, the lost allele is the one with CN < 0.5 | Yes | Source 3 |
@@ -76,7 +81,8 @@
 | M2 | Parse three-field | `HLA-B*07:02:01` | Gene B, F1=07, F2=02, F3=01 | Source 1 |
 | M3 | Parse four-field | `HLA-C*07:02:01:03` | Gene C, fields 07/02/01/03 | Source 1 |
 | M4 | Parse with suffix | `HLA-A*24:02:01:02L` | fields 24/02/01/02, suffix L (Low) | Source 1 |
-| M5 | Reject missing prefix | `A*02:01` | throws FormatException | Source 1 |
+| M5 | Prefix left out | one name of each of the 41 `HLA-` genes, e.g. `A*01:01:01:02N` | equals the prefixed name; `Name` has `HLA-` | IPD-IMGT/HLA 3.66.0 `Allelelist.txt` |
+| M5b | No prefix, not a database gene, or malformed | `CYP2D6*04:01`, `ZZ*01:01`, `DRB*01:01`, `Cw*07:02`, `A*02`, `A*2:01`, `A*02:01X` | throws FormatException | Source 1, 2; release gene list |
 | M6 | Reject single field | `HLA-A*02` | throws FormatException (two-field min) | Source 1, 2 |
 | M7 | Reject five fields | `HLA-A*02:01:01:01:01` | throws FormatException (four-field max) | Source 1, 2 |
 | M8 | Reject bad suffix | `HLA-A*02:01X` | throws FormatException (X∉{N,L,S,C,A,Q}) | Source 1 |
@@ -86,6 +92,17 @@
 | M12 | No LOH — imbalance guard | CN(1.60, 0.40), p=0.05 | LOH=false (p ≥ 0.01) | Source 3 |
 | M13 | Boundary CN = 0.5 | CN(1.50, 0.50), p=0.001 | LOH=false (0.5 not < 0.5) | Source 3 |
 | M14 | Boundary p = 0.01 | CN(1.70, 0.40), p=0.01 | LOH=false (0.01 not < 0.01) | Source 3 |
+| M15 | Padding of fields | `A*2:01`, `A*02:1`, `A*002:01`, `A*02:00`, `A*0201` / `DPB1*104:01` | FormatException / valid | Source 2, IPD-IMGT/HLA 3.66.0 |
+| M16 | Gene symbol | `1`, `A B`, `HLA-A`, `Ω`, `Cw` | FormatException | Source 1 (April 2010 update) |
+| M17 | MICA, MICB, HFE, TAP names | `MICA*005`, `TAP1*01:01`, `hla-mica*008:01` | valid, `Name` without prefix | IPD-IMGT/HLA 3.66.0 |
+| M18 | Value equality | two parses of one name | equal, same hash | record semantics |
+| M19 | Group codes | `A*01:01P`, `A*01:01:01G` and malformed | parsed / FormatException | P Groups, G Groups pages |
+| M19b | Group codes without prefix | `A*01:01P`, `DRB1*01:01P`, `A*01:01:01G`, `DPB1*01:01:01G` | equals the prefixed code | `hla_nom_p.txt`, `hla_nom_g.txt` 3.66.0 |
+| M20 | Coverage estimate, 6 synthetic loci | copy numbers + CI, p values, logR, LOH | relative error ≤ 1e-11 | Source 4 run in R (`hla_lohhla_oracle.R`) |
+| M21 | Per-bin median option | `HlaBinSummary.SiteMedian` | same oracle | Source 3, step 5 |
+| M22 | Mismatch sites | affine local alignments, gapped and trimmed | (7,7) (20,20) (21,20) (36,34); (12,9) | Source 4 + Biostrings |
+| M23 | Unique reads | 9 reads, 4 positions | 2, 2, 1, 0 | bedtools |
+| M24 | t quantile | 10 (p, df) pairs | R `qt` | R 4.3.3 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -94,14 +111,18 @@
 | S1 | TryParse valid | `HLA-A*02:01` | returns true, populated allele | Delegate smoke |
 | S2 | TryParse invalid | `bad` | returns false, default allele | Delegate smoke |
 | S3 | Null/empty parse | null / "" / "   " | throws ArgumentException-family | Validation |
-| S4 | Negative CN | CN(-1, 1), p=0.001 | throws ArgumentException | Validation (CN ≥ 0) |
+| S4 | Negative raw CN | CN(2.43, −0.218), p=2.6e-39 | LOH, lost Allele2 | LOHHLA output; replaces the former "throws" expectation, which rejected the clearest losses |
+| S4b | Non-finite CN | NaN, ±∞ | throws ArgumentException | Validation |
+| S6 | Not assessable loci, warnings, options, depths | homozygous, uncovered, invalid | reason / warning / ArgumentException | Source 4 |
+| S7 | No purity/ploidy; short constant locus; swapped alleles | | imbalance only; CN without p; swapped result | Source 4, formulas |
 | S5 | p out of [0,1] | CN(1,0.3), p=1.5 | throws ArgumentException | Validation |
 
 ### 4.3 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | Both alleles < 0.5 | CN(0.20, 0.30), p=0.001 | HomozygousLoss (assumption) | ASSUMPTION row |
+| C1 | Both alleles < 0.5 | CN(0.20, 0.30), p=0.001 | LOH=false, `Both` | ASSUMPTION row |
+| C1b | Both alleles < 0.5, no significant imbalance | CN(0.20, 0.20), p = 0.01, 0.05, 1 | LOH=false, `Both`, imbalance flag false | ASSUMPTION row |
 | C2 | Lowercase gene normalized | `hla-a*02:01` | Gene A (uppercased) | Normalization |
 
 ---
@@ -129,7 +150,8 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_HlaAnalysis_Tests.cs` | Canonical fixture for ONCO-HLA-001 | 21 |
+| `OncologyAnalyzer_HlaAnalysis_Tests.cs` | Nomenclature and LOH rule | see file |
+| `OncologyAnalyzer_HlaAlleleLoss_Tests.cs` | LOHHLA steps 3–5 from coverage | see file |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -176,7 +198,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Both alleles CN < 0.5 with significant imbalance → reported as `HomozygousLoss`, not allele-specific LOH (source defines lost-allele as one CN < 0.5 only). | C1 |
+| 1 | Both alleles CN < 0.5 → reported as homozygous loss (`HlaLostAllele.Both`) at any p value, not as allele-specific LOH. The source defines a lost allele by CN < 0.5 and uses p < 0.01 only to avoid over-calling LOH; `AllelicImbalanceSignificant` reports the p test. | C1, C1b |
 
 ---
 

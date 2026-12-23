@@ -15,59 +15,7 @@ public class ChromosomeAnalyzerTests
     // NOTE: Aneuploidy Detection Tests moved to ChromosomeAnalyzer_Aneuploidy_Tests.cs
     // as part of CHROM-ANEU-001 test unit consolidation
 
-    #region Cytogenetic Band Tests
-
-    [Test]
-    public void PredictGBands_GeneratesBands()
-    {
-        // Create sequence with varying GC content
-        string atRichRegion = new string('A', 5000000);
-        string gcRichRegion = new string('G', 5000000);
-        string sequence = atRichRegion + gcRichRegion;
-
-        var bands = ChromosomeAnalyzer.PredictGBands(
-            "chr1", sequence, bandSize: 5000000).ToList();
-
-        Assert.That(bands.Count, Is.GreaterThan(0));
-        Assert.That(bands.All(b => b.Chromosome == "chr1"), Is.True);
-
-        // First band should be dark (AT-rich)
-        Assert.That(bands[0].Stain, Does.Contain("gpos"));
-
-        // Second band should be light (GC-rich)
-        Assert.That(bands[1].Stain, Is.EqualTo("gneg"));
-    }
-
-    [Test]
-    public void PredictGBands_EmptySequence_YieldsNoBands()
-    {
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", "").ToList();
-
-        Assert.That(bands, Is.Empty);
-    }
-
-    [Test]
-    public void PredictGBands_IncludesGcContentAndGeneDensity()
-    {
-        string sequence = new string('G', 10000000);
-
-        var bands = ChromosomeAnalyzer.PredictGBands(
-            "chr1", sequence, bandSize: 5000000).ToList();
-
-        Assert.That(bands.All(b => b.GcContent > 0.9), Is.True);
-        Assert.That(bands.All(b => b.GeneDensity > 0), Is.True);
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_EmptySequence_YieldsNoRegions()
-    {
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions("")
-            .ToList();
-
-        Assert.That(regions, Is.Empty);
-    }
-
-    #endregion
+    // NOTE: G-band and heterochromatin tests: ChromosomeAnalyzer_GBands_Tests.cs, ChromosomeAnalyzer_Heterochromatin_Tests.cs
 
     // NOTE: Synteny Analysis Tests moved to ChromosomeAnalyzer_Synteny_Tests.cs
     // as part of CHROM-SYNT-001 test unit consolidation
@@ -93,10 +41,46 @@ public class ChromosomeAnalyzerTests
     }
 
     [Test]
-    public void CalculateArmRatio_InvalidInput_ReturnsZero()
+    public void CalculateArmRatio_CentromereAtAnEnd_IsZero()
     {
         Assert.That(ChromosomeAnalyzer.CalculateArmRatio(0, 100), Is.EqualTo(0));
-        Assert.That(ChromosomeAnalyzer.CalculateArmRatio(50, 0), Is.EqualTo(0));
+        Assert.That(ChromosomeAnalyzer.CalculateArmRatio(100, 100), Is.EqualTo(0));
+    }
+
+    // Such input is no chromosome. The former 0 was classified as telocentric.
+    [TestCase(101, 100)]
+    [TestCase(-1, 100)]
+    [TestCase(50, 0)]
+    [TestCase(0, -5)]
+    public void CalculateArmRatio_CentromereOutsideChromosome_Throws(int centromere, int length)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.CalculateArmRatio(centromere, length));
+    }
+
+    [Test]
+    public void ClassifyChromosomeByArmRatio_NotFinite()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(double.NaN));
+            Assert.That(ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(double.PositiveInfinity), Is.EqualTo("Telocentric"));
+        });
+    }
+
+    // Levan limits as exact arm lengths, p/q and q/p: 10:17 (r = 1.7), 1:3 (r = 3), 1:7 (r = 7).
+    [TestCase(10, 27, "Metacentric")]
+    [TestCase(17, 27, "Metacentric")]
+    [TestCase(1, 4, "Submetacentric")]
+    [TestCase(3, 4, "Submetacentric")]
+    [TestCase(1, 8, "Acrocentric")]
+    [TestCase(7, 8, "Acrocentric")]
+    public void ClassifyChromosomeByArmRatio_ExactLimits(int centromere, int length, string expected)
+    {
+        for (int scale = 1; scale <= 10_000_000; scale *= 10)
+        {
+            double ratio = ChromosomeAnalyzer.CalculateArmRatio(centromere * scale, length * scale);
+            Assert.That(ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(ratio), Is.EqualTo(expected));
+        }
     }
 
     // Levan, Fredga & Sandberg (1964): r = long/short ≥ 1 → metacentric ≤1.7,
@@ -138,12 +122,15 @@ public class ChromosomeAnalyzerTests
     }
 
     [Test]
-    public void EstimateCellDivisionsFromTelomereLength_ZeroLoss_ReturnsZero()
+    public void EstimateCellDivisionsFromTelomereLength_InvalidInput_Throws()
     {
-        double divisions = ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(
-            currentLength: 10000, birthLength: 15000, lossPerDivision: 0);
-
-        Assert.That(divisions, Is.EqualTo(0));
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(1, birthLength: 0));
+            // Without loss the number of divisions is unknown, not zero.
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(1, lossPerDivision: 0));
+        });
     }
 
     #endregion

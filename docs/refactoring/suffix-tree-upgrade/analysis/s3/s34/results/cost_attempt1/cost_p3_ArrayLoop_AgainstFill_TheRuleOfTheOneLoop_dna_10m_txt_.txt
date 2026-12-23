@@ -1,0 +1,19 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S34-COST size=1e7 fill_over_array_loop=1.023 null_ratio=0.945 fill_s=0.5534 array_loop_s=0.5411 equal=True array_loop_at_least_5_percent_faster=False rounds=7
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed ArrayLoop_AgainstFill_TheRuleOfTheOneLoop("dna_10m.txt") [17 s]
+  Standard Output Messages:
+ S34-COST size=1e7 fill_over_array_loop=1.023 null_ratio=0.945 fill_s=0.5534 array_loop_s=0.5411 equal=True array_loop_at_least_5_percent_faster=False rounds=7
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 19.2607 Seconds

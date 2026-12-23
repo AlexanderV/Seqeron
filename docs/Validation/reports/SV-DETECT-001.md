@@ -82,3 +82,11 @@
 - **Stage B:** PASS-WITH-NOTES (RF/Duplication defect fixed; tests strengthened).
 - **End-state:** ✅ CLEAN — defect fully fixed; algorithm fully functional; suite green (6485, Failed: 0).
 - Out-of-scope by design (documented, not defects): split-read insertions > fragment, copy-paste/interspersed duplications and overlapping FR+RF complex clusters fold to `ComplexRearrangement`; linear cluster sweep rather than BreakDancer connection scoring.
+
+## Review 2026-12-23 (campaign review-2026-09, batch B21)
+
+The 2026-06-15 verdict is superseded: the implementation was a linear single-linkage sweep described as
+BreakDancer-style, and merge / annotate / genotype used unsourced thresholds. Stage A: FAIL (description of a
+simplification), rewritten. Stage B: FAIL, fixed by porting BreakDancerMax and adopting bedtools/SURVIVOR,
+Ensembl VEP and SVTyper rules; cross-checked against reference builds (see the Evidence file). State: fixed;
+deviations are listed in SV_Detection.md section 5.4.

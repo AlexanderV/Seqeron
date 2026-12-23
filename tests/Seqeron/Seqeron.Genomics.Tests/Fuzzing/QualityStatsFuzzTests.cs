@@ -1,11 +1,11 @@
-using Enc = Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding;
+using Enc = Seqeron.Genomics.IO.QualityEncoding;
 
 namespace Seqeron.Genomics.Tests.Fuzzing;
 
 /// <summary>
 /// Fuzz tests for the Quality area — QUALITY-STATS-001 (Phred summary statistics).
 /// The unit under test is <see cref="QualityScoreAnalyzer.CalculateStatistics(string,
-/// QualityScoreAnalyzer.QualityEncoding)"/> — descriptive summary statistics over the
+/// QualityEncoding)"/> — descriptive summary statistics over the
 /// per-base Phred scores of a FASTQ quality line (mean, median, min, max, population
 /// standard deviation, %≥Q20, %≥Q30) — and its canonical companion
 /// <see cref="QualityScoreAnalyzer.CalculateQ30Percentage"/>; implemented in

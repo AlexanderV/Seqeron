@@ -5,26 +5,232 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L431",
-  "description": "Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80",
+  "description": "Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). Give bisulfiteReads (single-end) or readPairs (paired-end: the overlap of the mates is counted once, Bismark --no_overlap), with optional M-bias end trimming (Bismark --ignore*) and a base-quality filter.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "referenceSequence": { "type": "string", "description": "Reference DNA sequence", "minLength": 1 },
+      "referenceSequence": {
+        "type": "string",
+        "description": "Reference DNA sequence",
+        "minLength": 1
+      },
       "bisulfiteReads": {
-        "type": "array",
-        "minItems": 1,
+        "type": [
+          "array",
+          "null"
+        ],
         "items": {
           "type": "object",
           "properties": {
-            "readSequence": { "type": "string" },
-            "startPosition": { "type": "integer", "description": "0-based start on the reference" }
+            "readSequence": {
+              "type": "string"
+            },
+            "startPosition": {
+              "type": "integer",
+              "description": "0-based start on the reference"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false,
+              "description": "Read of the original bottom strand (G→A in forward orientation)"
+            },
+            "complementaryStrand": {
+              "type": "boolean",
+              "default": false,
+              "description": "CTOT/CTOB read of a non-directional library"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Phred+33 qualities in the orientation of readSequence"
+            },
+            "cigar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
+            }
           },
-          "required": ["readSequence", "startPosition"]
-        }
+          "required": [
+            "readSequence",
+            "startPosition"
+          ]
+        },
+        "description": "Single-end bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand. Not together with readPairs"
+      },
+      "contexts": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "enum": [
+            "CpG",
+            "CHG",
+            "CHH"
+          ]
+        },
+        "description": "Contexts to report (default [\"CpG\"])"
+      },
+      "mergeStrands": {
+        "type": "boolean",
+        "default": false,
+        "description": "Pool the top- and bottom-strand counts of every CpG into one unit"
+      },
+      "mergeChg": {
+        "type": "boolean",
+        "default": false,
+        "description": "With mergeStrands: also pair CHG sites"
+      },
+      "maxStrandDiscordance": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1,
+        "description": "With mergeStrands: CpGs whose strands differ by more than this fraction are left out"
+      },
+      "readPairs": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "read1": {
+              "type": "object",
+              "properties": {
+                "readSequence": {
+                  "type": "string"
+                },
+                "startPosition": {
+                  "type": "integer",
+                  "description": "0-based start on the reference"
+                },
+                "reverseStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Read of the original bottom strand (G→A in forward orientation)"
+                },
+                "complementaryStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "CTOT/CTOB read of a non-directional library"
+                },
+                "qualities": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phred+33 qualities in the orientation of readSequence"
+                },
+                "cigar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
+                }
+              },
+              "required": [
+                "readSequence",
+                "startPosition"
+              ]
+            },
+            "read2": {
+              "type": "object",
+              "properties": {
+                "readSequence": {
+                  "type": "string"
+                },
+                "startPosition": {
+                  "type": "integer",
+                  "description": "0-based start on the reference"
+                },
+                "reverseStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Read of the original bottom strand (G→A in forward orientation)"
+                },
+                "complementaryStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "CTOT/CTOB read of a non-directional library"
+                },
+                "qualities": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phred+33 qualities in the orientation of readSequence"
+                },
+                "cigar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
+                }
+              },
+              "required": [
+                "readSequence",
+                "startPosition"
+              ]
+            }
+          },
+          "required": [
+            "read1",
+            "read2"
+          ]
+        },
+        "description": "Paired-end reads (read1, read2 of one fragment; the strand fields of read1 give the pair's strand). Not together with bisulfiteReads"
+      },
+      "ignoreFivePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 5' end of every read (read 1 of a pair), Bismark --ignore; default 0"
+      },
+      "ignoreThreePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 3' end (read 1), Bismark --ignore_3prime; default 0"
+      },
+      "ignoreFivePrimeRead2": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Paired-end: bases ignored at the 5' end of read 2, Bismark --ignore_r2; default 0"
+      },
+      "ignoreThreePrimeRead2": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Paired-end: bases ignored at the 3' end of read 2, Bismark --ignore_3prime_r2; default 0"
+      },
+      "minBaseQuality": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Skip calls of bases with Phred quality below this value (methylKit processBismarkAln minqual; needs qualities); default 0 = off"
+      },
+      "includeOverlap": {
+        "type": "boolean",
+        "default": false,
+        "description": "Paired-end: count the overlap of the two mates twice (Bismark --include_overlap); default false"
       }
     },
-    "required": ["referenceSequence", "bisulfiteReads"]
+    "required": [
+      "referenceSequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -34,21 +240,60 @@
         "items": {
           "type": "object",
           "properties": {
-            "position": { "type": "integer" },
-            "type": { "type": "string", "description": "Always CpG" },
-            "context": { "type": "string" },
-            "methylationLevel": { "type": "number", "description": "methylated / (methylated + unmethylated)" },
-            "coverage": { "type": "integer", "description": "number of valid C/T calls" }
+            "position": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string",
+              "description": "CpG, CHG or CHH"
+            },
+            "context": {
+              "type": "string"
+            },
+            "methylationLevel": {
+              "type": "number",
+              "description": "methylated / (methylated + unmethylated)"
+            },
+            "coverage": {
+              "type": "integer",
+              "description": "number of valid calls"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "description": "true for a bottom-strand cytosine (position of the opposite G)"
+            }
           },
-          "required": ["position", "type", "context", "methylationLevel", "coverage"]
+          "required": [
+            "position",
+            "type",
+            "context",
+            "methylationLevel",
+            "coverage"
+          ]
         }
       }
     },
-    "required": ["sites"]
+    "required": [
+      "sites"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Reference sequence cannot be null or empty" },
-    { "code": 1001, "message": "Bisulfite reads cannot be null or empty" }
+    {
+      "code": 1001,
+      "message": "Reference sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Give either bisulfiteReads or readPairs (non-empty)"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown context (expected CpG, CHG or CHH) or maxStrandDiscordance outside [0, 1]"
+    },
+    {
+      "code": 1003,
+      "message": "Negative ignore/quality option, read-2 or overlap option with single-end reads, minBaseQuality without qualities, or an invalid read pair"
+    }
   ],
   "examples": [
     {
@@ -56,14 +301,32 @@
       "input": {
         "referenceSequence": "ACGTACGT",
         "bisulfiteReads": [
-          { "readSequence": "ACGTACGT", "startPosition": 0 },
-          { "readSequence": "ACGTATGT", "startPosition": 0 }
+          {
+            "readSequence": "ACGTACGT",
+            "startPosition": 0
+          },
+          {
+            "readSequence": "ACGTATGT",
+            "startPosition": 0
+          }
         ]
       },
       "output": {
         "sites": [
-          { "position": 1, "type": "CpG", "context": "CGT", "methylationLevel": 1.0, "coverage": 2 },
-          { "position": 5, "type": "CpG", "context": "CGT", "methylationLevel": 0.5, "coverage": 2 }
+          {
+            "position": 1,
+            "type": "CpG",
+            "context": "CGT",
+            "methylationLevel": 1.0,
+            "coverage": 2
+          },
+          {
+            "position": 5,
+            "type": "CpG",
+            "context": "CGT",
+            "methylationLevel": 0.5,
+            "coverage": 2
+          }
         ]
       }
     },
@@ -71,10 +334,59 @@
       "name": "Uncovered CpG excluded",
       "input": {
         "referenceSequence": "ACGTACGT",
-        "bisulfiteReads": [ { "readSequence": "ACG", "startPosition": 0 } ]
+        "bisulfiteReads": [
+          {
+            "readSequence": "ACG",
+            "startPosition": 0
+          }
+        ]
       },
       "output": {
-        "sites": [ { "position": 1, "type": "CpG", "context": "CGT", "methylationLevel": 1.0, "coverage": 1 } ]
+        "sites": [
+          {
+            "position": 1,
+            "type": "CpG",
+            "context": "CGT",
+            "methylationLevel": 1.0,
+            "coverage": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "Read pair: the overlap is counted once",
+      "input": {
+        "referenceSequence": "ACGTACGTAC",
+        "readPairs": [
+          {
+            "read1": {
+              "readSequence": "ACGTACGTAC",
+              "startPosition": 0
+            },
+            "read2": {
+              "readSequence": "ACGTACGTAC",
+              "startPosition": 0
+            }
+          }
+        ]
+      },
+      "output": {
+        "sites": [
+          {
+            "position": 1,
+            "type": "CpG",
+            "context": "CGT",
+            "methylationLevel": 1.0,
+            "coverage": 1
+          },
+          {
+            "position": 5,
+            "type": "CpG",
+            "context": "CGT",
+            "methylationLevel": 1.0,
+            "coverage": 1
+          }
+        ]
       }
     }
   ]

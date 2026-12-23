@@ -1,0 +1,5 @@
+# S3.4 row R10: the Release build of the test project (and so of the product) with --no-incremental at the first commit that holds code; the analyzers of the repository are on (TreatWarningsAsErrors, AnalysisLevel latest-all, SonarAnalyzer, the XML documentation of every public member)
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:47.81

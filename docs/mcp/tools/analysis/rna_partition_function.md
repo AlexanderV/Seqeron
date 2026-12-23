@@ -19,13 +19,13 @@ Sums the Boltzmann weights of all pseudoknot-free secondary structures with the 
 (ViennaRNA `pf()`), the base-pair probabilities (`bpp()`), the per-base unpaired probabilities, the MFE structure and its
 Boltzmann probability (`pr_structure`), the ensemble diversity (`mean_bp_distance`) and the centroid structure (`centroid`).
 `temperature` rescales every Turner parameter with its enthalpy (`dG(T) = dH - (dH - dG37)*T/310.15`, ViennaRNA
-`md.temperature`), RT = 1.98717e-3·T kcal/mol. The matrices are scaled per nucleotide (`pf_scale`), so sequences of
-thousands of nucleotides neither overflow nor underflow; `partitionFunction` is `null` when Z exceeds the double range
+`md.temperature`), RT = 1.98717e-3·T kcal/mol. The matrices are scaled per nucleotide (`pf_scale`); inputs one scale cannot
+hold are computed in extended-exponent arithmetic (slower), so no range error or silent ground-state result occurs; `partitionFunction` is `null` when Z exceeds the double range
 (use `logPartitionFunction`).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L149)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L161](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L161)
 - Algorithm: [RNA_Partition_Function.md](../../../algorithms/RnaStructure/RNA_Partition_Function.md)
 
 ## Input Schema
@@ -53,7 +53,12 @@ thousands of nucleotides neither overflow nor underflow; `partitionFunction` is 
 
 ## Errors
 
-Empty sequence; temperature <= 0 or non-finite; `minProbability` outside [0,1].
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1002 | minProbability must be in [0,1]. | minProbability outside [0, 1] or NaN |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table) |
 
 ## Examples
 

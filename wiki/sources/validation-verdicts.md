@@ -5,10 +5,12 @@ tags: [validation, governance, registry]
 sources:
   - docs/Validation/reports/
 created: 2026-07-11
-updated: 2026-07-15
+updated: 2026-12-22
 ---
 
 # Validation verdict registry
+
+> Note (2026-12-22): the six MIRNA-* rows below were CLEAN at their original (June 2026) validation and have since been re-opened and FIXED by the B13 re-review; see the unit's report and [[mirna-pair-001-report]] / [[mirna-target-001-report]].
 
 One row per **CLEAN** per-unit validation report (no defect, no page needed). Reports that found a defect get their own `wiki/sources/<unit>-report.md` and a correction to the concept instead. See [[validation-ledger]] / [[validation-protocol]] for the governance model and [[validation-and-testing]] for the campaign.
 
@@ -47,12 +49,12 @@ One row per **CLEAN** per-unit validation report (no defect, no page needed). Re
 | META-TETRA-001 | [[metagenomic-binning]] | CLEAN | PASS / ✅ PASS | 2026-06-25 |  |
 | MHC-MATRIX-001 | ? | CLEAN | PASS / ✅ PASS | 2026-06-25 | 18756 |
 | MHC-NN-001 | ? | CLEAN | PASS / ✅ PASS | 2026-06-25 |  |
-| MIRNA-CLASSIFY-001 | [[pre-mirna-hairpin-detection]] | CLEAN | PASS / ✅ PASS | 2026-06-25 |  |
-| MIRNA-CLEAVAGE-001 | [[pre-mirna-hairpin-detection]] | CLEAN | PASS / 🟡 PASS-WITH-NOTES | 2026-06-25 |  |
-| MIRNA-CONTEXT-001 | [[mirna-target-site-prediction]] | CLEAN | PASS / ✅ PASS | 2026-06-25 | 816 |
-| MIRNA-PCT-001 | ? | CLEAN | PASS / ✅ PASS | 2026-06-25 |  |
-| MIRNA-PRECURSOR-001 | [[pre-mirna-hairpin-detection]] | CLEAN | PASS / ✅ PASS | 2026-06-24 |  |
-| MIRNA-SEED-001 | [[seed-sequence-analysis]] | CLEAN | PASS / PASS-WITH-NOTES | 2026-06-24 |  |
+| MIRNA-CLASSIFY-001 | [[pre-mirna-classifiers]] | FIXED (B13 F23-F26, F42, F47) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-25, re-reviewed 2026-11/12 |  |
+| MIRNA-CLEAVAGE-001 | [[pre-mirna-hairpin-detection]] | FIXED (B13 F27-F30, F41) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-25, re-reviewed 2026-11/12 |  |
+| MIRNA-CONTEXT-001 | [[targetscan-context-scoring]] | FIXED (B13 F15-F18, F33-F34, F50) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-25, re-reviewed 2026-11/12 | 816 (2026-06) |
+| MIRNA-PCT-001 | [[targetscan-context-scoring]] | FIXED (B13 F19-F22, F32, F35-F36) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-25, re-reviewed 2026-11/12 |  |
+| MIRNA-PRECURSOR-001 | [[pre-mirna-hairpin-detection]] | FIXED (B13 F8-F10, F40) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-24, re-reviewed 2026-11/12 |  |
+| MIRNA-SEED-001 | [[seed-sequence-analysis]] | FIXED (B13 F1-F4, F43, F45) | PASS-WITH-NOTES / FAIL→FIXED | 2026-06-24, re-reviewed 2026-11/12 |  |
 | MOTIF-CONS-001 | [[consensus-from-alignment]] | CLEAN | PASS / PASS | 2026-06-15 | 6570 |
 | MOTIF-DISCOVER-001 | [[overrepresented-kmer-discovery]] | CLEAN | PASS / PASS-WITH-NOTES | 2026-06-16 |  |
 | MOTIF-GENERATE-001 | ? | CLEAN | PASS / PASS | 2026-06-16 | 6606 |

@@ -157,7 +157,102 @@ Reference dataset (per-read Python port of the above, scipy digamma/gammaln; exa
 | 100/0, 30 | −2.0042635241874462 | — | 30.088511009736504 |
 | 7/0, 8/0 (normal), 30 | — | — | 2.106195770681557 / 2.407080880778922 |
 
+### Per-read qualities and allele fraction (sources opened 2026-12-23)
+
+- `.../tools/walkers/haplotypecaller/PairHMMLikelihoodCalculationEngine.java` — `capMinimumReadQualities`: base quality
+  capped by mapping quality, then set to `QualityUtils.MIN_USABLE_Q_SCORE` when below the threshold; threshold < 6 rejected.
+- `.../utils/pairhmm/PairHMM.java` `BASE_QUALITY_SCORE_THRESHOLD = 18`; `.../utils/QualityUtils.java` `MIN_USABLE_Q_SCORE = 6`.
+- `.../tools/walkers/mutect/SomaticGenotypingEngine.java` — `addGenotypes`: flat pseudocounts, `alleleFractionsPosterior`,
+  `FORMAT/AF` = `normalizeSumToOne(posterior)` per sample (flat prior itself for no reads).
+
+Finding: the 2026-09-28 count form skipped the quality preprocessing, so for Q < 18 it did not reproduce Mutect2
+(97 ref/3 alt at Q10: GATK uses Q6, TLOD −1.90915, AF 0.01287). Fixed.
+
+Reference dataset (per-read Python port of the above, scipy 1.18.1); `n×Qq` = n reads of base quality q:
+
+| Pileup (ref; alt) | TLOD | NLOD | AF |
+|---|---|---|---|
+| 30×Q37 30×Q30 15×Q22; 12×Q35 6×Q20 3×Q41 | 53.218319030797026 | −47.18980218685256 | 0.22384949554496725 |
+| 97×Q37; Q12 Q17 Q5 | −1.9412799265439824 | 27.107616809762035 | 0.011665599742952164 |
+| 97×Q37; 3×Q18 | −0.21787240063019372 | 23.282673001696253 | 0.03498201703403422 |
+| 40×(Q37,MAPQ60); 4×(Q37,MAPQ60) 4×(Q37,MAPQ10) | 11.059644196157194 | −6.250077045012512 | 0.1475565024096578 |
+| 50×Q30; 10×Q30; other 5×Q30 | 22.09527599702395 | −16.713760823614532 | 0.1768368720702863 |
+| 20×Q33 10×Q25; Q15 | −1.4339761335898193 | 8.328361376509132 | 0.03551442478429542 |
+| none; Q30 Q40 Q2 | 8.311050246294672 | −8.048360777574839 | 0.7963524523758355 |
+| 75×Q30; 25×Q30 | 61.54246801643642 | −56.8286575639046 | 0.25474322063862076 |
+
+### Read x allele likelihood matrix: multiallelic sites and indels (sources opened 2026-12-23)
+
+- `.../tools/walkers/mutect/SomaticGenotypingEngine.java` (master) — `callMutations` (normalizeLikelihoods before
+  grouping and marginalization; emission `TLOD > emit-lod`; genotype if `!hasNormal ∨ NLOD > normal-lod`; NALOD =
+  `somaticLogOdds` of the normal), `somaticLogOdds` (evidence with all alleles minus evidence excluding one alt),
+  `makePriorPseudocounts` (ref 1, alt `1 − ln2/ln(minAF)`, 1 for minAF 0), `diploidAltLogOdds`, `addGenotypes`
+  (likelihoods subsetted to ref + emitted alts).
+- `.../utils/genotyper/AlleleLikelihoods.java` — `normalizeLikelihoodsPerEvidence` (all alleles ≥ best + cap; no-op for
+  a single allele). `.../utils/Dirichlet.java` — `effectiveLogMultinomialWeights`.
+- `.../tools/walkers/mutect/SomaticLikelihoodsEngine.java` — `logEvidence`, `alleleFractionsPosterior`.
+
+Reference implementations: (1) the compiled GATK 4.6.1.0 classes, driven from a Java harness (`somaticLogOdds`,
+`diploidAltLogOdds`, `addGenotypes` by reflection, `AlleleLikelihoods.normalizeLikelihoods`); (2) an independent
+numpy/scipy port of the Java source. 1500 random sites / 3745 alt alleles: C# vs GATK ≤ 1.8e-9 relative, C# vs port
+≤ 1.6e-10, port vs GATK ≤ 1.8e-9, no status differences (673 Somatic, 379 Germline, 2693 NotDetected). The biallelic
+count and per-read forms, now sharing the matrix core, reproduce their previous values on 6000 random inputs
+(≤ 2.1e-14 relative, statuses equal). Locked values are in the fixture (M22–M24) and are the GATK outputs.
+
 ## Change History
 
+- **2026-12-23**: Read x allele likelihood-matrix form (multiallelic sites, indels).
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added Mutect2 somatic likelihoods model evidence (campaign 2026-09 review).
+- **2026-12-23**: Per-read base/mapping qualities, base-quality threshold and allele-fraction estimate.
+
+## Addendum 2026-12: Strelka somatic SNV model (Saunders et al. 2012)
+
+**Opened:**
+- https://academic.oup.com/bioinformatics/article/28/14/1811/218573 (via WebFetch; curl gets 403). §2.3 prose: joint
+  posterior P(f_t,f_n|D), somatic state f_t ≠ f_n, P(S,G_n|D) = P(S|D)·P(G_n|D_n), mixture of diploid variation and
+  noise, strand-symmetric and single-strand noise, uniform tumor prior, P(S) = 1e-6, μ = 5e-7 (SNV), θ = 1e-3,
+  σ = 0.5, 11 points per axis, Q = min over tiers. The equations are images and the supplement was not reachable.
+- https://github.com/Illumina/strelka (git clone). Commit f5d2dc0a (2012-10-08):
+  `starka/src/lib/strelka/position_somatic_snv_strand_grid.{cpp,hh}`, `strelka_shared.hh`,
+  `blt_common/position_snp_call_pprob_digt.cpp`, `blt_util/{digt,prob_util,math_util}.hh`. Master: the later
+  strand grid, `qscore_calculator.cpp` (adds normal contamination tolerance and a different noise term), and
+  `configureStrelkaSomaticWorkflow.py.ini` (`ssnvQuality_LowerBound = 15`).
+
+**Choices fixed by the original code:** per-base error e/3; noise-axis weighting; strand states carry P(ref/ref)/3
+on half-axes; tumor prior uniform over the 57 states other than f_n; NT from the polymorphic-site genotype prior.
+
+**Numerical cross-check:** the 2012 likelihood, prior and posterior functions compiled with minimal stubs (g++),
+an independent Python transcription, and `CallStrelkaSomaticSnv` gave identical QSS / QSS_NT / NT on 3000 random
+pileups (seeds 1–5 × 600). Test values come from the Python transcription.
+
+**Not identical by design:** the original computes in single precision and drops negligible states before
+normalising; this implementation sums all states in log space. No difference in rounded qualities was observed.
+
+## Addendum 2026-12: Strelka somatic indel model
+
+**Opened:**
+- https://github.com/Illumina/strelka (git clone), commit f5d2dc0a (2012-10-08), read only:
+  `starka/src/lib/strelka/{somatic_indel_grid.cpp,.hh, strelka_pos_processor.cpp, strelka_shared.hh}`,
+  `starling_common/{starling_indel_call_pprob_digt.cpp, starling_indel_error_prob.cpp, starling_indel_report_info.cpp,
+  starling_read_align_score_indels.cpp, starling_read_align_score.cpp, starling_shared.{hh,cpp}, indel.hh,
+  indel_util.cpp}`, `blt_common/ref_context.cpp`, `blt_util/{seq_util.cpp,prob_util.hh,qscore.hh}`. Tag v2.4.7:
+  `bindel_diploid_theta = 0.0001`.
+- https://raw.githubusercontent.com/genome-vendor/strelka/master (Strelka workflow 1.0.11 mirror):
+  `src/perl/libexec/callSomaticVariants.pl` (`-genome-size`, `-indel-nonsite-match-prob 0.5`,
+  `--tier2-indel-nonsite-match-prob 0.25`, `--somatic-indel-rate`, `--shared-indel-error-rate`),
+  `etc/strelka_config_bwa_default.ini` (`sindelPrior 1e-6`, `sindelNoise 1e-6`, `sindelQuality_LowerBound 30`,
+  `indelMaxRefRepeat 8`, `indelMaxIntHpolLength 14`), `src/perl/libexec/filterSomaticVariants.pl`.
+- https://raw.githubusercontent.com/jamescasbon/PyVCF/master/vcf/test/strelka.vcf (`germlineIndelTheta=0.0001`,
+  `germlineSnvTheta=0.001`, `priorSomaticIndelRate=1e-06`).
+- https://academic.oup.com/bioinformatics/article/28/14/1811/218573 returned 403 on 2026-12-23; a web-search extract
+  of the paper gives mu_indel = 1e-7, equal to the original code default, which is the value used.
+
+**Numerical cross-check:** the 2012 functions compiled with stubs (g++), an independent Python transcription and
+`CallStrelkaSomaticIndel` agreed exactly on 10,000 random sites (10 seeds x 1000) and on 10,000 more including
+breakpoint alleles, after neutralising three slips in the original: the `-` padding entering the repeat unit of
+complex alleles, per-sample (unpooled) alternate-allele support in the multiple-allele filter, and a `static`
+per-read allele prior. Left in place they changed 508 repeat-field results and 18 calls of the first 10,000.
+
+**Caller's responsibility:** candidate-indel discovery, read realignment (the per-read path likelihoods), tier and
+mapping filtration, and the depth / filtered-basecall-window post-call filters.

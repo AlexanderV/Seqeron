@@ -328,4 +328,99 @@ public class ProteinMotifFinder_FindCommonMotifs_Tests
     }
 
     #endregion
+
+    #region Catalog and reference scan (prosite.dat 2026_04; ps_scan.pl 1.91, executed)
+
+    // PA lines of prosite.dat release 2026_04 (04-Nov-2026), in catalog order.
+    private static readonly (string Accession, string Id, string Pattern)[] PrositeEntries =
+    {
+        ("PS00001", "ASN_GLYCOSYLATION", "N-{P}-[ST]-{P}"),
+        ("PS00005", "PKC_PHOSPHO_SITE", "[ST]-x-[RK]"),
+        ("PS00006", "CK2_PHOSPHO_SITE", "[ST]-x(2)-[DE]"),
+        ("PS00004", "CAMP_PHOSPHO_SITE", "[RK](2)-x-[ST]"),
+        ("PS00007", "TYR_PHOSPHO_SITE_1", "[RK]-x(2)-[DE]-x(3)-Y"),
+        ("PS60007", "TYR_PHOSPHO_SITE_2", "[RK]-x(3)-[DE]-x(2)-Y"),
+        ("PS00008", "MYRISTYL", "G-{EDRKHPFYW}-x(2)-[STAGCN]-{P}"),
+        ("PS00009", "AMIDATION", "x-G-[RK]-[RK]"),
+        ("PS00016", "RGD", "R-G-D"),
+        ("PS00017", "ATP_GTP_A", "[AG]-x(4)-G-K-[ST]"),
+        ("PS00018", "EF_HAND_1", "D-{W}-[DNS]-{ILVFYW}-[DENSTG]-[DNQGHRK]-{GP}-[LIVMC]-[DENQSTAGC]-x(2)-[DE]-[LIVMFYW]"),
+        ("PS00028", "ZINC_FINGER_C2H2_1", "C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H"),
+        ("PS00029", "LEUCINE_ZIPPER", "L-x(6)-L-x(6)-L-x(6)-L"),
+    };
+
+    [Test]
+    public void CommonMotifs_PrositeEntries_EqualPrositeRelease202604()
+    {
+        var entries = CommonMotifs.Values.Where(m => m.Accession.StartsWith("PS", StringComparison.Ordinal))
+            .Select(m => (m.Accession, m.Name, m.Pattern));
+
+        Assert.That(entries, Is.EqualTo(PrositeEntries));
+    }
+
+    // Consensus sequences: NLS Lange 2007 (PMC4502416); NES la Cour 2004 as restated in PMC4410651;
+    // SIM and inverted SIM Hecker 2006; PPxY Chen & Sudol 1995; +xxPxxP and PxxPx+ Mayer 2001 as restated in
+    // PMC2242487 and by ELM (LIG_SH3_1, LIG_SH3_2).
+    [Test]
+    public void CommonMotifs_LiteratureEntries_EqualPublishedConsensus()
+    {
+        var entries = CommonMotifs.Values.Where(m => !m.Accession.StartsWith("PS", StringComparison.Ordinal))
+            .Select(m => (m.Accession, m.Pattern));
+
+        Assert.That(entries, Is.EqualTo(new[]
+        {
+            ("NLS1", "K-[KR]-x-[KR]"),
+            ("NES1", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]"),
+            ("SIM1", "[VIL]-x-[VIL]-[VIL]"),
+            ("SIM2", "[VIL]-[VIL]-x-[VIL]"),
+            ("WW1", "P-P-x-Y"),
+            ("SH3_1", "[RK]-x(2)-P-x(2)-P"),
+            ("SH3_2", "P-x(2)-P-x-[RK]"),
+        }));
+    }
+
+    [Test]
+    public void CommonMotifs_KeysAndStoredRegexes_AreConsistent()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var (key, motif) in CommonMotifs)
+            {
+                Assert.That(motif.Accession, Is.EqualTo(key));
+                Assert.That(motif.RegexPattern, Is.EqualTo(ConvertPrositeToRegex(motif.Pattern)), key);
+            }
+        });
+    }
+
+    // Complete ps_scan hit lists (0-based) of known sites.
+    [TestCase("RLIEDNEYTAR", "PS00005:8-10 PS00007:0-7 PS60007:0-7", TestName = "FindCommonMotifs_SrcY419Site")]
+    [TestCase("PKKKRKV", "NLS1:1-4 NLS1:2-5", TestName = "FindCommonMotifs_Sv40LargeTNls")]
+    [TestCase("NSNELALKLAGLDINKTE", "PS00001:14-17 PS00008:10-15 NES1:4-13", TestName = "FindCommonMotifs_PkiNes")]
+    [TestCase("KVDVIDLTIESSSDEEEDPP", "PS00006:10-13 PS00006:11-14 PS00006:12-15 SIM1:1-4 SIM2:3-6", TestName = "FindCommonMotifs_PiasSim")]
+    [TestCase("GTPPPPYTVG", "WW1:3-6", TestName = "FindCommonMotifs_PyMotif")]
+    [TestCase("RPLPPLPS", "SH3_1:0-6", TestName = "FindCommonMotifs_Sh3ClassILigand")]
+    // TDP2/TTRAP (O95551) 275-288: the inverted SIM IVDV of Hecker 2006 is residues 280-283.
+    [TestCase("GLPNNIVDVWEFLG", "PS00008:0-5 SIM2:5-8", TestName = "FindCommonMotifs_TtrapInvertedSim")]
+    // SOS1 (Q07889) 1146-1162: ELM LIG_SH3_2 instance PPVPPR 1151-1156.
+    [TestCase("EVPVPPPVPPRRRPESA", "SH3_2:5-10 SH3_2:6-11", TestName = "FindCommonMotifs_Sos1Sh3ClassIILigand")]
+    public void FindCommonMotifs_KnownSites_MatchPsScan(string protein, string expected)
+    {
+        var hits = FindCommonMotifs(protein).Select(m => $"{m.Pattern}:{m.Start}-{m.End}");
+
+        Assert.That(string.Join(" ", hits), Is.EqualTo(expected));
+    }
+
+    // PS60007 [RK]-x(3)-[DE]-x(2)-Y; ps_scan prints 1-8, 1-8 and nothing.
+    [TestCase("KAAADAAY", 1)]
+    [TestCase("RAAAEAAY", 1)]
+    [TestCase("KAADAAAY", 0)] // Asp one position earlier: PS00007
+    [TestCase("KAAAAAAY", 0)]
+    public void FindCommonMotifs_TyrPhosphoSite2_NeedsAcidicResidueThreeBeforeTyr(string protein, int expected)
+    {
+        var hits = FindCommonMotifs(protein).Where(m => m.MotifName == "TYR_PHOSPHO_SITE_2").ToList();
+
+        Assert.That(hits, Has.Count.EqualTo(expected));
+    }
+
+    #endregion
 }

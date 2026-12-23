@@ -1,6 +1,6 @@
 # fst
 
-Compute Wright's variance-based Fst between two populations.
+Compute Fst between two populations (Wright or Hudson estimator).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Compute Wright's variance-based Fst between two populations.
 
 ## Description
 
-Computes Wright's fixation index `Fst = σ²_S / (p̄(1−p̄))`, summed over loci, where `σ²_S` is the sample-size-weighted variance of allele frequencies between the two populations and `p̄(1−p̄)` is the expected heterozygosity of the pooled allele frequency. Fst is 0 for identical populations (panmixia) and 1 for fixed differences (complete differentiation). Empty inputs return 0. The two populations must have the same per-locus count; a mismatch throws an error.
+By default (`estimator = wright`) computes Wright's fixation index `Fst = σ²_S / (p̄(1−p̄))`, as a ratio of sums over loci, where `σ²_S` is the sample-size-weighted variance of allele frequencies between the two populations and `p̄(1−p̄)` is the expected heterozygosity of the pooled allele frequency. Fst is 0 for identical populations (panmixia) and 1 for fixed differences (complete differentiation). This is the plug-in value: the frequencies are treated as the population frequencies. `estimator = hudson` corrects for sampling (Bhatia et al. 2013, eq. 10; ratio of sums over loci; equals scikit-allel `hudson_fst`; may be slightly negative): per locus `num = (p1−p2)² − p1(1−p1)/(2n1−1) − p2(1−p2)/(2n2−1)`, `den = p1(1−p2) + p2(1−p1)`, where `n` is the number of diploid individuals. `fst` is null when undefined (empty input, or every locus fixed for the same allele); a locus with sample size 0 in either population is skipped. The two populations must have the same per-locus count. The Weir & Cockerham estimator needs heterozygote counts: see `f_statistics`.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L609](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L609)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema
@@ -27,18 +27,19 @@ Computes Wright's fixation index `Fst = σ²_S / (p̄(1−p̄))`, summed over lo
 |-----------|------|----------|-------------|
 | `population1` | object[] | Yes | Per-variant `{alleleFreq, sampleSize}` for population 1 |
 | `population2` | object[] | Yes | Per-variant `{alleleFreq, sampleSize}` for population 2 (same locus count) |
+| `estimator` | string | No | `wright` (default) or `hudson`. `sampleSize` = diploid individuals |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `fst` | number | Wright's Fst, in [0, 1] |
+| `fst` | number \| null | Fst; Wright in [0, 1], Hudson may be slightly negative; null when undefined |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| 1001 | The two populations' per-locus allele frequency counts must match. |
+| 1001 | The two populations' per-locus allele frequency counts must match; negative sample size, frequency outside [0, 1], or unknown estimator. |
 
 ## Examples
 
@@ -96,6 +97,7 @@ Complete differentiation.
 ## References
 
 - Wright, S. (1965). The interpretation of population structure by F-statistics. *Evolution* 19:395–420.
+- Bhatia, G. et al. (2013). Estimating and interpreting FST: the impact of rare variants. *Genome Research* 23:1514–1521.
 - Wikipedia contributors. [Fixation index](https://en.wikipedia.org/wiki/Fixation_index).
 
 ## See Also

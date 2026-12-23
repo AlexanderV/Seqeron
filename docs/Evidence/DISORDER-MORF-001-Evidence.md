@@ -74,6 +74,37 @@
    this session — see Assumptions. The qualitative criterion (short ordered run flanked by disorder, 0.5
    threshold, 10–70 residue total length) is fully retrievable and is what this unit implements.
 
+### Mohan et al. (2006) full text — Methods "Disorder prediction" (opened 2026-12-22)
+
+**URL:** https://www.ccs.neu.edu/home/radivojac/papers/mohan_jmolbiol_2006.pdf (author copy, pdftotext)
+
+1. "PONDR® VL-XT integrates three feed forward neural networks" (VL1 + XT), smoothed with "a sliding
+   window of nine amino acids" — the profile the dip definition was developed on.
+2. "MoRFs are often predicted to occur in ordered regions flanked by long predictions of disorder ... and
+   form the basis for the α-MoRF predictor"; "this heuristic is clearly not generally applicable".
+3. Consequence: the VL-XT networks / α-MoRF-Pred are proprietary (PONDR, Molecular Kinetics) and not
+   obtainable → the TOP-IDP dip is a declared substitute; the published, obtainable method is ANCHOR2.
+
+### IUPred2A / ANCHOR2 (Mészáros, Erdős & Dosztányi 2018, NAR 46:W329-W337) — opened 2026-12-22
+
+- Paper (academic.oup.com, WebFetch): S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0); four trained
+  parameters; "Datasets were evaluated using 0.5 cutoff to discriminate between disordered binding regions
+  and non-binding residues".
+- Reference code: raw.githubusercontent.com/doszilab/iupred2a/master/iupred2a/iupred2a_lib.py (+ `data/`
+  tables, `iupred2a/LICENSE` = ELTE academic licence: no redistribution, no commercial use). `anchor2()`:
+  w1 = 41, w2 = 30, energy smoothing ±5 twice, a = 0.0013, b = E_gain,0 = 0.26, c = I_0 = 0.43, logistic
+  1/(1+e^(−22.97968(S−0.0116))). Identical in IUPred3 `iupred3_lib.py`. The repo's stand-alone
+  `iupred2a/iupred2a.py` and `legacy/iupred2a.py` carry an older set (w1 = 25, a = 0.18, b = −0.19,
+  c = 0.26, logistic −10.64233 / 0.18).
+- Changelog (iupred2a.elte.hu/changelog_new): 2018-12-17 "ANCHOR2 now produces identical output to
+  original publication"; 2018-07-13 "Lowercase amino acid sequence input is now processed correctly".
+- **Live server oracle** (https://iupred2a.elte.hu/iupred2a/anchor/P04637, TP53, 393 aa): `iupred2a_lib`
+  parameters reproduce the server to its 4-decimal rounding (max |Δ| 5.0e-5 IUPred2, 5.0e-5 ANCHOR2); the
+  older stand-alone set differs by up to 0.279 → the lib set is the canonical one.
+- C# port vs `iupred2a_lib.py` on TP53 with the real tables: max |Δ| 0 (IUPred2 long), 5.6e-16 (ANCHOR2);
+  server values e.g. pos1 IUPred 0.9807 / ANCHOR2 0.8488 (C# 0.980739 / 0.8488478188110885);
+  ANCHOR2 > 0.5 regions (1-based) 1–94, 295–315, 318–392.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -166,3 +197,29 @@ score.)
 ## Change History
 
 - **2026-06-14**: Initial documentation. Sources retrieved live via WebSearch/WebFetch in this session.
+- **2026-12-22** (review campaign B15): added Mohan 2006 full-text Methods (PONDR VL-XT) and the
+  IUPred2A/ANCHOR2 sources, reference code and live-server cross-check.
+
+---
+
+## IUPred2A short/glob, IUPred3 and MoRFchibi 2.0 (audits A20, A21, B15, 2026-12-23)
+
+### IUPred2A short / glob / new_smoothing and IUPred3 (A21)
+
+**Sources opened:** doszilab/iupred2a `iupred2a_lib.py` (modes `long`, `short`, `glob`; `new_smoothing`; `get_redox_regions` not in 2A), the IUPred3 library `iupred3_lib.py` (`iupred`, `smoothing` `medium` = `scipy.signal.savgol_filter(x, 19, 5)`, `strong` = `smooth(·, 11)`, `iupred_redox`, `get_redox_regions`), and the live IUPred3 server (`https://iupred3.elte.hu/iupred3/{long,short,glob}/P04637.json`).
+
+- Constants verbatim: long/glob `uc = 100`, short `uc = 25`, `lc = 1`; smoothing windows long 10 / glob 15 / short 10 with energy pad −1.26 and divisor 21; histogram lookup ≤ min + 2·step → 1, ≥ max − 2·step → 0; glob domains: smoothed energy > 0.3, gap < 45 merged, length ≥ 35 (control flow with the `kk` cursor kept).
+- Locked values: unmodified Python libraries on synthetic tables (`TestData/Disorder/iupred_synth_oracle.tsv`, 19 library tests).
+- **Real-table parity:** the real IUPred2A tables (caller copy) with the unmodified `iupred2a_lib.py` / `iupred3_lib.py` (scipy 1.18): 45 profiles (TP53, α-synuclein, a composite; i2 short/glob/new-smoothing; i3 long/short/glob × medium/strong/none; redox; domains; redox regions) max |Δ| = 2.97e-13, domains TP53 (97,268) / α-synuclein (0,87) / composite (0,330) identical.
+- **Live server:** C# `Medium` vs the server JSON (the server's default smoothing is medium; the query parameter is ignored): long 2.1e-13, short 1.85e-13, glob 2.0e-13 (TP53 variant of the server). `Strong`/`None` differ from the server by 0.07–0.14 as expected (the server is medium-only).
+
+### MoRFchibi 2.0 (A20)
+
+**Sources opened:** NawarMalhis/MC2 (git clone): `lib.py` (`score_ensemble`, `get_features_p`, `gen_features_counts`, `assemble_features_one`, `smooth`), `models.py` (`C3F2`), `Bayes.py` (`bayes_evidence`), `param.py` (`pad = 250`, `w_out = 10`, tracks `w1, w2, PDB, IDR, Linker, P_bind, N_bind`), `Stuff/{P,LNPPI,priors}.tsv`, `Models/MM0-3.cnn`, README. The repository carries no licence: weights and tables are caller-supplied (`MoRFchibiParameters.LoadFromDirectory`).
+
+- Feasibility (A20.0): weights downloadable (4 × 7.2 MB PyTorch zip checkpoints), CPU torch runs the reference.
+- Model: Conv1d(7→13, k7)+ReLU, AvgPool(7, 1), Conv1d(13→19, k7)+ReLU, AvgPool, Conv1d(19→25, k7)+ReLU, flatten 12000, Linear(150)+ReLU, Linear(10); sigmoid; `bayes_evidence(p, prior) = p(1 − prior)/(p + prior − 2p·prior)`; mean of four; 5-point smoothing with replicated edges over the padded vector. A minimal pickle reader reads the `.cnn` state dictionaries (opcodes of the seen files; `_rebuild_tensor_v2`, persistent storage ids).
+- Feature quirk reproduced because the weights were trained on it: the running-count update of `get_features_p` drops `seq[i − 35]` one step early, so the left arm of the `w2` ring is 24 wide (right arm 25).
+- **Real-file parity** (unmodified MC2 `lib.py`, torch 2.16 CPU): p53 (393), α-synuclein (140), 5-, 10-, 20-, 92-residue sequences (non-standard residues inside): max |Δ| = 4.77e-7 (single precision), first residues 0.46141949 / 0.46141940 (p53), 0.70809400 / 0.70809412 (α-synuclein).
+- Locked tests (`DisorderPredictor_MoRFchibi_Tests`, 9): synthetic weights of identical shape written by formula into a genuine `torch.save` container (the 812-byte `data.pkl`), oracle = the unmodified `lib.py` on the same weights and tables (5 sequences incl. length 1, non-multiples of 10, non-standard residues, an unknown residue for the default count 50.0); the real 29 MB weights are not committed.
+- **2026-12-23** (review campaign B15, A20/A21): added IUPred2A short/glob/new_smoothing, IUPred3 and MoRFchibi 2.0 sections.

@@ -63,9 +63,10 @@ Reference defect, not reproduced: when the FIRST species of the list is not in t
 - `PctConservation` still takes a caller tree + species-with-site list; since WP-3 (F35/F36) both can instead be derived from a multi-species
   UTR alignment (`FindTargetScanSiteGroups`, `AssignTargetScanUtrBin`, `GetTargetScanBinTree`, `ScoreTargetScanConservation`). The b0..b3 row
   defaults to the bundled TargetScan 7.0 table (WP-2, F32); a caller row overrides it.
-- `PhylogeneticAnalyzer.ParseNewick` rejects the kit's multi-line tree files (whitespace in front of a `(`: `"(A:1, (B:2,C:3):1);"` throws
-  `FormatException`, Biopython 1.88 reads 3 leaves); the bundled trees are single-line, so the library does not depend on it (cross-batch
-  request to B16 stands for caller-supplied files).
+- `PhylogeneticAnalyzer.ParseNewick` read only compact trees before F52 (`"(A:1, (B:2,C:3):1);"` threw `FormatException`; Biopython 1.88 reads 3 leaves).
+  **Update 2026-12-21 (B13 F52, in B16's file):** whitespace (space, tab, CR, LF) is now accepted between all tokens and single-quoted labels are parsed,
+  so the kit's multi-line `Tree.generic.txt` / `Tree.bin_NN.txt` parse raw (84 leaves; total 9.89025479 / 12.406137454, equal to the stripped form).
+  The bundled trees stay single-line and the library does not depend on it; the former cross-batch request to B16 is closed.
 
 ## Bundled parameter tables (B13 WP-2, F32, 2026-11-25)
 

@@ -103,6 +103,7 @@ The detector uses `MeanScore = scoreSum / length` for each emitted run and `Conf
 - `DisorderPredictor.ClassifyRegionFlavorMobiDbLite(string)`: public **opt-in** helper that labels a region sequence with the deterministic MobiDB-lite 3.0 disorder flavor (sourced alternative to the default `RegionType`; does not affect boundaries).
 - `DisorderPredictor.PredictFlavorSubregionsMobiDbLite(string, regions?, lowComplexityMask?)`: public verbatim port of the full MobiDB-lite v3 feature step (`consensus.py:get_region_features`, merge = true): per-residue flavor from a mirrored 7-residue window (`tokenize(n = 9//2 − 1 = 3)`), per-flavor `math_morphology(rmax = 5)`, hierarchical merge (PA > PPE > NPE > C > P > G > LC > polar), runs ≥ 10 residues inside each caller-supplied IDR (0-based inclusive). Returns `FlavorSubregion(Start, End, Flavor)`; `DisorderFlavor.LowComplexity` is produced only here.
 - `DisorderPredictor.PredictDisorderRegions(...)`: the validated TOP-IDP regions with `Confidence = NaN` (never blocked by the limitation policy).
+- MCP tool `predict_disorder` calls `PredictDisorderRegions` by default (works under Strict/Moderate/Permissive; `confidence` is null) and the guarded `PredictDisorder` only with `includeConfidence=true` (Permissive mode required, else the DISORDER-REGION-001 guard error is returned).
 
 **Supporting tests:** [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs), [DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)
 
@@ -126,7 +127,11 @@ The repository computes region boundaries from the `IsDisordered` flag already s
 
 **Not implemented:**
 
-- Learned or probabilistic IDR subtype classifiers, and MobiDB-lite's own IDR consensus (eight external predictors); `PredictFlavorSubregionsMobiDbLite` therefore takes the IDRs from the caller (e.g. TOP-IDP), and its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
+- Learned or probabilistic IDR subtype classifiers; the three ESpritz predictors of the MobiDB-lite consensus (closed-source BRNN binaries, undocumented model files, non-commercial licence: their per-residue scores are supplied to `PredictMobiDbLiteConsensus`). `PredictFlavorSubregionsMobiDbLite` may take the IDRs from the caller (e.g. TOP-IDP) or from `PredictMobiDbLiteConsensus`; its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
+
+**MobiDB-lite consensus (A22).** `PredictMobiDbLiteConsensus` is `consensus.py:predict` of MobiDB-lite 4.0: state = score ≥ per-predictor threshold (DisEMBL hot loops 0.086, REM465 0.5, ESpritz-D 0.5072, -N 0.3089, -X 0.1434, GlobPlot 0, IUPred long 0.5, short 0.5); agreement ≥ 0.625 (5/8); `dilate(3)`/`erode(3)`; repeated `1{21,}0{1,10}1{21,}` merge; regions ≥ 20 residues; flavor sub-regions (≥ 10). Members implemented from their open algorithms with caller-supplied parameter files (licences forbid bundling): `PredictIupred1` (`iupred_string.c`, files `ss`, `histo`, `ss_casp`, `histo_casp`), `PredictGlobPlot` (Russell/Linding scale, TISEAN `sav_gol -D1 -n10,10`), `PredictDisEmbl` (DisEMBL 1.4 `disembl.c`, weights parsed from `russel.h`/`bfactor.h`/`missing.h`, `sav_gol -n8,8`, clip ≥ 0). On the real files the three members equal the MobiDB-lite programs exactly (difference 0.0 on α-synuclein, p53 and a 40-mer), and with the real ESpritz scores the consensus regions and sub-regions equal `mobidb_lite` (α-synuclein 100–140 + Negative Polyelectrolyte 112–140; p53 47–95, 282–325, 351–393 + Proline-rich 69–90, Polyampholyte 282–299, Positive Polyelectrolyte 365–384).
+
+**Release option (A22.1).** MobiDB-lite 4.0 (`main`) differs from v3 only in the 7-residue windowing `_bin(size=7)`: the first three residues all reuse the window of residue 0, the last two residues get truncated windows (`x = L − (i + n) + 1`), and n is not reduced for L < 4. `MobiDbLiteRelease.V4` (default, the code that produces the current MobiDB annotations) and `V3` are both implemented; 400 fixtures (20 where the releases differ) match the respective reference code exactly.
 
 ### 5.4 Deviations and Assumptions
 
@@ -171,3 +176,7 @@ The region tests include two compact examples that illustrate both boundary dete
 7. [DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
 8. [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)
 9. [DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)
+
+## MCP exposure
+
+MobiDB-lite flavour classes and sub-regions are the MCP tools `classify_disorder_flavor` and `disorder_flavor_subregions` (option `release` V3/V4); the consensus and its members are `predict_mobidb_lite_consensus`, `predict_globplot`, `predict_iupred1`, `predict_disembl`.

@@ -5,7 +5,7 @@
 **Algorithm:** Cancer-Specific Variant Annotation (AMP/ASCO/CAP 2017 four-tier clinical-significance classification)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -23,15 +23,15 @@
 1. Four tiers: I (strong clinical significance, Level A/B), II (potential, Level C/D), III (unknown), IV (benign / likely benign) — Li et al. (2017) Figure 2.
 2. Tier I = Level A and B evidence; Tier II = Level C or D evidence (Figure 2, verbatim).
 3. Benign population cutoff: "the work group recommends using 1% (0.01) as a primary cutoff" for eliminating polymorphic/benign variants — Li et al. (2017), Population Databases.
-4. Tier IV population criterion: "MAF ≥ 1% in the general population; or high MAF in some ethnic populations" — Table 7. Tier IV also: "No existing published evidence of cancer association" (Figure 2).
-5. Tier III: rare (absent/extremely low MAF), no clinical evidence, but no convincing cancer association yet not common — Table 6 / Figure 2.
+4. Tier IV population criterion: "MAF ≥ 1% in the general population; or high MAF in some ethnic populations" — Table 7. Tier IV publications: "Reported evidence supportive of benign/likely benign; or none"; Figure 2 Tier IV box: "No existing published evidence of cancer association".
+5. Tier III: not observed at a significant frequency and no convincing published evidence of cancer association, including variants in cancer genes never reported in any cancer — Figure 2, Table 6.
 6. COSMIC is an external curated somatic-mutation database; lookups must be against caller-supplied records — Tate et al. (2019).
 
 ### 1.3 Documented Corner Cases
 
 - MAF ≥ 1% with no clinical evidence ⇒ Tier IV (Table 7).
 - Significant biomarker (Level A/B) that also appears in population databases ⇒ still Tier I (assigned by evidence level, Figure 2).
-- Rare variant with cancer association but no clinical evidence ⇒ Tier III; if no cancer association ⇒ Tier IV (Figure 2 boxes).
+- Rare variant with no clinical evidence ⇒ Tier III with or without a cancer association; only reported benign evidence (and no cancer association) makes it Tier IV (Figure 2, Table 7).
 - COSMIC catalog miss ⇒ return null, do not fabricate.
 
 ### 1.4 Known Failure Modes / Pitfalls
@@ -57,7 +57,7 @@
 |----|-----------|------------|----------|
 | INV-1 | Every variant maps to exactly one of the four tiers (total, deterministic). | Yes | Li et al. (2017) Figure 2 (four exhaustive categories) |
 | INV-2 | Level A/B ⇒ Tier I; Level C/D ⇒ Tier II, regardless of MAF / cancer association. | Yes | Li et al. (2017) Figure 2 |
-| INV-3 | With no evidence level: MAF ≥ 0.01 OR no cancer association ⇒ Tier IV; else Tier III. | Yes | Li et al. (2017) Tables 6/7, Figure 2 |
+| INV-3 | With no evidence level: MAF ≥ 0.01, OR benign evidence without cancer association ⇒ Tier IV; else Tier III. | Yes | Li et al. (2017) Tables 6/7, Figure 2 |
 | INV-4 | `AnnotateCancerVariants` output count = input count, in input order. | Yes | composition of per-variant rule |
 | INV-5 | `GetCOSMICAnnotation` returns a value iff (gene, protein change) is in the supplied catalog. | Yes | Tate et al. (2019); external lookup |
 
@@ -74,7 +74,7 @@
 | M3 | Level C ⇒ Tier II | Variant with Level C evidence | `TierII_PotentialClinicalSignificance` | Li (2017) Fig 2 |
 | M4 | Level D ⇒ Tier II | Variant with Level D evidence | `TierII_PotentialClinicalSignificance` | Li (2017) Fig 2 |
 | M5 | Common SNP ⇒ Tier IV | No evidence, MAF 0.25 | `TierIV_BenignOrLikelyBenign` | Li (2017) Table 7 |
-| M6 | No evidence, low MAF, no cancer assoc. ⇒ Tier IV | MAF 0.0001, association false | `TierIV_BenignOrLikelyBenign` | Li (2017) Fig 2 Tier IV box |
+| M6 | No evidence, low MAF, no cancer assoc. ⇒ Tier III | MAF 0.0001 (and M6b: MAF 0), association false | `TierIII_UnknownClinicalSignificance` | Li (2017) Fig 2 Tier III box, Tier III section |
 | M7 | Rare VUS ⇒ Tier III | No evidence, MAF 0.0001, association true | `TierIII_UnknownClinicalSignificance` | Li (2017) Table 6 / Fig 2 |
 | M8 | Evidence priority over MAF | Level A, MAF 0.30, association false | `TierI_StrongClinicalSignificance` | Li (2017) Fig 2 (by evidence level) |
 | M9 | MAF boundary = 0.01 ⇒ Tier IV | No evidence, MAF exactly 0.01, association true | `TierIV_BenignOrLikelyBenign` | Li (2017) "≥ 1%" cutoff |
@@ -82,6 +82,9 @@
 | M11 | `AnnotateCancerVariants` batch | Mixed batch (A, C, common SNP, rare VUS) | Tiers [I, II, IV, III], same order, count = 4 | Li (2017); INV-4 |
 | M12 | COSMIC hit | Lookup (BRAF, p.V600E) in catalog | returns catalog value "COSV56056643" | Tate (2019) |
 | M13 | COSMIC miss | Lookup (TP53, p.R175H) not in catalog | returns null | Tate (2019) |
+| M14 | Rare + benign evidence ⇒ Tier IV | MAF 0.0001, `HasBenignEvidence` | `TierIV_BenignOrLikelyBenign` | Li (2017) Table 7 |
+| M15 | Benign evidence + cancer association, rare ⇒ Tier III | conflicting evidence | `TierIII_UnknownClinicalSignificance` | Li (2017) Fig 2 Tier IV box |
+| M16 | Undefined evidence level | `(ClinicalEvidenceLevel)99` | `ArgumentOutOfRangeException` | input validation |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -126,7 +129,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_AnnotateCancerVariants_Tests.cs` | Canonical (ONCO-ANNOT-001) | 20 |
+| `OncologyAnalyzer_AnnotateCancerVariants_Tests.cs` | Canonical (ONCO-ANNOT-001) | 24 |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -190,7 +193,7 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Evidence inputs (level, MAF, cancer association) are caller-supplied; the library does not reproduce curated databases. | Method contract; all tests |
-| 2 | Tier III vs IV discriminator: no evidence level + (MAF ≥ 0.01 OR no cancer association) ⇒ Tier IV, else Tier III (direct reading of Figure 2 boxes / Tables 6–7). | M6, M7, M9, M10, INV-3 |
+| 2 | Conflicting evidence (rare, benign report and cancer association) ⇒ Tier III, because Figure 2 Tier IV requires no published cancer association. | M15, INV-3 |
 
 ---
 

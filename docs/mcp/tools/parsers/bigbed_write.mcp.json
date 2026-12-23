@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bigbed_write",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BigBedWriter.Write",
+  "docRef": "Seqeron.Genomics.IO/BigBedWriter.cs#L50",
+  "description": "Convert BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Columns are split at white space unless tabSeparated; items of a chromosome must be together and sorted by start unless sort. Track and browser lines are rejected. Creates or overwrites the file; nothing is written when an item is invalid.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "File path to write bigBed output",
+        "type": "string"
+      },
+      "content": {
+        "description": "BED content, sorted by chromosome and start (or set sort)",
+        "type": "string"
+      },
+      "chromSizes": {
+        "description": "chrom.sizes content: name and length per line; with sizesIs2Bit or sizesIsChromAliasBb, a file path",
+        "type": "string"
+      },
+      "autoSql": {
+        "description": "autoSql (.as) text naming every column; needs bedFields",
+        "type": "string"
+      },
+      "bedFields": {
+        "description": "Number of standard BED columns, 3-15; default min(columns, 15)",
+        "type": "integer"
+      },
+      "extraIndex": {
+        "description": "Comma-separated string columns to index by name",
+        "type": "string"
+      },
+      "compress": {
+        "description": "zlib-compress the data blocks (default true)",
+        "type": "boolean"
+      },
+      "tabSeparated": {
+        "description": "Split columns at single tabs (-tab)",
+        "type": "boolean"
+      },
+      "sort": {
+        "description": "Sort by chromosome and start first (-sort)",
+        "type": "boolean"
+      },
+      "allow1bpOverlap": {
+        "description": "BED12 blocks may overlap by one base",
+        "type": "boolean"
+      },
+      "sizesIs2Bit": {
+        "description": "chromSizes is a .2bit file path",
+        "type": "boolean"
+      },
+      "sizesIsChromAliasBb": {
+        "description": "chromSizes is a chromAlias bigBed path",
+        "type": "boolean"
+      },
+      "fixScores": {
+        "type": "boolean",
+        "description": "Set a non-integer score (column 5, a standard BED column) to 0 and one above 1000 to 1000 (-fixScores)"
+      }
+    },
+    "required": [
+      "filePath",
+      "content",
+      "chromSizes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "type": "string",
+        "description": "File written"
+      },
+      "itemCount": {
+        "type": "integer",
+        "description": "Items"
+      },
+      "chromosomes": {
+        "type": "integer",
+        "description": "Chromosomes with items"
+      },
+      "fieldCount": {
+        "type": "integer",
+        "description": "Columns per item"
+      },
+      "definedFieldCount": {
+        "type": "integer",
+        "description": "Standard BED columns"
+      },
+      "zoomLevels": {
+        "type": "integer",
+        "description": "Zoom levels"
+      }
+    },
+    "required": [
+      "filePath",
+      "itemCount",
+      "chromosomes",
+      "fieldCount",
+      "definedFieldCount",
+      "zoomLevels"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "filePath, content or chromSizes cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Unsorted or invalid item or line, unknown chromosome, invalid autoSql, .2bit or chromAlias file"
+    },
+    {
+      "code": 1003,
+      "message": "sizesIs2Bit and sizesIsChromAliasBb both set, or the file does not exist"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "out.bb",
+        "content": "chr1\t10\t50\ta\t100\t+\nchr1\t30\t80\tb\t200\t-\n",
+        "chromSizes": "chr1\t10000\n"
+      },
+      "output": {
+        "filePath": "out.bb",
+        "itemCount": 2,
+        "chromosomes": 1,
+        "fieldCount": 6,
+        "definedFieldCount": 6,
+        "zoomLevels": 1
+      }
+    }
+  ]
+}

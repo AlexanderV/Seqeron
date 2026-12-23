@@ -368,17 +368,12 @@ public class Plan7ProfileHmm_ForwardBackwardDifferential_Tests
         switch (kind)
         {
             case 'S':
-                // Absolute start (i=0). The all-delete entry B->D1 is available ONLY here — RunGlocal
-                // sets prevD[1] at i=0 and never re-derives D1 inside the loop (line ~353: fromM=-inf
-                // for node 1). The match entry, by contrast, floats (handled via B below).
-                yield return ('B', 0, 0.0, false);            // enter the (floating) begin
-                yield return ('D', 1, t.Trans[0][2], false);  // all-delete start (no free prefix)
-                break;
-            case 'B':
-                // The BEGIN is score 0 at EVERY column (RunGlocal line ~335: fromM = 0 for node 1),
-                // so M1 may be entered at any residue — the prefix floats free. Zero-cost B->B skip.
-                yield return ('B', 0, 0.0, true);             // skip a leading residue (free)
-                yield return ('M', 1, t.Trans[0][0], true);   // B->M1 (TMM slot of BEGIN node)
+                // BEGIN exists before the first residue only: HMMER generic_viterbi.c sets B to 0 in row 0, and with target length 0
+                // (no N state) to -inf in every later row. No residue may precede the path. An earlier version of this enumerator let
+                // BEGIN float over a free prefix, as the implementation did; p7_GViterbi/p7_GForward show that it does not
+                // (ProteinMotifFinder_BundledHmmsearchReal_Tests.GlocalScores_EqualHmmerUniglocalCoreProfile).
+                yield return ('M', 1, t.Trans[0][0], true);
+                yield return ('D', 1, t.Trans[0][2], false);
                 break;
             case 'M':
                 if (k < m)

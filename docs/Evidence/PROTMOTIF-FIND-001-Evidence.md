@@ -145,8 +145,8 @@ All non-PROSITE patterns in the `CommonMotifs` dictionary are verified against p
 
 Scoring uses information content (IC) per Schneider & Stephens (1990):
 
-- **CalculateMotifScore:** IC = Σ log₂(20 / allowed_count) for each constrained position. Unconstrained positions (any amino acid) contribute 0 bits. Fixed positions contribute log₂(20) ≈ 4.32 bits.
-- **CalculateEValue:** E = (N − L + 1) × 2^(−IC), where N = sequence length, L = motif length, IC = total information content. This is the expected number of random matches assuming uniform amino acid distribution.
+- **`MotifMatch.Score`:** IC = Σ log₂(20 / allowed_count) for each constrained position. Unconstrained positions (any amino acid) contribute 0 bits. Fixed positions contribute log₂(20) ≈ 4.32 bits.
+- **`MotifMatch.EValue`:** E = (N − L + 1) × Π P, where N = sequence length, L = match length and P = summed Swiss-Prot frequency of the residues accepted at a position (Nevill-Manning, Wu & Brutlag 1998); see PROTMOTIF-PATTERN-001. (Until the 2026-12 review: uniform background, 2^(−IC).)
 
 ## Overlapping Match Behavior
 

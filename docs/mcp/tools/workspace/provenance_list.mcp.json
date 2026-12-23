@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "provenance_list",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "ProvenanceLog.Read",
+  "docRef": "Seqeron.Mcp.Workspace/Provenance.cs#L127",
+  "description": "Return the provenance records of the tool calls of this workspace in call order (tool, version, inputs with SHA-256, parameters, outputs, status).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records (N >= 0); omit for all." }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "Provenance records in call order.",
+    "items": {
+      "type": "object",
+      "properties": {
+        "schema": { "type": "string", "description": "Record schema id (seqeron.provenance/1)" },
+        "id": { "type": "string", "description": "Record id" },
+        "server": { "type": "string", "description": "Name and version of the server that ran the call (PROV-O agent)" },
+        "tool": { "type": "string", "description": "Tool name (PROV-O activity)" },
+        "toolVersion": { "type": "string", "description": "Tool version" },
+        "startedAt": { "type": "string", "description": "ISO 8601 start time (prov:startedAtTime)" },
+        "endedAt": { "type": "string", "description": "ISO 8601 end time (prov:endedAtTime)" },
+        "inputs": {
+          "type": "array",
+          "description": "Input entities (prov:used).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string" },
+              "size": { "type": "integer" },
+              "sha256": { "type": "string" }
+            },
+            "required": ["path", "size", "sha256"]
+          }
+        },
+        "parameters": { "type": "object", "description": "Parameter name to value, as strings" },
+        "inputsHash": { "type": "string", "description": "SHA-256 of the RFC 8785 canonical text of tool, version, inputs and parameters" },
+        "outputs": {
+          "type": "array",
+          "description": "Output entities (prov:wasGeneratedBy).",
+          "items": { "$ref": "#/outputSchema/items/properties/inputs/items" }
+        },
+        "status": { "type": "string", "enum": ["ok", "failed", "cancelled"], "description": "Outcome of the call" },
+        "error": { "type": "string", "description": "Failure message; omitted when the call succeeded" },
+        "limitations": { "type": "array", "items": { "type": "string" }, "description": "Validated-envelope notes recorded by the call" },
+        "disclaimer": { "type": "string", "description": "Research-grade, alpha, not for clinical or diagnostic use." }
+      },
+      "required": ["schema", "id", "server", "tool", "toolVersion", "startedAt", "endedAt", "inputs", "parameters", "inputsHash", "outputs", "status", "limitations", "disclaimer"]
+    }
+  },
+  "errors": [
+    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." },
+    { "code": 1001, "message": "last must not be negative: it is the number of records to return, counted back from the newest. (Parameter 'last')" }
+  ],
+  "examples": [
+    {
+      "name": "One recorded call",
+      "input": {},
+      "output": [
+        {
+          "schema": "seqeron.provenance/1",
+          "id": "7c0a1d8e6b4f42a39d5e1f2a3b4c5d6e",
+          "server": "Seqeron.Mcp.Population 1.0.0",
+          "tool": "diversity_statistics",
+          "toolVersion": "1.0.0",
+          "startedAt": "2026-12-23T10:00:00+00:00",
+          "endedAt": "2026-12-23T10:00:00.421+00:00",
+          "inputs": [
+            { "path": "reads/s1.fq", "size": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }
+          ],
+          "parameters": { "k": "21" },
+          "inputsHash": "489fac332eac54bfc52445d37bce6d6d5e037d632ce85fba50b3cfef5d46fc81",
+          "outputs": [
+            { "path": "out/diversity.tsv", "size": 10, "sha256": "4542a99435de47f069ad4add66de99a9da529019a15af4ccf4544fb7e465729b" }
+          ],
+          "status": "ok",
+          "limitations": ["LimitationPolicy: Strict"],
+          "disclaimer": "Research-grade, alpha, not for clinical or diagnostic use."
+        }
+      ]
+    },
+    {
+      "name": "Only the most recent record (a failed call)",
+      "input": { "last": 1 },
+      "output": [
+        {
+          "schema": "seqeron.provenance/1",
+          "id": "b51d7f0c2a3e4d5f6071829a3b4c5d6e",
+          "server": "Seqeron.Mcp.Population 1.0.0",
+          "tool": "fst",
+          "toolVersion": "1.0.0",
+          "startedAt": "2026-12-23T10:02:11+00:00",
+          "endedAt": "2026-12-23T10:02:11.003+00:00",
+          "inputs": [],
+          "parameters": { "estimator": "hudson" },
+          "inputsHash": "284840febb7b07500abe01b4f11508b293c16a9123d1654fa17d5cbd277d9b28",
+          "outputs": [],
+          "status": "failed",
+          "error": "The two populations' per-locus allele frequency counts must match.",
+          "limitations": [],
+          "disclaimer": "Research-grade, alpha, not for clinical or diagnostic use."
+        }
+      ]
+    }
+  ]
+}

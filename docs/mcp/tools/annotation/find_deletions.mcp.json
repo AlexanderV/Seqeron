@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VariantCaller.FindDeletions",
   "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L196",
-  "description": "Detect only deletions between two DNA sequences.",
+  "description": "Detect only deletions between two DNA sequences (affine-gap alignment; one variant per deleted block, alternateAllele '-').",
   "inputSchema": {
     "type": "object",
     "properties": {

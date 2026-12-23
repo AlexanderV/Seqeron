@@ -112,7 +112,7 @@ Plan7 local+glocal DP проти незалежного перебору шля�
 | 83 | ☐ | PROTMOTIF-PROSITE-001 | ProteinMotif | PROSITE engine | Regex from PROSITE pattern | Same matches |
 | 84 | ☐ | PROTMOTIF-DOMAIN-001 | ProteinMotif | Domain predictor | HMM profile scan | Correlated domains |
 | 85 | ☐ | EPIGEN-CPG-001 | Epigenetics | CpG island detector | Sliding window O/E calc | Same islands |
-| 86 | ☐ | ONCO-IMMUNE-001 | Oncology | Immune infiltration | ssGSEA manual calc | Correlated scores |
+| 86 | ☑ | ONCO-IMMUNE-001 | Oncology | Immune infiltration: ESTIMATE ssGSEA (average ranks, common-gene overload), NNLS | REF: base-R re-expression of ESTIMATE `estimateScore()` (tied integer data); `scipy.optimize.nnls` | scores ≤ 1e-9 (R); NNLS residual 1e-9, unique solution 1e-8 (ImmuneAnalyzer_EstimateReference_Tests, ImmuneAnalyzer_NnlsReference_Tests; B26 2026-12-23) |
 | 87 | ☐ | ONCO-SOMATIC-001 | Oncology | Somatic caller | Mutect2-style manual calc | Concordant call set |
 | 88 | ☑ | ONCO-VAF-001 | Oncology | CalculateVAF | REF: alt/total by hand | exact |
 | 89 | ☐ | ONCO-DRIVER-001 | Oncology | Driver scoring | OncoKB / dN-dS reference | Concordant driver ranking |
@@ -271,9 +271,9 @@ Plan7 local+glocal DP проти незалежного перебору шля�
 | 242 | ☐ | PRIMER-DIMER-001 | MolTools | C# ntthal DP | primer3-py calc_homodimer/heterodimer | ΔG/Tm to machine precision on contiguous optima |
 | 243 | ☐ | PROBE-LNATM-001 | MolTools | C# LNA NN | MELTING 5 | Tm ±0.2°C |
 | 244 | ☐ | PROBE-EVALUE-001 | MolTools | C# Karlin-Altschul | NCBI BLAST stats / published λ | λ≈1.374, E within tolerance |
-| 245 | ☐ | MHC-NN-001 | Oncology | C# MHCflurry port | mhcflurry 2.1.5 (models_class1_pan) | IC50 < 0.03% |
-| 246 | ☐ | MHC-MATRIX-001 | Oncology | C# SMM/BIMAS | published worked examples / IEDB (caller matrix) | exact on anchor cases |
-| 247 | ☑ | IMMUNE-NUSVR-001 | Oncology | C# deconvolution numeric kernels (Gaussian elim, Pearson, z-score, RMSE) | REF: hand-derived closed-form values | exact within 1e-10 (1e-9 for 3×3 solve) |
+| 245 | ☐ | MHC-NN-001 | Oncology | C# MHCflurry port | mhcflurry 2.0.6 / 2.1.5 / 2.5.45 (models_class1_pan 20200610; 49 cases, 18 alleles, lengths 5-15; B26 2026-12-23) | ensemble 2.3e-7, per network 1.4e-6 rel. (IC50 < 0.03%) |
+| 246 | ☐ | MHC-MATRIX-001 | Oncology | C# SMM/BIMAS | IEDB mhc_i SMM code + live IEDB API (HLA-A*02:01 9-mer: 50.95 / 2931.64 / 48.65 nM); bundled BIMAS A*02:01 table vs the epytope 4.0.1 formula and four published BIMAS scores (Shao 2020 Table 1); IEDB SMM / SMMPMBEC dump check is opt-in | exact on anchor cases |
+| 247 | ☑ | IMMUNE-NUSVR-001 | Oncology | C# CIBERSORT core + pipeline (`RunCibersort`, LIBSVM ν-SVR port, quantile normalisation, R-compatible permutation stream) and numeric kernels (Gaussian elim, Pearson, z-score) | REF: R `e1071::svm` / `preprocessCore` / `set.seed`+`sample` (CIBERSORT script re-expressed); closed-form kernel values | fractions 1e-9…1e-10, P-values 1e-12, solver coefficients 1e-12; kernels exact within 1e-10 (ImmuneAnalyzer_CibersortReference_Tests; B26 2026-12-23) |
 | 248 | ☐ | META-CHECKM-001 | Metagenomics | C# CheckM formula | CheckM markerSets.py | completeness/contamination exact on synthetic bin |
 | 249 | ☐ | META-TETRA-001 | Metagenomics | C# TETRA z-score | TETRA reference (Teeling) | z-vector ±1e-6 |
 | 250 | ☑ | SPLICE-MAXENT3-001 | Splicing | C# score3 | MaxEntScan score3.pl (CPAN port) + maxentpy | 200 025 windows identical to score3.pl (max abs Δ 1.4e-14), bit-identical to maxentpy (B11 F22; `docs/Evidence/SPLICE-ACCEPTOR-001-Evidence.md` Dataset 5) |

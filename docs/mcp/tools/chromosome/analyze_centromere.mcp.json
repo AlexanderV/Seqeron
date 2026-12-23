@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnalyzeCentromere",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L504",
-  "description": "Locate the centromere region of a chromosome sequence by alpha-satellite-like repeat content and classify its type per Levan et al. (1964).",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L135",
+  "description": "Predict the centromere region of a chromosome sequence as the largest region of the most abundant tandem repeat with a 100-200 bp monomer (Melters et al. 2013) and classify its type per Levan et al. (1964).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -22,13 +22,13 @@
       },
       "windowSize": {
         "type": "integer",
-        "description": "Scan window size in bp.",
+        "description": "Shortest region reported, in bp; arrays up to half of it apart are joined.",
         "default": 100000,
         "exclusiveMinimum": 0
       },
       "minAlphaSatelliteContent": {
         "type": "number",
-        "description": "Minimum alpha-satellite-like repeat content to call a centromere.",
+        "description": "Minimum fraction of the region covered by the repeat, alpha satellite or not.",
         "default": 0.3,
         "minimum": 0,
         "maximum": 1
@@ -44,10 +44,12 @@
       "end": { "type": ["integer", "null"], "description": "Centromere end (bp), null if not detected." },
       "length": { "type": "integer", "description": "Centromere length (bp) = end - start, 0 if not detected." },
       "centromereType": { "type": "string", "description": "Metacentric | Submetacentric | Subtelocentric | Acrocentric | Telocentric | Unknown (Levan 1964)." },
-      "alphaSatelliteContent": { "type": "number", "description": "Repeat-content score of the best window (>= 0)." },
-      "isAcrocentric": { "type": "boolean", "description": "True when centromereType is Acrocentric." }
+      "alphaSatelliteContent": { "type": "number", "description": "Fraction of the region covered by human alpha-satellite monomers, 0-1." },
+      "isAcrocentric": { "type": "boolean", "description": "True when centromereType is Acrocentric." },
+      "tandemRepeatContent": { "type": "number", "description": "Fraction of the region covered by the candidate repeat, 0-1." },
+      "monomerLength": { "type": "integer", "description": "Length of the candidate monomer in bp, 0 if not detected." }
     },
-    "required": ["chromosome", "length", "centromereType", "alphaSatelliteContent", "isAcrocentric"]
+    "required": ["chromosome", "length", "centromereType", "alphaSatelliteContent", "isAcrocentric", "tandemRepeatContent", "monomerLength"]
   },
   "errors": [
     { "code": 1001, "message": "Sequence cannot be null or empty" },
@@ -57,14 +59,14 @@
   ],
   "examples": [
     {
-      "name": "Uniform highly-repetitive sequence (metacentric)",
-      "input": { "chromosomeName": "chr1", "sequence": "AAAAA…(300000×A)", "windowSize": 10000, "minAlphaSatelliteContent": 0.3 },
-      "output": { "chromosome": "chr1", "start": 0, "end": 295000, "length": 295000, "centromereType": "Metacentric", "alphaSatelliteContent": 1.0, "isAcrocentric": false }
+      "name": "Alpha-satellite array between runs of N (subtelocentric)",
+      "input": { "chromosomeName": "chr1", "sequence": "N…(2000)CATTCTCAG…(171 bp × 100)N…(30000)", "windowSize": 10000, "minAlphaSatelliteContent": 0.3 },
+      "output": { "chromosome": "chr1", "start": 2000, "end": 19100, "length": 17100, "centromereType": "Subtelocentric", "alphaSatelliteContent": 1.0, "isAcrocentric": false, "tandemRepeatContent": 1.0, "monomerLength": 171 }
     },
     {
       "name": "Random non-repetitive sequence (undetected)",
       "input": { "chromosomeName": "chr1", "sequence": "…(500000 random ACGT)", "windowSize": 50000, "minAlphaSatelliteContent": 0.3 },
-      "output": { "chromosome": "chr1", "start": null, "end": null, "length": 0, "centromereType": "Unknown", "alphaSatelliteContent": 0.0, "isAcrocentric": false }
+      "output": { "chromosome": "chr1", "start": null, "end": null, "length": 0, "centromereType": "Unknown", "alphaSatelliteContent": 0.0, "isAcrocentric": false, "tandemRepeatContent": 0.0, "monomerLength": 0 }
     }
   ]
 }

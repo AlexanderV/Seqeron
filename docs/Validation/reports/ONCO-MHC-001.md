@@ -1,11 +1,60 @@
-# Validation Report: ONCO-MHC-001 — MHC-Peptide Binding Classification
+# Validation Report: ONCO-MHC-001 — MHC-Peptide Binding Classification, matrix predictors and MHCflurry affinity network
 
-- **Validated:** 2026-06-26 (fresh re-validation after the 8–11 → 8–14 length-window fix, commit 66c24491; supersedes 2026-06-25)   **Area:** Oncology
-- **Canonical method(s):** `OncologyAnalyzer.MhcClassIMaxPeptideLength` (now 14), `IsValidPeptideLength(int, MhcClass)`, `GenerateNeoantigenPeptides(...)` default window, `ClassifyBindingAffinity(double)`, `ClassifyBindingRank(double, MhcClass)`, `ClassifyMhcBinding(int, double, MhcClass)`; and the MHCflurry pan-allele predictor `MhcflurryAffinityPredictor.EncodePeptide` / `PredictIc50` / `PredictAndClassify` (`src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs:7954,8268,8025`; `MhcflurryAffinityPredictor.cs:250,408,640`).
-- **Stage A verdict:** PASS (length window 8–14 = full NetMHCpan-4.1 class I window, now matching source exactly — the prior 8–11 PASS-WITH-NOTES divergence is resolved)
+- **Validated:** 2026-06-14 (classification), 2026-06-25 / 2026-06-26 (matrix predictors, MHCflurry, 8–14 length window); re-validated 2026-12-23 (B26 review and audit round 1)   **Area:** Oncology
+- **Canonical method(s):** `OncologyAnalyzer.ClassifyBindingAffinity`, `ClassifyBindingRank`, `IsValidPeptideLength`, `MhcClassIMaxPeptideLength` (14), `ClassifyMhcBinding`, `PredictIc50Smm`, `PredictBindingHalfLifeBimas`, `PredictAndClassifySmm`, `LoadScoringMatrix`, `LoadIedbSmmMatrix`, `LoadBundledBimasMatrix`, `GetBundledBimasAlleles` (all in `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs`) and `MhcflurryAffinityPredictor` (`EncodePeptide`, `PredictIc50`, `PredictAndClassify`, `LoadWeightPack`)
+- **Stage A verdict:** PASS
 - **Stage B verdict:** PASS
+- **State:** CLEAN for the implemented surface; the absent parts are listed below as stated boundaries.
+- **Evidence:** `docs/Evidence/ONCO-MHC-001-Evidence.md` (shared with MHC-MATRIX-001; see also `docs/Validation/reports/MHC-MATRIX-001.md`). Test spec: `tests/TestSpecs/ONCO-MHC-001.md`.
+
+## Current state
+
+| Part | State |
+|---|---|
+| Classification (IC50 50 / 500 nM, %Rank class I 0.5 / 2, class II 2 / 10, strict `<`; class I length 8–14, class II 13–25) | Implemented, sourced (Reynisson 2020, IEDB, Sette 1994, Roomp 2010). |
+| Matrix predictors | BIMAS product rule and SMM `IC50 = 10^(offset + Σ)` implemented and sourced (details in MHC-MATRIX-001). **BIMAS 8-/9-mer tables of 33 alleles are bundled** (`LoadBundledBimasMatrix`; epytope 4.0.1, BSD-3-Clause; 41 tables; `Resources/bimas_hla_class1.tsv`; notice `Resources/BIMAS_NOTICE.txt`); four independently published whole-peptide BIMAS scores are reproduced (Shao, Liu & Yang 2020). |
+| IEDB SMM / SMMPMBEC | Not embedded (package licence NPOSL 3.0 = copyleft on distributed copies; owner decision). `LoadIedbSmmMatrix` plus `tools/review/oracles/B26/iedb_smm_dump.py` and an opt-in `[Explicit]` test (`SEQERON_IEDB_SMM_DIR`) let a user load their own copy; 268 SMM + 270 SMMPMBEC matrices of IEDB_MHC_I-3.1.7 reproduce `seqpredictor.py`, and the HLA-A\*02:01 9-mer reproduces the IEDB web API. |
+| MHCflurry 2.0 affinity network | Ported (Apache-2.0): encoder, pseudosequence table, forward pass, ensemble; one ensemble member embedded as the CI fixture, the full pack is loaded by the caller (`LoadWeightPack`). Oracle: `mhcflurry` 2.1.5. |
+
+### What is still absent (stated precisely)
+
+- **BIMAS 10-mer tables** — BLOCKED (A1-13). Sources tried: `www-bimas.cit.nih.gov` and `bimas.dcrt.nih.gov` (HTTP 502 through the proxy), `web.archive.org` (egress policy 403), Parker 1994 at `journals.aai.org` / `jimmunol.org` (403 Cloudflare), Semantic Scholar (not open access), the PMC table page (browser-check page), epytope 4.0.1 and `master` (8- and 9-mers only; raw GitHub 404 for `A_0201_10.py`, `B_0702_10.py`, `A_0101_10.py`), WebSearch (no 10-mer table found).
+- **BIMAS alleles outside the 41 bundled tables.**
+- **IEDB SMM / SMMPMBEC matrices** — not embedded (owner decision).
+- **NetMHCpan-style trained models** (the proprietary NetMHCpan-4.1 ANN) — not implemented.
+- **MHCflurry presentation / antigen-processing models** — **not implemented yet.** MHCflurry is Apache-2.0 with open weights, so this is not a vendor or licence barrier.
+- The full 10-network MHCflurry ensemble (about 80 MB of weights) is not embedded, for repository size; the caller loads it with `LoadWeightPack`.
+
+The earlier statements that "no redistributable, cross-verifiable BIMAS matrix is obtainable", that "the BIMAS server is a defunct CGI", that "Parker 1994 is paywalled" (as a reason for not bundling) and that "IEDB SMM matrices are non-commercial / incompatible with embedding in an MIT library" are withdrawn: the first was wrong (epytope redistributes the tables under BSD-3-Clause), and the last is replaced by the exact licence reading in the Evidence file (NPOSL 3.0 §1(a)/(b)/(c), §5, §17(a)/(d): copyleft, owner decision). The paper by Peters & Sette (2005) is CC BY 2.0.
+
+## Stage A — Description (current)
+
+- Classification cutoffs and length windows: unchanged since 2026-06-26 and still traced to Reynisson et al. 2020 (class I "%Rank < 0.5% / < 2%", class II "< 2% / < 10%", class I lengths 8–14), IEDB (<50 nM high, <500 nM intermediate), Sette 1994 and Roomp 2010 (see history below).
+- SMM scale and BIMAS product rule: sources and cross-checks in `docs/Validation/reports/MHC-MATRIX-001.md`.
+- Bundled BIMAS tables: values parsed (never executed) from the epytope 4.0.1 wheel; exact 2-significant-digit decimals (distance to epytope's ln values 4.95e-12); canonical-dump SHA-256 `b0fd5f28e28955071ed985e4f4da2fb666b57420fd8dbe40dfe67cf6b96c4359` (147,719 bytes, 7,220 coefficients + 41 constants); resource 150,173 bytes, sha256 `05b2a1b01d5b0d78fa4f85e372bdbb32fcb5032b63721c4a15fa702c60f7f9e5`. epytope file stems that needed mapping: `B_40_9` → `HLA-B*40` (a group table distinct from `B_4001_9`) and `B_0401_9` → `HLA-B*04:01` (epytope's label; not an IMGT/HLA allele; the NIH label was not readable). Parker 1994's own table and the BIMAS server were not opened in this round.
+
+**Stage A verdict: PASS.**
+
+## Stage B — Implementation (current)
+
+- Code: the classifiers realise the strict-`<` nested-threshold model; the predictors are the sourced rules; `LoadBundledBimasMatrix` / `GetBundledBimasAlleles` read the embedded resource lazily and thread-safely (`Lazy<T>`), validate it strictly (corrupt resource → `InvalidOperationException`), normalise allele spellings, and return immutable shared matrices; unknown allele or missing length → `ArgumentException` naming the bundled set.
+- Tests: `OncologyAnalyzer_ClassifyMhcBinding_Tests.cs` (classification, rules, loaders; 71 tests), `OncologyAnalyzer_BundledBimasMatrix_Tests.cs` (59 tests, new), `OncologyAnalyzer_IedbSmmDump_Tests.cs` (7 opt-in tests, new), `MhcflurryAffinityPredictor_PredictIc50_Tests.cs`; fuzz, property and metamorphic fixtures for the matrix scorers exist under `Fuzzing/`, `Properties/`, `Metamorphic/`.
+- Oracles: `tools/review/oracles/B26/bimas_tables.py`, `tools/review/oracles/B26/iedb_smm_dump.py`, `tools/review/oracles/B26/mhc_smm_oracle.py`, `tools/review/oracles/B26/mhc_nn_oracle.py`.
+
+**Stage B verdict: PASS.**
+
+### End-state
+**CLEAN** for the implemented surface (see the table above); the boundaries listed under "What is still absent" are stated, with sources tried for the one blocked item (BIMAS 10-mer).
+
+## Runtime enforcement (LimitationPolicy)
+
+The guarded branch "matrix (SMM / BIMAS) pMHC binding prediction" (`Seqeron.Genomics.Core.LimitationCatalog`, id ONCO-MHC-001) has **minimum access mode `Moderate`**: it is allowed under the default `LimitationPolicy.DefaultMode = Moderate` and under Permissive, and throws only under `Strict`; this includes scoring with a bundled BIMAS table (the guard is on `PredictBindingHalfLifeBimas` / `PredictIc50Smm`, not on the matrix source). See [LIMITATIONS.md](../LIMITATIONS.md) › Runtime enforcement. The catalog text was updated on 2026-12-23 (text only; the mode is unchanged).
 
 ---
+
+# History (earlier validation rounds, kept for reference)
+
+> The text below is the historical record of earlier rounds. Where it says that the SMM transform is `50000^(1 − score)`, that the matrix is caller-supplied because it is "defunct / paywalled / non-commercial", or that the class I window is 8–11, it is superseded by the current-state sections above (SMM scale corrected to `10^score` on 2026-12-23; the class I window is 8–14 since 2026-06-26; BIMAS tables bundled on 2026-12-23).
 
 ## 2026-06-26 — Fresh re-validation after the class I length-window widening (8–11 → 8–14)
 
@@ -234,7 +283,3 @@ The MHCflurry trained ensemble weights total ≈ 80 MB of near-incompressible fl
 
 ### End-state
 `dotnet build` 0 warnings/0 errors in changed files; the new fixture `MhcflurryAffinityPredictor_PredictIc50_Tests.cs` 19 passed / 0 failed; full unfiltered suite green (see commit). Classification and defaults unchanged; the neural predictor is opt-in. Validation Status confirmed **☐** (unchanged); Quick-Reference counts unchanged.
-
-## Runtime enforcement (LimitationPolicy)
-
-This unit's guarded branch — matrix (SMM/BIMAS) pMHC scoring from a caller-supplied matrix (no bundled validated matrix) — has **minimum access mode `Moderate`** (`Seqeron.Genomics.Core.LimitationCatalog`). Under the default `LimitationPolicy.DefaultMode = Moderate` it is **allowed** (this guarded branch throws only under `Strict`); see [LIMITATIONS.md](../LIMITATIONS.md) › Runtime enforcement. Additive policy layer; the validated contract and `✅ CLEAN` verdict are unchanged.

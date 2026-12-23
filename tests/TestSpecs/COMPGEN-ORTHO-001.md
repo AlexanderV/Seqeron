@@ -5,7 +5,7 @@
 **Algorithm:** Ortholog identification (Reciprocal Best Hits) and paralog (in-paralog) identification
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -50,6 +50,14 @@
 | `FindOrthologs(genome1Genes, genome2Genes, minIdentity, minCoverage)` | ComparativeGenomics | Canonical | RBH; rewritten to require reciprocity |
 | `FindParalogs(genes, minIdentity, minCoverage)` | ComparativeGenomics | Canonical | within-genome mutual best hits (in-paralogs); new method |
 | `FindReciprocalBestHits(...)` | ComparativeGenomics | Internal | shares the RBH core; covered indirectly |
+
+---
+
+| `SearchProteinHits` / `FindOrthologsByAlignment` / `FindOrthologsFromHits` | ComparativeGenomics | Canonical | Moreno-Hagelsieb RBH on BLOSUM62 bit scores; values locked to blastp 2.12 |
+| `FindInParanoidGroups` / `FindInParanoidGroupsFromHits` | ComparativeGenomics | Canonical | InParanoid seed orthologs, in-paralog confidence, group rules, outgroup |
+
+Alignment-method tests: `Unit/Analysis/ComparativeGenomics_AlignmentOrthology_Tests.cs` (blastp values; InParanoid rules
+worked by hand: confidence 0.5, out-paralog exclusion, 0.05 cut-off, score averaging, merge of equal seed pairs, 50-bit outgroup).
 
 ---
 

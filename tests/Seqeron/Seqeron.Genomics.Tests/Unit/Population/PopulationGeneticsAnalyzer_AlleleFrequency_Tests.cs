@@ -144,14 +144,14 @@ public class PopulationGeneticsAnalyzer_AlleleFrequency_Tests
     /// Source: Edge case handling
     /// </summary>
     [Test]
-    public void CalculateAlleleFrequencies_ZeroSamples_ReturnsZeroZero()
+    public void CalculateAlleleFrequencies_ZeroSamples_IsUndefinedZero()
     {
         var (major, minor) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(0, 0, 0);
 
         Assert.Multiple(() =>
         {
-            Assert.That(major, Is.EqualTo(0));
-            Assert.That(minor, Is.EqualTo(0));
+            Assert.That(major, Is.NaN);
+            Assert.That(minor, Is.NaN);
         });
     }
 
@@ -438,17 +438,17 @@ public class PopulationGeneticsAnalyzer_AlleleFrequency_Tests
     }
 
     /// <summary>
-    /// MAF-M07: Empty genotypes returns 0.
-    /// Source: Edge case handling
+    /// MAF-M07: No called genotype: MAF is undefined (NaN).
+    /// Source: scikit-allel to_frequencies (NaN for allele number 0); PLINK --freq "NA"
     /// </summary>
     [Test]
-    public void CalculateMAF_EmptyGenotypes_ReturnsZero()
+    public void CalculateMAF_EmptyGenotypes_IsUndefined()
     {
         var genotypes = System.Array.Empty<int>();
 
         double maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
 
-        Assert.That(maf, Is.EqualTo(0));
+        Assert.That(maf, Is.NaN);
     }
 
     /// <summary>
@@ -656,6 +656,121 @@ public class PopulationGeneticsAnalyzer_AlleleFrequency_Tests
             Assert.That(filtered[0].Id, Is.EqualTo("V1"));
             Assert.That(filtered[1].Id, Is.EqualTo("V2"));
             Assert.That(filtered[2].Id, Is.EqualTo("V3"));
+        });
+    }
+
+    #endregion
+
+    #region POP-FREQ-001 review 2026-09 (reference values: scikit-allel 1.3.13, PLINK 1.9)
+
+    private static PopulationGeneticsAnalyzer.Variant Variant(string id, double frequency)
+        => new(id, "1", 1, "A", "G", frequency, 20);
+
+    private static IReadOnlyList<int>[] Calls(params int[][] calls) => calls;
+
+    /// <summary>
+    /// PLINK 1.9 --maf 0.1 keeps a variant with allele frequency 0.9 as well as 0.1
+    /// (plink_filter.c enforce_minor_allele_thresholds, SMALL_EPSILON), and --max-maf 0.1 too.
+    /// </summary>
+    [TestCase(0.1, 0.5)]
+    [TestCase(0.0, 0.1)]
+    public void FilterByMAF_ComplementaryFrequenciesAtBound_AreTreatedAlike(double min, double max)
+    {
+        var kept = PopulationGeneticsAnalyzer
+            .FilterByMAF(new[] { Variant("high", 0.9), Variant("low", 0.1) }, min, max)
+            .Select(v => v.Id);
+
+        Assert.That(kept, Is.EqualTo(new[] { "high", "low" }));
+    }
+
+    [Test]
+    public void FilterByMAF_InvalidArguments_Throw()
+    {
+        var one = new[] { Variant("v", 1.5) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.FilterByMAF(one, double.NaN));
+            Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.FilterByMAF(one, 0.01, double.NaN));
+            Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.FilterByMAF(one, 0.3, 0.2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.FilterByMAF(one).ToList());
+            Assert.That(PopulationGeneticsAnalyzer.FilterByMAF(new[] { Variant("na", double.NaN) }, 0), Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// PLINK --freq: 5 AA, 4 AG, 1 GG, 10 missing gives MAF 0.3 over 20 chromosomes.
+    /// </summary>
+    [Test]
+    public void CalculateMAF_MissingGenotypes_AreExcluded()
+    {
+        var genotypes = Enumerable.Repeat(0, 5)
+            .Concat(Enumerable.Repeat(1, 4))
+            .Append(2)
+            .Concat(Enumerable.Repeat(-1, 10))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMAF(genotypes), Is.EqualTo(0.3));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMAF(new[] { -1, -1 }), Is.NaN);
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateMAF(new[] { 0, 3 }));
+        });
+    }
+
+    /// <summary>MAF is computed from allele counts: alt frequency 0.7 folds to exactly 6/20.</summary>
+    [Test]
+    public void CalculateMAF_HighAltFrequency_IsExactComplement()
+    {
+        var genotypes = new[] { 0, 1, 1, 1, 1, 2, 2, 2, 2, 2 };
+
+        Assert.That(PopulationGeneticsAnalyzer.CalculateMAF(genotypes), Is.EqualTo(6.0 / 20.0));
+    }
+
+    /// <summary>2·10^9 individuals per class: allele counts exceed Int32.</summary>
+    [Test]
+    public void CalculateAlleleFrequencies_HugeCounts_DoNotOverflow()
+    {
+        var (p, q) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(2_000_000_000, 2_000_000_000, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p, Is.EqualTo(0.75));
+            Assert.That(q, Is.EqualTo(0.25));
+        });
+    }
+
+    /// <summary>
+    /// scikit-allel GenotypeArray([[[0,1],[1,2],[2,2],[0,-1]]]).count_alleles().to_frequencies()
+    /// = [2/7, 2/7, 3/7].
+    /// </summary>
+    [Test]
+    public void CalculateAlleleFrequencies_MultiallelicCalls_MatchScikitAllel()
+    {
+        var calls = Calls(new[] { 0, 1 }, new[] { 1, 2 }, new[] { 2, 2 }, new[] { 0, -1 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(calls),
+                Is.EqualTo(new[] { 2.0 / 7, 2.0 / 7, 3.0 / 7 }).Within(1e-15));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(calls),
+                Is.EqualTo(2.0 / 7).Within(1e-15));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(
+                    calls, PopulationGeneticsAnalyzer.MinorAlleleDefinition.NonMajor),
+                Is.EqualTo(4.0 / 7).Within(1e-15));
+        });
+    }
+
+    [Test]
+    public void CalculateMultiallelicMAF_MonomorphicAndUncalled()
+    {
+        var uncalled = Calls(new[] { -1, -1 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(Calls(new[] { 0, 0 })), Is.EqualTo(0));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(uncalled), Is.Empty);
+            Assert.That(PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(uncalled), Is.NaN);
         });
     }
 

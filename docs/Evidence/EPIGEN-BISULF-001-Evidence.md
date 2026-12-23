@@ -57,6 +57,19 @@
 
 1. **Weighted methylation level (verbatim quote of the definition):** "Weighted DNA methylation was calculated for CG sites by dividing the total number of aligned methylated reads by the total number of methylated plus unmethylated reads" (Schultz et al. 2012). For a per-site fraction f = methylated/coverage, this equals Σ(f·coverage) / Σ(coverage) over the context's sites.
 
+### Campaign review B15 (2026-12-23) — sources opened and executed
+
+All run unmodified; fixtures under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+
+1. **Bismark v0.24.2 `bismark`, sub `methylation_call`** (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/bismark; Perl). `CT` branch (original top strand): read = genomic at a `C` → methylated (`Z`/`X`/`H` by downstream context), read `T` at a genomic `C` → unmethylated (`z`/`x`/`h`), any other mismatch `.`, `N` in the context `U`/`u`; `GA` branch (original bottom): forward `G` kept → methylated, `A` → unmethylated, context from the one/two upstream bases. Run on 300 random genomes (30–120 nt, 3 % N) × 1–12 simulated reads (CT and GA, methylated fraction 0–1, 2 % substitution + 2 % N noise), aggregated per (position, strand): `bismark_bisulfite_oracle.tsv` (16,364 calls). C# = Perl for every (position, strand, type, methylated, coverage).
+2. **Bismark v0.24.2 `coverage2cytosine`, `--merge_CpG` / `--discordance`** (Perl, `combine_CpGs_to_single_CG_entity`): top (+, at C) and bottom (−, at C+1) lines of each CpG are pooled (`m1+m2`, `u1+u2`), written only if pooled coverage > 0; with `--discordance D` a pair whose two strands are both measured and whose percentages (sprintf `%.6f`) differ by more than D is written to `discordant_CpG_evidence.cov` instead. Run on 60 random genomes with random strand counts (incl. missing strands, zero-coverage lines, D ∈ {none,10,25,50}): `bismark_merge_oracle.tsv` (merged lines + 106 discordant pairs). C# = Perl.
+3. **methylpy 1.4.7 `methylpy/call_mc_se.py`, `calculate_non_conversion_rate`** (PyPI sdist; function executed verbatim in Python on synthetic allc files): non-conversion = Σ `mc` / Σ `total` over the control chromosome or `chrom:start-end` range. 10 control sets in `methylpy_non_conversion_oracle.tsv`; C# `EstimateNonConversionRate` = methylpy to 1e-15.
+4. **Schultz et al. 2012** (PMC3523709, full text): "In the case of CG sites, it is generally safe to combine the read counts from both strands (i.e., count the symmetric sites as one unit)"; Box 1: "the estimated non-conversion rate can be subtracted from the mean or weighted methylation levels"; the binomial test background is the bisulfite non-conversion rate.
+5. **methylKit** `unite(destrand=TRUE)` documentation (search snippets only): merges both strands of a CpG, intended for CpG only.
+6. **Not obtainable/not opened:** cgmaptools `mergestrand` (script not found at raw.githubusercontent.com), the Bismark user guide text on lambda conversion efficiency (master branch is now a Rust rewrite without the old docs path; v0.15.0 PDF cited in the original evidence).
+
+Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p = 0.01), [1837, 2167] (p = 0.1); at n = 7000, p = 0.02 / n = [0.01386, 0.02686].
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -114,7 +127,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Coordinate base** — Positions are 0-based offsets into the supplied sequence (matches sibling `FindCpGSites`/`FindMethylationSites`). Frommer/Bismark are silent on the internal index base; this is an API convention, not correctness-affecting for the values.
-2. **ASSUMPTION: Single-strand conversion** — `SimulateBisulfiteConversion` converts only the supplied strand and does not synthesize/merge the complementary strand. Justified by Frommer's strand-specific protocol (each strand is a separate molecule); a two-strand merge is a different operation and out of scope.
+2. **ASSUMPTION: One strand per conversion call** — `SimulateBisulfiteConversion` converts one strand (top by default; bottom G→A with `reverseStrand`) and does not synthesize the complementary strand. Justified by Frommer's strand-specific protocol (each strand is a separate molecule); merging two strands of a CpG after calling is `MergeStrands` (Bismark `--merge_CpG`).
 
 ---
 
@@ -135,8 +148,27 @@
 3. Babraham Bioinformatics. Bismark Bisulfite Mapper – User Guide v0.15.0 (2016). https://www.bioinformatics.babraham.ac.uk/projects/bismark/Bismark_User_Guide_v0.15.0.pdf
 4. Schultz MD, Schmitz RJ, Ecker JR (2012). 'Leveling' the playing field for analyses of single-base resolution DNA methylomes. Trends Genet. 28(12):583–585. https://doi.org/10.1016/j.tig.2012.10.012
 
+## Audit A16 + A18 (B15)
+
+- Bismark v0.24.2 `bismark_methylation_extractor` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2): `--ignore*` trimming, `--no_overlap`
+  (default for paired-end), `M-bias.txt`. Run as oracle with only its progress `sleep` calls removed; XM strings from the unmodified
+  `methylation_call`. 240 cases / 8251 calls, all equal.
+- methylKit `src/methCall.cpp` `processBismarkAln`: a base below `minqual` is not counted.
+- Over-conversion: Frommer et al. 1992 (PNAS 89:1827) and Clark et al. 1994 (NAR 22:2990). Only search snippets of Clark 1994 were seen
+  (conversion conditions under which 5mC is non-reactive); no over-conversion rate was taken from either, so it is a caller parameter
+  with default 0.
+
+## Audit A17 (B15) — read alignment
+
+- Bismark v0.24.2 `bismark` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/bismark) and `bismark_genome_preparation`: read C->T / G->A conversion, four strand instances (idx0 OT, idx1 OB, idx2 CTOT, idx3 CTOB; directional 0-1, non-directional 0-3, PBAT 2-3), bowtie2 options (`--score_min L,0,-0.2 --ignore-quals`, default `--sensitive`, rdg/rfg 5,3), `check_results_single_end` decision rule, chromosome-end extraction failure, `calc_mapq`, `methylation_call` on the read-aligned string. Run as oracle with bowtie2 2.5.2 (apt) and samtools 1.19.2; the only instrument change is two extra SAM tags (`ZA:Z` alignment score, `ZB:Z` second-best) so that AS / XS can be compared; `bismark_methylation_extractor` without its `sleep` calls.
+- 714 simulated reads (seed fixed; two chromosomes, 50 kb, repeats, mutated copies, gapped reads, reads at chromosome ends): C# equals Bismark for every read in the three modes (nd 389 unique / 79 ambiguous / 243 unaligned / 3 context-unavailable; d 263/49/400/2; pbat 128/30/553/3) and per-cytosine calls are identical (0 differences). The committed corpus is a 300-read subset with the oracle TSVs.
+- The Bowtie 2 engine is the library's own port (`SequenceAssembler.AlignRead`), itself validated against bowtie2 (B10); no alignment algorithm is re-implemented here.
+- Network: only raw.githubusercontent.com and PyPI/apt were used; no personal data was sent.
+
 ---
 
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: Campaign review B15 — Bismark/methylpy oracles, bottom strand, contexts, non-conversion estimate, strand merging, seeded simulation.
+- **2026-12-23**: Audit A17 (B15) — Bismark read alignment (single-end), gapped-read calling, MCP `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.

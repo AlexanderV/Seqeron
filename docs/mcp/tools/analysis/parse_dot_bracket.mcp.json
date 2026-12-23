@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.ParseDotBracket",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2173",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2426",
   "description": "Parse dot-bracket notation into a list of base-pair coordinates. Supports the ()/[]/{}/<> bracket families and the A-Z/a-z letter pairs (Aa ... Zz) as independent pseudoknot systems; unpaired symbols are skipped. Best-effort by default (unmatched closers ignored); strict=true rejects unbalanced input like vrna_ptable_from_string. Empty input is rejected at the MCP layer (the library returns an empty list).",
   "inputSchema": {
     "type": "object",
@@ -33,8 +33,8 @@
     "required": ["pairs"]
   },
   "errors": [
-    { "code": 1001, "message": "Dot-bracket string cannot be null or empty" },
-    { "code": 1001, "message": "strict=true and the structure is unbalanced (unmatched opening or closing symbol)" }
+    {"code": 1001, "message": "Dot-bracket string cannot be null or empty", "condition": "dotBracket is null or empty (MCP layer; the library itself returns an empty pair list)"},
+    {"code": 1001, "message": "Dot-bracket string is not balanced (unmatched opening or closing symbol).", "condition": "strict = true and unbalanced"}
   ],
   "examples": [
     {

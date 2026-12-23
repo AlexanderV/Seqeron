@@ -3,7 +3,7 @@
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.CalculateMSIScore(int, int)`, `ClassifyMSIStatus(double)`, `ClassifyBethesdaPanel(int, int)`, `DetectMSI(IEnumerable<bool>)` (plus public constants `MsiHighScoreThreshold`, `BethesdaMsiHighMarkerCount`, `BethesdaMsiLowMarkerCount`, enum `MsiStatus`, record `MsiResult`)
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS
+- **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Scope
 
@@ -14,7 +14,7 @@ The unit implements the **scoring-and-classification layer** of MSI detection:
 - End-to-end `DetectMSI` over per-locus boolean stability flags.
 
 The upstream per-locus instability call (chi-square comparison of tumor-vs-normal repeat-length
-distributions, FDR 0.05) is explicitly out of scope and accepted as boolean input — this is a
+distributions, FDR 0.05) is explicitly out of scope and accepted as boolean input — this is a **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 documented, reasonable simplification.
 
 ## Stage A — Description
@@ -44,7 +44,7 @@ documented, reasonable simplification.
 - MSI score = u / n (unstable loci ÷ valid loci), reported as fraction in [0,1] — matches MSIsensor2
   README verbatim and Niu 2014 ("percentage of somatic sites").
 - Continuous MSI-H: score ≥ 0.20 (inclusive) — matches MSIsensor2 README verbatim.
-- Bethesda: ≥2→MSI-H, 1→MSI-L, 0→MSS — matches Boland 1998 (and revised-Bethesda fraction form).
+- Bethesda: ≥2→MSI-H, 1→MSI-L, 0→MSS — matches Boland 1998 (and revised-Bethesda fraction form). **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ### Edge-case semantics (sourced)
 - n = 0 → score undefined (division by zero) → must throw. ✓
@@ -60,7 +60,7 @@ documented, reasonable simplification.
 - Bethesda 0/5→MSS, 1/5→MSI-L, 2/5→MSI-H, 5/5→MSI-H — Boland 1998.
 
 ### Findings / divergences (Stage A)
-- **Threshold choice is defensible.** The session prompt mentioned a "~30% / ~3.5" threshold. No
+- **Threshold choice is defensible.** The session prompt mentioned a "~30% / ~3.5" threshold. No **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   source supports 30% as an MSI cutoff; the real source-backed cutoffs are MSIsensor ≈3.5 (paired,
   Niu 2014) and MSIsensor2/mSINGS = 20%. The implementation uses 20% and attributes it correctly to
   MSIsensor2. The description/spec/code are internally consistent and externally sourced.
@@ -135,6 +135,23 @@ cover previously-untested guard/boundary branches but no code behaviour needed c
 - **Stage A: PASS. Stage B: PASS. End-state: CLEAN.**
 - Test-quality gate: **PASS** (sourced values, no green-washing, full coverage of branches/edge
   cases after adding 3 tests, honest full-suite green).
-- No defect logged. Optional future enhancement (not required): expose the alternative MSIsensor
+- No defect logged. Optional future enhancement (not required): expose the alternative MSIsensor **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   paired-cohort ~3.5% cutoff as a named constant for callers using paired data — currently the unit
   intentionally implements only the MSIsensor2 20% and Bethesda rules (documented in registry §6.2).
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: FAIL (fixed). Stage B: FAIL (fixed).
+State: fixed** (B22.md F7; tumor-only mode: audit WP5). Code now in `OncologyAnalyzer.TmbMsi.cs`.
+
+- Panels of more than 5 markers use the fractional Bethesda rule: MSI-H at ≥ 30% unstable (configurable), MSI-L
+  below that with at least one unstable marker. The 5-marker rule is unchanged. (So 30% is a sourced cutoff for this
+  rule.)
+- The per-locus instability call is no longer out of scope: `DetectMSIFromLengthDistributions` runs the paired
+  MSIsensor chi-square test with FDR on length histograms (score cutoff 3.5%, configurable).
+- `DetectMSITumorOnly` runs MSIsensor's entropy mode. MSIsensor-pro is a different method and is not implemented.
+- Extracting the histograms from BAM is outside this unit (IO-BAM-001).
+
+Cross-check numbers: `docs/Evidence/ONCO-MSI-001-Evidence.md`, "MSIsensor source code".

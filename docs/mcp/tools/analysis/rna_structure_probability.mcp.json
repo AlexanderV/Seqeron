@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateStructureProbability",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L257",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L299",
   "description": "Boltzmann probability exp((G_ensemble - E_structure)/RT) of one structure in the McCaskill ensemble (ViennaRNA pr_structure).",
   "inputSchema": {
     "type": "object",
@@ -42,10 +42,8 @@
     ]
   },
   "errors": [
-    {
-      "code": 1002,
-      "message": "temperature is not a positive finite number"
-    }
+    {"code": 1001, "message": "The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number.", "condition": "energies are not finite or structureEnergy lies so far below ensembleEnergy that the ratio overflows"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

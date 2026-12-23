@@ -380,6 +380,13 @@ public class OncologyMetamorphicTests
     // ───────────────────────────────────────────────────────────────────────────
 
     // A>G is not an artifact substitution class → always a survivor.
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactObservation> FilterByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
     private static OncologyAnalyzer.ArtifactObservation PassingVariant() =>
         new('A', 'G', 10, 10, 5, 5, 5, 5);
 
@@ -394,7 +401,7 @@ public class OncologyMetamorphicTests
     public void FilterArtifacts_StricterEvidence_SubsetOfSurvivors()
     {
         bool SurvivesOxoG(int altR1, int altR2) =>
-            OncologyAnalyzer.FilterArtifacts(new[] { OxoG(altR1, altR2) }).Count == 1;
+            FilterByScreen(new[] { OxoG(altR1, altR2) }).Count == 1;
 
         // GIV = altR1/altR2: 0.5, 1.0, 1.5 survive (≤ 1.5); 2.0, 3.0 are filtered.
         SurvivesOxoG(5, 10).Should().BeTrue(because: "GIV 0.5 ≤ 1.5 is not damaged");
@@ -404,7 +411,7 @@ public class OncologyMetamorphicTests
 
         // Subset invariant: survivors ⊆ candidates.
         var candidates = new[] { PassingVariant(), OxoG(5, 10), OxoG(30, 10), PassingVariant() };
-        var survivors = OncologyAnalyzer.FilterArtifacts(candidates);
+        var survivors = FilterByScreen(candidates);
         survivors.Count.Should().BeLessThanOrEqualTo(candidates.Length);
         survivors.Should().OnlyContain(v => candidates.Contains(v), because: "every survivor is one of the candidates");
     }
@@ -418,12 +425,12 @@ public class OncologyMetamorphicTests
     public void FilterArtifacts_DuplicatePassingVariant_StillPasses()
     {
         var passing = PassingVariant();
-        OncologyAnalyzer.FilterArtifacts(new[] { passing }).Should().ContainSingle();
-        OncologyAnalyzer.FilterArtifacts(new[] { passing, passing }).Count
+        FilterByScreen(new[] { passing }).Should().ContainSingle();
+        FilterByScreen(new[] { passing, passing }).Count
             .Should().Be(2, because: "a duplicate of a surviving variant is judged identically and also survives");
 
         var ffpe = new OncologyAnalyzer.ArtifactObservation('C', 'T', 10, 10, 5, 5, 5, 5); // FFPE deamination → always artifact
-        OncologyAnalyzer.FilterArtifacts(new[] { ffpe, ffpe })
+        FilterByScreen(new[] { ffpe, ffpe })
             .Should().BeEmpty(because: "duplicating an artifact keeps both copies filtered");
     }
 
@@ -1034,7 +1041,7 @@ public class OncologyMetamorphicTests
         var candidates = new[]
         {
             new OncologyAnalyzer.FusionCandidate("EML4", "ALK", 10, 5, 3),  // passes (total 18)
-            new OncologyAnalyzer.FusionCandidate("BCR", "ABL1", 2, 1, 0),   // passes (junction 3, total 3)
+            new OncologyAnalyzer.FusionCandidate("BCR", "ABL1", 2, 1, 0, LargeAnchorSupport: true),   // passes (junction 3, total 3; S = 0 needs LDAS = YES under require_LDAS)
             new OncologyAnalyzer.FusionCandidate("SELF", "SELF", 50, 50, 50), // self-fusion → excluded
             new OncologyAnalyzer.FusionCandidate("FOO", "BAR", 0, 0, 2),    // no junction, disc 2 < 5 → fails
         };
@@ -1999,9 +2006,9 @@ public class OncologyMetamorphicTests
     public void ParseHlaAllele_SpellingVariants_SameCanonical()
     {
         const string canonical = "HLA-A*02:01";
-        foreach (var variant in new[] { "hla-a*02:01", " HLA-A*02:01 ", "HLA-a*02:01", "hLa-A*02:01" })
+        foreach (var variant in new[] { "hla-a*02:01", " HLA-A*02:01 ", "HLA-a*02:01", "hLa-A*02:01", "A*02:01", "a*02:01" })
             OncologyAnalyzer.ParseHlaAllele(variant).Name.Should().Be(canonical,
-                because: $"'{variant}' is the same allele under case/whitespace normalisation");
+                because: $"'{variant}' is the same allele under case/whitespace/prefix normalisation");
 
         // Case-insensitive expression suffix normalises to the canonical upper-case form.
         OncologyAnalyzer.ParseHlaAllele("hla-a*02:01:01:02l").Name.Should().Be("HLA-A*02:01:01:02L",
@@ -2527,39 +2534,41 @@ public class OncologyMetamorphicTests
     //  MHC-MATRIX-001 — SMM / BIMAS matrix pMHC prediction (Oncology)
     // ═══════════════════════════════════════════════════════════════════
     //
-    // Theory (Peters & Sette 2005 BMC Bioinformatics 6:132; Parker 1994; IEDB SMM linearisation;
+    // Theory (Peters & Sette 2005 BMC Bioinformatics 6:132; Parker 1994; IEDB mhc_i SMMMatrix;
     //   tests/TestSpecs/MHC-MATRIX-001.md):
-    //   SMM score = intercept + Σ position-specific contributions; IC50 = 50000^(1 − score). BIMAS
+    //   SMM score = intercept + Σ position-specific contributions = log10(IC50 nM); IC50 = 10^score. BIMAS
     //   half-life = FinalConstant · ∏ per-position coefficients. Two metamorphic relations
     //   (checklist row 246):
     //
-    //   • INV (IC50 = 50000^(1 − score)): PredictIc50Smm equals 50000^(1 − score) for the score
-    //     summed independently from the matrix, invariant to peptide case; a zero score gives the
-    //     maximum IC50 = 50000.
+    //   • INV (IC50 = 10^score): PredictIc50Smm equals 10^score for the score summed independently from
+    //     the matrix, invariant to peptide case; a score equal to the intercept (all residues unlisted)
+    //     gives IC50 = 10^intercept.
     //   • MON (improving an anchor residue lowers IC50): swapping an anchor position to a more
-    //     favourable residue (a larger SMM contribution) raises the score and so STRICTLY LOWERS the
-    //     SMM IC50 — and, on the multiplicative BIMAS model, raises the predicted half-life.
+    //     favourable residue (a SMALLER, more negative SMM contribution = lower log10 IC50) lowers the
+    //     score and so STRICTLY LOWERS the SMM IC50 — and, on the multiplicative BIMAS model, raises the
+    //     predicted half-life.
     //
     // API under test: OncologyAnalyzer.PredictIc50Smm / .PredictBindingHalfLifeBimas
-    //   (PmhcScoringMatrix); SmmIc50Base.
+    //   (PmhcScoringMatrix); SmmLogBase.
 
     #region MHC-MATRIX-001 — SMM / BIMAS matrix prediction
 
-    // A deterministic 9-position SMM matrix (values = additive log50k contributions); position 1
-    // (P2) is an anchor with graded favourability A < L < M. FinalConstant is the SMM intercept.
-    private static OncologyAnalyzer.PmhcScoringMatrix BuildSmmMatrix(double intercept = 0.10)
+    // A deterministic 9-position SMM matrix (values = additive log10(IC50 nM) contributions, so a favourable
+    // residue is NEGATIVE); position 1 (P2) is an anchor with graded favourability A < L < M (contributions
+    // −0.10 / −0.30 / −0.60). FinalConstant is the SMM intercept (offset).
+    private static OncologyAnalyzer.PmhcScoringMatrix BuildSmmMatrix(double intercept = 3.0)
     {
         var rows = new List<IReadOnlyDictionary<char, double>>
         {
-            new Dictionary<char, double> { ['M'] = 0.20, ['A'] = 0.05, ['G'] = 0.02 },
-            new Dictionary<char, double> { ['A'] = 0.10, ['L'] = 0.30, ['M'] = 0.60 }, // P2 anchor
-            new Dictionary<char, double> { ['I'] = 0.12, ['V'] = 0.08 },
-            new Dictionary<char, double> { ['F'] = 0.15, ['Y'] = 0.10 },
-            new Dictionary<char, double> { ['K'] = 0.05, ['R'] = 0.07 },
-            new Dictionary<char, double> { ['W'] = 0.20, ['G'] = 0.01 },
-            new Dictionary<char, double> { ['G'] = 0.03, ['S'] = 0.04 },
-            new Dictionary<char, double> { ['T'] = 0.06, ['N'] = 0.05 },
-            new Dictionary<char, double> { ['V'] = 0.25, ['L'] = 0.18, ['A'] = 0.05 }, // P9 anchor
+            new Dictionary<char, double> { ['M'] = -0.20, ['A'] = -0.05, ['G'] = -0.02 },
+            new Dictionary<char, double> { ['A'] = -0.10, ['L'] = -0.30, ['M'] = -0.60 }, // P2 anchor
+            new Dictionary<char, double> { ['I'] = -0.12, ['V'] = -0.08 },
+            new Dictionary<char, double> { ['F'] = -0.15, ['Y'] = -0.10 },
+            new Dictionary<char, double> { ['K'] = -0.05, ['R'] = -0.07 },
+            new Dictionary<char, double> { ['W'] = -0.20, ['G'] = -0.01 },
+            new Dictionary<char, double> { ['G'] = -0.03, ['S'] = -0.04 },
+            new Dictionary<char, double> { ['T'] = -0.06, ['N'] = -0.05 },
+            new Dictionary<char, double> { ['V'] = -0.25, ['L'] = -0.18, ['A'] = -0.05 }, // P9 anchor
         };
         return new OncologyAnalyzer.PmhcScoringMatrix(rows, intercept);
     }
@@ -2573,18 +2582,18 @@ public class OncologyMetamorphicTests
     }
 
     [Test]
-    [Description("INV: PredictIc50Smm equals 50000^(1 − score), where score is the intercept plus the position-specific contributions summed independently from the matrix; case-invariant; a zero score gives the maximum IC50 = 50000.")]
-    public void MhcMatrix_Ic50_EqualsFiftyThousandToOneMinusScore()
+    [Description("INV: PredictIc50Smm equals 10^score (IEDB SMM), where score is the intercept plus the position-specific contributions summed independently from the matrix; case-invariant; an all-unlisted peptide gives 10^intercept.")]
+    public void MhcMatrix_Ic50_EqualsTenToTheScore()
     {
         var matrix = BuildSmmMatrix();
 
         foreach (string peptide in new[] { "MLIFKWGTV", "ALIFKWGTL", "AAIFRGGNA", "GGGGGGGGG" })
         {
-            double expected = System.Math.Pow(OncologyAnalyzer.SmmIc50Base, 1.0 - SmmScore(peptide, matrix));
+            double expected = System.Math.Pow(OncologyAnalyzer.SmmLogBase, SmmScore(peptide, matrix));
             double ic50 = OncologyAnalyzer.PredictIc50Smm(peptide, matrix);
 
             ic50.Should().BeApproximately(expected, System.Math.Abs(expected) * 1e-12,
-                because: $"IC50 = 50000^(1 − score) for '{peptide}'");
+                because: $"IC50 = 10^score for '{peptide}'");
             ic50.Should().BeGreaterThan(0.0, because: "an IC50 is a positive concentration");
 
             // INV: case folding does not change the prediction.
@@ -2593,20 +2602,20 @@ public class OncologyMetamorphicTests
                     because: $"the matrix lookup upper-cases the residue, so '{peptide.ToLowerInvariant()}' predicts the same IC50");
         }
 
-        // Boundary: a zero-score peptide (zero intercept, all residues unlisted) gives the maximum IC50 = 50000.
+        // Boundary: a zero-score peptide (zero intercept, all residues unlisted) gives IC50 = 10^0 = 1 nM.
         var zeroIntercept = BuildSmmMatrix(intercept: 0.0);
         OncologyAnalyzer.PredictIc50Smm("CCCCCCCCC", zeroIntercept) // C is unlisted at every position → score 0
-            .Should().BeApproximately(OncologyAnalyzer.SmmIc50Base, 1e-6,
-                because: "score 0 ⇒ IC50 = 50000^(1−0) = 50000, the maximum (affinity ≥ 50000 nM)");
+            .Should().BeApproximately(1.0, 1e-9,
+                because: "score 0 ⇒ IC50 = 10^0 = 1 nM");
     }
 
     [Test]
-    [Description("MON: swapping an anchor position to a more favourable residue raises the SMM score, so it STRICTLY lowers the SMM IC50 (and raises the multiplicative BIMAS half-life) — better anchor ⇒ stronger binding.")]
+    [Description("MON: swapping an anchor position to a more favourable residue (more negative SMM contribution) lowers the SMM score, so it STRICTLY lowers the SMM IC50 (and raises the multiplicative BIMAS half-life) — better anchor ⇒ stronger binding.")]
     public void MhcMatrix_ImprovingAnchorResidue_LowersIc50()
     {
         var matrix = BuildSmmMatrix();
 
-        // P2 anchor (index 1) graded worst → best: unlisted 'W' (0.0) < A (0.10) < L (0.30) < M (0.60).
+        // P2 anchor (index 1) graded worst → best: unlisted 'W' (0.0) > A (−0.10) > L (−0.30) > M (−0.60) in contribution.
         char[] anchorByQuality = { 'W', 'A', 'L', 'M' };
         const string template = "A?IFKWGTV"; // '?' is the anchor position
 
@@ -2619,7 +2628,7 @@ public class OncologyMetamorphicTests
 
             double ic50 = OncologyAnalyzer.PredictIc50Smm(peptide, matrix);
             ic50.Should().BeLessThan(previousIc50 - 1e-9,
-                because: $"a more favourable P2 anchor '{anchor}' raises the score, strictly lowering the SMM IC50");
+                because: $"a more favourable P2 anchor '{anchor}' lowers the score, strictly lowering the SMM IC50");
             previousIc50 = ic50;
 
             double halfLife = OncologyAnalyzer.PredictBindingHalfLifeBimas(peptide, bimas);
@@ -2674,8 +2683,8 @@ public class OncologyMetamorphicTests
 
     #region IMMUNE-NUSVR-001 — ν-SVR immune deconvolution
 
-    // A disjoint 3-cell-type signature matrix with three unique marker genes each (the proven
-    // well-conditioned matrix cross-validated against scikit-learn NuSVR in the unit fixture).
+    // A disjoint 3-cell-type signature matrix with three unique marker genes each (the matrix
+    // cross-validated against R e1071::svm — the CIBERSORT core algorithm — in the unit fixture).
     private static Dictionary<string, IReadOnlyDictionary<string, double>> BuildDisjointSignature() =>
         new()
         {
@@ -2713,10 +2722,16 @@ public class OncologyMetamorphicTests
         result.CellFractions.Values.Should().OnlyContain(v => v >= -1e-9, because: "fractions are zero-clipped to be non-negative");
         result.CellFractions.Values.Sum().Should().BeApproximately(1.0, 1e-6, because: "fractions are renormalised to sum to 1");
 
-        // Recovery: each planted fraction is recovered within tolerance.
+        // Recovery: each planted fraction is recovered within tolerance. The real CIBERSORT core algorithm (R e1071, ν = 0.25
+        // selected) returns 0.5909 / 0.1096 / 0.2995 for the planted 0.5 / 0.2 / 0.3 on this tiny 9-gene matrix, i.e. a
+        // deviation of up to 0.091 — the tolerance is the recovery quality of the real algorithm, not of a smoother estimator.
         foreach (var (cellType, f) in planted)
-            result.CellFractions[cellType].Should().BeApproximately(f, 0.06,
+            result.CellFractions[cellType].Should().BeApproximately(f, 0.10,
                 because: $"the ν-SVR deconvolution recovers the planted fraction of {cellType} ({f}) within the documented tolerance");
+
+        // The ordering of the planted fractions is preserved.
+        result.CellFractions["CellA"].Should().BeGreaterThan(result.CellFractions["CellC"]);
+        result.CellFractions["CellC"].Should().BeGreaterThan(result.CellFractions["CellB"]);
 
         // Determinism.
         var again = ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr(mixture, signature);

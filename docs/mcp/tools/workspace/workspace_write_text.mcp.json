@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "workspace_write_text",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": false,
+  "methodId": "WorkspaceRoot.Write",
+  "docRef": "Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L263",
+  "description": "Write UTF-8 text (no byte-order mark) to a workspace file, creating parent directories; refuses to replace an existing file unless overwrite is true. Returns the new handle.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "handle": { "type": "string", "minLength": 1, "description": "Root-relative file handle with '/' separators." },
+      "text": { "type": "string", "description": "Text to write, encoded as UTF-8." },
+      "overwrite": { "type": "boolean", "default": false, "description": "Replace the file if it exists (default false)." }
+    },
+    "required": ["handle", "text"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "path": { "type": "string", "description": "The handle as supplied" },
+      "size": { "type": "integer", "description": "Number of bytes written" },
+      "sha256": { "type": "string", "description": "SHA-256 of the written bytes, 64 lower-case hex characters" }
+    },
+    "required": ["path", "size", "sha256"]
+  },
+  "errors": [
+    { "code": 1001, "message": "'<handle>' already exists." },
+    { "code": 1001, "message": "'<handle>' cannot be written (a parent is a file, or permission denied)." },
+    { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
+    { "code": 1001, "message": "'<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle)." }
+  ],
+  "examples": [
+    {
+      "name": "Write a new file",
+      "input": { "handle": "notes/n.txt", "text": "abc" },
+      "output": {
+        "path": "notes/n.txt",
+        "size": 3,
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      }
+    },
+    {
+      "name": "Replace an existing file",
+      "input": { "handle": "notes/n.txt", "text": "other", "overwrite": true },
+      "output": {
+        "path": "notes/n.txt",
+        "size": 5,
+        "sha256": "d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa"
+      }
+    }
+  ]
+}

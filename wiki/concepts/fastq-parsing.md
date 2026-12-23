@@ -88,7 +88,7 @@ Implementation: `src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs`.
 | **Write / pair** | `WriteToStream`, `ToFastqString`, `InterleavePairedReads`, `SplitInterleavedReads` | Serialization + paired-end interleave/split. |
 
 `FastqRecord` exposes `Id`, `Description`, `Sequence`, `QualityString`, and decoded
-`QualityScores` (`IReadOnlyList<int>`). `FastqStatistics` exposes `TotalReads`, `TotalBases`,
+`QualityScores` (`IReadOnlyList<int>`); since F72 it is a top-level `Seqeron.Genomics.IO.FastqRecord` shared with `QualityScoreAnalyzer` (as is `QualityEncoding`), with `FastqRecord.FromQualityString(...)` as a strict-decoding factory. `FastqStatistics` exposes `TotalReads`, `TotalBases`,
 `MeanReadLength`, `MeanQuality`, `Q20Percentage` / `Q30Percentage`, and `GcContent`.
 
 ### Complexity

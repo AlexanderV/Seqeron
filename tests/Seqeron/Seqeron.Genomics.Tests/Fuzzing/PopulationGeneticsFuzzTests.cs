@@ -76,27 +76,13 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///         inputs are kept under the int boundary so 2·sum cannot overflow — we
 ///         pin the in-range arithmetic, not an overflowing one.
 ///
-/// (2) The LENIENT genotype-code surface —
+/// (2) The genotype-code surface —
 ///     PopulationGeneticsAnalyzer.CalculateMAF(IEnumerable&lt;int&gt;)
-///     (PopulationGeneticsAnalyzer.cs lines 164–177). LENIENT by documented
-///     design (Allele_Frequency.md §3.3, §5.2): it assumes the 0/1/2 diploid
-///     genotype encoding (0 = hom ref, 1 = het, 2 = hom alt) and does NOT
-///     validate each element. Documented behavior:
-///       • empty genotype list → 0 (explicit short-circuit; no division by zero).
-///       • monomorphic list (all 0 → no alt copies; or all 2 → all alt copies) →
-///         MAF 0: a fixed locus has no minor allele (§6.1).
-///       • well-formed 0/1/2 input → MAF = min(f, 1 − f) ∈ [0, 0.5] (INV-03).
-///       • because the surface does NOT validate, an OUT-OF-ENCODING code (a
-///         negative genotype, or a code &gt; 2) is summed verbatim. Fuzzing pins
-///         the *actual defined* consequence — the method stays total: it does
-///         NOT throw, does NOT divide by zero (the list is non-empty so the
-///         denominator 2·count &gt; 0), and does NOT produce NaN/Infinity. It may
-///         return a value OUTSIDE [0, 0.5] for such malformed input — a
-///         documented consequence of the "caller must normalize" contract
-///         (§5.3 "Intentionally simplified"), NOT a crash. We pin that this
-///         surface never crashes and never NaNs on the malformed-code boundary,
-///         so the strict/lenient split is explicit and cannot drift into a
-///         silent DivideByZero.
+///     (Allele_Frequency.md §3.3):
+///       • empty / all-missing list → NaN (allele number 0).
+///       • monomorphic list (all 0 or all 2) → MAF 0 (§6.1).
+///       • 0/1/2 → MAF = min(f, 1 − f) ∈ [0, 0.5] (INV-03); negative = missing, excluded.
+///       • a code &gt; 2 → ArgumentOutOfRangeException.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: POP-DIV-001 — nucleotide diversity π (PopGen)
@@ -130,12 +116,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
 ///       IEnumerable&lt;IReadOnlyList&lt;char&gt;&gt;)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 205–234). Documented validation/edge behavior
+///   ). Documented validation/edge behavior
 ///   (Diversity_Statistics.md §3.3, §6.1):
 ///     • n &lt; 2 sequences (0 or 1) → the explicit `seqList.Count &lt; 2` guard
-///       returns the DEFINED 0 BEFORE any pair loop; there is NO C(n,2) division
-///       (comparisons would be 0), so NO DivideByZeroException and NO NaN. This is
-///       the KEY 0-/1-sequence fuzz concern — the C(n,2) = 0 boundary.
+///       has no pair, so π is undefined: NaN (never a fabricated 0, never an
+///       exception). This is the KEY 0-/1-sequence fuzz concern.
 ///     • all sequences identical → every d_ij = 0 → totalDiff = 0 → π = 0 exactly,
 ///       independent of how many sequences or how long (INV-02).
 ///     • two sequences differing at every site → π = 1.0 (each of the L sites is
@@ -146,7 +131,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     • π is ALWAYS ≥ 0 and finite for valid aligned input (INV-01) — a count of
 ///       mismatches over a positive denominator can never be negative, NaN, or
 ///       ±Infinity.
-///   The implementation does NOT validate equal length (§5.4): callers must supply
+///   Unequal lengths throw ArgumentException (§5.4); callers must supply
 ///   aligned, equal-length sequences. For n ≥ 2 the denominator is C(n,2)·L; with
 ///   a positive common L this is &gt; 0, so the division is well-defined.
 ///
@@ -184,7 +169,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///      Emigh (1980) [3]; Wikipedia "Hardy-Weinberg principle" [5].
 ///
 /// Entry point under test —
-///   PopulationGeneticsAnalyzer.TestHardyWeinberg(string, int, int, int, double)
+///   PopulationGeneticsAnalyzer.TestHardyWeinberg(string, int, int, int, double, HardyWeinbergMethod)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
 ///    lines 424–471). Documented validation/edge behavior
 ///   (Hardy_Weinberg_Test.md §3.3, §5.2, §6.1):
@@ -211,9 +196,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       expected categories are 0 and their χ² terms are skipped, §6.1).
 ///     • χ² is ALWAYS ≥ 0 and finite for any non-negative count triple (INV-04),
 ///       and the p-value stays in [0, 1] (INV-05).
-///   The method does NOT validate negative genotype counts or significanceLevel
-///   range (§5.4 accepted deviation #1); the fuzz targets here are all
-///   non-negative, so we pin the defined behavior of the documented boundary.
+///   Negative genotype counts and a significanceLevel outside [0, 1] throw
+///   (§3.3; locked in PopulationGeneticsAnalyzer_HardyWeinberg_Tests); the fuzz targets
+///   here are all non-negative, so we pin the defined behavior of the documented boundary.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: POP-FST-001 — Wright's fixation index F_ST (PopGen)
@@ -284,6 +269,40 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   The method does NOT range-check allele frequencies or sample sizes (§3.3,
 ///   §5.2); the fuzz targets here exercise the documented degenerate boundaries and
 ///   pin that none of them crash, hang, NaN-escape, or leave [0, 1].
+///
+/// ───────────────────────────────────────────────────────────────────────────
+/// Unit: POP-LD-001 — linkage disequilibrium (PopGen)
+/// Checklist: docs/checklists/03_FUZZING.md, row 47 (the LAST PopGen unit).
+/// Fuzz strategies exercised for THIS unit:
+///   • BE  = Boundary Exploitation — the degenerate boundaries: one or both loci monomorphic, a single
+///           sample and 0 samples. There is no association to measure, so the statistics are NaN
+///           (as in scikit-allel) and nothing throws.
+/// — docs/checklists/03_FUZZING.md §Description ("BE = граничні значення: 0, -1,
+///   MaxInt, empty").
+///
+/// ───────────────────────────────────────────────────────────────────────────
+/// The linkage-disequilibrium contract under test
+/// ───────────────────────────────────────────────────────────────────────────
+/// Linkage disequilibrium (LD) is the non-random association of alleles at two
+/// loci. The classical coefficient and its two normalized summaries are:
+///     D   = p_AB − p_A·p_B                       (disequilibrium coefficient)
+///     D'  = D / D_max                            (Lewontin normalization, |D'| ∈ [0,1])
+///     r²  = D² / (p_A·q_A·p_B·q_B)               (squared correlation, ∈ [0,1])
+/// with q_A = 1 − p_A, q_B = 1 − p_B and
+///     D_max = min(p_A·q_B, q_A·p_B)  if D ≥ 0,   min(p_A·p_B, q_A·q_B)  if D &lt; 0.
+///   — docs/algorithms/Population_Genetics/Linkage_Disequilibrium.md §2.2, §2.4
+///     (INV-02: 0 ≤ r² ≤ 1 — the KEY range; INV-03: 0 ≤ |D'| ≤ 1 — the KEY range;
+///      INV-01: D = 0 under random association). Sources: Lewontin (1964) [1];
+///      Hill &amp; Robertson (1968) [2]; Wikipedia "Linkage disequilibrium" [4].
+///
+/// Entry point under test —
+///   PopulationGeneticsAnalyzer.CalculateLD(
+///       string variant1Id, string variant2Id,
+///       IEnumerable&lt;(int Geno1, int Geno2)&gt; genotypes, int distance)
+///   Unphased diploid genotype pairs in the 0/1/2 encoding (negative = missing). RSquared is the squared
+///   correlation of the allele counts; D and D' come from the maximum-likelihood haplotype frequencies.
+///   Degenerate boundaries (empty sequence, a single pair, a monomorphic locus) leave every statistic
+///   undefined (NaN); a genotype above 2 throws.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: POP-LD-001 — linkage disequilibrium (PopGen)
@@ -455,58 +474,36 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The ROH-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// A run of homozygosity (ROH) is a contiguous stretch over which an individual is
-/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). FindROH detects
-/// runs with the window-free *consecutive-runs* method (Marras et al. 2015 [3]):
-/// SNPs are processed in ascending position order; a candidate run grows while it
-/// holds at most `maxHeterozygotes` opposite (genotype == 1) calls and no inter-SNP
-/// gap exceeds `maxGap`; crossing either limit closes the run at its LAST homozygous
-/// SNP and restarts at the breaking SNP. A closed run is reported on the inclusive
-/// [first homozygous SNP .. last homozygous SNP] interval ONLY IF it holds
-/// SnpCount ≥ minSnps AND End − Start ≥ minLength (PLINK 1.9 `--homozyg-snp` /
-/// `--homozyg-kb` thresholds [2]).
-///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md §2.2 (Core Model), §2.4
-///     (INV-01: every reported run has SnpCount ≥ minSnps and End − Start ≥
-///      minLength — BOTH thresholds checked before emission; INV-02: a reported run
-///      has ≤ maxHeterozygotes opposite genotypes and no gap > maxGap; INV-03: runs
-///      emitted in ascending Start order with Start ≤ End), §3 (Contract), §6.1
-///      (Edge Cases), §7.1 (Worked Example). Genotype 1 is the opposite call; any
-///      other integer is treated as homozygous (no missing sentinel, §3.3).
+/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). The method fuzzed
+/// here is FindROHConsecutive, the window-free consecutive-runs method (Marras et al.
+/// 2015 [3], with detectRUNS consecutiveRUNS rules): SNPs are processed in ascending
+/// position order; a run starts at a homozygous SNP and takes following SNPs until the
+/// heterozygous calls exceed `maxHeterozygotes`, the missing (negative) calls exceed
+/// `maxMissing`, or the distance to the previous SNP reaches `maxGap`. It is kept ONLY
+/// IF it holds SnpCount ≥ minSnps AND End − Start ≥ minLength.
+///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md
 ///
 /// Entry point under test —
-///   PopulationGeneticsAnalyzer.FindROH(
+///   PopulationGeneticsAnalyzer.FindROHConsecutive(
 ///       IEnumerable&lt;(int Position, int Genotype)&gt; genotypes,
 ///       int minSnps = 100, int minLength = 1_000_000,
-///       int maxHeterozygotes = 1, int maxGap = 1_000_000)
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 1485–1581). Documented validation/edge behavior
-///   (Runs_Of_Homozygosity.md §3.3, §6.1):
-///     • null genotypes → a *documented, intentional* ArgumentNullException; and
-///       minSnps &lt; 1, or NEGATIVE minLength / maxHeterozygotes / maxGap →
-///       ArgumentOutOfRangeException — the BE "0"/"−1" validation gates (§3.3;
-///       lines 1492–1501). These are eager, thrown BEFORE iteration (the deferred
-///       iterator is wrapped, §5.2). This is the KEY negative/zero-argument concern.
-///     • EMPTY genotype input → NO runs (nothing to scan, §6.1; line 1514).
-///     • ALL-HETEROZYGOUS track (every genotype == 1) → NO runs: a het SNP cannot
-///       seed a homozygous run, so snpCount never leaves 0 (§6.1 "Leading
-///       heterozygotes"; lines 1560–1563). This is the KEY all-het boundary.
-///     • ALL-HOMOZYGOUS track (no genotype == 1, consecutive gaps ≤ maxGap) → ONE
-///       maximal run [firstPos .. lastPos] with SnpCount = number of SNPs, retained
-///       iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength (INV-01). This is
-///       the KEY all-homozygous boundary.
-///     • minLength EDGE: a run whose span is EXACTLY minLength is RETAINED
-///       (End − Start ≥ minLength is a ≥, §2.4 INV-01 / line 1532); one bp below the
-///       threshold is DISCARDED. The twin minSnps edge: SnpCount EXACTLY minSnps is
-///       retained, one below discarded ("passing count but not length, or
-///       vice-versa → discarded", §6.1). This is the KEY minLength-edge boundary.
-///     • UNSORTED input is sorted internally and yields the SAME runs (§6.1; line
-///       1513). Output runs are non-overlapping, ascending in Start, Start ≤ End
-///       (INV-03).
-///   FindROH returns positions (int bp); there is no floating-point output, so the
-///   fuzz NaN/Infinity concern lives entirely on the F_ROH companion (covered by
-///   POP-ROH's CalculateInbreedingFromROH at the same surface; here we pin that
-///   FindROH never crashes/hangs and that every emitted run obeys INV-01..INV-03 on
-///   random valid tracks, under `[CancelAfter]`). Expected runs are derived BY HAND
-///   from the documented contract (§2.2/§2.4), never read back off the code.
+///       int maxHeterozygotes = 0, int maxGap = 1_000_000, int maxMissing = 0)
+///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs).
+///   Documented validation/edge behavior:
+///     • null genotypes → ArgumentNullException; minSnps &lt; 1 or NEGATIVE
+///       minLength / maxHeterozygotes / maxGap / maxMissing →
+///       ArgumentOutOfRangeException, thrown eagerly (the BE "0"/"−1" gates).
+///     • EMPTY genotype input → NO runs.
+///     • ALL-HETEROZYGOUS track → NO runs: a run cannot start at a het SNP.
+///     • ALL-HOMOZYGOUS track (gaps &lt; maxGap) → ONE run [firstPos .. lastPos],
+///       retained iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength.
+///     • minLength / minSnps EDGE: exactly the threshold is retained, one below
+///       is discarded.
+///     • UNSORTED input is sorted internally; runs are non-overlapping, ascending
+///       in Start, Start ≤ End.
+///   Every emitted run is checked for these on random valid tracks under
+///   `[CancelAfter]`. Expected runs are derived BY HAND
+///   from the documented contract, never read back off the code.
 /// ───────────────────────────────────────────────────────────────────────────
 /// </summary>
 [TestFixture]
@@ -574,49 +571,31 @@ public class PopulationGeneticsFuzzTests
     #region BE — 0 samples (the DivideByZero boundary: total allele count == 0)
 
     /// <summary>
-    /// BE / DivideByZero boundary: with 0 samples every genotype count is 0, so
-    /// the total allele count 2·(0+0+0) is 0. The contract must NOT divide by
-    /// zero and must NOT return NaN — the explicit `totalAlleles == 0` guard
-    /// returns the DEFINED (0, 0) (Allele_Frequency.md §3.3, §6.1;
-    /// PopulationGeneticsAnalyzer.cs lines 150–153). This is the single most
-    /// important fuzz concern for this unit: an unguarded denominator here is a
-    /// DivideByZeroException crash in production.
+    /// 0 samples: the total allele count is 0, so both frequencies are undefined
+    /// (NaN, as scikit-allel; a (0, 0) pair would violate p + q = 1). Never an exception.
     /// </summary>
     [Test]
-    public void AlleleFrequencies_ZeroSamples_ReturnsDefinedZeroPairWithNoDivideByZero()
+    public void AlleleFrequencies_ZeroSamples_ReturnsNaNPairWithNoDivideByZero()
     {
-        (double p, double q) result = default;
-        var act = () => result = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(0, 0, 0);
+        var (p, q) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(0, 0, 0);
 
-        act.Should().NotThrow<DivideByZeroException>(
-            "the zero-total-allele boundary is guarded; the denominator is never divided by zero");
-        act.Should().NotThrow("0 samples is a defined boundary input (returns (0,0)), not an error");
-
-        result.p.Should().Be(0.0, "no alleles are present → major frequency is the defined 0");
-        result.q.Should().Be(0.0, "no alleles are present → minor frequency is the defined 0");
-        double.IsNaN(result.p).Should().BeFalse("the guard avoids a 0/0 NaN");
-        double.IsNaN(result.q).Should().BeFalse("the guard avoids a 0/0 NaN");
+        double.IsNaN(p).Should().BeTrue("no alleles are present");
+        double.IsNaN(q).Should().BeTrue("no alleles are present");
     }
 
     /// <summary>
-    /// BE / DivideByZero boundary, lenient surface: an EMPTY genotype list is the
-    /// 0-samples boundary for CalculateMAF. The denominator would be 2·0 = 0, so
-    /// the contract short-circuits to the DEFINED 0 BEFORE any division
-    /// (Allele_Frequency.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 168–169) — no DivideByZeroException, no NaN.
+    /// 0-samples boundary for CalculateMAF: the allele number is 0, so MAF is undefined
+    /// (NaN, as scikit-allel; Allele_Frequency.md §3.3) — never an exception.
     /// </summary>
     [Test]
-    public void Maf_EmptyGenotypeList_ReturnsDefinedZeroWithNoDivideByZero()
+    public void Maf_EmptyGenotypeList_IsUndefinedWithNoDivideByZero()
     {
-        double maf = double.NaN;
+        double maf = 0;
         var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(Array.Empty<int>());
 
-        act.Should().NotThrow<DivideByZeroException>(
-            "the empty-list boundary short-circuits before the 2·count denominator is used");
         act.Should().NotThrow("an empty genotype list is a defined boundary input, not an error");
 
-        maf.Should().Be(0.0, "an empty sample has no minor allele frequency (defined 0)");
-        double.IsNaN(maf).Should().BeFalse("the empty short-circuit avoids a 0/0 NaN");
+        double.IsNaN(maf).Should().BeTrue("an empty sample has no minor allele frequency");
     }
 
     #endregion
@@ -760,61 +739,43 @@ public class PopulationGeneticsFuzzTests
     }
 
     /// <summary>
-    /// BE "−1", lenient surface: CalculateMAF does NOT validate its genotype codes
-    /// (Allele_Frequency.md §3.3, §5.2/§5.3 "caller must normalize"). An
-    /// out-of-encoding code (a negative genotype, or a code &gt; 2) is summed
-    /// verbatim. The contract guarantee we pin here is the fuzz-safety one: the
-    /// method must stay TOTAL — it must NOT throw, must NOT divide by zero (the
-    /// list is non-empty, so the denominator 2·count &gt; 0), and must NEVER
-    /// produce NaN or ±Infinity. The returned value MAY fall outside [0, 0.5] for
-    /// such malformed input — that is the documented consequence of feeding
-    /// out-of-encoding codes, not a crash. This makes the strict/lenient split
-    /// explicit: the malformed input the strict surface would reject is here
-    /// carried as a defined-but-out-of-range number, never a DivideByZero.
+    /// Random codes −3..5: a code &gt; 2 is rejected; otherwise negatives are missing and the
+    /// result is NaN (nothing called) or in [0, 0.5].
     /// </summary>
     [Test]
-    public void Maf_OutOfEncodingGenotypeCodes_StaysFiniteAndNeverThrows()
+    public void Maf_OutOfEncodingGenotypeCodes_RejectsAboveTwoAndTreatsNegativeAsMissing()
     {
-        // A deterministic sweep including negatives and codes > 2, mixed with the
-        // valid 0/1/2 encoding. Every list is non-empty (denominator > 0).
         for (int trial = 0; trial < 64; trial++)
         {
             int length = Rng.Next(1, 50);
             var genotypes = new int[length];
             for (int i = 0; i < length; i++)
-                genotypes[i] = Rng.Next(-3, 6); // spans -3..-1 (impossible), 0/1/2 (valid), 3..5 (>2)
+                genotypes[i] = Rng.Next(-3, trial % 2 == 0 ? 6 : 3);
 
-            double maf = double.NaN;
-            var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
+            var act = () => PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
 
-            act.Should().NotThrow(
-                "the lenient MAF surface is total over int genotype codes — it never throws on garbage");
-            double.IsNaN(maf).Should().BeFalse(
-                "a non-empty list has a non-zero denominator, so the result is never a 0/0 NaN");
-            double.IsInfinity(maf).Should().BeFalse(
-                "the arithmetic on bounded int sums and a non-zero denominator never yields ±Infinity");
+            if (genotypes.Any(g => g > 2))
+            {
+                act.Should().Throw<ArgumentOutOfRangeException>("a diploid dosage cannot exceed 2");
+                continue;
+            }
+
+            double maf = act();
+            if (genotypes.All(g => g < 0))
+                double.IsNaN(maf).Should().BeTrue("nothing was called");
+            else
+                maf.Should().BeInRange(0.0, 0.5, "INV-03");
         }
     }
 
     /// <summary>
-    /// BE "−1", explicit defined-result pin for the lenient surface: a single
-    /// genotype code of −1 sums to altAlleles = −1 over totalAlleles = 2, giving
-    /// altFreq = −0.5 and MAF = min(−0.5, 1.5) = −0.5. We pin this EXACT value to
-    /// document that the surface does NOT silently coerce the impossible input
-    /// into [0, 0.5] — it carries the malformed code through deterministically
-    /// (the "caller must normalize" contract). The point is that the behavior is
-    /// *defined and stable*, not that −0.5 is a valid frequency.
+    /// A single −1 is a missing call, so no allele is observed and MAF is NaN
+    /// (not the former −0.5, which is not a frequency).
     /// </summary>
     [Test]
-    public void Maf_SingleNegativeOneCode_ReturnsDefinedOutOfRangeValue_NotACrash()
+    public void Maf_SingleMissingCode_IsUndefined()
     {
-        double maf = double.NaN;
-        var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(new[] { -1 });
-
-        act.Should().NotThrow("an out-of-encoding code is carried, not validated, by the lenient surface");
-        maf.Should().BeApproximately(-0.5, Tolerance,
-            because: "alt copies = -1 over 2 total → altFreq -0.5 → MAF min(-0.5, 1.5) = -0.5; " +
-                     "a defined (if biologically meaningless) value, documenting the no-validation contract");
+        double.IsNaN(PopulationGeneticsAnalyzer.CalculateMAF(new[] { -1 })).Should().BeTrue();
     }
 
     #endregion
@@ -893,56 +854,50 @@ public class PopulationGeneticsFuzzTests
     /// <summary>
     /// BE / DivideByZero boundary: with 0 sequences the number of unordered pairs
     /// C(0,2) = 0 and there is no length to normalize by. The contract must NOT
-    /// divide by zero and must NOT return NaN — the explicit `seqList.Count &lt; 2`
-    /// guard returns the DEFINED 0 BEFORE the pair loop ever runs
-    /// (Diversity_Statistics.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 210–211). This is the single most important fuzz concern for this unit: an
-    /// unguarded C(n,2)·L denominator here is a 0/0 NaN (or DivideByZero) in
-    /// production.
+    /// throw; π is undefined there and is reported as NaN
+    /// (Diversity_Statistics.md §3.3, §6.1).
     /// </summary>
     [Test]
-    public void NucleotideDiversity_ZeroSequences_ReturnsDefinedZeroWithNoDivideByZero()
+    public void NucleotideDiversity_ZeroSequences_IsUndefinedNaN()
     {
-        double pi = double.NaN;
+        double pi = 0;
         var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
             Array.Empty<IReadOnlyList<char>>());
 
         act.Should().NotThrow<DivideByZeroException>(
             "the empty-sample boundary short-circuits before the C(n,2)·L denominator is used");
-        act.Should().NotThrow("0 sequences is a defined boundary input (returns 0), not an error");
+        act.Should().NotThrow("0 sequences is a boundary input, not an error");
 
-        pi.Should().Be(0.0, "no sequences → no pairwise differences → π is the defined 0 (§6.1)");
-        double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+        double.IsNaN(pi).Should().BeTrue("no sequence pair exists → π is undefined (§6.1)");
     }
 
     #endregion
 
-    #region BE — 1 sequence (no unordered pair exists → π = 0)
+    #region BE — 1 sequence (no unordered pair exists → π undefined)
 
     /// <summary>
     /// BE: a single sequence — the minimal-but-still-degenerate sample. There is no
     /// unordered pair (C(1,2) = 0), so pairwise diversity is undefined for n &lt; 2;
-    /// the contract returns the DEFINED 0 (Diversity_Statistics.md §3.3, §6.1).
+    /// the contract returns NaN (Diversity_Statistics.md §3.3, §6.1).
     /// Verified across a fixed-seed sweep of lengths so the single-sequence boundary
     /// returns 0 regardless of the sequence content or length, with no
     /// DivideByZero and no NaN.
     /// </summary>
     [Test]
-    public void NucleotideDiversity_SingleSequence_ReturnsDefinedZeroForAnyContent()
+    public void NucleotideDiversity_SingleSequence_IsUndefinedNaNForAnyContent()
     {
         for (int trial = 0; trial < 32; trial++)
         {
             int length = Rng.Next(1, 256);
             var single = new List<IReadOnlyList<char>> { RandomSeq(length) };
 
-            double pi = double.NaN;
+            double pi = 0;
             var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(single);
 
             act.Should().NotThrow<DivideByZeroException>(
                 "a single sequence has no pair, so the C(n,2) denominator is never reached");
             act.Should().NotThrow("one sequence is a defined boundary input, not an error");
-            pi.Should().Be(0.0, $"no unordered pair exists for n=1 (length {length}) → defined π = 0");
-            double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+            double.IsNaN(pi).Should().BeTrue($"no unordered pair exists for n=1 (length {length}) → π undefined");
         }
     }
 
@@ -1398,17 +1353,12 @@ public class PopulationGeneticsFuzzTests
     #region BE — single population (one sequence supplied / 0 loci → nothing to differentiate)
 
     /// <summary>
-    /// BE "single population": F_ST is a *between*-population statistic — with only
-    /// one group there is nothing to differentiate. The surface models the single-
-    /// population boundary as an EMPTY counterpart sequence: `CalculateFst(pop, [])`
-    /// (or `[]` vs `pop`). The explicit `pop1.Count == 0 || pop2.Count == 0` guard
-    /// returns the DEFINED 0 BEFORE any per-locus arithmetic — no DivideByZero, no
-    /// NaN (F_Statistics.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 616–617). Verified across a fixed-seed sweep of single-population contents and
-    /// both argument orders so the boundary is content-independent and symmetric.
+    /// BE "single population": F_ST is a *between*-population statistic — with only one group
+    /// there is nothing to differentiate, so an empty counterpart gives 0/0 = NaN (as in
+    /// scikit-allel), never an exception, across random contents and both argument orders.
     /// </summary>
     [Test]
-    public void Fst_SinglePopulation_EmptyCounterpart_ReturnsDefinedZero()
+    public void Fst_SinglePopulation_EmptyCounterpart_ReturnsNaN()
     {
         for (int trial = 0; trial < 32; trial++)
         {
@@ -1428,10 +1378,8 @@ public class PopulationGeneticsFuzzTests
             actA.Should().NotThrow("a single population (empty counterpart) is a defined boundary, not an error");
             actB.Should().NotThrow("the empty-first-argument order is equally a defined boundary");
 
-            fstA.Should().Be(0.0, $"only one population ({loci} loci) → nothing to differentiate → defined F_ST = 0 (§6.1)");
-            fstB.Should().Be(0.0, "the guard is order-independent: empty-vs-population is also the defined 0");
-            double.IsNaN(fstA).Should().BeFalse("the empty-sequence guard avoids any 0/0 NaN");
-            double.IsNaN(fstB).Should().BeFalse("the empty-sequence guard avoids any 0/0 NaN");
+            double.IsNaN(fstA).Should().BeTrue($"only one population ({loci} loci) → F_ST undefined");
+            double.IsNaN(fstB).Should().BeTrue("undefinedness is order-independent");
         }
     }
 
@@ -1503,19 +1451,11 @@ public class PopulationGeneticsFuzzTests
     #region BE — 0 samples (n1 + n2 == 0 → the 0/0 NaN-poisoning boundary, guarded to a defined 0)
 
     /// <summary>
-    /// BE / DivideByZero (here: 0/0 → NaN) boundary: a locus with sample sizes
-    /// n1 = n2 = 0 makes the weighted mean p̄ = (0·p1 + 0·p2)/(0 + 0) a 0.0/0 → NaN.
-    /// Because the arithmetic is `double`, this is a NaN path, NOT a
-    /// DivideByZeroException. The NaN poisons the per-locus H_т and hence the
-    /// accumulated denominator; the final `denominator > 0` test is then FALSE
-    /// (NaN &gt; 0 is false), so the method returns the DEFINED 0 and NO NaN escapes
-    /// to the caller (PopulationGeneticsAnalyzer.cs line 645). This is the single
-    /// most important fuzz concern for this unit — an unguarded weighted mean here
-    /// would leak a NaN F_ST into production. Both a single all-zero-sample locus and
-    /// the pop-vs-empty 0-loci form are pinned.
+    /// BE: a locus with no sampled individuals carries no information and is skipped; when no
+    /// locus remains, F_ST is 0/0 = NaN (no exception, no fabricated "no differentiation").
     /// </summary>
     [Test]
-    public void Fst_ZeroSampleSizes_ReturnsDefinedZeroWithNoCrashAndNoNaN()
+    public void Fst_ZeroSampleSizes_ReturnsNaN()
     {
         // A single locus with zero sample sizes in both populations.
         double fst = double.NaN;
@@ -1525,34 +1465,22 @@ public class PopulationGeneticsFuzzTests
         act.Should().NotThrow<DivideByZeroException>(
             "the n1+n2==0 weighted mean is double arithmetic (0/0 → NaN), never a DivideByZeroException");
         act.Should().NotThrow("a 0-sample locus is a defined degenerate boundary, not an error");
-        fst.Should().Be(0.0,
-            because: "the NaN-poisoned denominator fails the `> 0` guard → defined F_ST = 0 (line 645)");
-        double.IsNaN(fst).Should().BeFalse("the denominator guard ensures NO NaN escapes to the caller");
-        double.IsInfinity(fst).Should().BeFalse("no ±Infinity escapes the guarded ratio");
+        double.IsNaN(fst).Should().BeTrue("no locus has data");
 
         // Different allele frequencies but still zero samples → same guarded 0.
         double fstDiff = double.NaN;
         var actDiff = () => fstDiff = PopulationGeneticsAnalyzer.CalculateFst(
             Pop((1.0, 0)), Pop((0.0, 0)));
         actDiff.Should().NotThrow("zero samples with opposite fixed alleles is still a defined boundary");
-        fstDiff.Should().Be(0.0, "the zero-sample 0/0 path returns the guarded 0 regardless of allele frequencies");
-        double.IsNaN(fstDiff).Should().BeFalse("no NaN escapes even when p1 ≠ p2 at the zero-sample locus");
+        double.IsNaN(fstDiff).Should().BeTrue("no locus has data, whatever the supplied frequencies");
     }
 
     /// <summary>
-    /// BE / H_т = 0 (DivideByZero) boundary — the monomorphic-locus case the prompt
-    /// flags: when EVERY compared locus is fixed for the SAME allele in both
-    /// populations (p1 = p2 ∈ {0, 1}) the total heterozygosity H_т = p̄(1−p̄) = 0 at
-    /// every locus, so the accumulated denominator is exactly 0. The explicit
-    /// `denominator > 0 ? … : 0` guard returns the DEFINED 0 instead of dividing by
-    /// zero (F_Statistics.md §6.1 "both fixed for the same allele … returns 0";
-    /// PopulationGeneticsAnalyzer.cs line 645). Verified across a fixed-seed sweep of
-    /// monomorphic populations (positive sample sizes, so this is the H_т=0 boundary,
-    /// distinct from the n=0 boundary above) so no DivideByZero and no NaN ever
-    /// escape, regardless of which allele is fixed or how many loci.
+    /// BE: every locus fixed for the SAME allele in both populations gives H_т = 0, so F_ST is
+    /// 0/0 = NaN (as scikit-allel / hierfstat report), with no exception and no ±Infinity.
     /// </summary>
     [Test]
-    public void Fst_MonomorphicSameAllele_ReturnsDefinedZeroWithNoDivideByZero()
+    public void Fst_MonomorphicSameAllele_ReturnsNaN()
     {
         for (int trial = 0; trial < 16; trial++)
         {
@@ -1572,9 +1500,7 @@ public class PopulationGeneticsFuzzTests
             act.Should().NotThrow<DivideByZeroException>(
                 "the H_т=0 denominator is guarded by `denominator > 0 ? … : 0`, never divided by");
             act.Should().NotThrow("a monomorphic same-allele comparison is a defined boundary, not an error");
-            fst.Should().Be(0.0,
-                because: $"all {loci} loci fixed for allele {fixedAllele} → H_т = 0 → guarded defined F_ST = 0 (§6.1)");
-            double.IsNaN(fst).Should().BeFalse("the H_т=0 guard avoids a 0/0 NaN");
+            double.IsNaN(fst).Should().BeTrue($"all {loci} loci fixed for allele {fixedAllele} → 0/0");
             double.IsInfinity(fst).Should().BeFalse("the H_т=0 guard avoids a ±Infinity");
         }
     }
@@ -1678,8 +1604,8 @@ public class PopulationGeneticsFuzzTests
     /// exactly-pinnable LD. For the six paired 0/1/2 genotypes
     ///   (0,0) (0,1) (1,1) (1,2) (2,2) (2,0)
     /// the squared Pearson correlation of the two genotype vectors is r² = 1/16 =
-    /// 0.0625 EXACTLY and Lewontin's normalized D' = 1/3 (computed from the diploid
-    /// covariance D = Cov/2 over D_max per Linkage_Disequilibrium.md §2.2/§5.2).
+    /// 0.0625 EXACTLY and Lewontin's normalized D' of the maximum-likelihood
+    /// haplotype frequencies is 0.243209 (PLINK --r2 dprime).
     /// Both summaries must hit those documented values, r² must lie in [0, 1]
     /// (INV-02) and D' in [0, 1] (INV-03), and neither may be NaN/±Infinity. A
     /// second anchor pins PERFECT LD (identical genotype vectors → r² = 1, D' = 1,
@@ -1698,8 +1624,8 @@ public class PopulationGeneticsFuzzTests
         ld.RSquared.Should().BeApproximately(0.0625, Tolerance,
             because: "the squared Pearson correlation of the two 0/1/2 vectors is r² = 1/16 = 0.0625 " +
                      "(Linkage_Disequilibrium.md §2.2 r² = D²/(p_A q_A p_B q_B); §5.2 genotype-correlation surface)");
-        ld.DPrime.Should().BeApproximately(1.0 / 3.0, Tolerance,
-            because: "D = Cov/2 normalized by D_max gives Lewontin D' = 1/3 (Linkage_Disequilibrium.md §2.2, §5.2)");
+        ld.DPrime.Should().BeApproximately(0.243209, 1e-6,
+            because: "PLINK --r2 dprime on the same genotypes gives D' = 0.243209");
 
         ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
         ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is the non-negative normalized |D'| (INV-03)");
@@ -1723,143 +1649,35 @@ public class PopulationGeneticsFuzzTests
 
     #endregion
 
-    #region BE — 0 samples (the empty genotype-pair sequence: every mean/var would be 0/0)
+    #region BE — no data / monomorphic loci: the statistics are undefined
 
     /// <summary>
-    /// BE / DivideByZero boundary: with 0 samples there are no genotype pairs, so
-    /// every mean, covariance and variance would be a 0/0. The contract must NOT
-    /// divide by zero and must NOT return NaN — the explicit `genoList.Count == 0`
-    /// guard returns the DEFINED LinkageDisequilibrium with DPrime = 0, RSquared = 0
-    /// (IDs and distance preserved) BEFORE any arithmetic
-    /// (Linkage_Disequilibrium.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 737–740). This is the single most important fuzz concern for this unit: an
-    /// unguarded mean/covariance over 0 samples is a 0/0 NaN in production.
+    /// BE: with no samples, a single sample or a monomorphic locus there is no linkage disequilibrium
+    /// to measure: every statistic is NaN (scikit-allel: nan; PLINK --ld refuses), without an exception.
     /// </summary>
     [Test]
-    public void LinkageDisequilibrium_ZeroSamples_ReturnsDefinedZeroWithNoDivideByZero()
+    public void LinkageDisequilibrium_NoVariation_IsUndefinedWithoutException()
     {
-        PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-        var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD(
-            "rsEmpty1", "rsEmpty2", Array.Empty<(int, int)>(), distance: 9000);
-
-        act.Should().NotThrow<DivideByZeroException>(
-            "the empty-sample boundary short-circuits before any mean/covariance/variance is computed");
-        act.Should().NotThrow("0 samples is a defined boundary input (returns zero LD), not an error");
-
-        ld.RSquared.Should().Be(0.0, "no samples → no association measurable → r² is the defined 0 (§6.1)");
-        ld.DPrime.Should().Be(0.0, "no samples → no association measurable → D' is the defined 0 (§6.1)");
-        double.IsNaN(ld.RSquared).Should().BeFalse("the empty-input guard avoids a 0/0 NaN");
-        double.IsNaN(ld.DPrime).Should().BeFalse("the empty-input guard avoids a 0/0 NaN");
-
-        ld.Variant1.Should().Be("rsEmpty1", "the variant ids are preserved even on the empty boundary");
-        ld.Variant2.Should().Be("rsEmpty2", "the variant ids are preserved even on the empty boundary");
-        ld.Distance.Should().Be(9000, "the distance is preserved even on the empty boundary");
-    }
-
-    #endregion
-
-    #region BE — single (monomorphic) locus (the r² zero-denominator: variance 0 → p_A q_A = 0)
-
-    /// <summary>
-    /// BE / DivideByZero boundary (KEY): when ONE of the two loci is monomorphic
-    /// (its genotype vector is invariant) that locus's variance is 0, so the r²
-    /// denominator p_A·q_A·p_B·q_B contains a 0 factor. An unguarded r² = D²/0 is a
-    /// DivideByZero / NaN. The contract returns RSquared = 0 via the explicit
-    /// `var1 > 0 && var2 > 0` guard (Linkage_Disequilibrium.md §3.3, §6.1;
-    /// PopulationGeneticsAnalyzer.cs line 760) — NO DivideByZero, NO NaN, NO
-    /// ±Infinity. Verified for the FIRST locus monomorphic and the SECOND locus
-    /// monomorphic (the second factor of the denominator), each across a fixed-seed
-    /// sweep of the OTHER, polymorphic locus so the guard holds regardless of the
-    /// well-behaved partner.
-    /// </summary>
-    [Test]
-    public void LinkageDisequilibrium_OneMonomorphicLocus_ReturnsZeroRSquaredWithNoDivideByZero()
-    {
+        var samples = new List<List<(int Geno1, int Geno2)>> { new(), new() { (0, 1) } };
         for (int trial = 0; trial < 32; trial++)
         {
             int n = Rng.Next(2, 30);
             int[] polymorphic = RandomGenotypes(n);
-            // Force the partner to be genuinely polymorphic so only the fixed locus is degenerate.
             polymorphic[0] = 0;
             polymorphic[1] = 2;
-            int fixedAllele = Rng.Next(0, 3);
-            var monomorphic = Enumerable.Repeat(fixedAllele, n).ToArray();
-
-            foreach (var genotypes in new[]
-                     {
-                         Pairs(monomorphic, polymorphic), // first locus fixed → var1 = 0
-                         Pairs(polymorphic, monomorphic), // second locus fixed → var2 = 0
-                     })
-            {
-                PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-                var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 100);
-
-                act.Should().NotThrow<DivideByZeroException>(
-                    "a monomorphic locus zeroes a denominator factor; the var>0 guard prevents the division");
-                act.Should().NotThrow("a monomorphic locus is a defined boundary input, not an error");
-
-                ld.RSquared.Should().Be(0.0,
-                    because: $"a fixed locus (allele {fixedAllele}) makes the r² denominator 0 → guarded RSquared = 0 (§6.1)");
-                double.IsNaN(ld.RSquared).Should().BeFalse("the var>0 guard avoids a D²/0 NaN");
-                double.IsInfinity(ld.RSquared).Should().BeFalse("the var>0 guard avoids a D²/0 ±Infinity");
-                ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] even when the locus is fixed (INV-03)");
-                double.IsNaN(ld.DPrime).Should().BeFalse("a monomorphic locus must not poison D' into NaN");
-            }
-        }
-    }
-
-    #endregion
-
-    #region BE — monomorphic loci / single sample (BOTH variances 0 → covariance 0 too)
-
-    /// <summary>
-    /// BE: BOTH loci monomorphic (each genotype vector fixed for one allele) — both
-    /// variances are 0 AND the covariance is 0, so BOTH factors of the r²
-    /// denominator vanish. The `var1 > 0 && var2 > 0` guard still returns RSquared =
-    /// 0 with no division, and D' stays a finite value in [0, 1]. Verified across a
-    /// fixed-seed sweep of the two fixed alleles and the sample size. Also pins the
-    /// n = 1 single-genotype-pair boundary, where a one-point sample has zero spread
-    /// at both loci → the same guarded, finite, defined result (§6.1; M8/S1).
-    /// </summary>
-    [Test]
-    public void LinkageDisequilibrium_BothMonomorphicOrSinglePair_ReturnsDefinedFiniteZeroRSquared()
-    {
-        // Single genotype pair (n = 1): zero spread at both loci.
-        {
-            PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-            var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD(
-                "rsSingle1", "rsSingle2", new List<(int, int)> { (1, 1) }, 100);
-
-            act.Should().NotThrow("a single genotype pair is a defined boundary input, not an error");
-            ld.RSquared.Should().Be(0.0, "a one-point sample has zero variance at both loci → guarded r² = 0");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the single-pair boundary must not yield NaN");
-            double.IsNaN(ld.DPrime).Should().BeFalse("the single-pair boundary must not yield NaN");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] for the single-pair boundary (INV-03)");
+            var homozygous = Enumerable.Repeat(2 * Rng.Next(0, 2), n).ToArray();
+            samples.Add(Pairs(homozygous, polymorphic));
+            samples.Add(Pairs(polymorphic, homozygous));
+            samples.Add(Pairs(homozygous, homozygous));
         }
 
-        // Both loci monomorphic across a sweep of fixed-allele choices and sizes.
-        for (int trial = 0; trial < 24; trial++)
+        foreach (var genotypes in samples)
         {
-            int n = Rng.Next(2, 40);
-            int a = Rng.Next(0, 3);
-            int b = Rng.Next(0, 3);
-            var genotypes = Pairs(
-                Enumerable.Repeat(a, n).ToArray(),
-                Enumerable.Repeat(b, n).ToArray());
+            var ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 9000);
 
-            PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-            var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 100);
-
-            act.Should().NotThrow<DivideByZeroException>(
-                "both loci fixed → both denominator factors 0; the var>0 guard prevents the division");
-            act.Should().NotThrow("two monomorphic loci is a defined boundary input, not an error");
-
-            ld.RSquared.Should().Be(0.0,
-                because: $"both loci fixed (alleles {a}, {b}) → covariance and both variances 0 → guarded r² = 0 (§6.1)");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the var>0 guard avoids a 0/0 NaN");
-            double.IsInfinity(ld.RSquared).Should().BeFalse("the var>0 guard avoids a 0/0 ±Infinity");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] for two fixed loci (INV-03)");
-            double.IsNaN(ld.DPrime).Should().BeFalse("two fixed loci must not poison D' into NaN");
+            double.IsNaN(ld.DPrime).Should().BeTrue("a monomorphic locus or an empty sample leaves D' undefined");
+            double.IsNaN(ld.RSquared).Should().BeTrue("a monomorphic locus or an empty sample leaves r² undefined");
+            ld.Distance.Should().Be(9000);
         }
     }
 
@@ -1869,12 +1687,8 @@ public class PopulationGeneticsFuzzTests
 
     /// <summary>
     /// BE / INV-02+INV-03 sweep: across a fixed-seed battery of random equal-length
-    /// 0/1/2 genotype-pair samples the public RSquared must ALWAYS lie in [0, 1]
-    /// (INV-02 — it is a squared correlation) and DPrime in [0, 1] (INV-03 — the
-    /// implementation returns |D'| clamped to 1), and both must be finite: a squared
-    /// correlation over the guarded p_A·q_A·p_B·q_B denominator can never be
-    /// negative, exceed 1, NaN, or ±Infinity. This pins the total-function contract
-    /// over the random interior, complementing the degenerate-boundary tests.
+    /// 0/1/2 genotype-pair samples RSquared (INV-02) and DPrime (INV-03) lie in [0, 1]
+    /// or are NaN where undefined (no variation), and are never ±Infinity.
     /// </summary>
     [Test]
     public void LinkageDisequilibrium_RandomTwoLocusSamples_AlwaysInUnitIntervalAndFinite()
@@ -1888,12 +1702,12 @@ public class PopulationGeneticsFuzzTests
             var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rsX", "rsY", genotypes, n);
 
             act.Should().NotThrow("a random equal-length 0/1/2 genotype-pair sample is always a defined input");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the guarded denominator never yields a 0/0 NaN");
             double.IsInfinity(ld.RSquared).Should().BeFalse("a bounded squared correlation never gives ±Infinity");
-            double.IsNaN(ld.DPrime).Should().BeFalse("the guarded D_max normalization never yields a 0/0 NaN");
-            double.IsInfinity(ld.DPrime).Should().BeFalse("the clamped |D'| never gives ±Infinity");
-            ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is |D'| clamped to [0,1] (INV-03)");
+            double.IsInfinity(ld.DPrime).Should().BeFalse("|D'| is bounded");
+            if (!double.IsNaN(ld.RSquared))
+                ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
+            if (!double.IsNaN(ld.DPrime))
+                ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is |D'| (INV-03)");
         }
     }
 
@@ -1947,7 +1761,8 @@ public class PopulationGeneticsFuzzTests
             Panel("B", 0.2, 0.8),
         };
 
-        var result = PopulationGeneticsAnalyzer.EstimateAncestry(individuals, refs, maxIterations: 1).Single();
+        var result = PopulationGeneticsAnalyzer.EstimateAncestry(
+            individuals, refs, maxIterations: 1, PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm).Single();
 
         result.IndividualId.Should().Be("ind1", "the input id is echoed unchanged (§3.2)");
         result.Proportions["A"].Should().BeApproximately(0.8, Tolerance,
@@ -2191,8 +2006,8 @@ public class PopulationGeneticsFuzzTests
 
     // ═══════════════════════════════════════════════════════════════════
     //  POP-ROH-001 — runs of homozygosity detection : fuzz targets
-    //  Surface: FindROH(IEnumerable<(int Position, int Genotype)>,
-    //                    minSnps, minLength, maxHeterozygotes, maxGap)
+    //  Surface: FindROHConsecutive(IEnumerable<(int Position, int Genotype)>,
+    //                    minSnps, minLength, maxHeterozygotes, maxGap, maxMissing)
     // ═══════════════════════════════════════════════════════════════════
 
     #region POP-ROH-001 — runs of homozygosity
@@ -2235,11 +2050,11 @@ public class PopulationGeneticsFuzzTests
     {
         var snps = HomTrack(count: 100, spacing: 20_000); // 0 .. 1_980_000
 
-        var runs = PopulationGeneticsAnalyzer.FindROH(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
+        var runs = PopulationGeneticsAnalyzer.FindROHConsecutive(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
 
         runs.Should().ContainSingle("an unbroken homozygous track is one maximal ROH (§7.1)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP (§7.1)");
-        runs[0].End.Should().Be(1_980_000, "the run ends at the last homozygous SNP, 99·20000 (§7.1)");
+        runs[0].End.Should().Be(1_980_000, "the run ends at the last SNP, 99·20000 (§7.1)");
         runs[0].SnpCount.Should().Be(100, "all 100 SNPs are homozygous and in one run (§7.1)");
     }
 
@@ -2252,7 +2067,7 @@ public class PopulationGeneticsFuzzTests
     /// homozygous SNP exists to seed a run, so FindROH must return ZERO runs no
     /// matter how long the track or how permissive the thresholds — a heterozygous
     /// SNP never starts a homozygous run (Runs_Of_Homozygosity.md §6.1 "Leading
-    /// heterozygotes"; lines 1560–1563). Verified across a locally-seeded sweep of
+    /// heterozygotes"). Verified across a locally-seeded sweep of
     /// track lengths and (deliberately trivial) minSnps = 1, minLength = 0 so the
     /// emptiness comes purely from the all-het structure, not from a threshold cut.
     /// No crash, no hang, and crucially never a phantom run over heterozygous SNPs.
@@ -2270,7 +2085,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
+                .FindROHConsecutive(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
                 .ToList();
 
             act.Should().NotThrow("an all-heterozygous track is a defined input, not an error");
@@ -2301,12 +2116,12 @@ public class PopulationGeneticsFuzzTests
         var track = Enumerable.Range(0, 50).Select(i => (i * 100, i % 2 == 0 ? 0 : 2)).ToList();
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         runs.Should().ContainSingle("an unbroken all-homozygous track is exactly one ROH (§2.2)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP");
-        runs[0].End.Should().Be(4_900, "the run ends at the last homozygous SNP, 49·100 (§2.2)");
+        runs[0].End.Should().Be(4_900, "the run ends at the last SNP, 49·100 (§2.2)");
         runs[0].SnpCount.Should().Be(50, "both hom-ref (0) and hom-alt (2) are homozygous; only 1 is opposite (§3.3)");
     }
 
@@ -2323,7 +2138,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 10, spacing: 1_000); // 0 .. 9000, 10 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
+            .FindROHConsecutive(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
             .ToList();
 
         runs.Should().BeEmpty(
@@ -2354,7 +2169,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 5, spacing: 100); // 0,100,200,300,400 → span 400, 5 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2387,7 +2202,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 6, spacing: 100); // 6 SNPs, span 500
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2412,7 +2227,7 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_EmptyTrack_YieldsNoRuns()
     {
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
+            .FindROHConsecutive(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
             .ToList();
 
         runs.Should().BeEmpty("an empty track has nothing to scan → no runs (§6.1)");
@@ -2431,23 +2246,23 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_InvalidArguments_ThrowDocumentedValidationExceptions()
     {
         // null genotypes — ArgumentNullException, eagerly.
-        var nullCall = () => PopulationGeneticsAnalyzer.FindROH(null!);
+        var nullCall = () => PopulationGeneticsAnalyzer.FindROHConsecutive(null!);
         nullCall.Should().Throw<ArgumentNullException>("null genotypes are rejected eagerly (§3.3)");
 
         var track = HomTrack(count: 3, spacing: 100);
 
         // minSnps must be ≥ 1: 0 and −1 are out of range (the BE "0"/"−1" class).
-        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: 0);
+        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: 0);
         minSnpsZero.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
-        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: -1);
+        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: -1);
         minSnpsNeg.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
 
         // Negative minLength / maxHeterozygotes / maxGap are each rejected independently.
-        var negLength = () => PopulationGeneticsAnalyzer.FindROH(track, minLength: -1);
+        var negLength = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minLength: -1);
         negLength.Should().Throw<ArgumentOutOfRangeException>("minLength cannot be negative (§3.3)");
-        var negHet = () => PopulationGeneticsAnalyzer.FindROH(track, maxHeterozygotes: -1);
+        var negHet = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxHeterozygotes: -1);
         negHet.Should().Throw<ArgumentOutOfRangeException>("maxHeterozygotes cannot be negative (§3.3)");
-        var negGap = () => PopulationGeneticsAnalyzer.FindROH(track, maxGap: -1);
+        var negGap = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxGap: -1);
         negGap.Should().Throw<ArgumentOutOfRangeException>("maxGap cannot be negative (§3.3)");
     }
 
@@ -2496,7 +2311,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(shuffled, minSnps, minLength, maxHet, maxGap)
+                .FindROHConsecutive(shuffled, minSnps, minLength, maxHet, maxGap)
                 .ToList();
 
             act.Should().NotThrow("a random valid track with valid thresholds is always a defined input");
@@ -2598,6 +2413,10 @@ public class PopulationGeneticsFuzzTests
     /// </summary>
     private static Random IhsRng() => new(20260620);
 
+    /// <summary>Integrate to the chromosome edge, no MAF filter, no gap rules: the model of the doc's hand-derived examples
+    /// (scikit-allel <c>include_edges=True, min_maf=0</c>).</summary>
+    private static readonly PopulationGeneticsAnalyzer.IhsOptions IhsEdges = new() { IncludeEdges = true, MinMaf = 0 };
+
     #endregion
 
     #region Positive sanity — the documented §7.1 worked example (iHH_A=10, iHH_D=40, iHS=ln 0.25)
@@ -2625,7 +2444,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA1GG", "AA1GG", "AA1GG", "TC0TC", "GA0AG", "CT0CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(10.0, 1e-9,
             "3 all-distinct ancestral chromosomes ⇒ EHH_A = 0 at the first flank, ½(1+0)·10 each side, truncated (§7.1)");
@@ -2657,7 +2476,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "A1A", "A1A", "C0C", "C0C" };
         var positions = new[] { 0, 10, 20 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(20.0, 1e-9,
             "two identical ancestral chromosomes ⇒ EHH_A = 1 throughout ⇒ iHH_A = 10 + 10 (§2.2)");
@@ -2686,7 +2505,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA0GG", "AA0GG", "AA0GG", "TC1TC", "GA1AG", "CT1CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(40.0, 1e-9, "the identical trio now carries the ancestral allele");
         ihs.IhhDerived.Should().BeApproximately(10.0, 1e-9, "the all-distinct trio now carries the derived allele");
@@ -2718,7 +2537,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { $"A{core}A", $"C{core}T", $"G{core}G", $"A{core}C" };
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "a fixed/monomorphic focal SNP carries only one allele → iHS is undefined and must be rejected, " +
@@ -2739,7 +2558,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "GAT", "CAT", "GAC" }; // core column (index 1) is all 'A'
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "the core allele must be '0' or '1'; any other symbol is an undefined polarization and is rejected (§3.3)");
@@ -2750,15 +2569,10 @@ public class PopulationGeneticsFuzzTests
     #region BE — single locus (one marker, no flanks) ⇒ a DEFINED zero score, not NaN
 
     /// <summary>
-    /// BE "single locus": when there is exactly ONE marker — the focal SNP itself, with no
-    /// flanking markers to decay over — neither direction has a marker to integrate, so
-    /// iHH_A = iHH_D = 0. The doc's score is ln(iHH_A/iHH_D); with both areas 0 that is the
-    /// degenerate ln(0/0). The contract (§3.3 "An empty EHH sample returns 0"; INV-02
-    /// "iHH ≥ 0") requires a DEFINED result, so the implementation collapses the 0/0 to a
-    /// score of 0 rather than emitting NaN. The focal SNP is still polymorphic ('1' and
-    /// '0' both present, derived frequency 1/2) so the monomorphic guard does NOT fire.
-    /// This pins the single-locus boundary: no flank ⇒ zero integrated area ⇒ a clean 0,
-    /// never NaN or ±Infinity.
+    /// BE "single locus": exactly ONE marker (the focal SNP, no flank) with one chromosome per
+    /// allele. A single chromosome has no pair, so EHH and iHH are undefined (scikit-allel NaN),
+    /// and so is ln(iHH_A/iHH_D); the score is NaN, never a fabricated 0 and never ±Infinity.
+    /// The focal SNP is still polymorphic, so the monomorphic guard does NOT fire.
     /// </summary>
     [Test]
     public void CalculateIhs_SingleLocus_NoFlanks_YieldsDefinedZeroScore()
@@ -2766,14 +2580,13 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "1", "0" }; // one marker = the core; polymorphic
         var positions = new[] { 5 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0, IhsEdges);
 
-        ihs.IhhAncestral.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_A = 0 (INV-02)");
-        ihs.IhhDerived.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_D = 0 (INV-02)");
-        ihs.UnstandardizedIHS.Should().Be(0.0,
-            "with both integrated areas 0 the score collapses to a DEFINED 0, not the ln(0/0) NaN (§3.3)");
-        ihs.UnstandardizedIHS.Should().NotBe(double.NaN);
-        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must be finite");
+        ihs.IhhAncestral.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.IhhDerived.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.UnstandardizedIHS.Should().Be(double.NaN,
+            "ln of an undefined ratio is undefined: NaN, never a fabricated 0 (scikit-allel NaN, rehh NA)");
+        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must not be infinite");
         ihs.DerivedAlleleFrequency.Should().BeApproximately(0.5, 1e-12, "1 of 2 core chromosomes is derived");
     }
 
@@ -2837,7 +2650,7 @@ public class PopulationGeneticsFuzzTests
         var nullHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(null!, positions, 1);
         nullHaps.Should().Throw<ArgumentNullException>("null haplotypes are rejected (§3.3)");
 
-        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1);
+        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1, IhsEdges);
         nullPos.Should().Throw<ArgumentNullException>("null positions are rejected (§3.3)");
 
         var negCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, -1);
@@ -2846,11 +2659,11 @@ public class PopulationGeneticsFuzzTests
         var bigCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, positions.Length);
         bigCore.Should().Throw<ArgumentOutOfRangeException>("coreIndex == positions.Count is out of range (§3.3)");
 
-        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1);
+        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1, IhsEdges);
         emptyHaps.Should().Throw<ArgumentException>("an empty haplotype list has nothing to score (§3.3)");
 
         // One row is shorter than positions.Count → inconsistent length.
-        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1);
+        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1, IhsEdges);
         ragged.Should().Throw<ArgumentException>("each haplotype must have one allele per position (§3.3)");
     }
 
@@ -2914,16 +2727,19 @@ public class PopulationGeneticsFuzzTests
             }
 
             PopulationGeneticsAnalyzer.IhsResult result = default;
-            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex);
+            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex, IhsEdges);
             act.Should().NotThrow("a random polymorphic, length-consistent panel is always a defined input");
 
-            result.IhhAncestral.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            result.IhhDerived.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            double.IsNaN(result.IhhAncestral).Should().BeFalse("iHH_A must be finite");
-            double.IsNaN(result.IhhDerived).Should().BeFalse("iHH_D must be finite");
+            // iHH is NaN when undefined (a lone chromosome carries the allele) and otherwise a sum of
+            // non-negative trapezoids (INV-02); never ±Infinity.
+            foreach (double ihh in new[] { result.IhhAncestral, result.IhhDerived })
+            {
+                double.IsInfinity(ihh).Should().BeFalse("iHH is never infinite");
+                if (!double.IsNaN(ihh))
+                    ihh.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
+            }
 
             double s = result.UnstandardizedIHS;
-            double.IsNaN(s).Should().BeFalse("a score over a valid panel is never NaN (the fuzz bar)");
             double.IsInfinity(s).Should().BeFalse("a score over a valid panel is never ±Infinity (the fuzz bar)");
 
             if (result.IhhAncestral > 0 && result.IhhDerived > 0)
@@ -2931,7 +2747,7 @@ public class PopulationGeneticsFuzzTests
                     Math.Log(result.IhhAncestral / result.IhhDerived), 1e-9,
                     "with both areas positive the score is exactly ln(iHH_A/iHH_D) (§2.2)");
             else
-                s.Should().Be(0.0, "with a zero integrated area the documented score is a defined 0 (§3.3)");
+                double.IsNaN(s).Should().BeTrue("an undefined or zero area makes ln(iHH_A/iHH_D) undefined: NaN, not a fabricated 0");
 
             result.DerivedAlleleFrequency.Should().BeInRange(0.0, 1.0, "a derived allele frequency is a proportion");
 
@@ -2944,13 +2760,15 @@ public class PopulationGeneticsFuzzTests
                 flipped[c] = new string(chars);
             }
 
-            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex);
+            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex, IhsEdges);
 
             // ln(iHH_A/iHH_D) = −ln(iHH_D/iHH_A): flipping swaps the two integrated areas,
             // so the score must be the exact negation (both 0 when either area vanishes).
-            if ((result.IhhAncestral > 0 && result.IhhDerived > 0))
+            if (result.IhhAncestral > 0 && result.IhhDerived > 0)
                 flippedResult.UnstandardizedIHS.Should().BeApproximately(-s, 1e-9,
                     "flipping the ancestral/derived labels negates ln(iHH_A/iHH_D) (INV-04)");
+            else
+                double.IsNaN(flippedResult.UnstandardizedIHS).Should().BeTrue("flipping the labels keeps an undefined score undefined");
         }
     }
 

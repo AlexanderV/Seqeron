@@ -6,7 +6,7 @@
 | Test Unit ID | EPIGEN-AGE-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-23 |
+| Last Reviewed | 2026-10-24 (B15 review) |
 
 ## 1. Overview
 
@@ -17,8 +17,10 @@ two-stage computation — a linear predictor `Y = intercept + Σ coef_i · β_i`
 by the Horvath inverse calibration `F⁻¹` (`anti.trafo`, adult.age = 20) that maps transformed age to years
 [2][3]. PhenoAge is a one-stage linear predictor in years with **no** transform [6]. All three coefficient
 tables (353, 391, and 513 CpGs) and their intercepts are **embedded** from the papers' supplements and
-cross-verified against an independent reimplementation, so a caller can compute each age directly via a
-parameterless overload. Caller-supplied-coefficients overloads are also retained for other clocks.
+cross-verified against the supplements, biolearn and pyaging, so a caller can compute each age directly via a
+parameterless overload. Caller-supplied-coefficients overloads are also retained for other clocks. Missing
+clock CpGs are handled explicitly (§2.5), and the blood-chemistry Phenotypic Age that PhenoAge was trained on is
+available as `CalculatePhenotypicAge` (§2.6).
 
 ## 2. Scientific / Formal Basis
 
@@ -62,7 +64,62 @@ weight_i · β_i` is returned directly with **no** transform — the linear pred
 | INV-02 | For `Y < 0`, age = `21·exp(Y) − 1` | Exponential branch of `anti.trafo` [2] |
 | INV-03 | At `Y = 0`, age = 20.0 exactly | `Y < 0` false → linear branch → `21·0 + 20` [2] |
 | INV-04 | Age is strictly increasing and continuous in `Y` | Both branches strictly increasing; meet at `(0, 20)` [2] |
-| INV-05 | CpGs absent from the coefficient table do not change the result | Only clock CpGs enter the weighted sum [3] |
+| INV-05 | CpGs absent from the coefficient table do not change the result (every missing-CpG mode) | Only clock CpGs enter the weighted sum [3] |
+| INV-06 | Under `ImputeReferenceMeans`, a missing/NaN CpG gives the same age as supplying its reference mean | NA → `goldstandard2` in `StepwiseAnalysis.R` [3] |
+| INV-07 | The 10-year mortality score is in [0, 1] and Phenotypic Age is finite for finite inputs | Gompertz CDF; closed-form log (§2.6) [6] |
+
+### 2.5 Missing clock CpGs
+
+The reference script (`StepwiseAnalysis.R`) replaces every NA β of a sample by the probe's gold-standard mean
+`probeAnnotation21kdatMethUsed$goldstandard2` (single-sample / `fastImputation` path) and **stops with an error** when
+a clock probe is not in the input at all [3][9]. A dictionary input cannot tell "probe absent" from "NA", so
+`ClockMissingCpGHandling` makes the choice explicit; a CpG is *missing* when it is absent from the map or NaN:
+
+| Mode | Behaviour | Default for |
+|------|-----------|-------------|
+| `ImputeReferenceMeans` | β := reference mean (Horvath 2013: embedded `goldstandard2`, all 353 CpGs; skin & blood and PhenoAge: embedded Sesame 450K medians `Sesame450kClockMedians`, all 391 / 513 CpGs; any built-in clock: caller `referenceMeans` overrides; caller-table overloads without `referenceMeans`: `ArgumentException`) | all three built-in clocks |
+| `Throw` | `ArgumentException` naming the missing CpGs (reference-script stop; biolearn `imputation_method="none"` "Missing required CpG sites") | opt-in |
+| `Skip` | contributes 0 — a partial sum, **not** a published procedure (equals β = 0) | caller-supplied-table overloads (sparse dot product) |
+
+The clock papers publish no reference means for the skin & blood and PhenoAge clocks, but the reference tool does:
+biolearn 0.9.1 imputes every clock without an explicit override with `hybrid_impute(dnam, sesame_450k_median, required_cpgs,
+threshold = 0.8)` (`model_gallery.py`, `global_default = "sesame_450k"`), and `data/sesame_450k_median.csv` (486,427
+per-probe 450K β medians from the SeSAMe pipeline, Zhou 2018 NAR) covers all 353 / 391 / 513 clock CpGs. The 1,119 distinct
+clock rows are embedded (`Data/sesame_450k_clock_medians.csv`, BSD-3 licence note in the sibling `.LICENSE.md`) and are the
+default reference of `CalculateSkinBloodAge` / `CalculatePhenoAge`; `CalculateEpigeneticAge` keeps the Horvath
+`goldstandard2` default and accepts `referenceMeans: Sesame450kClockMedians` to impute as biolearn does. For one sample
+`hybrid_impute` reduces to filling the missing CpGs from the reference vector (verified, Evidence #12); for a cohort matrix
+`HybridImputeClockMatrix` reproduces it (a CpG observed in ≥ 80 % of samples → mean of the observed values, otherwise the
+reference value in every sample). Medians are a tool-default reference, not a value published in the clock papers.
+
+### 2.6 Clinical Phenotypic Age (Levine 2018)
+
+`CalculatePhenotypicAge` implements the blood-chemistry score that DNAm PhenoAge predicts [6][8]: a Gompertz
+proportional-hazards model on albumin (g/L), creatinine (µmol/L), glucose (mmol/L), ln CRP (mg/dL), lymphocyte %, MCV,
+RDW %, ALP, WBC and age. With `xb = c + Σ w_k x_k` and `γ = 0.007692696`, the 10-year mortality score is
+`M = 1 − exp(−exp(xb)·(e^{120γ}−1)/γ)` and `PhenotypicAge = 141.50225 + ln(−0.0055305·ln(1−M))/0.090165`.
+It is evaluated as `141.50225 + (xb + ln(0.0055305·(e^{120γ}−1)/γ))/0.090165` (identical, because
+`ln(1−M) = −exp(xb)(e^{120γ}−1)/γ`), which stays finite where `M` rounds to 0 or 1. The parameters are Levine's
+unrounded originals as executed by BioAge (`phenoage_calc.R`, `orig = TRUE`) [8]; Table 1 / S1 of the paper print
+them rounded (e.g. ALP 0.0019, constant −19.9067, γ 0.0077) [6]. Variants with slope 0.09165 (pyaging ≥ 0.6.2)
+are **not** used: the primary Supplement 1 states 0.090165.
+
+### 2.7 BMIQ calibration (`NormalizeBmiq`)
+
+Horvath's calculator normalises each sample with `BMIQcalibration` (`NORMALIZATION.R`, derived from BMIQ 1.2 of
+Teschendorff 2013) before prediction. It does **not** use Infinium I / II design types: the whole sample is calibrated to
+a gold-standard β vector, `goldstandard2` of `probeAnnotation21kdatMethUsed.csv` (21,368 probes, embedded).
+
+1. Take the sample on the gold-standard probes; a missing probe takes its gold-standard value; with 3000 or more missing
+   the script does not normalise (the C# API throws). Values outside [0, 1] are mapped linearly onto [0.001, 0.999].
+2. Fit a three-state beta mixture (unmethylated / hemi / methylated) by EM to the gold standard (RPMM `blc`: weighted
+   maximum likelihood by R's BFGS) and to the sample (`blc2`: R's Nelder-Mead, `maxit = 50`), 5 iterations, tolerance
+   0.001, on the 20,000 probes R draws after `set.seed(1)`. Initial classes: thresholds 0.2 / 0.75, shifted for the
+   sample by the difference of the density modes.
+3. Unmethylated and methylated probes are mapped to the gold-standard quantile of their state at the same tail
+   probability; hemi-methylated probes and the lower methylated tail are shifted and dilated to fit between them.
+
+The class thresholds are those R computes from `mean(max(..), min(..))`, i.e. the first argument (reference behaviour).
 
 ## 3. Contract
 
@@ -73,6 +130,10 @@ weight_i · β_i` is returned directly with **no** transform — the linear pred
 | methylationAtClockCpGs | `IReadOnlyDictionary<string,double>` | required | CpG id → methylation β-value | values typically [0,1]; non-null |
 | coefficients | `IReadOnlyDictionary<string,double>` | required (explicit overload) | CpG id → clock coefficient | non-null, non-empty |
 | intercept | `double` | 0.0 (explicit overload) | Model intercept added before the inverse transform | finite |
+
+`missingHandling` (`ClockMissingCpGHandling`, §2.5) and `referenceMeans` (optional, `ImputeReferenceMeans` only) are
+accepted by the built-in overloads and by the explicit 5-argument `CalculateEpigeneticAge` / `CalculatePhenoAge`
+overloads; the 3-argument caller-table overloads keep the sparse `Skip` semantics.
 
 The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methylation)` →
 `HorvathMultiTissueCoefficients` / intercept 0.695507258; `CalculateSkinBloodAge(methylation)` →
@@ -90,7 +151,12 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 - `methylationAtClockCpGs == null` → `ArgumentNullException`.
 - `coefficients == null` → `ArgumentNullException`.
 - `coefficients.Count == 0` → `ArgumentException` (an empty clock has no defined output).
-- An empty methylation map is valid: the result is `F⁻¹(intercept)` (no CpG contributions).
+- An empty methylation map is valid for the caller-table overloads (`Skip`): the result is `F⁻¹(intercept)`. For the
+  built-in clocks it is the gold-standard-profile age (Horvath 2013 default, 37.2063 y) or an `ArgumentException`
+  (`Throw` mode only; the defaults impute).
+- `missingHandling` outside the enum → `ArgumentOutOfRangeException`; `Throw`/`ImputeReferenceMeans` with an
+  unresolvable missing CpG → `ArgumentException` naming up to five of them.
+- `CalculatePhenotypicAge` / `CalculatePhenotypicMortalityScore`: non-finite value, or CRP ≤ 0 → `ArgumentOutOfRangeException`.
 - CpG ids are matched by exact dictionary key; case sensitivity follows the supplied dictionary's comparer.
 
 ## 4. Algorithm
@@ -99,11 +165,15 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 
 1. Validate inputs (null map, null/empty coefficients).
 2. Initialise the linear predictor `Y` to `intercept`.
-3. For each `(cpg, β)` in the methylation map, if `cpg` is in the coefficient table add `coef·β` to `Y`.
+3. `Skip`: for each `(cpg, β)` in the methylation map, if `cpg` is in the coefficient table add `coef·β` to `Y`.
+   `ImputeReferenceMeans` / `Throw`: for each `(cpg, coef)` of the clock take the measured β (present and not NaN),
+   else the reference mean (impute) or fail (throw), and add `coef·β`.
 4. Return `HorvathAntiTransform(Y)` (the two-branch `F⁻¹`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
+- **Gold standard**: `HorvathMultiTissueGoldStandard` — 353 `goldstandard2` means from Horvath's
+  `probeAnnotation21kdatMethUsed.csv` [9] (identical to pyaging's `reference_values`).
 - **adult.age = 20**: the calibration break between the logarithmic and linear regimes [2].
 - **Intercept = 0.695507258**: `CoefficientTraining[1]` of the embedded multi-tissue clock [4].
 - The 353-CpG Horvath multi-tissue coefficient table is **embedded** (`HorvathMultiTissueCoefficients`),
@@ -114,7 +184,9 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| CalculateEpigeneticAge | O(n) | O(1) | n = number of methylation entries; one dictionary lookup each |
+| CalculateEpigeneticAge (`Skip`) | O(n) | O(1) | n = number of methylation entries; one dictionary lookup each |
+| CalculateEpigeneticAge (impute/throw) | O(k) | O(1) | k = clock size (353 / 391 / 513); one lookup per clock CpG |
+| NormalizeBmiq | O(p·I) | O(p) | p = 21,368 probes, I = likelihood evaluations; a few seconds per sample (as the R code) |
 
 ## 5. Implementation Notes
 
@@ -126,6 +198,12 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 - `EpigeneticsAnalyzer.CalculateEpigeneticAge(methylationAtClockCpGs, coefficients, intercept)`: computes the linear predictor and applies the inverse transform with caller-supplied coefficients.
 - `EpigeneticsAnalyzer.HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept`: the embedded 353-CpG table and intercept.
 - `EpigeneticsAnalyzer.HorvathAntiTransform(transformedAge)`: the published two-branch `anti.trafo`.
+- `EpigeneticsAnalyzer.NormalizeBmiq` / `BmiqCalibrate` / `CalculateEpigeneticAge(betaByProbe, normalizeBmiq)` /
+  `HorvathBmiqGoldStandard` (`EpigeneticsAnalyzer.Bmiq.cs`, §2.7); R-equivalent numerics in `StatisticsHelper`
+  (`BetaLogDensities`, `BetaCdf`, `BetaQuantile`, `MinimizeBfgsR`, `MinimizeNelderMeadR`) and `RDefaultRandom`.
+- `EpigeneticsAnalyzer.CalculateSkinBloodAge` / `CalculatePhenoAge`: built-in Horvath 2018 / Levine 2018 clocks
+  (`EpigeneticsAnalyzer.SkinBloodClock.cs`, `EpigeneticsAnalyzer.PhenoAgeClock.cs`).
+- `EpigeneticsAnalyzer.CalculatePhenotypicAge` / `CalculatePhenotypicMortalityScore` (`PhenotypicAgeBiomarkers`): clinical Phenotypic Age (§2.6).
 
 ### 5.2 Current Behavior
 
@@ -150,10 +228,7 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 
 **Not implemented:**
 
-- BMIQ "gold standard" normalisation of input β-values that the full Horvath pipeline performs upstream;
-  **users should rely on:** normalising inputs before calling this method.
-- Other Horvath clocks (skin-&-blood 2018, PhenoAge 2018) have different coefficient tables and are not
-  embedded; **users should rely on:** the caller-supplied-coefficients overload for those models.
+- (none) — BMIQ calibration, the calculator's optional normalisation step, is implemented (§2.7).
 
 ### 5.4 Deviations and Assumptions
 
@@ -161,7 +236,9 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 |---|------|------|--------|--------|-------|
 | 1 | 353-CpG coefficient table embedded | Resolved | Multi-tissue clock computes age directly; no caller table needed | resolved 2026-06-22 | Retrieved from Additional file 3 [4], cross-verified byte-identical (Evidence #5,#6) |
 | 2 | Prior code used `exp(x)−1` single-branch transform and hard-coded example coefficients | Deviation (fixed) | Produced incorrect ages | fixed | Replaced with two-branch `anti.trafo` + published coefficients |
-| 3 | Only the multi-tissue clock is embedded | Scope | Skin-&-blood / PhenoAge need the caller overload | accepted | Out of scope for EPIGEN-AGE-001 |
+| 3 | Skin-&-blood and PhenoAge tables embedded | Resolved | All three published clocks compute directly | resolved | Tables verified against supplements, biolearn and pyaging (max diff 0 / 6e-8 relative, float32) |
+| 4 | Missing clock CpGs silently contributed 0 (equals β = 0) in the built-in clocks | Deviation (fixed, B15 F30) | Ages biased by up to Σ|coef|; reference imputes `goldstandard2` or stops | fixed | `ClockMissingCpGHandling`; Horvath 2013 imputes gold standard by default |
+| 5 | Clinical Phenotypic Age absent | Scope (added, B15 F31) | The target of DNAm PhenoAge was not computable | fixed | BioAge `orig` parameters; R-oracle-run |
 
 ## 6. Edge Cases and Limitations
 
@@ -171,15 +248,25 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 |------|-------------------|-----------|
 | `Y = 0` | age = 20.0 | Linear branch at boundary [2] |
 | `Y < 0` | age = `21·exp(Y)−1` (< 20) | Exponential branch [2] |
-| Empty methylation map | age = `F⁻¹(intercept)` | No CpG contributions; intercept still applies [3] |
+| Empty methylation map, caller table (`Skip`) | age = `F⁻¹(intercept)` | No CpG contributions; intercept still applies [3] |
+| Empty methylation map, built-in Horvath 2013 | age of the gold-standard profile (37.2063 y) | Every CpG is NA → `goldstandard2` [3][9] |
+| NaN β in the built-in clocks | treated as missing (§2.5) | NA handling of the reference script [3] |
 | CpG not in coefficient table | ignored | Only clock CpGs enter the sum [3] |
 | null map / null coefficients | `ArgumentNullException` | Contract |
 | empty coefficients | `ArgumentException` | Empty clock undefined |
 
 ### 6.2 Limitations
 
-- Only the Horvath multi-tissue clock is built in; other clocks require caller-supplied coefficients.
-- No input normalisation (BMIQ) or array-platform handling; callers must pre-normalise.
+- Other clocks require caller-supplied coefficients.
+- Normalisation is opt-in (`normalizeBmiq`) and needs the whole array (the 21,368 gold-standard probes); the calculator's
+  k-nearest-neighbour imputation across a cohort (`impute.knn`, used by `StepwiseAnalysis.R` for more than one sample) is
+  not part of the single-sample API: a missing probe takes its gold-standard value (the script's single-sample path).
+- Imputation hides a poor array: an age computed mostly from gold-standard means carries little information; check
+  how many clock CpGs were measured (use `Throw` to reject incomplete profiles).
+- Sesame medians come from biolearn's bundled file; biolearn does not document their derivation (cohort/array), and the
+  clock papers do not publish reference means for skin & blood / PhenoAge. They are a documented tool default, replaceable
+  via `referenceMeans`.
+- Clinical Phenotypic Age is calibrated on adult NHANES III; no clamping of extreme inputs (finite, but not meaningful).
 - The transform is biologically meaningful for realistic predictors; for extreme negative `Y` the formula
   approaches −1 (a mathematical artefact, not a biological age).
 
@@ -218,9 +305,14 @@ var betas = new Dictionary<string, double> { ["cg00864867"] = 1.0 };
 double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(betas);
 ```
 
+**Reference-locked values (R oracle):** the deterministic profile `g1(i) = ((i·7919+13) mod 1000)/1000` over the
+ordinally sorted 353 probes gives 3.1727621534818597 y (exponential branch); `g2(i) = ((i·31337+101) mod 1009)/1008`
+gives 92.40752651977084 y; the gold-standard profile gives 37.206298507985167 y.
+
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs) — covers `INV-01`..`INV-05`
+- Tests: [EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs) — covers `INV-01`..`INV-05`;
+  [EpigeneticsAnalyzer_ClockReference_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_ClockReference_Tests.cs) — reference-locked ages of all three clocks, missing-CpG handling (`INV-06`), clinical Phenotypic Age (`INV-07`)
 - Evidence: [EPIGEN-AGE-001-Evidence.md](../../../docs/Evidence/EPIGEN-AGE-001-Evidence.md)
 - Related algorithms: [Methylation_Analysis](./Methylation_Analysis.md)
 
@@ -231,3 +323,11 @@ double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(betas);
 3. aldringsvitenskap/epigeneticclock. 2013-method reference R implementation, `StepwiseAnalysis.R` (predictedAge = anti.trafo(intercept + meth·coef)). https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/StepwiseAnalysis.R
 4. Horvath S. 2013. Additional file 3 — 353-CpG `CoefficientTraining` table (intercept 0.695507258 + 353 weights), Genome Biology 14:R115. https://static-content.springer.com/esm/art%3A10.1186%2Fgb-2013-14-10-r115/MediaObjects/13059_2013_3156_MOESM3_ESM.csv (cross-verified against https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/AdditionalFile3.csv)
 5. perishky/meffonym. R package implementing DNA methylation clocks (independent anti.trafo confirmation). https://github.com/perishky/meffonym
+6. Levine ME et al. 2018. An epigenetic biomarker of aging for lifespan and healthspan. Aging 10(4):573-591 (PMC5940111; Table 1, Methods) and its Supplement 1 (PDF: Gompertz model, mortality score → years, Table S1) and Supplementary Dataset 2 (513-CpG weights, intercept 60.664). https://doi.org/10.18632/aging.101414
+7. Horvath S et al. 2018. Epigenetic clock for skin and blood cells applied to Hutchinson Gilford Progeria Syndrome and ex vivo studies. Aging 10(7):1758-1775, Supplementary Dataset 2 (391-CpG table, intercept −0.447119319). https://doi.org/10.18632/aging.101508
+8. Kwon D, Belsky DW. 2021. BioAge R package, `phenoage_calc.R` (`orig = TRUE`: Levine's unrounded Phenotypic Age parameters). https://raw.githubusercontent.com/dayoonkwon/BioAge/master/R/phenoage_calc.R
+9. aldringsvitenskap/epigeneticclock. `probeAnnotation21kdatMethUsed.csv` (`goldstandard2`). https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/probeAnnotation21kdatMethUsed.csv ; pyaging 0.6 model files `horvath2013`, `skinandblood`, `dnamphenoage`, `phenoage` (huggingface.co/pyaging/…) and biolearn 0.9.1 `data/*.csv` (independent cross-checks).
+
+## MCP exposure
+
+MCP: `epigenetic_age` (`model` = custom / custom_linear / horvath2013 / skin_blood / phenoage, missing-CpG handling), `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `horvath_anti_transform`.

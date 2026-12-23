@@ -16,6 +16,9 @@
 |--------|-------|------|------------|
 | `AnalyzeTelomeres(chrName, seq, repeat, ...)` | ChromosomeAnalyzer | Canonical | Deep |
 | `EstimateTelomereLengthFromTSRatio(tsRatio, ...)` | ChromosomeAnalyzer | Canonical | Deep |
+| `EstimateTelomereLengthFromCalibration(tsRatio, slope, intercept)` | ChromosomeAnalyzer | Canonical | Deep |
+| `FindInterstitialTelomericRepeats(seq, repeat, ...)` | ChromosomeAnalyzer | Canonical | Deep |
+| `EstimateCellDivisionsFromTelomereLength(current, birth, loss)` | ChromosomeAnalyzer | Helper | Basic (ChromosomeAnalyzerTests) |
 
 ### Constants
 | Constant | Value | Description |
@@ -35,12 +38,12 @@
 | M1 | 3PrimeTelomere_Detected | TTAGGG repeats at 3' end detected | Wikipedia, Meyne (1989) |
 | M2 | 5PrimeTelomere_Detected | CCCTAA repeats at 5' end detected | Wikipedia |
 | M3 | BothEnds_BothDetected | Telomeres at both ends detected independently | Wikipedia |
-| M4 | EmptySequence_NoTelomere | Empty string returns no telomere, critically short | Edge case |
+| M4 | EmptySequence_NoTelomere | Empty string returns no telomere, not critically short | Edge case |
 | M5 | NoRepeats_NoTelomere | Random sequence returns no telomere | Edge case |
 | M6 | CriticallyShort_Flagged | Telomere below critical threshold flagged | Wikipedia |
 | M7 | Length_MatchesRepeatCount | Measured length = repeats × 6 | Algorithm definition |
 | M8 | Purity_HighForPerfectRepeats | Perfect repeats → purity > 0.95 | Algorithm definition |
-| M9 | MinThreshold_Respected | Telomere below min threshold → HasTelomere = false | API contract |
+| M9 | MinThreshold_Respected | Telomere below min threshold → HasTelomere = false, but critically short | API contract; Hemann (2001) |
 
 #### EstimateTelomereLengthFromTSRatio
 
@@ -49,6 +52,16 @@
 | M10 | Ratio1_ReturnsReference | T/S=1.0 → returns reference length | Cawthon (2002) |
 | M13 | ZeroRatio_ReturnsZero | T/S = 0 → length = 0 | Edge case |
 | M14 | LinearProportionality | length = refLen × (ratio / refRatio); covers higher ratio → longer, lower ratio → shorter | Cawthon (2002) |
+| M15 | InvalidInput_Throws | Non-finite or negative ratio, non-positive reference | Domain of the formula |
+| M16 | Calibration_NhanesFormula | T/S 0, 1, 1.5 → 3274, 5687, 6893.5 bp | NHANES TELO_A |
+
+#### FindInterstitialTelomericRepeats
+
+| ID | Test Name | Description | Source |
+|----|-----------|-------------|--------|
+| M17 | MatchesOracle | Three mixed sequences: both strands, variants, N, wrong orientation at an end | telo_interstitial_oracle.py |
+| M18 | ReverseComplement_MirrorsArrays | Same arrays with swapped strands | Symmetry |
+| M19 | ThresholdsAndArguments | minRepeats, all-telomere sequence, self-complementary unit, invalid arguments | API contract |
 
 ---
 
@@ -64,6 +77,7 @@
 | S8 | AmbiguousBaseInsideTract_MatchesSeqtkTelo | N inside tract → 1201, purity 1190/1196 | seqtk telo |
 | S9 | SingleUnit_SeqtkScoringOffsets | 1 unit: 3' → 6, 5' → 0; 2 units 5' → 12 | seqtk telo |
 | S10 | InvalidMotif_Throws | Empty / non-ACGT motif → ArgumentException | seqtk asserts ACGT motif |
+| S11 | ProximalVariantRepeats_CountOnlyWhenRequested | 3' 123 → 240 bp with TCAGGG, TGAGGG, TTGGGG | telo_interstitial_oracle.py |
 | S4 | LongTelomere_FullyMeasured | Very long telomere (>10kb) measured correctly | Boundary |
 | S5 | SearchLength_Limits | Only searches within searchLength from ends | API contract |
 
@@ -88,7 +102,7 @@
 4. `0 <= RepeatPurity3Prime <= 1`
 5. `Has5PrimeTelomere == (TelomereLength5Prime >= minTelomereLength)`
 6. `Has3PrimeTelomere == (TelomereLength3Prime >= minTelomereLength)`
-7. `IsCriticallyShort == true` when empty sequence
+7. `IsCriticallyShort == (0 < length < criticalLength)` at either end
 
 ### EstimateTelomereLengthFromTSRatio Invariants
 1. `result >= 0` when `tsRatio >= 0`
@@ -122,7 +136,6 @@ Empty: ""
 
 ### Canonical Test File
 - **File:** ChromosomeAnalyzer_Telomere_Tests.cs
-- **Total tests:** 30 (including parameterized variants)
 - **Coverage:** All MUST, SHOULD, and COULD tests implemented
 - **Duplicates:** M11 and M12 removed (exact duplicates of M14 test cases)
 - **Strengthened:** S2 (Lowercase/MixedCase now assert exact length + purity), S1 (CustomRepeat now asserts exact length + purity), M5 (NoRepeats now asserts lengths = 0), Invariants (now check both 5' and 3' consistency)
@@ -134,7 +147,7 @@ Empty: ""
 
 - **2026-09 review:** `AnalyzeTelomeres` now ports `seqtk telo` (H. Li, seqtk.c `stk_telo`); lengths are base-resolution (not multiples of the unit) and verified against the compiled seqtk on 66 sequences.
 
-None — implementation and tests verified against external sources:
+Otherwise none — implementation and tests verified against external sources:
 - **Telomere repeat (TTAGGG):** Wikipedia telomere sequences table; Meyne et al. (1989)
 - **5'/3' orientation:** Wikipedia chromosome structure; CCCTAA at 5' end confirmed via `GetReverseComplementString`
 - **T/S ratio formula:** Cawthon (2002) — proportionality relationship `length = refLen × (tsRatio / refRatio)`

@@ -141,6 +141,29 @@
 
 ---
 
+## Review 2026-12-23: implementation sources and reference cross-check
+
+Sources opened (raw.githubusercontent.com):
+
+- genome/breakdancer `master`, `src/lib/breakdancer/{BreakDancer,ReadRegionData,SvBuilder,BamConfig,BasicRegion}.cpp`,
+  `src/lib/common/{Options,ReadFlags}.cpp`, `src/lib/io/{BamSummary,IlluminaPEReadClassifier}.cpp`: classes, window,
+  region filter, graph, majority flag, Poisson/Fisher score, coordinates, defaults -c 3 -s 7 -x 1000 -r 2 -y 30.
+- hall-lab/svtyper `statistics.py`, `classic.py`: `bayes_gt`, priors and GQ cap.
+- Ensembl/ensembl-variation `release/112`, `Constants.pm`, `VariationEffect.pm`: SV terms and IMPACT
+  (feature_truncation and feature_elongation are HIGH).
+- fritzsedlazeck/SURVIVOR `Filter_vcf.cpp`, `combine_svs.cpp`: translocation size not filtered; 1000 bp merge distance.
+
+Reference values:
+
+- BreakDancerMax (built from those sources) on a BAM of the scenario in
+  `StructuralVariantAnalyzer_DetectSVs_Tests.ReferenceScenario` (read length 100, mean 400, s.d. 50), 1-based
+  Pos1/Pos2, type, size, score, pairs: 5144/9001 DEL 3706 99 5; 12096/12111 INS -249 99 4; 16156/18146 INV 1695 85 3;
+  22001/24140 ITX 1704 90 3; chr1:30076/chr2:7001 CTX -399 99 4; 38136/38501 DEL 200 52 2.
+- SVTyper `bayes_gt` (ref, alt -> GT, GQ): (10,10) 0/1 44; (20,0) 0/0 60; (0,20) 1/1 51; (20,1) 0/0 33;
+  (1,30) 1/1 69; (8,2) 0/1 29; (30,3, duplication) 0/1 11; (0,500) 1/1 200.
+
 ## Change History
+
+- **2026-12-23**: BreakDancerMax port and post-processing rules; reference cross-check added.
 
 - **2026-06-13**: Initial documentation.

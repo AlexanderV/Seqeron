@@ -5,7 +5,7 @@
 **Algorithm:** Selection Signature Detection (integrated Haplotype Score, iHS)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23 (B16 review)
 
 ---
 
@@ -79,7 +79,7 @@
 | M4 | Balanced decay | symmetric panel, both alleles identical flanks | unstandardized iHS = 0 | Voight (2006) |
 | M5 | Sign convention | long derived haplotype | iHS < 0 (Voight: negative ⇒ derived sweep) | Voight (2006) |
 | M6 | Standardization | bin {−1.0, 0.0, +1.0} (same freq bin) | mean 0, sd 1 ⇒ standardized {−1, 0, +1} | Voight standardization |
-| M7 | Standardization single bin | one score in a bin | standardized = 0 (sd undefined ⇒ 0) | Assumption (SD estimator) |
+| M7 | Standardization single bin | one score in a bin | NaN (sd undefined; rehh NA, scikit-allel NaN) | rehh / scikit-allel |
 | M8 | ScanForSelection proportion | scores with 2 of 4 having |iHS|>2, window 4 | ProportionExtreme = 0.5, ExtremeCount=2 | Voight |iHS|>2 |
 | M9 | ScanForSelection windows | 5 scores, window 2 | 3 windows of sizes 2,2,1 | Voight 50-SNP windows (generalized) |
 | M10 | iHS null haplotypes | `CalculateIHS(null, pos, 0)` | `ArgumentNullException` | input-validation |
@@ -98,6 +98,21 @@
 |----|-----------|-------------|------------------|-------|
 | S1 | rehh ratio | unstandardized iHS from IHH_A=284429.9, IHH_D=2057107.4 (component-level via ln) | −1.978569274 | reference-implementation worked value |
 | S2 | Two-bin standardization | scores split across two freq bins standardized independently | each bin centered at 0 | Voight per-bin |
+
+### 4.2b B16 review tests (scikit-allel 1.3.13 / rehh 3.2.3 reference values)
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| R1 | `CalculateIHS_MatchesScikitAllel_IncludeEdges_GapScaled` / `_NoGapRules` | 16-marker panel, every SNP equals scikit-allel (Voight sign), NaN where scikit-allel is NaN | scikit-allel `ihs` |
+| R2 | `CalculateIHS_DefaultOptions_EhhNotDecayedBeforeEdge_IsNaN`, `_GapBeyondMaxGap_IsNaN` | NaN | Voight M&M; scikit-allel |
+| R3 | `CalculateIHS_EhhExactlyAtCutoff_StopsThere_MatchesScikitAllel` | iHH_A 132.5, iHH_D 600, −1.5103470097898695 | scikit-allel `ssl2ihh` (`<=`) |
+| R4 | `CalculateIHS_SingletonAllele_IsNaN`, `_LowMinorAlleleFrequency_IsNaN`, `_SingleMarker_IsNaN` | NaN | scikit-allel, Voight MAF > 5 % |
+| R5 | `CalculateIHS_MapPositions_ScaleIhhNotIhs`, `_PositionsNotIncreasing_Throws` | iHH scales with the map; throws | scikit-allel `map_pos`; rehh rejects duplicates |
+| R6 | `CalculateEhh_MatchesScikitAlleleEhhDecay` | 6 prefix values | scikit-allel `ehh_decay` |
+| R7 | `StandardizeIHS_MatchesRehhIhh2Ihs` (+ NaN / no-spread / bad frequency) | 36 values within 1e-12 | rehh `ihh2ihs` |
+| R8 | `ScanForSelection_NaNScoresSkipped_ThresholdConfigurable` | windows over scored SNPs only | Voight "SNPs with iHS" |
+| R9 | `ScanForSelection_PValues_FstIsNaN_OthersNormalTail` (+ MCP) | Fst NaN/null; D and iHS 0.012419330651552318 at 2.5 | pegas, rehh, scipy |
+| R10 | `CalculateIHS_InsufficientData_Throws`, `_InvalidCurves_Throw`, `_ZeroArea_IsNaN`, `_Curves_WorkedValue` | precomputed-curve overload validates; ln(4/3) | trapezoid arithmetic |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -207,8 +222,8 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | SD estimator = sample (N−1) standard deviation within a frequency bin (Voight does not specify N vs N−1) | StandardizeIHS, M6, M7 |
-| 2 | Frequency-bin width = 0.05 (20 bins) by default, matching rehh `freqbin` | StandardizeIHS, S2 |
+| 1 | SD estimator = sample (N−1) standard deviation within a frequency bin (Voight does not specify N vs N−1; rehh uses N−1) | StandardizeIHS, M6 |
+| 2 | Frequency-bin width = 0.05 (20 bins) by default (free parameter; rehh 3.2.3 default is 0.025) | StandardizeIHS, S2 |
 
 Neither assumption affects the canonical, fully evidence-backed value (unstandardized iHS); both affect only the magnitude scaling of standardized scores and are exposed as explicit parameters. They are not correctness-affecting for the core score.
 
@@ -217,4 +232,50 @@ Neither assumption affects the canonical, fully evidence-backed value (unstandar
 ## 7. Open Questions / Decisions
 
 1. **Decision:** Followed the Voight et al. (2006) sign convention ln(iHH_A/iHH_D); selscan's reciprocal is documented in Evidence. The conflict is a sign flip only and is resolved in favor of the primary peer-reviewed source.
-2. **Decision:** Existing non-canonical `CalculateIHS(ehh0, ehh1, positions)` overload (consumed by the MCP layer) is retained unchanged; the canonical haplotype-based overload is added alongside it.
+2. **Decision:** the non-canonical `CalculateIHS(ehh0, ehh1, positions)` overload (consumed by the MCP layer) is retained with the selscan / scikit-allel sign ln(iHH_D/iHH_A), now validating its input; the haplotype-based overload follows Voight. Both signs are documented in the XML docs; unifying them would silently flip a published MCP output (left to the lead).
+3. **Decision (B16):** the Voight edge rule is the default (`IncludeEdges = false`); the hand-derived tiny panels use `IncludeEdges = true`.
+
+---
+
+## 8. Missing alleles inside haplotypes (2026-12-23, B16 audit A17)
+
+New tests in `PopulationGeneticsAnalyzer_MissingHaplotypeAlleles_Tests.cs` (14) and MCP `HaplotypeIhsTests`:
+
+| Test | Evidence |
+|------|----------|
+| `AssumeShared_NoEdges_/IncludeEdges_MatchesScikitAllelIhs` | scikit-allel 1.3.13 `ihs` on a 14-marker, 8-haplotype data set with missing calls (sign flipped); 4493 values of 200 data sets agree to 4.4e-16 outside the stored test |
+| `ExcludeChromosome_NoEdges_/IncludeEdges_MatchesRehhEhhCurves`, `ExcludeChromosome_EhhDecay_MatchesRehhCalcEhh` | rehh 3.2.3 `calc_ehh` EHH curves (limhaplo 2, limehh 0), integrated by this library's trapezoid rule |
+| `CalculateEhh_Window_*`, `CalculateEhhDecay_Window_BothTreatments` | hand example 1.1/111/101/111: 4/6 (pairs stay compatible) and 1/3 (rehh calc_ehh: 1, 0.3333333, 0.3333333) |
+| `WithoutMissingAlleles_BothTreatmentsAgreeWithPlainEhh`, `ExcludeChromosome_ChromosomeAlone_IsNeverRemoved`, `MissingCoreAllele_ChromosomeIsLeftOutOfBothGroups`, `MissingAllelesOption_*`, `OtherCharactersAreStillAlleles` | rehh `update_hap` singleton rule; scikit-allel / rehh core handling; options |
+
+Known deviation from rehh (documented in Integrated_Haplotype_Score.md section 6.3): rehh loses the next haplotype group after a group that is entirely missing at a marker (816 of 681,554 EHH values); the documented removal rule is implemented.
+
+---
+
+## 9. Unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, B16 audit A18-A20)
+
+New tests in `PopulationGeneticsAnalyzer_SelectionScans_Tests.cs` (24) and MCP `SelectionScanTests` (6 new tools):
+
+| Test | Evidence |
+|------|----------|
+| `UnphasedIhs_MatchesSelscan`, `UnphasedIhs_ComponentsAreConsistentWithTheScore`, `_MafFilterAndMonomorphicCoreGiveNaN`, `_InvalidArguments_Throw` | selscan 3.2.0 `--ihs --unphased` on a 6-individual, 18-marker data set; 3698 values of 180 data sets agree to the printed digits |
+| `Ihh12_MatchesSelscan`, `Ihh12_ErrorsOnMissingAllelesAndBadCore` | selscan 3.2.0 `--ihh12`; 2661 values of 180 data sets agree to 5e-7 |
+| `Nsl_MatchesScikitAllel`, `Nsl_SharedLengthIsOnePlusTheSumOfTheEhhCurve`, `Nsl_MafFilterAndInvalidArguments` | scikit-allel 1.3.13 `nsl`; SL = 1 + sum of the canonical EHH curve |
+| `NslSelscan_Maf01_TruncOk_NoExtendLimit_MatchesSelscan`, `_KeepLowFreq_GapScale_MaxExtend_`, `_WithoutTruncOk_SkipsCoresWhoseIntegrationReachesTheEdge`, `_ReportsTheIntegratedAreas...`, `_InputRules`; MCP `NslFromHaplotypes_SelscanConvention_*` (round 2 B5) | selscan 3.2.0 `--nsl` (`--maf 0.1 --trunc-ok --max-extend-nsl 0`; `--maf 0 --keep-low-freq --trunc-ok --max-extend-nsl 5 --gap-scale 5000`; `--maf 0.1 --max-extend-nsl 4`), values printed in log10 and converted by ln 10; 13,600 values of 4 x 40-120 random data sets agree to the printed digits; the area test recomputes the integral from `CalculateEhhDecay` |
+| `XpEhh_ScikitAllel_*`, `XpEhh_Selscan_*` | scikit-allel `xpehh` (1e-12) and selscan `--xpehh` (printed digits, pooled-monomorphic sites dropped) |
+| `RehhScan_Phased_/Unphased_/ScaledAndLimitedGaps_MatchRehh`, `RehhScan_UnphasedInesEqualsIes`, `Rsb_*`, `XpEhhFromIes_*`, `RehhCross_*` | rehh 3.2.3 `scan_hh`, `ihh2ihs`, `ines2rsb`, `ies2xpehh`, phased and unphased (1e-9) |
+| `*_InvalidArguments_Throw` | argument validation (null, odd unphased chromosome count, non-digit allele, option ranges, no shared marker) |
+
+Known deviations: rehh's whole-haplogroup-missing quirk (section 8); selscan XP-EHH and iHH12 reject missing alleles.
+
+---
+
+## 10. Accessibility-based distances (2026-12-23, R3-WP-E)
+
+New tests in `PopulationGeneticsAnalyzer_Accessibility_Tests.cs` (6) and MCP `AccessibilityMaskTests` (3):
+
+| Test | Evidence |
+|------|----------|
+| `CalculateIHS_WithAccessibilityMask_MatchesScikitAllel`, `ScanXpEhh_WithAccessibilityMask_MatchesScikitAllel` | scikit-allel 1.3.13 `ihs` / `xpehh` with `is_accessible` (5 inaccessible stretches; 1e-12); 4 x 60 random data sets with random masks, gap_scale and max_gap agree to 1e-9 |
+| `CalculateIHS_WithoutMask_StillMatchesScikitAllelGapScaling`, `_FullyAccessibleMask_DoesNotRescaleWideGaps` | mask replaces gap_scale (`compute_ihh_gaps` `elif`) |
+| `MaxGap_StillUsesPhysicalGap_WhenMaskGiven`, `Mask_Validation` | max_gap tests physical gaps; mask length > last position; rejected for iHH12 and selscan XP-EHH |

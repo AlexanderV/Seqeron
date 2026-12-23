@@ -5,7 +5,7 @@
 **Algorithm:** Loss of Heterozygosity (LOH) detection and HRD-LOH genomic-scar score
 **Status:** ☑ Validated (2026-06-16 — Stage A PASS, Stage B PASS-WITH-NOTES, CLEAN; see docs/Validation/reports/ONCO-LOH-001.md)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-16
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -27,7 +27,7 @@
 3. Size filter is strict: `end - start > 15e6` (15,000,000 bp); length = end − start. — scarHRD `calc.hrd.R`.
 4. Whole-chromosome exclusion: a chromosome where ALL segments have minor==0 is dropped from the count (`chrDel`). — scarHRD `calc.hrd.R`; Abkevich "< whole chromosome".
 5. Input columns: chromosome, start, end, total CN, A (major) CN, B (minor) CN. — scarHRD `scar_score.R`.
-6. Adjacent/overlapping LOH segments are merged before the size filter. — oncoscanR `score_loh`.
+6. Consecutive equal-state segments are merged before the size filter, regardless of the gap between them; alleles are ordered major ≥ minor and sex chromosomes are dropped. — scarHRD `preprocess.hrd` / `shrink.seg.ai` / `calc.hrd` (supersedes the earlier oncoscanR 1 bp rule, ONCO-HRD-001 review 2026-12).
 
 ### 1.3 Documented Corner Cases
 
@@ -84,6 +84,8 @@
 | M8 | CalculateLOHFraction partial | chr1: (0–20M minor0)+(20M–60M minor1) | 20M/60M = 0.3333333333 | INV-2, LOH length/total |
 | M9 | CalculateLOHFraction none | chr2: single het 0–50M | 0.0 | INV-2 |
 | M10 | CalculateLOHFraction full | chr3: single LOH 0–40M minor0 | 1.0 | INV-2 |
+| M11 | CalculateLOHFraction with homozygous deletion | (1,0) 30M, (0,0) 10M, (1,1) 50M, (4,0) 10M | 0.5 (0.4 with `includeHomozygousDeletions: false`) | ASCAT `ascat.metrics`, facets-suite `calculate_loh` |
+| M12 | Overlapping segments rejected | conflicting, duplicated or nested segments on a chromosome | ArgumentException | segmentation is a partition; repaired INV-6 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -140,7 +142,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_DetectLOH_Tests.cs` | canonical (all cases) | 18 |
+| `OncologyAnalyzer_DetectLOH_Tests.cs` | canonical (all cases) | 24 |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -193,11 +195,11 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 1 open (input shape)
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | LOH fraction = length-weighted fraction of a chromosome under LOH (Registry invariant; aggregation is a definitional choice, segment criterion is source-backed) | M8–M10, S5, INV-2 |
+| 1 | (resolved 2026-12) LOH fraction = covered-length fraction with minor == 0, sourced from ASCAT and facets-suite | M8–M11, S5, INV-2 |
 | 2 | Input is allele-specific copy-number segments (scarHRD `seg` shape), not raw VCF text | All |
 
 ---
@@ -205,4 +207,22 @@
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `DetectLOH` operates on allele-specific segments rather than `(tumorVcf, normalVcf)` text because the retrievable Abkevich/scarHRD/oncoscanR algorithm is defined over segmented allele-specific copy number; raw segmentation/BAF is upstream (ONCO-CNA-001). Recorded in Evidence Assumptions.
-2. **Decision:** segment merging of adjacent same-state LOH is applied before the size filter, per oncoscanR; absent merging, two adjacent < 15 Mb LOH pieces could be wrongly missed.
+2. **Decision:** segment merging of consecutive same-state LOH is applied before the size filter, per scarHRD; absent merging, two adjacent < 15 Mb LOH pieces could be wrongly missed.
+
+---
+
+## 8. LOH classes, arm-level LOH and percent genomic LOH (audit WP4, 2026-12)
+
+Sources: PureCN `R/callLOH.R`; FDA P160018/S001 SSED (Evidence, "2026-12 audit WP4").
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_GenomicLoh_Tests.cs` (17 cases).
+
+| ID | Test Case | Expected | Evidence |
+|----|-----------|----------|----------|
+| G1 | `ClassifyLohSegment` over (major, minor) | retained / hemizygous / copy-neutral / amplified / homozygous deletion | PureCN C, M; SSED Ci ≠ 0 |
+| G2 | `CallLoh` 7-segment fixture | rows equal to `callLOH.R` output | R 4.3.3 run |
+| G3 | arm fraction 181/200 | 0.9, not whole arm | R `round` |
+| G4 | merge, chrX, chrY / MT | merged whole-p-arm X call; others dropped | PureCN merge; centromere table |
+| G5 | gLOH fixture | 100 × 30 / 404.6; arm and chromosome events excluded from both | SSED formula |
+| G6 | LOH covering exactly 90% / 90% − 1 bp of an arm | excluded / included | SSED "≥ 90%" |
+| G7 | arm loss split by copy number | one excluded event | implementation convention (algorithm doc §2.6) |
+| G8 | nothing assessable; null; bad arguments | `null` percent; exceptions | contract |

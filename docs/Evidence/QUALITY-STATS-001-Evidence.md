@@ -150,6 +150,22 @@
 
 ---
 
+## B20 review 2026-12-23 — reference implementations
+
+Sources opened: Trimmomatic (`usadellab/Trimmomatic` main: `SlidingWindowTrimmer`, `LeadingTrimmer`,
+`TrailingTrimmer`, `AvgQualTrimmer`, `FastqRecord.getQualityAsInteger`), FastQC (`s-andrews/FastQC` master:
+`PerBaseQualityScores`, `QualityCount`, `BasicStats`, `BaseGroup`). Binaries run: Trimmomatic 0.39, FastQC 0.12.1,
+vsearch 2.27.0, Biopython 1.89.
+
+- 4000 random reads (1-40 nt, with N): `SlidingWindowTrim` identical to `SLIDINGWINDOW` 4:20, 1:20, 5:15, 10:30
+  (0 differences). `QualityTrim(20)` vs `LEADING:20 TRAILING:20`: 238 differences, all reads whose kept part is one
+  base that Trimmomatic's `TrailingTrimmer` (`i > 0` loop) drops.
+- `CalculatePerPositionQualityDistribution` vs `fastqc --nogroup`: 40/40 positions, mean and all five percentiles equal.
+- `FastqParser.CalculateStatistics` GC 0.500060 = Biopython `gc_fraction(all, "remove")`; mean/Q20/Q30 equal.
+- `vsearch --fastq_maxee 0.1`: a read with EE = 0.1 is kept, EE = 0.2 discarded (inclusive bound).
+
+---
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

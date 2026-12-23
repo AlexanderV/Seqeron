@@ -1,5 +1,7 @@
 # Validation Report: TRANS-EXPR-001 — Expression Quantification (TPM, FPKM/RPKM, Quantile Normalization)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-validation 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-15   **Area:** Transcriptome
 - **Canonical method(s):** `TranscriptomeAnalyzer.CalculateTPM`, `CalculateFPKM`, `QuantileNormalize`
 - **Stage A verdict:** PASS
@@ -69,3 +71,29 @@ No implementation defect. Test-quality gaps fixed. **PASS-WITH-NOTES** (notes = 
 - **Stage B: PASS-WITH-NOTES.** Code realises the validated formulas exactly; tests strengthened (M3 exact value, FPKM-in-TPM branch, INV-05) and TestSpec M3 value corrected.
 - **End-state: ✅ CLEAN.** `dotnet build` 0 errors; full unfiltered suite **6499 passed, 0 failed**.
 - **Test-quality gate: PASS** (after fixes) — sourced expectations, no green-washing, all logic covered, honest green on the full suite.
+
+---
+
+## Re-validation 2026-12-23 (campaign review-2026-09, batch B19)
+
+This section supersedes the verdicts above.
+
+- **Stage A: PASS-WITH-NOTES.** Formulas confirmed (Pimentel page, Pachter arXiv:1104.3889, RSEM manual page). The tie rule was attributed to Bolstad; Bolstad's own package uses another one for three or more ties.
+- **Stage B: FAIL → fixed.**
+
+| Defect | Before | After (reference) |
+|---|---|---|
+| Zero-length gene treated as 1 base long | counts 10/length 0 and 1000/length 1000: TPM 909091 and 90909 | 0 and 1000000 (RSEM rule) |
+| Quantile normalization sorted every sample again for every rank | 3 × 20000 values: 30 s | about 20 ms |
+| Missing values (NaN) corrupted the result | observed values became NaN or wrong | equal to limma and preprocessCore |
+| Samples of different length | a longer later sample lost its largest values silently | `ArgumentException` |
+| Negative or NaN counts | negative TPM, NaN for all genes | `ArgumentOutOfRangeException` (edgeR refuses too) |
+| MCP `log2_transform` with a sum ≤ 0 | −∞/NaN could not be written as JSON | `"-Infinity"`, `"NaN"` |
+
+Added: effective lengths, explicit read total N, second tie rule (`QuantileAtMeanRank`). Numbers and scripts: Evidence document, section "Reference software and further sources".
+
+### Follow-up: normalisation factors (2026-12-23)
+
+TMM added (`CalculateTmmFactors`, Robinson & Oshlack 2010): equal to edgeR 4.0.16 within 5e-15 in 402 random count tables of 3 to
+5000 genes, among them sparse ones with many ties. Median of ratios was already available as `CalculateSizeFactors`; the
+documentation still listed it as not implemented.

@@ -4,7 +4,9 @@
 - **Canonical method(s):** `MiRnaAnalyzer.PredictDroshaDicerCleavage(string sequence, int basalJunction)` → `DroshaDicerCleavage?`
 - **Stage A verdict:** ✅ PASS (2026-06-25) → 🟡 PASS-WITH-NOTES (B13 re-review 2026-11-25)
 - **Stage B verdict:** 🟡 PASS-WITH-NOTES (2026-06-25) → ❌ FAIL → FIXED (B13 F27–F30, 2026-11-25; see the last section)
-- **State:** ✅ CLEAN
+- **State:** ✅ CLEAN (2026-06-25; SUPERSEDED, see below) → B13 re-review FAIL→FIXED; miRBase bulk oracle (F54) found no defect, apical ruler opt-in (F41)
+
+> **SUPERSEDED (2026-12-22, B13).** Everything from "Stage A — Description" to "Verdict & follow-ups" is the 2026-06-25 record, kept as history. It describes a **linear-geometry** model (`DroshaCut5' = basalJunction + 11` **nt**, star = the 5p span shifted +2 nt on the same arm, no folding, guarded by `LimitationPolicy`) and the constants-table row `basalJunction + 11` / "CLEAN" verdict; the current method counts ~11 **base pairs** on the folded stem (F28), derives the 3p product on the opposite arm by the miRDeep2 `find_star` 2-nt-overhang rule (F27), scans CNNC from the 3p cut (F29), requires a stem and offers 3' counting (F30), has the opt-in apical Drosha ruler (F41, Zeng 2005) and an exact miRBase bulk oracle (371 hairpins, F54), and no `LimitationPolicy` guard. See the B13 re-review at the end and `docs/algorithms/MiRNA/Pre_miRNA_Detection.md` §2.2.2.
 
 Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs` (region "Drosha/Dicer cleavage-site prediction", ~L2021–2185).
 Tests: `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs` (DD1–DD14).
@@ -79,6 +81,8 @@ Precursor (0-based): `UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGA
 
 ### Findings / defects
 
+> **SUPERSEDED by the B13 re-review section below (2026-11-25, F27): the linear-geometry approximation was removed; the 3p arm is now derived from the folded hairpin via the 2-nt 3' overhang. Kept for history.**
+
 1. **3p (miRNA\*) span is a linear-geometry approximation — documented model boundary (not a hidden defect).**
    The method does **no hairpin folding**. It places the 3p span 2 nt 3′ of the 5p mature **end in linear sequence coordinates**, so the "star" is the 5p span shifted +2 (same 5′ arm), e.g. for hsa-mir-21 it predicts `GCUUAUCAGACUGAUGUUGACU`, whereas the **real** hsa-miR-21-3p (`CAACACCAGUCGAUGGGCUGU`, MIMAT0004494) lies on the **3′ arm across the terminal loop**. Recovering the true 3p arm requires folding/arm-pairing — out of scope here, alongside the documented out-of-scope trained miRDeep2 classifier. This is consistent with the algorithm-doc assumption ASM-03 ("represented asymmetrically").
    - **Fix applied this session (no behaviour change):** the XML doc-comment on `DroshaCut3Prime`/`StarStart` had overstated the star as "the base on the 3′ arm cut by Drosha." Corrected the record doc-comment, added a `<remarks>` scope/limitation paragraph, and corrected the inline body comment to state the linear-geometry approximation explicitly. Logged as FINDINGS_REGISTER **A-MIRNA-CLEAVAGE-001-1**.
@@ -101,12 +105,14 @@ Single public overload; no `*Fast`/instance variant. N/A.
 ## Verdict & follow-ups
 
 - **Stage A: ✅ PASS** — measuring rules and constants confirmed against Han 2006, Auyeung 2013 (PDF), Lee 2003 and, for Park 2011, its abstract / search snippet only (the full text was not opened); 5p mature reproduces miRBase hsa-miR-21-5p exactly by hand-trace.
-- **Stage B: 🟡 PASS-WITH-NOTES** — the 5p mature / Drosha–Dicer cut prediction is correct and independently verified; the 3p (miRNA\*) span is a deliberately simplified linear-geometry approximation (no folding) that does not reproduce the real 3′-arm 3p — a documented model boundary alongside the out-of-scope miRDeep2 classifier. Doc-comment overstatement and one code-echo test were fully fixed this session.
-- **State: ✅ CLEAN** — no algorithm defect; the two issues found (doc overstatement, code-echo test) were fully fixed, edge-case coverage added (DD11–DD14), and the FULL unfiltered `dotnet test Seqeron.sln -c Debug` is green (Genomics 18775 passed, Failed: 0; 0 build warnings on changed files).
+- **Stage B (2026-06-25): 🟡 PASS-WITH-NOTES (SUPERSEDED: FAIL→FIXED, F27-F30)** — the 5p mature / Drosha–Dicer cut prediction is correct and independently verified; the 3p (miRNA\*) span is a deliberately simplified linear-geometry approximation (no folding) that does not reproduce the real 3′-arm 3p — a documented model boundary alongside the out-of-scope miRDeep2 classifier. Doc-comment overstatement and one code-echo test were fully fixed this session.
+- **State (2026-06-25): ✅ CLEAN — SUPERSEDED by the B13 re-review (FAIL→FIXED, F27-F30)** — no algorithm defect; the two issues found (doc overstatement, code-echo test) were fully fixed, edge-case coverage added (DD11–DD14), and the FULL unfiltered `dotnet test Seqeron.sln -c Debug` is green (Genomics 18775 passed, Failed: 0; 0 build warnings on changed files).
 - Logged: FINDINGS_REGISTER A-MIRNA-CLEAVAGE-001-1.
 
 
 ## Runtime enforcement (LimitationPolicy)
+
+> **SUPERSEDED by the B13 re-review section below: the guard was removed (no `Permissive` minimum mode, no `SeqeronLimitationException` under `Moderate`); the 3p arm is computed via the 2-nt overhang on the folded hairpin.**
 
 This unit's guarded branch — the approximate linear 3p/star (miRNA\*) span (the 5p Drosha/Dicer cut is exact) — has **minimum access mode `Permissive`** (`Seqeron.Genomics.Core.LimitationCatalog`). Under the default `LimitationPolicy.DefaultMode = Moderate` it throws `SeqeronLimitationException` (this guarded branch is allowed only under `Permissive`); see [LIMITATIONS.md](../LIMITATIONS.md) › Runtime enforcement. Additive policy layer; the validated contract and `✅ CLEAN` verdict are unchanged.
 

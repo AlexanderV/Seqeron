@@ -15,7 +15,8 @@ Find regulatory regions overlapping a variant.
 ## Description
 
 Returns the subset of candidate regulatory regions that overlap a variant. A region overlaps
-when it is on the same chromosome and the variant span `[position, position + ref.Length − 1]`
+when it is on the same chromosome and the variant span `[start, end]` (1-based; `-` is an empty allele, padded indel
+alleles are trimmed as VEP does, and an insertion has `start = end + 1`, so both flanking bases must lie in the region)
 intersects the region interval `[start, end]`. Overlapping regions are echoed back with their
 feature type, cell type, score, and associated transcription factors.
 

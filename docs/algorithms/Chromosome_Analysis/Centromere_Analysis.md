@@ -6,11 +6,11 @@
 | Test Unit ID | CHROM-CENT-001 |
 | Related Projects | N/A |
 | Implementation Status | N/A |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Centromere analysis identifies a candidate centromeric region in a chromosome-scale sequence and classifies the chromosome by centromere position. In this repository, `AnalyzeCentromere` uses a sliding-window heuristic that favors repeat-rich regions with low GC-content variability, then derives a cytogenetic class from the centromere midpoint. The method is intended for computational sequence analysis rather than clinical or reference-grade centromere annotation. It is useful when an assembled sequence is available and approximate centromere localization is sufficient.[1][2][3]
+Centromere analysis locates candidate centromeric regions in a chromosome sequence and classifies the chromosome by centromere position. The candidates are the arrays of the most abundant tandem repeat, the criterion of Melters et al. (2013).[8] `FindCentromereCandidates` returns them ranked; `AnalyzeCentromere` takes the best one and derives the cytogenetic class from its midpoint. The position of a functional centromere is set by CENP-A chromatin, not by the sequence,[3] so the result is a prediction, not an annotation.
 
 ## 2. Scientific / Formal Basis
 
@@ -39,23 +39,27 @@ Centromere-position nomenclature follows Levan et al. (1964) and is based on the
 
 ### 2.2 Core Model
 
-The biological classification model is the centromere-arm-ratio system of Levan et al. (1964): if the centromere midpoint splits the chromosome into arms of lengths `p` and `q`, the chromosome class depends on the ratio `q/p`.[2] The sequence-localization part of the repository implementation is a heuristic model rather than a published centromere finder: it searches for windows that are simultaneously repeat-rich and relatively uniform in GC content.
+**Location.** Melters et al. (2013) searched 282 animal and plant species for tandem repeats and took the most abundant one as the candidate centromeric repeat: "In species with previously reported centromere repeats, the most abundant tandem repeat identified in our analysis matched the published sequence in almost every case" (38 of 43 species).[8] CentroMiner of quarTeT (Lin et al. 2023) applies the same idea to an assembled chromosome: tandem repeats with a monomer of 100-200 bp, clustered at 80 % identity, are joined to regions over gaps of up to 50 kb, and regions of at least 100 kb are candidates.[9]
+
+**Class.** Levan et al. (1964): if the centromere midpoint splits the chromosome into arms of lengths `p` and `q`, the class depends on the ratio `q/p`.[2]
 
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | The supplied sequence is long enough and contiguous enough for the centromere to appear as a repeat-rich interval. | The algorithm can return `Unknown` or localize a non-centromeric repetitive region instead. |
-| ASM-02 | Repeat-rich, low-GC-variability windows are a useful proxy for the target centromeric region in the input sequence. | Non-centromeric repeats or unusual centromeres can produce false positives or missed calls. |
+| ASM-01 | The assembly contains the satellite arrays of the centromere. | A collapsed or missing array gives `Unknown` or another satellite. |
+| ASM-02 | The centromeric repeat is the most abundant tandem repeat. | Another satellite ranks first. Melters et al. name maize (knob repeats) and the tammar wallaby (third most abundant). |
+| ASM-03 | The centromere has a tandem repeat at all. | Neocentromeres and repeat-free centromeres are not found. |
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-01 | When a centromere is found, `Start <= End` and `Length = End - Start`. | The result length is computed directly from the two stored boundaries. |
-| INV-02 | `CentromereType` is one of `Metacentric`, `Submetacentric`, `Subtelocentric`, `Acrocentric`, `Telocentric`, or `Unknown`. | `DetermineCentromereType` returns only those values. |
+| INV-02 | `CentromereType` is one of `Metacentric`, `Submetacentric`, `Subtelocentric`, `Acrocentric`, `Telocentric`, or `Unknown`. | `ClassifyChromosomeByArmRatio` returns only those values. |
 | INV-03 | `IsAcrocentric` is true if and only if `CentromereType == "Acrocentric"`. | The implementation sets the flag from the final type string. |
-| INV-04 | `AlphaSatelliteContent >= 0`. | The stored value is derived from a non-negative score accumulator. |
+| INV-04 | `AlphaSatelliteContent` and `TandemRepeatContent` are in [0, 1]. | Both are covered bases / region bases. |
+| INV-05 | Candidates are ordered by `FamilyLength`, then `RepeatLength`, both descending. | Explicit sort. |
 
 ## 3. Contract
 
@@ -64,9 +68,20 @@ The biological classification model is the centromere-arm-ratio system of Levan 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `chromosomeName` | `string` | required | Identifier copied into the result. | Preserved exactly in `CentromereResult.Chromosome`. |
-| `sequence` | `string` | required | DNA sequence to scan for a centromere-like interval. | `null` or empty input returns `Unknown` with null boundaries. Sequences shorter than the scan window also return `Unknown`. |
-| `windowSize` | `int` | `100000` | Sliding-window size used during the scan. | Must be `> 0` (else `ArgumentOutOfRangeException`). Windows are advanced by `max(1, windowSize / 4)`; boundary extension uses half-windows of `max(1, windowSize / 2)`. |
-| `minAlphaSatelliteContent` | `double` | `0.3` | Minimum **repeat content** (not composite score) a window must strictly exceed to be accepted as a candidate. | Boundary extension uses `70%` of this threshold. |
+| `sequence` | `string` | required | Chromosome sequence, case-insensitive. | `null`, empty or shorter than `windowSize` gives `Unknown`. |
+| `windowSize` | `int` | `100000` | Shortest region reported, in bp. Arrays up to `windowSize / 2` apart are one region. | `> 0`, else `ArgumentOutOfRangeException`. The defaults equal CentroMiner `-l 100000 -g 50000`. |
+| `minAlphaSatelliteContent` | `double` | `0.3` | Minimum `TandemRepeatContent` of the region. The name is historical: it applies to any satellite. | None; above 1 nothing is accepted. |
+
+`FindCentromereCandidates(name, sequence, parameters)` and `FindCentromereCandidates(chromosomes, parameters)` take a `CentromereSearchParameters` record:
+
+| Name | Default | CentroMiner | Description |
+|------|---------|-------------|-------------|
+| `MinPeriod` | `100` | `-n` | Shortest monomer, bp (Melters et al.: 50). |
+| `MaxPeriod` | `200` | `-m` | Longest monomer, bp; at most 2000, the limit of the TRF model. |
+| `MinMonomerIdentity` | `0.8` | `-s` | Identity of two monomers of one family. |
+| `MaxPeriodDifference` | `10` | `-d` | Length difference of two monomers of one family, bp. |
+| `MaxGap` | `50000` | `-g` | Largest gap between arrays of one region, bp. |
+| `MinRegionLength` | `100000` | `-l` | Shortest region, bp. |
 
 ### 3.2 Output / Return Value
 
@@ -77,81 +92,88 @@ The biological classification model is the centromere-arm-ratio system of Levan 
 | `CentromereResult.End` | `int?` | End coordinate of the detected region, or `null` when no centromere-like region is found. |
 | `CentromereResult.Length` | `int` | `End - Start` when a region is found, otherwise `0`. |
 | `CentromereResult.CentromereType` | `string` | Cytogenetic class derived from the centromere midpoint and chromosome length. |
-| `CentromereResult.AlphaSatelliteContent` | `double` | Stored score for the best candidate region. |
+| `CentromereResult.AlphaSatelliteContent` | `double` | Fraction of the non-N bases of the region covered by human alpha-satellite monomers (`DetectAlphaSatellite`, `MonomerCoverage`). 0 for the satellites of most other species. |
+| `CentromereResult.TandemRepeatContent` | `double` | Fraction of the region covered by the candidate repeat. |
+| `CentromereResult.MonomerLength` | `int` | Length of the candidate monomer, or 0. |
 | `CentromereResult.IsAcrocentric` | `bool` | Convenience flag for the `Acrocentric` class only. |
+| `CentromereCandidate` | record | `Chromosome`, `Start`, `End` (half-open), `Length`, `Monomer`, `RepeatLength` (bases in arrays of the family), `RepeatCoverage`, `FamilyLength` (bases of the family on all given chromosomes). |
 
 ### 3.3 Preconditions and Validation
 
-`AnalyzeCentromere` throws `ArgumentOutOfRangeException` when `windowSize <= 0`, and returns `Unknown` with null boundaries when the input sequence is `null`, empty, or shorter than `windowSize` (a sequence of exactly `windowSize` bp is analysed as one window). The method uppercases the sequence before analysis. It does not require a reference genome or alpha-satellite database; instead it derives the result entirely from the supplied sequence with a repeat-content and GC-variability heuristic.
+`AnalyzeCentromere` throws `ArgumentOutOfRangeException` when `windowSize <= 0`; `FindCentromereCandidates` does so for a parameter outside its range. Symbols other than A, C, G and T never match, so an assembly gap is no repeat.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Return `Unknown` immediately when the input sequence is `null` or empty.
-2. Uppercase the sequence and scan every overlapping window of size `windowSize` that lies fully inside the sequence (`i + windowSize <= L`, including the window ending exactly at `L`) with a step of `max(1, windowSize / 4)`.
-3. For each window, estimate repeat content with 15-mer counting and GC variability with 1 kb sub-windows.
-4. Compute the candidate score as `repeatContent * (1 - gcVariability)` and retain the highest-scoring window whose `repeatContent > minAlphaSatelliteContent` (first window wins ties).
-5. Extend the chosen region left and right while the adjacent full half-window (which may end exactly at position `0` / `L`) maintains at least `0.7 * minAlphaSatelliteContent` repeat content.
-6. Compute the centromere midpoint, derive the `q/p` arm ratio, classify the chromosome, and return a `CentromereResult`.
+1. Find the tandem repeats of every chromosome with the TRF model (`RepeatFinder.FindApproximateTandemRepeats`, parameters 2 7 7 80 10 50, array length up to 3 Mb).
+2. Of repeats that describe the same array keep the one with the shortest monomer, then apply the period limits.
+3. Cluster the monomers into families, longest array first.
+4. Join the arrays of a family over gaps of at most `MaxGap`; drop regions shorter than `MinRegionLength`.
+5. Order the regions by the abundance of their family, then by the bases covered by repeats.
+6. `AnalyzeCentromere`: take the first region with `RepeatCoverage >= minAlphaSatelliteContent`, compute the arm ratio about its midpoint, and measure its alpha-satellite content.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The repository-specific scoring rule for the candidate centromeric region is:
+| Rule | Definition | Source |
+|------|------------|--------|
+| Same array | At least 90 % of the span is covered by accepted repeats with a shorter consensus. | "we only retained the shortest repeat";[8] 90 % is the overlap of TRF's redundancy rule |
+| Same family | Lengths differ by at most `MaxPeriodDifference`, and the monomer occurs in two consecutive copies of the representative, on either strand, with at most `(1 - identity) x length` edits. | Clustering limits of CentroMiner;[9] duplicated target as in Melters et al., because the boundaries of a tandem repeat are arbitrary |
+| Abundance | Bases inside arrays of the family, on all given chromosomes. | Genomic fraction in Melters et al.[8] |
 
-```text
-score = repeatContent * (1 - gcVariability)
-```
-
-Repeat content is the fraction of 15-mer positions whose N-free 15-mer occurs more than once in the window (k-mers counted with the canonical `KmerAnalyzer.CountKmers`); GC variability is the population standard deviation of GC fractions over **all** consecutive, non-overlapping full 1 kb sub-windows (0 when fewer than two). Classification then follows the Levan arm-ratio system shown in Section 2.1.[2]
+The same-array rule is applied before the period limits. A 42-bp satellite (HSat1A) is therefore not taken for its 126-bp multiple, and a higher-order repeat counts as its monomer.
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `AnalyzeCentromere` | `O(n)` | `O(k)` | Existing repository documentation characterizes the scan as linear in sequence length, with `k` representing the temporary k-mer dictionary used per window. |
+| Tandem-repeat search | O(n x period) scan plus one banded alignment per array | O(array x band) | Dominates; about 19 min for CHM13 chr21 (45 Mb) on one core, similar to TRF. Homopolymer and short-period arrays are the slowest. |
+| Clustering | O(arrays x families x monomer) | O(arrays) | Bit-parallel edit distance. |
+| Alpha-satellite content | O(region x reference length) | O(region) | `AnalyzeCentromere` only. |
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [ChromosomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs)
+**Implementation location:** [ChromosomeAnalyzer.Centromere.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs)
 
-- `ChromosomeAnalyzer.AnalyzeCentromere(...)`: scans the input sequence, selects and extends the best-scoring region, and returns a `CentromereResult`.
-- `ChromosomeAnalyzer.EstimateRepeatContent(...)`: estimates repetitiveness from repeated 15-mers.
-- `ChromosomeAnalyzer.CalculateGcVariability(...)`: measures GC variability over fixed sub-windows.
-- `ChromosomeAnalyzer.DetermineCentromereType(...)`: assigns the Levan-based centromere class from the final midpoint.
-- `ChromosomeAnalyzer.DetectAlphaSatellite(...)` / `FindCenpBBoxes(...)` / `DetectHigherOrderRepeat(...)`: opt-in alpha-satellite-specific detection (171-bp tandem + AT + CENP-B box; HOR structure).
-- `ChromosomeAnalyzer.AssignSuprachromosomalFamily(...)` / `LoadBundledAlphaSatelliteReference()`: **opt-in** suprachromosomal-family (SF) assignment against a bundled **CC0** Dfam alpha-satellite reference (additive; does not change the detectors above).
+- `ChromosomeAnalyzer.AnalyzeCentromere(...)`: best region and Levan class.
+- `ChromosomeAnalyzer.FindCentromereCandidates(...)`: ranked regions of one chromosome or of a genome.
+- Reused: `RepeatFinder.FindApproximateTandemRepeats`, `ApproximateMatcher.FindEditEndPositions`, `ClassifyChromosomeByArmRatio`, `DetectAlphaSatellite`.
+- Alpha-satellite-specific methods (`ChromosomeAnalyzer.AlphaSatellite.cs`): `DetectAlphaSatellite`, `DecomposeAlphaSatellite`, `FindCenpBBoxes`, `FindReverseCenpBBoxes`, `DetectHigherOrderRepeat`, `AssignSuprachromosomalFamily`; see [Higher_Order_Repeat_Detection.md](Higher_Order_Repeat_Detection.md).
 
 ### 5.2 Current Behavior
 
-The initial scan uses overlapping windows and a 15-mer repeat heuristic, while GC variability is measured with 1 kb sub-windows. Boundary extension uses a relaxed repeat-content threshold of `0.7 * minAlphaSatelliteContent`. The classification logic uses the Levan `q/p` arm-ratio thresholds and returns `Subtelocentric` for ratios between `3.0` and `7.0`. The method returns only the single best-scoring region and is explicitly intended for computational analysis rather than clinical diagnostics.
+Validated on CHM13v2.0 against the censat track: the first candidate contains the live alpha-satellite array on chr21, chrX and the euchromatic part of chrY (0-28 Mb). Numbers are in the [evidence file](../../Evidence/CHROM-CENT-001-Evidence.md).
+
+**Changed in 2026-12.** Earlier versions scored windows by 15-mer repeat density x (1 - GC standard deviation).
+
+- Homopolymers, microsatellites and other repeats with a monomer below 100 bp are no longer reported.
+- `Start` and `End` are the ends of the arrays, not multiples of the window step.
+- `AlphaSatelliteContent` was that score; it is now a fraction of alpha satellite. The coverage by any satellite is `TandemRepeatContent`.
+- The search is slower.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented (from the cited theory/spec):**
 
-- Centromere classes are assigned with the Levan et al. (1964) arm-ratio nomenclature, including `Metacentric`, `Submetacentric`, `Subtelocentric`, `Acrocentric`, and `Telocentric`.[2]
-- The centromere is treated as the sequence feature that divides the chromosome into `p` and `q` arms.[1][2]
+- Most abundant tandem repeat as the candidate, shortest repeat per array, and comparison against a duplicated monomer.[8]
+- Region building and default limits of CentroMiner.[9]
+- Levan et al. (1964) nomenclature.[2]
 
-**Intentionally simplified:**
+**Different from the published pipelines:**
 
-- The algorithm estimates centromere likelihood from repeated 15-mers and GC variability instead of aligning to alpha-satellite reference libraries; **consequence:** results are approximate and depend on sequence composition rather than explicit repeat-family matching.
-- Only the best-scoring candidate region is returned; **consequence:** multiple centromere-like repetitive regions are collapsed to one output.
-
-**Not implemented:**
-
-- **SF1-vs-SF2 separation and chromosome-specific HOR identity.** `AssignSuprachromosomalFamily` assigns SF3 (pentameric), SF4 (monomeric A-type) and SF5 (irregular A/B) and narrows dimeric arrays to {SF1, SF2} from the bundled CC0 reference (Dfam ALR/ALRa/ALRb) + HOR period + A/B-box composition (Shepelev 2009; McNulty & Sullivan 2018[5][6]). Separating SF1 from SF2 (both dimeric, identical A→B pattern), and tagging SF3 arrays whose period is not a multiple of 5 (e.g. the dodecameric DXZ1), need the **SF-resolved consensus monomer library** (J1/J2/D1/D2/W1–W5/M1/R1/R2); those sequences are only in unlicensed third-party HMM repos and are not CC0/redistributable. **users should rely on:** a caller-supplied `reference` of SF-resolved consensus monomers.
-- Multi-candidate or uncertainty-ranked centromere reporting; **users should rely on:** no current alternative.
+- Melters et al. use unassembled reads and exclude repeats covering less than 80 % of a read; here the input is an assembly.
+- CentroMiner joins arrays of all families and ranks the regions by coverage. On human chromosomes unrelated minisatellites then join over tens of megabases, and the ranking misses the live array or hides it in a long region (evidence file). Here a region belongs to one family and the ranking is the abundance of Melters et al.
+- CentroMiner also finds copies outside TRF arrays with BLASTN; here a region consists of the TRF arrays.
+- Gene and transposable-element tracks, which CentroMiner plots for a manual choice, are not used.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | `AlphaSatelliteContent` stores the best composite score, not a direct alpha-satellite fraction. | Deviation | Users should interpret the field as a heuristic centromere score rather than a literal repeat fraction. | accepted | Directly confirmed from the source: the returned value is `maxScore = repeatContent * (1 - gcVariability)`. |
-| 3 | SF rule: period 2 → `Sf1OrSf2Dimeric` only for an A+B unit; period 1 → `Sf4` (all A), `Sf5` (A/B mix), `Unknown` (B-only). | Rule | A·A dimers and B-only arrays are no longer mislabelled. | accepted | McNulty & Sullivan 2018 A/B assignment (review 2026-09). |
-| 2 | `Telocentric` is supported in the classifier but effectively unreachable through `AnalyzeCentromere` for ordinary detected windows. | Assumption | The public method will ordinarily report a non-zero centromere midpoint when it finds a candidate region. | accepted | Documented in [CHROM-CENT-001.md](../../../tests/TestSpecs/CHROM-CENT-001.md). |
+| 1 | The parameter `minAlphaSatelliteContent` limits `TandemRepeatContent`. | Deviation | The name suggests human sequence only. | accepted | Kept for compatibility; the method also serves other species. |
+| 2 | `Telocentric` is not reachable through `AnalyzeCentromere`. | Assumption | A region at a chromosome end is `Acrocentric`. | accepted | The midpoint of a region is never at position 0. |
 
 ## 6. Edge Cases and Limitations
 
@@ -159,25 +181,29 @@ The initial scan uses overlapping windows and a 15-mer repeat heuristic, while G
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Empty or null sequence | Returns `Unknown` with null boundaries and length `0`. | The method special-cases empty input. |
-| Sequence shorter than the analysis window | Returns `Unknown`. | The initial scan loop does not execute, leaving the candidate region unset. |
-| Non-repetitive sequence | Returns `Unknown`. | No window exceeds the minimum candidate score threshold. |
-| Strongly repetitive sequence | Returns a detected region with non-null boundaries. | Repeat-rich windows can exceed the acceptance threshold. |
-| Lowercase input | Produces the same result as uppercase input. | The method normalizes to uppercase before scoring. |
+| Empty or null sequence | `Unknown`, null boundaries, contents 0. | No tandem repeat. |
+| Sequence shorter than `windowSize` | `Unknown`. | No region can be long enough. |
+| Non-repetitive sequence | `Unknown`. | No tandem repeat. |
+| Homopolymer or microsatellite | `Unknown`. | The monomer is too short.[8][9] |
+| Lowercase input | Same result as uppercase. | The search is case-insensitive. |
 
 ### 6.2 Limitations
 
-This implementation is heuristic. It does not use reference alpha-satellite libraries, experimentally defined centromeres, or multi-signal centromere models. Artificially repetitive sequences can be scored as centromeric, and only the best-scoring region is returned even when several repetitive regions are present.
+- The method cannot tell which of several arrays of one satellite carries the kinetochore; it prefers the longest.
+- A satellite that is larger than the centromeric one on a single chromosome ranks first when that chromosome is analysed alone. Pass the whole genome to `FindCentromereCandidates` so that abundance is counted genome-wide.
+- Monomers outside 100-200 bp need other `MinPeriod` / `MaxPeriod` values.
+- TRF can bridge a few kilobases of unrelated sequence between two long, nearly perfect arrays; these bases count as covered.
 
 ## 7. Examples and Related Material
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [ChromosomeAnalyzer_Centromere_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_Centromere_Tests.cs) — covers `INV-01`, `INV-02`, `INV-03`, `INV-04`
+- Tests: [ChromosomeAnalyzer_Centromere_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_Centromere_Tests.cs) — covers `INV-01` to `INV-05`
 - Tests (SF assignment): [ChromosomeAnalyzer_SuprachromosomalFamily_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_SuprachromosomalFamily_Tests.cs)
 - Bundled CC0 reference + provenance: [Resources/README.md](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/Resources/README.md)
 - Test specification: [CHROM-CENT-001.md](../../../tests/TestSpecs/CHROM-CENT-001.md)
 - Evidence: [CHROM-CENT-001-Evidence.md](../../../docs/Evidence/CHROM-CENT-001-Evidence.md)
+- Oracle: [cent_candidates_oracle.py](../../../tools/review/oracles/B19/cent_candidates_oracle.py)
 - Related algorithms: [Karyotype_Analysis.md](Karyotype_Analysis.md)
 
 ## 8. References
@@ -189,3 +215,6 @@ This implementation is heuristic. It does not use reference alpha-satellite libr
 5. McNulty SM, Sullivan BA. 2018. Alpha satellite DNA biology: finding function in the recesses of the genome. Chromosome Research 26:115–138. https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
 6. Shepelev VA, Uralsky LI, Alexandrov AA, Yurov YB, Rogaev EI, Alexandrov IA. 2009. The evolutionary origin of man can be traced in the layers of defunct ancestral alpha satellites … PLOS Genetics 5(9):e1000641. https://doi.org/10.1371/journal.pgen.1000641
 7. Storer J, Hubley R, Rosen J, Wheeler TJ, Smit AF. 2021. The Dfam community resource of transposable element families, sequence models, and genome annotations. Mobile DNA 12:2 (Dfam = CC0). https://doi.org/10.1186/s13100-020-00230-y
+8. Melters DP, Bradnam KR, Young HA, et al. 2013. Comparative analysis of tandem repeats from hundreds of species reveals unique insights into centromere evolution. Genome Biology 14:R10 (CC BY 2.0). https://doi.org/10.1186/gb-2013-14-1-r10
+9. Lin Y, Ye C, Li X, et al. 2023. quarTeT: a telomere-to-telomere toolkit for gap-free genome assembly and centromeric repeat identification. Horticulture Research 10:uhad127. https://doi.org/10.1093/hr/uhad127 (source, MIT: https://github.com/aaranyue/quarTeT)
+10. Benson G. 1999. Tandem repeats finder: a program to analyze DNA sequences. Nucleic Acids Research 27:573-580. https://doi.org/10.1093/nar/27.2.573

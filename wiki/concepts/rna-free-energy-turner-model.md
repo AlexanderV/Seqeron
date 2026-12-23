@@ -16,9 +16,9 @@ sources:
   - docs/algorithms/RnaStructure/Hairpin_Energy_Calculation.md
   - docs/Evidence/RNA-ENERGY-001-Evidence.md
   - docs/Evidence/RNA-HAIRPIN-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-07-16
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -52,7 +52,7 @@ fold is written in ([[rna-dot-bracket-notation]]). Stacking energies are assigne
 of [[rna-base-pairing]], and these terms are what the folding units consume: the
 [[pre-mirna-hairpin-detection|pre-miRNA hairpin]] `FreeEnergy` and the RNA-STRUCT-001 MFE folder both
 sum them over a dot-bracket structure. Exposed methods on `RnaSecondaryStructure`:
-`CalculateStackingEnergy` (one stack), `CalculateStemEnergy` (a stem's stacks), `CalculateHairpinLoopEnergy`
+`CalculateStemEnergy` (a stem's stacks; a single stack is a two-pair stem — there is no per-stack public method), `CalculateHairpinLoopEnergy`
 (loop destabilization), `CalculateMinimumFreeEnergy` (total MFE) — plus one public evaluator per remaining NNDB term (interior, bulge,
 multibranch, dangling end, terminal mismatch, flush / mismatch-mediated coaxial stacking) and `CalculateFreeEnergy` (energy of a given
 dot-bracket structure, MCP `rna_structure_energy`).
@@ -204,3 +204,5 @@ hairpin initiation 28, terminal mismatch 96, special tri/tetra/hexaloops 22, bon
 Turner 2004, Mathews et al. 2004, Xia et al. 1998, and SantaLucia 1998 are mutually consistent. The
 only recorded items are three **defined conditions** (37 °C standard state; 2-dp precision; unknown
 stacks → 0.0), not assumptions.
+
+**Update 2026-12 (B12).** `CalculateLoopEnergy` and the reusable `RnaSecondaryStructure.LoopEvaluator` (sequence encoded once) evaluate one loop by positions; MCP `rna_loop_energy` wraps the single call.

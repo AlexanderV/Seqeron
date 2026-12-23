@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "workspace_info",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "WorkspaceTools.WorkspaceInfo",
+  "docRef": "Seqeron.Mcp.Workspace/WorkspaceTools.cs#L33",
+  "description": "Describe this server's workspace: server name and version, the reserved directory name, the default read size and the largest accepted read size. Never reveals the root path.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "server": { "type": "string", "description": "Name of the MCP server that owns this workspace" },
+      "version": { "type": "string", "description": "Version of that server" },
+      "reservedDirectory": { "type": "string", "description": "Reserved top-level directory (.seqeron); not addressable by any handle" },
+      "maxReadBytes": { "type": "integer", "description": "Largest maxBytes accepted by workspace_read_text (1048576)" },
+      "defaultReadBytes": { "type": "integer", "description": "Bytes workspace_read_text reads when maxBytes is omitted (65536)" },
+      "disclaimer": { "type": "string", "description": "Research-grade, alpha, not for clinical or diagnostic use." }
+    },
+    "required": ["server", "version", "reservedDirectory", "maxReadBytes", "defaultReadBytes", "disclaimer"]
+  },
+  "errors": [
+    { "code": 1001, "message": "No workspace root is configured: set the environment variable SEQERON_WORKSPACE_ROOT to an existing directory." },
+    { "code": 1001, "message": "The workspace root is not an existing directory." }
+  ],
+  "examples": [
+    {
+      "name": "Workspace of a configured server",
+      "input": {},
+      "output": {
+        "server": "Seqeron.Mcp.Population",
+        "version": "1.0.0",
+        "reservedDirectory": ".seqeron",
+        "maxReadBytes": 1048576,
+        "defaultReadBytes": 65536,
+        "disclaimer": "Research-grade, alpha, not for clinical or diagnostic use."
+      }
+    }
+  ]
+}

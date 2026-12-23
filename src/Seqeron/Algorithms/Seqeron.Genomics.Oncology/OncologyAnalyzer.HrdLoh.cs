@@ -144,7 +144,8 @@ public static partial class OncologyAnalyzer
     /// <param name="lst">Caller-supplied large-scale-state-transition count (Popova et al. 2012); must be ≥ 0.</param>
     /// <returns>The components (LOH derived, TAI/LST as supplied), the combined HRD score, and the HRD status.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tai"/> or <paramref name="lst"/> is negative.</exception>
     public static HrdResult DetectHRD(IEnumerable<AlleleSpecificSegment> segments, int tai, int lst)
     {
@@ -177,8 +178,10 @@ public static partial class OncologyAnalyzer
     /// <param name="Chromosome">Chromosome identifier (e.g. "1", "chrX"). Used to group segments.</param>
     /// <param name="Start">Segment start coordinate (bp). Must satisfy <see cref="End"/> &gt; <see cref="Start"/>.</param>
     /// <param name="End">Segment end coordinate (bp). Segment length = <see cref="End"/> − <see cref="Start"/>.</param>
-    /// <param name="MajorCopyNumber">Major-allele copy number (A allele, the larger of the two). Must be ≥ 0.</param>
-    /// <param name="MinorCopyNumber">Minor-allele copy number (B allele, the smaller of the two). Must be ≥ 0.</param>
+    /// <param name="MajorCopyNumber">Copy number of one parental allele (scarHRD "A allele"); by convention the larger. Must be ≥ 0.</param>
+    /// <param name="MinorCopyNumber">Copy number of the other allele (scarHRD "B allele"); by convention the smaller. Must be ≥ 0.
+    /// The LOH / HRD methods of this class accept the two in either order: when the value here exceeds
+    /// <see cref="MajorCopyNumber"/> they are swapped before use (scarHRD <c>preprocess.hrd</c>).</param>
     public readonly record struct AlleleSpecificSegment(
         string Chromosome,
         long Start,
@@ -203,8 +206,8 @@ public static partial class OncologyAnalyzer
     public readonly record struct LohResult(IReadOnlyList<LohRegion> Regions, int Score);
 
     /// <summary>
-    /// Tests whether a single segment exhibits loss of heterozygosity: the minor-allele copy number is 0
-    /// while the major-allele copy number is non-zero. Source: scarHRD <c>calc.hrd.R</c> —
+    /// Tests whether a single (allele-ordered) segment exhibits loss of heterozygosity: the minor-allele copy
+    /// number is 0 while the major-allele copy number is non-zero. Source: scarHRD <c>calc.hrd.R</c> —
     /// <c>segLOH &lt;- segSamp[segSamp[,nB] == 0 &amp; segSamp[,nA] != 0,]</c> (minor lost, major retained).
     /// A homozygous deletion (both alleles 0) is therefore NOT LOH.
     /// </summary>
@@ -215,39 +218,46 @@ public static partial class OncologyAnalyzer
     /// Detects HRD-associated loss-of-heterozygosity regions from allele-specific copy-number segments and
     /// returns both the qualifying regions and the HRD-LOH score. The score is the number of LOH regions
     /// longer than 15 Mb (<see cref="HrdLohMinRegionLengthBp"/>, strict) that do not span a whole chromosome.
-    /// Algorithm (Abkevich et al. 2012; scarHRD <c>calc.hrd</c>):
+    /// Algorithm (Abkevich et al. 2012; scarHRD <c>preprocess.hrd</c> + <c>calc.hrd</c>):
     /// <list type="number">
-    /// <item><description>Group segments by chromosome.</description></item>
-    /// <item><description>Mark a chromosome as whole-chromosome-LOH when every one of its segments is LOH
-    /// (minor == 0); regions on such chromosomes are excluded (Abkevich: "&lt; whole chromosome").</description></item>
-    /// <item><description>Merge adjacent same-LOH-state segments (oncoscanR <c>score_loh</c> merge step) so a
-    /// long LOH region split into pieces counts once.</description></item>
-    /// <item><description>Keep LOH regions whose length is strictly greater than 15 Mb, excluding
-    /// whole-chromosome-LOH chromosomes; the count of survivors is the HRD-LOH score.</description></item>
+    /// <item><description>Discard sex chromosomes (X / Y / 23 / 24, with or without "chr"), order the two
+    /// alleles so that major ≥ minor, and merge consecutive segments of a chromosome that have the same
+    /// (major, minor) copy numbers.</description></item>
+    /// <item><description>A chromosome whose every segment has minor == 0 is whole-chromosome LOH and is
+    /// excluded (Abkevich: "&lt; whole chromosome").</description></item>
+    /// <item><description>Cap the major copy number at 1 and merge again, so that consecutive LOH segments of
+    /// different major copy number form one region. As in scarHRD (<c>shrink.seg.ai</c>), consecutive
+    /// segments are merged regardless of the gap between them.</description></item>
+    /// <item><description>Count the LOH regions (minor == 0, major != 0) whose length is strictly greater
+    /// than 15 Mb.</description></item>
     /// </list>
     /// </summary>
     /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
     /// <returns>The qualifying LOH regions and the HRD-LOH score.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static LohResult DetectLOH(IEnumerable<AlleleSpecificSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
         var regions = new List<LohRegion>();
 
-        foreach (var group in GroupValidatedByChromosome(segments))
+        foreach (var chromosome in PreprocessHrdSegments(segments))
         {
-            // scarHRD: a chromosome whose every segment is LOH (minor == 0) is "global LOH" → excluded.
-            bool wholeChromosomeLoh = group.All(static s => s.MinorCopyNumber == 0);
-            if (wholeChromosomeLoh)
+            // scarHRD calc.hrd: chrDel — every segment has lost the minor allele → excluded.
+            if (chromosome.All(static s => s.MinorCopyNumber == 0))
             {
                 continue;
             }
 
-            foreach (var merged in MergeAdjacentSameState(group))
+            // scarHRD calc.hrd: segSamp[segSamp[,nA] > 1, nA] <- 1, then shrink again.
+            var capped = chromosome
+                .Select(static s => s with { MajorCopyNumber = Math.Min(s.MajorCopyNumber, 1) })
+                .ToList();
+
+            foreach (var merged in MergeAdjacentSameAlleleState(capped))
             {
-                // scarHRD: LOH region kept when minor == 0, major != 0, and length strictly > 15 Mb.
                 if (IsLohSegment(merged) && merged.Length > HrdLohMinRegionLengthBp)
                 {
                     regions.Add(new LohRegion(merged.Chromosome, merged.Start, merged.End, merged.Length));
@@ -267,24 +277,52 @@ public static partial class OncologyAnalyzer
     /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
     /// <returns>The HRD-LOH score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static int CalculateHrdLohScore(IEnumerable<AlleleSpecificSegment> segments)
         => DetectLOH(segments).Score;
 
     /// <summary>
     /// Computes the length-weighted fraction of a single chromosome that lies under loss of heterozygosity:
-    /// (total length of LOH segments on the chromosome) ÷ (total covered length on the chromosome). The
-    /// result is in [0, 1] (Registry invariant). A segment is LOH per the Abkevich/scarHRD rule
-    /// (minor == 0 &amp; major != 0). Unlike the HRD-LOH score, this fraction applies no 15 Mb size filter and
-    /// no whole-chromosome exclusion — it is a raw per-chromosome LOH burden. If the chromosome has no
-    /// covered length (absent from <paramref name="segments"/>), the fraction is 0.
+    /// Σ length(segments with minor == 0) ÷ Σ length(all segments of the chromosome), in [0, 1]. The
+    /// denominator is the <b>covered</b> (segmented) length, not the reference chromosome length. No 15 Mb size
+    /// filter and no whole-chromosome exclusion apply. If the chromosome has no covered length (absent from
+    /// <paramref name="segments"/>), the fraction is 0.
+    /// <para>
+    /// LOH here is the fraction-LOH definition of the allele-specific copy-number tools — the minor allele copy
+    /// number is 0, <b>including homozygous deletions</b> (0|0): ASCAT <c>ascat.metrics</c>
+    /// (<c>sum(size[nMinor==0])/sum(size)</c>, see also <see cref="ComputeAscatGenomeMetrics"/> for that
+    /// genome-wide autosomal value) and facets-suite <c>calculate_loh</c> (per chromosome
+    /// <c>sum(length[lcn==0])/sum(length[!is.na(lcn)])</c>). This differs from the HRD-LOH <i>count</i>
+    /// (<see cref="DetectLOH(IEnumerable{AlleleSpecificSegment})"/>), where scarHRD skips homozygous deletions;
+    /// use the overload with <c>includeHomozygousDeletions: false</c> for the fraction under that rule.
+    /// </para>
     /// </summary>
-    /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
-    /// <param name="chromosome">The chromosome identifier to score. Must not be null.</param>
+    /// <param name="segments">Allele-specific copy-number segments; segments of a chromosome must not overlap.
+    /// Must not be null.</param>
+    /// <param name="chromosome">The chromosome identifier to score (ordinal match). Must not be null.</param>
     /// <returns>The LOH fraction of the chromosome in [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> or <paramref name="chromosome"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static double CalculateLOHFraction(IEnumerable<AlleleSpecificSegment> segments, string chromosome)
+        => CalculateLOHFraction(segments, chromosome, includeHomozygousDeletions: true);
+
+    /// <summary>
+    /// <see cref="CalculateLOHFraction(IEnumerable{AlleleSpecificSegment}, string)"/> with an explicit treatment
+    /// of homozygous deletions in the numerator (they stay in the denominator either way).
+    /// </summary>
+    /// <param name="segments">Allele-specific copy-number segments; segments of a chromosome must not overlap.
+    /// Must not be null.</param>
+    /// <param name="chromosome">The chromosome identifier to score (ordinal match). Must not be null.</param>
+    /// <param name="includeHomozygousDeletions"><c>true</c>: LOH = minor == 0 (ASCAT / facets-suite);
+    /// <c>false</c>: LOH = minor == 0 and major != 0 (scarHRD segment criterion).</param>
+    /// <returns>The LOH fraction of the chromosome in [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> or <paramref name="chromosome"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
+    public static double CalculateLOHFraction(
+        IEnumerable<AlleleSpecificSegment> segments, string chromosome, bool includeHomozygousDeletions)
     {
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(chromosome);
@@ -292,32 +330,31 @@ public static partial class OncologyAnalyzer
         long totalLength = 0;
         long lohLength = 0;
 
-        foreach (var segment in segments)
+        foreach (var group in GroupValidatedByChromosome(segments))
         {
-            ValidateSegment(segment);
-            if (!string.Equals(segment.Chromosome, chromosome, StringComparison.Ordinal))
+            if (!string.Equals(group[0].Chromosome, chromosome, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            totalLength += segment.Length;
-            if (IsLohSegment(segment))
+            foreach (var segment in group)
             {
-                lohLength += segment.Length;
+                totalLength += segment.Length;
+                if (includeHomozygousDeletions ? segment.MinorCopyNumber == 0 : IsLohSegment(segment))
+                {
+                    lohLength += segment.Length;
+                }
             }
         }
 
-        if (totalLength == 0)
-        {
-            return 0.0;
-        }
-
-        return (double)lohLength / totalLength;
+        return totalLength == 0 ? 0.0 : (double)lohLength / totalLength;
     }
 
     /// <summary>
-    /// Groups validated segments by chromosome (each segment validated as it is read), preserving first-seen
-    /// chromosome order. Validation here means LOH detection is order-independent in count (INV-6).
+    /// Groups validated, allele-ordered segments by chromosome, preserving first-seen chromosome order, and
+    /// rejects overlapping segments: an allele-specific segmentation assigns one state to each position, and
+    /// overlaps would double-count length and make the merge depend on input order. Shared boundaries
+    /// (next Start = previous End) are allowed.
     /// </summary>
     private static IEnumerable<IReadOnlyList<AlleleSpecificSegment>> GroupValidatedByChromosome(
         IEnumerable<AlleleSpecificSegment> segments)
@@ -325,9 +362,9 @@ public static partial class OncologyAnalyzer
         var byChromosome = new Dictionary<string, List<AlleleSpecificSegment>>(StringComparer.Ordinal);
         var order = new List<string>();
 
-        foreach (var segment in segments)
+        foreach (var input in segments)
         {
-            ValidateSegment(segment);
+            var segment = ValidateSegment(input);
             if (!byChromosome.TryGetValue(segment.Chromosome, out var list))
             {
                 list = new List<AlleleSpecificSegment>();
@@ -340,53 +377,63 @@ public static partial class OncologyAnalyzer
 
         foreach (var chromosome in order)
         {
+            ThrowIfSegmentsOverlap(byChromosome[chromosome]);
+        }
+
+        foreach (var chromosome in order)
+        {
             yield return byChromosome[chromosome];
         }
     }
 
-    /// <summary>
-    /// Merges adjacent segments that share the same LOH state into single regions, after sorting by start.
-    /// Two segments are merged when they share the same LOH/non-LOH state and are adjacent or overlapping
-    /// (gap ≤ 1 bp). Source: oncoscanR <c>score_loh</c> — "merges overlapping or adjacent LOH segments
-    /// (separated by 1bp)"; analogous to scarHRD's <c>shrink.seg.ai.wrapper</c> state merge.
-    /// </summary>
-    private static IReadOnlyList<AlleleSpecificSegment> MergeAdjacentSameState(
-        IReadOnlyList<AlleleSpecificSegment> chromosomeSegments)
+    /// <summary>Throws when two segments of one chromosome share more than a boundary.</summary>
+    private static void ThrowIfSegmentsOverlap(IReadOnlyList<AlleleSpecificSegment> segments)
     {
-        var sorted = chromosomeSegments.OrderBy(static s => s.Start).ThenBy(static s => s.End).ToList();
-        var merged = new List<AlleleSpecificSegment>();
-
-        foreach (var segment in sorted)
+        long coveredEnd = long.MinValue;
+        foreach (var segment in segments.OrderBy(static s => s.Start).ThenBy(static s => s.End))
         {
-            if (merged.Count == 0)
+            if (segment.Start < coveredEnd)
             {
-                merged.Add(segment);
-                continue;
+                throw new ArgumentException(
+                    $"Segments on '{segment.Chromosome}' must not overlap (segment {segment.Start}-{segment.End} " +
+                    $"starts before {coveredEnd}).",
+                    nameof(segments));
             }
 
-            var last = merged[^1];
-            bool sameState = IsLohSegment(last) == IsLohSegment(segment);
-            // Adjacent/overlapping = the next segment starts at most 1 bp after the previous one ends.
-            const long MaxMergeGapBp = 1L;
-            bool adjacent = segment.Start - last.End <= MaxMergeGapBp;
-
-            if (sameState && adjacent)
-            {
-                long newEnd = Math.Max(last.End, segment.End);
-                // Preserve LOH state: keep the major/minor of the LOH side when merging an LOH run.
-                merged[^1] = last with { End = newEnd };
-            }
-            else
-            {
-                merged.Add(segment);
-            }
+            coveredEnd = segment.End;
         }
-
-        return merged;
     }
 
-    /// <summary>Validates a segment: positive length and non-negative copy numbers.</summary>
-    private static void ValidateSegment(in AlleleSpecificSegment segment)
+    /// <summary>
+    /// The scarHRD <c>preprocess.hrd</c> step shared by HRD-LOH, HRD-TAI and HRD-LST: sex chromosomes are
+    /// removed, the alleles are ordered major ≥ minor (done by <see cref="ValidateSegment"/>), and consecutive
+    /// segments of a chromosome with equal (major, minor) copy numbers are merged.
+    /// </summary>
+    private static IEnumerable<IReadOnlyList<AlleleSpecificSegment>> PreprocessHrdSegments(
+        IEnumerable<AlleleSpecificSegment> segments)
+    {
+        foreach (var group in GroupValidatedByChromosome(segments))
+        {
+            if (!IsHrdExcludedSexChromosome(group[0].Chromosome))
+            {
+                yield return MergeAdjacentSameAlleleState(group);
+            }
+        }
+    }
+
+    /// <summary>
+    /// scarHRD <c>preprocess.hrd</c> exclusion list: X, Y, 23, 24, each with or without the "chr" prefix.
+    /// </summary>
+    private static bool IsHrdExcludedSexChromosome(string chromosome)
+        => StripChrPrefix(chromosome.AsSpan()) is "X" or "x" or "Y" or "y" or "23" or "24";
+
+    /// <summary>
+    /// Validates a segment (positive length, non-negative copy numbers) and returns it with the alleles
+    /// ordered major ≥ minor. Source: scarHRD <c>preprocess.hrd</c> swaps the two allele columns whenever
+    /// the B-allele copy number exceeds the A-allele copy number, so a swapped copy-neutral LOH segment
+    /// (0, 2) is read as (2, 0) rather than silently missed.
+    /// </summary>
+    private static AlleleSpecificSegment ValidateSegment(in AlleleSpecificSegment segment)
     {
         if (segment.End <= segment.Start)
         {
@@ -402,6 +449,339 @@ public static partial class OncologyAnalyzer
                 $"(got Major={segment.MajorCopyNumber}, Minor={segment.MinorCopyNumber}).",
                 nameof(segment));
         }
+
+        return segment.MinorCopyNumber <= segment.MajorCopyNumber
+            ? segment
+            : segment with
+            {
+                MajorCopyNumber = segment.MinorCopyNumber,
+                MinorCopyNumber = segment.MajorCopyNumber,
+            };
+    }
+
+    #endregion
+
+
+    #region LOH classes, arm-level LOH and genomic LOH (ONCO-LOH-001)
+
+    /// <summary>
+    /// Minimum fraction of a chromosome arm an LOH segment must exceed (strictly, after rounding to two
+    /// decimals) to be a whole-arm LOH call. Source: PureCN <c>callLOH(arm.cutoff = 0.9)</c>
+    /// (https://github.com/lima1/PureCN/blob/master/R/callLOH.R).
+    /// </summary>
+    public const double PureCnArmLohCutoff = 0.9;
+
+    /// <summary>
+    /// Fraction of a whole chromosome or chromosome arm at or above which an LOH segment is excluded from
+    /// percent genomic LOH. Source: FoundationOne CDx, FDA PMA P160018/S001 SSED and P170019 labelling —
+    /// "LOH segments spanning ≥ 90% of a whole chromosome or chromosome arm" are excluded.
+    /// </summary>
+    public const double GenomicLohExclusionCoverage = 0.9;
+
+    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg38), used only by <see cref="CallLoh"/>.</summary>
+    private static readonly Centromere GRCh38ChrXCentromere = new(58_100_000L, 63_800_000L);
+
+    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg19), used only by <see cref="CallLoh"/>.</summary>
+    private static readonly Centromere GRCh37ChrXCentromere = new(58_100_000L, 63_000_000L);
+
+    /// <summary>Allelic state of a segment with respect to loss of heterozygosity.</summary>
+    public enum LohCopyState
+    {
+        /// <summary>Both parental alleles are present (minor copy number &gt; 0): no LOH.</summary>
+        HeterozygosityRetained,
+
+        /// <summary>Total copy number 2, minor 0: copy-neutral LOH (PureCN <c>C == 2 &amp; M == 0</c>).</summary>
+        CopyNeutralLoh,
+
+        /// <summary>Total copy number 1, minor 0: hemizygous (copy-loss) LOH.</summary>
+        HemizygousLoh,
+
+        /// <summary>Total copy number ≥ 3, minor 0: amplified (copy-gain) LOH.</summary>
+        AmplifiedLoh,
+
+        /// <summary>Total copy number 0: both alleles lost; not counted as LOH by the FoundationOne rule
+        /// (<c>Ci ≠ 0</c>), though PureCN labels it "LOH" (<c>M == 0</c>).</summary>
+        HomozygousDeletion
+    }
+
+    /// <summary>Chromosome arm.</summary>
+    public enum ChromosomeArm
+    {
+        /// <summary>Short arm (before the centromere).</summary>
+        P,
+
+        /// <summary>Long arm (after the centromere).</summary>
+        Q
+    }
+
+    /// <summary>One row of the arm-resolved LOH table (PureCN <c>callLOH</c> output row).</summary>
+    /// <param name="Chromosome">Chromosome as given on the input segments.</param>
+    /// <param name="Start">Segment start clipped to the arm (inclusive, as in PureCN).</param>
+    /// <param name="End">Segment end clipped to the arm (inclusive).</param>
+    /// <param name="Arm">The chromosome arm.</param>
+    /// <param name="TotalCopyNumber">Total copy number C = major + minor.</param>
+    /// <param name="MinorCopyNumber">Minor-allele copy number M.</param>
+    /// <param name="State">LOH class of the segment.</param>
+    /// <param name="ArmFraction">(End − Start + 1) / arm size, rounded to two decimals (PureCN <c>fraction.arm</c>).</param>
+    /// <param name="IsWholeArm">A whole-arm LOH event: M = 0 and <paramref name="ArmFraction"/> &gt; cutoff
+    /// (PureCN's "WHOLE ARM" prefix).</param>
+    public readonly record struct LohSegmentCall(
+        string Chromosome,
+        long Start,
+        long End,
+        ChromosomeArm Arm,
+        long TotalCopyNumber,
+        int MinorCopyNumber,
+        LohCopyState State,
+        double ArmFraction,
+        bool IsWholeArm);
+
+    /// <summary>Result of a percent-genomic-LOH (gLOH) computation.</summary>
+    /// <param name="Percent">100 × <paramref name="LohLength"/> / <paramref name="AssessedLength"/>, or
+    /// <c>null</c> ("LOH unknown") when no autosomal length remains to assess.</param>
+    /// <param name="LohLength">Total length (bp) of non-excluded LOH segments.</param>
+    /// <param name="AssessedLength">Total length (bp) of non-excluded autosomal segments (the denominator).</param>
+    /// <param name="ExcludedRegions">Whole-chromosome / whole-arm LOH events removed from numerator and denominator.</param>
+    public readonly record struct GenomicLohResult(
+        double? Percent,
+        long LohLength,
+        long AssessedLength,
+        IReadOnlyList<LohRegion> ExcludedRegions);
+
+    /// <summary>
+    /// Classifies one allele-specific segment as heterozygosity retained, copy-neutral LOH, hemizygous
+    /// (copy-loss) LOH, amplified (copy-gain) LOH or homozygous deletion. Alleles may be given in either order.
+    /// Copy-neutral is total copy number 2 (PureCN <c>callLOH</c>), independently of the sample ploidy.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>The LOH class.</returns>
+    /// <exception cref="ArgumentException">The segment has non-positive length or a negative copy number.</exception>
+    public static LohCopyState ClassifyLohSegment(AlleleSpecificSegment segment)
+    {
+        var ordered = ValidateSegment(segment);
+        long total = (long)ordered.MajorCopyNumber + ordered.MinorCopyNumber;
+        if (total == 0)
+        {
+            return LohCopyState.HomozygousDeletion;
+        }
+
+        if (ordered.MinorCopyNumber != 0)
+        {
+            return LohCopyState.HeterozygosityRetained;
+        }
+
+        return total switch
+        {
+            1 => LohCopyState.HemizygousLoh,
+            2 => LohCopyState.CopyNeutralLoh,
+            _ => LohCopyState.AmplifiedLoh,
+        };
+    }
+
+    /// <summary>
+    /// Arm-resolved LOH calls following PureCN <c>callLOH</c> (R/callLOH.R): consecutive segments of a
+    /// chromosome with the same total and minor copy number are merged; each chromosome is split at the
+    /// centromere into a p arm (first segment start … centromere start) and a q arm (centromere end … last
+    /// segment end), an arm existing only when the data reach it; every segment is clipped to each arm it
+    /// overlaps (closed intervals, sizes End − Start + 1); and a segment with M = 0 covering more than
+    /// <paramref name="armCutoff"/> of its arm is a whole-arm call. Each output row also carries its LOH class
+    /// (<see cref="ClassifyLohSegment"/>).
+    /// <para>
+    /// Chromosomes 1–22 and X are reported (X as in PureCN; omit it for male samples, where a single X is not
+    /// LOH); other sequences have no centromere entry and are dropped, as in PureCN. Differences from PureCN:
+    /// arm extents come from the segments (PureCN: the SNP positions of its VCF), and centromeres are the UCSC
+    /// cytoBand <c>acen</c> bounds used elsewhere in this class.
+    /// </para>
+    /// </summary>
+    /// <param name="segments">Full allele-specific segmentation (heterozygous segments included). Must not be null.</param>
+    /// <param name="genome">Reference assembly supplying the centromeres (default GRCh38).</param>
+    /// <param name="armCutoff">Whole-arm cutoff, in [0, 1] (default <see cref="PureCnArmLohCutoff"/>).</param>
+    /// <returns>Rows ordered by chromosome (1…22, X), then arm (p, q), then start.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment is invalid or two segments of a chromosome overlap.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> or <paramref name="armCutoff"/> is invalid.</exception>
+    public static IReadOnlyList<LohSegmentCall> CallLoh(
+        IEnumerable<AlleleSpecificSegment> segments,
+        ReferenceGenome genome = ReferenceGenome.GRCh38,
+        double armCutoff = PureCnArmLohCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        if (!(armCutoff >= 0.0 && armCutoff <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(armCutoff), armCutoff, "Arm cutoff must be in [0, 1].");
+        }
+
+        _ = GetCentromeres(genome); // reject an unknown assembly even for empty input
+
+        var rows = new List<(int Number, LohSegmentCall Call)>();
+        foreach (var group in GroupValidatedByChromosome(segments))
+        {
+            string name = group[0].Chromosome;
+            Centromere centromere;
+            int number;
+            if (TryGetAutosomeNumber(name, out number))
+            {
+                centromere = GetCentromeres(genome)[number - 1];
+            }
+            else if (StripChrPrefix(name.AsSpan()) is "X" or "x" or "23")
+            {
+                number = 23;
+                centromere = genome == ReferenceGenome.GRCh37 ? GRCh37ChrXCentromere : GRCh38ChrXCentromere;
+            }
+            else
+            {
+                continue;
+            }
+
+            var merged = MergeAdjacentSameAlleleState(group);
+            foreach (var (arm, armStart, armEnd) in ObservedArms(merged, centromere))
+            {
+                long armSize = armEnd - armStart + 1;
+                foreach (var segment in merged)
+                {
+                    if (segment.Start > armEnd || segment.End < armStart)
+                    {
+                        continue;
+                    }
+
+                    long start = Math.Max(segment.Start, armStart);
+                    long end = Math.Min(segment.End, armEnd);
+                    double fraction = RoundTwoDecimalsAsR((double)(end - start + 1) / armSize);
+                    rows.Add((number, new LohSegmentCall(
+                        name,
+                        start,
+                        end,
+                        arm,
+                        (long)segment.MajorCopyNumber + segment.MinorCopyNumber,
+                        segment.MinorCopyNumber,
+                        ClassifyLohSegment(segment),
+                        fraction,
+                        segment.MinorCopyNumber == 0 && fraction > armCutoff)));
+                }
+            }
+        }
+
+        return rows.OrderBy(static r => r.Number).Select(static r => r.Call).ToList();
+    }
+
+    /// <summary>
+    /// Percent genomic LOH as defined for FoundationOne CDx (FDA PMA P160018/S001 SSED; the assay of
+    /// Swisher et al. 2017, Lancet Oncol 18:75): 100 × total length of non-excluded LOH regions ÷ total length
+    /// of non-excluded regions of the genome, over the 22 autosomes. LOH is total copy number ≠ 0 and minor
+    /// allele copy number 0. LOH segments spanning ≥ 90% (<see cref="GenomicLohExclusionCoverage"/>) of a whole
+    /// chromosome or chromosome arm are excluded from both numerator and denominator; regions where LOH is
+    /// ambiguous (too few heterozygous SNPs) are excluded by leaving them out of <paramref name="segments"/>.
+    /// <para>
+    /// Conventions not fixed by the source: an "LOH segment" here is a run of consecutive LOH segments of a
+    /// chromosome (any copy number, across unassessed gaps, as scarHRD merges LOH states), so an arm loss split
+    /// by copy number or segmentation is still one event; a homozygous deletion or heterozygous segment ends the
+    /// run. Chromosome and arm extents are those covered by the segments (p: first start … centromere start;
+    /// q: centromere end … last end), and lengths are End − Start. The segmentation must therefore be complete,
+    /// not LOH segments only.
+    /// </para>
+    /// </summary>
+    /// <param name="segments">Full allele-specific segmentation. Must not be null.</param>
+    /// <param name="genome">Reference assembly supplying the centromeres (default GRCh38).</param>
+    /// <returns>gLOH percent (null when nothing is assessable), the lengths used and the excluded events.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment is invalid or two segments of a chromosome overlap.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
+    public static GenomicLohResult CalculateGenomicLoh(
+        IEnumerable<AlleleSpecificSegment> segments,
+        ReferenceGenome genome = ReferenceGenome.GRCh38)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        _ = GetCentromeres(genome);
+
+        long loh = 0;
+        long assessed = 0;
+        var excluded = new List<LohRegion>();
+
+        foreach (var group in GroupValidatedByChromosome(segments))
+        {
+            if (!TryGetCentromere(group[0].Chromosome, genome, out Centromere centromere))
+            {
+                continue; // autosomes only.
+            }
+
+            var sorted = group.OrderBy(static s => s.Start).ToList();
+            var arms = ObservedArms(sorted, centromere).ToList();
+            long chromosomeLength = sorted[^1].End - sorted[0].Start;
+
+            for (int i = 0; i < sorted.Count;)
+            {
+                if (!IsLohSegment(sorted[i]))
+                {
+                    assessed += sorted[i].Length;
+                    i++;
+                    continue;
+                }
+
+                long runStart = sorted[i].Start;
+                long runEnd = runStart;
+                long runLength = 0;
+                for (; i < sorted.Count && IsLohSegment(sorted[i]); i++)
+                {
+                    runEnd = sorted[i].End;
+                    runLength += sorted[i].Length;
+                }
+
+                bool wholeEvent = Spans(runStart, runEnd, sorted[0].Start, sorted[0].Start + chromosomeLength)
+                    || arms.Any(a => Spans(runStart, runEnd, a.Start, a.End));
+                if (wholeEvent)
+                {
+                    excluded.Add(new LohRegion(group[0].Chromosome, runStart, runEnd, runEnd - runStart));
+                }
+                else
+                {
+                    loh += runLength;
+                    assessed += runLength;
+                }
+            }
+        }
+
+        double? percent = assessed == 0 ? null : 100.0 * loh / assessed;
+        return new GenomicLohResult(percent, loh, assessed, excluded);
+
+        static bool Spans(long runStart, long runEnd, long start, long end)
+            => Math.Min(runEnd, end) - Math.Max(runStart, start) >= GenomicLohExclusionCoverage * (end - start);
+    }
+
+    /// <summary>
+    /// The arms of a chromosome that the segmentation reaches (PureCN <c>.getArmLocations</c>): p = first
+    /// segment start … centromere start when data begin before it; q = centromere end … last segment end when
+    /// data extend past it.
+    /// </summary>
+    private static IEnumerable<(ChromosomeArm Arm, long Start, long End)> ObservedArms(
+        IReadOnlyList<AlleleSpecificSegment> chromosomeSegments, Centromere centromere)
+    {
+        long min = chromosomeSegments.Min(static s => s.Start);
+        long max = chromosomeSegments.Max(static s => s.End);
+        if (min < centromere.Start)
+        {
+            yield return (ChromosomeArm.P, min, centromere.Start);
+        }
+
+        if (max > centromere.End)
+        {
+            yield return (ChromosomeArm.Q, centromere.End, max);
+        }
+    }
+
+    /// <summary>R (≥ 4.0) <c>round(x, 2)</c>: the two-decimal neighbour closest to x, ties to the even one.</summary>
+    private static double RoundTwoDecimalsAsR(double value)
+    {
+        double scaled = value * 100.0;
+        double down = Math.Floor(scaled) / 100.0;
+        double up = Math.Ceiling(scaled) / 100.0;
+        double below = value - down;
+        double above = up - value;
+        if (below != above)
+        {
+            return below < above ? down : up;
+        }
+
+        return Math.Floor(scaled) % 2.0 == 0.0 ? down : up;
     }
 
     #endregion
@@ -540,37 +920,82 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// A segment is in allelic imbalance when its two allele copy numbers differ (major ≠ minor). Source:
-    /// Birkbak et al. (2012) — "Allelic imbalance was defined as any time the copy number of the two alleles
-    /// were not equal, and at least one allele was present"; scarHRD <c>calc.ai_new</c> even-ploidy path
-    /// <c>AI &lt;- c(0,2)[match(seg[,7]==seg[,8], ...)]</c> (col 7 = major, col 8 = minor). A balanced
-    /// homozygous deletion (0,0) is not imbalance (both alleles absent), consistent with major == minor.
+    /// Allelic-imbalance call of scarHRD <c>calc.ai_new</c> relative to the modal total copy number of the
+    /// chromosome (<paramref name="chromosomePloidy"/>). For a modal total of 1 or an even number (2–200) a
+    /// segment is imbalanced when its two allele copy numbers differ (Birkbak et al. 2012: "Allelic imbalance
+    /// was defined as any time the copy number of the two alleles were not equal"). For an odd modal total
+    /// (e.g. a trisomic chromosome, where equal alleles are impossible) a segment is balanced only when its
+    /// total equals that modal total and the minor allele is retained, e.g. (2, 1) on a 3-copy chromosome.
     /// </summary>
-    private static bool IsAllelicImbalance(in AlleleSpecificSegment segment)
-        => segment.MajorCopyNumber != segment.MinorCopyNumber;
+    private static bool IsAllelicImbalance(in AlleleSpecificSegment segment, long chromosomePloidy)
+    {
+        bool evenOrOne = chromosomePloidy == 1 || (chromosomePloidy % 2 == 0 && chromosomePloidy <= 200);
+        return evenOrOne
+            ? segment.MajorCopyNumber != segment.MinorCopyNumber
+            : !((long)segment.MajorCopyNumber + segment.MinorCopyNumber == chromosomePloidy
+                && segment.MinorCopyNumber != 0);
+    }
+
+    /// <summary>
+    /// The modal (longest total segment length) non-zero total copy number of a chromosome (scarHRD
+    /// <c>calc.ai_new</c>, <c>ploidyByChromosome=TRUE</c>). Ties go to the total seen first in the sample
+    /// (R's stable <c>order(..., decreasing=TRUE)</c> over <c>unique(sample.seg[,6])</c>). Returns 0 when the
+    /// chromosome has no segment with a non-zero total.
+    /// </summary>
+    private static long ModalTotalCopyNumber(
+        IReadOnlyList<AlleleSpecificSegment> chromosomeSegments,
+        IReadOnlyList<long> sampleTotalsInOrder)
+    {
+        var lengthByTotal = new Dictionary<long, long>();
+        foreach (var segment in chromosomeSegments)
+        {
+            long total = (long)segment.MajorCopyNumber + segment.MinorCopyNumber;
+            lengthByTotal[total] = lengthByTotal.GetValueOrDefault(total) + segment.Length;
+        }
+
+        long modal = 0;
+        long modalLength = 0;
+        foreach (long total in sampleTotalsInOrder)
+        {
+            if (total != 0 && lengthByTotal.TryGetValue(total, out long length) && length > modalLength)
+            {
+                modal = total;
+                modalLength = length;
+            }
+        }
+
+        return modal;
+    }
 
     /// <summary>
     /// Computes the HRD-TAI (telomeric allelic-imbalance / NtAI) score from allele-specific copy-number
     /// segments: the number of allelic-imbalance regions that extend to a sub-telomere but do not cross the
-    /// centromere. Source: Birkbak et al. (2012), Cancer Discov 2(4):366; scarHRD <c>calc.ai_new</c>
-    /// (even-ploidy path). Algorithm, per chromosome (autosomes only; the centromere table is autosome-only):
+    /// centromere. Source: Birkbak et al. (2012), Cancer Discov 2(4):366; scarHRD <c>preprocess.hrd</c> +
+    /// <c>calc.ai_new</c>. Algorithm (autosomes only; the centromere table is autosome-only):
     /// <list type="number">
-    /// <item><description>Drop segments shorter than 1 Mb (<see cref="HrdTaiMinSegmentLengthBp"/>), then merge
-    /// adjacent same-allele-state segments (scarHRD <c>shrink.seg.ai</c>).</description></item>
-    /// <item><description>A chromosome with a single remaining segment that is imbalanced is whole-chromosome
-    /// AI — NOT telomeric (scarHRD AI = 3).</description></item>
+    /// <item><description>Order the alleles (major ≥ minor) and merge consecutive equal-state segments; then
+    /// drop segments shorter than 1 Mb (<see cref="HrdTaiMinSegmentLengthBp"/>) and merge again.</description></item>
+    /// <item><description>Per chromosome take the modal total copy number (by length) and call imbalance
+    /// against it: major ≠ minor when it is 1 or even; otherwise every segment except those with that total
+    /// and a retained minor allele.</description></item>
+    /// <item><description>A chromosome with a single remaining segment is at most whole-chromosome AI — NOT
+    /// telomeric (scarHRD AI = 3).</description></item>
     /// <item><description>The FIRST segment counts as telomeric when it is imbalanced and its <b>end</b> is
-    /// strictly before the centromere start (it touches the p-telomere and stays on the p-arm).</description></item>
-    /// <item><description>The LAST segment counts as telomeric when it is imbalanced and its <b>start</b> is
-    /// strictly after the centromere end (it touches the q-telomere and stays on the q-arm).</description></item>
+    /// strictly before the centromere start; the LAST when it is imbalanced and its <b>start</b> is strictly
+    /// after the centromere end.</description></item>
     /// </list>
     /// The score is the number of telomeric-AI regions summed over autosomes.
+    /// <para>The total copy number is major + minor, as in scarHRD's Sequenza path (column <c>total_cn</c>).
+    /// scarHRD's plain-table path (<c>seqz=FALSE</c>) leaves the A-allele column in that position, a column
+    /// mapping that this method does not reproduce; the two differ only on chromosomes whose modal A-allele
+    /// copy number and modal total differ in parity-relevant ways.</para>
     /// </summary>
     /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
     /// <param name="genome">Reference assembly supplying the centromere table (default GRCh38).</param>
     /// <returns>The HRD-TAI score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static int CalculateHrdTaiScore(
         IEnumerable<AlleleSpecificSegment> segments,
@@ -578,47 +1003,59 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        int taiCount = 0;
-        foreach (var group in GroupValidatedByChromosome(segments))
+        var chromosomes = new List<(Centromere Centromere, IReadOnlyList<AlleleSpecificSegment> Segments)>();
+        var sampleTotals = new List<long>();
+        var seenTotals = new HashSet<long>();
+
+        foreach (var group in PreprocessHrdSegments(segments))
         {
             if (!TryGetCentromere(group[0].Chromosome, genome, out Centromere centromere))
             {
-                continue; // non-autosome: excluded from TAI (scarHRD centromere table is autosome-only).
+                continue; // non-autosome: no centromere entry.
             }
 
-            // scarHRD calc.ai_new: drop < 1 Mb, then merge adjacent equal-allele-state segments.
-            var sized = new List<AlleleSpecificSegment>();
-            foreach (var segment in group)
-            {
-                if (segment.Length >= HrdTaiMinSegmentLengthBp)
-                {
-                    sized.Add(segment);
-                }
-            }
-
+            // scarHRD calc.ai_new: drop < 1 Mb, then merge equal-allele-state segments again.
+            var sized = group.Where(static s => s.Length >= HrdTaiMinSegmentLengthBp).ToList();
             if (sized.Count == 0)
             {
                 continue;
             }
 
-            IReadOnlyList<AlleleSpecificSegment> merged = MergeAdjacentSameAlleleState(sized);
+            var merged = MergeAdjacentSameAlleleState(sized);
+            chromosomes.Add((centromere, merged));
+            foreach (var segment in merged)
+            {
+                long total = (long)segment.MajorCopyNumber + segment.MinorCopyNumber;
+                if (seenTotals.Add(total))
+                {
+                    sampleTotals.Add(total);
+                }
+            }
+        }
 
-            // Single remaining segment with imbalance → whole-chromosome AI (scarHRD AI=3), not telomeric.
-            if (merged.Count == 1)
+        int taiCount = 0;
+        foreach (var (centromere, chromosome) in chromosomes)
+        {
+            // Single remaining segment → whole-chromosome AI at most (scarHRD AI=3), not telomeric.
+            if (chromosome.Count == 1)
             {
                 continue;
             }
 
-            // First segment: imbalanced AND end strictly before the centromere start → p-telomeric.
-            var first = merged[0];
-            if (IsAllelicImbalance(first) && first.End < centromere.Start)
+            long ploidy = ModalTotalCopyNumber(chromosome, sampleTotals);
+            if (ploidy == 0)
+            {
+                continue; // the whole chromosome is homozygously deleted: no allele present.
+            }
+
+            var first = chromosome[0];
+            if (IsAllelicImbalance(first, ploidy) && first.End < centromere.Start)
             {
                 taiCount++;
             }
 
-            // Last segment: imbalanced AND start strictly after the centromere end → q-telomeric.
-            var last = merged[^1];
-            if (IsAllelicImbalance(last) && last.Start > centromere.End)
+            var last = chromosome[^1];
+            if (IsAllelicImbalance(last, ploidy) && last.Start > centromere.End)
             {
                 taiCount++;
             }
@@ -633,6 +1070,8 @@ public static partial class OncologyAnalyzer
     /// regions &lt; 3 Mb, counted per chromosome arm. Source: Popova et al. (2012), Cancer Res 72(21):5454;
     /// scarHRD <c>calc.lst</c> (<c>chr.arm='no'</c> path). Algorithm, per autosome (sex chromosomes excluded):
     /// <list type="number">
+    /// <item><description>Order the alleles (major ≥ minor) and merge consecutive equal-state segments
+    /// (scarHRD <c>preprocess.hrd</c>); skip chromosomes left with fewer than 2 segments.</description></item>
     /// <item><description>Split into the p-arm (segments with start ≤ centromere start, clamped to it) and the
     /// q-arm (segments with end ≥ centromere end, clamped to it); merge adjacent same-allele-state
     /// segments on each arm.</description></item>
@@ -647,7 +1086,8 @@ public static partial class OncologyAnalyzer
     /// <param name="genome">Reference assembly supplying the centromere table (default GRCh38).</param>
     /// <returns>The HRD-LST score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static int CalculateHrdLstScore(
         IEnumerable<AlleleSpecificSegment> segments,
@@ -656,11 +1096,11 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(segments);
 
         int lstCount = 0;
-        foreach (var group in GroupValidatedByChromosome(segments))
+        foreach (var group in PreprocessHrdSegments(segments))
         {
             if (!TryGetCentromere(group[0].Chromosome, genome, out Centromere centromere))
             {
-                continue; // sex chromosomes / non-autosomes excluded from LST (scarHRD).
+                continue; // non-autosomes excluded from LST (scarHRD).
             }
 
             // scarHRD calc.lst: chromosomes with < 2 segments cannot yield a transition.
@@ -725,7 +1165,7 @@ public static partial class OncologyAnalyzer
         }
 
         // Iteratively remove < 3 Mb segments and re-merge until none remain (scarHRD while-loop).
-        SmoothShortSegments(arm, clampLastEnd, clampFirstStart);
+        SmoothShortSegments(arm);
 
         if (arm.Count < 2)
         {
@@ -748,49 +1188,23 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Iteratively removes arm segments shorter than 3 Mb and re-merges adjacent same-state segments after
-    /// each removal, re-clamping the arm boundary, until no segment is shorter than 3 Mb. Mirrors the
-    /// scarHRD <c>while(length(n.3mb) &gt; 0){ arm &lt;- arm[-n.3mb[1],]; arm &lt;- shrink.seg.ai(arm) }</c> loop.
+    /// Iteratively removes the first arm segment shorter than 3 Mb and re-merges equal-state neighbours until
+    /// none is shorter than 3 Mb. Mirrors the scarHRD
+    /// <c>while(length(n.3mb) &gt; 0){ arm &lt;- arm[-n.3mb[1],]; arm &lt;- shrink.seg.ai(arm) }</c> loop; the
+    /// centromere clamp is applied once before the loop and is not re-applied after a removal.
     /// </summary>
-    private static void SmoothShortSegments(
-        List<AlleleSpecificSegment> arm,
-        long? clampLastEnd,
-        long? clampFirstStart)
+    private static void SmoothShortSegments(List<AlleleSpecificSegment> arm)
     {
         while (true)
         {
-            int shortIndex = -1;
-            for (int i = 0; i < arm.Count; i++)
-            {
-                if (arm[i].Length < HrdLstSmoothingLengthBp)
-                {
-                    shortIndex = i;
-                    break;
-                }
-            }
-
+            int shortIndex = arm.FindIndex(static s => s.Length < HrdLstSmoothingLengthBp);
             if (shortIndex < 0)
             {
                 return;
             }
 
             arm.RemoveAt(shortIndex);
-            if (arm.Count == 0)
-            {
-                return;
-            }
-
-            var remerged = new List<AlleleSpecificSegment>(MergeAdjacentSameAlleleState(arm));
-            if (clampLastEnd is long pEnd)
-            {
-                remerged[^1] = remerged[^1] with { End = pEnd };
-            }
-
-            if (clampFirstStart is long qStart)
-            {
-                remerged[0] = remerged[0] with { Start = qStart };
-            }
-
+            var remerged = MergeAdjacentSameAlleleState(arm);
             arm.Clear();
             arm.AddRange(remerged);
         }
@@ -800,7 +1214,8 @@ public static partial class OncologyAnalyzer
     /// Merges adjacent segments (after sorting by start) that share the same allele state — equal major AND
     /// minor copy numbers — into single regions. Source: scarHRD <c>shrink.seg.ai</c> —
     /// <c>new.chr[(j-1),7]==new.chr[j,7] &amp; new.chr[(j-1),8]==new.chr[j,8]</c> (cols 7,8 = A/B allele CN).
-    /// Used by HRD-TAI and HRD-LST so a region split into equal-state pieces counts once.
+    /// The merge spans any gap between the pieces, as in scarHRD. Used by HRD-LOH, HRD-TAI and HRD-LST so a
+    /// region split into equal-state pieces counts once.
     /// </summary>
     private static IReadOnlyList<AlleleSpecificSegment> MergeAdjacentSameAlleleState(
         IReadOnlyList<AlleleSpecificSegment> chromosomeSegments)
@@ -847,7 +1262,8 @@ public static partial class OncologyAnalyzer
     /// <param name="genome">Reference assembly supplying the centromere table for TAI/LST (default GRCh38).</param>
     /// <returns>The derived components (LOH, TAI, LST), the combined HRD score, and the HRD status.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static HrdResult DetectHRD(
         IEnumerable<AlleleSpecificSegment> segments,

@@ -256,3 +256,30 @@
 - **2026-02-12**: Initial documentation.
 - **2026-02-13**: Implemented `[G>]` C-terminus inside brackets (PS00267, PS00539). Removed all assumptions.
 - **2026-09-28**: Review 2026-09 — converter rewritten as the ps_scan `prositeToRegexp` tokenizer: `*` Kleene star supported, `X` = any, B/Z ambiguity handling in `FindMotifByProsite`, stricter malformed-syntax rejection. Cross-check vs ps_scan.pl: 3388/3388 identical hits (28 patterns × 70 sequences with B/Z/X).
+- **2026-12-23**: Review 2026-09 (B14, WP7): scan against a caller-supplied `prosite.dat`.
+  - Sources opened: `prosite.dat` release 2026_04 (04-Nov-2026; 2763 entries: 1311 `PATTERN`, 1452 `MATRIX`; 34 with `SKIP-FLAG=TRUE`; no `TAXO-RANGE` or `MAX-REPEAT` line); `ps_scan.pl` 1.91 (`parseProsite`, `processMotif`, `main`, `scanPattern`; raw.githubusercontent.com/ebi-pf-team/interproscan). The User Manual page answered HTTP 503 on this date.
+  - Behaviour taken from `ps_scan.pl`: `-s` also removes flagged entries named with `-p`; an unknown accession stops the run; `PP` post-processing lines occur in profile entries only and do not affect patterns; without `-x` the residue sets accept X and hits with an X on them are dropped (`A-C(1,3)` on `ACX`: no hit, with `-x 0` `AC`).
+  - Cross-check, `ps_scan.pl` run as a program against `FindPrositeEntryMatches` on 1206 human sequences, same hits in the same order: `-r` 49 956; `-x 0` 49 971; `-s` 3377; `-s -x 2` 3512; `-s -x -1` 3512; `-s -g` 3389; `-s -g -v` 3376; `-s -i` 3421; `-s -p PS00016 -p PS00001 -p PS00028` 1955; `-i -p PS00022 -p PS01186 -p PS00539 -p PS00267` 18.
+  - Test data: `TestData/Prosite/prosite_excerpt.dat` quotes four entries with attribution; the database is not in the repository (CC BY-NC-ND 4.0).
+- **2026-12-23**: Review 2026-09 (B14, WP8): generalized profiles (`MATRIX` entries).
+  - Sources opened: P. Bucher, "A generalised profile syntax for protein and nucleic acid sequence motifs", version 1.3, May 1997 (`profile.txt` of pftools 3.2.12; may be copied when its statement is reproduced): syntax and defaults, scoring system, `DISJOINT`, `GLE_ZSCORE`, example profiles, Appendix C ("Log10 units: PROSITE profile -log P-values"); `ps_scan.pl` 1.91 (`postProcess`, GPL-2): rules between profile hits. PDOC50099 (normalized score = per-residue log expectation value) was seen only as a search-engine extract; the page answered HTTP 503.
+  - Reference programs, run only as programs, their source was not read: `pfscan` / `pfsearch` 2.3 of the Debian package pftools 3.2.12-1 (GPL-3). `pfscanV3` of the same package stops on this profile set ("no possible alignment") and was not used.
+  - Rules established by comparison because the syntax leaves them open: an alignment must reach the protected area; ties go to the first end, then the last start; the normalized cut-off is turned into the smallest raw score in single precision; `MODE=-1` normalizations are not used; without `PRIORITY` the order of the blocks counts.
+  - Cross-check on `prosite.dat` 2026_04, 1452 profiles × 1206 human sequences (half with B/Z/X substitutions), level −1: 9287 of 9287 matches identical to `pfsearch` (raw score, normalized score, level, positions, alignment); 75 of 5413 pairs list them in another order. At 0.2 × cut-off, 1373 pairs with 7183 matches: identical. `pfscan -a`, 5428 pairs: 5397 identical, 30 where pfscan itself gives no valid alignment, 1 (PS51589 on P08631, score −853) where its printed start contradicts its alignment.
+  - Cross-check with `ps_scan.pl -m` on 101 of the sequences: level −1 803 hits, level −1 `--nopp` 907, level 0 479, all identical including level and level tag, with two different Perl hash seeds.
+  - Example: SRC residues 84–144 with PS50002 (SH3): raw 2962, normalized 29.772, profile positions 1–60.
+  - Test data: the two example profiles of the syntax document and synthetic profiles; no PROSITE profile is in the repository (CC BY-NC-ND 4.0).
+
+## ps_scan 1.93 options -b, -a, -f and FTREP
+
+Opened: `ps_scan.pl` 1.93, `evaluator.dat` 2026_04, `_COPYRIGHT_NOTICE_` (CC BY-NC-ND 4.0) and `prosuser.htm` from the mirror
+https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/ (ftp.expasy.org itself was not reachable).
+
+- `-b`: `EVALUATED_BY` adds LevelTag `(0)`/`(-1)` to hits of patterns PSnnnnn (not skip-flagged) from miniprofile MPnnnnn.
+  1.93 differs from 1.91 by dropping an early `last` in that loop.
+- `-a`: rule `PROMOTER_RDM1_OR_RDM2_4!REP` on cut-off text `!`. `-f`: `addPPLinkedMotifs2FetchStruct`; its expressions
+  `^AC (\w+);` and `^PP \/?` match no line of a data file, so the released script follows no link; the documented behaviour is
+  implemented and compared with the script with `\s+` in both places. `FTREP`: `FT`, `AC`, `group_matches`, `select_match`.
+- Inter-entry rules run from the last entry of the file to the first (`postProcess` sorts by `motifRank4PostProcessing`).
+
+Oracle: `tools/review/oracles/B14/prosite_postprocessing_options_oracle.py`; data committed are synthetic (no PROSITE content).

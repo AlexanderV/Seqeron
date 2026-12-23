@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "unrooted_robinson_foulds_distance",
+  "serverName": "Phylogenetics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Unrooted Robinson-Foulds distance (bipartitions; root placement ignored) between two trees over the same taxon set, and the normalized value RF / (2n - 6) for n leaves (in [0,1] for binary trees; 0 when n = 3). Fails with fewer than 3 leaves, different leaf sets or a repeated leaf name.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tree1": {
+        "type": "string",
+        "description": "First tree in Newick format."
+      },
+      "tree2": {
+        "type": "string",
+        "description": "Second tree in Newick format."
+      }
+    },
+    "required": [
+      "tree1",
+      "tree2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "distance": {
+        "type": "integer"
+      },
+      "normalizedDistance": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "distance",
+      "normalizedDistance"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "Unrooted Robinson–Foulds distance requires at least 3 leaves per tree (no non-trivial bipartition exists below that)."
+    },
+    {
+      "code": 2002,
+      "message": "Different leaf sets or a repeated leaf name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "No shared split among five taxa",
+      "input": {
+        "tree1": "((A,B),(C,D),E);",
+        "tree2": "((A,C),(B,D),E);"
+      },
+      "output": {
+        "distance": 4,
+        "normalizedDistance": 1.0
+      }
+    }
+  ]
+}

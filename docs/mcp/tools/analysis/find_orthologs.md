@@ -1,6 +1,6 @@
 # find_orthologs
 
-Best-hit ortholog pairs between two genomes.
+Reciprocal-best-hit ortholog pairs between two genomes (alignment-free ranking).
 
 ## Overview
 
@@ -17,7 +17,11 @@ Best-hit ortholog pairs between two genomes.
 Finds **ortholog pairs** between two genomes by 5-mer Jaccard similarity of the gene
 sequences, keeping mutual best hits above `minIdentity` and `minCoverage`. Each gene's
 `sequence` must be populated. Each pair reports the two gene ids, the identity,
-coverage and alignment length.
+coverage and alignment length (the shorter sequence length; no alignment is computed).
+
+5-mer ranking suits closely related sequences; diverged proteins share few 5-mers and are missed. For protein
+orthologs ranked by alignment bit score, or InParanoid groups with in-paralogs, use the library methods
+`ComparativeGenomics.FindOrthologsByAlignment` / `FindInParanoidGroups`.
 
 ## Core Documentation Reference
 
@@ -75,3 +79,5 @@ Identical sequences give Jaccard identity and coverage 1.0.
 - [find_reciprocal_best_hits](find_reciprocal_best_hits.md)
 - [find_syntenic_blocks](find_syntenic_blocks.md)
 - [compare_genomes](compare_genomes.md)
+
+> Nucleotide pairs of 50 nt or more must also be significant: BLASTN-style E-value ≤ 1e-6 (11-mer seed, ungapped segment, +2/−3), so chance 5-mer overlap of long genes is not a hit.

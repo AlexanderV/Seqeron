@@ -7,4 +7,11 @@
     <RootNamespace>Seqeron.Genomics.Infrastructure</RootNamespace>
   </PropertyGroup>
 
+  <!-- Licence texts of MCScanX (BSD 2-clause) and CNVkit (Apache-2.0), which must accompany redistributions. -->
+  <ItemGroup>
+    <None Include="CollinearityChainer.LICENSE.md" Pack="true" PackagePath="licenses/" />
+    <None Include="CopyNumberMath.LICENSE.md" Pack="true" PackagePath="licenses/" />
+    <None Include="Apache-2.0.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+
 </Project>

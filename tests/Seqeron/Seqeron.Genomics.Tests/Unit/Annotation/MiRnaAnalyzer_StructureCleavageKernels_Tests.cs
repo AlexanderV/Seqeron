@@ -62,6 +62,15 @@ public class MiRnaAnalyzer_StructureCleavageKernels_Tests
             Is.False, "no stem (opens == 0) ⇒ false");
     }
 
+    [TestCase("[[[...]]]", TestName = "TryDescribeSingleHairpin_NonPlainAlphabet_Brackets_False")]
+    [TestCase("(((.x.)))", TestName = "TryDescribeSingleHairpin_NonPlainAlphabet_Letter_False")]
+    public void TryDescribeSingleHairpin_NonPlainAlphabet_False(string structure)
+    {
+        // Only '(' ')' '.' form the plain single-hairpin alphabet, although the canonical parser accepts [] {} <> and letters.
+        Assert.That(MiRnaAnalyzer.TryDescribeSingleHairpin(structure, out int bp, out int loopStart, out int loopSize), Is.False);
+        Assert.That((bp, loopStart, loopSize), Is.EqualTo((0, -1, 0)), "outputs reset on rejection");
+    }
+
     // ── LargestEnclosedLoop ──
     [Test]
     public void LargestEnclosedLoop_LongestRunBetweenFirstOpenAndLastClose()
@@ -70,6 +79,15 @@ public class MiRnaAnalyzer_StructureCleavageKernels_Tests
         Assert.That(MiRnaAnalyzer.LargestEnclosedLoop("(..(...)..)"), Is.EqualTo(3), "the inner 3-dot run, not the outer 2-dot ones");
         Assert.That(MiRnaAnalyzer.LargestEnclosedLoop("....."), Is.EqualTo(0), "no enclosing pair → 0");
         Assert.That(MiRnaAnalyzer.LargestEnclosedLoop("()"), Is.EqualTo(0), "no enclosed unpaired base");
+    }
+
+    [Test]
+    public void LargestEnclosedLoop_UnbalancedOpen_UsesCanonicalPairsOnly()
+    {
+        // "(..(.)" has an unmatched leading '('. The canonical pair list is {(3,5)} only, so the enclosed span is
+        // positions 4..4 and the largest run is 1. The pre-refactor open/close scan returned 2 (the dots after the
+        // unmatched first '('); the canonical parser is the source of truth for what is "enclosed".
+        Assert.That(MiRnaAnalyzer.LargestEnclosedLoop("(..(.)"), Is.EqualTo(1));
     }
 
     // ── PredictDroshaDicerCleavage: fold-based cut geometry (Han 2006 / Park 2011 / miRDeep2 find_star) ──

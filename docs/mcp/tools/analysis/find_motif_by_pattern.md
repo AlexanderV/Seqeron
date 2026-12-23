@@ -16,13 +16,20 @@ Find regex pattern matches in a protein sequence.
 
 Finds all **overlapping** matches of a .NET regular expression in a protein sequence
 (case-insensitive). Each match reports its 0-based start/end, the matched
-subsequence, the supplied motif name and pattern id, a heuristic score and an E-value.
-Zero-width captures are skipped, and pathological (catastrophic-backtracking) patterns
-yield no matches rather than hanging.
+subsequence, the supplied motif name and pattern id, a score and an E-value.
+Letters are literal (no `B`/`Z`/`X` ambiguity handling: use `find_motif_by_prosite`). Hits that lie entirely
+inside the previous hit are dropped unless `allowIncludes` is set. Zero-width matches are skipped, and patterns
+that backtrack catastrophically are matched with a linear-time engine; one that this engine does not support
+(back-reference, lookaround) and that exceeds the time budget is an error.
+
+`score` is the information content of the hit in bits, Σ log2(20/k) with k = residues accepted at each position.
+`eValue` is the expected number of random occurrences of the hit's element configuration in a sequence of the
+same length, (N − L + 1)·Π P with P the summed Swiss-Prot frequency of the accepted residues (one position when
+the hit is anchored to a terminus).
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L198](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L198)
+- Source: [ProteinMotifFinder.cs#L330](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L330)
 
 ## Input Schema
 
@@ -32,6 +39,8 @@ yield no matches rather than hanging.
 | `regexPattern` | string | Yes | .NET regex pattern (min length 1) |
 | `motifName` | string | No | Motif display name (default `Custom`) |
 | `patternId` | string | No | Pattern identifier (default empty) |
+| `noOverlaps` | boolean | No | ps_scan -v: continue after the end of a hit instead of one residue after its start (default false). |
+| `allowIncludes` | boolean | No | ps_scan -i: also report hits that lie entirely inside the previous hit (default false). |
 
 ## Output Schema
 

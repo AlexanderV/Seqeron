@@ -56,8 +56,8 @@ public class Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests
     }
 
     /// <summary>
-    /// All 32 real runs (8 families x 4 option sets): every reported sequence, domain count, envelope, alignment and HMM coordinate, score, bias, E-value, flag and domZ equal
-    /// hmmsearch's. The eleven residual sequences of F2193 (domain definition of eight, a 0.05-bit printed tie of three) closed with the single-precision domain definition (R24d, F2290).
+    /// All 32 real runs (8 families x 4 option sets): the same sequences and domZ, and for every sequence and domain the same score, bias, E-values, envelope, alignment and HMM coordinates
+    /// and '!' flag as hmmsearch. Until B14 WP9 eleven targets differed (F2193: 8 domain definitions, 3 printed digits), because the stochastic traceback read a double matrix.
     /// </summary>
     [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)] [TestCase(7)]
     public void HmmSearch_RepeatCorpus_MatchesHmmsearch(int family)

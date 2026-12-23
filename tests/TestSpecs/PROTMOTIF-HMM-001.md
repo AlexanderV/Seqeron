@@ -4,7 +4,7 @@
 **Area:** ProteinMotif
 **Algorithm:** Plan7 Profile-HMM Domain Search (HMMER3-style)
 **Status:** ☑ Validated — independent Stage A/B re-validation 2026-06-25 (state CLEAN)
-**Last Updated:** 2026-06-25
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -28,7 +28,7 @@
 ScoreDomainHmm, FindDomainHitsByHmm, ScoreDomainHmmEValue, FindDomainEnvelopes(×2)}`.
 
 - **Source file:** `Plan7ProfileHmm.cs` / `ProteinMotifFinder.cs`
-- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDomainsByHmm_Tests.cs`
+- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ProteinMotifFinder_FindDomainsByHmm_Tests.cs`
 
 ## 3. Contract / Invariants
 
@@ -37,7 +37,7 @@ ScoreDomainHmm, FindDomainHitsByHmm, ScoreDomainHmmEValue, FindDomainEnvelopes(�
 - R: null2 bias = `logsumexp(0, …) ≥ 0` (never raises the score).
 - R: E-value `= P·Z ≥ 0`, monotone decreasing in bit score, linear in Z.
 - D: deterministic given profile + sequence (ensemble reseeded to fixed pipeline seed 42 per region).
-- Envelopes 1-based inclusive (HMMER env from/to). Out-of-alphabet residue → background odds 1.
+- Envelopes 1-based inclusive (HMMER env from/to). U = C, O = K, B/J/Z/X = expected log-odds (Easel); other symbols → odds 1.
 
 ## 4. Cross-check / Differential Oracle
 
@@ -56,3 +56,22 @@ ScoreDomainHmm, FindDomainHitsByHmm, ScoreDomainHmmEValue, FindDomainEnvelopes(�
       all-X residues).
 - [x] Full unfiltered `dotnet test Seqeron.sln -c Debug` — Failed: 0 (Genomics 18737 passed); 0 warnings.
 - [x] `☐ → ☑` in `ALGORITHMS_CHECKLIST_V2.md` and the 10 `docs/checklists/*.md`.
+
+## 6. Re-validation 2026-12-23 (review batch B14)
+
+| ID | Requirement | Expected (source) | Test |
+|----|-------------|-------------------|------|
+| R1 | `FindDomainHitsByHmm(seq, Z)` | `hmmsearch --cut_ga -Z 1000`, 69 proteins, 135 domains: envelope exact, score and i-Evalue as printed | `FindDomainHitsByHmm_Default_EqualsHmmsearchCutGa` |
+| R2 | `FindDomainHitsByHmm(seq, Z, 10)` | `hmmsearch -T 10 --domT 10`: 141 domains | `FindDomainHitsByHmm_BitThreshold_EqualsHmmsearchT` |
+| R3 | `FindDomainsByHmm` | same domains as R1/R2; full-length SRC: SH3 90-137, 62.0 bits | `FindDomainsByHmm_ReportsTheSameDomainsAsFindDomainHitsByHmm` |
+| R4 | `ScoreDomainHmm(EValue)`, `FindDomainEnvelopes` | `hmmsearch --max`: sequence score / E-value, envelopes, domain score / bias | `ScoreDomainHmmEValue_And_FindDomainEnvelopes_EqualHmmsearchMax` |
+| R5 | `ViterbiScore` / `ForwardScore` | HMMER 3.4 `p7_GViterbi` / `p7_GForward`, uniglocal core profile, 207 pairs | `GlocalScores_EqualHmmerUniglocalCoreProfile` |
+| R6 | Parser rejects what `hmmsearch` rejects | "bad file format": one GA number, missing / GLOBAL STATS line, LENG mismatch, no NAME, unknown revision | `Parse_FormatViolation_ThrowsFormatException` |
+| R7 | Revision 3/a, multi-profile file, missing COMPO | `hmmconvert --outfmt 3/a`, `hmmstat`, `p7_hmm_SetComposition` | `Parse_Format3a_*`, `ParseAll_*`, `Parse_WithoutCompoLine_*` |
+| R8 | O = K, U = C | `hmmsearch` scores O×50 as K×50 (−3.6 bits, PF00595) | `PyrrolysineAndSelenocysteine_ScoreAsLysineAndCysteine` |
+| R9 | Filter cascade in single precision | HMMER 3.4 `p7_MSVFilter`, `p7_bg_FilterScore`, `p7_ViterbiFilter`, `p7_ForwardParser`: 537 pairs, equal floats; P-values within 1e-13 of their value | `FilterScores_EqualHmmerToTheLastBit`, `FilterPValues_EqualHmmer` |
+| R10 | Threshold next to a P-value | `hmmsearch` passes at P and rejects below it (1,422 checks with the binary) | `Thresholds_NextToThePValue_DecideAsHmmsearch` |
+
+Oracles: `tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c`, `hmmer_filter_thresholds_oracle.py` with `hmmer_filter_scores_oracle.c` (HMMER 3.4).
+Expected values replaced because they locked defects: glocal SH3 Forward 41.78686 nats (scored against `COMPO`; HMMER: 34.46626),
+whole-sequence spans of `FindDomainsByHmm`, one-number GA and partial STATS accepted by the parser.

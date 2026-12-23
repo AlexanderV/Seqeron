@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.FindDominantIsoforms",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1002",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1151",
   "description": "For each gene, identify the most-expressed transcript isoform and report its share of the total per-gene expression.",
   "inputSchema": {
     "type": "object",

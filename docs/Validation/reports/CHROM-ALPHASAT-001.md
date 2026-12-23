@@ -1,5 +1,30 @@
 # Validation Report: CHROM-ALPHASAT-001 — Alpha-Satellite Monomer Detection
 
+> **Superseded by the review of 2026-12-23 (campaign B19).** The CLEAN verdict below was reached on synthetic arrays only.
+
+## Review 2026-12-23
+
+- **Stage A:** FAIL before the review, PASS after. "Periodicity ≥ 0.50 and AT > 0.50" is not a definition of alpha satellite:
+  HSat1A and HSat3 meet it, many real arrays do not. Homology to the consensus monomer defines it.
+- **Stage B:** FAIL before the review, PASS after.
+
+| Defect | Evidence (CHM13v2.0) | Fix |
+|--------|----------------------|-----|
+| False positives | HSat1A chr14:1273838 (periodicity 0.80), HSat3 chr7:58459300 (0.71), poly-A | decision by monomer homology |
+| False negatives | chr10:41893653 (0.456), chr1:124038267 (0.483), monomeric arrays | same |
+| Reverse-strand arrays: no CENP-B boxes | D22Z1: 0 reported, 12 present in 4.2 kb | both strands counted; `FindReverseCenpBBoxes` |
+| N compared equal to N | periodicity 1.0 for an assembly gap | N not compared |
+| SF assignment: nearly every array `Unknown` or SF5 | D7Z1 (SF1), D17Z1 (SF3) and others | monomer classes from CC0 consensus monomers |
+| A/B-only reference: SF4 for all-A and SF5 for mixed arrays | DXZ1 (SF3), D22Z1 (SF2) typed all-A | `Unknown` unless the pattern identifies the family |
+| `AlphaSatelliteConsensus`: 62 bp without source | not in the literature | Vissel & Choo 1987, 171 bp |
+| SF6 and older layers in one class, SF01/SF02 as SF5 or SF1/SF2 | chrX p-arm layers, D6Z1 | SF6-SF17 from the published CC BY consensus monomers, SF01/SF02 classes from CHM13 arrays labelled S01/S02; 151/151 annotated slices, 275/280 monomeric slices equal to HumAS-HMMER |
+
+Open: SF18 (Pa, Ta) has no reusable consensus monomer.
+
+---
+
+*Earlier report (2026-06-25), superseded:*
+
 - **Validated:** 2026-06-25   **Area:** Chromosome
 - **Canonical method(s):** `ChromosomeAnalyzer.DetectAlphaSatellite(string)`, `ChromosomeAnalyzer.FindCenpBBoxes(string)`; sourced constants `AlphaSatelliteMonomerLength` (171), `CenpBBoxConsensus` (`YTTCGTTGGAARCGGGA`)
 - **Stage A verdict:** ✅ PASS
@@ -21,7 +46,7 @@
 - **Masumoto H, Masukata H, Muro Y, Nozaki N, Okazaki T (1989), J Cell Biol 109(4):1963–1973** — origin of the 17-bp CENP-B box.
 - **PMC4843215** (Kugou et al., New World monkey CENP-B box) — quotes the consensus verbatim:
   *"The CENP-B box was described as a 17 bp motif (YTTCGTTGGAARCGGGA), based on sequence information derived from humans … in which the underlined nucleotides form the core recognition sequence."* Core = `TTCG…CGGG`.
-- **PMC6121732** (Hartley & O'Neill 2019, *Alpha satellite DNA biology*) — *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."* and *"individual monomers within a HOR unit have 50–70% identity."*
+- **PMC6121732** (McNulty & Sullivan 2018, *Alpha satellite DNA biology*) — *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."* and *"individual monomers within a HOR unit have 50–70% identity."*
 - WebSearch corroboration: Willard 1985 / Waye & Willard 1987 for the 171-bp AT-rich monomer; CENP-B core "NTTCGNNNNANNCGGGN" (9 underlined nt sufficient).
 
 ### Facts confirmed

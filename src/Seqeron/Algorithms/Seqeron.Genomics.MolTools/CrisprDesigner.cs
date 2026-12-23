@@ -1315,7 +1315,7 @@ public static class CrisprDesigner
                 score += weight;
         }
 
-        double probability = 1.0 / (1.0 + Math.Exp(-score));
+        double probability = Seqeron.Genomics.Infrastructure.StatisticsHelper.Sigmoid(score);
         return probability * 100.0;
     }
 

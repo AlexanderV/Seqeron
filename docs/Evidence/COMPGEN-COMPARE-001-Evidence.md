@@ -128,3 +128,21 @@ Here S, S₀…S₄ are distinct ≥60-nt sequences each shared identically by b
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+> **2026-12-23 (B18, COMPGEN-SYNTENY-001):** blocks now also require the MCScanX E-value < 1e-5, so the
+> "5 collinear" positive cases use 7 shared genes (block of 7, `OverallSynteny` = 7/8); 5 pairs have
+> E = 0.0037 and are not reported by MCScanX.
+
+## Addendum 2026-12-23 (B18 code review) — supersedes the points above where they differ
+
+- **Fraction of collinear genes.** The ScienceDirect overview fixes no formula. MCScanX (already the block
+  source) does: `out_utils.cc` `print_align` prints `100 * colgenes.size() / gene_map.size()`, `colgenes` = set of
+  genes of all reported blocks, `gene_map` = all genes (source opened, raw.githubusercontent.com/wyp1125/MCScanX).
+  `OverallSynteny` now uses it. Reference runs of the compiled program (`-a -b 2`): forward + inverted block
+  sharing one anchor, 13 + 17 genes → 26 of 30 = 86.67 %; 7 anchors, 7 + 100 genes → 14 of 107 = 13.08 %.
+- **Assumption 1 was wrong.** A 5-mer Jaccard ≥ 0.3 does not correspond to Tettelin's "≥ 50 % conservation over
+  ≥ 50 % length"; and for long genes it is met by chance (unrelated 900 nt: ≈ 0.42), so unrelated genes were
+  reported as core. Nucleotide hits now also need E ≤ 1e-6 (Moreno-Hagelsieb & Latimer 2008) computed as BLASTN:
+  960 simulated pairs, decisions identical to BLAST+ 2.12.0 `blastn -task blastn -dust no -evalue 1e-6`.
+- **Co-orthologs.** Dispensable = absent from the other genome, so in-paralog copies are core; supply InParanoid or
+  homology pairs to the second `CompareGenomes` overload.

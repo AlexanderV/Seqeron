@@ -190,16 +190,6 @@ public class MiRnaFuzzTests
     #region Helpers
 
     /// <summary>Deterministic RNG — seed fixed locally so generated fuzz inputs are reproducible.</summary>
-    private static string RandomRna(int length, int seed)
-    {
-        const string bases = "ACGU";
-        var rng = new Random(seed);
-        var chars = new char[length];
-        for (int i = 0; i < length; i++)
-            chars[i] = bases[rng.Next(bases.Length)];
-        return new string(chars);
-    }
-
     /// <summary>
     /// Asserts the universal seed-string invariant (INV-01): a seed is EITHER the empty
     /// string (too short / absent) OR exactly 7 uppercase characters. No other length is
@@ -215,7 +205,7 @@ public class MiRnaFuzzTests
 
     // hsa-let-7a-5p — a real miRBase mature miRNA used as the positive-sanity probe.
     // Seq UGAGGUAGUAGGUUGUAUAGUU → canonical seed (positions 2-8) GAGGUAG.
-    private const string Let7aSequence = "UGAGGUAGUAGGUUGUAUAGUU";
+    private const string Let7aSequence = B13HeavyData.Let7a;
     private const string Let7aSeed = "GAGGUAG";
 
     #endregion
@@ -333,7 +323,7 @@ public class MiRnaFuzzTests
         AssertSeedShape(dnaSeed);
 
         // CreateMiRna: the same DNA-spelled miRNA stores the T→U converted seed.
-        var dnaMiRna = CreateMiRna("dna-let-7a", "TGAGGTAGTAGGTTGTATAGTT");
+        var dnaMiRna = CreateMiRna("dna-let-7a", B13HeavyData.Let7aDna);
         dnaMiRna.SeedSequence.Should().Be(Let7aSeed, "CreateMiRna converts DNA T→U, recovering the canonical RNA seed (INV-02)");
         dnaMiRna.Sequence.Should().NotContain("T", "the stored RNA sequence has no thymine (T→U normalization)");
 
@@ -455,7 +445,7 @@ public class MiRnaFuzzTests
         {
             foreach (int len in new[] { 0, 1, 7, 8, 22, 60 })
             {
-                string raw = RandomRna(len, seed);
+                string raw = B13HeavyData.RandomRna(len, seed);
 
                 string direct = GetSeedSequence(raw);
                 AssertSeedShape(direct);
@@ -466,7 +456,7 @@ public class MiRnaFuzzTests
                 mirna.SeedSequence.Should().Be(GetSeedSequence(mirna.Sequence),
                     $"stored seed is the seed of the normalized sequence (INV-02; seed {seed}, len {len})");
 
-                string target = RandomRna(len + 13, seed + 100);
+                string target = B13HeavyData.RandomRna(len + 13, seed + 100);
                 var scan = () => FindTargetSites(target, mirna).ToList();
                 scan.Should().NotThrow($"random miRNA/target must not crash the scan (seed {seed}, len {len})");
             }
@@ -788,7 +778,7 @@ public class MiRnaFuzzTests
         {
             foreach (int len in new[] { 60, 90, 120 })
             {
-                string raw = RandomRna(len, seed);
+                string raw = B13HeavyData.RandomRna(len, seed);
                 var act = () => FindPreMiRnaHairpins(raw, useConsecutiveScreen: true).ToList();
                 var hits = act.Should().NotThrow(
                     $"a random {len}-nt sequence must not crash the precursor scan (seed {seed})").Subject;
@@ -1200,8 +1190,8 @@ public class MiRnaFuzzTests
             {
                 foreach (int tLen in new[] { 0, 1, 6, 22, 35 })
                 {
-                    string miRna = RandomRna(mLen, seed);
-                    string target = RandomRna(tLen, seed + 500);
+                    string miRna = B13HeavyData.RandomRna(mLen, seed);
+                    string target = B13HeavyData.RandomRna(tLen, seed + 500);
 
                     var act = () => MiRnaAnalyzer.AlignMiRnaToTarget(miRna, target);
                     var d = act.Should().NotThrow(

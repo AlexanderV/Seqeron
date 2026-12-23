@@ -3,7 +3,7 @@
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.ClassifyArtifact`, `CalculateGivScore`, `CalculateStrandBias`, `DetectOxoGArtifacts`, `FilterArtifacts`
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS-WITH-NOTES (test-coverage gaps closed in-session; algorithm correct)
+- **Stage B verdict:** PASS-WITH-NOTES (test-coverage gaps closed in-session; algorithm correct) **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Stage A — Description
 
@@ -20,8 +20,8 @@
 
 ### Formula check
 - **Substitution classes** (spec §2.2): FFPE {C>T, G>A}; OxoG {G>T, C>A}; disjoint. Matches Do & Dobrovic 2015 (C:G>T:A) and Chen 2017 / Costello 2013 (G>T R1 / C>A R2) exactly.
-- **GIV = read1Alt / read2Alt** with neutral 1.0 and damaged > 1.5. The R1/R2 ratio and the ~2 standard-shearing baseline are confirmed by Damage-estimator (authors' own implementation). The exact 1.0/1.5 numeric thresholds come from the Nature Methods summary of Chen 2017 (nmeth.4254); that page is paywalled this session, but the ratio's directionality and neutral-at-1 behaviour are independently corroborated by Damage-estimator and the GenomeWeb write-up. Threshold = operational cutoff, correctly cited.
-- **FS = −10·log10(max(p, 1E-320))** with the two-sided Fisher exact p on [refFwd, refRev, altFwd, altRev]. Matches FisherStrand.java verbatim (formula, constant, cell order).
+- **GIV = read1Alt / read2Alt** with neutral 1.0 and damaged > 1.5. The R1/R2 ratio and the ~2 standard-shearing baseline are confirmed by Damage-estimator (authors' own implementation). The exact 1.0/1.5 numeric thresholds come from the Nature Methods summary of Chen 2017 (nmeth.4254); that page is paywalled this session, but the ratio's directionality and neutral-at-1 behaviour are independently corroborated by Damage-estimator and the GenomeWeb write-up. Threshold = operational cutoff, correctly cited. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
+- **FS = −10·log10(max(p, 1E-320))** with the two-sided Fisher exact p on [refFwd, refRev, altFwd, altRev]. Matches FisherStrand.java verbatim (formula, constant, cell order). **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ### Edge-case semantics check
 - GIV with r2=0, r1=0 ⇒ 1.0 (no imbalance evidence); r2=0, r1>0 ⇒ +∞ (maximal imbalance). Consistent with a directional R1/R2 ratio.
@@ -51,7 +51,7 @@ None. Stage A description is biologically and mathematically correct. The only a
 - `ClassifySubstitution` (1135) maps (C,T)/(G,A)→FFPE, (G,T)/(C,A)→OxoG, else None — matches the sourced disjoint classes.
 - `CalculateGivScore` (999) = r1/r2 with r2=0 handling (1.0 if r1=0 else +∞); validates non-negative — matches spec.
 - `CalculateStrandBias` (1035) = −10·log10(max(p, 1E-320)) via a self-contained two-sided Fisher (`FisherExactTwoSided`, 1162) summing same-margin hypergeometric tables with prob ≤ observed (the conventional two-sided definition), using Lanczos log-gamma. `total==0`⇒p=1.
-- `ClassifyArtifact` (1059): FFPE flagged always; OxoG flagged iff GIV > 1.5; case-insensitive bases.
+- `ClassifyArtifact` (1059): FFPE flagged always; OxoG flagged iff GIV > 1.5; case-insensitive bases. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - `DetectOxoGArtifacts` / `FilterArtifacts`: null-checked; preserve input order; result ⊆ input.
 
 ### Formula realised correctly?
@@ -75,9 +75,27 @@ Test `CalculateStrandBias_FullySegregatedTable` asserts FS = 108.38365838736458 
 - **Honest green:** FULL unfiltered suite = **6628 passed, 0 failed, 0 skipped (relevant)**; `dotnet build` 0 errors; no new warnings in the changed test file.
 
 ### Findings / defects
-No implementation defect. Stage B gap was test coverage only (untested `total==0`/zero-margin Fisher branch, negative-r2 GIV branch, empty DetectOxoG), now closed. **Stage B: PASS-WITH-NOTES.**
+No implementation defect. Stage B gap was test coverage only (untested `total==0`/zero-margin Fisher branch, negative-r2 GIV branch, empty DetectOxoG), now closed. **Stage B: PASS-WITH-NOTES.** **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Verdict & follow-ups
 - **Stage A: PASS.** **Stage B: PASS-WITH-NOTES.** **End-state: CLEAN.**
 - No code change required; tests strengthened to lock sourced values and cover all branches/edge cases. Working tree builds and the full suite is green.
 - Note: the 1.0/1.5 GIV numeric thresholds rest on the Nature Methods summary (paywalled this session); the ratio definition and neutral-at-1 behaviour are independently corroborated by the authors' Damage-estimator implementation, so the threshold citation is sound.
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: FAIL (fixed). Stage B: FAIL (fixed).
+State: fixed** (B22.md F4; audit WP2). Code now in `OncologyAnalyzer.DriversArtifactsAnnotation.cs`.
+
+- `ClassifyArtifact` / `FilterArtifacts` / `DetectOxoGArtifacts` are evidence-based by default: GATK FS > 60 or
+  SOR > 3, or the GATK read-orientation posterior above threshold (when orientation counts and priors are supplied).
+  The substitution class alone no longer flags a call. The old screen is opt-in
+  (`ArtifactDetectionMode.SubstitutionClassScreen`).
+- `CalculateStrandBias` scales tables of more than 400 reads as GATK `FisherStrand` does (missing before). Added
+  `CalculateStrandOddsRatio`, `EstimateDamage` (GIV as in `estimate_damage.pl`) and the read-orientation model.
+- The plain R1/R2 ratio (`CalculateGivScore`) equals the Damage-estimator GIV only at equal coverage.
+- Private Fisher / LogGamma routines replaced by `StatisticsHelper`.
+
+Cross-check numbers: `docs/Evidence/ONCO-ARTIFACT-001-Evidence.md`, Change History (GATK 4.6.1.0 jar, `estimate_damage.pl`).

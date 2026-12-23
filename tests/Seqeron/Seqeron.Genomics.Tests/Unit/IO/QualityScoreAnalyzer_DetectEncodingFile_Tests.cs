@@ -1,5 +1,4 @@
 using static Seqeron.Genomics.IO.QualityScoreAnalyzer;
-using QualityEncoding = Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding;
 
 namespace Seqeron.Genomics.Tests.Unit.IO;
 

@@ -26,7 +26,7 @@
 **URL:** https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084
 **Retrieved by:** WebSearch "ctDNA limit of detection Poisson model minimum mutant molecules required input genome equivalents…" and WebSearch '"1 - exp" … ctDNA detection probability Poisson "genome equivalents" mutant allele fraction'. The detection equations were returned verbatim by the search extraction of this document.
 **Accessed:** 2026-06-15
-**Authority rank:** 2 (formal specification of the detection model; restates the Avanzini et al. *Science Advances* 2020 shedding-model derivation, which is paywalled at science.org/HTTP 403 and could not be opened this session).
+**Authority rank:** 2 (formal specification of the detection model; the closed form is stated here, not in the shedding model of Avanzini et al. 2020, see below).
 
 **Key Extracted Points (verbatim):**
 
@@ -87,10 +87,25 @@
 1. **Below background floor:** allele fractions at or under the analytic background (median 0.0003%, mean 0.006%) cannot be reliably distinguished from sequencing error; the validated detection range starts at 0.025%.
 2. **Sub-detection ctDNA fraction:** ctDNA fractions reach as low as ~0.02%; a fraction below the assay limit of detection is reported as not detected, not as zero ctDNA.
 
-### From Patent US 11,085,084 / Avanzini shedding model
+### From Patent US 11,085,084
 
 1. **Poisson-limited low-input regime (λ < 3):** when n·d < 3 the expected mutant-molecule count is small, so detection is stochastic and a true-positive may be missed (false negative) purely from sampling — detection is a probability, not a guarantee.
 2. **Zero genome equivalents / zero allele fraction:** λ = 0 ⇒ P(detect) = 1 − e⁰ = 0 (cannot detect with no molecules or no tumor signal).
+
+---
+
+### Avanzini et al. 2020, full text (added 2026-12-23)
+
+**URL:** https://pmc.ncbi.nlm.nih.gov/articles/PMC7732186/ (opened as NCBI BioC JSON; displayed equations are images there)
+
+1. **Mean:** the number of circulating ctDNA haploid genome equivalents of a tumor of M cells is Poisson distributed; with several shedding processes the mean is C = M·λ/(ε + r), λ = d·q_d + q_n + b·q_b (M ≫ 1, λ ≪ 1). Default: q_n = q_b = 0.
+2. **Printed values** (M; b; d → C): 1e9; 0.14; 0.136 → 572. 5e8 → 286. 1e9; 0.14; 0.139 → 584.9. 1e9; 0.1595; 0.1195 → 502. d = 0.139, r = 4 % → 584.2. 0.25; 0.246 → 1035. 0.1; 0.096 → 404. All reproduced.
+3. **Parameters:** q_d = 1.4e-4, half-life 30 min (ε ≈ 33 per day), 5000 ml of blood, 55 % plasma, 15 ml sampled, 0.0033 ng per haploid genome, error rate 1e-5, 50 % sequenced; plasma DNA mean 6.3 and median 5.2 ng/ml (Γ(1.86, 3.38): 6.29 and 5.20). They are the defaults of the reference program.
+4. **Not in the paper:** p = 1 − e^(−ndk). Earlier versions of this file cited it for that formula; the source is the patent above.
+
+### Cristiano et al. 2019, full text (added 2026-12-23)
+
+**URL:** https://pmc.ncbi.nlm.nih.gov/articles/PMC6774252/ (BioC JSON). Short fragments 100–150 bp, long 151–220 bp, ratio per 5 Mb window (504 windows), after a loess correction (span 3/4) of short and long coverage for GC in 100 kb bins. The bounds confirm those taken from finaletoolkit. The library computes the ratio over the lengths it is given; windows and GC correction need aligned reads.
 
 ---
 
@@ -129,7 +144,7 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Detection-decision rule from the Poisson model.** The patent/Avanzini model gives the *probability* p = 1 − e^(−ndk). The literature does not fix a single universal probability threshold at which a variant is *declared* detected. The implementation therefore (a) returns the exact probability p, and (b) offers a deterministic detectability test against a caller-supplied probability threshold (default 0.95, the assay-standard 95% sensitivity convention) plus the requirement that the expected mutant count λ = n·d·k ≥ 1 (at least one mutant molecule must be expected). Only the probability value itself is non-assumption; the default 0.95 confidence is flagged as an assumption (same 0.95 convention already used by `CalculateVAFConfidenceInterval` in this class). Changing the threshold changes only the boolean detect flag, not the returned probability.
+1. **ASSUMPTION: Detection-decision rule from the Poisson model.** The patent model gives the *probability* p = 1 − e^(−ndk). The literature does not fix a single universal probability threshold at which a variant is *declared* detected. The implementation therefore (a) returns the exact probability p, and (b) offers a deterministic detectability test against a caller-supplied probability threshold (default 0.95, the assay-standard 95% sensitivity convention). (A λ ≥ 1 requirement was applied until review 2026-09; no source states it and it contradicts the model, so it is now an opt-in rule.) Only the probability value itself is non-assumption; the default 0.95 confidence is flagged as an assumption (same 0.95 convention already used by `CalculateVAFConfidenceInterval` in this class). Changing the threshold changes only the boolean detect flag, not the returned probability.
 
 ---
 
@@ -140,7 +155,7 @@
 3. **MUST Test:** `CalculateMeanVaf` = mean of altReads/totalReads across reporters — Evidence: Newman 2014 (ctDNA fraction summarized across SNV/indel reporters).
 4. **MUST Test:** genome-equivalents helper: 1 ng ⇒ ≈303 haploid GE; 3.3 pg ⇒ 1 GE — Evidence: Devonshire 2014 (3.3 pg/haploid); Alcaide 2020 (303/ng).
 5. **MUST Test:** λ = 0 (n=0 or d=0) ⇒ p = 0; not detected — Evidence: Poisson model, P=1−e⁰=0.
-6. **MUST Test:** below-LoD VAF (e.g. d < 0.025%) detect=false when λ<1 — Evidence: Newman 2014 detection range; λ≥1 rule.
+6. **MUST Test:** below-LoD VAF (e.g. d < 0.025%) detect=false because p < 0.95 — Evidence: Poisson model.
 7. **SHOULD Test:** k>1 reporters raises detection probability (p with k=10 > p with k=1 at fixed n,d) — Rationale: multi-reporter integration (Newman 2014).
 8. **SHOULD Test:** input validation — negative n, d∉[0,1], k<1, null variant set, VAF>0.5 for tumor fraction — Rationale: documented domain limits.
 9. **COULD Test:** monotonicity of detection probability in n and d — Rationale: model is strictly increasing in λ.
@@ -150,7 +165,7 @@
 ## References
 
 1. Newman A.M., Bratman S.V., To J., et al. (2014). An ultrasensitive method for quantitating circulating tumor DNA with broad patient coverage. *Nature Medicine* 20(5):548–554. https://doi.org/10.1038/nm.3519 (full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC4016134/)
-2. Avanzini S., Kurtz D.M., Chabon J.J., et al. (2020). A mathematical model of ctDNA shedding predicts tumor detection size. *Science Advances* 6(50):eabc4308. https://doi.org/10.1126/sciadv.abc4308 (paywalled this session; detection equations corroborated verbatim via US Patent 11,085,084).
+2. Avanzini S., Kurtz D.M., Chabon J.J., et al. (2020). A mathematical model of ctDNA shedding predicts tumor detection size. *Science Advances* 6(50):eabc4308. https://doi.org/10.1126/sciadv.abc4308 (full text: PMC7732186, read as BioC text, which leaves out the displayed equations).
 3. US Patent 11,085,084 B2. Identification and use of circulating nucleic acids. https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084
 4. Devonshire A.S., Whale A.S., Gutteridge A., et al. (2014). Towards standardisation of cell-free DNA measurement in plasma: controls for extraction efficiency, fragment size bias and quantification. *Anal Bioanal Chem*. https://pmc.ncbi.nlm.nih.gov/articles/PMC4182654/
 5. Alcaide M., Cheung M., Hillman J., et al. (2020). Evaluating the quantity, quality and size distribution of cell-free DNA by multiplex droplet digital PCR. *Scientific Reports* 10:12564. https://doi.org/10.1038/s41598-020-69432-x (full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC7387491/)
@@ -164,3 +179,8 @@
 
 - **2026-06-15**: Initial documentation (ONCO-CTDNA-001).
 - **2026-09-28**: Review 2026-09 — added reference code reiterlab/ctdna (Avanzini 2020; `settings.py` `DIPLOID_GE_WEIGHT_ng = 0.0066` ⇒ 3.3 pg/haploid GE) and small-λ reference values −numpy.expm1(−λ) (λ = 1e-12 ⇒ 9.999999999995e-13; λ = 1e-9 ⇒ 9.999999995e-10; λ = 3 ⇒ 0.950212931632136) for the cancellation-free evaluation of 1 − e^(−λ).
+- **2026-12-23**: Audit A2/A4 — λ ≥ 1 floor made opt-in (λ = 0.5 ⇒ p = 0.3934693402873666, −numpy.expm1(−0.5)). Tumour fraction with multiplicity and copy number: opened `R/equations.R` of caravagnalab/CNAqc (d7fa3a28) and ran the unmodified `purity_estimation_fun` = 2v / (m + v(2 − n)) and `expected_vaf_fun` in R; values in `tools/review/oracles/B25/ctdna_cnaqc_purity_oracle.R` and TestSpec M15–M16.
+- **2026-12-23**: Audit A1 — opened and ran reiterlab/ctdna 0.1.2 (a23aa0ca; `ctdna/detection.py`, `settings.py`, `bp_formulas.py`, `tests/`; GPL-3.0) with numpy 2.0.2 / scipy 1.18.1. The package's own published test values are reproduced (sensitivity 0.17622353 / 0.55962951 / 0.90654751). Numbers: `tools/review/oracles/B25/ctdna_detection_oracle.py`, TestSpec M18–M27. Defect found in the reference: p-value thresholds below its fragment cap give one required fragment (`np.argmin` of an all-True column).
+- **2026-12-23**: Audit A1 (part 2) — `compute_pval_th` of reiterlab/ctdna run unmodified (`tools/review/oracles/B25/ctdna_pval_threshold_oracle.py`, TestSpec M28–M31); published test values 1.8e-5, 2.1e-5 and 0.03744832 reproduced. Second defect found in the reference: with strongly shedding benign lesions the fragment cap is too low and the largest p-value is returned (false-positive rate 1 for a requested 0.01).
+- **2026-12-23**: Audit A3 — opened the full text of Mouliere et al. 2018 (PMC6483061: size windows, ratios, 90–150 bp enrichment) and of the 2018 glioma CSF paper (PMC6284385 Methods: amplitude statistic, peak and valley positions, ±2 bp rule). Ran finaletoolkit 1.1.0 `_frag_length_stats` and the unmodified INVAR2 `sizeCharacterisation.R` (6b9ecf36); scripts `tools/review/oracles/B25/ctdna_fragment_size_oracle.py`, `ctdna_invar2_size_oracle.R`. Cristiano et al. 2019 was not opened; the DELFI bounds 100–150 / 151–220 are from finaletoolkit `_delfi.py`.
+- **2026-12-23**: Audit R2-B4 — read Avanzini 2020 (PMC7732186) and Cristiano 2019 (PMC6774252): printed values reproduced, general shedding rate added, attribution of 1 − e^(−ndk) corrected.

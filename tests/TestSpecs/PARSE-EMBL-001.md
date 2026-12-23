@@ -156,7 +156,7 @@ public static partial class FeatureLocationHelper
 | SHLD-19 | Parse_IdLine_ExtractsDataClass | Extract data class (STD, EST, etc.) | ✅ Covered |
 | SHLD-20 | Parse_IdLine_ExtractsTaxonomicDivision | Extract taxonomic division | ✅ Covered |
 | SHLD-21 | ParseFile_ValidFile_ParsesSuccessfully | Parse from file path | ✅ Covered |
-| SHLD-22 | ParseFile_InvalidPath_ReturnsEmpty | Handle missing file (returns empty) | ✅ Covered |
+| SHLD-22 | ParseFile_InvalidPath_Throws | Missing file throws (B20 F75) | ✅ Covered |
 | SHLD-23 | Parse_Reference_HasJournalLocation | Extract RL line journal location | ✅ Covered |
 | SHLD-24 | Parse_Reference_HasPubMed | Extract RX PUBMED cross-reference | ✅ Covered |
 | SHLD-25 | Parse_Reference_HasDOI | Extract RX DOI cross-reference | ✅ Covered |
@@ -198,10 +198,10 @@ public static partial class FeatureLocationHelper
 | Test ID | Test Name | Description | Status |
 |---------|-----------|-------------|--------|
 | SPEC-01 | Parse_IdLine_AllInsdcMolTypes(×11) | All 11 INSDC mol_type values accepted | ✅ Covered |
-| SPEC-02 | Parse_IdLine_BareDnaNotRecognisedAsMolType | Bare "DNA" rejected per vocabulary | ✅ Covered |
+| SPEC-02 | Parse_IdLine_MolTypeOutsideVocabulary_KeptVerbatim | Bare "DNA" kept as written (positional ID field; Biopython) | ✅ Covered |
 | SPEC-03 | Parse_IdLine_AllDataClasses(×10) | All 10 data classes including STS | ✅ Covered |
 | SPEC-04 | Parse_IdLine_AllTaxonomicDivisions(×15) | All 15 division codes accepted | ✅ Covered |
-| SPEC-05 | Parse_IdLine_InvalidDivisionNotRecognised | Invalid "UNK" code rejected | ✅ Covered |
+| SPEC-05 | Parse_IdLine_UnknownDivision_KeptVerbatim | "UNK" kept as written | ✅ Covered |
 | SPEC-06 | Parse_Qualifier_SlashInValue_NotTruncated | /db_xref with "/" preserved | ✅ Covered |
 | SPEC-07 | Parse_Qualifier_MultipleSlashesInValue | Multiple "/" in value preserved | ✅ Covered |
 | SPEC-08 | Parse_Reference_CapturesPositions | RP line stored in Reference.Positions | ✅ Covered |
@@ -209,7 +209,7 @@ public static partial class FeatureLocationHelper
 | SPEC-10 | Parse_EbiReferenceRecord_FullBlock | Full EBI sample reference block | ✅ Covered |
 | SPEC-11 | ParseLocation_SiteBetween_ParsesRange | 123^124 site notation | ✅ Covered |
 | SPEC-12 | ParseLocation_JoinWithNestedRemoteReference_CapturesRemotePartAndCleanSpan | `join(1..100,J00194.1:100..202)` — nested remote ref captured in RemoteParts (acc=J00194, ver=1, 100..202); version digit not leaked into Parts | ✅ Covered |
-| SPEC-13 | ParseLocation_JoinWithTwoNestedRemoteReferences_OneComplemented_CapturesBoth | `join(X00001.1:10..20,complement(X00002.1:30..40))` — two remote segments captured, complement flag set | ✅ Covered |
+| SPEC-13 | ParseLocation_JoinWithTwoNestedRemoteReferences_OneComplemented_CapturesBoth | `join(X00001.1:10..20,complement(X00002.1:30..40))` — two remote segments captured; mixed strands, so `IsComplement` false | ✅ Covered |
 | SPEC-14 | ParseLocation_ComplementWithNestedRemoteReference_CapturesRemoteAndComplement | `complement(J00194.1:100..202)` — remote ref captured, complement preserved | ✅ Covered |
 | SPEC-15 | ParseLocation_LocalOperator_NoNestedRemote_RemotePartsEmpty_Regression | `join(1..50,60..100)` — RemoteParts null, parts unchanged (regression) | ✅ Covered |
 | SPEC-16 | ParseLocation_NestedComplementJoin_Local_RemotePartsEmpty_Regression | `complement(join(1..50,80..100))` — unchanged (regression) | ✅ Covered |
@@ -322,9 +322,9 @@ All deviations below were identified by systematic audit against the authoritati
 
 | ID | Before | After | Source |
 |----|--------|-------|--------|
-| DEV-1 | Molecule type accepted only 5 hardcoded values (`"DNA"`, `"RNA"`, `"mRNA"`, `"genomic DNA"`, `"genomic RNA"`). Bare `"DNA"` and `"RNA"` are **not** in the INSDC controlled vocabulary. Missing 6 legitimate values. | Strict validation against the complete INSDC `/mol_type` controlled vocabulary (11 values): `"genomic DNA"`, `"genomic RNA"`, `"mRNA"`, `"tRNA"`, `"rRNA"`, `"other RNA"`, `"other DNA"`, `"transcribed RNA"`, `"viral cRNA"`, `"unassigned DNA"`, `"unassigned RNA"`. Uses `HashSet<string>` lookup. | INSDC Feature Table v11.3 — `/mol_type` qualifier |
+| DEV-1 | Molecule type accepted only 5 hardcoded values. | Superseded 2026-12-23: the ID field is positional and kept as written. | EBI User Manual §3.4.1; Biopython 1.89 |
 | DEV-2 | Data class list missing `"STS"` (Sequence Tagged Site). | Added `"STS"` to `ValidDataClasses` set. All 10 data classes now covered: CON, PAT, EST, GSS, HTC, HTG, WGS, TSA, STS, STD. | EBI User Manual §3.1 |
-| DEV-3 | Division validation used `trimmed.Length == 3 && char.IsUpper(trimmed[0])` — accepted any 3-char uppercase-leading string (e.g., `"UNK"`, `"BCT"`, `"ABC"`). | Strict validation against the 15 known taxonomic division codes using `HashSet<string>`: PHG, ENV, FUN, HUM, INV, MAM, VRT, MUS, PLN, PRO, ROD, SYN, TGN, UNC, VRL. | EBI User Manual §3.2 |
+| DEV-3 | Division validation used `trimmed.Length == 3 && char.IsUpper(trimmed[0])` — accepted any 3-char uppercase-leading string (e.g., `"UNK"`, `"BCT"`, `"ABC"`). | (Superseded 2026-12-23: field kept as written.) Strict validation against the 15 known taxonomic division codes using `HashSet<string>`: PHG, ENV, FUN, HUM, INV, MAM, VRT, MUS, PLN, PRO, ROD, SYN, TGN, UNC, VRL. | EBI User Manual §3.2 |
 | DEV-4 | Qualifier parsing used regex `[^/]+` for value capture — truncated values containing `/`. E.g., `/db_xref="UniProtKB/Swiss-Prot:P26204"` yielded `"UniProtKB"` instead of full value. | Manual parsing with `IndexOf('=', 1)`: takes everything after `=` as the value, correctly preserving `/` characters in quoted values. | INSDC Feature Table v11.3 §6.2 — qualifier value delimited by `"`, not `/` |
 | DEV-5 | RP (Reference Positions) line parsed as standard prefix but content discarded. | Added `Positions` field to `Reference` record struct. RP content stored in `Reference.Positions`. | EBI User Manual §3.4.10 — RP ≥1 per entry |
 | DEV-6 | RG (Reference Group) line parsed as standard prefix but content discarded. | Added `Group` field to `Reference` record struct. RG content stored in `Reference.Group`. | EBI User Manual §3.4.10 — RG ≥0 per entry |
@@ -334,19 +334,19 @@ All deviations below were identified by systematic audit against the authoritati
 
 ### Remaining Known Limitations
 
-These are parser behaviors that differ from the full specification but are documented and accepted with rationale.
-
-| ID | Limitation | Rationale |
-|----|-----------|-----------|
-| LIM-1 | Site-between location `123^124` parsed as Start=123, End=124. No distinct `IsSiteBetween` flag on the Location struct. | RawLocation preserves the `^` for downstream callers that need to distinguish site from range. Practical impact is minimal as site-between describes a zero-length insertion point. |
-| LIM-2 | RESOLVED (2026-06-26). Remote entry locations are parsed faithfully at the top level and nested in operators, and the FULL feature sequence is now **assembled** via `ResolveLocationSequence(...)` from local spans plus remote spans supplied by a **caller-supplied `RemoteSequenceResolver`** (segment order under `join`/`order`, reverse-complement under `complement(...)`, 1-based inclusive slicing, `<`/`>` partials). Residual is **by-design, not a gap**: the library performs no network I/O itself — the caller's resolver does any database/network access, the library does the assembly. | INSDC FT 3.4.2.1(e) / 3.4.3 / §3.5 — `complement(join(...))` = `join(complement,complement)` (order reversed); `J00194.1:100..202` = remote bases 100–202. |
-| LIM-3 | Deprecated single-base-from-range notation `102.110` (single period) not handled. The regex `(\d+)(?:\.\.(\d+))?` requires double-dot `..`. | Deprecated since October 2006 per INSDC spec. Illegal for new entries. |
-| LIM-4 | Escaped double quotes in qualifier values (`""`) not unescaped to `"`. The string `The ""label"" qualifier` is stored as-is with `""`. | FinishQualifier trims outer quotes but does not unescape inner pairs. Callers can unescape if needed. |
-| LIM-5 | `QualifierRegex` (`@"/(\w+)(?:=([^/]+))?"`) still exists as dead code. Used only by unused `ParseQualifierString`/`ParseFeatures` methods, not by the active `ParseFeaturesFromLines` code path. | Dead code retained for potential future use or removal in a cleanup pass. |
+None open. LIM-1 (no between-site flag), LIM-3 (`102.110`), LIM-4 (`""` not unescaped) and LIM-5 (dead
+qualifier regex) are resolved. LIM-2: remote entry sequences are fetched by a caller-supplied
+`RemoteSequenceResolver`; the library performs no network I/O by design.
 
 ### Assumptions
 
 None. All implementation decisions are derived from the EBI EMBL User Manual (Release 143) and the INSDC Feature Table Definition (v11.3). No internal assumptions remain.
+
+## Conformance tests (B20, `Unit/IO/EmblParser_Conformance_Tests.cs`)
+
+All header line types; reference titles and RX identifiers; wrapped, repeated and continued qualifiers;
+per-segment strands; origin-spanning spans; pre-2006 and patent ID layouts; `SV` line version; CON `CO`
+lines; preamble/BOM/CRLF; `ToGenBank` mapping and round-trip; `SequenceIO` delegation.
 
 ## Verification Criteria
 
@@ -371,3 +371,11 @@ None. All implementation decisions are derived from the EBI EMBL User Manual (Re
 - **Coverage Audit**: 17 weak tests strengthened (exact values, flag assertions). 12 missing tests implemented. 5 spec-level duplicates removed. Implementation fix: OG/DR/CC/DT content now stored in AdditionalFields (DEV-9). Total: 90 → 102 tests.
 - **Spec Compliance Audit**: Verified against EBI EMBL User Manual Release 143 and INSDC Feature Table v11.3. 9 deviations fixed, 5 known limitations documented, 0 assumptions remaining.
 - **2026-06-26 — Remote-aware assembly enhancement (LIM-2 fully resolved)**: Added opt-in `FeatureLocationHelper.ResolveLocationSequence` / `EmblParser.ResolveLocationSequence` with a caller-supplied `RemoteSequenceResolver`. INSDC §3.4/§3.5 re-retrieved this session (insdc.org + ddbj.nig.ac.jp). 17 RESV tests, all hand-derived. The library still performs no network I/O (by-design); the caller supplies the fetch, the library does the assembly.
+
+
+## B20 audit R1-WP3 additions (FlatFileConsistencyTests.cs)
+
+| Test | Source / reference value |
+|------|--------------------------|
+| Embl_ConformingEntry_HasNoDiagnostics, Embl_Inconsistency_IsReportedAndRecordKept | User Manual 3.3, 3.4.10, 3.4.17 |
+| Embl_ConEntry_AssemblesCoLines | User Manual 3.4.14 |

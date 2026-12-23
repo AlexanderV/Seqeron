@@ -1,5 +1,17 @@
 # Validation Report: CHROM-CENT-001 — Centromere classification + α-satellite suprachromosomal-family assignment
 
+> **Superseded by the reviews of 2026-12 (campaign B19).** The verdicts, the test counts and the "documented open boundary" below describe
+> the code of 2026-06-26. Current state:
+> - **Stage A: PASS after correction. Stage B: FAIL → fixed. State: FIXED.**
+> - Localisation: replaced, see "Re-validation 2026-12-23" below.
+> - Families: every monomer gets the class of its closest consensus. The bundled reference has 37 monomers (CC0 and CC BY 4.0) for SF1–SF17,
+>   SF01 and SF02, so SF1 and SF2 are separated. `Sf1OrSf2Dimeric` occurs only with a caller's reference without families. The rules below that
+>   give SF4 or SF5 from A/B types alone contradicted the taxonomy and were removed. Open: SF18. See [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md).
+> - Higher-order repeats: cut at the monomer boundaries; nested HORs and variant copies by `AnnotateHigherOrderRepeats`. See
+>   [CHROM-HOR-001.md](CHROM-HOR-001.md).
+> - Fixed as well: an endless loop for small windows, scan and boundary errors of one position (F2–F5 in
+>   `docs/Validation/review-2026-09/B19.md`).
+
 - **Validated:** 2026-06-26   **Area:** Chromosome
 - **Re-validation trigger:** limitation-fix commit `887a9945` ADDED suprachromosomal-family (SF) assignment
   (`AssignSuprachromosomalFamily` + `LoadBundledAlphaSatelliteReference` + new types). Prior validation
@@ -160,6 +172,17 @@ family signals on worked examples plus a real negative case. No defect found; no
   `LIMITATIONS.md` §2, and the TestSpec residual.
 
 ---
+
+## Re-validation 2026-12-23 (campaign B19, item A11): localisation replaced
+
+- **Finding.** `AnalyzeCentromere` scored windows by 15-mer repeat density x (1 - GC standard deviation), without a source,
+  although published sequence-only methods exist, and `AlphaSatelliteContent` held that score.
+- **Fix.** `FindCentromereCandidates` ranks the arrays of the most abundant tandem repeat (Melters et al. 2013, Genome Biology
+  14:R10) with the limits of quarTeT CentroMiner (Lin et al. 2023). `AnalyzeCentromere` returns the first candidate.
+  `AlphaSatelliteContent` is the covered fraction of alpha satellite; `TandemRepeatContent` and `MonomerLength` are new.
+- **Check.** On CHM13v2.0 chr21, chrX and chrY (0-28 Mb) the first candidate contains the live alpha-satellite array of the
+  censat track. Details: [CHROM-CENT-001-Evidence.md](../../Evidence/CHROM-CENT-001-Evidence.md), "Review 2026-12".
+- **Limits.** The functional centromere is epigenetic; repeat-free centromeres and neocentromeres are not found.
 
 ## Historical note
 The prior round (2026-06-25, Levan focus) found and fully fixed a real defect in

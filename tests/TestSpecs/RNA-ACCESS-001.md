@@ -40,6 +40,8 @@ Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibili
 - CONS: region(L=1 @ i) = per-base p_unpaired(i); both = Z_forbid(i)/Z.
 - D: deterministic.
 
+Numerical range (unit tests in `RnaSecondaryStructure_NumericLimits_Tests`): `CalculateWindowedPartition` returns a result for every input within the length limit (no range exception at any temperature), equal to the whole-sequence ensemble for W = L = n, including inputs only the extended-exponent pass can hold; constrained (region-unpaired) fills never pair a forbidden base, the GGUC/CUGG three-stack included. The special GGUC/CUGG total replaces its three stacks in every dynamic program at every temperature (brute force over structures at 30 / 5 / 1 K).
+
 ## 4. Cross-check / Differential Oracle
 
 - **Analytic two-state pins (hand-derived from Turner-2004):**
@@ -76,6 +78,7 @@ Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibili
 | WIN-PAIR (10 + 3) | window-averaged pair probabilities vs `RNA.pfl_fold`; span ≤ L, hairpin ≥ 3, canonical pairs, P ∈ [0,1] | 0.001 |
 | WIN-GLOBAL (4 + 3) | W = L = n equals `CalculatePartitionFunction` (pairs, per-base unpaired) and `CalculateRegionUnpairedProbability` (u ≤ 14) at 20/37/60 °C | 1e-9 |
 | WIN-ENUM (44) | exhaustive enumeration of every window (window + 2 real flanks, `CalculateFreeEnergy`), 11 sequences × 37/20/60 °C, minLoop 3 and 5 | 1e-9 |
+| WIN-NEUTRAL (5 + 1) | NNDB-neutral sequences (21-25 nt; no structure with an NNDB-only term in any window) vs `pfl_fold_up` / `pfl_fold` on every cell outside the windows that reach the 3' end; plus the 3' SMOOTH cell of `GACUGUCUGUCUACGAC` (0.005) | 1e-6 |
 | WIN-PROP | probabilities ∈ [0,1], NaN where u > y+1; single-window monotone in u; span limit removes long-range pairs; poly-A = 1 | as specified |
 | WIN-CONTRACT | null / empty / too short; W < 2, L < 2, u > W, u < 0, T ≤ 0 / NaN / ∞; W > n and L > W clamped; DNA / lower case; N never pairs | as specified |
 | WIN-PERF | n = 1000, W = 80, L = 40, u = 14 completes (Debug < 30 s; Release 0.24 s) | — |

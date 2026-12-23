@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateHairpinLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L611",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L705",
   "description": "Turner 2004 hairpin-loop free energy (kcal/mol): initiation by loop size plus terminal mismatch, with special tri/tetra/hexaloop, all-C and special-GU adjustments.",
   "inputSchema": {
     "type": "object",
@@ -24,7 +24,8 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     { "name": "6-nt loop, A-U closure", "input": { "loopSequence": "AAAAAA", "closingBase5": "A", "closingBase3": "U" }, "output": { "energy": 4.6 } },

@@ -2,7 +2,7 @@
 
 **Test Unit ID:** PROTMOTIF-SP-001
 **Algorithm:** Signal Peptide Cleavage-Site Prediction (von Heijne 1986 weight matrix)
-**Date Collected:** 2026-06-14
+**Date Collected:** 2026-06-14, extended 2026-12-23
 
 ---
 
@@ -31,7 +31,7 @@
 
 **Key Extracted Points:**
 
-1. **Scoring loop (`main`):** For each candidate index `i`, `weight = 0`; sum `weight += ajFloat2dGet(matrix, aa(j), ic)` over `j = i+pval … i+nval-1` with `ic` starting at `13+pval`, where `pval = -13` and `nval = 2`. The window therefore covers positions −13..+1 of the sequence into matrix columns 0..14 (the +2 / `Expect` column is not used in scoring).
+1. **Scoring loop (`main`):** For each candidate index `i`, `weight = 0`; sum `weight += ajFloat2dGet(matrix, aa(j), ic)` over `j = i+pval … i+nval-1` with `ic` starting at `13+pval`, where `pval = -13` and `nval = 2`. The window therefore covers positions −13..+2 (15 residues) in matrix columns 0..14; column 15 is `Expect`. When `i+pval < 0` the loop starts at `j = 0` but `ic` still starts at 0, so residue 1 is scored as position −13.
 2. **Best site selection:** `if(weight>maxweight){ maxweight=weight; maxsite=i; }` — the single returned prediction is the argmax of the weight over all positions.
 3. **Reporting threshold:** `if(weight>minweight)` collects reportable hits; default `minweight = 3.5`.
 4. **Cleavage position:** the end of the signal peptide is `maxsite-1` and the mature peptide begins at `maxsite` (`ajStrAssignSubC(&stmp, …, maxsite+pval, maxsite-1)` for the signal window).
@@ -69,6 +69,33 @@
 
 1. **Origin of matrix:** The eukaryotic (161 sequences) and prokaryotic (36 sequences) count matrices used here are explicitly attributed to this paper by the EMBOSS data files.
 
+### EMBOSS 6.6.0 `sigcleave` binary
+
+**Source:** Ubuntu package `emboss` 6.6.0+dfsg-12ubuntu2; its `Esig.euk`/`Esig.pro` are byte-identical to the files above.
+**Run:** 2026-12-23, `tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py`
+
+1. On 2892 sequences (human and *E. coli* proteins plus random ones) an independent Python port gives exactly the sites and scores of the binary: 22396 eukaryotic and 39388 prokaryotic hits above 0, 0 differences (sites with ≥ 13 upstream residues).
+2. The C# hit list equals the port on the same proteins (see the review report for counts).
+
+### Nielsen H. (1999), From sequence to sorting: prediction of signal peptides (PhD thesis, Stockholm University)
+
+**URL:** https://services.healthtech.dtu.dk/services/SignalP-5.0/PhDthesis.pdf
+**Accessed:** 2026-12-23 (PDF text of section 4.2.1 read). The 1986 paper itself is not reachable from the review environment.
+
+1. "no pseudocounts were added to non-zero counts, while counts of zero were set to one before log-transformation, except in positions −1 and −3 where counts of zero were considered to be significant and were normalised to 1/N (where N is the number of sequences)."
+2. "the weight matrix score was calculated for the first 40 positions of the protein chain, and the cleavage site was assigned to the position with the highest score."
+3. "For discrimination between signal peptides and non-signal peptides, the maximum weight matrix score in the first 40 positions was used."
+
+### PSORT Users' Manual
+
+**URL:** https://psort.hgc.jp/helpwww2.html
+**Accessed:** 2026-12-23. The GvH value is "the original weight-matrix score (for prokaryotes) subtracted by 7.5" and "(for eukaryotes) subtracted by 3.5".
+
+### BioPerl `Bio::Tools::Sigcleave`
+
+**URL:** https://raw.githubusercontent.com/bioperl/bioperl-live/master/lib/Bio/Tools/Sigcleave.pm
+**Accessed:** 2026-12-23. Same eukaryotic counts, same transform, threshold `>=`, unknown letters skipped. Its prokaryotic table has A = 0 at −13 where `Esig.pro` has 10; that column then sums to 26 instead of 36, so the BioPerl value is a typing error.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -80,8 +107,8 @@
 
 ### From `sigcleave.c` source
 
-1. **Short sequence:** a sequence shorter than the 15-column window still scores (off-window columns are skipped), but a minimum length is required for a meaningful score; this implementation requires at least 15 residues (one full window) and otherwise returns `null`.
-2. **Non-standard residues:** characters outside the 20 standard residues are not present in the matrix; in this implementation they contribute 0 to the score (the matrix lookup is skipped), consistent with EMBOSS treating only mapped residues.
+1. **Short sequence:** a sequence shorter than the 15-column window still scores (over the columns that exist), but a minimum length is required for a meaningful score; this implementation requires at least 15 residues (one full window) and otherwise returns `null`.
+2. **Non-standard residues:** characters outside the 20 standard residues are not present in the matrix; in this implementation they contribute 0 to the score (the matrix lookup is skipped), as in BioPerl. The `sigcleave` program rejects sequences with B, Z, U, X or * ("Sequence must be protein sequence without BZ U X or *").
 
 ---
 
@@ -114,11 +141,23 @@ The full 20×16 integer count matrix (rows A,C,D,E,F,G,H,I,K,L,M,N,P,Q,R,S,T,V,W
 
 Independent re-derivation of the score (Python, natural-log transform with the EMBOSS pseudocount rule) reproduced **13.739** at mature-start index 42, confirming the formula and matrix.
 
+### Dataset: error rates on UniProtKB (2026-12)
+
+Computed by the `accuracy` command of the oracle script (queries in its header).
+
+| Matrix, threshold | Range | 741 human / 133 *E. coli* signal peptides accepted | 488 human cytosolic proteins accepted |
+|---|---|---|---|
+| Eukaryotic, 3.5 | first 40 | 95.4 % | 5.9 % |
+| Eukaryotic, 3.5 | whole chain | 98.4 % | 55.3 % |
+| Prokaryotic, 3.5 | first 40 | 99.2 % | 26.0 % |
+| Prokaryotic, 7.5 | first 40 | 92.5 % | 4.7 % |
+| Prokaryotic, 3.5 | whole chain | 100 % | 91.4 % |
+
 ---
 
 ## Assumptions
 
-1. **ASSUMPTION: Minimum input length = one full window (15 aa).** EMBOSS scores any length by skipping off-window columns, but a score over a truncated window is not meaningful for cleavage-site prediction. This implementation returns `null` below 15 residues. This affects only very short inputs (the in-scope eukaryotic/prokaryotic signal peptides are ≥ 15 aa) and does not change the score of any in-window candidate.
+1. **ASSUMPTION: Minimum input length = one full window (15 aa).** EMBOSS scores any length. This implementation returns `null` below 15 residues and scores only sites with 13 upstream residues. This affects only very short inputs (the in-scope eukaryotic/prokaryotic signal peptides are ≥ 15 aa) and does not change the score of any in-window candidate.
 
 ---
 
@@ -145,4 +184,6 @@ Independent re-derivation of the score (Python, natural-log transform with the E
 
 ## Change History
 
+- **2026-12-23 (B14 R2-9)**: opt-in `TruncatedWindows`; complete `sigcleave` 6.6.0 reports reproduced for 87,572 sequences, both matrices, `-minweight` 0 and 3.5 (`signal_peptide_sigcleave_oracle.py verify`).
+- **2026-12-23**: `sigcleave` binary run as oracle; original 1986 procedure (first 40 positions, 1/N) and PSORT threshold documented; error rates measured; +2 column and truncated-window statements corrected.
 - **2026-06-14**: Initial documentation. Resolves the prior ⛔ block: the von Heijne (1986) weight matrix and the deterministic single-site selection model were retrieved in text form from the EMBOSS reference implementation (data files + `sigcleave.c`), and the worked example was independently reproduced.

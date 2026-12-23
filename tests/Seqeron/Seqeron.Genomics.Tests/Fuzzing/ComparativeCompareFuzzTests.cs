@@ -48,7 +48,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       IReadOnlyList&lt;Gene&gt; genome1Genes,
 ///       IReadOnlyList&lt;Gene&gt; genome2Genes,
 ///       double minOrthologIdentity = 0.3,
-///       int minSyntenicBlockSize = 3)
+///       int minSyntenicBlockSize = 5)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs
 ///    lines 765–810; the synteny-fraction guard at line 797–800).
 ///
@@ -71,7 +71,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///                    used as a divisor).
 ///   • A vs A       → the MAXIMUM comparison: every gene of the genome is core
 ///                    (ConservedGenes = |genome|, GenomeSpecific = 0 for both),
-///                    and with ≥ 5 collinear orthologs OverallSynteny is its
+///                    and with ≥ 7 collinear orthologs (MCScanX E < 1e-5) OverallSynteny is its
 ///                    clamped maximum 1.0. The self-comparison is the upper
 ///                    boundary of similarity and must never exceed it (INV-03).
 ///   • disjoint     → the MINIMUM comparison: ConservedGenes = 0, every gene is
@@ -86,7 +86,7 @@ public class ComparativeCompareFuzzTests
 {
     #region Test Data and Helpers
 
-    // Five DISTINCT >= 60-nt sequences, mutually dissimilar (no shared 5-mer overlap above the
+    // Seven DISTINCT >= 60-nt sequences, mutually dissimilar (no shared 5-mer overlap above the
     // RBH gate). Distinct content guarantees an unambiguous reciprocal-best-hit matching, so a
     // genome built from a subset of these has a clean self-RBH and a clean cross-RBH. (Source: RBH.)
     private static readonly string[] Shared =
@@ -96,6 +96,8 @@ public class ComparativeCompareFuzzTests
         "GGCCAATTGGCCAATTACGTACGTGGCCAATTGGCCAATTACGTACGTGGCCAATTGGCC",
         "CTGACTGACAAATTTGGGCCCCTGACTGACAAATTTGGGCCCCTGACTGACAAATTTGGG",
         "AGAGAGTCTCTCAAAGGGCCCTTTAGAGAGTCTCTCAAAGGGCCCTTTAGAGAGTCTCTC",
+        "TCGATGCATCGATGCAACGGTACGGTACTGTGCAGCTGCATGCTAGCTAGGATCCGATCG",
+        "CATCATGTGTCACACTCGCGATATATCGCGAGTGTGACACATGATGCTCTAGAGCATGCA",
     };
 
     // Genome-specific sequences: mutually dissimilar 60-nt, share no 5-mers with each other
@@ -282,7 +284,7 @@ public class ComparativeCompareFuzzTests
     }
 
     /// <summary>
-    /// BE: A vs A at the synteny upper boundary. With ≥ 5 collinear conserved orthologs in identity
+    /// BE: A vs A at the synteny upper boundary. With ≥ 7 collinear conserved orthologs in identity
     /// order the single MCScanX block contains all genes, so OverallSynteny = |genes| / |genes| = 1
     /// — its clamped MAXIMUM (INV-03). The identity gene order has no breakpoints, so there are no
     /// rearrangements. This pins that the maximum self-similarity is exactly 1.0, never above.
@@ -291,20 +293,20 @@ public class ComparativeCompareFuzzTests
     [CancelAfter(20000)]
     public void CompareGenomes_SelfComparisonCollinear_SyntenyIsMaximumOne()
     {
-        var seqs = new[] { Shared[0], Shared[1], Shared[2], Shared[3], Shared[4] };
+        var seqs = Shared;
         var a1 = GenomeOf("a", "G1", seqs);
         var a2 = GenomeOf("b", "G1", seqs);
 
         var r = ComparativeGenomics.CompareGenomes(a1, a2);
 
         AssertWellFormed(r, a1.Count, a2.Count);
-        r.ConservedGenes.Should().Be(5, "all 5 genes are core in a self-comparison");
+        r.ConservedGenes.Should().Be(7, "all 7 genes are core in a self-comparison");
         r.GenomeSpecificGenes1.Should().Be(0, "no dispensable gene in a self-comparison");
         r.GenomeSpecificGenes2.Should().Be(0, "no dispensable gene in a self-comparison");
-        r.SyntenicBlocks.Should().HaveCount(1, "5 collinear orthologs (score 250) form one MCScanX block");
-        r.SyntenicBlocks[0].GeneCount.Should().Be(5, "the block spans all 5 collinear conserved genes");
+        r.SyntenicBlocks.Should().HaveCount(1, "7 collinear orthologs (score 350, E = 4.6e-6) form one MCScanX block");
+        r.SyntenicBlocks[0].GeneCount.Should().Be(7, "the block spans all 7 collinear conserved genes");
         r.OverallSynteny.Should().Be(1.0,
-            "all genes are syntenic → 5/5 = the clamped MAXIMUM 1.0 (INV-03); self-similarity is the upper boundary");
+            "all genes are syntenic → 7/7 = the clamped MAXIMUM 1.0 (INV-03); self-similarity is the upper boundary");
         r.Rearrangements.Should().BeEmpty("identity gene order has no breakpoints → no rearrangements");
     }
 
@@ -445,27 +447,27 @@ public class ComparativeCompareFuzzTests
     }
 
     /// <summary>
-    /// Positive sanity — the synteny FRACTION on a hand-computed mixed case: 5 collinear shared
-    /// orthologs (one MCScanX block of 5, score 250) plus one unique gene each. The smaller genome
-    /// has 6 genes, so OverallSynteny = 5/6 ≈ 0.8333… (genes-in-blocks ÷ smaller genome). Pins the
+    /// Positive sanity — the synteny FRACTION on a hand-computed mixed case: 7 collinear shared
+    /// orthologs (one MCScanX block of 7, score 350) plus one unique gene each. The smaller genome
+    /// has 8 genes, so OverallSynteny = 7/8 = 0.875 (genes-in-blocks ÷ smaller genome). Pins the
     /// exact documented metric value, not merely a green run. (§4.1 step 5; Wang et al. 2012.)
     /// </summary>
     [Test]
     [CancelAfter(20000)]
     public void CompareGenomes_MixedCollinear_ExactSyntenyFraction()
     {
-        var g1 = GenomeOf("a", "G1", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Unique[0]);
-        var g2 = GenomeOf("c", "G2", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Unique[1]);
+        var g1 = GenomeOf("a", "G1", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Shared[5], Shared[6], Unique[0]);
+        var g2 = GenomeOf("c", "G2", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Shared[5], Shared[6], Unique[1]);
 
         var r = ComparativeGenomics.CompareGenomes(g1, g2);
 
         AssertWellFormed(r, g1.Count, g2.Count);
-        r.ConservedGenes.Should().Be(5, "five shared sequences → 5 core genes");
+        r.ConservedGenes.Should().Be(7, "seven shared sequences → 7 core genes");
         r.GenomeSpecificGenes1.Should().Be(1, "Unique[0] is the lone dispensable gene of genome 1");
         r.GenomeSpecificGenes2.Should().Be(1, "Unique[1] is the lone dispensable gene of genome 2");
-        r.SyntenicBlocks.Should().HaveCount(1, "5 collinear orthologs form one MCScanX block (score 250)");
-        r.OverallSynteny.Should().BeApproximately(5.0 / 6.0, 1e-10,
-            "OverallSynteny = genes-in-blocks (5) / smaller genome (6) = 5/6 (§4.1, Wang 2012)");
+        r.SyntenicBlocks.Should().HaveCount(1, "7 collinear orthologs form one MCScanX block (score 350)");
+        r.OverallSynteny.Should().BeApproximately(7.0 / 8.0, 1e-10,
+            "OverallSynteny = genes-in-blocks (7) / smaller genome (8) = 7/8 (§4.1, Wang 2012)");
     }
 
     /// <summary>

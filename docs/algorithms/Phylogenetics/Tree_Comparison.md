@@ -5,12 +5,12 @@
 | Algorithm Group | Phylogenetics |
 | Test Unit ID | PHYLO-COMP-001 |
 | Related Projects | Seqeron.Genomics; Seqeron.Genomics.Tests |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-This document covers three complementary tree-comparison routines implemented by the repository: Robinson-Foulds distance for rooted topology comparison, most recent common ancestor (MRCA) lookup, and patristic distance for branch-length path sums. All three operate on rooted binary `PhyloNode` trees and are deterministic for a fixed tree structure and set of leaf names. Robinson-Foulds distance is reported as a raw rooted distance, while MRCA and patristic distance depend on exact taxon-name matches at leaf nodes. These routines analyze already-constructed trees; tree construction itself is documented separately in [Tree_Construction.md](Tree_Construction.md).
+This document covers three complementary tree-comparison routines implemented by the repository: Robinson-Foulds distance for rooted topology comparison, most recent common ancestor (MRCA) lookup, and patristic distance for branch-length path sums. All three operate on `PhyloNode` trees (binary or multifurcating) and are deterministic for a fixed tree structure and set of leaf names. Robinson-Foulds distance is reported as a raw rooted distance, while MRCA and patristic distance depend on exact taxon-name matches at leaf nodes. These routines analyze already-constructed trees; tree construction itself is documented separately in [Tree_Construction.md](Tree_Construction.md).
 
 ## 2. Scientific / Formal Basis
 
@@ -39,7 +39,7 @@ Here, $S_1$ and $S_2$ are the clade or split sets extracted from the two trees. 
 | INV-RF-01 | $RF(T, T) = 0$ | Identity is a defining metric property (References 1, 4). |
 | INV-RF-02 | $RF(T_1, T_2) = RF(T_2, T_1)$ | Symmetric difference is symmetric (References 1, 4). |
 | INV-RF-03 | $RF(T_1, T_2) \ge 0$ | Set-cardinality counts are non-negative (References 1, 4). |
-| INV-RF-04 | RF is even for binary trees with the same leaf set | Rooted binary trees contribute paired clade differences in the symmetric difference (References 1, 4). |
+| INV-RF-04 | RF is even for two binary trees on the same leaf set (a polytomy can give an odd value) | Rooted binary trees contribute paired clade differences in the symmetric difference (References 1, 4). |
 | INV-RF-05 | For rooted binary trees with $n$ taxa, $RF(T_1, T_2) \le 2(n-2)$ | Each rooted binary tree has $n-2$ non-trivial clades, so the largest possible symmetric difference is twice that count (References 1, 4). |
 
 ### 2.B Most Recent Common Ancestor
@@ -98,8 +98,8 @@ $$
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| [RF] `tree1` | `PhyloNode` | required | First rooted tree to compare | Expected to be a rooted binary `PhyloNode` tree; branch lengths are ignored by RF comparison. |
-| [RF] `tree2` | `PhyloNode` | required | Second rooted tree to compare | Expected to be a rooted binary `PhyloNode` tree over the same conceptual taxon namespace as `tree1`. |
+| [RF] `tree1` | `PhyloNode` | required | First tree | Binary or multifurcating; unique leaf names (ordinal); branch lengths ignored. |
+| [RF] `tree2` | `PhyloNode` | required | Second tree | Unique leaf names and the same leaf set as `tree1`. |
 | [MRCA] `root` | `PhyloNode` | required | Root of the tree to search | Taxa are matched by exact leaf `Name` values. |
 | [MRCA] `taxon1` | `string` | required | First queried taxon | Compared by exact string match against leaf names. |
 | [MRCA] `taxon2` | `string` | required | Second queried taxon | Compared by exact string match against leaf names. |
@@ -117,11 +117,13 @@ $$
 
 ### 3.3 Preconditions and Validation
 
-- [RF] `RobinsonFouldsDistance` compares rooted tree topology only; it does not use branch lengths.
-- [RF] The implementation derives clades from internal subtrees with more than one taxon and fewer than all taxa.
+- [RF] `RobinsonFouldsDistance` compares rooted topology only; it does not use branch lengths.
+- [RF] A null tree throws `ArgumentNullException`; repeated leaf names or different leaf sets throw `ArgumentException` (the metric is defined on one labelled taxon set; ape `dist.topo` and phangorn `RF.dist` stop likewise).
+- [RF] `CalculateUnrootedRobinsonFoulds` additionally requires at least 3 leaves; `CalculateNormalizedUnrootedRobinsonFoulds` returns RF / (2n − 6) (0 for n = 3).
+- [MRCA/PD] A queried name that labels more than one leaf throws `ArgumentException` (ambiguous taxon).
 - [MRCA] `FindMRCA` returns `null` immediately when `root` is `null`.
 - [MRCA] Taxa are matched by exact `PhyloNode.Name` comparison at leaf nodes.
-- [MRCA] When `taxon1 != taxon2`, a leaf result is interpreted as "only one taxon found", and the public method returns `null`.
+- [MRCA] When either taxon is absent, `FindMRCA` returns `null`.
 - [PD] `PatristicDistance` first resolves the MRCA with `FindMRCA`; if no MRCA is found, it returns `double.NaN`.
 - [PD] Path lengths are accumulated from the traversed child node's `BranchLength` values.
 
@@ -129,28 +131,27 @@ $$
 
 ### 4.A Robinson-Foulds Distance
 
-#### High-Level Steps
+#### High-Level Steps (Day 1985)
 
-1. Traverse the first rooted tree and collect every non-trivial clade.
-2. Traverse the second rooted tree and collect every non-trivial clade.
-3. Compute the symmetric difference of the two clade sets.
-4. Return the total number of clades present in exactly one of the two sets.
+1. Number the leaves in the depth-first order of the first tree, so each of its clades is an interval `[min, max]`; store these intervals.
+2. For each branching node of the second tree compute the smallest and largest leaf number and the leaf count bottom-up; the clade is shared iff `max − min + 1 = count` and the interval is stored.
+3. RF = |S1| + |S2| − 2·shared.
+4. Unrooted variant: traverse both trees from the same leaf; every non-trivial split then appears as one clade of size 2…n−2.
 
 #### Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `RobinsonFouldsDistance` | `O(n^2 log n)` worst case | `O(n^2)` worst case | The current implementation repeatedly materializes and sorts subtree taxon lists while building clade keys, so it is not linear in the number of taxa or visited nodes. |
+| `RobinsonFouldsDistance` / `CalculateUnrootedRobinsonFoulds` | `O(n)` expected | `O(n)` | Hashed interval table; no string keys; iterative traversal. |
 
 ### 4.B Most Recent Common Ancestor
 
 #### High-Level Steps
 
-1. Recursively descend the left and right subtrees.
+1. Check that each queried name labels exactly one leaf, then recursively descend all children.
 2. If the current node is a matching leaf, return that leaf.
-3. If both subtrees report a match, return the current node as the MRCA.
+3. If two or more children report a match, return the current node as the MRCA.
 4. Otherwise, propagate the non-null subtree result upward.
-5. After recursion, reject a leaf result when two distinct taxa were requested, because that means only one taxon was found.
 
 #### Complexity
 
@@ -179,15 +180,16 @@ $$
 
 **Implementation location:** [PhylogeneticAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
-- `PhylogeneticAnalyzer.PhyloNode`: binary tree node type with `Name`, `BranchLength`, `Left`, `Right`, `IsLeaf`, and `Taxa`.
-- `PhylogeneticAnalyzer.RobinsonFouldsDistance(PhyloNode, PhyloNode)`: computes raw rooted RF distance from the symmetric difference of clade sets built by `GetClades` and `CollectClades`.
-- `PhylogeneticAnalyzer.FindMRCA(PhyloNode, string, string)`: resolves the MRCA via `FindMRCAInternal` and applies a public post-check for missing taxa.
+- `PhylogeneticAnalyzer.PhyloNode`: N-ary tree node with `Name`, `BranchLength`, `Children`, `IsLeaf`, and `Taxa`.
+- `PhylogeneticAnalyzer.RobinsonFouldsDistance(PhyloNode, PhyloNode)`: rooted-clade RF.
+- `PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds` / `CalculateNormalizedUnrootedRobinsonFoulds`: unrooted (split) RF, raw and divided by 2n − 6.
+- `PhylogeneticAnalyzer.FindMRCA(PhyloNode, string, string)`: validates the queried names and resolves the MRCA via `FindMRCAInternal`.
 - `PhylogeneticAnalyzer.PatristicDistance(PhyloNode, string, string)`: finds the MRCA and sums both MRCA-to-taxon paths through `DistanceToTaxon`.
 
 ### 5.2 Current Behavior
 
-- [RF] The repository implements rooted RF through non-trivial clade comparison, not through branch lengths or a normalized RF variant. Each clade is materialized as a sorted taxon-name string, and leaves plus the full-tree root are excluded from the comparison set.
-- [MRCA] The recursive helper returns matching leaves upward; the public method then converts a leaf result for two distinct taxa into `null`, which prevents a single found taxon from masquerading as a common ancestor.
+- [RF] Rooted and unrooted RF share one Day (1985) implementation. Cross-checked against DendroPy 5.1.3 `symmetric_difference` on 1500 random tree pairs (3–30 taxa, with polytomies and unary nodes): identical.
+- [MRCA/PD] Cross-checked against Biopython 1.89 `common_ancestor` / `distance` on the same 1500 trees.
 - [PD] `PatristicDistance` delegates missing-taxon handling to `FindMRCA`, then adds the traversed child `BranchLength` values on the two paths descending from the MRCA without enforcing non-negative edge weights.
 
 ### 5.3 Conformance to Theory / Spec
@@ -198,7 +200,7 @@ $$
 
 - Raw rooted RF distance is returned as the symmetric-difference count of non-trivial clade sets.
 - Identical trees produce `0`, and the tests pin exact rooted values of `2` for differing three-taxa topologies and `4` for maximally different four-taxa examples.
-- The implementation treats RF as a rooted clade comparison, which matches the rooted interpretation documented for RF in the evidence and test specification.
+- The unrooted split metric and its 2n − 6 normalization are provided as separate methods.
 
 **Intentionally simplified:**
 
@@ -206,14 +208,13 @@ $$
 
 **Not implemented:**
 
-- Unrooted RF variants and multifurcating-tree handling; **users should rely on:** no current in-repo alternative.
-- Normalized or generalized RF variants, including information-theoretic extensions (Reference 5); **users should rely on:** external tooling or a separate metric implementation.
+- Generalized / information-theoretic RF variants (Reference 5): different metrics, outside this unit.
 
 #### 5.3.B Most Recent Common Ancestor
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- Recursive deepest-common-ancestor search on a rooted binary tree.
+- Recursive deepest-common-ancestor search on rooted binary or multifurcating trees.
 - Querying the same taxon twice returns that taxon's leaf node.
 - Cross-clade pairs return the root when that root is the deepest shared ancestor.
 - Missing taxa return `null` rather than a partial match.
@@ -221,10 +222,6 @@ $$
 **Intentionally simplified:**
 
 - (none)
-
-**Not implemented:**
-
-- Multifurcating-tree support beyond the repository's binary `PhyloNode` model; **users should rely on:** no current in-repo alternative.
 
 #### 5.3.C Patristic Distance
 
@@ -246,8 +243,8 @@ $$
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | [RF] Rooted binary-tree scope | Assumption | RF values describe rooted `PhyloNode` trees only; unrooted or multifurcating comparisons are out of scope. | accepted | `PhyloNode` exposes `Left` and `Right` children only, and the evidence doc resolves RF scope as rooted and binary. |
-| 2 | [RF] Raw RF count | Assumption | Results differ from normalized-RF software unless callers rescale externally. | accepted | The implementation returns the raw symmetric-difference count with no normalization step. |
+| 1 | [RF] `RobinsonFouldsDistance` is root-dependent | Assumption | Use the unrooted method for unrooted trees (e.g. Neighbor-Joining output). | accepted | Both metrics are provided. |
+| 2 | [RF] Raw count from the rooted method | Assumption | Only the unrooted metric has a normalized variant. | accepted | |
 | 3 | [PD] Caller-supplied branch-length semantics | Assumption | The numerical result is always a path sum, but its biological interpretation depends on how the tree was built. | accepted | `PatristicDistance` sums stored edge lengths and does not infer time calibration or confidence. |
 
 ## 6. Edge Cases and Limitations
@@ -256,7 +253,9 @@ $$
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| [RF] A rooted tree with no non-trivial clades | RF contributes `0` clades from that tree | Leaves and the full-tree root are excluded from RF clade sets, so there is nothing to compare. |
+| [RF] A rooted tree with no non-trivial clades | RF contributes `0` clades from that tree | Leaves and the full-tree root are excluded. |
+| [RF] Null tree / different leaf sets / repeated leaf names | `ArgumentNullException` / `ArgumentException` | RF is defined on one uniquely labelled taxon set. |
+| [MRCA/PD] Queried name on two leaves | `ArgumentException` | Ambiguous taxon. |
 | [MRCA] `root` is `null` | `FindMRCA` returns `null` | The public method guards `root == null` before recursion. |
 | [MRCA] One or both taxa are missing | `FindMRCA` returns `null` | Tests cover both one-missing and both-missing cases, and the public post-check rejects partial matches. |
 | [PD] Same taxon queried twice | `PatristicDistance` returns `0.0` | The MRCA is the queried leaf itself, so both path components are zero. |
@@ -265,8 +264,7 @@ $$
 
 ### 6.2 Limitations
 
-- The repository models trees as rooted binary `PhyloNode` structures; none of the three routines handles multifurcating trees.
-- `RobinsonFouldsDistance` reports a raw rooted clade distance only; there is no normalized or unrooted RF mode.
+- `RobinsonFouldsDistance` is a rooted comparison; the normalized variant exists for the unrooted metric only.
 - MRCA and patristic distance compare taxa by exact leaf-name equality and do not normalize labels.
 - Patristic distance inherits whatever branch-length semantics the caller or upstream tree-construction routine supplied.
 
@@ -276,7 +274,7 @@ $$
 
 - Tests: [PhylogeneticAnalyzer_TreeComparison_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Phylogenetics/PhylogeneticAnalyzer_TreeComparison_Tests.cs) - covers `INV-RF-01` through `INV-RF-05`, `INV-MRCA-01` through `INV-MRCA-04`, and `INV-PD-01` through `INV-PD-05`.
 - Test specification: [PHYLO-COMP-001.md](../../../tests/TestSpecs/PHYLO-COMP-001.md) - records the canonical scope, expected complexities, and the RF/MRCA implementation fixes adopted by the current code.
-- Evidence: [PHYLO-COMP-001-Evidence.md](../../Evidence/PHYLO-COMP-001-Evidence.md) - captures the external references and resolved scope decisions for rooted binary trees.
+- Evidence: [PHYLO-COMP-001-Evidence.md](../../Evidence/PHYLO-COMP-001-Evidence.md) - captures the external references and resolved scope decisions.
 - Related algorithms: [Tree_Construction.md](Tree_Construction.md)
 - Related algorithms: [Distance_Matrix.md](Distance_Matrix.md)
 
@@ -287,3 +285,4 @@ $$
 3. Wikipedia contributors. Phylogenetic tree. Wikipedia. https://en.wikipedia.org/wiki/Phylogenetic_tree
 4. Robinson, D. F., and L. R. Foulds. 1981. Comparison of phylogenetic trees. Mathematical Biosciences 53(1-2): 131-147. doi:10.1016/0025-5564(81)90043-2
 5. Smith, M. R. 2020. Information theoretic Generalized Robinson-Foulds metrics. Bioinformatics 36(20): 5007-5013. doi:10.1093/bioinformatics/btaa614
+6. Day, W. H. E. 1985. Optimal algorithms for comparing trees with labeled leaves. Journal of Classification 2: 7-28. doi:10.1007/BF01908061

@@ -18,7 +18,7 @@ Filters FASTQ reads by minimum average quality score. Returns only reads that me
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L228](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L228)
+- Source: [FastqParser.cs#L298](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L298)
 
 ## Input Schema
 
@@ -26,7 +26,7 @@ Filters FASTQ reads by minimum average quality score. Returns only reads that me
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to filter |
 | `minQuality` | number | Yes | - | Minimum average quality score threshold |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -43,7 +43,7 @@ Filters FASTQ reads by minimum average quality score. Returns only reads that me
 |------|---------|
 | 1001 | Content cannot be null or empty |
 | 1002 | Minimum quality must be non-negative |
-| 1003 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto' |
+| 1003 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', 'solexa', or 'auto' |
 
 ## Examples
 

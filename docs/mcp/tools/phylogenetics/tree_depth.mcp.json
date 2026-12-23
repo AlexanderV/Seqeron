@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.GetTreeDepth",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L861",
-  "description": "Tree height: the maximum number of edges from root to any leaf.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Maximum number of internal-node edges from root to any leaf. A single-leaf tree has depth 0.",
   "inputSchema": {
     "type": "object",
     "properties": {

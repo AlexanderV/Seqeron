@@ -165,7 +165,7 @@ public class LimitationPolicy_Strict_Tests
         {
             var r = QualityScoreAnalyzer.DetectEncoding(new[] { OverlapOnly });
             Assert.That(r.Confidence, Is.EqualTo(QualityScoreAnalyzer.EncodingConfidence.Ambiguous));
-            Assert.That(r.Encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+            Assert.That(r.Encoding, Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 
@@ -180,9 +180,9 @@ public class LimitationPolicy_Strict_Tests
         using (LimitationPolicy.UsePermissive())
         {
             Assert.That(QualityScoreAnalyzer.DetectEncoding(OverlapOnly),
-                Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
             Assert.That(FastqParser.DetectEncoding(OverlapOnly),
-                Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 
@@ -210,18 +210,35 @@ public class LimitationPolicy_Strict_Tests
     [Test]
     public void Chromosome_Sf1OrSf2Dimeric_ThrowsStrict_ReturnsDimericPermissive()
     {
+        // The Dfam monomers carry no family, so only the A/B box types are available.
+        var reference = ChromosomeAnalyzer.LoadBundledAlphaSatelliteReference();
         string array = DimericArray();
 
         using (LimitationPolicy.UseStrict())
         {
             var ex = Assert.Throws<SeqeronLimitationException>(
-                () => ChromosomeAnalyzer.AssignSuprachromosomalFamily(array))!;
+                () => ChromosomeAnalyzer.AssignSuprachromosomalFamily(array, reference))!;
             Assert.That(ex.LimitationId, Is.EqualTo("CHROM-CENT-001"));
         }
         using (LimitationPolicy.UsePermissive())
         {
-            var r = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array);
+            var r = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array, reference);
             Assert.That(r.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf1OrSf2Dimeric));
+        }
+    }
+
+    [Test]
+    public void Chromosome_FamilyResolvedReference_SeparatesSf1FromSf2_UnderStrict()
+    {
+        var monomers = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().ToDictionary(m => m.Name, m => m.Sequence);
+        string Array(string a, string b) => string.Concat(Enumerable.Repeat(monomers[a] + monomers[b], 6));
+
+        using (LimitationPolicy.UseStrict())
+        {
+            Assert.That(ChromosomeAnalyzer.AssignSuprachromosomalFamily(Array("J1", "J2")).Family,
+                Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf1));
+            Assert.That(ChromosomeAnalyzer.AssignSuprachromosomalFamily(Array("D2", "D1")).Family,
+                Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf2));
         }
     }
 

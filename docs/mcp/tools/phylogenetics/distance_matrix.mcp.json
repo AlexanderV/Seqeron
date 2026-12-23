@@ -5,52 +5,212 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199",
-  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument). Options as ape dist.dna: completeDeletion, gammaShape (JukesCantor/Kimura2Parameter), variance (adds a 'variances' matrix; not for Hamming).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "alignedSequences": {
         "type": "array",
         "description": "Aligned sequences (equal length).",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "minItems": 1
       },
       "method": {
         "type": "string",
         "description": "Distance method.",
-        "enum": ["PDistance", "JukesCantor", "Kimura2Parameter", "Hamming"],
+        "enum": [
+          "PDistance",
+          "JukesCantor",
+          "Kimura2Parameter",
+          "Hamming"
+        ],
         "default": "JukesCantor"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default: pairwise deletion.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Shape alpha of gamma-distributed rates among sites (JukesCantor / Kimura2Parameter only). Omit for equal rates."
+      },
+      "variance": {
+        "type": "boolean",
+        "description": "Also return the sampling variance (not for Hamming).",
+        "default": false
       }
     },
-    "required": ["alignedSequences"]
+    "required": [
+      "alignedSequences"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
       "matrix": {
         "type": "array",
-        "items": { "type": "array", "items": { "type": "number" } },
-        "description": "Symmetric n×n distance matrix; diagonal is zero."
+        "items": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "Symmetric n×n distance matrix; diagonal is zero; null where the distance is undefined or saturated."
+      },
+      "nonFinitePairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "row": {
+              "type": "integer"
+            },
+            "column": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "saturated"
+              ]
+            }
+          },
+          "required": [
+            "row",
+            "column",
+            "status"
+          ]
+        }
+      },
+      "variances": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "n×n sampling variances; present only when requested."
       }
     },
-    "required": ["matrix"]
+    "required": [
+      "matrix",
+      "nonFinitePairs"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "At least one aligned sequence is required" },
-    { "code": 1002, "message": "Sequences must have the same length" },
-    { "code": 1003, "message": "Unknown distance method" }
+    {
+      "code": 1001,
+      "message": "At least one aligned sequence is required"
+    },
+    {
+      "code": 1002,
+      "message": "Sequences must have the same length"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown distance method"
+    },
+    {
+      "code": 1004,
+      "message": "Invalid gamma shape or method without a gamma correction / variance estimator"
+    }
   ],
   "examples": [
     {
       "name": "Hamming distances of three 4-mers",
-      "input": { "alignedSequences": ["AAAA", "AAAC", "CCCC"], "method": "Hamming" },
-      "output": { "matrix": [[0, 1, 4], [1, 0, 3], [4, 3, 0]] }
+      "input": {
+        "alignedSequences": [
+          "AAAA",
+          "AAAC",
+          "CCCC"
+        ],
+        "method": "Hamming"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            1,
+            4
+          ],
+          [
+            1,
+            0,
+            3
+          ],
+          [
+            4,
+            3,
+            0
+          ]
+        ],
+        "nonFinitePairs": []
+      }
     },
     {
       "name": "p-distance of a single mismatch in 8 sites",
-      "input": { "alignedSequences": ["ACGTACGT", "TCGTACGT"], "method": "PDistance" },
-      "output": { "matrix": [[0, 0.125], [0.125, 0]] }
+      "input": {
+        "alignedSequences": [
+          "ACGTACGT",
+          "TCGTACGT"
+        ],
+        "method": "PDistance"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            0.125
+          ],
+          [
+            0.125,
+            0
+          ]
+        ],
+        "nonFinitePairs": []
+      }
+    },
+    {
+      "name": "Saturated pair under Jukes-Cantor",
+      "input": {
+        "alignedSequences": [
+          "AAAA",
+          "CCCC"
+        ],
+        "method": "JukesCantor"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        "nonFinitePairs": [
+          {
+            "row": 0,
+            "column": 1,
+            "status": "saturated"
+          }
+        ]
+      }
     }
   ]
 }

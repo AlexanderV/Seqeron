@@ -136,7 +136,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
             return "";
 
-        return miRnaSequence.Substring(1, 7).ToUpperInvariant();
+        return SequenceCase.ToUpperAscii(miRnaSequence.Substring(1, 7));
     }
 
     /// <summary>
@@ -885,7 +885,7 @@ public static partial class MiRnaAnalyzer
     /// <param name="Ta">Target-site abundance (log10 site count; min-max scaled). Overrides the bundled TargetScan 7.0 value (see <see cref="TryGetTargetScanTaSps"/>; <see cref="ComputeTa3Utr"/> computes it from your own 3'UTR set). <c>null</c> ⇒ the bundled value for the seed region.</param>
     /// <param name="OrfLength">ORF (CDS) length in nucleotides (log10-transformed, then min-max scaled). Overrides the length derived from <paramref name="OrfSequence"/>.</param>
     /// <param name="Orf8mCount">Count of cognate 8mer sites in the ORF (used raw, no scaling). Overrides the count derived from <paramref name="OrfSequence"/>.</param>
-    /// <param name="PlfoldUnpairedProbability">Optional exact RNAplfold accessibility value for the site — the number TargetScan reads in <c>getSA_contribution</c>: row <c>utrStart + 7</c> (7mer-A1: <c>utrStart + 6</c>; 1-based seed-match start), column <c>l=14</c> of the <c>_lunp</c> file written by <c>RNAplfold -L 40 -W 80 -u 20</c> on the whole 3'UTR. When supplied (&gt; 0) it replaces the library's own RNAplfold computation, so SA equals TargetScan's bit for bit. <c>null</c> ⇒ the library computes it with its windowed RNAplfold engine (<c>-W 80 -L 40 -u 14</c>).</param>
+    /// <param name="PlfoldUnpairedProbability">Optional exact RNAplfold accessibility value for the site — the number TargetScan reads in <c>getSA_contribution</c>: row <c>utrStart + 7</c> (7mer-A1: <c>utrStart + 6</c>; 1-based seed-match start), column <c>l=14</c> of the <c>_lunp</c> file written by <c>RNAplfold -L 40 -W 80 -u 20</c> on the whole 3'UTR. When supplied (&gt; 0) it replaces the library's own RNAplfold computation, so SA equals TargetScan's bit for bit. <c>null</c> ⇒ the library computes it with its windowed RNAplfold engine (<c>-W 80 -L 40 -u 20</c>, column <c>l=14</c>).</param>
     /// <param name="Conservation">Multi-species conservation input (a phylogenetic tree + the set of species in which the site is conserved; the per-site-type PCT sigmoid parameters default to the bundled TargetScan 7.0 tables). When supplied, the library computes the Friedman et al. (2009) branch-length score (Bls) and the resulting PCT value, then applies the bundled Agarwal et al. (2015) PCT coefficient. <c>null</c> ⇒ PCT stays an honest residual.</param>
     /// <param name="OrfSequence">The transcript's ORF (CDS) sequence (RNA or DNA, any case; aligned rows with <c>-</c>/<c>.</c> gaps are accepted). Len_ORF and ORF8m are then derived as TargetScan's <c>targetscan_count_8mers.pl</c> does: gaps removed, length = remaining characters; ORF8m = number of non-overlapping, case-insensitive occurrences of reverse_complement(seed region nt 2–8) + "A" (the 8mer site) on the given strand (see <see cref="CountTargetScanOrf8merSites"/>). <see cref="OrfLength"/> / <see cref="Orf8mCount"/>, when supplied, take precedence. <c>null</c> ⇒ both features stay residual unless supplied directly.</param>
     public readonly record struct ContextPlusPlusInputs(
@@ -1091,7 +1091,7 @@ public static partial class MiRnaAnalyzer
     /// Site8 identity (7mer-A1 / 6mer), 3' supplementary pairing (3P_score), Min_dist, Len_3UTR and
     /// Off6m. Structural accessibility (SA) uses a caller-supplied RNAplfold value
     /// (<see cref="ContextPlusPlusInputs.PlfoldUnpairedProbability"/>) when given; otherwise it is
-    /// computed by the library's RNAplfold <c>-W 80 -L 40 -u 14</c>
+    /// computed by the library's RNAplfold <c>-W 80 -L 40 -u 20</c>, column <c>l=14</c>
     /// (<see cref="RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities"/>: window-averaged Turner-2004
     /// McCaskill with the 40-nt span limit), TargetScan's own algorithm.
     /// </para>
@@ -1220,7 +1220,7 @@ public static partial class MiRnaAnalyzer
         var omittedFeatures = BuildOmittedFeatures(inputs, saIncluded, pctDefined,
             spsValue.HasValue, taValue.HasValue, orfLengthValue.HasValue, orf8mValue.HasValue);
 
-        // When any context++ feature is omitted (TA/SPS/PCT/ORF not supplied), the score is partial,
+        // When any context++ feature is omitted (PCT / Len_ORF / ORF8m not supplied; TA and SPS are bundled), the score is partial,
         // not the full Agarwal (2015) context++ score. Strict mode throws rather than returning it.
         if (omittedFeatures.Count > 0)
             Seqeron.Genomics.Core.LimitationPolicy.Enforce("MIRNA-TARGET-001");
@@ -2023,15 +2023,8 @@ public static partial class MiRnaAnalyzer
             throw new ArgumentException("The seed region (miRNA nt 2-8) must be 7 nt long.", nameof(seedRegion));
 
         string site = GetReverseComplement(SequenceCase.ToUpperRna(seedRegion)) + "A";
-        var orf = new System.Text.StringBuilder(orfSequence.Length);
-        foreach (char c in orfSequence)
-        {
-            if (c is '-' or '.')
-                continue;
-            char u = char.ToUpperInvariant(c);
-            orf.Append(u == 'T' ? 'U' : u);
-        }
-        return CountNonOverlapping(orf.ToString(), site);
+        string orf = SequenceCase.ToUpperRna(orfSequence.Replace("-", "").Replace(".", ""));
+        return CountNonOverlapping(orf, site);
     }
 
     // ── SPS / TA / Len_ORF / ORF8m contributions ─────────────────────────────────────────────
@@ -2153,27 +2146,38 @@ public static partial class MiRnaAnalyzer
     }
 
     // Post-order walk returning the number of species-with-site leaves in the subtree of
-    // <paramref name="node"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
+    // <paramref name="root"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
     // and totalPresent − 1 such leaves lies on a path between two of them and is added to total.
-    // The root has no parent edge, so its BranchLength is never counted.
+    // The root has no parent edge, so its BranchLength is never counted. Explicit stack: ParseNewick
+    // reads trees of any depth, so the walk must not recurse.
     private static int CountAndSumConnectingEdges(
-        PhylogeneticAnalyzer.PhyloNode node,
+        PhylogeneticAnalyzer.PhyloNode root,
         HashSet<string> present,
         ref double total,
         int totalPresent)
     {
-        if (node.IsLeaf)
-            return present.Contains(node.Name) ? 1 : 0;
-
-        int count = 0;
-        foreach (var child in node.Children)
+        var path = new Stack<(PhylogeneticAnalyzer.PhyloNode Node, int NextChild, int Count)>();
+        path.Push((root, 0, 0));
+        while (true)
         {
-            int inChild = CountAndSumConnectingEdges(child, present, ref total, totalPresent);
-            if (inChild > 0 && inChild < totalPresent)
-                total += child.BranchLength;
-            count += inChild;
+            var (node, next, count) = path.Pop();
+            if (next < node.Children.Count)
+            {
+                path.Push((node, next + 1, count));
+                path.Push((node.Children[next], 0, 0));
+                continue;
+            }
+
+            if (node.IsLeaf)
+                count = present.Contains(node.Name) ? 1 : 0;
+            if (path.Count == 0)
+                return count;
+
+            if (count > 0 && count < totalPresent)
+                total += node.BranchLength;
+            var parent = path.Pop();
+            path.Push((parent.Node, parent.NextChild, parent.Count + count));
         }
-        return count;
     }
 
     /// <summary>
@@ -2208,7 +2212,7 @@ public static partial class MiRnaAnalyzer
             return 0.0;
 
         // calculatePCTthisBL: $pct = $b0 + ( $b1 / (1 + e ** ( (0 - $b2) * $BL + $b3)));
-        double pct = p.B0 + p.B1 / (1.0 + Math.Exp(-p.B2 * branchLengthScore + p.B3));
+        double pct = p.B0 + p.B1 * StatisticsHelper.Sigmoid(p.B2 * branchLengthScore - p.B3);
         // $pct = sprintf ("%.4f", $pct); if ($pct < 0) { $pct = "0.0"; }
         pct = RoundPerl(pct, "F4");
         return pct <= 0.0 ? 0.0 : pct;
@@ -2357,7 +2361,7 @@ public static partial class MiRnaAnalyzer
         int index = 0;
         foreach (char c in seedRegion)
         {
-            int digit = char.ToUpperInvariant(c) switch
+            int digit = SequenceCase.ToUpperAscii(c) switch
             {
                 'A' => 0,
                 'C' => 1,
@@ -2409,7 +2413,8 @@ public static partial class MiRnaAnalyzer
 
     /// <summary>
     /// TargetScan's "Conserved" call for a site (<c>selectConservationForThisSite</c>): conserved
-    /// iff Bls ≥ the threshold for its site type; a 6mer is never conserved.
+    /// iff Bls ≥ the threshold for its site type; a 6mer is never conserved, and neither are offset 6mers and
+    /// centered sites (<c>false</c> for every type other than 8mer / 7mer-m8 / 7mer-A1).
     /// </summary>
     /// <param name="branchLengthScore">The branch-length score from <see cref="ComputeBranchLengthScore"/>.</param>
     /// <param name="siteType">The site type.</param>
@@ -2717,9 +2722,9 @@ public static partial class MiRnaAnalyzer
     }
 
     /// <summary>
-    /// Finds pre-miRNA hairpins by folding each candidate window with the validated Zuker–Stiegler
-    /// MFE engine (<see cref="Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure"/>,
-    /// RNA-STRUCT-001) and deriving the hairpin features (single terminal loop, paired-stem count,
+    /// Finds pre-miRNA hairpins from one banded Zuker–Stiegler MFE fill over all candidate windows
+    /// (<see cref="Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe"/>, RNA-STRUCT-001); the
+    /// structure is traced only for windows that pass the MFEI screen. It derives the hairpin features (single terminal loop, paired-stem count,
     /// ΔG°, AMFE, MFEI) from the ACTUAL MFE dot-bracket structure. This is the scan behind the default of
     /// <see cref="FindPreMiRnaHairpins"/> (which maps its windows onto <see cref="PreMiRna"/> with mature/star
     /// labels); the consecutive-pairing screen is its opt-in alternative (useConsecutiveScreen = true).
@@ -2766,7 +2771,7 @@ public static partial class MiRnaAnalyzer
         // structure is). Those tracebacks are independent folds: they run in parallel and are emitted in the sequential
         // order (start ascending, length ascending).
         var screened = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe(
-                upper, minHairpinLength, maxHairpinLength, 1, minLoopSize)
+                upper, minHairpinLength, maxHairpinLength, 1, FolderMinLoop(minLoopSize, upper))
             .Where(w => MfeIndexOrZero(w.FreeEnergy, w.Length, w.Sequence.CalculateGcContentFast()) >= minMfei)
             .ToList();
 
@@ -2791,6 +2796,10 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // A hairpin loop cannot exceed the sequence, so capping at its length changes no fold (no pair is possible either way);
+    // it keeps the folder's minLoopSize + 1 / + 2 bounds from overflowing for huge caller values.
+    private static int FolderMinLoop(int minLoopSize, string sequence) => Math.Min(minLoopSize, sequence.Length);
+
     /// <summary>
     /// Folds a single candidate with the MFE engine and, if its MFE structure is a single dominant
     /// hairpin meeting the pre-miRNA structural thresholds, returns the derived features; otherwise
@@ -2808,7 +2817,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         return AssessFoldedHairpin(
-            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, minLoopSize), minMfei);
+            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, FolderMinLoop(minLoopSize, candidate)), minMfei);
     }
 
     // Shared core of AssessHairpinByMfe and the window scan: the structural (single hairpin, ≥ 16 bp, loop 3–25 nt)
@@ -2864,44 +2873,27 @@ public static partial class MiRnaAnalyzer
         terminalLoopStart = -1;
         terminalLoopSize = 0;
 
-        int opens = 0, closes = 0;
-        bool seenClose = false;
-        // The terminal loop is the run of dots immediately after the last '(' and before the
-        // first ')'. Track the index just after the last '(' and the index of the first ')'.
-        int lastOpenIndex = -1;
-        int firstCloseIndex = -1;
+        // Only '(' ')' '.' are a plain single-hairpin alphabet (the canonical parser would also accept [] {} <> and letters).
+        foreach (char c in dotBracket)
+            if (c != '(' && c != ')' && c != '.')
+                return false;
 
-        for (int k = 0; k < dotBracket.Length; k++)
+        // Canonical strict parse: balanced, properly nested pairs.
+        if (!RnaSecondaryStructure.TryParseDotBracket(dotBracket, out var pairs) || pairs.Count == 0)
+            return false;
+
+        // Single hairpin: every '(' precedes every ')'; the loop is the dot run between the last '(' and the first ')'.
+        int lastOpen = int.MinValue, firstClose = int.MaxValue;
+        foreach (var (i, j) in pairs)
         {
-            char c = dotBracket[k];
-            if (c == '(')
-            {
-                if (seenClose) return false; // a '(' after a ')' ⇒ branched / not a single hairpin
-                opens++;
-                lastOpenIndex = k;
-            }
-            else if (c == ')')
-            {
-                if (!seenClose) { seenClose = true; firstCloseIndex = k; }
-                closes++;
-            }
-            else if (c != '.')
-            {
-                return false; // unexpected symbol
-            }
+            if (i > lastOpen) lastOpen = i;
+            if (j < firstClose) firstClose = j;
         }
+        if (lastOpen >= firstClose) return false; // a '(' after a ')' ⇒ branched
 
-        if (opens == 0 || opens != closes) return false; // need a balanced, non-empty stem
-        if (lastOpenIndex < 0 || firstCloseIndex < 0 || firstCloseIndex <= lastOpenIndex) return false;
-
-        // Terminal loop = the dots strictly between the last '(' and the first ')'.
-        terminalLoopStart = lastOpenIndex + 1;
-        terminalLoopSize = firstCloseIndex - lastOpenIndex - 1;
-        // Every position between them must be a dot (a single apical loop, no inner stem).
-        for (int k = terminalLoopStart; k < firstCloseIndex; k++)
-            if (dotBracket[k] != '.') return false;
-
-        stemBasePairs = opens; // each '(' pairs with one ')'
+        terminalLoopStart = lastOpen + 1;
+        terminalLoopSize = firstClose - lastOpen - 1;
+        stemBasePairs = pairs.Count;
         return true;
     }
 
@@ -3494,7 +3486,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return null;
 
-        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize);
+        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, FolderMinLoop(minLoopSize, sequence));
         string seq = mfe.Sequence;
         int n = seq.Length;
         if (n == 0)
@@ -3523,7 +3515,7 @@ public static partial class MiRnaAnalyzer
     /// background/shuffled sequence using the bundled trained logistic-regression model over the
     /// published structure/sequence features (see <see cref="PreMiRnaFeatures"/>). This is an OPT-IN
     /// method — the existing detection methods (<see cref="FindPreMiRnaHairpins"/>,
-    /// <see cref="FindPreMiRnaHairpinsByMfe"/>) and their defaults are unchanged. The model was
+    /// <see cref="FindPreMiRnaHairpinsByMfe"/>) are unaffected by this classifier. The model was
     /// trained from PUBLIC-DOMAIN miRBase precursors against dinucleotide-shuffled negatives
     /// (Bonnet et al. 2004 convention); NO trained GPL miRDeep2 code or weights are used.
     /// <para>
@@ -3602,6 +3594,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         const double Epsilon = 0.0000001; // randfold.c: epsilon for comparing doubles
+        minLoopSize = FolderMinLoop(minLoopSize, sequence);
         double mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize).FreeEnergy;
         int lowerOrEqual = 0;
         for (int i = 0; i < iterations; i++)
@@ -3622,9 +3615,14 @@ public static partial class MiRnaAnalyzer
     /// </summary>
     internal static int LargestEnclosedLoop(string dotBracket)
     {
-        int firstOpen = dotBracket.IndexOf('(');
-        int lastClose = dotBracket.LastIndexOf(')');
-        if (firstOpen < 0 || lastClose < 0 || lastClose <= firstOpen)
+        // Enclosed span = from the first 5' partner to the last 3' partner of the canonical pair list.
+        int firstOpen = int.MaxValue, lastClose = -1;
+        foreach (var (i, j) in RnaSecondaryStructure.ParseDotBracket(dotBracket))
+        {
+            if (i < firstOpen) firstOpen = i;
+            if (j > lastClose) lastClose = j;
+        }
+        if (lastClose <= firstOpen)
             return 0;
 
         int best = 0, run = 0;

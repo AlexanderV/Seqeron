@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    MCP-WORKSPACE-001: shared helper library of the Seqeron MCP servers (workspace file handles with path
+    containment and SHA-256 hashing, long-running jobs, per-call provenance record).
+    Research-grade, alpha, not for clinical or diagnostic use.
+    Evidence: docs/Evidence/MCP-WORKSPACE-001-Evidence.md  TestSpec: tests/TestSpecs/MCP-WORKSPACE-001.md
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Seqeron.Mcp.Workspace</RootNamespace>
+    <AssemblyName>Seqeron.Mcp.Workspace</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- NativeFileType asks the operating system for a file's type (statx(2)); source-generated P/Invoke needs this. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+</Project>

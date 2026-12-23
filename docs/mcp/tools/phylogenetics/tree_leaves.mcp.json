@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.GetLeaves",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L801",
-  "description": "Enumerate the leaf (taxon) nodes of a tree with their branch lengths.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Enumerate the leaf (taxon) nodes of a tree, returning each leaf's name and branch length.",
   "inputSchema": {
     "type": "object",
     "properties": {
