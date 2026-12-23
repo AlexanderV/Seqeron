@@ -381,6 +381,9 @@
     <!-- MRNA-IMMUNOSTIM-001 (B32): ViennaRNA 2.8.0 folds + motif/uridine/CpG reference values;
          tools/review/oracles/B32/mrna_immunostim_oracle.py. -->
     <EmbeddedResource Include="TestData\MrnaImmunostim\mrna_immunostim_oracle.jsonl.gz" />
+    <!-- MRNA-CODON-STRUCT-001 (B32): LinearDesign (Zhang 2023) tool outputs + ViennaRNA 2.8.0 (dangles=0) brute-force joint optima;
+         tools/review/oracles/B32/mrna_codon_struct_oracle.py. -->
+    <EmbeddedResource Include="TestData\MrnaCodonStruct\mrna_codon_struct_oracle.jsonl.gz" />
     <!-- MRNA-MODNUC-001 (B32): Hudson 2013 Table 3 / Table 1 transcription + ViennaRNA 2.8.0 modified-base (Psi) engine rows;
          tools/review/oracles/B32/mrna_modnuc_oracle.py. -->
     <EmbeddedResource Include="TestData\MrnaModNuc\mrna_modnuc_oracle.jsonl.gz" />
