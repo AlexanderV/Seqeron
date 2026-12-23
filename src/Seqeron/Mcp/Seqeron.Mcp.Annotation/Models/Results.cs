@@ -1014,7 +1014,9 @@ public record SkippedExonInputDto(
     int ExonStart,
     int ExonEnd,
     double InclusionReads,
-    double SkippingReads);
+    double SkippingReads,
+    double InclusionEffectiveLength = 0,
+    double SkippingEffectiveLength = 0);
 
 /// <summary>Two-condition PSI input for differential splicing.</summary>
 public record SplicingComparisonInputDto(

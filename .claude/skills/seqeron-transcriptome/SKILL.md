@@ -120,7 +120,8 @@ Caveat: alpha; the sign of a principal component is arbitrary.
 ### (d) Differential splicing (PSI / deltaPSI)
 1. **[MCP]** `find_skipped_exon_events`(exonData=[{geneId,exonStart,exonEnd,inclusionReads,skippingReads}]) → per-exon `{inclusionLevel(PSI), deltaPsi=0}` (single-sample PSI).
 2. **[MCP]** `detect_differential_splicing`(splicingData=[{geneId,start,end,psiCondition1,psiCondition2}], deltaPsiThreshold?=0.1) → events `{eventType(IncreasedInclusion/IncreasedSkipping), inclusionLevel, deltaPsi}`.
-- **[C# API]** `TranscriptomeAnalyzer.FindSkippedExonEvents` · `.DetectDifferentialSplicing`.
+- **[C# API]** `TranscriptomeAnalyzer.FindSkippedExonEvents` · `.DetectDifferentialSplicing` (effect-size filter, no p-value) ·
+  `.FindAlternativeSplicingEvents` (events + PSI from annotated isoforms, SUPPA definitions) · `.TestDifferentialSplicing` (replicates, SUPPA2).
 - Note: these operate on **PSI / read-count tables**. Splice-*site* motif prediction from sequence → `bio-annotation` (`detect_alternative_splicing`/`SpliceSitePredictor.*`).
 ```
 Provenance
@@ -137,7 +138,7 @@ Caveat: alpha.
 Provenance
 1) find_dominant_isoforms(isoforms) → dominantIsoform,dominanceRatio
 2) detect_isoform_switching(isoformData,switchThreshold=0.3) → switchScore = |deltaUp|+|deltaDown|
-Cross-check: a switch means the dominant isoform differs between conditions.
+Cross-check: dominance per condition with find_dominant_isoforms; a switch does not imply that the dominant isoform differs.
 Caveat: alpha.
 ```
 

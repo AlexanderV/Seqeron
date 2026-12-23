@@ -16,11 +16,13 @@ Detect differential splicing between two conditions.
 
 Reports splicing events whose PSI change between two conditions (`deltaPSI = psi2 − psi1`) is at least
 `deltaPsiThreshold` in absolute value. Positive changes are labelled **IncreasedInclusion**, negative
-changes **IncreasedSkipping**; each event also carries the condition-2 PSI as its inclusion level.
+changes **IncreasedSkipping**; each event also carries the condition-2 PSI as its inclusion level. Unchanged events
+are never reported. This is an effect-size filter without a significance test; the C# API has the replicate-based
+SUPPA2 test (`TranscriptomeAnalyzer.TestDifferentialSplicing`).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1100](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1100)
+- Source: [TranscriptomeAnalyzer.cs#L983](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L983)
 
 ## Input Schema
 
@@ -42,6 +44,7 @@ changes **IncreasedSkipping**; each event also carries the condition-2 PSI as it
 | Code | Message |
 |------|---------|
 | 1001 | splicingData cannot be null |
+| 1002 | A PSI is outside [0, 1], or the threshold is negative or not finite |
 
 ## Examples
 

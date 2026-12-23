@@ -816,23 +816,28 @@ namespace Seqeron.Genomics.Infrastructure
         /// receive the same adjusted value. A hypothesis is rejected at false-discovery rate α iff q ≤ α.
         /// </summary>
         /// <param name="pValues">Raw p-values, each in [0, 1].</param>
+        /// <param name="ignoreNaN">When true, NaN marks a hypothesis that was not tested (R's <c>NA</c>): it stays NaN and is
+        /// not counted in m. By default NaN is rejected.</param>
         /// <returns>Adjusted p-values (same length and order as <paramref name="pValues"/>).</returns>
-        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1].</exception>
-        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues)
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is outside [0, 1], or NaN without
+        /// <paramref name="ignoreNaN"/>.</exception>
+        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues, bool ignoreNaN = false)
         {
             ArgumentNullException.ThrowIfNull(pValues);
-            int m = pValues.Count;
-            var adjusted = new double[m];
-            if (m == 0)
-                return adjusted;
-
-            for (int i = 0; i < m; i++)
+            var adjusted = new double[pValues.Count];
+            Array.Fill(adjusted, double.NaN);
+            var tested = new List<int>(pValues.Count);
+            for (int i = 0; i < pValues.Count; i++)
             {
+                if (ignoreNaN && double.IsNaN(pValues[i]))
+                    continue;
                 if (!(pValues[i] >= 0.0 && pValues[i] <= 1.0))
                     throw new ArgumentOutOfRangeException(nameof(pValues), pValues[i], "p-values must be in [0, 1].");
+                tested.Add(i);
             }
 
-            var order = Enumerable.Range(0, m).OrderBy(i => pValues[i]).ToArray();
+            int m = tested.Count;
+            var order = tested.OrderBy(i => pValues[i]).ToArray();
             double runningMin = 1.0;
             for (int rank = m; rank >= 1; rank--)
             {
@@ -1209,33 +1214,6 @@ namespace Seqeron.Genomics.Infrastructure
         {
             if (value < 0 || value > populationSize)
                 throw new ArgumentOutOfRangeException(name, value, $"Must lie in [0, {populationSize}].");
-        }
-
-        /// <summary>
-        /// Benjamini–Hochberg (1995) step-up adjusted p-values in the input order, as R <c>p.adjust(p, "BH")</c>:
-        /// min(1, min over larger p-values of p·m/rank). NaN values stay NaN and are not counted in m (R's <c>NA</c>).
-        /// E.g. {0.001, 0.4, 0.5, 0.9} → {0.004, 0.6667, 0.6667, 0.9}.
-        /// </summary>
-        /// <exception cref="ArgumentNullException"><paramref name="pValues"/> is null.</exception>
-        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues)
-        {
-            ArgumentNullException.ThrowIfNull(pValues);
-            var adjusted = new double[pValues.Count];
-            Array.Fill(adjusted, double.NaN);
-            int[] ascending = Enumerable.Range(0, pValues.Count)
-                .Where(i => !double.IsNaN(pValues[i]))
-                .OrderBy(i => pValues[i])
-                .ToArray();
-
-            double runningMinimum = 1.0;
-            for (int rank = ascending.Length; rank >= 1; rank--)
-            {
-                int index = ascending[rank - 1];
-                runningMinimum = Math.Min(runningMinimum, pValues[index] * ascending.Length / rank);
-                adjusted[index] = runningMinimum;
-            }
-
-            return adjusted;
         }
 
         /// <summary>

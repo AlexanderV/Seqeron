@@ -3033,13 +3033,14 @@ public partial class AnnotationTools
 
     /// <summary>Compute Percent Spliced In (PSI) for skipped-exon candidates.</summary>
     [McpServerTool(Name = "find_skipped_exon_events", Title = "Transcriptome — Find Skipped Exon Events", ReadOnly = true)]
-    [Description("Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events.")]
+    [Description("Compute Percent Spliced In (PSI) of skipped-exon events from inclusion and skipping read counts: I/(I+S), or the rMATS length-normalized (I/lI)/(I/lI+S/lS) for exons that carry both effective lengths. Exons without reads are left out.")]
     public static FindSkippedExonEventsResult FindSkippedExonEvents(
-        [Description("Per-exon inclusion and skipping read counts")] IReadOnlyList<SkippedExonInputDto> exonData)
+        [Description("Per-exon inclusion and skipping read counts, optionally with the effective lengths of the two forms")] IReadOnlyList<SkippedExonInputDto> exonData)
     {
         ArgumentNullException.ThrowIfNull(exonData);
 
-        var input = exonData.Select(e => (e.GeneId, e.ExonStart, e.ExonEnd, e.InclusionReads, e.SkippingReads));
+        var input = exonData.Select(e => (e.GeneId, e.ExonStart, e.ExonEnd, e.InclusionReads, e.SkippingReads,
+            e.InclusionEffectiveLength, e.SkippingEffectiveLength));
         var events = TranscriptomeAnalyzer
             .FindSkippedExonEvents(input)
             .Select(ToDto)
@@ -3049,9 +3050,9 @@ public partial class AnnotationTools
 
     /// <summary>Detect splicing events with |delta-PSI| above a threshold across two conditions.</summary>
     [McpServerTool(Name = "detect_differential_splicing", Title = "Transcriptome — Detect Differential Splicing", ReadOnly = true)]
-    [Description("Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold.")]
+    [Description("Select splicing events whose PSI (0..1) differs between two conditions by at least the delta-PSI threshold. Effect-size filter without a significance test.")]
     public static DetectDifferentialSplicingResult DetectDifferentialSplicing(
-        [Description("Per-event PSI values in the two conditions")] IReadOnlyList<SplicingComparisonInputDto> splicingData,
+        [Description("Per-event PSI values (0..1) in the two conditions")] IReadOnlyList<SplicingComparisonInputDto> splicingData,
         [Description("Minimum |PSI(cond2) - PSI(cond1)| to report an event")] double deltaPsiThreshold = 0.1)
     {
         ArgumentNullException.ThrowIfNull(splicingData);
@@ -3082,7 +3083,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect isoform-usage switching between two conditions.</summary>
     [McpServerTool(Name = "detect_isoform_switching", Title = "Transcriptome — Detect Isoform Switching", ReadOnly = true)]
-    [Description("Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions.")]
+    [Description("Detect genes whose isoform usage shifts between two conditions: the expression fraction of one isoform rises and that of another falls by more than the threshold. The most expressed isoform need not change; no significance test.")]
     public static DetectIsoformSwitchingResult DetectIsoformSwitching(
         [Description("Per-isoform expression in two conditions")] IReadOnlyList<IsoformExpressionInputDto> isoformData,
         [Description("Minimum |delta-usage| (0..1) for an isoform to be considered switching")] double switchThreshold = 0.3)

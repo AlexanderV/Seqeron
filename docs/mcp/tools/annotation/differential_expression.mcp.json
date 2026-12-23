@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L420",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L429",
   "description": "Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.",
   "inputSchema": {
     "type": "object",

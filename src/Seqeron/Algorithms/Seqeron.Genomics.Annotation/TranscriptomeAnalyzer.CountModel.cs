@@ -117,7 +117,7 @@ public static partial class TranscriptomeAnalyzer
 
         double[] adjusted = independentFiltering
             ? AdjustWithIndependentFiltering(fits, alpha)
-            : StatisticsHelper.BenjaminiHochbergAdjust(fits.Select(f => f.PValue).ToList());
+            : StatisticsHelper.BenjaminiHochbergAdjust(fits.Select(f => f.PValue).ToList(), ignoreNaN: true);
 
         return input.Select((g, i) => new CountDifferentialExpression(
             g.GeneId,
@@ -538,7 +538,7 @@ public static partial class TranscriptomeAnalyzer
         {
             double cutoff = StatisticsHelper.SampleQuantileType7(means, Math.Min(quantile, 1));
             return StatisticsHelper.BenjaminiHochbergAdjust(
-                genes.Select(g => g.BaseMean >= cutoff ? g.PValue : double.NaN).ToList());
+                genes.Select(g => g.BaseMean >= cutoff ? g.PValue : double.NaN).ToList(), ignoreNaN: true);
         }
 
         double[] rejections = theta.Select(t => (double)Adjust(t).Count(p => p < alpha)).ToArray();

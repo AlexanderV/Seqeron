@@ -27,7 +27,7 @@ linear interpolation, and the missing entries are returned unchanged.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L287](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L287)
+- Source: [TranscriptomeAnalyzer.cs#L296](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L296)
 
 ## Input Schema
 

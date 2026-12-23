@@ -22,7 +22,7 @@ A single sample projects to the origin.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1374](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1374)
+- Source: [TranscriptomeAnalyzer.cs#L1262](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1262)
 
 ## Input Schema
 

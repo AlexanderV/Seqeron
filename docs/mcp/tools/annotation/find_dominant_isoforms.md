@@ -15,11 +15,12 @@ Identify each gene's dominant transcript isoform.
 ## Description
 
 Groups isoforms by gene and reports, for each gene, the isoform with the highest expression together with
-its **dominance ratio** — its expression divided by the total expression of all the gene's isoforms.
+its **dominance ratio** — its expression divided by the total expression of all the gene's isoforms (0 when the gene
+is not expressed).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1131](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1131)
+- Source: [TranscriptomeAnalyzer.cs#L1031](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1031)
 
 ## Input Schema
 
@@ -40,6 +41,7 @@ its **dominance ratio** — its expression divided by the total expression of al
 | Code | Message |
 |------|---------|
 | 1001 | isoforms cannot be null |
+| 1002 | An expression value is negative or not finite |
 
 ## Examples
 

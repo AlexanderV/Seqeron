@@ -185,7 +185,7 @@ public class TranscriptomeAnalyzer_CountModel_Tests
         Assert.That(results[1].PValue, Is.NaN, "a gene without reads cannot be tested");
         Assert.That(results[1].Regulation, Is.EqualTo("Unchanged"));
         double[] tested = results.Select(r => r.PValue).ToArray();
-        Assert.That(results.Select(r => r.AdjustedPValue), Is.EqualTo(StatisticsHelper.BenjaminiHochbergAdjust(tested)));
+        Assert.That(results.Select(r => r.AdjustedPValue), Is.EqualTo(StatisticsHelper.BenjaminiHochbergAdjust(tested, ignoreNaN: true)));
     }
 
     [Test]

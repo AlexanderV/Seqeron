@@ -187,12 +187,12 @@ public class TranscriptomeAnalyzerMutationTests
 
     [Test]
     public void AltSplicing_AlternativeFivePrimeSS_SameStartDifferentEnd()
-        => Assert.That(SingleEventType(Iso("t1", "G", (100, 200)), Iso("t2", "G", (100, 250))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (100, 200), (400, 500)), Iso("t2", "G", (100, 250), (400, 500))),
             Is.EqualTo("AlternativeFivePrimeSS"));
 
     [Test]
     public void AltSplicing_AlternativeThreePrimeSS_SameEndDifferentStart()
-        => Assert.That(SingleEventType(Iso("t1", "G", (150, 300)), Iso("t2", "G", (100, 300))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (10, 50), (150, 300)), Iso("t2", "G", (10, 50), (100, 300))),
             Is.EqualTo("AlternativeThreePrimeSS"));
 
     [Test]
@@ -204,22 +204,25 @@ public class TranscriptomeAnalyzerMutationTests
 
     [Test]
     public void AltSplicing_TouchingAlternatesAreNotMutuallyExclusive()
-        // Alternates that abut (250..250) overlap ⇒ NOT MXE ⇒ skipped exon (kills the inclusive overlap boundary).
-        => Assert.That(SingleEventType(
+        // Alternates that share base 250 overlap ⇒ no event (kills the inclusive overlap boundary); SUPPA reports none.
+        => Assert.That(DetectAlternativeSplicing(new[]
+            {
                 Iso("t1", "G", (100, 150), (200, 250), (400, 450)),
-                Iso("t2", "G", (100, 150), (250, 300), (400, 450))),
-            Is.EqualTo("SkippedExon"));
+                Iso("t2", "G", (100, 150), (250, 300), (400, 450))
+            }), Is.Empty);
 
     [Test]
     public void AltSplicing_RetainedIntron_SpanningExonCoversIntron()
-        => Assert.That(SingleEventType(Iso("t1", "G", (100, 300)), Iso("t2", "G", (100, 200), (300, 400))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (100, 400)), Iso("t2", "G", (100, 200), (300, 400))),
             Is.EqualTo("RetainedIntron"));
 
     [Test]
-    public void AltSplicing_RetainedIntron_SpanStartTouchesLeftExonEnd()
-        // exon.Start == left.End is still a span (inclusive lower bound).
-        => Assert.That(SingleEventType(Iso("t1", "G", (200, 400)), Iso("t2", "G", (100, 200), (300, 400))),
-            Is.EqualTo("RetainedIntron"));
+    public void AltSplicing_RetainedIntron_NeedsBothOuterExonBoundaries()
+        // SUPPA and rMATS: the retaining exon runs from the start of the upstream to the end of the downstream exon.
+        => Assert.That(DetectAlternativeSplicing(new[]
+            {
+                Iso("t1", "G", (200, 400)), Iso("t2", "G", (100, 200), (300, 400))
+            }), Is.Empty);
 
     #endregion
 

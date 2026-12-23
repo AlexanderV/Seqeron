@@ -27,7 +27,7 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L420](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L420)
+- Source: [TranscriptomeAnalyzer.cs#L429](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L429)
 
 ## Input Schema
 

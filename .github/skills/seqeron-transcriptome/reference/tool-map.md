@@ -46,7 +46,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_dominant_isoforms` | `TranscriptomeAnalyzer.FindDominantIsoforms` | Per gene, highest-expression isoform + dominanceRatio (dominant / total gene expression). | `find_dominant_isoforms.md` |
-| `detect_isoform_switching` | `TranscriptomeAnalyzer.DetectIsoformSwitching` | Per-condition usage proportions per gene; switch when \|delta-usage\|≥`switchThreshold`(0.3); switchScore = \|deltaUp\|+\|deltaDown\|. | `detect_isoform_switching.md` |
+| `detect_isoform_switching` | `TranscriptomeAnalyzer.DetectIsoformSwitching` | Per-condition usage proportions per gene; switch when one isoform rises and another falls by more than `switchThreshold`(0.3); switchScore = \|deltaUp\|+\|deltaDown\|. | `detect_isoform_switching.md` |
 
 ## QC
 

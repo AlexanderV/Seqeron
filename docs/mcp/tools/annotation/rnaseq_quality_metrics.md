@@ -21,7 +21,7 @@ RNA-SeQC 2, which counts a gene as detected from 5 reads.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1344](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1344)
+- Source: [TranscriptomeAnalyzer.cs#L1232](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1232)
 
 ## Input Schema
 

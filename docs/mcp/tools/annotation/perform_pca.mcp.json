@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.PerformPCA",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1374",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1262",
   "description": "Project samples onto the first two principal components of the most variable genes (centred, not scaled; as DESeq2 plotPCA), with the share of variance each explains. Use log-scale expression.",
   "inputSchema": {
     "type": "object",

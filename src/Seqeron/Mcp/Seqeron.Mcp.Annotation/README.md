@@ -52,8 +52,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `cpg_observed_expected` | Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG. |
 | `create_mirna` | Build a MiRna record (T→U normalized) with seed metadata. |
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
-| `detect_differential_splicing` | Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold. |
-| `detect_isoform_switching` | Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions. |
+| `detect_differential_splicing` | Select splicing events whose PSI differs between two conditions by at least the delta-PSI threshold (no significance test). |
+| `detect_isoform_switching` | Detect genes whose isoform usage fractions shift between two conditions (one isoform rises, another falls). |
 | `differential_expression` | Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR c… |
 | `enrichment_score` | Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list. |
 | `epigenetic_age` | Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs. |
@@ -85,7 +85,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_retained_intron_candidates` | Predicted introns that keep the reading frame open (length multiple of 3, no in-frame stop; Jacob & Smith 2017); optional Braunschweig 2014 filters. |
 | `find_ribosome_binding_sites` | Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs; score = motif length / 6 (default) or Prodigal log-odds trained on the input genome (`scoreMode`); `strand=both` also scans reverse-strand genes and reports each hit's strand. |
 | `find_similar_mirnas` | Find miRNAs in a database whose seed region is within `maxMismatches` Hamming distance of a query miRNA. |
-| `find_skipped_exon_events` | Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events. |
+| `find_skipped_exon_events` | Compute Percent Spliced In (PSI) of skipped-exon events from read counts, optionally length-normalized (rMATS). |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
 | `find_snps_direct` | Detect SNPs by direct positional comparison without alignment. |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |

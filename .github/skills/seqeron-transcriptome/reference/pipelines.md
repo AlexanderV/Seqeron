@@ -138,7 +138,7 @@ Caveat: alpha.
 Provenance
 1) find_dominant_isoforms(isoforms) → dominantIsoform,dominanceRatio
 2) detect_isoform_switching(isoformData,switchThreshold=0.3) → transcriptId1(down),transcriptId2(up),switchScore
-Cross-check: a reported switch implies the per-condition dominant isoform differs.
+Cross-check: dominance per condition with find_dominant_isoforms; a switch does not imply that the dominant isoform differs.
 Caveat: alpha.
 ```
 

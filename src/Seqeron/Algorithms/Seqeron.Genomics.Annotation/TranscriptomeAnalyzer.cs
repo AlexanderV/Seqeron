@@ -65,7 +65,14 @@ public static partial class TranscriptomeAnalyzer
         int ExonCount,
         double Expression,
         bool IsProteinCoding,
-        IReadOnlyList<(int Start, int End)> Exons);
+        IReadOnlyList<(int Start, int End)> Exons)
+    {
+        /// <summary>Strand of the gene, '+' or '-' (default '+'). Exon coordinates always lie on the forward axis.</summary>
+        public char Strand { get; init; } = '+';
+
+        /// <summary>Optional name of the sequence (chromosome) the exon coordinates refer to.</summary>
+        public string SequenceName { get; init; } = "";
+    }
 
     /// <summary>
     /// Represents co-expression cluster.
@@ -86,7 +93,9 @@ public static partial class TranscriptomeAnalyzer
         RetainedIntron,
         AlternativeFivePrimeSS,
         AlternativeThreePrimeSS,
-        MutuallyExclusiveExons
+        MutuallyExclusiveExons,
+        AlternativeFirstExon,
+        AlternativeLastExon
     }
 
     #endregion
@@ -534,7 +543,7 @@ public static partial class TranscriptomeAnalyzer
     private static List<DifferentialExpression> SummarizeTests(
         List<(string GeneId, double Log2FoldChange, double PValue)> tests, double alpha, double log2FoldChangeThreshold)
     {
-        double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
+        double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList(), ignoreNaN: true);
         return tests.Select((t, i) => new DifferentialExpression(
             GeneId: t.GeneId,
             Log2FoldChange: t.Log2FoldChange,
@@ -879,21 +888,24 @@ public static partial class TranscriptomeAnalyzer
     /// effective lengths are positive. Returns <see cref="double.NaN"/> when there are no supporting reads.
     /// </returns>
     /// <remarks>
+    /// The inclusion form offers more positions to a read than the skipping form (e.g. two junctions against one), so the
+    /// ratio of raw read counts overestimates Ψ; pass the effective lengths to correct for it. With only one of them the
+    /// plain ratio is returned.
     /// PSI is the expression of inclusion isoforms as a fraction of the total (inclusion + exclusion).
     /// Source: BMC Bioinformatics 13(Suppl 6):S11 (Ψ = γ_i/(γ_i+γ_e)); SUPPA2 (Trincado et al. 2018);
     /// length-normalized form: Shen et al. (2014) rMATS, PNAS 111(51):E5593, ψ̂ = (I/l_I)/(I/l_I + S/l_S).
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">If either read count is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A read count or an effective length is negative, NaN or infinite.</exception>
     public static double CalculatePSI(
         double inclusionReads,
         double exclusionReads,
         double inclusionEffectiveLength = 0,
         double exclusionEffectiveLength = 0)
     {
-        if (inclusionReads < 0)
-            throw new ArgumentOutOfRangeException(nameof(inclusionReads), "Read counts must be non-negative.");
-        if (exclusionReads < 0)
-            throw new ArgumentOutOfRangeException(nameof(exclusionReads), "Read counts must be non-negative.");
+        RequireNonNegativeFinite(inclusionReads, nameof(inclusionReads));
+        RequireNonNegativeFinite(exclusionReads, nameof(exclusionReads));
+        RequireNonNegativeFinite(inclusionEffectiveLength, nameof(inclusionEffectiveLength));
+        RequireNonNegativeFinite(exclusionEffectiveLength, nameof(exclusionEffectiveLength));
 
         // Length-normalized rMATS form when both effective lengths are supplied (>0).
         // ψ̂ = (I/l_I) / (I/l_I + S/l_S). Source: Shen et al. (2014) rMATS.
@@ -912,212 +924,97 @@ public static partial class TranscriptomeAnalyzer
     }
 
     /// <summary>
-    /// Detects and classifies alternative-splicing events from transcript isoforms, comparing pairs of
-    /// isoforms of the same gene and assigning each structural difference to one of the five canonical
-    /// alternative-splicing classes.
+    /// Detects the alternative-splicing events between the isoforms of each gene. Short form of
+    /// <see cref="FindAlternativeSplicingEvents"/>, which documents the event definitions and also names the transcripts.
     /// </summary>
-    /// <param name="isoforms">Transcript isoforms; each carries its gene id and ordered (5′→3′) exon coordinates.</param>
+    /// <param name="isoforms">Transcript isoforms with their gene and inclusive exon coordinates. Null is treated as empty.</param>
     /// <returns>
-    /// One <see cref="SplicingEvent"/> per detected difference between an isoform pair of the same gene.
-    /// Genes with fewer than two isoforms produce no events; identical isoform pairs produce no events.
+    /// One <see cref="SplicingEvent"/> per event of a gene, ordered by position: every event of a pair of isoforms, and each
+    /// event once even if several pairs show it. <c>InclusionLevel</c> is the PSI from the isoform expression (NaN when no
+    /// isoform of the event is expressed); <c>DeltaPSI</c> is 0.
     /// </returns>
-    /// <remarks>
-    /// The five canonical event classes are skipped exon (SE), intron retention (RI), alternative 5′ splice
-    /// site (A5SS), alternative 3′ splice site (A3SS), and mutually exclusive exons (MXE).
-    /// Source: Wang et al. (2008) Nature 456(7221):470–476; rMATS event vocabulary (Shen et al. 2014).
-    /// Exon coordinates are treated as inclusive [Start, End] on one strand in ascending order.
-    /// </remarks>
     public static IEnumerable<SplicingEvent> DetectAlternativeSplicing(
-        IEnumerable<TranscriptIsoform> isoforms)
+        IEnumerable<TranscriptIsoform> isoforms) =>
+        FindAlternativeSplicingEvents(isoforms).Select(e => new SplicingEvent(
+            e.GeneId, e.Type.ToString(), e.Start, e.End, e.InclusionLevel, DeltaPSI: 0));
+
+    /// <summary>
+    /// Calculates the PSI of skipped-exon events from raw read counts, I/(I + S). Events without reads are left out.
+    /// </summary>
+    /// <remarks>Not corrected for the length of the two forms; see the overload with effective lengths.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A read count is negative, NaN or infinite.</exception>
+    public static IEnumerable<SplicingEvent> FindSkippedExonEvents(
+        IEnumerable<(string GeneId, int ExonStart, int ExonEnd, double InclusionReads, double SkippingReads)> exonData)
     {
-        if (isoforms is null)
-            yield break;
+        ArgumentNullException.ThrowIfNull(exonData);
+        return FindSkippedExonEvents(exonData.Select(e =>
+            (e.GeneId, e.ExonStart, e.ExonEnd, e.InclusionReads, e.SkippingReads, 0.0, 0.0)));
+    }
 
-        var byGene = isoforms.GroupBy(i => i.GeneId);
+    /// <summary>
+    /// Calculates the PSI of skipped-exon events from read counts and the effective lengths of the two forms (rMATS
+    /// <c>IncFormLen</c>, <c>SkipFormLen</c>); see <see cref="CalculatePSI"/>. Events without reads are left out.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A read count or length is negative, NaN or infinite.</exception>
+    public static IEnumerable<SplicingEvent> FindSkippedExonEvents(
+        IEnumerable<(string GeneId, int ExonStart, int ExonEnd, double InclusionReads, double SkippingReads,
+            double InclusionEffectiveLength, double SkippingEffectiveLength)> exonData)
+    {
+        ArgumentNullException.ThrowIfNull(exonData);
+        return exonData
+            .Select(e => new SplicingEvent(
+                e.GeneId,
+                nameof(SplicingEventType.SkippedExon),
+                e.ExonStart,
+                e.ExonEnd,
+                CalculatePSI(e.InclusionReads, e.SkippingReads, e.InclusionEffectiveLength, e.SkippingEffectiveLength),
+                DeltaPSI: 0)) // needs a second sample
+            .Where(e => !double.IsNaN(e.InclusionLevel));
+    }
 
-        foreach (var gene in byGene)
+    /// <summary>
+    /// Selects the events whose PSI differs between two conditions by at least a threshold. This is an effect-size filter
+    /// without a significance test; with replicates use <see cref="TestDifferentialSplicing"/>.
+    /// </summary>
+    /// <param name="splicingData">PSI of every event in the two conditions. Events with a NaN (undefined) PSI are left out.</param>
+    /// <param name="deltaPsiThreshold">Smallest |PSI2 − PSI1| reported. Unchanged events are never reported.</param>
+    /// <returns>"IncreasedInclusion" or "IncreasedSkipping" events with the PSI of condition 2 and ΔPSI = PSI2 − PSI1.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A PSI is outside [0, 1], or the threshold is negative or not finite.</exception>
+    public static IEnumerable<SplicingEvent> DetectDifferentialSplicing(
+        IEnumerable<(string GeneId, int Start, int End, double PSI_Condition1, double PSI_Condition2)> splicingData,
+        double deltaPsiThreshold = 0.1)
+    {
+        ArgumentNullException.ThrowIfNull(splicingData);
+        RequireNonNegativeFinite(deltaPsiThreshold, nameof(deltaPsiThreshold));
+        return Select();
+
+        IEnumerable<SplicingEvent> Select()
         {
-            var transcripts = gene.ToList();
-
-            // An AS event requires two isoforms of the same gene (Wang et al. 2008).
-            if (transcripts.Count < 2)
-                continue;
-
-            // Compare every distinct unordered isoform pair within the gene.
-            for (int a = 0; a < transcripts.Count; a++)
+            foreach (var (geneId, start, end, psi1, psi2) in splicingData)
             {
-                for (int b = a + 1; b < transcripts.Count; b++)
+                RequirePsi(psi1, nameof(splicingData));
+                RequirePsi(psi2, nameof(splicingData));
+                double deltaPsi = psi2 - psi1;
+
+                if (deltaPsi != 0 && Math.Abs(deltaPsi) >= deltaPsiThreshold)
                 {
-                    var classified = ClassifyIsoformPair(gene.Key, transcripts[a], transcripts[b]);
-                    if (classified.HasValue)
-                        yield return classified.Value;
+                    yield return new SplicingEvent(
+                        GeneId: geneId,
+                        EventType: deltaPsi > 0 ? "IncreasedInclusion" : "IncreasedSkipping",
+                        Start: start,
+                        End: end,
+                        InclusionLevel: psi2,
+                        DeltaPSI: deltaPsi);
                 }
             }
         }
     }
 
-    /// <summary>
-    /// Classifies the structural difference between two isoforms of one gene into a canonical AS class.
-    /// Returns null when the two isoforms are structurally identical (no event).
-    /// </summary>
-    /// <remarks>Source: Wang et al. (2008) five-class taxonomy (SE, RI, A5SS, A3SS, MXE).</remarks>
-    private static SplicingEvent? ClassifyIsoformPair(
-        string geneId,
-        TranscriptIsoform first,
-        TranscriptIsoform second)
+    private static void RequirePsi(double psi, string parameterName)
     {
-        var exonsA = (first.Exons ?? Array.Empty<(int Start, int End)>())
-            .OrderBy(e => e.Start).ThenBy(e => e.End).ToList();
-        var exonsB = (second.Exons ?? Array.Empty<(int Start, int End)>())
-            .OrderBy(e => e.Start).ThenBy(e => e.End).ToList();
-
-        // Identical exon structure → no alternative-splicing event.
-        if (exonsA.SequenceEqual(exonsB))
-            return null;
-
-        var setA = new HashSet<(int, int)>(exonsA);
-        var setB = new HashSet<(int, int)>(exonsB);
-
-        var onlyA = exonsA.Where(e => !setB.Contains(e)).ToList();
-        var onlyB = exonsB.Where(e => !setA.Contains(e)).ToList();
-
-        // Retained intron: a unique exon in one isoform spans (covers) the intron between two consecutive
-        // exons of the other isoform — the intron is retained as exon body. Checked first because such an
-        // exon may coexist with the (now-merged) flanking exons appearing as unique on the other side.
-        // Source: Wang et al. (2008).
-        if (SpansIntron(onlyA, exonsB) || SpansIntron(onlyB, exonsA))
-        {
-            var retained = SpansIntron(onlyA, exonsB) ? FindSpanningExon(onlyA, exonsB) : FindSpanningExon(onlyB, exonsA);
-            return MakeEvent(geneId, SplicingEventType.RetainedIntron, retained, retained);
-        }
-
-        // Mutually exclusive exons: each isoform has exactly one exon the other lacks, both occupying the
-        // same internal slot between shared flanking exons (non-overlapping alternatives). Source: Wang 2008.
-        if (onlyA.Count == 1 && onlyB.Count == 1 && !Overlaps(onlyA[0], onlyB[0]))
-        {
-            return MakeEvent(geneId, SplicingEventType.MutuallyExclusiveExons, onlyA[0], onlyB[0]);
-        }
-
-        // Alternative splice site: a unique exon in one isoform shares exactly one boundary with a unique
-        // exon in the other. On the forward strand the 5′ splice site (donor) is an exon's END boundary and
-        // the 3′ splice site (acceptor) is an exon's START boundary, so:
-        //   same Start, different End  ⇒ alternative donor      ⇒ A5SS (AlternativeFivePrimeSS)
-        //   same End,   different Start ⇒ alternative acceptor   ⇒ A3SS (AlternativeThreePrimeSS)
-        // Source: Wang 2008; rMATS A5SS/A3SS coordinate convention (Xinglab/rmats-turbo).
-        if (onlyA.Count == 1 && onlyB.Count == 1)
-        {
-            var ea = onlyA[0];
-            var eb = onlyB[0];
-            if (ea.Start == eb.Start && ea.End != eb.End)
-                return MakeEvent(geneId, SplicingEventType.AlternativeFivePrimeSS, ea, eb);
-            if (ea.End == eb.End && ea.Start != eb.Start)
-                return MakeEvent(geneId, SplicingEventType.AlternativeThreePrimeSS, ea, eb);
-        }
-
-        // Otherwise: an exon present in one isoform and absent from the other is a skipped/cassette exon,
-        // the most common AS class. Source: Wang et al. (2008).
-        var diff = onlyA.Count > 0 ? onlyA[0] : onlyB[0];
-        return MakeEvent(geneId, SplicingEventType.SkippedExon, diff, diff);
-    }
-
-    /// <summary>
-    /// True when some unique exon in <paramref name="candidates"/> spans the intron between two consecutive
-    /// exons of <paramref name="otherExons"/> (the intron is retained as exon body). Source: Wang et al. (2008).
-    /// </summary>
-    private static bool SpansIntron(
-        IReadOnlyList<(int Start, int End)> candidates,
-        IReadOnlyList<(int Start, int End)> otherExons)
-        => candidates.Any(c => Spans(c, otherExons));
-
-    private static (int Start, int End) FindSpanningExon(
-        IReadOnlyList<(int Start, int End)> candidates,
-        IReadOnlyList<(int Start, int End)> otherExons)
-        => candidates.First(c => Spans(c, otherExons));
-
-    private static bool Spans((int Start, int End) exon, IReadOnlyList<(int Start, int End)> otherExons)
-    {
-        // The exon bridges two consecutive `other` exons by covering the intron between them:
-        // exon.Start ≤ left.End and exon.End ≥ right.Start, where left.End < right.Start is a real intron.
-        for (int i = 0; i + 1 < otherExons.Count; i++)
-        {
-            var left = otherExons[i];
-            var right = otherExons[i + 1];
-            if (exon.Start <= left.End && exon.End >= right.Start && left.End < right.Start)
-                return true;
-        }
-        return false;
-    }
-
-    private static bool Overlaps((int Start, int End) x, (int Start, int End) y)
-        => x.Start <= y.End && y.Start <= x.End;
-
-    private static SplicingEvent MakeEvent(
-        string geneId,
-        SplicingEventType type,
-        (int Start, int End) primary,
-        (int Start, int End) secondary)
-    {
-        // Event spans from the leftmost to the rightmost coordinate of the two affected exons.
-        int start = Math.Min(primary.Start, secondary.Start);
-        int end = Math.Max(primary.End, secondary.End);
-
-        return new SplicingEvent(
-            GeneId: geneId,
-            EventType: type.ToString(),
-            Start: start,
-            End: end,
-            InclusionLevel: double.NaN, // Inclusion level requires read counts; use CalculatePSI separately.
-            DeltaPSI: 0);
-    }
-
-    /// <summary>
-    /// Identifies potential skipped exon events.
-    /// </summary>
-    public static IEnumerable<SplicingEvent> FindSkippedExonEvents(
-        IEnumerable<(string GeneId, int ExonStart, int ExonEnd, double InclusionReads, double SkippingReads)> exonData)
-    {
-        foreach (var (geneId, start, end, inclusion, skipping) in exonData)
-        {
-            double total = inclusion + skipping;
-            if (total == 0)
-                continue;
-
-            double psi = inclusion / total; // Percent Spliced In
-
-            yield return new SplicingEvent(
-                GeneId: geneId,
-                EventType: "SkippedExon",
-                Start: start,
-                End: end,
-                InclusionLevel: psi,
-                DeltaPSI: 0); // Would need comparison sample
-        }
-    }
-
-    /// <summary>
-    /// Detects differential splicing between conditions.
-    /// </summary>
-    public static IEnumerable<SplicingEvent> DetectDifferentialSplicing(
-        IEnumerable<(string GeneId, int Start, int End, double PSI_Condition1, double PSI_Condition2)> splicingData,
-        double deltaPsiThreshold = 0.1)
-    {
-        foreach (var (geneId, start, end, psi1, psi2) in splicingData)
-        {
-            double deltaPsi = psi2 - psi1;
-
-            if (Math.Abs(deltaPsi) >= deltaPsiThreshold)
-            {
-                string eventType = deltaPsi > 0 ? "IncreasedInclusion" : "IncreasedSkipping";
-
-                yield return new SplicingEvent(
-                    GeneId: geneId,
-                    EventType: eventType,
-                    Start: start,
-                    End: end,
-                    InclusionLevel: psi2,
-                    DeltaPSI: deltaPsi);
-            }
-        }
+        // NaN is the undefined PSI of an event without reads.
+        if (psi is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(parameterName, psi, "PSI must lie in [0, 1].");
     }
 
     #endregion
@@ -1125,77 +1022,68 @@ public static partial class TranscriptomeAnalyzer
     #region Transcript Isoform Analysis
 
     /// <summary>
-    /// Identifies dominant transcript isoform for each gene.
+    /// Identifies the most expressed isoform of each gene and its share of the gene's expression (isoform fraction).
     /// </summary>
+    /// <returns>One entry per gene. The first isoform given wins a tie; the share is 0 when the gene is not expressed, and the
+    /// isoform is then arbitrary.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An expression value is negative, NaN or infinite.</exception>
     public static IEnumerable<(string GeneId, TranscriptIsoform DominantIsoform, double DominanceRatio)>
         FindDominantIsoforms(IEnumerable<TranscriptIsoform> isoforms)
     {
-        var byGene = isoforms.GroupBy(i => i.GeneId);
-
-        foreach (var group in byGene)
+        ArgumentNullException.ThrowIfNull(isoforms);
+        return isoforms.GroupBy(i => i.GeneId).Select(gene =>
         {
-            var sorted = group.OrderByDescending(i => i.Expression).ToList();
+            foreach (var isoform in gene)
+                RequireNonNegativeFinite(isoform.Expression, nameof(isoforms));
 
-            if (sorted.Count == 0)
-                continue;
-
-            var dominant = sorted[0];
-            double totalExpression = sorted.Sum(i => i.Expression);
-            double dominanceRatio = totalExpression > 0 ? dominant.Expression / totalExpression : 0;
-
-            yield return (group.Key, dominant, dominanceRatio);
-        }
+            var dominant = gene.MaxBy(i => i.Expression);
+            double total = gene.Sum(i => i.Expression);
+            return (gene.Key, dominant, total > 0 ? dominant.Expression / total : 0);
+        });
     }
 
     /// <summary>
-    /// Detects isoform switching between conditions.
+    /// Detects genes whose isoform usage shifts between two conditions: the fraction of the gene's expression rises by more than
+    /// the threshold for one isoform and falls by more than it for another.
     /// </summary>
+    /// <param name="isoformData">Isoforms with their expression in the two conditions.</param>
+    /// <param name="switchThreshold">Smallest change of the isoform fraction (exclusive).</param>
+    /// <returns>Per gene, the isoform with the largest fall, the one with the largest rise, and the sum of the two changes. The
+    /// most expressed isoform need not change. Genes not expressed in both conditions are left out.</returns>
+    /// <remarks>An effect-size filter on the difference in isoform fraction (dIF), without a significance test.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An expression value or the threshold is negative, NaN or infinite.</exception>
     public static IEnumerable<(string GeneId, string TranscriptId1, string TranscriptId2, double SwitchScore)>
         DetectIsoformSwitching(
             IEnumerable<(TranscriptIsoform Isoform, double Expression1, double Expression2)> isoformData,
             double switchThreshold = 0.3)
     {
-        var byGene = isoformData.GroupBy(d => d.Isoform.GeneId);
+        ArgumentNullException.ThrowIfNull(isoformData);
+        RequireNonNegativeFinite(switchThreshold, nameof(switchThreshold));
+        return Detect();
 
-        foreach (var group in byGene)
+        IEnumerable<(string, string, string, double)> Detect()
         {
-            var isoforms = group.ToList();
-
-            if (isoforms.Count < 2)
-                continue;
-
-            double total1 = isoforms.Sum(i => i.Expression1);
-            double total2 = isoforms.Sum(i => i.Expression2);
-
-            if (total1 == 0 || total2 == 0)
-                continue;
-
-            // Calculate usage ratios
-            var usageChanges = isoforms
-                .Select(i => (
-                    i.Isoform.TranscriptId,
-                    Usage1: i.Expression1 / total1,
-                    Usage2: i.Expression2 / total2))
-                .Select(u => (
-                    u.TranscriptId,
-                    u.Usage1,
-                    u.Usage2,
-                    Delta: u.Usage2 - u.Usage1))
-                .OrderByDescending(u => Math.Abs(u.Delta))
-                .ToList();
-
-            if (usageChanges.Count < 2)
-                continue;
-
-            // Check for significant switching
-            var increased = usageChanges.FirstOrDefault(u => u.Delta > switchThreshold);
-            var decreased = usageChanges.FirstOrDefault(u => u.Delta < -switchThreshold);
-
-            if (increased.TranscriptId != null && decreased.TranscriptId != null)
+            foreach (var gene in isoformData.GroupBy(d => d.Isoform.GeneId))
             {
-                double switchScore = Math.Abs(increased.Delta) + Math.Abs(decreased.Delta);
+                foreach (var (_, expression1, expression2) in gene)
+                {
+                    RequireNonNegativeFinite(expression1, nameof(isoformData));
+                    RequireNonNegativeFinite(expression2, nameof(isoformData));
+                }
 
-                yield return (group.Key, decreased.TranscriptId, increased.TranscriptId, switchScore);
+                double total1 = gene.Sum(i => i.Expression1);
+                double total2 = gene.Sum(i => i.Expression2);
+                if (total1 == 0 || total2 == 0)
+                    continue;
+
+                var changes = gene
+                    .Select(i => (i.Isoform.TranscriptId, Delta: i.Expression2 / total2 - i.Expression1 / total1))
+                    .ToList();
+                var increased = changes.MaxBy(c => c.Delta);
+                var decreased = changes.MinBy(c => c.Delta);
+
+                if (increased.Delta > switchThreshold && decreased.Delta < -switchThreshold)
+                    yield return (gene.Key, decreased.TranscriptId, increased.TranscriptId, increased.Delta - decreased.Delta);
             }
         }
     }

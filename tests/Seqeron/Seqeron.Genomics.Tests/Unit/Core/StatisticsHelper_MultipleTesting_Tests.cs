@@ -76,7 +76,7 @@ public class StatisticsHelper_MultipleTesting_Tests
     public void BenjaminiHochberg_MatchesRPAdjust_AndSkipsMissingValues()
     {
         // p.adjust(c(.01, NA, .04, .03, .5), "BH")
-        Assert.That(StatisticsHelper.BenjaminiHochbergAdjust(new[] { .01, double.NaN, .04, .03, .5 }),
+        Assert.That(StatisticsHelper.BenjaminiHochbergAdjust(new[] { .01, double.NaN, .04, .03, .5 }, ignoreNaN: true),
             Is.EqualTo(new[] { .04, double.NaN, .16 / 3, .16 / 3, .5 }).Within(1e-15));
         Assert.That(StatisticsHelper.BenjaminiHochbergAdjust(Array.Empty<double>()), Is.Empty);
     }
