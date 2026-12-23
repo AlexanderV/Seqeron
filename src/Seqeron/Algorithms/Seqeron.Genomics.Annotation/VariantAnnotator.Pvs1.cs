@@ -104,6 +104,7 @@ public static partial class VariantAnnotator
 
         var facts = evidence ?? new Pvs1Evidence();
         var code = geneticCode ?? StandardCode;
+        CheckReferenceAllele(variant, referenceSequence, sequenceStart);
         var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
         var effect = Evaluate(variant, model, code);
         var terms = effect.Terms;
