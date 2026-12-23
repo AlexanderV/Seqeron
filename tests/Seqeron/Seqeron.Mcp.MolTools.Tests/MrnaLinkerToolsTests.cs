@@ -86,4 +86,15 @@ public class MrnaLinkerToolsTests
         Assert.That(r.Kmers[0].Peptide, Is.EqualTo("LLEEVLLLH"));
         Assert.That(r.Kmers[10].Peptide, Is.EqualTo("HALADGVQK"));
     }
+
+    // U8 break test: Enum.TryParse accepts "Rigid, DesignedSpacer" (flags-style 1|4 = 5 = Candidate) and numeric strings;
+    // only the six documented class names are valid (Evidence Dataset D classes).
+    [TestCase("Flexible,Rigid")]
+    [TestCase("Rigid, DesignedSpacer")]
+    [TestCase("1")]
+    [TestCase("5")]
+    public void MrnaLinkerCatalogue_CompositeOrNumericClass_Rejected(string cls)
+    {
+        Assert.Throws<ArgumentException>(() => MolToolsTools.mrna_linker_catalogue(cls));
+    }
 }

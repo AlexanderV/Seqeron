@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "provenance_block",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "ProvenanceLog.RenderBlock",
+  "docRef": "Seqeron.Mcp.Workspace/Provenance.cs#L151",
+  "description": "Render the provenance records as the text block to attach to a reported result (tools in call order, envelope notes, caveat).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records; omit for all." }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "string",
+    "description": "The rendered block: a 'Provenance' title line, one numbered 'N) tool(param=value, ...) -> status = s, outputs = [...]' line per call in call order, an 'Envelope:' line and a 'Caveat:' line."
+  },
+  "errors": [
+    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." }
+  ],
+  "examples": [
+    {
+      "name": "Two calls",
+      "input": {},
+      "output": "Provenance\n1) diversity_statistics(k=21) \u2192 status = ok, outputs = [out/diversity.tsv]\n2) fst(estimator=hudson) \u2192 status = failed, outputs = []\nEnvelope: LimitationPolicy: Strict\nCaveat: Research-grade, alpha, not for clinical or diagnostic use.\n"
+    },
+    {
+      "name": "Only the last call, which recorded no envelope note",
+      "input": { "last": 1 },
+      "output": "Provenance\n1) fst(estimator=hudson) \u2192 status = failed, outputs = []\nEnvelope: none guarded\nCaveat: Research-grade, alpha, not for clinical or diagnostic use.\n"
+    }
+  ]
+}
