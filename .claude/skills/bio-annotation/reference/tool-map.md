@@ -235,6 +235,9 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
 | `align_bisulfite_reads` | A | Bismark-style alignment of single-end bisulfite reads | `EpigeneticsAnalyzer.AlignBisulfiteReads` |
 | `methylation_from_bisulfite_reads` | A | Align bisulfite reads (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
+| `aimer_get_bin` | A | AIMER per-bin EM split of reads into hyper-/hypo-methylated groups | `EpigeneticsAnalyzer.CallAimerBin` |
+| `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
+| `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
@@ -325,7 +328,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_orthologs` | X | Best-hit ortholog pairs | `ComparativeGenomics.FindOrthologs` |
 | `find_reciprocal_best_hits` | X | RBH pairs | `ComparativeGenomics.FindReciprocalBestHits` |
 | `find_syntenic_blocks` | X | Collinear ortholog runs | `ComparativeGenomics.FindSyntenicBlocks` |
-| `find_conserved_clusters` | X | Common-interval gene clusters | `ComparativeGenomics.FindConservedClusters` |
+| `find_conserved_clusters` | X | Common-interval gene clusters; gene teams (maxGap > 0) | `ComparativeGenomics.FindConservedClusters` |
 | `generate_dot_plot` | X | Matching k-mer coordinates | `ComparativeGenomics.GenerateDotPlot` |
 | `reversal_distance` | X | Exact reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
 

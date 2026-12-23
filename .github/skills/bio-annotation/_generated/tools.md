@@ -167,6 +167,9 @@
 | `validate_dot_bracket` | Analysis | `RnaSecondaryStructure.ValidateDotBracket` | [doc](../../../../docs/mcp/tools/analysis/validate_dot_bracket.md) |
 | `windowed_complexity` | Analysis | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../../../docs/mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | Analysis | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../../../docs/mcp/tools/analysis/windowed_gc_skew.md) |
+| `aimer_bin_extension` | Annotation | `EpigeneticsAnalyzer.ExtendAimerBins` | [doc](../../../../docs/mcp/tools/annotation/aimer_bin_extension.md) |
+| `aimer_get_amr` | Annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_amr.md) |
+| `aimer_get_bin` | Annotation | `EpigeneticsAnalyzer.CallAimerBin` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_bin.md) |
 | `align_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | Annotation | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../../../docs/mcp/tools/annotation/align_mirna_to_target.md) |
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |

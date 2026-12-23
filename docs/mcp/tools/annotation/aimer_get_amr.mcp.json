@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "aimer_get_amr",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ScoreAimerRegions",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L374",
+  "description": "AIMER get_amr: logistic probability that an extended region is an imprinting-like AMR from its diff score, length, largest CpG count and minor fraction, with optional gene (TSS +/- tssWindow), known imprinted DMR and tissue-specific gene annotation, and removal of regions annotated to excludedTissue. The five logistic coefficients are not published (Luo et al. 2024 names the four predictors only) and must be supplied; results are ordered by decreasing probability.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "description": "Regions of aimer_bin_extension",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            },
+            "maxCpG": {
+              "type": "integer"
+            },
+            "ratio": {
+              "type": "number"
+            },
+            "binCount": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "score",
+            "maxCpG",
+            "ratio",
+            "binCount"
+          ]
+        }
+      },
+      "model": {
+        "description": "Logistic coefficients: p = 1/(1+exp(-(intercept + score*Score + length*Length + cpG*MaxCpG + ratio*Ratio)))",
+        "type": "object",
+        "properties": {
+          "intercept": {
+            "type": "number"
+          },
+          "score": {
+            "type": "number"
+          },
+          "length": {
+            "type": "number"
+          },
+          "cpG": {
+            "type": "number"
+          },
+          "ratio": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "intercept",
+          "score",
+          "length",
+          "cpG",
+          "ratio"
+        ]
+      },
+      "genes": {
+        "description": "Optional genes (TSS annotation)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "name",
+            "chromosome",
+            "start",
+            "end"
+          ]
+        },
+        "default": null
+      },
+      "knownDmrs": {
+        "description": "Optional known imprinted DMRs",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "name"
+          ]
+        },
+        "default": null
+      },
+      "tissueGenes": {
+        "description": "Optional tissue -> tissue-specific genes (needs genes)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "tissue": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "required": [
+            "tissue",
+            "genes"
+          ]
+        },
+        "default": null
+      },
+      "excludedTissue": {
+        "description": "Drop regions annotated to this tissue (needs tissueGenes)",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "tssWindow": {
+        "description": "Half-width of the TSS window, bp",
+        "type": "integer",
+        "default": 3000
+      }
+    },
+    "required": [
+      "regions",
+      "model"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "amrs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "region": {
+              "type": "object",
+              "properties": {
+                "chromosome": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "integer"
+                },
+                "end": {
+                  "type": "integer"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "maxCpG": {
+                  "type": "integer"
+                },
+                "ratio": {
+                  "type": "number"
+                },
+                "binCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "chromosome",
+                "start",
+                "end",
+                "score",
+                "maxCpG",
+                "ratio",
+                "binCount"
+              ]
+            },
+            "probability": {
+              "type": "number"
+            },
+            "genes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "knownDmrs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tissues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "region",
+            "probability",
+            "genes",
+            "knownDmrs",
+            "tissues"
+          ]
+        }
+      }
+    },
+    "required": [
+      "amrs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "regions or model is null"
+    },
+    {
+      "code": 1003,
+      "message": "tssWindow is negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Annotated region with a caller-supplied logistic model",
+      "input": {
+        "regions": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1700,
+            "score": 0.96,
+            "maxCpG": 15,
+            "ratio": 0.4875,
+            "binCount": 2
+          }
+        ],
+        "model": {
+          "intercept": -1.0,
+          "score": 0,
+          "length": 0.001,
+          "cpG": 0,
+          "ratio": 0
+        },
+        "genes": [
+          {
+            "name": "Peg10",
+            "chromosome": "chr1",
+            "start": 3000,
+            "end": 4000
+          }
+        ],
+        "knownDmrs": [
+          {
+            "chromosome": "chr1",
+            "start": 1500,
+            "end": 1600,
+            "name": "gdmr"
+          }
+        ],
+        "tissueGenes": [
+          {
+            "tissue": "Lung",
+            "genes": [
+              "Peg10"
+            ]
+          }
+        ]
+      },
+      "output": {
+        "amrs": [
+          {
+            "region": {
+              "chromosome": "chr1",
+              "start": 1000,
+              "end": 1700,
+              "score": 0.96,
+              "maxCpG": 15,
+              "ratio": 0.4875,
+              "binCount": 2
+            },
+            "probability": 0.4255574831883411,
+            "genes": [
+              "Peg10"
+            ],
+            "knownDmrs": [
+              "gdmr"
+            ],
+            "tissues": [
+              "Lung"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -58,6 +58,7 @@
 | `GetGenesDisruptedByChain(chain, svs, genes, margin)` | OncologyAnalyzer | Canonical | Source 7. |
 | `DetectTemplatedInsertions(svs, options)` | OncologyAnalyzer | Canonical | gGnome `tic()` (Source 6). |
 | `ClassifyAmplicons(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `amp()` (Source 6). |
+| `DetectSimpleRearrangements(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `simple()` and preprint methods (Source 6). |
 | `ClassifyFragmentJoin(sv)` | OncologyAnalyzer | Canonical | Strand table of the four join types. |
 | `KolmogorovSmirnovExponentialPValue`, `BinomialTestTwoSidedPValue`, `ChiSquareUniformPValue` | StatisticsHelper | Canonical | R `ks.test`, `binom.test`, `chisq.test`. |
 | `ComplexRearrangementResult` / `ComplexRearrangementType` / `ChromothripsisConfidence` | OncologyAnalyzer | Internal | Output records/enums (tested via canonical methods). |
@@ -132,6 +133,9 @@
 | G2 | One-base insertion independent of the order; invalid input | API (declared difference) |
 | H1 | `OncologyAnalyzer_ClassifyAmplicons_Tests`: the four classes at both sides of each limit, clusters, tiny junctions, unclassified | gGnome `amp()` rules and output |
 | H2 | Invalid input | API |
+| I1 | `OncologyAnalyzer_DetectSimpleRearrangements_Tests`: inversion, inverted duplication, overlap at one base, copy-number and third-junction rules | gGnome `simple()` output |
+| I2 | Translocations: single, reciprocal pair at 1 / 20,001 / 20,002 bp, other translocations, other junctions at 1,000,000 / 1,000,001 bp | preprint methods; `simple()` output for single ones |
+| I3 | Invalid input | API |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 

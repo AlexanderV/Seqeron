@@ -224,9 +224,9 @@ All synteny tests consolidated in `ChromosomeAnalyzer_Synteny_Tests.cs`.
 
 ### 6.2 Final State
 
-| File | Role | Test Count |
+| File | Role | Cases |
 |------|------|------------|
-| `ChromosomeAnalyzer_Synteny_Tests.cs` | Canonical | 19 |
+| `ChromosomeAnalyzer_Synteny_Tests.cs` | Canonical | M1–M31, S1–S5 |
 | Invariant tests | ✅ Covered | Added |
 
 ### 6.2 Test Quality

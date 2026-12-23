@@ -299,6 +299,18 @@ public class VariantAnnotator_MutationKillers6_Tests
     }
 
     [Test]
+    public void FindConservedElements_Defaults_JoinAdjacentPositionsOnlyAndKeepEveryRun()
+    {
+        // bedtools 2.31.1 merge -d 0 of chr1 positions 1, 2, 4 (0-based half-open) gives 1-2 and 4-4.
+        var scores = Run("chr1", 1, 2, 0.9).Concat(Run("chr1", 4, 4, 0.9)).ToList();
+
+        var elems = FindConservedElements(scores, threshold: 0.8).Select(e => (e.Start, e.End)).ToList();
+
+        Assert.That(elems, Is.EqualTo(new[] { (1, 2), (4, 4) }));
+        Assert.That(FindConservedElements(scores, 0.8, maxGap: 2).Single().End, Is.EqualTo(4));
+    }
+
+    [Test]
     public void FindConservedElements_ThresholdIsInclusive()
     {
         // PhastCons exactly == threshold counts as conserved (≥, not >).

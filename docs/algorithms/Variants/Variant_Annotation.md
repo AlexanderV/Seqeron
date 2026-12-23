@@ -21,6 +21,9 @@ release/115 predicates (`VariationEffect.pm`, `BaseTranscriptVariationAllele::_i
 - `referenceSequence[0]` is genomic position `sequenceStart`; bases outside it read as N. Without a reference,
   coding substitutions are `coding_sequence_variant` and indels are classified by length.
 - Genetic code is a parameter (default NCBI table 1).
+- Incomplete CDS: `Transcript.CdsPhase` (GFF3 phase of the first CDS segment) pads the CDS with N as
+  `translateable_seq` does; `CdsStartNotFound` / `CdsEndNotFound` (`cds_start_NF` / `cds_end_NF`) switch off the
+  start / stop codon predicates. CDS bounds outside the exons throw.
 - Upstream / downstream distance 5000 bp; otherwise `intergenic_variant`.
 
 `PredictEffect` treats the input as a CDS starting at its initiation codon (a change of that codon is
@@ -38,7 +41,8 @@ substitution model (`NeutralModel.Hky85` or six exchangeabilities), normalised t
 | PhastCons | posterior of the conserved state of the two-state phylo-HMM (Siepel et al. 2005), columns with fewer than 2 non-N characters cannot be conserved | phastCons |
 
 `PredictConservedElements` returns the Viterbi conserved segments. `FindConservedElements` is a plain threshold
-segmentation of already computed scores (`maxGap`, `minLength`).
+segmentation of already computed scores: a value filter (`threshold`, chosen by the caller) followed by
+`bedtools merge -d (maxGap - 1)` and a minimum length (`minLength`, default 1; `maxGap`, default 1).
 
 ## 3. Classification and other methods
 

@@ -173,11 +173,25 @@ All in-scope cases ✅ (11 cases + cleanup). Count of ✅ = total in-scope cases
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | `maxGap` parameter retained for API/MCP compatibility; validated behaviour is the strict gap-free common-interval model (gene-teams gapped extension not implemented — source not retrievable). API-shape only. | Method signature |
+| 1 | `maxGap` counts intervening genes (position = gene rank within a chromosome); 0 = common intervals, > 0 = gene teams. | Method signature |
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. **Decision:** Implement the strict common-interval model (Uno & Yagiura 2000; Heber & Stoye 2001) as the canonical, validated behaviour. `maxGap` is kept in the signature for backward/MCP compatibility but is not used to relax the strict contiguity contract (Assumption 1). The gene-teams δ-gap generalisation (Bergeron, Corteel & Raffinot 2002) is out of scope because its source could not be retrieved in this session.
+1. **Decision:** `maxGap` = 0 (default) reports all common intervals (Uno & Yagiura 2000; Heber & Stoye 2001); `maxGap` > 0 reports gene teams (Béal et al. 2004; He & Goldwasser 2005).
 2. **Decision:** Cluster identity is the set of ortholog-group labels (deduplicated). Output order of clusters is sorted canonically for determinism (INV-05).
+
+---
+
+## Addendum 2026-12-23 (review B18, F33–F35)
+
+`maxGap` is now honoured (gene teams, He & Goldwasser 2005); (it was accepted and ignored before).
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| G1 | `FindGeneTeams_HeGoldwasserExample12_ReturnsPublishedTeams` | {a,b}, {d,e}, {a,d,e} at maxGap 1 (He & Goldwasser, Example 12) |
+| G2 | `FindConservedClusters_InsertedGene_RecoveredOnlyWithMaxGap` | gap 0: {a,b}; gap 1: {a,b,c}; negative throws |
+| G3 | `FindConservedClusters_ClusterDoesNotSpanChromosomes` | empty (a chromosome is one gene sequence) |
+| G4 | `FindConservedClusters_SimplePermutationOf2000Genes_ReturnsWholeSetOnly` | whole set only (simple permutation) |
+| G5 | MCP `FindConservedClusters_MaxGap_ReturnsGeneTeamAcrossInsertedGene` | {g1,g2} vs {g1,g2,g3} |

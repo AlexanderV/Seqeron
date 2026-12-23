@@ -113,6 +113,7 @@
 | S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
+| S04 | NonSeekableInput_Tests | Path readers on a FIFO (plain, gzip, BGZF, truncated); VCF file readers stream; `ValidateFile` equals `Validate` on out-of-order duplicates (B20 F138, F139) |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |
 | S05 | GetAlleleDepth_ReturnsDepths | AD field handling |
 | S06 | ClassifyVariant_MNP_ReturnsMnp | MNP classification |
@@ -300,3 +301,5 @@ PSL, which the 4.4 text requires and that tool accepts.
   offsets, a wrong CRC, trailing data and corrupt blocks.
 - `VcfParser_ReservedValueRules_Tests`: SVTYPE, SVLEN before 4.4, AA / INFO characters, END, VCF 4.5 definitions
   and local alleles.
+- `VcfParser_BaseModification_Tests` (F137): VCF 4.5 `Number=M` counts (the specification's four example records and
+  its counting rules), GT requirement, 0..1 fractions, ID suffix.

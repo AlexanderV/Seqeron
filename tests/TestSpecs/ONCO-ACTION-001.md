@@ -121,6 +121,8 @@
 | X3 | Removal of alternative alleles (12 published cases), substitutions of a replacement, sorting | AlterationUtilsTest |
 | X4 | Hotspots: 26 rows, GRCh38 exceptions | HotspotUtilsTest, hotspots_v2_and_3d.txt |
 | X5 | Inferred effect, hotspot cap, pathogenicity, ranges of any variant, categories, tags, evidence without alleles | derived from IndicatorUtils, AlterationBoImpl, TagEvidenceMatcher |
+| X6 | Effect on the protein function: one allele, own effect, agreeing and disagreeing alleles, ranges and their order, residue, hotspot, germline | MainUtilsTest, `action_mutation_effect_oracle.py` |
+| T10 | KRAS/NRAS wildtype: colorectal subtype and main type, other types, no type, other gene or alteration; the queried name counts | IndicatorUtils (no published test) |
 | S7 | Equal levels keep the input order (60 rows) | annotator columns |
 | S8 | Undefined level ranks as None | `LevelUtils.compareLevel` |
 | F1 | 2 000 random row sets: order independence, INV-07, INV-08 (`OncologyActionabilityFuzzTests`) | rules above |

@@ -2,7 +2,7 @@ using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
-// Rank-based differential splicing test (SUPPA2 diffSplice --method classical; Trincado et al. 2018, Genome Biology 19:40).
+// Rank-based differential splicing test (SUPPA2 diffSplice --method classical; Trincado et al. 2018, Genome Biology 19:40; MIT, see Data/TranscriptomeAnalyzer.LICENSE.md).
 public static partial class TranscriptomeAnalyzer
 {
     /// <summary>Result of the rank test of one event.</summary>

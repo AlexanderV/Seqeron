@@ -409,7 +409,7 @@ public class VariantAnnotatorTests
             .Select(i => new VariantAnnotator.ConservationScore("chr1", i * 10, 5.0, 0.95, 4.0, 10))
             .ToList();
 
-        var elements = VariantAnnotator.FindConservedElements(scores, threshold: 0.8, minLength: 10).ToList();
+        var elements = VariantAnnotator.FindConservedElements(scores, threshold: 0.8, minLength: 10, maxGap: 10).ToList();
 
         Assert.That(elements, Has.Count.EqualTo(1));
         Assert.That(elements[0].Score, Is.GreaterThan(0.9));
@@ -620,7 +620,7 @@ public class VariantAnnotatorTests
     public void FindConservedElements_EmptyInput_ReturnsEmpty()
     {
         var elements = VariantAnnotator.FindConservedElements(
-            new List<VariantAnnotator.ConservationScore>()).ToList();
+            new List<VariantAnnotator.ConservationScore>(), threshold: 0.8).ToList();
 
         Assert.That(elements, Is.Empty);
     }

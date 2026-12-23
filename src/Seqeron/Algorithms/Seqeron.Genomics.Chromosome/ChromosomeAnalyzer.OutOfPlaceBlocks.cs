@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Chromosome;
 
 public static partial class ChromosomeAnalyzer
 {
-    // SyRI 1.x constants (syri.py, tdfunc.pyx).
+    // SyRI 1.x constants (syri.py, tdfunc.pyx; MIT, see Resources/ChromosomeAnalyzer.LICENSE.md).
     private const int MaxExhaustiveCandidates = 49;
     private const int MinScoreIncrease = 1000;           // unique bases that justify one more event
     private const int SamplingRounds = 100;

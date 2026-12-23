@@ -1133,8 +1133,7 @@ public static partial class GffParser
     /// </summary>
     public static void WriteToFile(string filePath, IEnumerable<GffRecord> records, GffFormat format = GffFormat.GFF3)
     {
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records, format);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records, format));
     }
 
     /// <summary>

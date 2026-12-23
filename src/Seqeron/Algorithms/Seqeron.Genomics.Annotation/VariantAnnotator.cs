@@ -161,7 +161,9 @@ public static partial class VariantAnnotator
         string? Id = null);
 
     /// <summary>
-    /// Transcript information for annotation.
+    /// Transcript information for annotation. Coordinates are 1-based, closed, on the forward strand;
+    /// <c>CdsStart</c> / <c>CdsEnd</c> are the genomically lowest / highest coding bases (stop codon included)
+    /// and must both lie in exons, or both be null for a non-coding transcript.
     /// </summary>
     public readonly record struct Transcript(
         string TranscriptId,
@@ -174,7 +176,24 @@ public static partial class VariantAnnotator
         IReadOnlyList<(int Start, int End)> Exons,
         IReadOnlyList<(int Start, int End)> CodingExons,
         int? CdsStart,
-        int? CdsEnd);
+        int? CdsEnd)
+    {
+        /// <summary>
+        /// GFF3 / GTF phase (column 8) of the first CDS segment in transcript order: the number of bases (0, 1 or 2)
+        /// to skip to reach the first complete codon. It is non-zero only for a CDS with an incomplete 5' end
+        /// (GENCODE <c>cds_start_NF</c>). As Ensembl and VEP do, the CDS is then padded on the 5' side with
+        /// <c>(3 − phase) % 3</c> N, so the first codon translates to X and CDS / protein positions count the padding.
+        /// </summary>
+        public int CdsPhase { get; init; }
+
+        /// <summary>The start codon of the CDS is not annotated (Ensembl attribute <c>cds_start_NF</c>):
+        /// <c>start_lost</c> and <c>start_retained_variant</c> are not called.</summary>
+        public bool CdsStartNotFound { get; init; }
+
+        /// <summary>The stop codon of the CDS is not annotated (Ensembl attribute <c>cds_end_NF</c>): the last bases
+        /// of the CDS are not treated as a stop codon.</summary>
+        public bool CdsEndNotFound { get; init; }
+    }
 
     /// <summary>
     /// Variant annotation result.
@@ -987,16 +1006,18 @@ public static partial class VariantAnnotator
     // CalculateConservation / PredictConservedElements: VariantAnnotator.Conservation.cs.
 
     /// <summary>
-    /// Threshold segmentation of per-position scores: joins positions with PhastCons ≥
-    /// <paramref name="threshold"/> that are at most <paramref name="maxGap"/> positions apart and keeps spans
-    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions.
+    /// Threshold segmentation of per-position scores: keeps the positions with PhastCons ≥
+    /// <paramref name="threshold"/>, joins those at most <paramref name="maxGap"/> positions apart and keeps spans
+    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions. This is
+    /// a value filter followed by <c>bedtools merge -d (maxGap − 1) -c … -o mean</c>; the defaults join adjacent
+    /// positions only and drop nothing. No published cut-off exists for PhastCons, so the caller chooses it.
     /// (phastCons' own element prediction is <see cref="PredictConservedElements"/>.)
     /// </summary>
     public static IEnumerable<(string Chromosome, int Start, int End, double Score)> FindConservedElements(
         IEnumerable<ConservationScore> scores,
-        double threshold = 0.8,
-        int minLength = 20,
-        int maxGap = 10)
+        double threshold,
+        int minLength = 1,
+        int maxGap = 1)
     {
         ArgumentNullException.ThrowIfNull(scores);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxGap, 1);

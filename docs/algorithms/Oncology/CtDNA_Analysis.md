@@ -39,11 +39,11 @@ position called:              fragments ≥ k*, with k* fixed or the smallest k 
 positive test (≥ r calls):    Σ_{i<r} P(C₁ = i)·P(C₀ ≥ r − i) + P(C₁ ≥ r)
 ```
 
-C₁ and C₀ are the binomial numbers of called positions among the covered tumour mutations and the other panel positions. Specificity (no tumour) and sensitivity average this probability over the percentiles of the gamma-distributed plasma DNA concentration; for a tumour of M cells, T is Poisson with mean M·d·q_d / (ε + b − d), ε = ln 2 / half-life.
+C₁ and C₀ are the binomial numbers of called positions among the covered tumour mutations and the other panel positions. Specificity (no tumour) and sensitivity average this probability over the percentiles of the gamma-distributed plasma DNA concentration; for a tumour of M cells, T is Poisson with mean M·λ / (ε + b − d), ε = ln 2 / half-life, λ = d·q_d + q_n + b·q_b (apoptosis, necrosis, division; by default only q_d is not 0).
 
 The p-value threshold for a requested false-positive rate α is the largest attainable p-value t with mean P(positive test without a tumour | t) ≤ α over the plasma DNA percentiles (α is divided by 365/interval for repeated tests). Benign lesions can add mutated positions with p₁ computed from their own allele fraction.
 
-**Fragment sizes.** ctDNA fragments are shorter than other cfDNA, with the largest enrichment at 90–150 bp [9]. From supplied fragment lengths the library computes the features of [9], with P(a–b) the share of all fragments of a to b bp, ends included: P(20–150), P(100–150), P(160–180), P(180–220), P(250–320), the ratios P(20–150)/P(160–180), P(100–150)/P(163–169), P(20–150)/P(180–220), and the amplitude of the 10 bp oscillation. The amplitude is the sum of the heights (shares) at the peaks 81, 92, 102, 112, 122, 134, 144 bp minus the sum at the valleys 84, 96, 106, 116, 126, 137, 148 bp; a peak is the largest value within ±2 bp [10]. The short/long ratio of DELFI is 100–150 over 151–220 bp [11].
+**Fragment sizes.** ctDNA fragments are shorter than other cfDNA, with the largest enrichment at 90–150 bp [9]. From supplied fragment lengths the library computes the features of [9], with P(a–b) the share of all fragments of a to b bp, ends included: P(20–150), P(100–150), P(160–180), P(180–220), P(250–320), the ratios P(20–150)/P(160–180), P(100–150)/P(163–169), P(20–150)/P(180–220), and the amplitude of the 10 bp oscillation. The amplitude is the sum of the heights (shares) at the peaks 81, 92, 102, 112, 122, 134, 144 bp minus the sum at the valleys 84, 96, 106, 116, 126, 137, 148 bp; a peak is the largest value within ±2 bp [10]. The short/long ratio of DELFI is 100–150 over 151–220 bp [11]; the paper takes it per 5 Mb window after a GC correction, the library over the lengths it is given.
 
 **Mass → genome equivalents.** One haploid human genome = 3.3 pg of DNA [5]; therefore genome equivalents = mass(ng) · 1000 / 3.3 (≈ 303 GE per ng) [6].
 
@@ -104,7 +104,7 @@ The p-value threshold for a requested false-positive rate α is the largest atta
 | `CalculateCtDnaPanelDetection` | `CtDnaPanelDetection` | probability of a positive panel test; fragments required per call |
 | `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents` | `double` | averages over the plasma DNA (and Poisson tumour) percentiles |
 | `CalculateCtDnaPValueThreshold` | `double` | calling threshold in (0, 1] for a requested false-positive rate |
-| `ExpectedCirculatingTumorGenomes` | `double` | M·d·q_d / (ε + b − d) |
+| `ExpectedCirculatingTumorGenomes` | `double` | M·(d·q_d + q_n + b·q_b) / (ε + b − d) |
 | `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | `double` | PPV / NPV at a given prevalence; NaN when 0/0 |
 
 ### 3.3 Preconditions and Validation
@@ -237,7 +237,7 @@ double tf = OncologyAnalyzer.CalculateTumorFraction(variants); // 2 * 0.15 = 0.3
 ## 8. References
 
 1. Newman A.M., Bratman S.V., To J., et al. 2014. An ultrasensitive method for quantitating circulating tumor DNA with broad patient coverage (CAPP-Seq). Nature Medicine 20(5):548–554. https://doi.org/10.1038/nm.3519
-2. Avanzini S., Kurtz D.M., Chabon J.J., et al. 2020. A mathematical model of ctDNA shedding predicts tumor detection size. Science Advances 6(50):eabc4308. https://doi.org/10.1126/sciadv.abc4308 (detection equations corroborated verbatim via US Patent 11,085,084 B2, https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084)
+2. Avanzini S., Kurtz D.M., Chabon J.J., et al. 2020. A mathematical model of ctDNA shedding predicts tumor detection size. Science Advances 6(50):eabc4308. https://doi.org/10.1126/sciadv.abc4308 (shedding model and panel test, full text PMC7732186; the closed form 1 − e^(−n·d·k) is from US Patent 11,085,084 B2, https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084)
 3. Newman et al. 2014, CAPP-Seq full text. https://pmc.ncbi.nlm.nih.gov/articles/PMC4016134/
 4. Antonello A., et al. 2024. CNAqc: quality control for cancer copy-number and purity. Genome Biology 25:38. https://doi.org/10.1186/s13059-024-03170-5
 5. Devonshire A.S., Whale A.S., Gutteridge A., et al. 2014. Towards standardisation of cell-free DNA measurement in plasma. Anal Bioanal Chem. https://pmc.ncbi.nlm.nih.gov/articles/PMC4182654/
@@ -246,4 +246,4 @@ double tf = OncologyAnalyzer.CalculateTumorFraction(variants); // 2 * 0.15 = 0.3
 8. Reiter J.G., Avanzini S. ctdna 0.1.2 (commit a23aa0ca). https://github.com/reiterlab/ctdna
 9. Mouliere F., et al. 2018. Enhanced detection of circulating tumor DNA by fragment size analysis. Science Translational Medicine 10(466):eaat4921. https://pmc.ncbi.nlm.nih.gov/articles/PMC6483061/
 10. Mouliere F., et al. 2018. Detection of cell-free DNA fragmentation and copy number alterations in cerebrospinal fluid from glioma patients. EMBO Molecular Medicine 10(12):e9323. https://pmc.ncbi.nlm.nih.gov/articles/PMC6284385/
-11. Cristiano S., et al. 2019. Genome-wide cell-free DNA fragmentation in patients with cancer. Nature 570:385-389 (paper not opened; bounds taken from finaletoolkit 1.1.0 `_delfi.py`).
+11. Cristiano S., et al. 2019. Genome-wide cell-free DNA fragmentation in patients with cancer. Nature 570:385-389 (full text PMC6774252; same bounds in finaletoolkit 1.1.0 `_delfi.py`).

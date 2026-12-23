@@ -3186,12 +3186,12 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_clusters", Title = "Comparative — Conserved Gene Clusters", ReadOnly = true)]
-    [Description("Gene clusters preserved across multiple genomes. Returns lists of ortholog-group IDs per cluster.")]
+    [Description("Gene clusters conserved in all genomes, as lists of ortholog-group IDs. maxGap=0 (default): all common intervals (contiguous in every genome). maxGap>0: gene teams, i.e. maximal sets whose members are at most maxGap other genes apart in every genome. genomeId names the chromosome.")]
     public static FindConservedClustersResult FindConservedClusters(
         [Description("Genes per genome (one array per genome).")] GeneInput[][] genomes,
         [Description("Mapping from gene id to ortholog-group id.")] Dictionary<string, string> orthologGroups,
         [Description("Minimum cluster size (default 3).")] int minClusterSize = 3,
-        [Description("Maximum gap between cluster members (default 2).")] int maxGap = 2)
+        [Description("Maximum number of other genes between neighbouring cluster members (default 0 = contiguous).")] int maxGap = 0)
     {
         if (genomes is null || genomes.Length == 0)
             throw new ArgumentException("At least one genome is required", nameof(genomes));

@@ -76,6 +76,9 @@ public static partial class VcfParser
     [GeneratedRegex("^(DP|AD)?M([0-9]+[ACGTUN]|5mC|5hmC|5fC|5caC|5hmU|5fU|5caU|6mA|8oxoG|XaoN)$")]
     private static partial Regex BaseModificationRegex();
 
+    // The base a Number=M key is about is the last character of its ID.
+    private static bool IsModificationBase(string key) => key.Length > 0 && key[^1] is 'A' or 'C' or 'G' or 'T' or 'U' or 'N';
+
     private static bool TryGetReserved(string fileFormat, bool info, string id, out (string Number, string Type) reserved)
     {
         reserved = default;

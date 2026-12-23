@@ -5,8 +5,8 @@ ploidy) and `GenomeAssemblyAnalyzer.*` (assembly QC / contiguity / gaps / comple
 Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-origin are on the
 **analysis** server (see `bio-annotation`) — listed at the bottom for convenience.
 
-> Coordinates: gap / band / region outputs are typically **1-based inclusive `[start,end]`** as
-> documented per tool. Depth-bin positions are `position / binSize`. Always confirm in the tool doc.
+> Coordinates: 0-based. `end` is **inclusive** for gaps, contigs, suspicious regions and depth bins, **exclusive** for bands,
+> heterochromatin, centromeres and telomeric repeats. Depth-bin positions are `position / binSize`. Always confirm in the tool doc.
 
 ## Karyotype / ploidy / aneuploidy
 
