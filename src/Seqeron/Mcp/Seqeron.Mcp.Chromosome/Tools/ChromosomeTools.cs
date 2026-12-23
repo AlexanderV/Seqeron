@@ -151,7 +151,7 @@ public partial class ChromosomeTools
     [Description("Find constitutive-heterochromatin DNA by its repeats: alpha satellite, human satellites 1A/1B/2/3, beta, gamma and other centromeric satellites, and terminal telomere repeats. Optionally also tandem arrays of unknown families (other species).")]
     public static HeterochromatinRegionsResult FindHeterochromatinRegions(
         [Description("DNA sequence.")] string sequence,
-        [Description("Minimum bases inside repeat copies of a region (default 3000).")] int minRepeatLength = 3_000,
+        [Description("Minimum bases inside repeat copies of a region (default 2000).")] int minRepeatLength = 2_000,
         [Description("Largest distance in bp between neighbouring copies of a region (default 5000).")] int maxGap = 5_000,
         [Description("Also report tandem arrays of unknown families (units of 5-500 bp) of at least this length in bp. Omit to skip this search.")] int? minUnclassifiedLength = null)
     {

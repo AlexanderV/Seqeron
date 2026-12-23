@@ -18,7 +18,8 @@ public class ChromosomeAnalyzer_Centromere_Tests
 
     private static string Random(int length, int seed) => SyntheticSatellite.Random(length, seed);
 
-    private static string Satellite(int length, int period = 171, int seed = 1) =>
+    /// <summary>The seed differs from those of the flanks, which would otherwise start with a copy of the monomer.</summary>
+    private static string Satellite(int length, int period = 171, int seed = 1000) =>
         SyntheticSatellite.Array(length, period, seed);
 
     private static CentromereSearchParameters Limits(int minRegionLength, int maxGap) =>
@@ -332,6 +333,45 @@ public class ChromosomeAnalyzer_Centromere_Tests
             Assert.That(candidates, Has.Count.EqualTo(3));
             Assert.That(candidates.Select(c => c.Monomer).Distinct().Count(), Is.EqualTo(expectedFamilies));
         });
+    }
+
+    // Ten single copies, 129 bp apart, between two arrays 3 kb apart and one 500 bp after them.
+    [TestCase(17, true)]  // identity 1 - 17/171 = 0.90
+    [TestCase(60, false)] // 0.65, limit 0.8
+    public void FindCentromereCandidates_CopiesOutsideTheArrays_BelongToTheRegion(int substitutions, bool found)
+    {
+        string monomer = Random(171, 10);
+        string copy = SyntheticSatellite.Mutate(monomer, substitutions);
+        string reverse = DnaSequence.GetReverseComplementString(copy);
+        string between = string.Concat(Enumerable.Range(0, 10).Select(i => Random(129, 100 + i) + (i % 2 == 0 ? copy : reverse)))
+            + Random(129, 110);
+        string sequence = Random(5000, 1) + SyntheticSatellite.Tile(monomer, 5130) + between
+            + SyntheticSatellite.Tile(monomer, 5130) + Random(500, 2) + copy + Random(5000, 3);
+
+        var region = FindCentromereCandidates("chr1", sequence, Limits(3000, 4000)).Single();
+
+        int arrays = 2 * 5130;
+        Assert.Multiple(() =>
+        {
+            AssertRegion(region, 5000, 5000 + arrays + 3129 + (found ? 671 : 0));
+            Assert.That(region.RepeatLength, Is.EqualTo(arrays + (found ? 11 * 171 : 0)).Within(3 * EdgeTolerance));
+            Assert.That(region.FamilyLength, Is.EqualTo(arrays).Within(3 * EdgeTolerance), "abundance counts tandem arrays");
+        });
+    }
+
+    // Dispersed repeats can also form short arrays (Alu fragments on human chromosomes).
+    [Test]
+    public void FindCentromereCandidates_DispersedCopies_NeitherRankNorFormRegions()
+    {
+        string dispersed = SyntheticSatellite.Random(130, 20);
+        string copies = string.Concat(Enumerable.Range(0, 100).Select(i => dispersed + Random(170, 200 + i)));
+        string sequence = copies + Random(5000, 1) + SyntheticSatellite.Tile(dispersed, 3900) + Random(5000, 2) + Satellite(6000)
+            + Random(5000, 3);
+
+        var candidates = FindCentromereCandidates("chr1", sequence, Limits(3000, 1000));
+
+        Assert.That(candidates.Select(c => c.Monomer.Length), Is.EqualTo(new[] { 171, 130 }));
+        AssertRegion(candidates[1], 35_000, 38_900);
     }
 
     [Test]

@@ -4,7 +4,7 @@
 |------|---------|--------|
 | `AlphaSatelliteFamilyReference.fasta` | 37 family-resolved monomers: 23 derived from T2T-CHM13v2.0 (CC0), 14 published by Altemose et al. 2022 (CC BY 4.0) (default reference) | `LoadSuprachromosomalFamilyReference()` |
 | `AlphaSatelliteReference.fasta` | 3 Dfam monomers, A/B type only | `LoadBundledAlphaSatelliteReference()` |
-| `SatelliteReference.fasta` | 19 Dfam consensus sequences of the other human satellites, and (CATTC)n | used by `FindHeterochromatinRegions` |
+| `SatelliteReference.fasta` | 35 Dfam consensus sequences of the other human satellites, and three satellites from their unit | used by `FindHeterochromatinRegions` |
 
 # AlphaSatelliteReference.fasta (Dfam)
 
@@ -113,9 +113,21 @@ is followed by the first half of the other. La has five undetermined bases (N), 
 # SatelliteReference.fasta
 
 Consensus sequences of human satellites, one line each, with the class that `FindHeterochromatinRegions` reports. Copied verbatim from the
-`consensus_sequence` field of the Dfam REST API (`https://dfam.org/api/families/<acc>`) on 2026-12-23; Dfam is CC0 (see above).
+`consensus_sequence` field of the Dfam REST API (`https://dfam.org/api/families/<acc>`) on 2026-12-23; Dfam is CC0 (see above;
+also stated in the release notes of Dfam 4.0).
 
-`CATTCn` is no Dfam record: 34 copies of CATTC, the unit of satellite 3 (Altemose et al. 2014, doi:10.1371/journal.pcbi.1003628).
+Not from Dfam:
+
+- `CATTCn`: 34 copies of CATTC, the unit of satellite 3 (Altemose et al. 2014, doi:10.1371/journal.pcbi.1003628).
+- `CCAAGCCAGn`: 19 copies of CCAAGCCAG, the unit of four arrays on chromosome 2 in the T2T-CHM13v2.0 annotation (censat v2.1, CC0).
+- `DYZ19`: the 125-bp unit of the array chrY:20961331-21226263 of T2T-CHM13v2.0 (CC0), consensus by Tandem Repeats Finder 4.09.1.
+
+The records DF000289987 to DF000290022 (`SATR1v`, `SST1v`, `TIFr`, `erinome`, `Walusat`, `kalyke`, `teucer*`, `COMP-subunit*`) are families that
+Hoyt et al. 2022 (doi:10.1126/science.abk3112) found in CHM13. They fit CHM13 better than another genome.
+
+Left out: HSAT5v1 and HSAT5v2 (10.6 kb together) and the composite units MER5A1r (16.3 kb) and DNM1r (4.7 kb), because the running time grows with the
+reference length and each occurs in about 0.1 Mb of the genome or less; ajax (49 bp), because it has one array of 22 kb and matches of 65-70 %
+identity on all chromosomes.
 
 Classes: SAR = satellite 1A and HSATI = satellite 1B as in Altemose et al. 2022. HSAT6 is given to satellite 1B, because on CHM13v2.0 it covers the
 AT-rich part of the annotated satellite 1B units. Validation: `docs/algorithms/Chromosome_Analysis/Heterochromatin_Regions.md`.

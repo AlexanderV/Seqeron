@@ -20,7 +20,7 @@ duplication, and 0 a monomer whose type is not in the unit.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.HigherOrderRepeats.cs#L392](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392)
+- Source: [ChromosomeAnalyzer.HigherOrderRepeats.cs#L414](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L414)
 
 ## Input Schema
 
@@ -83,5 +83,5 @@ The array ends inside the last copy.
 
 ## References
 
-- [ChromosomeAnalyzer.FindHigherOrderRepeatCopies](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392)
+- [ChromosomeAnalyzer.FindHigherOrderRepeatCopies](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L414)
 - [Centromere_Analysis.md](../../../algorithms/Chromosome_Analysis/Centromere_Analysis.md)

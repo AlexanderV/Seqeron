@@ -643,13 +643,13 @@
 | estimate_ploidy_from_segmented_depth | Chromosome | ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth | Chromosome/ChromosomeAnalyzer.cs#L412 | 2/2 | ✓ | ✓ | Ready |
 | calculate_bin_gc_content | Chromosome | ChromosomeAnalyzer.CalculateBinGcContent | Chromosome/ChromosomeAnalyzer.cs#L799 | 2/2 | ✓ | ✓ | Ready |
 | find_interstitial_telomeric_repeats | Chromosome | ChromosomeAnalyzer.FindInterstitialTelomericRepeats | Chromosome/ChromosomeAnalyzer.InterstitialTelomeres.cs#L43 | 2/2 | ✓ | ✓ | Ready |
-| find_centromere_candidates | Chromosome | ChromosomeAnalyzer.FindCentromereCandidates | Chromosome/ChromosomeAnalyzer.Centromere.cs#L201 | 2/2 | ✓ | ✓ | Ready |
+| find_centromere_candidates | Chromosome | ChromosomeAnalyzer.FindCentromereCandidates | Chromosome/ChromosomeAnalyzer.Centromere.cs#L206 | 2/2 | ✓ | ✓ | Ready |
 | detect_alpha_satellite | Chromosome | ChromosomeAnalyzer.DetectAlphaSatellite | Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L290 | 2/2 | ✓ | ✓ | Ready |
 | find_cenp_b_boxes | Chromosome | ChromosomeAnalyzer.FindCenpBBoxes | Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L357 | 2/2 | ✓ | ✓ | Ready |
 | decompose_alpha_satellite | Chromosome | ChromosomeAnalyzer.DecomposeAlphaSatellite | Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L222 | 2/2 | ✓ | ✓ | Ready |
 | detect_higher_order_repeat | Chromosome | ChromosomeAnalyzer.DetectHigherOrderRepeat | Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L399 | 2/2 | ✓ | ✓ | Ready |
-| annotate_higher_order_repeats | Chromosome | ChromosomeAnalyzer.AnnotateHigherOrderRepeats | Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101 | 2/2 | ✓ | ✓ | Ready |
-| find_higher_order_repeat_copies | Chromosome | ChromosomeAnalyzer.FindHigherOrderRepeatCopies | Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392 | 2/2 | ✓ | ✓ | Ready |
+| annotate_higher_order_repeats | Chromosome | ChromosomeAnalyzer.AnnotateHigherOrderRepeats | Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L123 | 2/2 | ✓ | ✓ | Ready |
+| find_higher_order_repeat_copies | Chromosome | ChromosomeAnalyzer.FindHigherOrderRepeatCopies | Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L414 | 2/2 | ✓ | ✓ | Ready |
 | assign_suprachromosomal_family | Chromosome | ChromosomeAnalyzer.AssignSuprachromosomalFamily | Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L617 | 2/2 | ✓ | ✓ | Ready |
 | find_collinear_blocks | Chromosome | ChromosomeAnalyzer.FindCollinearBlocks | Chromosome/ChromosomeAnalyzer.Synteny.cs#L95 | 2/2 | ✓ | ✓ | Ready |
 | find_collinear_blocks_within_genome | Chromosome | ChromosomeAnalyzer.FindCollinearBlocksWithinGenome | Chromosome/ChromosomeAnalyzer.Synteny.cs#L125 | 2/2 | ✓ | ✓ | Ready |

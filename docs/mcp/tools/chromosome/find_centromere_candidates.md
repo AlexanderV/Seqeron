@@ -15,7 +15,7 @@ Rank candidate centromeric regions of a genome by the abundance of their tandem 
 ## Description
 
 Finds tandem repeats with a monomer of `minPeriod` to `maxPeriod` bp, groups them into families of similar monomers, joins neighbouring arrays
-of a family into regions, and ranks the regions by the abundance of the family in the whole input: the most abundant tandem repeat of a genome is
+of a family into regions, adds other copies of the family monomer in and next to them, and ranks the regions by the abundance of the family in the whole input: the most abundant tandem repeat of a genome is
 the candidate centromeric repeat (Melters et al. 2013, Genome Biol 14:R10). The default limits are those of quarTeT CentroMiner. Needs no
 reference sequence, so it works for any species. Give all chromosomes together. For one chromosome with its
 centromere type use `analyze_centromere`.
@@ -24,7 +24,7 @@ Takes minutes for tens of megabases. See [Centromere_Analysis.md](../../../algor
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.Centromere.cs#L201](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201)
+- Source: [ChromosomeAnalyzer.Centromere.cs#L206](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L206)
 
 ## Input Schema
 
@@ -42,7 +42,7 @@ Takes minutes for tens of megabases. See [Centromere_Analysis.md](../../../algor
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | object[] | `{ chromosome, start, end, monomer, repeatLength, familyLength, length, repeatCoverage }`: 0-based, `end` exclusive; `repeatLength` bases of the region inside arrays, `familyLength` bases of the family in the whole input. |
+| `items` | object[] | `{ chromosome, start, end, monomer, repeatLength, familyLength, length, repeatCoverage }`: 0-based, `end` exclusive; `repeatLength` bases of the region inside arrays and other copies of the monomer, `familyLength` bases inside arrays of the family in the whole input. |
 
 ## Errors
 
@@ -91,5 +91,5 @@ Small limits:
 
 ## References
 
-- [ChromosomeAnalyzer.FindCentromereCandidates](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201)
+- [ChromosomeAnalyzer.FindCentromereCandidates](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L206)
 - [Centromere_Analysis.md](../../../algorithms/Chromosome_Analysis/Centromere_Analysis.md)

@@ -78,15 +78,19 @@ With reference monomers that carry no family, only the A/B types of the HOR unit
 
 `AnnotateHigherOrderRepeats` follows the method published for HiCAT[5] (paper and pseudocode; the GPL program was not used):
 
-1. **Types.** Two monomers are linked when 1 − edit distance / longer length exceeds a threshold. The Louvain communities[6] of this
+1. **Cut.** The array is decomposed with the reference monomers rotated to start where the template published with HiCAT starts
+   (`AATCTGCAAG…`, 14 bases after the conserved `…CTCTTTTTGTAG`). The cut decides how hybrids of two monomers are typed (section 5.1). With a
+   `reference` argument the monomers are cut where that reference starts.
+2. **Types.** Two monomers are linked when 1 − edit distance / longer length exceeds a threshold. The Louvain communities[6] of this
    graph are the monomer types (`LouvainCommunities`).
-2. **Mining.** Tandem repeats of the type sequence are searched from unit length 1 up to `maxUnitMonomers` (40). When one is found it is
+3. **Mining.** Tandem repeats of the type sequence are searched from unit length 1 up to `maxUnitMonomers` (40). When one is found it is
    replaced by a single unit and the search starts again at 1. A repeat inside a unit is thus folded first, and the longer HOR around it
    becomes visible.
-3. **Merging.** Units that are rotations of each other are one HOR. Score = coverage × degree of nesting = units × unit length /
+4. **Merging.** Units that are rotations of each other are one HOR. Score = coverage × degree of nesting = units × unit length /
    monomers.
-4. **Threshold.** Without `typeSimilarityPercent`, steps 1-2 run at 94, 94.5 ... 99.5 % and the threshold with the largest coverage is kept
-   (the lowest one on a tie).
+5. **Threshold.** Without `typeSimilarityPercent`, steps 2-3 run at 94, 94.5 ... 99.5 % and the threshold with the largest coverage is kept
+   (the lowest one on a tie), as in the paper: "the largest coverage". The coverages published for all thresholds with the HiCAT results
+   confirm the rule for chr5, chr9 and chr17.
 
 `CanonicalUnit` is the most frequent copy written out in full. When a type recurs in it, the HOR is a *cascading* one.[2]
 `FindHigherOrderRepeatCopies` places every monomer on this unit with the fewest jumps and cuts the array into copies: `UnitPositions`
@@ -144,18 +148,34 @@ Whole arrays, `AnnotateHigherOrderRepeats` against published annotations of the 
 
 | Comparison | Result |
 |------------|--------|
-| chr15 cascading 15-mer[2] | 431 copies, 289 canonical; published 429 and 279. 271 of the 277 canonical copies located in the figure have exactly the canonical unit |
+| Monomer types on chr15[2] | 99.5 % of 5600, 97.0 % of 1589 and 94.6 % of 3280 monomers agree |
+| chr15 cascading 15-mer[2] | 446 copies, 283 canonical; published 429 and 279 |
 | chr15 20-mer[2] | 168 copies; published 164 |
-| chr15 25-mer / 26-mer[2] | 46 / 14 canonical; published 51 / 14 copies |
-| First HOR of 23 live arrays, HiCAT Table S4[5] | same unit length and a number of units within 7 % for 20 arrays; chr5, chr9 and chr17 differ |
+| chr15 25-mer / 26-mer[2] | 44 / 12 canonical; published 51 / 14 copies |
+| First HOR of 23 live arrays, HiCAT Table S4[5] | same unit length and a number of units within 10 % for 22 arrays (21 the same order of types); chr15 differs |
+| Other HORs listed there (68) | 47 within 10 % |
+
+### 5.1 Why the cut matters
+
+chr5 and chr9 hold hybrids of two monomer types. How similar a hybrid monomer is to its parents depends on where in the monomer the block
+starts. Cut at the start of the library monomers (`CATTCTCAG…`), the hybrids are merged with a parent at 94 % and a short unit wins; cut at the
+published position they are types of their own. First HOR at 94 % with five cuts, the template turned by 0, 20, 40, 60 and 80 bases:
+
+| Array | Published | 0 | 20-80 |
+|-------|-----------|---|-------|
+| chr5 | 12-mer ×607 | 12-mer ×646 | 10-, 8-, 6- or 4-mer |
+| chr9 | 11-mer ×717 | 11-mer ×784 | 4-mer |
+| chr17 | 14-mer ×1282 | 14-mer ×1286 | 15- or 16-mer |
+
+Coverage is no guide to the cut: on chr5 the library cut has the highest one.
 
 ## 6. Limits
 
 - `DetectHigherOrderRepeat` reports the dominant period only; use `AnnotateHigherOrderRepeats` for nested HORs and variants.
-- The annotation depends on the similarity threshold. The rule of step 4 can choose one that merges related monomers: in
-  chr5 it takes 94 % (8 types, 4-mer first) where the published HOR is a 12-mer, which appears from 96 % on. Set `typeSimilarityPercent`
-  when the types are known.
-- chr17: HiCAT lists a 14-mer with a nested duplicate; here it is a 15-mer whose canonical copy has 16 monomers, as D17Z1.
+- The annotation depends on the similarity threshold and on the cut. Set `typeSimilarityPercent` and `reference` when the types are known.
+- chr15: two thresholds have almost the same coverage. At 95.5 % (0.946) the first HOR is the 15-mer of Glunčić et al.; at 94 % (0.940) it is an
+  11-mer (×343) followed by a 4-mer (×638), as in HiCAT Table S4 (×305, ×635).
+- chr17: the 14-mer has a canonical copy of 16 monomers, the known 16-mer unit of D17Z1, because two types occur twice in it.
 - When the same monomers are duplicated in several copies, `FindHigherOrderRepeatCopies` can start the unit at them; the extra
   duplicates are then short copies of their own.
 - The input should hold more than two HOR units: the period cannot exceed half of the monomers.

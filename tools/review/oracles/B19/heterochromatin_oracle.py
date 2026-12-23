@@ -46,7 +46,8 @@ def regions(argv):
     for name, a, b in decompose(sequence, [(n, s) for n, s, _ in monomers]):
         reference, kind = lookup[name.rstrip("'")]
         piece = sequence[a:b + 1]
-        if aai(rc(piece) if name.endswith("'") else piece, reference) >= (70 if kind == "HumanSatellite1A" else 65):
+        limit = 72.5 if kind == "HumanSatellite1A" else 65
+        if piece.count("N") <= (1 - limit / 100) * len(piece) and aai(rc(piece) if name.endswith("'") else piece, reference) >= limit:
             copies.setdefault(kind, []).append((a, b + 1))
     out = []
     for kind, blocks in copies.items():
@@ -55,10 +56,10 @@ def regions(argv):
             if region and a - region[1] <= 5000:
                 region = (region[0], b, region[2] + b - a)
             else:
-                if region and region[2] >= max(1000, 0.3 * (region[1] - region[0])):
+                if region and region[2] >= max(2000, 0.3 * (region[1] - region[0])):
                     out.append((*region[:2], kind, region[2]))
                 region = (a, b, b - a)
-        if region[2] >= max(1000, 0.3 * (region[1] - region[0])):
+        if region[2] >= max(2000, 0.3 * (region[1] - region[0])):
             out.append((*region[:2], kind, region[2]))
     for row in sorted(out):
         print(*row)
@@ -70,7 +71,9 @@ def evaluate(argv):
         f = line.split("\t")
         if len(f) > 3:
             kind = re.match(r"[A-Za-z0-9]+", f[3]).group()
-            truth.setdefault(f[0], []).append((int(f[1]), int(f[2]), CLASSES.get(kind, kind)))
+            # Tandem arrays of genes (TSPY, RBMY, DAZ on chrY) are no satellites.
+            gene = kind == "censat" and re.search("TSPY|RBMY|DAZ|CDY", f[3])
+            truth.setdefault(f[0], []).append((int(f[1]), int(f[2]), "gene array" if gene else CLASSES.get(kind, kind)))
     predicted, annotated, both, elsewhere = Counter(), Counter(), Counter(), {}
     for item in argv[1:]:
         chrom, path = item.split("=")

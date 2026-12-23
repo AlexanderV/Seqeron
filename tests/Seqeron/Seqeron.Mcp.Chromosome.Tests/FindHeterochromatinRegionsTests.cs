@@ -27,6 +27,10 @@ public class FindHeterochromatinRegionsTests
 
         var region = result.Items.Single();
         Assert.That((region.Start, region.End, region.Type, region.RepeatLength), Is.EqualTo((0, 3400, "HumanSatellite3", 3400)));
+
+        // Default minimum: 2000 bases in copies.
+        Assert.That(ChromosomeTools.FindHeterochromatinRegions(Rep("CATTC", 408)).Items, Has.Count.EqualTo(1));
+        Assert.That(ChromosomeTools.FindHeterochromatinRegions(Rep("CATTC", 374)).Items, Is.Empty);
     }
 
     [Test]

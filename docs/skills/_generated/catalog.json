@@ -3070,7 +3070,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnnotateHigherOrderRepeats",
     "docPath": "docs/mcp/tools/chromosome/annotate_higher_order_repeats.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L123"
   },
   {
     "tool": "arm_ratio",
@@ -3301,7 +3301,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.FindCentromereCandidates",
     "docPath": "docs/mcp/tools/chromosome/find_centromere_candidates.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L206"
   },
   {
     "tool": "find_collinear_blocks",
@@ -3336,7 +3336,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.FindHigherOrderRepeatCopies",
     "docPath": "docs/mcp/tools/chromosome/find_higher_order_repeat_copies.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L414"
   },
   {
     "tool": "find_interstitial_telomeric_repeats",

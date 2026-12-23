@@ -1,7 +1,7 @@
 # CHROM-HETERO-001 Evidence: Heterochromatin Regions
 
 - **Canonical method:** `ChromosomeAnalyzer.FindHeterochromatinRegions(...)`
-- **Reviewed:** 2026-12-23 (campaign B19, item A13)
+- **Reviewed:** 2026-12-23 (campaign B19, items A13 and BB6)
 
 ## Sources opened
 
@@ -27,11 +27,25 @@
 | gsat | 0.864 | 0 |
 | arms | – | 0.003 |
 
+## Reference set and limits (worklist BB6)
+
+- Dfam REST API and release notes of Dfam 4.0: CC0 1.0. Added: SST1 (DF000001065), SST1v (DF000290017), SATR1v and 13 records of families found in CHM13
+  (Hoyt et al. 2022, doi:10.1126/science.abk3112); (CCAAGCCAG)n and the 125-bp unit of DYZ19 from CHM13v2.0 (CC0). List: Resources/README.md.
+- Calibration on chromosomes 9, 19, 21, 22 and Y only. Change of `OtherCentromericSatellite` when one record is left out, in percentage points of sensitivity: CER -21.6,
+  DYZ19 -10.4, SST1 -4.8, SATR1 -3.0, erinome -3.7, HSAT4 -3.1, Walusat -2.8, kalyke -2.0. Those copies were removed after the decomposition. For ajax a second decomposition without it confirmed the choice: sensitivity -0.1, precision +3.3, so it is not in the set.
+- Identity limit of satellite 1A: 72.5 % gives 0.9999 / 1.0000, 70 % gives 0.9982 / 0.9908. For the other satellites 65 % stays (70 %: 0.802 / 0.790 instead of
+  0.820 / 0.775). Gap 5 kb stays (3 kb: beta satellite 0.946 instead of 0.958; 7 kb: precision of the other satellites 0.745 instead of 0.775).
+- An undetermined base (N) in the sequence matches nothing. Before, it counted as identical to an N of a consensus: a 180-base piece with 103 N at the
+  border of two joined slices had 69.1 % identity to TIFr and was taken for a copy.
+- `heterochromatin_oracle.py regions` and the C# method split the test slices alike. Two copies in slice censat_7_2 have 65.02 % identity in the best-scoring alignment and
+  64.4 % in the minimum-edit alignment of the oracle, so their region has 362 bases more in C#.
+
 ## Regions on whole chromosomes
 
 Table in [Heterochromatin_Regions.md](../algorithms/Chromosome_Analysis/Heterochromatin_Regions.md), section 5, from
-`tools/review/oracles/B19/heterochromatin_oracle.py evaluate`. Minimum repeat length on chr19, 21 and 22: 1 kb gives 0.962 precision for
-satellite 3 and 0.791 for satellite 2, 3 kb gives 0.997 and 0.999 with unchanged or slightly lower sensitivity (gamma satellite falls from 0.99 to 0.72).
+`tools/review/oracles/B19/heterochromatin_oracle.py evaluate` (rules) applied to the copies of the C# decomposition with the shipped
+reference. For chr20, chr22 and the spans of chr7 and chr8 the regions equal the output of `FindHeterochromatinRegions`. The values "before" come from a separate run
+with the former reference set and limits.
 
 ## Defects of the former version
 

@@ -47,12 +47,12 @@ public static partial class ChromosomeAnalyzer
     /// One candidate centromeric region: neighbouring arrays of one tandem-repeat family.
     /// </summary>
     /// <param name="Chromosome">Chromosome name as given.</param>
-    /// <param name="Start">0-based start of the first array.</param>
-    /// <param name="End">0-based end of the last array, exclusive.</param>
+    /// <param name="Start">0-based start of the first array or copy.</param>
+    /// <param name="End">0-based end of the last array or copy, exclusive.</param>
     /// <param name="Monomer">Consensus monomer of the longest array of the family, in the phase and on the strand in which
     /// it was found.</param>
-    /// <param name="RepeatLength">Bases of the region inside arrays of the family.</param>
-    /// <param name="FamilyLength">Bases inside arrays of the family on all analysed chromosomes: the abundance by which
+    /// <param name="RepeatLength">Bases of the region inside arrays of the family or other copies of its monomer.</param>
+    /// <param name="FamilyLength">Bases inside tandem arrays of the family on all analysed chromosomes: the abundance by which
     /// families are ranked.</param>
     public readonly record struct CentromereCandidate(
         string Chromosome,
@@ -65,7 +65,7 @@ public static partial class ChromosomeAnalyzer
         /// <summary><c>End − Start</c>.</summary>
         public int Length => End - Start;
 
-        /// <summary>Fraction of the region inside arrays of the family.</summary>
+        /// <summary>Fraction of the region covered by the repeat (<see cref="RepeatLength"/>).</summary>
         public double RepeatCoverage => RepeatLength / (double)Length;
     }
 
@@ -187,6 +187,11 @@ public static partial class ChromosomeAnalyzer
     /// representative contains it, in any rotation and on either strand, with at least the given identity (1 − edits /
     /// monomer length).</item>
     /// <item>Arrays of a family that are close together form a region.</item>
+    /// <item>Copies of the family monomer outside the arrays are added in every region and up to
+    /// <see cref="CentromereSearchParameters.MaxGap"/> beyond it, with the same identity limit: single copies, and tandem copies too
+    /// different from their neighbours for an array. CentroMiner searches the whole chromosome (BLASTN). Copies elsewhere are
+    /// not used and do not count as abundance: pieces of Alu also occur in short tandem arrays, and all their dispersed copies
+    /// outnumber the centromeric satellite.</item>
     /// <item>Regions are ordered by the abundance of their family on all given chromosomes, then by the bases covered by
     /// repeats.</item>
     /// </list>
@@ -206,16 +211,13 @@ public static partial class ChromosomeAnalyzer
         parameters ??= new CentromereSearchParameters();
         parameters.Validate();
 
-        var names = new List<string>();
-        var arrays = new List<TandemArray>();
-        foreach (var (name, sequence) in chromosomes)
-        {
-            arrays.AddRange(FindTandemArrays(names.Count, sequence, parameters.MinPeriod, parameters.MaxPeriod));
-            names.Add(name);
-        }
+        var genome = chromosomes.Select(c => (c.Name, Bases: SequenceCase.ToUpperAscii(c.Sequence ?? ""))).ToList();
+        var arrays = genome
+            .SelectMany((c, index) => FindTandemArrays(index, c.Bases, parameters.MinPeriod, parameters.MaxPeriod))
+            .ToList();
 
         return GroupByMonomer(arrays, parameters)
-            .SelectMany(family => BuildRegions(names, family, parameters))
+            .SelectMany(family => BuildRegions(genome, family, parameters))
             .OrderByDescending(region => region.FamilyLength)
             .ThenByDescending(region => region.RepeatLength)
             .ToList();
@@ -223,7 +225,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>Arrays with a monomer in the period range; of repeats describing the same array only the shortest monomer.</summary>
     private static IEnumerable<TandemArray> FindTandemArrays(
-        int chromosome, string? sequence, int minPeriod, int maxPeriod)
+        int chromosome, string sequence, int minPeriod, int maxPeriod)
     {
         var finder = new TandemRepeatsFinderParameters
         {
@@ -231,7 +233,7 @@ public static partial class ChromosomeAnalyzer
             MaxRepeatLength = MaxTandemArrayLength
         };
         var shorter = new IntervalUnion();
-        foreach (var repeat in RepeatFinder.FindApproximateTandemRepeats(sequence!, finder).OrderBy(r => r.ConsensusSize))
+        foreach (var repeat in RepeatFinder.FindApproximateTandemRepeats(sequence, finder).OrderBy(r => r.ConsensusSize))
         {
             int end = repeat.Start + repeat.SpanLength;
             if (shorter.CoveredLength(repeat.Start, end) >= SameArrayOverlap * repeat.SpanLength)
@@ -252,7 +254,7 @@ public static partial class ChromosomeAnalyzer
             .OrderByDescending(a => a.End - a.Start).ThenBy(a => a.Chromosome).ThenBy(a => a.Start))
         {
             string reverse = DnaSequence.GetReverseComplementString(array.Monomer);
-            int maxEdits = (int)Math.Floor((1 - parameters.MinMonomerIdentity) * array.Monomer.Length + 1e-9);
+            int maxEdits = MaxEdits(array.Monomer, parameters);
             var family = families.Find(f =>
             {
                 string representative = f[0].Monomer;
@@ -273,22 +275,78 @@ public static partial class ChromosomeAnalyzer
         return families;
     }
 
-    private static List<CentromereCandidate> BuildRegions(
-        List<string> names, List<TandemArray> family, CentromereSearchParameters parameters)
+    /// <summary>
+    /// Copies of a monomer with at most <paramref name="maxEdits"/> edits, on either strand: the best of those that end
+    /// less than half a monomer apart.
+    /// </summary>
+    private static IEnumerable<(int Start, int End)> FindMonomerCopies(string bases, string monomer, int maxEdits)
     {
+        foreach (string pattern in new[] { monomer, DnaSequence.GetReverseComplementString(monomer) })
+        {
+            (int EndPosition, int Distance)? best = null;
+            foreach (var match in ApproximateMatcher.FindEditEndPositions(bases, pattern, maxEdits))
+            {
+                if (best is { } previous && match.EndPosition - previous.EndPosition >= pattern.Length / 2)
+                    yield return Copy(previous);
+                else if (best?.Distance <= match.Distance)
+                    continue;
+                best = match;
+            }
+
+            if (best is { } last)
+                yield return Copy(last);
+
+            // The start is where the reversed monomer ends in the reversed sequence.
+            (int, int) Copy((int EndPosition, int Distance) match)
+            {
+                int end = match.EndPosition + 1;
+                int length = Math.Min(end, pattern.Length + match.Distance);
+                string before = Reverse(bases.Substring(end - length, length));
+                int start = ApproximateMatcher.FindEditEndPositions(before, Reverse(pattern), match.Distance)
+                    .MinBy(m => m.Distance).EndPosition;
+                return (end - 1 - start, end);
+            }
+        }
+
+        static string Reverse(string text) =>
+            string.Create(text.Length, text, (span, source) =>
+            {
+                source.CopyTo(span);
+                span.Reverse();
+            });
+    }
+
+    /// <summary>Largest number of edits between a monomer and another one of its family.</summary>
+    private static int MaxEdits(string monomer, CentromereSearchParameters parameters) =>
+        (int)Math.Floor((1 - parameters.MinMonomerIdentity) * monomer.Length + 1e-9);
+
+    private static List<CentromereCandidate> BuildRegions(
+        List<(string Name, string Bases)> genome, List<TandemArray> family, CentromereSearchParameters parameters)
+    {
+        string monomer = family[0].Monomer;
         var regions = new List<CentromereCandidate>();
         long familyLength = 0;
         foreach (var chromosome in family.GroupBy(a => a.Chromosome).OrderBy(g => g.Key))
         {
+            var (name, bases) = genome[chromosome.Key];
             var union = new IntervalUnion();
             foreach (var array in chromosome)
                 union.Add(array.Start, array.End);
-
             familyLength += union.Intervals.Sum(array => (long)(array.End - array.Start));
-            regions.AddRange(union.MergeWithin(parameters.MaxGap)
-                .Where(region => region.End - region.Start >= parameters.MinRegionLength)
-                .Select(region => new CentromereCandidate(
-                    names[chromosome.Key], region.Start, region.End, family[0].Monomer, region.Covered, 0)));
+
+            foreach (var (regionStart, regionEnd, _) in Regions().ToList())
+            {
+                int from = Math.Max(0, regionStart - parameters.MaxGap);
+                int to = (int)Math.Min(bases.Length, (long)regionEnd + parameters.MaxGap);
+                foreach (var (start, end) in FindMonomerCopies(bases[from..to], monomer, MaxEdits(monomer, parameters)))
+                    union.Add(from + start, from + end);
+            }
+
+            regions.AddRange(Regions().Select(region =>
+                new CentromereCandidate(name, region.Start, region.End, monomer, region.Covered, 0)));
+
+            IEnumerable<(int Start, int End, int Covered)> Regions() =>
+                union.MergeWithin(parameters.MaxGap).Where(r => r.End - r.Start >= parameters.MinRegionLength);
         }
 
         return regions.ConvertAll(region => region with { FamilyLength = familyLength });
