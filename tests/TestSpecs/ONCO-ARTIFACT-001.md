@@ -50,7 +50,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FilterArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | Removes variants flagged as sequencing artifacts |
-| `DetectOxoGArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | OxoG G>T/C>A detection via GIV |
+| `DetectOxoGArtifacts(variants, ...)` | OncologyAnalyzer | Canonical | OxoG G>T/C>A calls, evidence-based by default (FS/SOR + read-orientation posterior); GIV only in the opt-in substitution-class screen |
 | `ClassifyArtifact(observation[, options])` | OncologyAnalyzer | Canonical | Evidence-based classification of one variant (opt-in class screen) |
 | `CalculateOptimalFScoreThreshold(probabilities, beta)` | OncologyAnalyzer | Canonical | GATK FilterMutectCalls threshold |
 | `CalculateGivScore(r1Count, r2Count)` | OncologyAnalyzer | Canonical | GIV ratio R1/R2 |
