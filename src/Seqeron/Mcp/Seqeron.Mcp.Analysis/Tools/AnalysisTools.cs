@@ -2317,7 +2317,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "scan_prosite_database", Title = "Protein — Scan with a PROSITE Data File", ReadOnly = true)]
-    [Description("Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0; download it from ftp.expasy.org/databases/prosite). Set skipFrequent=true for functional annotation: it leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Positions are 0-based inclusive.")]
+    [Description("Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0; download it from ftp.expasy.org/databases/prosite). Set skipFrequent=true for functional annotation: it leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Set evaluatorPath to rate pattern hits with the mini-profiles of evaluator.dat (ps_scan -b). Positions are 0-based inclusive.")]
     public static ScanPrositeDatabaseResult ScanPrositeDatabase(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Path of the PROSITE data file (prosite.dat format); must exist.")] string databasePath,
@@ -2329,7 +2329,10 @@ public class AnalysisTools
         [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found).")] int? maxUnknownResidues = null,
         [Description("Scan the profile entries too (default true; false = ps_scan -r). All profiles of PROSITE take a few seconds per protein.")] bool scanProfiles = true,
         [Description("ps_scan -l: lowest cut-off level of the profile hits. 0 = the hits PROSITE counts (default), -1 = also weak ones.")] int profileLevel = 0,
-        [Description("Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).")] bool postProcessProfiles = true)
+        [Description("Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).")] bool postProcessProfiles = true,
+        [Description("ps_scan -b: path of the PROSITE file evaluator.dat. Each pattern hit of a specific pattern that has a mini-profile gets levelTag \"(0)\" (confirmed by the mini-profile) or \"(-1)\" (not confirmed). Default: hits are not evaluated.")] string? evaluatorPath = null,
+        [Description("ps_scan -f: scan these accessions together with every entry that post-processing (PP) lines link to them, and report only these (and accessions).")] string[]? postProcessingAccessions = null,
+        [Description("ps_scan -a: apply the repeat rules also to profiles with cut-off text '!' (weak hits count beside a strong one, or when all scores add up to the cut-off); default false.")] bool repeatRulesForAllProfiles = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2344,14 +2347,31 @@ public class AnalysisTools
         if (entries.Count == 0)
             throw new ArgumentException($"No PROSITE entries in '{databasePath}'", nameof(databasePath));
 
+        global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEvaluator? evaluator = null;
+        if (evaluatorPath is not null)
+        {
+            if (!File.Exists(evaluatorPath))
+                throw new ArgumentException($"PROSITE evaluator file not found: '{evaluatorPath}'", nameof(evaluatorPath));
+            using var evaluatorReader = new StreamReader(evaluatorPath);
+            evaluator = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEvaluator.Load(evaluatorReader);
+        }
+
         // Requested accessions may name both kinds of entries; each scan accepts only its own.
         var profileAccessions = entries
             .Where(e => e.Type == global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntryType.Profile)
             .Select(e => e.Accession)
             .ToHashSet();
-        bool selected = accessions is { Length: > 0 };
-        string[] requestedProfiles = selected ? accessions!.Where(profileAccessions.Contains).ToArray() : [];
-        string[] requestedPatterns = selected ? accessions!.Where(a => !profileAccessions.Contains(a)).ToArray() : [];
+        string[] followed = postProcessingAccessions ?? [];
+        IReadOnlyList<string> group = followed.Length > 0
+            ? global::Seqeron.Genomics.Analysis.ProteinMotifFinder.FindPrositePostProcessingGroup(entries, followed)
+            : [];
+        var unknown = group.Except(entries.Select(e => e.Accession)).ToArray();
+        if (unknown.Length > 0)
+            throw new ArgumentException($"PROSITE entries not found: {string.Join(", ", unknown)}", nameof(postProcessingAccessions));
+
+        bool selected = accessions is { Length: > 0 } || followed.Length > 0;
+        string[] requestedProfiles = (accessions ?? []).Concat(group).Where(profileAccessions.Contains).Distinct().ToArray();
+        string[] requestedPatterns = (accessions ?? []).Concat(followed).Where(a => !profileAccessions.Contains(a)).Distinct().ToArray();
         if (!scanProfiles && requestedProfiles.Length > 0)
             throw new ArgumentException($"PROSITE profiles requested with scanProfiles=false: {string.Join(", ", requestedProfiles)}", nameof(accessions));
 
@@ -2360,7 +2380,11 @@ public class AnalysisTools
         if (!selected || requestedPatterns.Length > 0)
         {
             var options = new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeDatabaseScanOptions(
-                skipFrequent, requestedPatterns, nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues);
+                skipFrequent, requestedPatterns, nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues)
+            {
+                Evaluator = evaluator,
+                EvaluatorLevel = profileLevel,
+            };
             var candidates = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
                 .SelectPrositePatterns(entries, options with { SkipFrequentMotifs = false });
             var scanned = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SelectPrositePatterns(entries, options);
@@ -2373,7 +2397,10 @@ public class AnalysisTools
                 {
                     var entry = byAccession[m.Pattern];
                     return new PrositeDatabaseHitItem(m.Start, m.End, m.Sequence, m.Pattern, m.MotifName,
-                        entry.Description, entry.Documentation, entry.SkipFlag, m.Score, m.EValue);
+                        entry.Description, entry.Documentation, entry.SkipFlag, m.Score, m.EValue)
+                    {
+                        LevelTag = m.LevelTag,
+                    };
                 })
                 .ToArray();
         }
@@ -2386,7 +2413,12 @@ public class AnalysisTools
             var byAccession = profiles.DistinctBy(p => p.Entry.Accession).ToDictionary(p => p.Entry.Accession, p => p.Entry);
             profilesScanned = profiles.Count;
             profileHits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-                .FindPrositeProfileMatches(proteinSequence, profiles, profileLevel, postProcessProfiles)
+                .FindPrositeProfileMatches(proteinSequence, profiles,
+                    new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeProfileDatabaseScanOptions(profileLevel, postProcessProfiles, skipFrequent, accessions)
+                    {
+                        RepeatRulesForAllProfiles = repeatRulesForAllProfiles,
+                        PostProcessingAccessions = followed,
+                    })
                 .Select(h =>
                 {
                     var entry = byAccession[h.Accession];

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.PredictSignalPeptide",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L961",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L968",
   "description": "von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave). Returns the best cleavage site, its score and the scoring window. Scans the whole chain by default; set searchLength=40 (original paper) to decide whether a protein has a signal peptide.",
   "inputSchema": {
     "type": "object",

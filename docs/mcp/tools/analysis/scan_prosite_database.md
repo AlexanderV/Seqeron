@@ -9,7 +9,7 @@ Scan a protein sequence against the patterns and profiles of a PROSITE data file
 | **Server** | Analysis |
 | **Tool Name** | `scan_prosite_database` |
 | **Method ID** | `ProteinMotifFinder.FindPrositeEntryMatches` |
-| **Version** | 1.1.0 |
+| **Version** | 1.2.0 |
 | **Stability** | Stable |
 
 ## Description
@@ -31,13 +31,23 @@ under CC BY-NC-ND 4.0. Download it from `https://ftp.expasy.org/databases/prosit
 - PROSITE has rules that raise or lower the level of a hit when other domains or repeats are found next to it. They are
   applied by default, `levelTag` names the rule; `postProcessProfiles=false` (ps_scan `--nopp`) gives the plain levels.
 
+- `evaluatorPath` (ps_scan `-b`) names the PROSITE file `evaluator.dat` (same source and licence as `prosite.dat`). A hit
+  of a pattern PSnnnnn that is not flagged `SKIP-FLAG` and has a mini-profile MPnnnnn gets `levelTag` `(0)` when a match
+  of that profile covers it, else `(-1)`. No hit is removed; `profileLevel` is also the level of these matches.
+- `postProcessingAccessions` (ps_scan `-f`) scans the named entries together with everything their `PP` lines link to,
+  so that their levels are those of a full scan, and reports only the named ones (plus `accessions`). ps_scan 1.93 as
+  released follows no link, because of an error in the expressions that read the file; this tool does what its help says.
+- `repeatRulesForAllProfiles` (ps_scan `-a`) applies the repeat rules to ordinary profiles too (`levelTag` `?R`, `?r`).
+- `PP /FTREP:` lines (Fourier test for tandem repeats; none in release 2026_04) give `PROMOTED_FTREP` or
+  `DEMOTED_FTREP` (level -2).
+
 Hits are in file order of the entries. `start` and `end` are 0-based inclusive (ps_scan prints 1-based positions).
 `score` and `eValue` of a pattern hit are those of [find_motif_by_prosite](find_motif_by_prosite.md); ps_scan prints none
 for patterns.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.PrositeDatabase.cs#L178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178)
+- Source: [ProteinMotifFinder.PrositeDatabase.cs#L276](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L276)
 
 ## Input Schema
 
@@ -54,6 +64,9 @@ for patterns.
 | `scanProfiles` | boolean | No | Scan the profile entries too (default true; false = ps_scan -r) |
 | `profileLevel` | integer | No | ps_scan -l: lowest cut-off level of the profile hits; 0 = counted hits (default), -1 = also weak ones |
 | `postProcessProfiles` | boolean | No | Apply the repeat and competition rules of PROSITE to profile hits (default true; false = ps_scan --nopp) |
+| `evaluatorPath` | string | No | ps_scan -b: path of the PROSITE file evaluator.dat; pattern hits that have a mini-profile get levelTag (0) or (-1). Default: hits are not evaluated. |
+| `postProcessingAccessions` | string[] | No | ps_scan -f: scan these accessions together with every entry that PP lines link to them, and report only these (and accessions). |
+| `repeatRulesForAllProfiles` | boolean | No | ps_scan -a: apply the repeat rules also to profiles with cut-off text '!' (default false). |
 
 ## Output Schema
 
@@ -63,7 +76,7 @@ for patterns.
 | `patternsScanned` | integer | Pattern entries scanned |
 | `frequentPatternsSkipped` | integer | Pattern entries left out by `skipFrequent` |
 | `profilesNotScanned` | integer | Profile entries left out by `scanProfiles=false` or `skipFrequent` |
-| `hits` | array | `{ start, end, sequence, accession, id, description, documentation, skipFlag, score, eValue }` |
+| `hits` | array | `{ start, end, sequence, accession, id, description, documentation, skipFlag, score, eValue, levelTag }` |
 | `profilesScanned` | integer | Profile entries scanned |
 | `profileHits` | array | `{ start, end, sequence, accession, id, description, documentation, skipFlag, rawScore, normalizedScore, level, levelTag, profileStart, profileEnd, alignment }`; profile positions are 1-based; in `alignment`, `-` is a deleted profile position and a lower-case letter an inserted residue |
 
@@ -77,6 +90,7 @@ for patterns.
 | 1004 | No PROSITE entries in the file |
 | 1005 | PROSITE entries not found, or profiles requested with `scanProfiles=false` |
 | 1006 | Malformed entry, truncated file, or invalid pattern or profile syntax |
+| 1007 | PROSITE evaluator file not found, or without mini-profiles |
 
 ## Examples
 

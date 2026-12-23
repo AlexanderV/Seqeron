@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindDomainHitsByHmm",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1589",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1596",
   "description": "SH3 (PF00018), PDZ (PF00595) and WD40 (PF00400) domains by the bundled Pfam profile HMMs, as hmmsearch --cut_ga: every domain with envelope (0-based inclusive), bit score and E-value. For other families give their profile to hmmsearch.",
   "inputSchema": {
     "type": "object",

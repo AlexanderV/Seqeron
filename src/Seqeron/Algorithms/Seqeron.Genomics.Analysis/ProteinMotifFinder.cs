@@ -43,7 +43,14 @@ public static partial class ProteinMotifFinder
         string MotifName,
         string Pattern,
         double Score,
-        double EValue);
+        double EValue)
+    {
+        /// <summary>
+        /// The <c>LevelTag</c> of ps_scan: <c>(0)</c> or <c>(-1)</c> when a pattern hit was evaluated with a mini-profile
+        /// (<c>ps_scan.pl -b evaluator.dat</c>, <see cref="PrositeDatabaseScanOptions.Evaluator"/>); <c>null</c> otherwise.
+        /// </summary>
+        public string? LevelTag { get; init; }
+    }
 
     /// <summary>
     /// Represents a protein domain.

@@ -35,7 +35,7 @@ Unsupported metacharacters raise a format error rather than being silently dropp
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L575](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L575)
+- Source: [ProteinMotifFinder.cs#L582](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L582)
 
 ## Input Schema
 
