@@ -327,3 +327,7 @@ gives 92.40752651977084 y; the gold-standard profile gives 37.206298507985167 y.
 7. Horvath S et al. 2018. Epigenetic clock for skin and blood cells applied to Hutchinson Gilford Progeria Syndrome and ex vivo studies. Aging 10(7):1758-1775, Supplementary Dataset 2 (391-CpG table, intercept −0.447119319). https://doi.org/10.18632/aging.101508
 8. Kwon D, Belsky DW. 2021. BioAge R package, `phenoage_calc.R` (`orig = TRUE`: Levine's unrounded Phenotypic Age parameters). https://raw.githubusercontent.com/dayoonkwon/BioAge/master/R/phenoage_calc.R
 9. aldringsvitenskap/epigeneticclock. `probeAnnotation21kdatMethUsed.csv` (`goldstandard2`). https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/probeAnnotation21kdatMethUsed.csv ; pyaging 0.6 model files `horvath2013`, `skinandblood`, `dnamphenoage`, `phenoage` (huggingface.co/pyaging/…) and biolearn 0.9.1 `data/*.csv` (independent cross-checks).
+
+## MCP exposure
+
+MCP: `epigenetic_age` (`model` = custom / custom_linear / horvath2013 / skin_blood / phenoage, missing-CpG handling), `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `horvath_anti_transform`.

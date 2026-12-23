@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fisher_exact_test",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.FisherExactProbability",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L956",
+  "description": "Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmethylated reads of two samples): the hypergeometric probability of the observed table and the two-sided p-value (as R fisher.test).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "a": {
+        "description": "Row 1, column 1 count",
+        "type": "integer"
+      },
+      "b": {
+        "description": "Row 1, column 2 count",
+        "type": "integer"
+      },
+      "c": {
+        "description": "Row 2, column 1 count",
+        "type": "integer"
+      },
+      "d": {
+        "description": "Row 2, column 2 count",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tableProbability": {
+        "type": "number"
+      },
+      "twoSidedPValue": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "tableProbability",
+      "twoSidedPValue"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Counts must be non-negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Wikipedia table",
+      "input": {
+        "a": 1,
+        "b": 9,
+        "c": 11,
+        "d": 3
+      },
+      "output": {
+        "tableProbability": 0.0013460761879122267,
+        "twoSidedPValue": 0.002759456185220099
+      }
+    }
+  ]
+}

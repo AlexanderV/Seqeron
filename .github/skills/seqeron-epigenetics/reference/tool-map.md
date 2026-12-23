@@ -36,7 +36,19 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `epigenetic_age` | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | Horvath 2013 clock: linear predictor `intercept + Σ coef·β` over shared CpGs → years via inverse calibration (adult.age=20; exp branch for x<0, linear for x≥0). Caller supplies the coefficient table (clock-agnostic wrapper). | `epigenetic_age.md` |
+| `epigenetic_age` | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | Horvath 2013 clock: linear predictor `intercept + Σ coef·β` over shared CpGs → years via inverse calibration (adult.age=20; exp branch for x<0, linear for x≥0). Default model: caller coefficient table; `model` = horvath2013 / skin_blood / phenoage selects an embedded clock with imputation, `custom_linear` omits the transform. | `epigenetic_age.md` |
+| `phenotypic_age` | `EpigeneticsAnalyzer.CalculatePhenotypicAge` | Clinical (blood-chemistry) Phenotypic Age of Levine et al. | `phenotypic_age.md` |
+| `horvath_anti_transform` | `EpigeneticsAnalyzer.HorvathAntiTransform` | Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20. | `horvath_anti_transform.md` |
+| `hybrid_impute_clock_matrix` | `EpigeneticsAnalyzer.HybridImputeClockMatrix` | Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). | `hybrid_impute_clock_matrix.md` |
+| `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | Beta-mixture quantile calibration of one methylation profile to a gold-standard profile of the same probes (Horvath's BMIQcalibration, NORMALIZATION.R, default arguments). | `bmiq_calibrate.md` |
+| `predict_roadmap_chromatin_state` | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | Decode one locus without genomic context with a ChromHMM model: P(state \| marks) ∝ prior · Π P(mark \| state). | `predict_roadmap_chromatin_state.md` |
+| `segment_chromatin_states` | `EpigeneticsAnalyzer.SegmentChromatinStates` | Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. | `segment_chromatin_states.md` |
+| `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). | `binarize_read_counts.md` |
+| `predict_imprinted_genes_from_allele_counts` | `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts` | Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and \|maternal - paternal fraction\| > minDifference (defaults 0.001 and 0.20, Akbari et al. | `predict_imprinted_genes_from_allele_counts.md` |
+| `annotate_dmrs` | `EpigeneticsAnalyzer.AnnotateDMRs` | Replace the annotation of every DMR (e.g. | `annotate_dmrs.md` |
+| `fisher_exact_test` | `EpigeneticsAnalyzer.FisherExactProbability` | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. | `fisher_exact_test.md` |
+| `get_methylation_context` | `EpigeneticsAnalyzer.GetMethylationContext` | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. | `get_methylation_context.md` |
+| `merge_methylation_strands` | `EpigeneticsAnalyzer.MergeStrands` | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). | `merge_methylation_strands.md` |
 
 ## Chromatin state / accessibility
 

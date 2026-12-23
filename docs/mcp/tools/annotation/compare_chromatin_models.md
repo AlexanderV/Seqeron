@@ -47,6 +47,11 @@ For every state of the reference model, the largest Pearson correlation of its e
 {"referenceModel": "<model text>", "models": ["<model text>"]}
 ```
 
+**Response** (the model compared with itself):
+```json
+{"bestCorrelation": [[1], [1]]}
+```
+
 ## Performance
 
 - **Time Complexity:** O(input size x states)
