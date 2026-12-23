@@ -14,7 +14,7 @@ Detect haplotype blocks from adjacent-variant linkage disequilibrium.
 
 ## Description
 
-Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002) as implemented in Haploview and PLINK 1.9 `--blocks`: variants below `minMaf` are ignored; a pair is in strong LD when the bounds of |D'| are above 0.70 and at least 0.98, and shows recombination when the upper bound is below 0.90; candidate blocks are taken longest first and accepted when more than 95% of informative pairs are strong (with the small-block rules for 2-4 variants and the 20 kb / 30 kb limits for 2 / 3 variants). Each block reports EM haplotype frequencies of at least 0.01. Pass variants of one chromosome. See the algorithm document for the full rules.
+Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002) as implemented in Haploview and PLINK 1.9 `--blocks`: variants below `minMaf` are ignored; a pair is in strong LD when the bounds of |D'| are above 0.70 and at least 0.98, and shows recombination when the upper bound is below 0.90; candidate blocks are taken longest first and accepted when more than 95% of informative pairs are strong (with the small-block rules for 2-4 variants and the 20 kb / 30 kb limits for 2 / 3 variants). Each block reports EM haplotype frequencies of at least `minHaplotypeFrequency` (default 0.01); `limitSmallBlockSpan = false` lifts the 20 kb / 30 kb limits. Pass variants of one chromosome. See the algorithm document for the full rules.
 
 ## Core Documentation Reference
 
@@ -32,6 +32,8 @@ Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (200
 | `recombinationHighCi` | number | No | Upper D' bound below which a pair shows recombination (default 0.90) |
 | `informativeFraction` | number | No | Strong share of informative pairs to exceed (default 0.95) |
 | `maxSpan` | integer | No | Maximum block span, bp (default 200000) |
+| `limitSmallBlockSpan` | boolean | No | Limit 2-variant blocks to 20 kb and 3-variant blocks to 30 kb (default true) |
+| `minHaplotypeFrequency` | number | No | Haplotypes with a smaller estimated frequency are not reported (default 0.01) |
 
 ## Output Schema
 

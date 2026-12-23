@@ -6,7 +6,7 @@
 | Test Unit ID | CHROM-TELO-001 |
 | Related Projects | N/A |
 | Implementation Status | N/A |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -51,6 +51,10 @@ The sequence-based model is that telomeric repeats occur at chromosome ends. Fol
 estimatedLength = referenceLength * (tsRatio / referenceRatio)
 ```
 
+TRF lengths contain a subtelomeric part, so a calibration against TRF has an intercept: `estimatedLength = intercept + slope * tsRatio`. NHANES 1999-2002 publishes `3274 + 2413 * (T/S)`, measured on IMR90 fibroblast DNA at different population doublings, and warns that the coefficients hold only for the same reference DNA and protocol.[7]
+
+Interstitial telomeric repeats are arrays of the unit away from the chromosome ends. `FindInterstitialTelomericRepeats` scores k-mers as above over the whole sequence, separately for each strand, and reports all maximal scoring segments[8] with at least `minRepeats` exact units (default 4, as teloscope[9]) that do not overlap a terminal tract.
+
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
@@ -66,7 +70,7 @@ estimatedLength = referenceLength * (tsRatio / referenceRatio)
 | INV-01 | `0 <= TelomereLength5Prime, TelomereLength3Prime <= min(searchLength, n)`. | Lengths are `maxPos + 1` (5') / `n - maxPos` (3') inside the scanned window, `0` when the maximal score is `<= 0`. |
 | INV-02 | `0 <= RepeatPurity <= 1`; for a non-empty tract `RepeatPurity > 1/(1+penalty)`. | Purity = hits / scored positions in the tract; the tract's score `hits - penalty*misses` is `> 0`. |
 | INV-03 | `Has5PrimeTelomere` and `Has3PrimeTelomere` are derived from the measured lengths and `minTelomereLength`. | The public method compares each measured length to the threshold after scanning. |
-| INV-04 | For non-negative `tsRatio`, the T/S helper returns a non-negative result and follows `referenceLength * tsRatio / referenceRatio`. | The implementation is a direct proportional calculation. |
+| INV-04 | The T/S helper returns a non-negative result and follows `referenceLength * tsRatio / referenceRatio`. | The implementation is a direct proportional calculation. |
 
 ## 3. Contract
 
@@ -75,16 +79,21 @@ estimatedLength = referenceLength * (tsRatio / referenceRatio)
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `[AnalyzeTelomeres] chromosomeName` | `string` | required | Chromosome identifier copied into the result. | Preserved verbatim in `TelomereResult.Chromosome`. |
-| `[AnalyzeTelomeres] sequence` | `string` | required | DNA sequence whose ends are scanned for telomeric repeats. | Empty or `null` input returns no telomeres and `IsCriticallyShort = true`. |
+| `[AnalyzeTelomeres] sequence` | `string` | required | DNA sequence whose ends are scanned for telomeric repeats. | Empty or `null` input returns no telomeres. |
 | `[AnalyzeTelomeres] telomereRepeat` | `string` | `"TTAGGG"` | Repeat unit used for the 3' scan. | The 5' scan uses its reverse complement; must be non-empty A/C/G/T (case-insensitive), else `ArgumentException`. |
 | `[AnalyzeTelomeres] searchLength` | `int` | `10000` | Maximum distance from each chromosome end to inspect. | Effective scan length is `min(searchLength, sequence.Length)` on each end. |
 | `[AnalyzeTelomeres] minTelomereLength` | `int` | `500` | Minimum measured repeat length required for `Has*Telomere` to be true. | Applied independently to the 5' and 3' ends. |
-| `[AnalyzeTelomeres] criticalLength` | `int` | `3000` | Threshold used for the `IsCriticallyShort` flag when a telomere is detected. | Applied only after end-specific presence/absence is determined. |
+| `[AnalyzeTelomeres] criticalLength` | `int` | `3000` | Threshold of the `IsCriticallyShort` flag. | Applied to every measured tract (length > 0), also below `minTelomereLength`. |
 | `[AnalyzeTelomeres] penalty` | `int` | `1` | Score for a non-hit position is `-penalty` (seqtk `-p`). | Sign ignored, as in seqtk. |
-| `[AnalyzeTelomeres] maxDrop` | `int` | `2000` | X-drop: stop scanning when the score falls more than this below the maximum (seqtk `-d`). | |
-| `[EstimateTelomereLengthFromTSRatio] tsRatio` | `double` | required | Observed T/S ratio. | Interpreted as proportional to average telomere length. |
-| `[EstimateTelomereLengthFromTSRatio] referenceRatio` | `double` | `1.0` | Reference-sample T/S ratio. | Used as the denominator in the proportional formula. |
-| `[EstimateTelomereLengthFromTSRatio] referenceLength` | `double` | `7000` | Reference-sample telomere length in base pairs. | Used as the scale factor in the proportional formula. |
+| `[AnalyzeTelomeres] maxDrop` | `int` | `2000` | X-drop: stop scanning when the score falls more than this below the maximum (seqtk `-d`). | `>= 0` |
+| `[AnalyzeTelomeres] variantRepeats` | `IReadOnlyCollection<string>?` | `null` | Variant units that count as hits, e.g. `HumanTelomereVariantRepeats` (TCAGGG, TGAGGG, TTGGGG).[10] | A/C/G/T, as long as `telomereRepeat`. |
+| `[EstimateTelomereLengthFromTSRatio] tsRatio` | `double` | required | Observed T/S ratio. | Finite, `>= 0`. |
+| `[EstimateTelomereLengthFromTSRatio] referenceRatio` | `double` | `1.0` | Reference-sample T/S ratio. | Finite, `> 0`. |
+| `[EstimateTelomereLengthFromTSRatio] referenceLength` | `double` | `7000` | Reference-sample telomere length in base pairs. | Finite, `> 0`. The default is a placeholder, not a constant. |
+| `[EstimateTelomereLengthFromCalibration] tsRatio, slope, intercept` | `double` | required | Linear calibration of the assay. | Finite; `tsRatio >= 0`, `slope > 0`. |
+| `[FindInterstitialTelomericRepeats] minRepeats` | `int` | `4` | Minimum number of exact units. | `>= 1` |
+| `[FindInterstitialTelomericRepeats] penalty` | `int` | `1` | As in `AnalyzeTelomeres`. | `>= 1` |
+| `[EstimateCellDivisionsFromTelomereLength] currentLength, birthLength, lossPerDivision` | `int` | required, `15000`, `50` | Lengths in bp and mean loss in bp per division. | `>= 0`, `> 0`, `> 0` |
 
 ### 3.2 Output / Return Value
 
@@ -97,24 +106,25 @@ estimatedLength = referenceLength * (tsRatio / referenceRatio)
 | `TelomereResult.TelomereLength3Prime` | `int` | Measured 3' tract length in bases. |
 | `TelomereResult.RepeatPurity5Prime` | `double` | Fraction of matching repeat bases in the counted 5' tract. |
 | `TelomereResult.RepeatPurity3Prime` | `double` | Fraction of matching repeat bases in the counted 3' tract. |
-| `TelomereResult.IsCriticallyShort` | `bool` | Flag indicating critically short detected telomeres, with a special-case `true` result for empty input. |
-| `EstimatedLength` | `double` | Base-pair estimate returned by `EstimateTelomereLengthFromTSRatio`. |
+| `TelomereResult.IsCriticallyShort` | `bool` | Whether a measured tract (length > 0) at either end is shorter than `criticalLength`. |
+| `EstimatedLength` | `double` | Base-pair estimate returned by the two T/S methods. |
+| `InterstitialTelomericRepeat` | record | `Start`, `End` (exclusive), `Strand` ('+' for the unit as given), `RepeatCount` (exact units), `Purity` (hits / k-mers). |
 
 ### 3.3 Preconditions and Validation
 
-`AnalyzeTelomeres` uppercases the input sequence and repeat motif, computes the reverse complement of the repeat for the 5' end, and scans only the configured end windows. Any base other than A/C/G/T resets the rolling k-mer (no hit for the next k−1 positions) without stopping the scan. When the sequence is shorter than the repeat length, both end lengths remain zero. `EstimateTelomereLengthFromTSRatio` performs a direct proportional calculation and does not impose additional validation beyond the numeric inputs supplied by the caller.
+`AnalyzeTelomeres` uppercases the input sequence and repeat motif, computes the reverse complement of the repeat for the 5' end, and scans only the configured end windows. Any base other than A/C/G/T resets the rolling k-mer (no hit for the next k−1 positions) without stopping the scan. When the sequence is shorter than the repeat length, both end lengths remain zero. Out-of-range arguments of the length and division estimates throw `ArgumentOutOfRangeException`.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Return a no-telomere result with `IsCriticallyShort = true` for empty or `null` input.
+1. Return a no-telomere result for empty or `null` input.
 2. Uppercase the sequence and repeat unit and compute the reverse complement of the repeat.
 3. Build the hit sets: all rotations of the reverse-complement motif (5') and of the motif (3').
 4. 5' end: for i = 0.. within the window, the k-mer ending at i is a hit if it is in the 5' set; from i ≥ k add `+1`/`-penalty`; track the maximum score and its position; stop when `max − score > maxDrop`. Length = `maxPos + 1` if the maximum is > 0.
 5. 3' end: the same from i = n−1 downward (k-mer starting at i, scoring from n − i ≥ k), never entering an accepted 5' tract; length = `n − maxPos`.
 6. Purity = hits / scored positions within each tract; `Has*Telomere` = length ≥ `minTelomereLength` (and > 0).
-7. Mark the result as critically short when a detected telomere is shorter than `criticalLength`.
+7. Mark the result as critically short when a measured tract is shorter than `criticalLength`.
 8. For qPCR data, compute `referenceLength * tsRatio / referenceRatio`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -134,6 +144,7 @@ The qPCR helper uses the proportional T/S-ratio formula from Section 2.2.[3]
 |-----------|------|-------|-------|
 | `AnalyzeTelomeres` | `O(n)` | `O(1)` | `n = min(searchLength, sequence.Length)` for the scanned end windows in the original documentation. |
 | `EstimateTelomereLengthFromTSRatio` | `O(1)` | `O(1)` | Direct arithmetic. |
+| `FindInterstitialTelomericRepeats` | `O(n)` | `O(hits)` | Ruzzo-Tompa; 100 Mb of random DNA in about 4 s. |
 
 ## 5. Implementation Notes
 
@@ -143,10 +154,13 @@ The qPCR helper uses the proportional T/S-ratio formula from Section 2.2.[3]
 
 - `ChromosomeAnalyzer.AnalyzeTelomeres(...)`: scans both ends for repeat tracts and returns `TelomereResult`.
 - `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio(...)`: converts a T/S ratio to a base-pair estimate.
+- `ChromosomeAnalyzer.EstimateTelomereLengthFromCalibration(...)`: the same with a linear calibration.
+- `ChromosomeAnalyzer.FindInterstitialTelomericRepeats(...)`: arrays away from the ends ([ChromosomeAnalyzer.InterstitialTelomeres.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.InterstitialTelomeres.cs)).
+- `ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(...)`: `max(0, (birthLength - currentLength) / lossPerDivision)`. About 50 bp are lost per generation in cultured human fibroblasts;[11] 15 kb is the upper end of the 5-15 kb at birth.
 
 ### 5.2 Current Behavior
 
-The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), including its scoring offsets (5' positions scored from i ≥ k, so a single 5' unit yields no tract, while one 3' unit yields 6). Lengths are base-resolution and may include a terminal partial unit. Seqeron extensions: the `searchLength` window, presence gated by tract length (`minTelomereLength`) instead of seqtk's min score (default 300), and the purity statistic. For non-empty input, `IsCriticallyShort` becomes true only when a detected telomere is present and its measured length is below `criticalLength`; a non-empty sequence with no detected telomere yields `IsCriticallyShort = false`.
+The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), including its scoring offsets (5' positions scored from i ≥ k, so a single 5' unit yields no tract, while one 3' unit yields 6). Lengths are base-resolution and may include a terminal partial unit. Seqeron extensions: the `searchLength` window, presence gated by tract length (`minTelomereLength`) instead of seqtk's min score (default 300), and the purity statistic. `IsCriticallyShort` is true when a measured tract is below `criticalLength`, also when it is too short to count as a present telomere: the shortest telomere decides.[12] A sequence without any tract (also an empty one) gives false, because it may not reach the chromosome end; a unit that ends a sequence by chance counts as a tract.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -157,14 +171,13 @@ The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), includ
 
 **Intentionally simplified:**
 
-- End detection uses exact motif-rotation k-mer hits (seqtk telo); variant repeats (e.g. TCAGGG, TGAGGG) count as misses; **consequence:** tracts rich in variant repeats score lower or may be truncated.
+- By default only rotations of the unit are hits, as in seqtk telo; **consequence:** proximal tracts rich in variant repeats score lower or are truncated unless `variantRepeats` is given.
 - Only the first and last `searchLength` bases are examined; **consequence:** end-distal or truncated sequence context can hide telomeric sequence outside the scanned windows.
 - The default repeat and threshold values are configurable but not species-specific; **consequence:** non-vertebrate use cases require callers to supply an appropriate repeat motif and interpretability remains heuristic.
 
 **Not implemented:**
 
-- Detection of interstitial telomeric repeats away from chromosome ends; **users should rely on:** no current alternative.
-- Assay calibration, population normalization, or clinical interpretation beyond the proportional T/S estimate; **users should rely on:** no current alternative.
+- Population normalization or clinical interpretation of the T/S estimate; **users should rely on:** no current alternative.
 
 ## 6. Edge Cases and Limitations
 
@@ -172,7 +185,8 @@ The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), includ
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Empty sequence | Returns no telomeres and `IsCriticallyShort = true`. | The public method special-cases empty input. |
+| Empty sequence | Returns no telomeres, not critically short. | No tract is measured. |
+| Tract below `minTelomereLength` | `Has*Telomere = false`, length reported, `IsCriticallyShort = true` if below `criticalLength`. | See 5.2. |
 | Sequence shorter than the repeat unit | Returns zero-length telomeres. | The internal repeat matcher exits immediately when the region is shorter than the repeat. |
 | No telomeric repeats | Returns zero lengths and `Has*Telomere = false`. | No scanned window meets the similarity threshold. |
 | Divergent repeats | Sporadic non-motif units lower purity (e.g. every 10th unit TTAGGA over 200 units: length 1194, purity 1075/1189); a tract made only of a non-motif hexamer (TTAGGA×200) is not detected. | Values from `seqtk telo`. |
@@ -181,7 +195,7 @@ The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), includ
 
 ### 6.2 Limitations
 
-The repository implementation is an end-focused repeat scanner. It does not model telomere-associated proteins, interstitial telomeric repeats, assay-specific calibration, or organism-specific defaults beyond the caller-supplied repeat motif. The helper for T/S ratios is a direct proportional conversion and does not by itself validate assay quality or biological interpretation.
+The repository implementation is an end-focused repeat scanner. It does not model telomere-associated proteins or organism-specific defaults beyond the caller-supplied repeat motif. The T/S methods do not validate assay quality; their coefficients must come from the assay.
 
 ## 7. Examples and Related Material
 
@@ -199,3 +213,9 @@ The repository implementation is an end-focused repeat scanner. It does not mode
 4. Blackburn EH, Gall JG. 1978. A tandemly repeated sequence at the termini of the extrachromosomal ribosomal RNA genes in Tetrahymena. Journal of Molecular Biology. N/A
 5. Rossiello et al. 2022. N/A. Nature Cell Biology. N/A
 6. Li H. seqtk 1.5-r133, `stk_telo` (seqtk.c). https://github.com/lh3/seqtk (source: https://raw.githubusercontent.com/lh3/seqtk/master/seqtk.c)
+7. NHANES 1999-2000 data documentation, TELO_A, Analytic Notes. https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/1999/DataFiles/TELO_A.htm
+8. Ruzzo WL, Tompa M. 1999. A linear time algorithm for finding all maximal scoring subsequences. ISMB 7:234-241.
+9. teloscope (vgl-hub, MIT). https://github.com/vgl-hub/teloscope (docs/algorithm.md)
+10. Baird DM, Jeffreys AJ, Royle NJ. 1995. Mechanisms underlying telomere repeat turnover, revealed by hypervariable variant repeat distribution patterns in the human Xp/Yp telomere. EMBO J 14:5433-5443.
+11. Levy MZ, Allsopp RC, Futcher AB, Greider CW, Harley CB. 1992. Telomere end-replication problem and cell aging. J Mol Biol 225:951-960.
+12. Hemann MT, Strong MA, Hao LY, Greider CW. 2001. The shortest telomere, not average telomere length, is critical for cell viability and chromosome stability. Cell 107:67-77.

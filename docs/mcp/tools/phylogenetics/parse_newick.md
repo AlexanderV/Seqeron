@@ -35,7 +35,7 @@ Parses a Newick tree and returns: a canonical re-serialization (round-trip), the
 | `taxa` | array of string | Leaf names in pre-order |
 | `leafCount` | integer | Number of leaves |
 | `depth` | integer | Tree height in edges (single leaf = 0) |
-| `totalLength` | number | Sum of all branch lengths |
+| `totalLength` | number \| null | Sum of all branch lengths; `null` if the sum exceeds the double range |
 
 ## Errors
 

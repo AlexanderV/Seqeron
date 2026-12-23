@@ -20,6 +20,7 @@ public class FindHeterochromatinRegionsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindHeterochromatinRegions(""));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindHeterochromatinRegions(null!));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindHeterochromatinRegions("ACGT", windowSize: 0));
+        Assert.That(ChromosomeTools.FindHeterochromatinRegions(Rep("A", 100), windowSize: 1).Items, Is.Empty);
     }
 
     [Test]

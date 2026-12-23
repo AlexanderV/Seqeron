@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindMethylationSites",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L265",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L305",
   "description": "Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH, H = A/C/T; Bismark/Lister definitions). Optionally include the cytosines of the complementary strand.",
   "inputSchema": {
     "type": "object",

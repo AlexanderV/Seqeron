@@ -43,19 +43,14 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// The contract under test (Synteny_Block_Detection.md)
 /// ───────────────────────────────────────────────────────────────────────────
-/// Given genome-1 genes and genome-2 genes in chromosomal order, plus an
-/// orthologMap (genome-1 gene id → genome-2 gene id), the unit collects anchor
-/// pairs (pos1, pos2) ordered by genome-1 position, then walks them: a consecutive
-/// anchor EXTENDS the current chain iff the genome-2 direction stays consistent
-/// (forward or reverse, never 0) and NumberofGaps = |Δpos2| − 1 &lt; maxGap; else it
-/// flushes and starts a new chain (§4.1). A flushed chain is REPORTED iff its
-/// MCScanX score = n × 50 + (−1) × Σ NumberofGaps ≥ 250 AND anchorCount ≥ minAnchors
-/// (§4.2). Each reported block carries Start1≤End1 / Start2≤End2 (min..max parent
-/// gene spans), IsInverted = (genome-2 order decreases along the block), GeneCount,
-/// and Identity = 1.0. Invariants under test:
+/// Given genome-1 genes, genome-2 genes and an orthologMap, the unit runs MCScanX: genes are ranked by
+/// start, locally repeated anchors collapsed, anchors chained by dynamic programming in both orientations
+/// (intervening genes ≤ maxGap on both genomes; 50 per pair, −1 per gene), and a chain is REPORTED iff its
+/// score ≥ 50 × minAnchors and its E-value &lt; 1e-5 (a perfect isolated run needs 7 anchors). Each block
+/// carries Start1≤End1 / Start2≤End2, IsInverted, GeneCount, Score, EValue and Identity = 1.0. Invariants:
 ///   INV-01 every block has GeneCount ≥ minAnchors (≥ 5 by default);
 ///   INV-02 every block has MCScanX score ≥ 250 (default);
-///   INV-03 within a block, consecutive anchors keep one genome-2 direction & gaps &lt; maxGap;
+///   INV-03 within a block, consecutive anchors keep one genome-2 direction & gaps ≤ maxGap;
 ///   INV-04 IsInverted ⇔ genome-2 order decreases along the block;
 ///   INV-05 Start1 ≤ End1, Start2 ≤ End2; coordinates within parent gene spans;
 ///   INV-06 reported chains are non-overlapping (each anchor in ≤ 1 block).
@@ -230,7 +225,7 @@ public class ComparativeSyntenyFuzzTests
     [Test]
     public void FindSyntenicBlocks_WholeGenomeCollinear_SingleSpanningForwardBlock()
     {
-        foreach (int n in new[] { 5, 6, 10, 25, 100 })
+        foreach (int n in new[] { 7, 8, 10, 25, 100 })
         {
             var genome1 = Genome1(n);
             var genome2 = Genome2(n);
@@ -369,39 +364,37 @@ public class ComparativeSyntenyFuzzTests
 
     #region Positive sanity & contract correctness (the documented MCScanX block model)
 
-    // The doc's worked example (§7.1): five adjacent forward anchors at genome-2 positions
-    // 0,1,2,3,4 ⇒ Σ NumberofGaps = 0, score = 5×50 = 250 ≥ 250 ⇒ exactly ONE forward block of 5.
+    // Seven adjacent forward anchors ⇒ score 350, E = 4.6e-06 (MCScanX) ⇒ exactly ONE forward block.
     [Test]
-    public void FindSyntenicBlocks_FiveAdjacentForwardAnchors_OneForwardBlockOfFive()
+    public void FindSyntenicBlocks_SevenAdjacentForwardAnchors_OneForwardBlock()
     {
-        var genome1 = Genome1(5);
-        var genome2 = Genome2(5);
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{i}");
+        var genome1 = Genome1(7);
+        var genome2 = Genome2(7);
+        var map = Enumerable.Range(0, 7).ToDictionary(i => $"g{i}", i => $"h{i}");
 
         var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
 
-        blocks.Should().HaveCount(1, "§7.1: 5 adjacent collinear anchors ⇒ exactly one block (score 250)");
-        blocks[0].GeneCount.Should().Be(5, "all 5 anchored pairs belong to the block");
+        blocks.Should().HaveCount(1);
+        blocks[0].GeneCount.Should().Be(7);
         blocks[0].IsInverted.Should().BeFalse("same genome-2 order ⇒ forward block (INV-04)");
-        ChainScore(new[] { 0, 1, 2, 3, 4 }).Should().Be(MinChainScore,
-            "the worked example sits exactly on the report threshold");
-        AssertWellFormed(blocks, genome1, genome2, DefaultMinAnchors, 5);
+        blocks[0].Score.Should().Be(ChainScore(new[] { 0, 1, 2, 3, 4, 5, 6 }));
+        AssertWellFormed(blocks, genome1, genome2, DefaultMinAnchors, 7);
     }
 
-    // A reversed-collinear run of 5 forms one INVERTED block (MCScanX sorts both directions).
+    // A reversed-collinear run of 7 forms one INVERTED block (MCScanX chains both directions).
     [Test]
-    public void FindSyntenicBlocks_FiveReversedAnchors_OneInvertedBlock()
+    public void FindSyntenicBlocks_SevenReversedAnchors_OneInvertedBlock()
     {
-        var genome1 = Genome1(5);
-        var genome2 = Genome2(5);
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{4 - i}");
+        var genome1 = Genome1(7);
+        var genome2 = Genome2(7);
+        var map = Enumerable.Range(0, 7).ToDictionary(i => $"g{i}", i => $"h{6 - i}");
 
         var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
 
-        blocks.Should().HaveCount(1, "5 reversed collinear anchors ⇒ one block");
-        blocks[0].GeneCount.Should().Be(5, "all 5 reversed pairs belong to the block");
+        blocks.Should().HaveCount(1);
+        blocks[0].GeneCount.Should().Be(7);
         blocks[0].IsInverted.Should().BeTrue("decreasing genome-2 order ⇒ inverted block (INV-04)");
-        AssertWellFormed(blocks, genome1, genome2, DefaultMinAnchors, 5);
+        AssertWellFormed(blocks, genome1, genome2, DefaultMinAnchors, 7);
     }
 
     // Two SEPARATE collinear runs of 5, split by a direction change, form two non-overlapping

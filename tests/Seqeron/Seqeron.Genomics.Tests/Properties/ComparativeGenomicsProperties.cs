@@ -952,9 +952,9 @@ public class ComparativeGenomicsProperties
     #region COMPGEN-SYNTENY-001: R: block positions valid; M: lower minAnchors → ≥ blocks; P: blocks collinear; D: deterministic
 
     // FindSyntenicBlocks chains orthologous anchors into collinear blocks under the MCScanX model
-    // (Wang et al. 2012): consecutive anchors extend a chain while genome-2 direction is consistent
-    // and intervening genes < maxGap; a chain is reported when its score ≥ 250 and it has ≥ minAnchors
-    // anchors. A forward block keeps genome-2 order increasing; an inverted block decreasing.
+    // (Wang et al. 2012): DP chaining of anchors (intervening genes <= maxGap on both genomes); a chain is
+    // reported when its score >= 50 x minAnchors and its E-value < 1e-5 (a perfect run needs 7 anchors).
+    // A forward block keeps genome-2 order increasing; an inverted block decreasing.
 
     /// <summary>Builds two collinear genomes of n orthologs; genome 2 is forward or fully reversed.</summary>
     private static (List<ComparativeGenomics.Gene> g1, List<ComparativeGenomics.Gene> g2, Dictionary<string, string> map)
@@ -1029,14 +1029,14 @@ public class ComparativeGenomicsProperties
     [Category("Property")]
     public void Synteny_ForwardCollinear_IsOneForwardBlock()
     {
-        var (g1, g2, map) = BuildCollinear(6, reverse: false);
+        var (g1, g2, map) = BuildCollinear(7, reverse: false);
         var blocks = ComparativeGenomics.FindSyntenicBlocks(g1, g2, map).ToList();
 
         Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
             Assert.That(blocks[0].IsInverted, Is.False, "forward collinear block must not be inverted");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(6));
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
             Assert.That(blocks[0].Start1, Is.EqualTo(0));
             Assert.That(blocks[0].End1, Is.EqualTo(g1[^1].End));
         });
@@ -1050,27 +1050,27 @@ public class ComparativeGenomicsProperties
     [Category("Property")]
     public void Synteny_ReverseCollinear_IsOneInvertedBlock()
     {
-        var (g1, g2, map) = BuildCollinear(6, reverse: true);
+        var (g1, g2, map) = BuildCollinear(7, reverse: true);
         var blocks = ComparativeGenomics.FindSyntenicBlocks(g1, g2, map).ToList();
 
         Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.That(blocks[0].IsInverted, Is.True, "reverse-ordered orthologs must form an inverted block");
-        Assert.That(blocks[0].GeneCount, Is.EqualTo(6));
+        Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
     }
 
     /// <summary>
-    /// INV-5 (M, explicit): a 6-anchor collinear block is reported at minAnchors=5 but filtered out at
-    /// minAnchors=7 (only 6 anchors), confirming the count gate.
+    /// INV-5 (M, explicit): a 7-anchor collinear block is reported at minAnchors=5 but filtered out at
+    /// minAnchors=8 (only 7 anchors), confirming the count gate.
     /// </summary>
     [Test]
     [Category("Property")]
     public void Synteny_MinAnchorsGate_FiltersSmallBlocks()
     {
-        var (g1, g2, map) = BuildCollinear(6, reverse: false);
+        var (g1, g2, map) = BuildCollinear(7, reverse: false);
         Assert.Multiple(() =>
         {
             Assert.That(ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors: 5).Count(), Is.EqualTo(1));
-            Assert.That(ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors: 7).Count(), Is.EqualTo(0));
+            Assert.That(ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors: 8).Count(), Is.EqualTo(0));
         });
     }
 

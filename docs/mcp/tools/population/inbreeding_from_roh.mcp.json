@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateInbreedingFromROH",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1441",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
   "description": "Estimate the genomic inbreeding coefficient F_ROH = Σ(ROH lengths) / genomeLength (McQuillan et al. 2008).",
   "inputSchema": {
     "type": "object",
@@ -16,40 +16,84 @@
         "items": {
           "type": "object",
           "properties": {
-            "start": { "type": "integer" },
-            "end": { "type": "integer" }
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
           },
-          "required": ["start", "end"]
+          "required": [
+            "start",
+            "end"
+          ]
         }
       },
-      "genomeLength": { "type": "integer", "description": "Total assayed (autosomal) genome length L_AUTO, in the same units as the segments. Must be positive.", "minimum": 1 }
+      "genomeLength": {
+        "type": "integer",
+        "description": "Total assayed (autosomal) genome length L_AUTO, in the same units as the segments. Must be positive."
+      }
     },
-    "required": ["rohSegments", "genomeLength"]
+    "required": [
+      "rohSegments",
+      "genomeLength"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "inbreedingCoefficient": { "type": "number", "description": "F_ROH = ΣL_ROH / L_AUTO, in [0, 1]" }
+      "inbreedingCoefficient": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "F_ROH = ΣL_ROH / L_AUTO; null when genomeLength is not positive."
+      }
     },
-    "required": ["inbreedingCoefficient"]
+    "required": [
+      "inbreedingCoefficient"
+    ]
   },
-  "errors": [],
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A segment ends before it starts."
+    }
+  ],
   "examples": [
     {
       "name": "Two 10 Mb segments over a 100 Mb genome",
       "input": {
-        "rohSegments": [{ "start": 0, "end": 10000000 }, { "start": 50000000, "end": 60000000 }],
+        "rohSegments": [
+          {
+            "start": 0,
+            "end": 10000000
+          },
+          {
+            "start": 50000000,
+            "end": 60000000
+          }
+        ],
         "genomeLength": 100000000
       },
-      "output": { "inbreedingCoefficient": 0.2 }
+      "output": {
+        "inbreedingCoefficient": 0.2
+      }
     },
     {
       "name": "Whole-genome ROH → F_ROH = 1",
       "input": {
-        "rohSegments": [{ "start": 0, "end": 2673768 }],
+        "rohSegments": [
+          {
+            "start": 0,
+            "end": 2673768
+          }
+        ],
         "genomeLength": 2673768
       },
-      "output": { "inbreedingCoefficient": 1.0 }
+      "output": {
+        "inbreedingCoefficient": 1.0
+      }
     }
   ]
 }

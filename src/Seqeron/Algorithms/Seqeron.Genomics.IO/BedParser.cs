@@ -80,11 +80,9 @@ public static class BedParser
     /// <summary>
     /// Parses BED records from a file.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<BedRecord> ParseFile(string filePath, BedFormat format = BedFormat.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         using var reader = new StreamReader(filePath);
         foreach (var record in Parse(reader, format))
         {
@@ -961,17 +959,7 @@ public static class BedParser
         var sequence = referenceSequence[start..end];
 
         if (record.Strand == '-')
-        {
-            return string.Create(sequence.Length, sequence, static (dest, src) =>
-            {
-                for (int i = 0; i < src.Length; i++)
-                {
-                    char c = src[src.Length - 1 - i];
-                    char complement = SequenceExtensions.GetComplementBase(c);
-                    dest[i] = char.IsAsciiLetterLower(c) ? SequenceCase.ToLowerAscii(complement) : complement;
-                }
-            });
-        }
+            return SequenceExtensions.ReverseComplementKeepingCase(sequence);
 
         return sequence;
     }

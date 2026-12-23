@@ -433,10 +433,10 @@ public static partial class OncologyAnalyzer
         foreach (double p in parameters)
         {
             sum += p;
-            sumLogGamma += LogGamma(p);
+            sumLogGamma += StatisticsHelper.LogGamma(p);
         }
 
-        return LogGamma(sum) - sumLogGamma;
+        return StatisticsHelper.LogGamma(sum) - sumLogGamma;
     }
 
     private static void ValidateBaseQuality(int baseQuality)

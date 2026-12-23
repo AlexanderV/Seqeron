@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.ClusterGenesByExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1138",
-  "description": "Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1175",
+  "description": "Average-linkage hierarchical clustering of genes with the distance 1 - Pearson correlation of their expression profiles, cut into flat clusters; the representative of a cluster is its gene with the highest mean correlation.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -23,7 +23,20 @@
         }
       },
       "numClusters": { "type": "integer", "description": "Number of clusters to form", "default": 5 },
-      "correlationThreshold": { "type": "number", "description": "Minimum mean within-cluster correlation (informational)", "default": 0.5 }
+      "correlationThreshold": { "type": ["number", "null"], "description": "Clusters whose mean correlation with each other is below this are not joined, so more than numClusters clusters can remain" },
+      "functionalGeneSets": {
+        "type": ["array", "null"],
+        "description": "Gene sets; those over-represented in a cluster (BH-adjusted p < 0.05, given genes as background) are reported in enrichedFunctions",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pathwayId": { "type": "string" },
+            "pathwayName": { "type": "string" },
+            "genes": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["pathwayId", "pathwayName", "genes"]
+        }
+      }
     },
     "required": ["geneProfiles"]
   },
@@ -48,7 +61,9 @@
     "required": ["clusters"]
   },
   "errors": [
-    { "code": 1001, "message": "geneProfiles cannot be null" }
+    { "code": 1001, "message": "geneProfiles cannot be null" },
+    { "code": 1001, "message": "numClusters must be positive" },
+    { "code": 1001, "message": "Profiles must have the same length" }
   ],
   "examples": [
     {

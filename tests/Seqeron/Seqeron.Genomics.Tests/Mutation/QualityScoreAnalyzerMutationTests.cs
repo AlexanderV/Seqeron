@@ -65,12 +65,12 @@ public class QualityScoreAnalyzerMutationTests
     [Test]
     public void SlidingWindowTrim_TrimsTailWhereWindowAverageDrops()
     {
-        // First 4 bases Q30, last 4 Q5; window 4, minAvg 20. The window [1..4] (avg 23.75) is the
-        // last whose average clears the threshold ⇒ cutoff = 5.
+        // First 4 bases Q30, last 4 Q5; window 4, minAvg 20. Trimmomatic 0.39 SLIDINGWINDOW:4:20: the first
+        // failing window starts at i=2 (avg 17.5) ⇒ keep 5, then the trailing Q5 base is removed ⇒ 4.
         var r = SlidingWindowTrim("AAAAAAAA", Q(30, 30, 30, 30, 5, 5, 5, 5), windowSize: 4, minAverageQuality: 20);
-        Assert.That(r.FinalLength, Is.EqualTo(5));
-        Assert.That(r.Sequence, Is.EqualTo("AAAAA"));
-        Assert.That(r.TrimmedFromEnd, Is.EqualTo(3));
+        Assert.That(r.FinalLength, Is.EqualTo(4));
+        Assert.That(r.Sequence, Is.EqualTo("AAAA"));
+        Assert.That(r.TrimmedFromEnd, Is.EqualTo(4));
     }
 
     [Test]
@@ -146,12 +146,12 @@ public class QualityScoreAnalyzerMutationTests
     [Test]
     public void FindLowQualityRegions_DetectsInternalRegion()
     {
-        // Phred [5,5,5,30,30], window 2, maxQuality 15: windows at i=0,1 are low (avg 5) then i=2
-        // (avg 17.5) ends the region ⇒ one region (start 0, end i+window−1 = 3, mean 5).
+        // Phred [5,5,5,30,30], window 2, maxQuality 15: windows at i=0,1 are low (avg 5), i=2 (avg 17.5)
+        // and i=3 are not ⇒ union of the low windows = bases 0..2, mean 5.
         var regions = FindLowQualityRegions(Q(5, 5, 5, 30, 30), windowSize: 2, maxQuality: 15).ToList();
         Assert.That(regions, Has.Count.EqualTo(1));
         Assert.That(regions[0].start, Is.EqualTo(0));
-        Assert.That(regions[0].end, Is.EqualTo(3));
+        Assert.That(regions[0].end, Is.EqualTo(2));
         Assert.That(regions[0].meanQuality, Is.EqualTo(5.0).Within(Tol));
     }
 

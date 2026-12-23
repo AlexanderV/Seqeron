@@ -37,7 +37,7 @@
 | M4 | Different populations | Fst > 0 | Mathematical definition |
 | M5 | Empty populations | NaN (0/0) | scikit-allel / hierfstat |
 | M9 | Hudson and Weir & Cockerham estimators | scikit-allel / hierfstat values | Bhatia 2013 eq. 10; Weir & Cockerham 1984 |
-| M10 | Impossible input (negative n, p outside [0,1], hetObs > allele copies) | ArgumentOutOfRangeException | Genotype-count arithmetic |
+| M10 | Impossible input (negative n, p outside [0,1], hetObs with no integer genotype counts for p, i.e. p = (2·n_hom + H)/2n within ±0.0005; H > 0 at p = 0/1) | ArgumentOutOfRangeException | Genotype-count arithmetic |
 | M6 | Pairwise matrix diagonal | All diagonal = 0 | Mathematical property |
 | M7 | Pairwise matrix symmetry | Fst[i,j] = Fst[j,i] | Mathematical property |
 | M8 | F-statistics components returned | Fis, Fit, Fst present | API contract |
@@ -204,3 +204,21 @@ PopulationGeneticsAnalyzer_FStatistics_Tests.cs
 ## 8. Deviations and Assumptions
 
 None.
+
+---
+
+## 9. Multi-population / multi-allelic additions (2026-12-23, B16 audit A15, A16)
+
+New tests in `PopulationGeneticsAnalyzer_WeirCockerhamGst_Tests.cs` (24) and MCP `WeirCockerhamFstTests`, `NeiGstTests`:
+
+| Test | Evidence |
+|------|----------|
+| `WeirCockerham_MatchesHierfstatAndScikitAllel` (3 data sets, 2 loci, 3-4 populations, 2-6 alleles, 8-25 % missing) | hierfstat 0.5-11 `wc` (θ, f; overall and per locus), scikit-allel 1.3.13 (F) |
+| `WeirCockerham_PartitionIdentityHolds` | 1 - F = (1 - f)(1 - θ), algebraic |
+| `WeirCockerham_TwoPopulationsBiallelic_EqualsCalculateFStatistics` | same estimator, genotype vs summary-count input |
+| `WeirCockerham_PopulationOrderAndAlleleLabelsDoNotMatter`, `..._HalfMissingGenotypeCountsAsUngenotyped`, `..._FixedDifferentialAlleles_ThetaIsOne`, `..._Monomorphic_IsNaN`, `..._LocusWithOnePopulationOrUnitSampleSize_IsSkipped`, `..._NullInput_Throws` | invariants / edge cases (hierfstat treats an individual with one missing allele as ungenotyped; r < 2 or n̄ ≤ 1 undefined) |
+| `NeiChesser_MatchesHierfstatBasicStats` (same 3 data sets) | hierfstat `basic.stats`: Ho, Hs, Ht, Dst, Dstp, Htp, Fst (= Gst), Fstp, Fis, Dest; per locus and overall |
+| `AlleleSampling_MatchesMmod` | R mmod `Gst_Nei`, `Gst_Hedrick`, `D_Jost` per locus and global |
+| `NeiChesser_HedrickEqualsStandardisedForm`, `NeiGst_UndefinedLoci_AreNaNAndLeftOutOfMeans`, `NeiGst_InvalidArguments_Throw` | definitions, NaN/means rule, arguments |
+
+Reference comparison outside the unit tests (not stored): 150 random data sets, every statistic agrees to < 2e-15.

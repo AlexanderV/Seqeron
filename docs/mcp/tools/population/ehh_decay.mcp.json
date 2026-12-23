@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ehh_decay",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateEhhDecay",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "EHH of the chromosomes carrying a core allele at every marker away from the core, with missing alleles handled as scikit-allel (assume_shared) or rehh (exclude_chromosome).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phased haplotypes, one string per chromosome."
+      },
+      "coreIndex": {
+        "type": "integer"
+      },
+      "coreAllele": {
+        "type": "string",
+        "description": "Single character."
+      },
+      "missingAlleleHandling": {
+        "type": "string",
+        "enum": [
+          "assume_shared",
+          "exclude_chromosome"
+        ],
+        "default": "assume_shared"
+      },
+      "missingAlleles": {
+        "type": "string",
+        "default": ".?"
+      }
+    },
+    "required": [
+      "haplotypes",
+      "coreIndex",
+      "coreAllele"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "carriers": {
+        "type": "integer"
+      },
+      "ehh": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "carriers",
+      "ehh"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "coreAllele must be a single character; unknown missingAlleleHandling; haplotypes of unequal length; core index outside the haplotypes."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand example, assume_shared",
+      "input": {
+        "haplotypes": [
+          "1.1",
+          "111",
+          "101",
+          "111"
+        ],
+        "coreIndex": 0,
+        "coreAllele": "1"
+      },
+      "output": {
+        "carriers": 4,
+        "ehh": [
+          1,
+          0.6666666666666666,
+          0.6666666666666666
+        ]
+      }
+    },
+    {
+      "name": "Hand example, exclude_chromosome (rehh calc_ehh: 1, 0.3333333, 0.3333333)",
+      "input": {
+        "haplotypes": [
+          "1.1",
+          "111",
+          "101",
+          "111"
+        ],
+        "coreIndex": 0,
+        "coreAllele": "1",
+        "missingAlleleHandling": "exclude_chromosome"
+      },
+      "output": {
+        "carriers": 4,
+        "ehh": [
+          1,
+          0.3333333333333333,
+          0.3333333333333333
+        ]
+      }
+    }
+  ]
+}

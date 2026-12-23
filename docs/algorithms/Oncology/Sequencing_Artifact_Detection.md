@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-ARTIFACT-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -25,10 +25,13 @@ Library preparation and tissue fixation introduce base-level damage that is read
 - FFPE deamination: ref→alt ∈ {C>T, G>A}.
 - OxoG oxidation: ref→alt ∈ {G>T, C>A}.
 
-**GIV (Global Imbalance Value)** for a substitution type [1][2][3]:
+**GIV (Global Imbalance Value)** [1][2][3]. Damage-estimator (`estimate_damage.pl`) takes two mpileups (read-1 and
+read-2 alignments), counts only forward-strand observations (read orientation), with base quality > 30 at positions of
+depth 1–100, and for a type X with reverse complement X' computes
 
 ```
-GIV = (alt-supporting reads in read 1) / (alt-supporting reads in read 2)
+freq(X) = (R1[X] + R2[X']) / (R1[ref(X)] + R2[ref(X')])
+GIV(X)  = freq(X) / freq(X')
 ```
 
 GIV = 1 for an undamaged, balanced library; GIV > 1.5 is defined as damaged [3]. For the canonical OxoG substitution G>T, an excess in read 1 over read 2 indicates oxidative damage [1].
@@ -39,25 +42,37 @@ GIV = 1 for an undamaged, balanced library; GIV > 1.5 is defined as damaged [3].
 FS = -10 · log10( max(p, MIN_PVALUE) )      MIN_PVALUE = 1E-320
 ```
 
-FS = 0 when there is no strand bias (p = 1); FS grows as the alleles segregate by strand [6].
+Before the test GATK scales a table with more than 400 reads to about 200 (each cell divided by total/200 and
+truncated) and sums tables with ln P ≤ ln P_obs·(1 − 10e-7) [6]. FS = 0 when there is no strand bias (p = 1).
+
+**StrandOddsRatio (SOR)** [7]: with +1 in every cell, `SOR = ln(R + 1/R) + ln(refRatio) − ln(altRatio)`,
+`R = refFwd·altRev / (refRev·altFwd)`, refRatio/altRatio = smaller/larger strand count of the allele.
+
+**Read-orientation artifact model** (GATK `LearnReadOrientationModel` + `ReadOrientationFilter`) [8]: per 3-base
+context (pooled with its reverse complement) a latent state z ∈ {F1R2→A/C/G/T, F2R1→A/C/G/T, hom-ref, germline het,
+somatic het, hom-var}; alt count m ~ BetaBinomial(depth; α_z, β_z), F1R2 alt count ~ BetaBinomial(m; α'_z, β'_z) with
+GATK's fixed pseudocounts; the state priors are fitted by EM (flat start and pseudocount, L2 tolerance 1e-4, ≤ 20
+iterations, histogram depth cap 200). A candidate's artifact probability is max(P(F1R2_alt), P(F2R1_alt))
+conditional on the site not being hom-ref. This covers OxoG (C>A/G>T) and FFPE (C>T/G>A) without a fixed
+substitution list.
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-01 | `FilterArtifacts` output ⊆ input, preserving order | output is built by skipping flagged inputs in order |
-| INV-02 | GIV ≥ 0; GIV = 1 for balanced read1 = read2 counts | ratio of non-negative counts; equal counts ⇒ 1 [1][3] |
-| INV-03 | FS ≥ 0; FS = 0 for a balanced table (p = 1) | −10·log10(1) = 0; p ≤ 1 ⇒ FS ≥ 0 [6] |
+| INV-02 | `CalculateGivScore` ≥ 0 and = 1 for read1 = read2 | ratio of non-negative counts [1][3] |
+| INV-03 | FS ≥ 0; FS = 0 (within floating error) for a balanced table (p = 1) | −10·log10(1) = 0; p ≤ 1 ⇒ FS ≥ 0 [6] |
 | INV-04 | FFPE class {C>T, G>A} and OxoG class {G>T, C>A} are disjoint | the four ordered pairs are distinct [1][4] |
-| INV-05 | Greater strand segregation ⇒ FS non-decreasing | Fisher p decreases as the table becomes more extreme [6] |
+| INV-05 | At fixed margins (≤ 400 reads), greater strand segregation ⇒ FS non-decreasing | Fisher p decreases [6] |
 
 ### 2.5 Comparison with Related Methods
 
-| Aspect | This (substitution-class + GIV + FS) | Probabilistic orientation-bias model (GATK F1R2 / OrientationBiasFilter) |
+| Aspect | Substitution-class screen (`ClassifyArtifact`) | Read-orientation model (`LearnReadOrientationModel`) |
 |--------|--------------------------------------|--------------------------------------------------------------------------|
-| Model | rule-based substitution class + ratio threshold | Bayesian artifact-vs-real posterior per read-orientation |
-| Inputs | per-strand and per-read-mate counts | full F1R2/F2R1 read tensors and priors |
-| Output | discrete artifact class + GIV + FS | per-variant artifact probability |
+| Model | rule-based substitution class + ratio threshold | EM-fitted mixture, per-variant posterior [8] |
+| Inputs | per-strand and per-read-mate counts | F1R2/F2R1 counts of all sites of the sample with 3-base context |
+| Output | artifact class + ratio + FS | artifact probability |
 
 ## 3. Contract
 
@@ -66,7 +81,10 @@ FS = 0 when there is no strand bias (p = 1); FS grows as the alleles segregate b
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | observation | `ArtifactObservation` | required | ref/alt bases + per-strand and per-read-mate counts | bases A/C/G/T; counts ≥ 0 |
-| r1Count, r2Count | `int` | required | read-1 / read-2 alt counts for GIV | ≥ 0 |
+| r1Count, r2Count | `int` | required | read-1 / read-2 counts of the read-oriented substitution | ≥ 0 |
+| read1Mpileup, read2Mpileup | `IEnumerable<string>` | required | `samtools mpileup -O -s` lines | not null |
+| options | `DamageEstimationOptions` | 30 / 1 / 100 / true | quality cutoff, min and max depth, skip soft-masked reference | — |
+| sites | `IEnumerable<ReadOrientationSite>` | required | context, alt, ref/alt F1R2/F2R1 counts, other-base count | 3-base context, counts ≥ 0 |
 | refForward..altReverse | `int` | required | 2×2 strand table cells | ≥ 0 |
 | variants | `IEnumerable<ArtifactObservation>` | required | candidate variant set | not null |
 
@@ -80,6 +98,10 @@ FS = 0 when there is no strand bias (p = 1); FS grows as the alleles segregate b
 | `ArtifactCall.IsArtifact` | `bool` | flagged as artifact |
 | `FilterArtifacts` | `IReadOnlyList<ArtifactObservation>` | non-artifact subset, input order |
 | `DetectOxoGArtifacts` | `IReadOnlyList<ArtifactCall>` | OxoG calls with GIV > 1.5 |
+| `CalculateStrandOddsRatio` | `double` | GATK SOR |
+| `EstimateDamage` | `IReadOnlyList<GivEstimate>` | type, count, frequency, GIV per substitution type |
+| `LearnReadOrientationModel` | dictionary of `ReadOrientationPrior` | prior for each of the 64 contexts |
+| `CalculateReadOrientationArtifactProbability` | `double` | artifact posterior in [0, 1] |
 
 ### 3.3 Preconditions and Validation
 
@@ -91,7 +113,7 @@ Bases are upper-cased before classification (case-insensitive). Negative counts 
 
 1. Upper-case ref/alt; map the ordered (ref, alt) pair to an `ArtifactType` (C>T/G>A → FFPE; G>T/C>A → OxoG; else None).
 2. Compute GIV = read1Alt / read2Alt.
-3. Compute FS = −10·log10(two-sided Fisher exact p) on the strand table.
+3. Compute FS = −10·log10(two-sided Fisher exact p) on the (GATK-normalised) strand table.
 4. Flag as artifact: FFPE always; OxoG iff GIV > 1.5.
 5. `FilterArtifacts` keeps non-flagged; `DetectOxoGArtifacts` returns flagged OxoG calls.
 
@@ -109,40 +131,46 @@ Constants: `DamagedGivThreshold = 1.5` [3]; `UndamagedGivScore = 1.0` [3]; `MinF
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| ClassifyArtifact | O(N) | O(1) | N = column sum of the strand table (Fisher sum over feasible cells) |
-| FilterArtifacts / DetectOxoGArtifacts | O(n·N) | O(n) | n = variant count |
+| ClassifyArtifact | O(1) | O(1) | the Fisher sum runs over at most ~200 cells (GATK normalisation) |
+| FilterArtifacts / DetectOxoGArtifacts | O(n) | O(n) | n = variant count |
+| EstimateDamage | O(B) | O(1) | B = pileup bases |
+| LearnReadOrientationModel | O(S + I·U·12) | O(U) | S sites, U distinct count tuples, I ≤ 20 EM iterations |
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.DriversArtifactsAnnotation.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.DriversArtifactsAnnotation.cs)
 
 - `OncologyAnalyzer.ClassifyArtifact(ArtifactObservation)`: classifies one variant.
-- `OncologyAnalyzer.CalculateGivScore(int, int)`: GIV ratio.
+- `OncologyAnalyzer.CalculateGivScore(int, int)`: read-1 / read-2 ratio.
+- `OncologyAnalyzer.EstimateDamage(...)`: Damage-estimator GIV from mpileups.
+- `OncologyAnalyzer.CalculateStrandOddsRatio(int, int, int, int)`: GATK SOR.
+- `OncologyAnalyzer.LearnReadOrientationModel(...)` / `CalculateReadOrientationArtifactProbability(...)`: GATK read-orientation model.
 - `OncologyAnalyzer.CalculateStrandBias(int, int, int, int)`: Phred-scaled FisherStrand FS.
 - `OncologyAnalyzer.DetectOxoGArtifacts(IEnumerable<ArtifactObservation>)`: OxoG calls.
 - `OncologyAnalyzer.FilterArtifacts(IEnumerable<ArtifactObservation>)`: removes artifacts.
 
 ### 5.2 Current Behavior
 
-The two-sided Fisher exact p-value is computed by summing hypergeometric probabilities of all same-margin tables whose probability is ≤ the observed table's, using a Lanczos log-gamma for numerically stable binomial coefficients. No substring search / matching is involved, so the repository suffix tree is **not used** (N/A — this is a substitution-class and statistical-test unit, not an occurrence-enumeration unit).
+The Fisher test, log-binomial-coefficient and beta-binomial terms are the canonical `StatisticsHelper.FisherExactTwoSided`, `LogChoose`, `LogGamma` and `BetaBinomialLogPmf`. No substring search / matching is involved, so the repository suffix tree is **not used** (N/A — this is a substitution-class and statistical-test unit, not an occurrence-enumeration unit).
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - FFPE C>T / G>A and OxoG G>T / C>A substitution classes [1][4].
-- GIV = read1/read2 ratio, threshold 1.5 = damaged, 1.0 = undamaged [1][3].
-- FisherStrand FS = −10·log10(two-sided Fisher p) on the [refFwd, refRev, altFwd, altRev] table with MIN_PVALUE floor [6].
+- Damage-estimator GIV (`EstimateDamage`), threshold 1.5 = damaged, 1.0 = undamaged [1][2][3].
+- FisherStrand FS with GATK table normalisation and MIN_PVALUE floor [6]; StrandOddsRatio [7].
+- GATK read-orientation model, prior learning and per-variant posterior [8].
 
-**Intentionally simplified:**
+**Screening heuristic (not from a reference tool):**
 
-- OxoG confirmation uses the GIV ratio threshold directly rather than a per-context (tri-nucleotide) GIV; **consequence:** the call is per-substitution-type, not sequence-context-specific.
+- `ClassifyArtifact` / `FilterArtifacts` flag every C>T / G>A by substitution class (true somatic calls included) and apply the 1.5 GIV threshold to a single variant's counts; **users should rely on:** the read-orientation model when F1R2/F2R1 counts are available.
+- `AltReadsR1` / `AltReadsR2` must be counts of the G>T-oriented read substitution (forward-mapped reads for a G>T variant, reverse-mapped for C>A); raw per-mate alternate totals are about 1:1 for orientation artifacts.
 
-**Not implemented:**
+**Outside the input contract:**
 
-- Bayesian read-orientation artifact posterior (GATK F1R2/OrientationBiasFilter); **users should rely on:** GATK Mutect2 + `LearnReadOrientationModel` / `FilterMutectCalls` for a probabilistic model.
 - BAM parsing of strand/read-mate counts; **users should rely on:** an upstream caller to populate `ArtifactObservation` counts.
 
 ### 5.4 Deviations and Assumptions
@@ -160,13 +188,15 @@ The two-sided Fisher exact p-value is computed by summing hypergeometric probabi
 | GIV with read2 = 0, read1 = 0 | GIV = 1.0 | no imbalance evidence [1] |
 | GIV with read2 = 0, read1 > 0 | GIV = +∞ (damaged) | maximal one-sided imbalance [1] |
 | balanced strand table | FS = 0 | p = 1 [6] |
+| context containing N (orientation model) | site skipped; probability 0 | as `CollectF1R2Counts` |
+| context pair without a ≥2-alt-read site | flat prior | as `LearnReadOrientationModel` |
 | substitution not in the four artifact pairs | Type = None, not flagged | classes are specific [1][4] |
 | empty variant list | empty result | nothing to filter |
 | null variant list | `ArgumentNullException` | API contract |
 
 ### 6.2 Limitations
 
-Rule-based: it does not estimate a per-variant artifact probability, does not model tri-nucleotide context, and does not distinguish OxoG from other G>T sources beyond the read-orientation imbalance. FFPE flagging is by substitution class alone, so a genuine somatic C>T at sufficient VAF would also be flagged — intended as a conservative pre-filter, not a final caller.
+The substitution-class screen does not estimate a probability; FFPE flagging is by class alone, so a genuine somatic C>T is flagged too. The read-orientation model needs the counts of the whole sample to fit its priors; it returns a posterior, and the decision threshold is left to the caller (FilterMutectCalls optimises one over all its filters).
 
 ## 7. Examples and Related Material
 
@@ -186,7 +216,7 @@ var call = OncologyAnalyzer.ClassifyArtifact(v); // Type = OxoG, IsArtifact = tr
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [OncologyAnalyzer_FilterArtifacts_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FilterArtifacts_Tests.cs) — covers INV-01..INV-05
+- Tests: [OncologyAnalyzer_FilterArtifacts_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FilterArtifacts_Tests.cs) — INV-01..INV-05 and reference values from GATK 4.6.1.0 and Damage-estimator
 - Evidence: [ONCO-ARTIFACT-001-Evidence.md](../../../docs/Evidence/ONCO-ARTIFACT-001-Evidence.md)
 
 ## 8. References
@@ -197,3 +227,5 @@ var call = OncologyAnalyzer.ClassifyArtifact(v); // Type = OxoG, IsArtifact = tr
 4. Do H., Dobrovic A. 2015. Sequence Artifacts in DNA from Formalin-Fixed Tissues / Deamination Effects in FFPE Tissue Samples. Clin Chem / ScienceDirect. https://www.sciencedirect.com/science/article/pii/S152515781630188X
 5. Comment on "DNA damage is a pervasive cause of sequencing errors" (GIV_G_T interpretation). PMC7350422. https://pmc.ncbi.nlm.nih.gov/articles/PMC7350422/
 6. Broad Institute. GATK FisherStrand (FS) — Fisher's Exact Test for strand bias; StrandBiasTest.java. https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/tools/walkers/annotator/StrandBiasTest.java
+7. Broad Institute. GATK StrandOddsRatio.java. https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/tools/walkers/annotator/StrandOddsRatio.java
+8. Broad Institute. GATK read-orientation model (LearnReadOrientationModelEngine, ArtifactState, CollectF1R2Counts, ReadOrientationFilter), 4.6.1.0. https://github.com/broadinstitute/gatk/tree/4.6.1.0/src/main/java/org/broadinstitute/hellbender/tools/walkers/readorientation

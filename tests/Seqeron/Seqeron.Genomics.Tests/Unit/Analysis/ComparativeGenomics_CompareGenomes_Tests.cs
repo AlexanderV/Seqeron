@@ -24,6 +24,8 @@ public class ComparativeGenomics_CompareGenomes_Tests
         "GGCCAATTGGCCAATTACGTACGTGGCCAATTGGCCAATTACGTACGTGGCCAATTGGCC",
         "CTGACTGACAAATTTGGGCCCCTGACTGACAAATTTGGGCCCCTGACTGACAAATTTGGG",
         "AGAGAGTCTCTCAAAGGGCCCTTTAGAGAGTCTCTCAAAGGGCCCTTTAGAGAGTCTCTC",
+        "TCGATGCATCGATGCAACGGTACGGTACTGTGCAGCTGCATGCTAGCTAGGATCCGATCG",
+        "CATCATGTGTCACACTCGCGATATATCGCGAGTGTGACACATGATGCTCTAGAGCATGCA",
     };
 
     // Genome-specific sequences: mutually dissimilar 60-nt, share no 5-mers with each other
@@ -128,27 +130,27 @@ public class ComparativeGenomics_CompareGenomes_Tests
     [Test]
     public void CompareGenomes_IdenticalCollinearContent_ReportsCoreAndSyntenyFraction()
     {
-        var g1 = GenomeOf("a", "G1", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Unique1);
-        var g2 = GenomeOf("c", "G2", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Unique2);
+        var g1 = GenomeOf("a", "G1", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Shared[5], Shared[6], Unique1);
+        var g2 = GenomeOf("c", "G2", Shared[0], Shared[1], Shared[2], Shared[3], Shared[4], Shared[5], Shared[6], Unique2);
 
         var result = ComparativeGenomics.CompareGenomes(g1, g2);
 
-        const double expectedSynteny = 5.0 / 6.0; // genes in block (5) / smaller genome (6)
+        const double expectedSynteny = 7.0 / 8.0; // genes in block (7) / smaller genome (8)
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.ConservedGenes, Is.EqualTo(5),
-                "Five sequences are shared -> 5 core genes (Tettelin 2005).");
+            Assert.That(result.ConservedGenes, Is.EqualTo(7),
+                "Seven sequences are shared -> 7 core genes (Tettelin 2005).");
             Assert.That(result.GenomeSpecificGenes1, Is.EqualTo(1),
                 "Unique1 is the single dispensable gene of genome 1.");
             Assert.That(result.GenomeSpecificGenes2, Is.EqualTo(1),
                 "Unique2 is the single dispensable gene of genome 2.");
             Assert.That(result.SyntenicBlocks.Count, Is.EqualTo(1),
-                "Five collinear orthologs form exactly one MCScanX syntenic block (score 250).");
-            Assert.That(result.SyntenicBlocks[0].GeneCount, Is.EqualTo(5),
-                "The block contains all 5 collinear conserved genes.");
+                "Seven collinear orthologs form one significant MCScanX block (score 350, E = 4.6e-6).");
+            Assert.That(result.SyntenicBlocks[0].GeneCount, Is.EqualTo(7),
+                "The block contains all 7 collinear conserved genes.");
             Assert.That(result.OverallSynteny, Is.EqualTo(expectedSynteny).Within(1e-10),
-                "OverallSynteny = fraction of syntenic genes = 5/6 (Synteny overview metric).");
+                "OverallSynteny = fraction of syntenic genes = 7/8 (Synteny overview metric).");
             Assert.That(result.Rearrangements, Is.Empty,
                 "Identity gene order has no breakpoints -> no rearrangements.");
         });

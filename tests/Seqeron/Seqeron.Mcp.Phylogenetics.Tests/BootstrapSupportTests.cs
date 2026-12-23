@@ -81,4 +81,27 @@ public class BootstrapSupportTests
             Assert.That(njByClade["A|B"], Is.EqualTo(1.0).Within(1e-10));
         });
     }
+
+    // Codon blocks and TBE delegate to the library (ape boot.phylo block; booster -a tbe).
+    [Test]
+    public void BootstrapSupport_BlockSizeAndTransferSupport_Delegate()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["A"] = "AAAAAAAAAAAACCC", ["B"] = "AAAAAAAAAAAAGGG", ["C"] = "GGGGGGGGGAAACCC",
+            ["D"] = "GGGGGGGGGAAAGGG", ["E"] = "GGGAAAGGGCCCTTT",
+        };
+        var expected = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.Bootstrap(
+            sequences, 50, global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceMethod.PDistance,
+            global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TreeMethod.NeighborJoining,
+            jumble: false, blockSize: 3,
+            supportType: global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType.TransferBootstrapExpectation);
+
+        var result = PhylogeneticsTools.BootstrapSupport(
+            sequences, 50, "PDistance", "NeighborJoining", jumble: false, blockSize: 3, supportType: "TBE");
+
+        Assert.That(result.Support.ToDictionary(x => x.Clade, x => x.Support), Is.EquivalentTo(expected));
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(sequences, 5, "PDistance", blockSize: 4));
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(sequences, 5, "PDistance", supportType: "x"));
+    }
 }

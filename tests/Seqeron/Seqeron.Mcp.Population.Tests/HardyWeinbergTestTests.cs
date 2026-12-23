@@ -24,9 +24,9 @@ public class HardyWeinbergTestTests
         Assert.Multiple(() =>
         {
             Assert.That(r.VariantId, Is.EqualTo("FORD_MOTH"));
-            Assert.That(r.ExpectedAA, Is.EqualTo(1467.40).Within(0.1));
-            Assert.That(r.ExpectedAa, Is.EqualTo(141.21).Within(0.1));
-            Assert.That(r.Expectedaa, Is.EqualTo(3.40).Within(0.1));
+            Assert.That(r.ExpectedHomozygousMajor, Is.EqualTo(1467.40).Within(0.1));
+            Assert.That(r.ExpectedHeterozygous, Is.EqualTo(141.21).Within(0.1));
+            Assert.That(r.ExpectedHomozygousMinor, Is.EqualTo(3.40).Within(0.1));
             Assert.That(r.ChiSquare, Is.EqualTo(0.8309).Within(0.01));
             Assert.That(r.PValue, Is.GreaterThan(0.05));
             Assert.That(r.InEquilibrium, Is.True);
@@ -41,9 +41,9 @@ public class HardyWeinbergTestTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(r.ExpectedAA, Is.EqualTo(25.0).Within(1e-2));
-            Assert.That(r.ExpectedAa, Is.EqualTo(50.0).Within(1e-2));
-            Assert.That(r.Expectedaa, Is.EqualTo(25.0).Within(1e-2));
+            Assert.That(r.ExpectedHomozygousMajor, Is.EqualTo(25.0).Within(1e-2));
+            Assert.That(r.ExpectedHeterozygous, Is.EqualTo(50.0).Within(1e-2));
+            Assert.That(r.ExpectedHomozygousMinor, Is.EqualTo(25.0).Within(1e-2));
             Assert.That(r.ChiSquare, Is.EqualTo(36.0).Within(1e-2));
             Assert.That(r.PValue, Is.LessThan(0.05));
             Assert.That(r.InEquilibrium, Is.False);

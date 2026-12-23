@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L170",
-  "description": "Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L296",
+  "description": "Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. Tied values get the mean of their reference quantiles (tieMethod MeanOfQuantiles, default) or the quantile at their mean rank (QuantileAtMeanRank, as R limma/preprocessCore). Missing values are supported through missingValue.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,9 @@
         "type": "array",
         "description": "Expression vectors per sample (all of equal length)",
         "items": { "type": "array", "items": { "type": "number" } }
-      }
+      },
+      "tieMethod": { "type": "string", "enum": ["MeanOfQuantiles", "QuantileAtMeanRank"], "default": "MeanOfQuantiles", "description": "Value of tied entries; QuantileAtMeanRank is the behaviour of R limma/preprocessCore" },
+      "missingValue": { "type": ["number", "null"], "default": null, "description": "Number that marks a missing entry; missing entries are returned as this number" }
     },
     "required": ["samples"]
   },
@@ -32,7 +34,9 @@
   "errors": [
     { "code": 1001, "message": "samples cannot be null" },
     { "code": 1001, "message": "samples cannot be empty." },
-    { "code": 1001, "message": "All samples must have the same length" }
+    { "code": 1001, "message": "All samples must have the same length" },
+    { "code": 1001, "message": "Unknown tieMethod" },
+    { "code": 1001, "message": "A sample with missing values needs at least 2 observed values" }
   ],
   "examples": [
     {

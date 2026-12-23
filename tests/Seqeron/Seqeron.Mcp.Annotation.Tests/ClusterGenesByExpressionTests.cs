@@ -26,8 +26,7 @@ public class ClusterGenesByExpressionTests
     [Test]
     public void ClusterGenesByExpression_Binding_InvokesSuccessfully()
     {
-        // TranscriptomeAnalyzer.ClusterGenesByExpression: first numClusters genes seed clusters; each
-        // remaining gene joins the most-correlated cluster. G1,G2 seed; G3 joins G1's cluster, G4 joins G2's.
+        // Average linkage with distance 1 - r: G1,G3 and G2,G4 join at distance 0, the two pairs only at distance 2.
         var result = AnnotationTools.ClusterGenesByExpression(Profiles(), numClusters: 2);
 
         Assert.That(result.Clusters, Has.Count.EqualTo(2));
@@ -45,5 +44,16 @@ public class ClusterGenesByExpressionTests
     {
         var result = AnnotationTools.ClusterGenesByExpression(new List<GeneProfileInputDto>());
         Assert.That(result.Clusters, Is.Empty);
+    }
+
+    [Test]
+    public void ClusterGenesByExpression_ThresholdAndGeneSets()
+    {
+        var one = AnnotationTools.ClusterGenesByExpression(Profiles(), numClusters: 1);
+        Assert.That(one.Clusters, Has.Count.EqualTo(1));
+        var cut = AnnotationTools.ClusterGenesByExpression(Profiles(), numClusters: 1, correlationThreshold: 0.5,
+            functionalGeneSets: [new PathwayInputDto("P", "pathway", ["G1", "G3"])]);
+        Assert.That(cut.Clusters, Has.Count.EqualTo(2));
+        Assert.That(cut.Clusters.SelectMany(c => c.EnrichedFunctions), Is.Empty, "p = 1/6 is not significant");
     }
 }

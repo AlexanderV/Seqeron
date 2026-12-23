@@ -44,7 +44,7 @@ namespace Seqeron.Mcp.Metagenomics;
 [JsonSerializable(typeof(MetagenomicsAnalyzer.FunctionalAnnotation))]
 [JsonSerializable(typeof(MetagenomicsAnalyzer.GenomeBin))]
 [JsonSerializable(typeof(MetagenomicsAnalyzer.AlphaDiversity))]
-[JsonSerializable(typeof(MetagenomicsAnalyzer.BetaDiversity))]
+[JsonSerializable(typeof(BetaDiversityResult))]
 [JsonSerializable(typeof(PanGenomeAnalyzer.GeneCluster))]
 
 // ----- Output result DTOs (root) -----
