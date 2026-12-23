@@ -109,6 +109,14 @@ public partial class ParsersTools
                 nameof(encoding))
         };
 
+    private static FastqRecordResult ToFastqRecordResult(FastqRecord r) => new(
+        r.Id,
+        r.Description,
+        r.Sequence,
+        r.QualityString,
+        r.QualityScores.ToList(),
+        r.Sequence.Length);
+
     [McpServerTool(Name = "fastq_parse", Title = "FASTQ — Parse", ReadOnly = true)]
     [Description("Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33, Phred+64 and Solexa+64 encodings.")]
     public static FastqParseResult FastqParse(
@@ -121,14 +129,7 @@ public partial class ParsersTools
         var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
-        var results = records.Select(r => new FastqRecordResult(
-            r.Id,
-            r.Description,
-            r.Sequence,
-            r.QualityString,
-            r.QualityScores.ToList(),
-            r.Sequence.Length
-        )).ToList();
+        var results = records.Select(ToFastqRecordResult).ToList();
 
         return new FastqParseResult(results, results.Count);
     }
@@ -217,14 +218,7 @@ public partial class ParsersTools
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var filtered = FastqParser.FilterByQuality(records, minQuality).ToList();
 
-        var results = filtered.Select(r => new FastqRecordResult(
-            r.Id,
-            r.Description,
-            r.Sequence,
-            r.QualityString,
-            r.QualityScores.ToList(),
-            r.Sequence.Length
-        )).ToList();
+        var results = filtered.Select(ToFastqRecordResult).ToList();
 
         return new FastqFilterResult(
             results,
@@ -303,14 +297,7 @@ public partial class ParsersTools
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimByQuality(r, minQuality)).ToList();
 
-        var results = trimmed.Select(r => new FastqRecordResult(
-            r.Id,
-            r.Description,
-            r.Sequence,
-            r.QualityString,
-            r.QualityScores.ToList(),
-            r.Sequence.Length
-        )).ToList();
+        var results = trimmed.Select(ToFastqRecordResult).ToList();
 
         var originalBases = records.Sum(r => r.Sequence.Length);
         var trimmedBases = trimmed.Sum(r => r.Sequence.Length);
@@ -347,14 +334,7 @@ public partial class ParsersTools
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimAdapter(r, adapter, minOverlap, errorRate, indels)).ToList();
 
-        var results = trimmed.Select(r => new FastqRecordResult(
-            r.Id,
-            r.Description,
-            r.Sequence,
-            r.QualityString,
-            r.QualityScores.ToList(),
-            r.Sequence.Length
-        )).ToList();
+        var results = trimmed.Select(ToFastqRecordResult).ToList();
 
         var readsWithAdapter = records.Zip(trimmed, (original, trim) => original.Sequence.Length != trim.Sequence.Length).Count(x => x);
         var originalBases = records.Sum(r => r.Sequence.Length);
@@ -601,7 +581,7 @@ public partial class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_validate", Title = "VCF — Validate", ReadOnly = true)]
-    [Description("Check VCF content against VCF 4.3 and the version rules of 4.1-4.5: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions of the declared version, assembly/pedigreeDB URLs, META/SAMPLE/PEDIGREE, ALT SV type prefixes, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax) SVTYPE values, SVLEN length and sign before 4.4, AA characters, END (IMPRECISE=0; in 4.5 the longest allele), VCF 4.5 reserved definitions and local alleles, and, from VCFv4.4, the SVLEN, SVCLAIM, confidence-interval, tandem-repeat and PSL/PSO/PSQ rules. Reports each violation and whether htslib rejects the line.")]
+    [Description("Check VCF content against VCF 4.3 and the version rules of 4.1-4.5: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions of the declared version, assembly/pedigreeDB URLs, META/SAMPLE/PEDIGREE, ALT SV type prefixes, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax) SVTYPE values, SVLEN length and sign before 4.4, AA characters, END (IMPRECISE=0; in 4.5 the longest allele), VCF 4.5 reserved definitions, local alleles and base-modification (Number=M) value counts, GT and 0..1 fractions, and, from VCFv4.4, the SVLEN, SVCLAIM, confidence-interval, tandem-repeat and PSL/PSO/PSQ rules. Reports each violation and whether htslib rejects the line.")]
     public static VcfValidateResult VcfValidate(
         [Description("VCF format content to validate")] string content)
     {
@@ -1149,9 +1129,7 @@ public partial class ParsersTools
         }
 
         // Count by feature type
-        var featureTypeCounts = allFeatures
-            .GroupBy(f => f.Key)
-            .ToDictionary(g => g.Key, g => g.Count());
+        var featureTypeCounts = CountKeys(allFeatures.Select(f => f.Key));
 
         return new GenBankFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
@@ -1178,22 +1156,9 @@ public partial class ParsersTools
 
         var records = GenBankParser.Parse(content).ToList();
 
-        var featureTypeCounts = records
-            .SelectMany(r => r.Features)
-            .GroupBy(f => f.Key)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var moleculeTypes = records
-            .Select(r => r.MoleculeType)
-            .Where(m => !string.IsNullOrEmpty(m))
-            .Distinct()
-            .ToList();
-
-        var divisions = records
-            .Select(r => r.Division)
-            .Where(d => !string.IsNullOrEmpty(d))
-            .Distinct()
-            .ToList();
+        var featureTypeCounts = CountKeys(records.SelectMany(r => r.Features).Select(f => f.Key));
+        var moleculeTypes = DistinctValues(records.Select(r => r.MoleculeType));
+        var divisions = DistinctValues(records.Select(r => r.Division));
 
         var totalSequenceLength = records.Sum(r => r.SequenceLength);
         var totalFeatures = records.Sum(r => r.Features.Count);
@@ -1399,9 +1364,7 @@ public partial class ParsersTools
             allFeatures.AddRange(features.Select(ToFeatureResult));
         }
 
-        var featureTypeCounts = allFeatures
-            .GroupBy(f => f.Key)
-            .ToDictionary(g => g.Key, g => g.Count());
+        var featureTypeCounts = CountKeys(allFeatures.Select(f => f.Key));
 
         return new EmblFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
@@ -1428,22 +1391,9 @@ public partial class ParsersTools
 
         var records = EmblParser.Parse(content).ToList();
 
-        var featureTypeCounts = records
-            .SelectMany(r => r.Features)
-            .GroupBy(f => f.Key)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var moleculeTypes = records
-            .Select(r => r.MoleculeType)
-            .Where(m => !string.IsNullOrEmpty(m))
-            .Distinct()
-            .ToList();
-
-        var divisions = records
-            .Select(r => r.TaxonomicDivision)
-            .Where(d => !string.IsNullOrEmpty(d))
-            .Distinct()
-            .ToList();
+        var featureTypeCounts = CountKeys(records.SelectMany(r => r.Features).Select(f => f.Key));
+        var moleculeTypes = DistinctValues(records.Select(r => r.MoleculeType));
+        var divisions = DistinctValues(records.Select(r => r.TaxonomicDivision));
 
         var totalSequenceLength = records.Sum(r => r.SequenceLength);
         var totalFeatures = records.Sum(r => r.Features.Count);
@@ -1460,4 +1410,10 @@ public partial class ParsersTools
             geneCount,
             cdsCount);
     }
+
+    private static Dictionary<string, int> CountKeys(IEnumerable<string> keys) =>
+        keys.GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count());
+
+    private static List<string> DistinctValues(IEnumerable<string> values) =>
+        values.Where(v => !string.IsNullOrEmpty(v)).Distinct().ToList();
 }

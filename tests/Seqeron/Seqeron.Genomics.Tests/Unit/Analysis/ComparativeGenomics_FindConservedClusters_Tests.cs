@@ -314,4 +314,96 @@ public class ComparativeGenomics_FindConservedClusters_Tests
     }
 
     #endregion
+
+    #region Chromosomes, performance and gene teams (max gap)
+
+    private static Dictionary<string, string> Merge(params Dictionary<string, string>[] maps)
+        => maps.SelectMany(m => m).ToDictionary(p => p.Key, p => p.Value);
+
+    // A genome given as text, one character per gene position; '*' = gene without ortholog group.
+    private static (IReadOnlyList<ComparativeGenomics.Gene> genome, Dictionary<string, string> map)
+        Chromosome(string genomeId, string genes)
+        => Genome(genomeId, genes.Select(c => c == '*' ? "" : c.ToString()).ToArray());
+
+    // He & Goldwasser (2005), J Comput Biol 12:638, Examples 3 and 12: C = <c**eda*b*ed>,
+    // D = <ab*ba**c*dee*a>, delta = 2 (position difference, i.e. maxGap = 1). "The non-trivial
+    // delta-teams of C and D are: {a, b}, {d, e} and {a, d, e}." {a, d} is not even a delta-set.
+    [Test]
+    public void FindGeneTeams_HeGoldwasserExample12_ReturnsPublishedTeams()
+    {
+        var c = Chromosome("C", "c**eda*b*ed");
+        var d = Chromosome("D", "ab*ba**c*dee*a");
+        var genomes = new[] { c.genome, d.genome };
+        var map = Merge(c.map, d.map);
+
+        var teams = ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 1);
+        var viaClusters = ComparativeGenomics.FindConservedClusters(genomes, map, minClusterSize: 2, maxGap: 1);
+
+        var expected = new[] { new[] { "a", "b" }, new[] { "d", "e" }, new[] { "a", "d", "e" } };
+        Assert.Multiple(() =>
+        {
+            Assert.That(teams, Is.EqualTo(expected));
+            Assert.That(viaClusters, Is.EqualTo(expected));
+        });
+    }
+
+    // One inserted gene destroys the contiguous cluster but not the team with maxGap 1; the team is maximal
+    // (its subsets are not reported), unlike common intervals.
+    [Test]
+    public void FindConservedClusters_InsertedGene_RecoveredOnlyWithMaxGap()
+    {
+        var a = Chromosome("A", "abc");
+        var b = Chromosome("B", "c*ab");
+        var genomes = new[] { a.genome, b.genome };
+        var map = Merge(a.map, b.map);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2)),
+                Is.EquivalentTo(new[] { "a,b" }));
+            Assert.That(KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2, maxGap: 1)),
+                Is.EquivalentTo(new[] { "a,b,c" }));
+            Assert.That(() => ComparativeGenomics.FindConservedClusters(genomes, map, 2, maxGap: -1),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    // Gene.GenomeId names the chromosome: a window or chain cannot span two chromosomes.
+    [Test]
+    public void FindConservedClusters_ClusterDoesNotSpanChromosomes()
+    {
+        var a = Genome("chr1", "a", "b");
+        var b1 = Genome("chrI", "a");
+        var b2 = Genome("chrII", "b");
+        var genomeB = b1.genome.Concat(b2.genome).ToList();
+        var genomes = new IReadOnlyList<ComparativeGenomics.Gene>[] { a.genome, genomeB };
+        var map = Merge(a.map, b1.map, b2.map);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ComparativeGenomics.FindConservedClusters(genomes, map, 2), Is.Empty);
+            Assert.That(ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 5), Is.Empty);
+        });
+    }
+
+    // 2 4 6 ... n 1 3 5 ... n-1 is a simple permutation (the exceptional family): its only common interval
+    // with the identity is the whole set. The former O(n^3) candidate check ran out of memory on
+    // unrelated orders of this size.
+    [Test]
+    public void FindConservedClusters_SimplePermutationOf2000Genes_ReturnsWholeSetOnly()
+    {
+        const int n = 2000;
+        var a = Genome("A", Enumerable.Range(1, n).Select(i => i.ToString("D4")).ToArray());
+        var b = Genome("B", Enumerable.Range(1, n / 2).Select(i => 2 * i)
+            .Concat(Enumerable.Range(1, n / 2).Select(i => 2 * i - 1))
+            .Select(i => i.ToString("D4")).ToArray());
+        var genomes = new[] { a.genome, b.genome };
+        var map = Merge(a.map, b.map);
+
+        var clusters = ComparativeGenomics.FindConservedClusters(genomes, map, 2).ToList();
+
+        Assert.That(clusters.Select(c => c.Count).ToArray(), Is.EqualTo(new[] { n }));
+    }
+
+    #endregion
 }

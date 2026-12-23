@@ -94,4 +94,32 @@ public class AnnotateVariantOnTranscriptsTests
             Assert.That(result.Annotations[0].Impact, Is.EqualTo("Modifier"));
         });
     }
+
+    [Test]
+    public void AnnotateVariantOnTranscripts_IncompleteCds_PhaseShiftsCdsPosition()
+    {
+        // VEP release/115: GFF3 phase 1 pads the CDS with NN, so the first coding base is CDS position 3 (codon nnA).
+        var exons = new List<GenomicIntervalDto> { new(11, 20), new(31, 40) };
+        var transcript = new TranscriptDto("T", "G", "N", "1", 11, 40, '+', exons, [], 11, 38,
+            CdsPhase: 1, CdsStartNotFound: true);
+        var variant = new AnnotatorVariantDto("1", 11, "A", "G", "SNV", null, null);
+
+        var a = AnnotationTools.AnnotateVariantOnTranscripts(
+            variant, [transcript], "CCCCCCCCCCAGCTGAACGTGTAAGTCCAGATGGCTAAGGCCCCCCCCCC").Annotations[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.Consequence, Is.EqualTo("CodingSequenceVariant"));
+            Assert.That(a.CdsPosition, Is.EqualTo(3));
+            Assert.That(a.ProteinPosition, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void AnnotateVariantOnTranscripts_CdsBoundInIntron_Throws()
+    {
+        var ts = new List<TranscriptDto> { Transcript() with { CdsStart = 1250 } };
+
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateVariantOnTranscripts(Snv(1448), ts));
+    }
 }

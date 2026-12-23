@@ -63,6 +63,8 @@ level uses **1 > 2 > 3A > 3B > 4**, and highest resistance level uses **R1 > R2*
    over R1 evidence for a broader alteration only.
 4. **Several rows at 3B** are ranked by curated level, then by the tumor type most frequent among the applicable rows.
 5. **Order**: level, then curated priority, then name.
+6. **KRAS/NRAS "wildtype"** (the name asked for contains the word, any letter case): therapies only when the tumor belongs to the main type
+   Colorectal Cancer; in another or no tumor type none is reported.
 
 Diagnostic (Dx1 > Dx2 > Dx3) and prognostic (Px1 > Px2 > Px3) evidence uses rule 1 only. FDA levels: 1, 2, R1 → FDA
 Level 2; 3A, 3B, 4, R2 → FDA Level 3. For a sample, each axis takes the highest level over all variants [4]. The sample also lists
@@ -142,7 +144,12 @@ single-axis maxima [4]; standard-care set {1,2,R1} is from the SOP grouping [3].
 3. **Groups**: Fusions (else Truncating Mutations), Deletion (else Truncating Mutations), ranges of any variant; for a truncating variant in an oncogene no range of another consequence.
 4. **Effect**: curated; else likely oncogenic from an oncogenic alternative allele; else the highest effect of the other relevant entries; else likely oncogenic on a hotspot. An uncurated hotspot variant is at most likely oncogenic.
 5. **Categories**: Oncogenic Mutations if the effect is oncogenic (not for Amplification), Pathogenic Variants, the function categories, Variants of Unknown Significance. Entries whose clause excludes the alteration are removed.
-6. **Therapy evidence** uses the list without alternative alleles: evidence for V600K does not apply to V600E.
+6. **Effect on the protein function** (`FunctionEffect`), over the relevant entries that are not only of unknown significance:
+   - the curated effect, unless it is unknown;
+   - else the alternative alleles, when all their known effects have the same "likely" form: likely gain, loss or switch of function. Neutral and inconclusive effects are not taken over, and a residue (V600) takes nothing from its alleles;
+   - else the first other relevant entry with a conclusive effect (neutral counts as conclusive), unchanged; when there is none, the last of these entries decides between inconclusive and unknown.
+   - A hotspot alone leaves the effect unknown. A germline alteration has only its own curated effect.
+7. **Therapy evidence** uses the list without alternative alleles: evidence for V600K does not apply to V600E.
 
 ### 4.3 Complexity
 
@@ -195,7 +202,7 @@ is caller-supplied; the library performs no database lookup.
 
 **Not implemented:**
 
-- Inferred mutation effect, validation of a protein change against the transcript, KRAS/NRAS "wildtype" and summary texts [5]; **users should rely on:** oncokb.org.
+- Validation of a protein change against the transcript, and all texts (summaries, descriptions of a mutation effect, the KRAS/NRAS "wildtype" texts) [5]; **users should rely on:** oncokb.org.
 - Reading HGVS genomic or coding changes for the match; **users should rely on:** a protein change from variant annotation.
 - The curated OncoKB content itself (biomarker→level lookup); **users should rely on:** caller-supplied associations (framework boundary).
 
@@ -210,7 +217,9 @@ is caller-supplied; the library performs no database lookup.
 | 5 | KIT inhibitors listed before other KIT therapies of the same level | Convention | Order only | accepted | The reference comparator leaves combinations unordered. |
 | 6 | Order of residue entries and function categories; which entry a deletion in another notation matches | Deviation | Order; the matched entry only when several deletions qualify | accepted | The reference takes them in hash order. Here: curated order; same range, then largest overlap. |
 | 7 | Evidence for Oncogenic Mutations added by the hotspot rule is resolved with the other rows | Deviation | A therapy present in both is listed once | accepted | The reference resolves the two groups separately. |
-| 8 | A name without reference residue ("600E") ends at its start | Deviation | End 600 instead of 599 | accepted | The reference computes start + 0 − 1. |
+| 8 | All alternative alleles curated as "unknown" function | Deviation | The alleles say nothing; the other entries decide | accepted | The reference fails with a null reference there. |
+| 9 | The last non-conclusive entry decides between inconclusive and unknown function | Reference behaviour | {inconclusive, unknown} gives unknown, the other order inconclusive | accepted | Follows the loop of `getMutationEffect`. |
+| 10 | A name without reference residue ("600E") ends at its start | Deviation | End 600 instead of 599 | accepted | The reference computes start + 0 − 1. |
 
 ## 6. Edge Cases and Limitations
 

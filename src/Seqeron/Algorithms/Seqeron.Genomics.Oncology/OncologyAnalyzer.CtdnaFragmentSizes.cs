@@ -190,7 +190,8 @@ public static partial class OncologyAnalyzer
     /// <param name="Ratio20To150Over180To220">P(20–150)/P(180–220).</param>
     /// <param name="OscillationAmplitude">Amplitude of the 10 bp oscillation at the published positions.</param>
     /// <param name="ShortToLongRatio">
-    /// DELFI ratio of short (100–150) to long (151–220) fragments (Cristiano et al. 2019; bounds as in finaletoolkit).
+    /// DELFI ratio of short (100–150) to long (151–220) fragments (Cristiano et al. 2019), here over all lengths supplied.
+    /// The paper takes it per 5 Mb window after a GC correction; for its profile, pass the lengths of one window at a time.
     /// </param>
     public readonly record struct CtDnaFragmentSizeFeatures(
         double Proportion20To150,

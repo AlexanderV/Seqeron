@@ -30,7 +30,10 @@ public static partial class VariantAnnotator
         public readonly int CodingEnd;                  // genomic
         public readonly int CdnaCodingStart;
         public readonly int CdnaCodingEnd;
-        public readonly int CdsLength;
+        public readonly int CdsLength;                  // includes PhasePadding
+        public readonly int PhasePadding;               // N added 5' of an incomplete CDS
+        public readonly bool StartNotFound;             // cds_start_NF
+        public readonly bool EndNotFound;               // cds_end_NF
         public readonly string? Translateable;
         public readonly string? Utr5;
         public readonly string? Utr3;
@@ -49,8 +52,23 @@ public static partial class VariantAnnotator
                 .ToArray();
             CdnaLength = Exons.Sum(e => e.End - e.Start + 1);
 
+            StartNotFound = transcript.CdsStartNotFound;
+            EndNotFound = transcript.CdsEndNotFound;
+            if (transcript.CdsPhase is < 0 or > 2)
+                throw InvalidTranscript(transcript, "CdsPhase must be 0, 1 or 2 (GFF3 column 8).");
+
             if (transcript.CdsStart is not int cdsStart || transcript.CdsEnd is not int cdsEnd)
+            {
+                if (transcript.CdsStart is not null || transcript.CdsEnd is not null)
+                    throw InvalidTranscript(transcript, "CdsStart and CdsEnd must both be given, or both be null.");
                 return;
+            }
+
+            if (cdsStart > cdsEnd || ExonicCdna(cdsStart) is null || ExonicCdna(cdsEnd) is null)
+            {
+                throw InvalidTranscript(transcript,
+                    "CdsStart and CdsEnd must satisfy CdsStart <= CdsEnd and both lie in an exon.");
+            }
 
             var codingExons = transcript.CodingExons is { Count: > 0 }
                 ? transcript.CodingExons.ToArray()
@@ -60,15 +78,23 @@ public static partial class VariantAnnotator
 
             CodingStart = cdsStart;
             CodingEnd = cdsEnd;
-            CdsLength = codingExons.Sum(e => e.End - e.Start + 1);
+            int codingBases = codingExons.Sum(e => e.End - e.Start + 1);
 
-            int? first = ExonicCdna(Strand > 0 ? cdsStart : cdsEnd);
-            if (first is null || CdsLength <= 0 || first.Value + CdsLength - 1 > CdnaLength)
-                return;
+            int first = ExonicCdna(Strand > 0 ? cdsStart : cdsEnd)!.Value;
+            int last = ExonicCdna(Strand > 0 ? cdsEnd : cdsStart)!.Value;
+            if (codingBases != last - first + 1)
+            {
+                throw InvalidTranscript(transcript,
+                    "CodingExons must cover exactly the exonic bases from CdsStart to CdsEnd.");
+            }
 
+            // Bio::EnsEMBL::Transcript::translateable_seq: N-padding by the phase of the first coding exon;
+            // every CDS coordinate (TranscriptMapper) counts the padding.
+            PhasePadding = (3 - transcript.CdsPhase) % 3;
+            CdsLength = codingBases + PhasePadding;
             Coding = true;
-            CdnaCodingStart = first.Value;
-            CdnaCodingEnd = first.Value + CdsLength - 1;
+            CdnaCodingStart = first;
+            CdnaCodingEnd = last;
 
             if (reference is null)
                 return;
@@ -85,7 +111,7 @@ public static partial class VariantAnnotator
 
             string sense = Strand > 0 ? cdna.ToString() : ReverseComplement(cdna.ToString());
             Utr5 = sense[..(CdnaCodingStart - 1)];
-            Translateable = sense.Substring(CdnaCodingStart - 1, CdsLength);
+            Translateable = string.Concat(new string('N', PhasePadding), sense.AsSpan(CdnaCodingStart - 1, codingBases));
             Utr3 = sense[CdnaCodingEnd..];
 
             // Bio::EnsEMBL::Transcript::translate: drop an incomplete last codon and the terminal stop,
@@ -101,6 +127,9 @@ public static partial class VariantAnnotator
                 Peptide = peptide.ToString();
             }
         }
+
+        private static ArgumentException InvalidTranscript(Transcript transcript, string reason) =>
+            new($"Transcript '{transcript.TranscriptId}': {reason}", nameof(transcript));
 
         /// <summary>1-based cDNA position of an exonic genomic position; null outside the exons.</summary>
         private int? ExonicCdna(int position)
@@ -186,12 +215,12 @@ public static partial class VariantAnnotator
                     continue;
                 }
 
-                int cdsStart = coord.Start - CdnaCodingStart + 1;
-                int cdsEnd = coord.End - CdnaCodingStart + 1;
+                int cdsStart = coord.Start - CdnaCodingStart + 1 + PhasePadding;
+                int cdsEnd = coord.End - CdnaCodingStart + 1 + PhasePadding;
                 if (coord.Start < CdnaCodingStart)
                 {
                     result.Add(new Coord(true, coord.Start, CdnaCodingStart - 1));
-                    cdsStart = 1;
+                    cdsStart = 1 + PhasePadding;
                 }
 
                 bool trailing = coord.End > CdnaCodingEnd;
@@ -533,7 +562,8 @@ public static partial class VariantAnnotator
         string altPep = peptides && altPeptide != "-" ? altPeptide! : string.Empty;
 
         // ---- start codon ----
-        bool overlapsStart = cdnaStart is int s0 && cdnaEnd is int e0 &&
+        // VEP's _overlaps_start_codon / _overlaps_stop_codon are false for cds_start_NF / cds_end_NF.
+        bool overlapsStart = !model.StartNotFound && cdnaStart is int s0 && cdnaEnd is int e0 &&
                              Overlaps(s0, e0, model.CdnaCodingStart, model.CdnaCodingStart + 2);
 
         // Sequence with the variant applied to 5' UTR + CDS.
@@ -570,7 +600,7 @@ public static partial class VariantAnnotator
         bool startRetained = haveSequence && overlapsStart && !(snpClass ? SnpStartAltered() : InsDelStartAltered());
 
         // ---- stop codon ----
-        bool overlapsStop = cdnaStart is int s1 && cdnaEnd is int e1 &&
+        bool overlapsStop = !model.EndNotFound && cdnaStart is int s1 && cdnaEnd is int e1 &&
                             Overlaps(s1, e1, model.CdnaCodingEnd - 2, model.CdnaCodingEnd);
 
         bool InsDelStopAltered()
