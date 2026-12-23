@@ -54,7 +54,7 @@ mRNA stability (in-solution half-life) correlates with the structuredness of the
 | INV-09 | `CountSynonymousCodingsLog10 = sum log10 deg(residue)` (spike + stop = 632.373) | product of the degeneracies |
 | INV-10 | Beam: objective >= exact objective, valid coding, `Mfe(beam) >= MFE of its sequence`, equal to exact for a beam at least the number of live items | pruning only removes candidates |
 | INV-11 | Case-insensitive protein, deterministic output | normalisation; ordered tie-breaks |
-| INV-13 | `d2 <= d0`: the default (dangles = 2) MFE of a sequence is not above its dangle-free MFE | dangles only stabilise (ViennaRNA `model.h`) |
+| INV-13 | `d2 <= d0`: the ViennaRNA default (dangles = 2) MFE of a sequence is not above its dangle-free MFE (the repository's `RnaSecondaryStructure.CalculateMinimumFreeEnergy` keeps NNDB-precision parameters and deviates from ViennaRNA d2 by up to 0.14 on the README sequences; not asserted) | dangles only stabilise (ViennaRNA `model.h`) |
 
 ### 2.5 Comparison with Related Methods
 

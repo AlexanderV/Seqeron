@@ -230,10 +230,12 @@ public static partial class ProteinMotifFinder
         // 17:527-536, as restated by Xu et al. 2015, PMC4410651)
         ["NES1"] = new("NES1", "NES", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]", @"[LIVFM].{2,3}[LIVFM].{2,3}[LIVFM].[LIVFM]", "Nuclear export signal"),
 
-        // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V. Hecker et al. 2006
-        // (JBC 281:16117-27) also describe the inverted core Ψ-Ψ-x-Ψ (TTRAP "IVDV") and flanking acidic
-        // residues; neither is part of this pattern.
+        // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V (Hecker et al. 2006,
+        // JBC 281:16117-27). The acidic residues that flank the core in many SIMs are not part of the pattern.
         ["SIM1"] = new("SIM1", "SUMO_INTERACTION", "[VIL]-x-[VIL]-[VIL]", @"[VIL].[VIL][VIL]", "SUMO interaction motif"),
+
+        // SIM, inverted core Ψ-Ψ-x-Ψ, e.g. "IVDV" of TTRAP/TDP2 (Hecker et al. 2006)
+        ["SIM2"] = new("SIM2", "SUMO_INTERACTION_INVERTED", "[VIL]-[VIL]-x-[VIL]", @"[VIL][VIL].[VIL]", "SUMO interaction motif, inverted core"),
 
         // WW domain binding motif — PY motif
         // Core PPxY of the preliminary consensus XPPXY (Chen & Sudol 1995, PNAS 92:7819-23); ELM LIG_WW_1 = PP.Y
@@ -242,6 +244,10 @@ public static partial class ProteinMotifFinder
         // SH3 domain binding motif class I
         // Consensus +xxPxxP, + = basic residue (Mayer 2001, J Cell Sci 114:1253-63); ELM LIG_SH3_1 also accepts Y
         ["SH3_1"] = new("SH3_1", "SH3_BINDING_1", "[RK]-x(2)-P-x(2)-P", @"[RK].{2}P.{2}P", "SH3 domain binding motif class I"),
+
+        // SH3 domain binding motif class II
+        // Consensus PxxPx+, + = R or K (Mayer 2001; Aitio et al. 2008 as restated by ELM); ELM LIG_SH3_2 = P..P.[KR]
+        ["SH3_2"] = new("SH3_2", "SH3_BINDING_2", "P-x(2)-P-x-[RK]", @"P.{2}P.[RK]", "SH3 domain binding motif class II"),
     };
 
     #endregion
@@ -259,7 +265,7 @@ public static partial class ProteinMotifFinder
 
         foreach (var motif in CommonMotifs.Values)
         {
-            foreach (var match in ScanProsite(proteinSequence, motif.Pattern, default, motif.Name, motif.Accession))
+            foreach (var match in ScanProsite(proteinSequence, motif.Pattern, default, acceptUnknown: false, motif.Name, motif.Accession))
             {
                 yield return match;
             }
@@ -393,7 +399,7 @@ public static partial class ProteinMotifFinder
         string proteinSequence,
         string prositePattern,
         string motifName = "Custom") =>
-        ScanProsite(proteinSequence, prositePattern, default, motifName, prositePattern);
+        ScanProsite(proteinSequence, prositePattern, default, acceptUnknown: false, motifName, prositePattern);
 
     /// <summary>
     /// <see cref="FindMotifByProsite(string, string, string)"/> with the ps_scan pattern options
@@ -405,14 +411,14 @@ public static partial class ProteinMotifFinder
         string prositePattern,
         PrositeScanOptions options,
         string motifName = "Custom") =>
-        ScanProsite(proteinSequence, prositePattern, options, motifName, prositePattern);
+        ScanProsite(proteinSequence, prositePattern, options, acceptUnknown: options.MaxUnknownResidues != 0, motifName, prositePattern);
 
+    // acceptUnknown: residue positions match a sequence X (ps_scan adds X to every accepted set unless -x 0 is given).
     // Not an iterator: a malformed pattern throws at call time, not on first enumeration.
     private static IEnumerable<MotifMatch> ScanProsite(
-        string proteinSequence, string prositePattern, PrositeScanOptions options, string motifName, string patternId)
+        string proteinSequence, string prositePattern, PrositeScanOptions options, bool acceptUnknown, string motifName, string patternId)
     {
-        string regex = ToRegex(prositePattern, matchAmbiguityCodes: true,
-            acceptUnknown: options.MaxUnknownResidues != 0, nonGreedy: options.NonGreedy);
+        string regex = ToRegex(prositePattern, matchAmbiguityCodes: true, acceptUnknown, options.NonGreedy);
         // ps_scan stops after the first hit of a pattern that starts with '<'.
         bool restartAtNTerminus = !regex.StartsWith('^');
         return Scan(proteinSequence, regex, ignoreCase: false, options, restartAtNTerminus, motifName, patternId);

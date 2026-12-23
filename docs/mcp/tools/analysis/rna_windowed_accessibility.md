@@ -58,6 +58,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 
 | Code | Message | When |
 |------|---------|------|
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence length × maxUnpairedLength exceeds the largest array |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1002 | Window size must be at least 2. | windowSize < 2 |
 | 1002 | Maximum base-pair span must be at least 2. | maxBasePairSpan < 2 |

@@ -563,28 +563,32 @@ public static partial class ChromosomeAnalyzer
     /// <returns>The 37 consensus monomers.</returns>
     public static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadSuprachromosomalFamilyReference() => FamilyReference.Value;
 
-    private static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadReferenceResource(string fileName)
+    private static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadReferenceResource(string fileName) =>
+        ReadReferenceResource(fileName)
+            .Select(r => new AlphaSatelliteReferenceMonomer(
+                r.Name,
+                r.Values["acc"],
+                r.Sequence,
+                Enum.Parse<AlphaSatelliteBoxType>(r.Values["boxtype"]),
+                r.Values.TryGetValue("family", out var family) ? Enum.Parse<SuprachromosomalFamily>(family) : SuprachromosomalFamily.Unknown))
+            .ToList()
+            .AsReadOnly();
+
+    /// <summary>Records of an embedded reference: one header line ">NAME key=value ..." and one sequence line each.</summary>
+    private static IEnumerable<(string Name, Dictionary<string, string> Values, string Sequence)> ReadReferenceResource(string fileName)
     {
         string resourceName = "Seqeron.Genomics.Chromosome.Resources." + fileName;
         using var stream = typeof(ChromosomeAnalyzer).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded alpha-satellite reference not found: {resourceName}");
+            ?? throw new InvalidOperationException($"Embedded satellite reference not found: {resourceName}");
         using var reader = new StreamReader(stream);
-
-        var result = new List<AlphaSatelliteReferenceMonomer>();
         while (reader.ReadLine() is { } header)
         {
-            // One header line ">NAME key=value ..." and one sequence line per record.
             var fields = header[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var values = fields.Skip(1).Select(f => f.Split('=', 2)).ToDictionary(f => f[0], f => f[1]);
-            result.Add(new AlphaSatelliteReferenceMonomer(
+            yield return (
                 fields[0],
-                values["acc"],
-                reader.ReadLine() ?? throw new InvalidOperationException($"{resourceName}: {fields[0]} has no sequence."),
-                Enum.Parse<AlphaSatelliteBoxType>(values["boxtype"]),
-                values.TryGetValue("family", out var family) ? Enum.Parse<SuprachromosomalFamily>(family) : SuprachromosomalFamily.Unknown));
+                fields.Skip(1).Select(f => f.Split('=', 2)).ToDictionary(f => f[0], f => f[1]),
+                reader.ReadLine() ?? throw new InvalidOperationException($"{resourceName}: {fields[0]} has no sequence."));
         }
-
-        return result.AsReadOnly();
     }
 
     /// <summary>

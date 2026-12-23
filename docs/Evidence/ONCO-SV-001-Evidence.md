@@ -93,6 +93,13 @@
 at one base in '+', '-' input order, and those where gGnome stops with an error because no walk reaches min.length (empty result here).
 The direction of the segments and the order of the junctions are not compared (hand-derived in the unit tests).
 
+### gGnome `amp()` (added 2026-12-23)
+
+Same commit, run with `tools/review/oracles/B25/sv_gGnome_amp_oracle.R` on the 15 cell-line graphs that ship with the package and on six copies of
+each with randomly changed copy numbers: 105 graphs, 454 clusters (27 BFB, 8 tyfonas, 157 dm, 2 cpxdm, 260 nos); class, segments, junctions
+and all counts identical, with and without `mark.nos`. The 26 / 31 junction limits are reached rarely there; the unit-test graphs
+at both sides of each limit were also run through the original and agree. Function default jcn.thresh is 8 (its help text says 9).
+
 ### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
 
 **Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author

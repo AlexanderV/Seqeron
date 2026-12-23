@@ -156,10 +156,12 @@ PS00018 and PS00028.
 | NLS1 | Chelsky et al. 1989, PMC362321 (abstract) | "a possible consensus sequence for peptide-mediated nuclear transport"; the sequence is not in the abstract |
 | NES1 | Xu et al. 2015, PMC4410651 (opened), citing la Cour et al. 2004 (publisher 403, not opened) | Φ1-X2,3-Φ2-X2,3-Φ3-X-Φ4, Φ = Leu, Val, Ile, Phe or Met; 65 % coverage, 12 % precision |
 | SIM1 | Hecker et al. 2006, JBC 281:16117 (opened) | core of "three or four hydrophobic Ile, Leu, or Val residues plus one acidic/polar residue at position 2 or 3", acidic stretch on either side; TTRAP `I-V-D-V` "is the inversion of the proposed V/I-X-V/I-V/I". SIM1 is the position-2 form without the acidic stretch; the paper does not use the name "type b" formerly given in the code |
+| SIM2 | Hecker et al. 2006 (as SIM1) | the inverted core `I-V-D-V` of TTRAP; it is residues 280-283 of UniProt O95551 (TDP2_HUMAN, opened) |
 | WW1 | Chen & Sudol 1995, PMC41237 (abstract); ELM LIG_WW_1 (opened) | "preliminary consensus XPPXY"; ELM `PP.Y` |
 | SH3_1 | Musi et al., Protein Science, PMC2242487 (opened), citing Mayer 2001 (publisher 403, not opened); ELM LIG_SH3_1 (opened) | type I ligands +xxPxxP, "+ is in most cases a basic residue, usually an arginine"; ELM `[RKY]..P..P` |
+| SH3_2 | ELM LIG_SH3_2 (opened), citing Aitio et al. 2008 | "the motif description is (R/K)xxPxxP for class I and PxxPx(R/K) for class II"; ELM `P..P.[KR]`; instance SOS1 (Q07889) 1151-1156 `PPVPPR` |
 
-**Reference scan.** `ps_scan.pl` 1.91 functions `prositeToRegexp` and `scanPattern`, run on 1205 distinct sequences
+**Reference scan** (18 entries; repeated with SIM2 and SH3_2: 70 856 hits, 0 differences, 5829 SIM2 and 567 SH3_2). `ps_scan.pl` 1.91 functions `prositeToRegexp` and `scanPattern`, run on 1205 distinct sequences
 (603 human UniProt proteins and copies with B/Z/X substitutions): 64 429 hits, 0 differences to `FindCommonMotifs`
 (342 PS60007 hits). SRC (P12931) Tyr-419: `ps_scan.pl -p '[RK]-x(3)-[DE]-x(2)-Y'` reports 412-419 `RLIEDNEY`; PS00007
 matches the same window. Oracle: `tools/review/oracles/B14/common_motifs_ps_scan_oracle.pl`.
@@ -167,4 +169,4 @@ matches the same window. Oracle: `tools/review/oracles/B14/common_motifs_ps_scan
 ## Change History
 
 - **2026-06-14**: Initial documentation.
-- **2026-12-23**: Review 2026-09 (B14): whole catalog checked against `prosite.dat` 2026_04, `ps_scan` and the cited papers; PS60007 added.
+- **2026-12-23**: Review 2026-09 (B14): whole catalog checked against `prosite.dat` 2026_04, `ps_scan` and the cited papers; PS60007 added. SIM2 (inverted SIM core) and SH3_2 (class II SH3 ligand) added.

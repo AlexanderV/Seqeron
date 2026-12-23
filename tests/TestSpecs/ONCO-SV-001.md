@@ -57,6 +57,7 @@
 | `FindRearrangementChains(svs, profile, otherTumors, options)` | OncologyAnalyzer | Canonical | ChainFinder (Source 7). |
 | `GetGenesDisruptedByChain(chain, svs, genes, margin)` | OncologyAnalyzer | Canonical | Source 7. |
 | `DetectTemplatedInsertions(svs, options)` | OncologyAnalyzer | Canonical | gGnome `tic()` (Source 6). |
+| `ClassifyAmplicons(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `amp()` (Source 6). |
 | `ClassifyFragmentJoin(sv)` | OncologyAnalyzer | Canonical | Strand table of the four join types. |
 | `KolmogorovSmirnovExponentialPValue`, `BinomialTestTwoSidedPValue`, `ChiSquareUniformPValue` | StatisticsHelper | Canonical | R `ks.test`, `binom.test`, `chisq.test`. |
 | `ComplexRearrangementResult` / `ComplexRearrangementType` / `ChromothripsisConfidence` | OncologyAnalyzer | Internal | Output records/enums (tested via canonical methods). |
@@ -129,6 +130,8 @@
 | E4 | Disrupted genes (bridge, 10 kb inclusive); invalid input | EEP, API |
 | G1 | `OncologyAnalyzer_DetectTemplatedInsertions_Tests`: chain, cycle, two-junction cycle, orientation, insert limit, cushion, small events, minimum length | gGnome `tic()` output |
 | G2 | One-base insertion independent of the order; invalid input | API (declared difference) |
+| H1 | `OncologyAnalyzer_ClassifyAmplicons_Tests`: the four classes at both sides of each limit, clusters, tiny junctions, unclassified | gGnome `amp()` rules and output |
+| H2 | Invalid input | API |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 

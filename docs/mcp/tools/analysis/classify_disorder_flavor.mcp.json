@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.ClassifyRegionFlavorMobiDbLite",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L595",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L601",
   "description": "MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged.",
   "inputSchema": {
     "type": "object",

@@ -356,4 +356,25 @@ public static partial class StatisticsHelper
             throw new ArgumentException("The start must hold at least one finite value.", nameof(start));
         return start.ToArray();
     }
+
+    /// <summary>
+    /// R <c>optimize(f, c(lower, upper), tol = tolerance)$minimum</c> (Brent 1973, <c>fmin</c>): golden-section search with
+    /// parabolic interpolation for the minimum of a function of one variable; a local minimum if there are several.
+    /// </summary>
+    /// <param name="function">The function; finite on the interval.</param>
+    /// <param name="lower">Lower end of the interval.</param>
+    /// <param name="upper">Upper end of the interval.</param>
+    /// <param name="tolerance">Absolute accuracy; the default of R is <c>.Machine$double.eps^0.25</c> ≈ 1.22e−4.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The interval is empty or not finite, or the tolerance is not positive.</exception>
+    public static double MinimizeBrentR(
+        Func<double, double> function, double lower, double upper, double tolerance = 0.0001220703125)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        if (!(double.IsFinite(lower) && double.IsFinite(upper) && lower < upper))
+            throw new ArgumentOutOfRangeException(nameof(upper), upper, "The interval must be finite and not empty.");
+        if (!(tolerance > 0.0))
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "The tolerance must be positive.");
+        return ROptimize(function, lower, upper, tolerance);
+    }
 }
