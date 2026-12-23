@@ -60,12 +60,14 @@ public static partial class RnaSecondaryStructure
     /// W &gt; n is set to n and L &gt; W is set to W.
     /// </para>
     /// <para>
-    /// Numerical range: no single pf_scale fits every input (A-rich next to GC-rich windows, long GC helices above ≈ 62 °C),
-    /// so the recursions are computed in IEEE doubles with ViennaRNA's default pf_scale for an unknown MFE, and every table
-    /// is checked to lie in a range in which neither overflow nor underflow can change a result. Otherwise (or below 200 K)
-    /// the same recursions run in extended-exponent arithmetic (double mantissa, 64-bit block exponent), which needs no
-    /// scale: every input within the length limit has a result at every positive temperature. That second pass is several
-    /// times slower and its tables take twice the memory.
+    /// Numerical range: no single pf_scale fits every input (A-rich next to GC-rich windows, long unpaired flanks, long GC
+    /// helices above ≈ 62 °C), so the recursions are computed in IEEE doubles with ViennaRNA's default pf_scale for an
+    /// unknown MFE, and that pass is accepted only if every inside, window and outside value that is mathematically positive
+    /// lies in [1e−150, 1e140], where no product or quotient the recursions form can lose a significant term. Otherwise (or
+    /// below 200 K) the same recursions run in extended-exponent arithmetic (double mantissa, 64-bit block exponent), which
+    /// needs no scale: every input within the length limit has a result at every positive temperature. That second pass is
+    /// several times slower and its tables take twice the memory. Pair and unpaired-region probabilities are relatively accurate
+    /// (every read-out term is non-negative and only added).
     /// </para>
     /// </remarks>
     /// <param name="sequence">RNA (or DNA; T read as U) sequence; case-insensitive. Characters other than A/C/G/U/T never pair.</param>
@@ -129,29 +131,28 @@ public static partial class RnaSecondaryStructure
         {
             double ePerNt = (-185.0 + (temperature - TurnerModel.ReferenceTemperatureKelvin) * 7.27) / 1000.0;
             var us = new PfDouble(Math.Min(1.0, Math.Exp(PfScaleFactor * ePerNt / model.RT)));
-            if (TryFillWindowed(model, s, n, minLoopSize, w, l, us, InPfDoubleRange, unpaired, bpp, cancellationToken))
+            if (TryFillWindowed(model, s, n, minLoopSize, w, l, us, unpaired, bpp, cancellationToken))
                 return new WindowedPartitionResult(w, l, maxU, temperature, unpaired, bpp);
         }
-        TryFillWindowed(model, s, n, minLoopSize, w, l, PfExtended.One, null, unpaired, bpp, cancellationToken);
+        TryFillWindowed(model, s, n, minLoopSize, w, l, PfExtended.One, unpaired, bpp, cancellationToken);
 
         return new WindowedPartitionResult(w, l, maxU, temperature, unpaired, bpp);
     }
 
-    // One windowed inside / exterior / outside / read-out pass in the arithmetic T. With a range test (double pass) it
-    // returns false, writing no result, as soon as a table leaves the range; unpaired / bpp are filled only on success.
+    // One windowed inside / exterior / outside / read-out pass in the arithmetic T. A double pass returns false, writing
+    // no result, unless it passes the accuracy test (see IsAccurate); unpaired / bpp are filled only on success.
     private static bool TryFillWindowed<T>(
-        TurnerModel model, byte[] s, int n, int minLoopSize, int w, int l, T us, Func<T[], double, bool>? inRange,
+        TurnerModel model, byte[] s, int n, int minLoopSize, int w, int l, T us,
         double[][] unpaired, Dictionary<(int I, int J), double> bpp, CancellationToken ct)
         where T : struct, IPfNumber<T>
     {
         int maxU = unpaired[0].Length;
         var inside = FillPartitionInside(model, s, n, minLoopSize, us, maxSpan: l, computeExterior: false, ct: ct);
+        var support = inside is PfInside<PfDouble> ? PairSupport.Of(s, n, inside.Stride, minLoopSize) : null;
+        if (inside is PfInside<PfDouble> fast && !IsAccurate(fast, support!))
+            return false;
         var (q, zw, ext) = FillWindowExterior(model, s, n, minLoopSize, w, inside, ct);
-        if (inRange is not null
-            // 1/Q of a full window is the outside weight of its exterior loop, so it obeys the same limit.
-            && !(Array.TrueForAll(zw, z => z.ToDouble() >= 1.0 / PfDoubleLimit)
-                 && inRange(q, PfDoubleLimit) && inRange(inside.V, PfDoubleLimit)
-                 && inRange(inside.Wm, PfDoubleLimit) && inRange(inside.Wm1, PfDoubleLimit)))
+        if (q is PfDouble[] segments && !SegmentsAccurate(segments, n, w))
             return false;
 
         int stride = inside.Stride;
@@ -169,11 +170,9 @@ public static partial class RnaSecondaryStructure
             return sum * ext[ixV(i, j)];
         }
 
-        var runs = maxU > 0
-            ? new PfInteriorRuns<T> { Left = new T[TableSize(n, Dp_MAXLOOP + 1)], Right = new T[TableSize(n, Dp_MAXLOOP + 1)] }
-            : null;
+        var runs = maxU > 0 ? PfInteriorRuns<T>.For(n) : null;
         var outside = ComputeOutside(model, s, n, minLoopSize, inside, ExteriorOutside, T.One, runs, ct);
-        if (inRange is not null && !OutsideInRange(outside, PfDoubleLimit, inRange))
+        if (outside is PfOutside<PfDouble> o && !IsAccurate(o, (inside as PfInside<PfDouble>)!, support!))
             return false;
 
         // Pair probabilities: window sum / number of windows containing the pair (probability_correction).
@@ -188,7 +187,7 @@ public static partial class RnaSecondaryStructure
             }
 
         if (maxU > 0)
-            FillWindowedUnpaired(model, s, n, minLoopSize, w, maxU, inside, outside, runs!, Q, zw, unpaired, ct);
+            FillUnpairedRegions(model, s, n, minLoopSize, w, maxU, inside, outside, runs!, Q, zw, T.One, unpaired, ct);
         return true;
     }
 
@@ -221,6 +220,15 @@ public static partial class RnaSecondaryStructure
             throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "Unpaired region length must be at least 1.");
         return CalculateWindowedPartition(sequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature, cancellationToken)
             .UnpairedProbabilities;
+    }
+
+    // Every window segment Q(a,b), a ≤ b < a + w, is positive (the open segment is one of its structures).
+    private static bool SegmentsAccurate(PfDouble[] q, int n, int w)
+    {
+        for (int a = 0; a < n; a++)
+            for (int b = a; b < n && b - a < w; b++)
+                if (!Accurate(q[a * w + (b - a)], true)) return false;
+        return true;
     }
 
     // Per-segment exterior-loop partition functions Q(a,b) for b − a < w (band storage a*w + (b−a)):
@@ -266,11 +274,14 @@ public static partial class RnaSecondaryStructure
         return (q, zw, ext);
     }
 
-    // Region-unpaired probabilities (compute_pU) from the window-summed outside weights; see CalculateWindowedPartition.
-    private static void FillWindowedUnpaired<T>(
+    // Region-unpaired probabilities (compute_pU) from the window-summed outside weights (see CalculateWindowedPartition);
+    // the whole sequence is the one-window case. outsideNorm divides the loop terms when the outside weights are not yet
+    // normalised (the exterior term is divided by zw). Every term is non-negative and only added, so small probabilities
+    // keep their relative accuracy.
+    private static void FillUnpairedRegions<T>(
         TurnerModel m, byte[] s, int n, int minLoopSize, int w, int maxU,
-        PfInside<T> f, PfOutside<T> o, PfInteriorRuns<T> runs, Func<int, int, T> Q, T[] zw, double[][] result,
-        CancellationToken ct = default)
+        PfInside<T> f, PfOutside<T> o, PfInteriorRuns<T> runs, Func<int, int, T> Q, T[] zw, T outsideNorm,
+        double[][] result, CancellationToken ct = default)
         where T : struct, IPfNumber<T>
     {
         const int MAXLOOP = Dp_MAXLOOP;
@@ -279,22 +290,16 @@ public static partial class RnaSecondaryStructure
         T[] usp = f.Usp;
         int ix(int a, int b) => a * stride + (b - a);
 
-        // total[u−1][y]: weight of all structures (summed over windows) with region (y−u+1..y) unpaired inside a loop of a pair;
-        // unpaired runs [rs, rt] of a loop are added as range updates over the region ends (difference array).
-        var diff = new T[maxU][];
-        for (int u = 0; u < maxU; u++) diff[u] = new T[n + 2];
+        // inLoop[from·stride + (to − from)]: weight of all structures (summed over windows) in which [from, to] is one unpaired
+        // run of a loop of a pair (a run is shorter than the pair that encloses it, so it fits the band); direct[u−1][y]:
+        // the trailing multiloop runs, accumulated per region.
+        var inLoop = new T[TableSize(n, stride)];
         var direct = new T[maxU][];
         for (int u = 0; u < maxU; u++) direct[u] = new T[n];
 
         void AddRun(int runStart, int runEnd, T g)
         {
-            if (!g.IsPositive) return;
-            int len = runEnd - runStart + 1;
-            for (int u = 1; u <= Math.Min(maxU, len); u++)
-            {
-                diff[u - 1][runStart + u - 1] += g;
-                diff[u - 1][runEnd + 1] -= g;
-            }
+            if (g.IsPositive) inLoop[ix(runStart, runEnd)] += g;
         }
 
         // Hairpin loop closed by (i,j): the whole loop interior i+1..j−1 is one unpaired run.
@@ -304,6 +309,7 @@ public static partial class RnaSecondaryStructure
             for (int j = i + minLoopSize + 1; j < n && j - i + 1 <= stride; j++)
             {
                 var vo = o.Vo[ix(i, j)];
+                if (o.Vx is { } restrictedContexts) vo += restrictedContexts[ix(i, j)];
                 if (!vo.IsPositive || !f.V[ix(i, j)].IsPositive) continue;
                 AddRun(i + 1, j - 1, vo * T.Exp(-m.HairpinTerm(s, i, j) / rt) * usp[j - i + 1]);
             }
@@ -317,21 +323,19 @@ public static partial class RnaSecondaryStructure
                 AddRun(p + 1, p + len, runs.Right[p * (MAXLOOP + 1) + len]);
             }
 
-        // Multiloops. Leading run [a,k−1] before the first branch: the us^(k−a) term of ŴM(a,j) = Σ_k [us^(k−a) + ŴM(a,k−1)]·ŴM1(k,j).
-        var lead = new T[stride + 1];
+        // Multiloops. Leading run [a,k−1] before the first branch: the us^(k−a) term of ŴM(a,j) = Σ_k [us^(k−a) + ŴM(a,k−1)]·ŴM1(k,j),
+        // summed over j for each (a,k) — a product of the rows a of Ōwm and k of ŴM1.
         for (int a = 1; a < n - 1; a++)
         {
             ct.ThrowIfCancellationRequested();
-            Array.Clear(lead);
-            for (int j = a + minLoopSize + 1; j < n - 1 && j - a + 1 <= stride; j++)
+            int jEnd = Math.Min(n - 2, a + stride - 1);
+            for (int k = a + 1; k <= jEnd - minLoopSize - 1; k++)
             {
-                var wo = o.Wmo[ix(a, j)];
-                if (wo.IsNotPositive) continue;
-                for (int k = a + 1; k <= j - minLoopSize - 1; k++)
-                    lead[k - a] += wo * f.Wm1[ix(k, j)];
+                T lead = default;
+                for (int j = Math.Max(k + minLoopSize + 1, f.Wm1FirstCol[k]); j <= jEnd; j++)
+                    lead += o.Wmo[ix(a, j)] * f.Wm1[ix(k, j)];
+                if (lead.IsPositive) AddRun(a, k - 1, lead * usp[k - a]);
             }
-            for (int len = 1; len < lead.Length; len++)
-                if (lead[len].IsPositive) AddRun(a, a + len - 1, lead[len] * usp[len]);
         }
 
         // Trailing run [x,y] after the branch that starts at k: the chain ŴM1(k,x−1)·us^u → ŴM1(k,y) of ŴM1(k,y) = ŴM1(k,y−1)·us + …;
@@ -352,22 +356,30 @@ public static partial class RnaSecondaryStructure
             }
         }
 
-        // Combine with the exterior-loop term and normalise by the number of windows containing the region.
-        for (int u = 1; u <= maxU; u++)
+        // inLoop[from, y] → Σ_{to ≥ y} of the runs starting at from (the runs from there that reach y).
+        for (int from = 0; from < n; from++)
+            for (int to = Math.Min(n - 1, from + stride - 1) - 1; to >= from; to--)
+                inLoop[ix(from, to)] += inLoop[ix(from, to + 1)];
+
+        // Region [x, y]: the runs that start at or before x and reach y, plus the exterior-loop term; normalised by the
+        // number of windows containing the region.
+        int reach = Math.Max(stride, maxU);
+        for (int y = 0; y < n; y++)
         {
+            ct.ThrowIfCancellationRequested();
             T run = default;
-            for (int y = 0; y < n; y++)
+            for (int x = Math.Max(0, y - reach + 1); x <= y; x++)
             {
-                run += diff[u - 1][y];
-                int x = y - u + 1;
-                if (x < 0) continue;
+                if (y - x < stride) run += inLoop[ix(x, y)];
+                int u = y - x + 1;
+                if (u > maxU) continue;
                 int aLo = Math.Max(0, y - w + 1), aHi = Math.Min(x, n - w);
                 T ext = default;
                 for (int a = aLo; a <= aHi; a++)
                     ext += Q(a, x - 1) * Q(y + 1, a + w - 1) / zw[a];
                 ext *= usp[u];
-                double p = (ext + run + direct[u - 1][y]).ToDouble() / (aHi - aLo + 1);
-                result[y][u - 1] = Math.Clamp(p, 0.0, 1.0);
+                double p = (ext + (run + direct[u - 1][y]) / outsideNorm).ToDouble() / (aHi - aLo + 1);
+                result[y][u - 1] = Math.Min(p, 1.0); // round-off guard
             }
         }
     }

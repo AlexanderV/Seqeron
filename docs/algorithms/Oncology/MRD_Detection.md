@@ -64,11 +64,19 @@ Beside the read-pooled IMAF, the analyzer ports the detection part of INVAR2 [3]
   cfDNA, `L0 = (1−e)·P0·(1−p) + (1−g)·P1·p`, `L1 = e·P0·(1−p) + g·P1·p`, `logL = Σ[M·log L1 + (1−M)·log L0]/n`, EM alike. If the EM result
   is worse than `p = 0`, the EM restarts at 1e−5 and a two-stage 1000-point grid search over `[0, p]` replaces it, so `LR ≥ 0`.
   `onlyWeighMutants` gives wild-type molecules the uniform probability `1/(max−min+1)` in both profiles.
+- **Fragment lengths** (`equaliseSizeCounts`, `resample`): lengths come from a separate pass over the alignments. Per locus and read kind
+  (mutant / wild type) they are matched to the pileup count: equal numbers unchanged, surplus sampled without replacement, shortage sampled
+  with replacement; a kind without any length contributes no read. Then (`doMain`) the reads of the passing loci are sorted by position and
+  length and every second one is kept, one per read pair.
 - **Size profile** (`estimate_real_length_probability`): R `density(length, weights = count/Σcount, adjust, from = min−0.5, to = max+0.5)`
   (Gaussian kernel, `bw.nrd0` of the distinct lengths [8][9], 512 points), linearly interpolated and integrated over `[L−0.5, L+0.5]`. The
   masses are **not** renormalised. The mutant molecules of the sample itself are removed from the pooled counts first (`leaveOneOutFilter`).
 - **Outlier suppression** (`repolish`): on the `n` loci with passing filters, `AF ≤ 0.01` and at most 10 mutant reads,
   `P = max(EM, Σ M_i·AF_i / Σ R_i·AF_i)` (0 without a mutant read). A locus is an outlier when `P(X ≥ M_i | R_i, P) ≤ α/n`.
+- **Pileup filters** (`formatAndAnnotateMutations.R`, `createMutationsTable.R`), per record (sample, position, alternate allele): depth ≥ 2; MQSB
+  present and > 0.01; no soft-masked (lower-case) allele; depth < 1500 (pipeline 500); not in the population database; ≥ 5 reference reads
+  (pipeline 1); off-target COSMIC variants dropped. On the records left, a position is blacklisted when the cohort shows ≥ 3 alternate alleles
+  there, the weakest with ≥ 2 reads summed over the samples (`createMultiallelicBlacklist`).
 - **Locus noise** (`createLociErrorRateTable`): over the samples of other patients `e = Σ(ALT_F+ALT_R)/Σ DP`; a locus passes when signal
   occurs in fewer than `controlProportion` of the **distinct** samples and `e < maxBackgroundAF`; without coverage it fails.
   Both-strands filter: `ALT_F > 0 & ALT_R > 0`, or no alt read.
@@ -161,9 +169,11 @@ throws).
 
 INVAR (order of the INVAR2 pipeline):
 
+0. `FilterInvarPileup` on the pileup records of the whole cohort.
 1. `EstimateContextBackgrounds` (off-target records) → `e`, depth and context key per locus.
 2. `EstimateLocusBackground`, `PassesBothStrandsFilter` → filter flags of each `InvarLocus`.
 3. `SuppressOutlierLoci` → loci with `OutlierPass` set.
+   `MatchFragmentSizesToPileup` → sized reads, `SelectInvarMolecules` → molecules and informative read count.
 4. `EstimateInvarSignal` (loci) and/or `EstimateInvarSignalWithSize` (molecules of the passing loci, `FragmentSizeProfile.FromKernelDensity`
    on counts corrected by `ExcludeSampleMutantMolecules`).
 5. `ScoreInvarControl` for the controls, `CalibrateInvarDetectionThreshold` → `detectionThreshold`.
@@ -194,6 +204,9 @@ INVAR (order of the INVAR2 pipeline):
 - `OncologyAnalyzer.DetectMRD(...)`: tumour-informed panel-level MRD call (≥2 detected ⇒ positive).
 - `OncologyAnalyzer.TrackVariantsOverTime(...)`: longitudinal per-timepoint MRD with first-positive index.
 - `OncologyAnalyzer.IsVariantDetected(...)`: per-locus presence (alt reads ≥ minSupportingReads).
+- `OncologyAnalyzer.FilterInvarPileup(...)`: pileup record filters and multiallelic blacklist
+  ([OncologyAnalyzer.InvarPileup.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.InvarPileup.cs)).
+- `OncologyAnalyzer.MatchFragmentSizesToPileup(...)`, `SelectInvarMolecules(...)`: fragment lengths per pileup read, one read per molecule (same file).
 - `OncologyAnalyzer.EstimateContextBackgrounds(...)`: background rates per mutation class and trinucleotide.
 - `OncologyAnalyzer.EstimateLocusBackground(...)`, `PassesBothStrandsFilter(...)`, `IsInvarContaminationRisk(...)`: INVAR filters.
 - `OncologyAnalyzer.SuppressOutlierLoci(...)`: patient-specific outlier suppression.
@@ -223,7 +236,8 @@ sequence search).
 - IMAF = depth-weighted plasma VAF across loci [3].
 - Panel Poisson detection `p = 1 − e^(−n·f·m)` [2].
 - INVAR2 detection stage as listed in §2.2, compared with the original R code (`tools/review/oracles/B25/mrd_invar2_oracle.R`,
-  `mrd_invar2_calls_oracle.R`).
+  `mrd_invar2_calls_oracle.R`, `mrd_invar2_pileup_oracle.R`,
+  `mrd_invar2_size_sampling_oracle.R`).
 
 **Conventions of this library (INVAR2 has no equivalent):**
 
@@ -231,14 +245,15 @@ sequence search).
 - Loci without a `MutationContext` are contexts of their own in IMAFv2.
 - A size likelihood of 0 is floored at the smallest double before the logarithm (R gives ±∞).
 - `CallInvarSamples` without sized scores: the calls and `LowSensitivity` rest on the scores without sizes (INVAR2 always has both).
+- Resampling of fragment lengths uses the seed of the caller. INVAR2 sets none, so sampled reads agree with it in distribution, not one by one.
 - Parameter defaults follow the R functions/scripts; `nextflow.config` overrides are named in the XML docs.
 - The per-variant *detected* flag of `DetectMRD` is a supporting-read cut-off (`r_min`, default 1), see §5.4.
 
 **Not implemented:**
 
 - CHIP/germline filtering of markers; **users should rely on:** ONCO-CHIP-001 (`FilterCHIP`).
-- INVAR2 pileup preparation (MQSB, depth, SNP and multi-allelic filters, sampling of fragment lengths to the pileup depth): inputs are
-  read counts and molecules, not BAM files.
+- Pileup generation (`samtools mpileup`), reading fragment lengths from BAM files, and the lookup of COSMIC / 1000 Genomes entries: the
+  records come with depth, MQSB, annotations and lengths.
 - INVAR2 report columns outside the call: genome mass on the sequencer, dPCR detectability, threshold-effect table, mutation tracking, plots.
 - Signatera's per-variant confidence model: proprietary, parameters unpublished.
 
@@ -265,6 +280,7 @@ sequence search).
 | Fragment length outside the size window, or probability 0 in both profiles | ArgumentException | INVAR2 stops [6] |
 | Fewer than two distinct lengths in a kernel profile | every probability 0 | INVAR2 `length(counts) > 1` guard [6] |
 | No locus qualifies for the outlier estimate | every covered locus is an outlier | `α/0 = ∞` in `repolish` [6] |
+| Pileup has reads of a kind, but no fragment length in the window | those reads are missing | `equaliseSizeCounts` groups existing fragments only [6] |
 | Locus without control coverage | rate NaN, noise filter fails | R `0/0` [6] |
 
 ### 6.2 Limitations

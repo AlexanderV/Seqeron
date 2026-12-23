@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **132 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **138 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -114,6 +114,12 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pearson_correlation` | Compute the Pearson product-moment correlation coefficient between two expression vectors of equal length. |
 | `perform_pca` | Project samples onto the first two principal components computed from the most variable genes (approximate PCA). |
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
+| `learn_chromatin_model` | Learn a ChromHMM chromatin-state model from binarized marks (ChromHMM v1.28 `LearnModel`, Ernst & Kellis 2012). |
+| `reorder_chromatin_model` | Reorder the states of a ChromHMM model (ChromHMM `Reorder`). |
+| `compare_chromatin_models` | Best emission correlation between the states of models (ChromHMM `CompareModels`). |
+| `chromatin_overlap_enrichment` | Fold enrichment of chromatin states for external annotations (ChromHMM `OverlapEnrichment`). |
+| `chromatin_neighborhood_enrichment` | Fold enrichment of chromatin states around anchor positions (ChromHMM `NeighborhoodEnrichment`). |
+| `chromatin_browser_bed` | UCSC browser BED from a segmentation (ChromHMM `MakeBrowserFiles`). |
 | `predict_chromatin_state` | Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). |
 | `predict_drosha_dicer_cleavage` | Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). |
 | `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP (`startPosition`, `maxIntronLength`, `minDonorScore`, `minAcceptorScore`, `intronPenalty`; `allowUtrIntrons` also selects 5'/3' UTR introns). |

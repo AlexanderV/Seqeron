@@ -95,6 +95,12 @@
 | find_dmrs | Annotation | EpigeneticsAnalyzer.FindDMRsWithReplicates | Annotation/EpigeneticsAnalyzer.Dmr.cs | 0/0 | – | – | Build-Ready |
 | predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1220 | 0/0 | – | – | Build-Ready |
 | annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1309 | 0/0 | – | – | Build-Ready |
+| learn_chromatin_model | Annotation | EpigeneticsAnalyzer.LearnChromHmmModel | Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128 | 0/0 | – | – | Build-Ready |
+| reorder_chromatin_model | Annotation | EpigeneticsAnalyzer.ChromHmmModel.ReorderStates | Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918 | 0/0 | – | – | Build-Ready |
+| compare_chromatin_models | Annotation | EpigeneticsAnalyzer.CompareModels | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L341 | 0/0 | – | – | Build-Ready |
+| chromatin_overlap_enrichment | Annotation | EpigeneticsAnalyzer.OverlapEnrichment | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L137 | 0/0 | – | – | Build-Ready |
+| chromatin_neighborhood_enrichment | Annotation | EpigeneticsAnalyzer.NeighborhoodEnrichment | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L289 | 0/0 | – | – | Build-Ready |
+| chromatin_browser_bed | Annotation | EpigeneticsAnalyzer.ToBrowserDenseBed | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L453 | 0/0 | – | – | Build-Ready |
 | find_accessible_regions | Annotation | EpigeneticsAnalyzer.FindAccessibleRegions | Annotation/EpigeneticsAnalyzer.cs#L1423 | 0/0 | – | – | Build-Ready |
 | predict_imprinted_genes | Annotation | EpigeneticsAnalyzer.PredictImprintedGenes | Annotation/EpigeneticsAnalyzer.cs#L1580 | 0/0 | – | – | Build-Ready |
 | epigenetic_age | Annotation | EpigeneticsAnalyzer.CalculateEpigeneticAge | Annotation/EpigeneticsAnalyzer.cs#L1672 | 0/0 | – | – | Build-Ready |
