@@ -439,6 +439,25 @@ public class OncologyAnalyzer_DetectMRD_Tests
             "VAF == background at every locus => max(0, VAF-bg) = 0 => IMAFv2 = 0.");
     }
 
+    // M11b — INVAR2 calculateIMAFv2 pools the loci of a context BEFORE subtracting its background.
+    //  A[C>T]G: (0 + 6)/(1000 + 2000) - 0.001 = 0.001; A[T>G]A: 3/500 - 0.002 = 0.004 => (0.001*3000 + 0.004*500)/3500.
+    //  Subtracting per locus would give (0.002*2000 + 0.004*500)/3500 = 0.0017143. With the second locus an outlier: 0.0013333.
+    [Test]
+    public void IntegratedMutantAlleleFractionV2_LociOfOneContext_ArePooledBeforeSubtraction()
+    {
+        OncologyAnalyzer.InvarLocus[] loci =
+        {
+            IL(0, 1000, 0.5, 0.001) with { MutationContext = "A[C>T]G" },
+            IL(6, 2000, 0.5, 0.001) with { MutationContext = "A[C>T]G" },
+            IL(3, 500, 0.5, 0.002) with { MutationContext = "A[T>G]A" },
+        };
+
+        Assert.That(OncologyAnalyzer.IntegratedMutantAlleleFractionV2(loci), Is.EqualTo(0.0014285714285714286).Within(1e-15));
+
+        loci[1] = loci[1] with { OutlierPass = false };
+        Assert.That(OncologyAnalyzer.IntegratedMutantAlleleFractionV2(loci), Is.EqualTo(0.0013333333333333333).Within(1e-15));
+    }
+
     // C7 — zero-coverage loci contribute no weight; all-zero-coverage => IMAFv2 = 0.
     [Test]
     public void IntegratedMutantAlleleFractionV2_NoCoverage_Zero()
@@ -478,7 +497,7 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
     // M12 — Background subtraction removes pure noise: mutant reads only at the background rate
     // (M = 1 per 1000 reads, e = 0.001) => EM p-hat ~ 0 and LR ~ 0 => NOT detected.
-    // Reference (INVAR2 formulas, Evidence dataset inj=0): p-hat ~ 3.3e-5, LR ~ -0.0001.
+    // Reference (original INVAR2 R code, one row per read): p-hat = 3.2757e-5, LR = -8.4847e-8 (EM not converged).
     [Test]
     public void EstimateInvarSignal_PureBackground_NotDetectedAndZeroFraction()
     {
@@ -488,9 +507,9 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.0).Within(1e-3),
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(3.2757161125010135e-05).Within(1e-15),
                 "Pure-background reads => EM ctDNA fraction p-hat ~ 0 (INVAR2 estimate_p_EM).");
-            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.0).Within(1e-2),
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(-8.4846956774700666e-08).Within(1e-13),
                 "Pure background => GLRT LR ~ 0 (no ctDNA evidence above background).");
             Assert.That(result.Detected, Is.False,
                 "LR ~ 0 (and barely any signal) => not detected with default threshold 0 only via near-zero LR.");
@@ -499,7 +518,8 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
     // M13 — Injected signal is recovered: tumour AF 0.4, background 0.001, depth 1000, injected p = 0.01
     // => expected mutant rate q = 0.01*g + 0.001*0.99 with g = 0.4*0.999+0.6*0.001 => M = round(q*1000) = 5.
-    // Reference (Evidence dataset inj=0.01): p-hat ~ 0.01002, LR ~ 4.06.
+    // Reference (original INVAR2 R code, calculateLikelihoodRatioForSampleWithoutSize: DP = 1, one row per read):
+    // p-hat = 0.01002004, LR = 0.004055208 per read.
     [Test]
     public void EstimateInvarSignal_InjectedOnePercent_RecoversFractionAndDetects()
     {
@@ -509,17 +529,17 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.01002).Within(5e-4),
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.010020040080160301).Within(1e-12),
                 "EM recovers the injected ctDNA fraction ~ 0.010 (INVAR2 estimate_p_EM reference).");
-            Assert.That(result.LikelihoodRatio, Is.EqualTo(4.06).Within(0.05),
-                "GLRT statistic ~ 4.06 for injected p = 0.01 (INVAR2 calc_likelihood_ratio reference).");
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.004055208279659564).Within(1e-13),
+                "Per-read GLRT statistic for injected p = 0.01 (INVAR2 calc_likelihood_ratio reference).");
             Assert.That(result.Detected, Is.True,
                 "LR > 0 with mutant reads present => detected at default threshold.");
             Assert.That(result.LocusCount, Is.EqualTo(50), "All 50 loci are informative (AF > 0).");
         });
     }
 
-    // M14 — Recovery at higher injection: injected p = 0.05 (M = 21) => p-hat ~ 0.0501, LR ~ 44.14.
+    // M14 — Recovery at higher injection: injected p = 0.05 (M = 21) => p-hat = 0.0501002, LR = 0.0441365 per read.
     [Test]
     public void EstimateInvarSignal_InjectedFivePercent_RecoversFraction()
     {
@@ -529,10 +549,10 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.0501).Within(1e-3),
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.05010020040080157).Within(1e-12),
                 "EM recovers injected ctDNA fraction ~ 0.050 (INVAR2 reference).");
-            Assert.That(result.LikelihoodRatio, Is.EqualTo(44.14).Within(0.3),
-                "GLRT statistic ~ 44.1 for injected p = 0.05 (INVAR2 reference).");
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.044136520932627557).Within(1e-13),
+                "Per-read GLRT statistic for injected p = 0.05 (INVAR2 reference).");
             Assert.That(result.Detected, Is.True, "Strong signal => detected.");
         });
     }
@@ -558,9 +578,9 @@ public class OncologyAnalyzer_DetectMRD_Tests
                     $"LR must be non-decreasing as injected signal rises (step {i}): {lrs[i - 1]} -> {lrs[i]}.");
             }
 
-            // Pinned reference endpoints: pure background ~ 0, strongest ~ 44 (INVAR2 dataset).
-            Assert.That(lrs[0], Is.EqualTo(0.0).Within(1e-2), "Pure background LR ~ 0.");
-            Assert.That(lrs[^1], Is.EqualTo(44.14).Within(0.3), "Strongest signal LR ~ 44.1.");
+            // Pinned reference endpoints: pure background ~ 0, strongest 0.0441 per read (INVAR2).
+            Assert.That(lrs[0], Is.EqualTo(0.0).Within(1e-6), "Pure background LR ~ 0.");
+            Assert.That(lrs[^1], Is.EqualTo(0.044136520932627557).Within(1e-13), "Strongest signal LR (INVAR2).");
         });
     }
 
@@ -568,7 +588,7 @@ public class OncologyAnalyzer_DetectMRD_Tests
     // 20 high-AF loci (0.5) + 20 low-AF loci (0.05), depth 2000, e 0.002, injected p = 0.008.
     // Mutant reads per locus from its TRUE AF: high-AF M = round(q_high*2000), low-AF M = round(q_low*2000).
     // Weighted model uses true per-locus AF; "unweighted" replaces every AF by the panel mean AF (0.275).
-    // Reference (Evidence AF-weighting dataset): weighted LR ~ 2.66 > unweighted LR ~ 1.91.
+    // Reference (Evidence AF-weighting dataset): weighted LR 0.0013278 > unweighted LR 0.0009561 per read (original INVAR2 R code).
     [Test]
     public void EstimateInvarSignal_AfWeighting_HigherLikelihoodRatioThanFlatPooling()
     {
@@ -610,10 +630,10 @@ public class OncologyAnalyzer_DetectMRD_Tests
         {
             Assert.That(weightedLr, Is.GreaterThan(flatLr),
                 "Per-locus AF weighting concentrates signal at high-SNR loci => larger GLRT than flat pooling.");
-            Assert.That(weightedLr, Is.EqualTo(2.66).Within(0.1),
-                "Weighted GLRT ~ 2.66 (INVAR2 AF-weighting reference).");
-            Assert.That(flatLr, Is.EqualTo(1.91).Within(0.1),
-                "Flat-pooled GLRT ~ 1.91 (INVAR2 AF-weighting reference).");
+            Assert.That(weightedLr, Is.EqualTo(0.001327837742361615).Within(1e-13),
+                "Weighted GLRT (INVAR2 AF-weighting reference).");
+            Assert.That(flatLr, Is.EqualTo(0.00095606839095053672).Within(1e-13),
+                "Flat-pooled GLRT (INVAR2 AF-weighting reference).");
         });
     }
 
@@ -621,21 +641,21 @@ public class OncologyAnalyzer_DetectMRD_Tests
     [Test]
     public void EstimateInvarSignal_HighDetectionThreshold_WeakSignalNotDetected()
     {
-        // Injected p = 0.005 => LR ~ 1.30 (Evidence dataset). A threshold of 5 is not reached.
+        // LR = 0.004055 per read (INVAR2). A threshold of 0.005 is not reached.
         var loci = UniformLoci(n: 50, alt: 5, total: 1000, af: 0.4, bg: 0.001);
 
         OncologyAnalyzer.InvarSignalResult low = OncologyAnalyzer.EstimateInvarSignal(loci, detectionThreshold: 0.0);
-        OncologyAnalyzer.InvarSignalResult high = OncologyAnalyzer.EstimateInvarSignal(loci, detectionThreshold: 5.0);
+        OncologyAnalyzer.InvarSignalResult high = OncologyAnalyzer.EstimateInvarSignal(loci, detectionThreshold: 0.005);
 
         Assert.Multiple(() =>
         {
             Assert.That(low.Detected, Is.True, "At threshold 0 the positive LR is detected.");
             Assert.That(high.Detected, Is.False,
-                "LR ~ 4.06 < threshold 5 => not detected (specificity knob).");
+                "LR 0.004055 < threshold 0.005 => not detected (specificity knob).");
         });
     }
 
-    // S6 — zero background is floored to 1/depth so the likelihood stays finite (INVAR2 doMain guard);
+    // S6 — zero background is replaced by 1/BACKGROUND_DP so the likelihood stays finite (INVAR2 doMain guard);
     // a clear signal with e = 0 is still recovered and detected.
     [Test]
     public void EstimateInvarSignal_ZeroBackground_FiniteAndDetects()
@@ -647,10 +667,87 @@ public class OncologyAnalyzer_DetectMRD_Tests
         Assert.Multiple(() =>
         {
             Assert.That(double.IsFinite(result.LikelihoodRatio), Is.True,
-                "Zero background is floored to 1/depth => log-likelihood finite.");
+                "Zero background is replaced by one error in the sample depth => log-likelihood finite.");
             Assert.That(result.EstimatedTumorFraction, Is.GreaterThan(0.0),
                 "Clear mutant signal => positive ctDNA fraction estimate.");
             Assert.That(result.Detected, Is.True, "Clear signal => detected.");
+        });
+    }
+
+    // S6b — zero background with a known control depth: e = 1/BACKGROUND_DP, not 1/plasma depth (INVAR2 doMain).
+    [TestCase(50_000L, 0.052216048687258175, 0.02495099803992161)]
+    [TestCase(2_000_000L, 0.08908553803051851, 0.024998774998774995)]
+    public void EstimateInvarSignal_ZeroBackgroundWithDepth_MatchesInvar2(long backgroundDepth, double expectedLr, double expectedP)
+    {
+        IEnumerable<OncologyAnalyzer.InvarLocus> loci = UniformLoci(n: 50, alt: 10, total: 1000, af: 0.4, bg: 0.0)
+            .Select(l => l with { BackgroundDepth = backgroundDepth });
+
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignal(loci);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(expectedLr).Within(1e-13));
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(expectedP).Within(1e-12));
+        });
+    }
+
+    // S6c — loci of different depth: every read weighs the same (INVAR2 rows are reads, not loci).
+    [Test]
+    public void EstimateInvarSignal_MixedDepths_MatchesInvar2PerReadStatistic()
+    {
+        var loci = new[] { IL(3, 150, 0.6, 0.0004), IL(0, 900, 0.2, 0.002), IL(12, 2500, 0.35, 0.001) };
+
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignal(loci);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.0042186759956137354).Within(1e-13));
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.010776223398148481).Within(1e-12));
+        });
+    }
+
+    // S6d — loci that fail a filter do not enter the likelihood; a statistic of 0 is not a detection (INVAR2 threshold 1e-31).
+    [Test]
+    public void EstimateInvarSignal_FilteredLoci_AreIgnored()
+    {
+        OncologyAnalyzer.InvarLocus good = IL(5, 1000, 0.4, 0.001);
+        OncologyAnalyzer.InvarLocus bad = IL(500, 1000, 0.4, 0.001);
+        double expected = OncologyAnalyzer.EstimateInvarSignal(new[] { good }).LikelihoodRatio;
+
+        foreach (OncologyAnalyzer.InvarLocus failed in new[]
+                 { bad with { OutlierPass = false }, bad with { LocusNoisePass = false }, bad with { BothStrandsPass = false } })
+        {
+            OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignal(new[] { good, failed });
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(expected).Within(1e-15));
+            Assert.That(result.IntegratedMutantAlleleFractionV2, Is.EqualTo(0.004).Within(1e-15));
+        }
+    }
+
+    [Test]
+    public void EstimateInvarSignal_ZeroStatistic_NotDetected()
+    {
+        // e = 0.5 => g = e: tumour and background reads cannot be told apart, the likelihood does not depend on p.
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 2, 0.4, 0.5) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.0).Within(1e-15));
+            Assert.That(result.Detected, Is.False);
+        });
+    }
+
+    [Test]
+    public void EstimateInvarSignal_InvalidLocusOrThreshold_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 10, double.NaN, 0.1) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 10, 0.4, double.NaN) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 10, 0.4, 0.1) }, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 10, 0.4, 0.0) with { BackgroundDepth = -1 } }));
+            Assert.Throws<ArgumentException>(
+                () => OncologyAnalyzer.EstimateInvarSignal(new[] { IL(1, 1, 0.4, 0.0) }), "1/depth = 1 is not an error rate.");
         });
     }
 
@@ -801,6 +898,85 @@ public class OncologyAnalyzer_DetectMRD_Tests
             "A flat (P1 == P0) size profile makes the with-RL GLRT equal to the no-size GLRT.");
     }
 
+    // SW2b — onlyWeighMutants: wild-type molecules get 1/241 in both profiles (INVAR2 --only-weigh-mutants).
+    [Test]
+    public void EstimateInvarSignalWithSize_OnlyWeighMutants_MatchesInvar2()
+    {
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignalWithSize(
+            ShortTumourMolecules(), ShortTumourProfile(), onlyWeighMutants: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.20298389038915587).Within(1e-12));
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(0.14641999668812558).Within(1e-12));
+        });
+    }
+
+    // SW2c — EM estimate worse than p = 0 (not converged after 200 iterations): INVAR2 falls back to a grid search.
+    //  e 0.0011, AF 0.02: EM alone p = 0.004677, LR = -1.19e-5; grid search p = 0, LR = 0.
+    //  e 0.00098, AF 0.002: the EM estimate is already better than p = 0 and is kept.
+    [TestCase(0.0011, 0.02, 0.0, 0.0)]
+    [TestCase(0.001, 0.4, 0.0, 0.0)]
+    [TestCase(0.00098, 0.002, 2.0290675983858364e-07, 0.01000015448231337)]
+    public void EstimateInvarSignalWithSize_EmNotConverged_UsesGridSearch(
+        double background, double tumourAf, double expectedLr, double expectedP)
+    {
+        List<OncologyAnalyzer.InvarMolecule> molecules = Enumerable.Range(0, 1000)
+            .Select(i => new OncologyAnalyzer.InvarMolecule(i == 0, ShortLen, tumourAf, background))
+            .ToList();
+        var flat = new Dictionary<int, int> { [ShortLen] = 1 };
+
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignalWithSize(
+            molecules, new OncologyAnalyzer.FragmentSizeProfile(flat, flat));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(expectedLr).Within(1e-13).And.GreaterThanOrEqualTo(0.0));
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(expectedP).Within(1e-9));
+        });
+    }
+
+    // SW2d — zero background: 1/BACKGROUND_DP, whatever the order of the molecules (the first molecule used to get e = 1).
+    [Test]
+    public void EstimateInvarSignalWithSize_ZeroBackground_UsesBackgroundDepthAndIgnoresOrder()
+    {
+        List<OncologyAnalyzer.InvarMolecule> Molecules(double background, long depth) => ShortTumourMolecules()
+            .ConvertAll(m => m with { BackgroundErrorRate = background, BackgroundDepth = depth });
+        List<OncologyAnalyzer.InvarMolecule> reversed = Molecules(0.0, 0);
+        reversed.Reverse();
+
+        double Lr(IEnumerable<OncologyAnalyzer.InvarMolecule> molecules) =>
+            OncologyAnalyzer.EstimateInvarSignalWithSize(molecules, ShortTumourProfile()).LikelihoodRatio;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Lr(Molecules(0.0, 500)), Is.EqualTo(0.19691792427890675).Within(1e-12), "1/500 = 0.002, the SW1 rate.");
+            Assert.That(Lr(Molecules(0.0, 0)), Is.EqualTo(Lr(Molecules(1.0 / 200, 0))).Within(1e-12), "Unknown depth: 200 molecules.");
+            Assert.That(Lr(reversed), Is.EqualTo(Lr(Molecules(0.0, 0))).Within(1e-12));
+        });
+    }
+
+    // SW2e — INVAR2 stops when a molecule has no length probability.
+    [TestCase(59)]
+    [TestCase(301)]
+    public void EstimateInvarSignalWithSize_LengthOutsideWindow_Throws(int length)
+    {
+        var molecules = new[] { new OncologyAnalyzer.InvarMolecule(true, length, SizeAf, SizeBg) };
+
+        Assert.Throws<ArgumentException>(
+            () => OncologyAnalyzer.EstimateInvarSignalWithSize(molecules, ShortTumourProfile()));
+    }
+
+    [Test]
+    public void EstimateInvarSignalWithSize_ZeroProbabilityInBothProfiles_Throws()
+    {
+        var single = new Dictionary<int, int> { [ShortLen] = 1 };
+        OncologyAnalyzer.FragmentSizeProfile zero = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(single, single);
+
+        Assert.Throws<ArgumentException>(
+            () => OncologyAnalyzer.EstimateInvarSignalWithSize(ShortTumourMolecules(), zero));
+    }
+
     // SW3 — null molecules => ArgumentNullException.
     [Test]
     public void EstimateInvarSignalWithSize_NullMolecules_Throws()
@@ -834,73 +1010,82 @@ public class OncologyAnalyzer_DetectMRD_Tests
 
     #region FragmentSizeProfile.FromKernelDensity (INVAR2 KDE-smoothed fragment-size weighting)
 
-    // KDE source: INVAR2 estimate_real_length_probability (R/shared/detectionFunctions.R) smooths the per-length
-    // counts with R density() (Gaussian kernel, Silverman bw.nrd0, adjust=0.03) and integrates the smoothed density
-    // over each integer bin [L-0.5, L+0.5]. Kernel estimator: Silverman (1986) eq. 2.2a, Gaussian kernel
-    // (integrates to 1, eq. 2.2). Bandwidth: Silverman's rule of thumb h = 0.9*min(sd, IQR/1.34)*n^(-1/5)
-    // (Silverman 1986 eq. 3.31; R bw.nrd0). Phi(z) = 1/2[1 + erf(z/sqrt2)].
-    //
-    // Hand-derived exact reference (single observation at length 100, explicit bandwidth h = 0.5,
-    // integer support {99,100,101}). For one observation x0 = 100 with weight 1, the raw bin mass is
-    //   m(L) = Phi((L+0.5-100)/0.5) - Phi((L-0.5-100)/0.5):
-    //     m(100) = Phi(1) - Phi(-1) = 2*Phi(1) - 1 = 0.6826894921370859    [Phi(1)=0.8413447460685429]
-    //     m(101) = m(99) = Phi(3) - Phi(1)         = 0.15730535589982697   [Phi(3)=0.9986501019683699]
-    //   total = 0.9973002039367398; renormalised:
-    //     P(100) = 0.684537604065696 ; P(101) = P(99) = 0.15773119796715201.
-    // Authoritative Phi values: standard-normal CDF references (Phi(1), Phi(3)).
-    private const int KdeObservedLength = 100;
-    private const double KdeBandwidth = 0.5;
-    private const double KdeExpectedCentre = 0.684537604065696;     // P(100)
-    private const double KdeExpectedFlank = 0.15773119796715201;    // P(99) = P(101)
+    // Reference values: original INVAR2 estimate_real_length_probability (R/shared/detectionFunctions.R) with density.default
+    // of R trunk (R >= 4.4 kernel lattice), tools/review/oracles/B25/mrd_invar2_oracle.R. The R code integrates numerically
+    // (integrate, rel.tol 1.2e-4); the C# integral of the same piecewise-linear density is exact, hence the 1e-6 tolerance.
+    private const double RIntegrateTolerance = 1e-6;
+    private static readonly int[] KdeProbeLengths = { 60, 118, 120, 121, 122, 150, 170, 180, 300 };
 
-    // K1 — exact KDE mass at the observed length and its symmetric flanks (hand-derived from Phi(1), Phi(3)).
+    private static Dictionary<int, int> CohortCounts(Func<int, double> expected) =>
+        Enumerable.Range(90, 111).ToDictionary(l => l, l => (int)Math.Round(expected(l)));
+
+    private static double Dnorm(double x, double mean, double sd) =>
+        Infrastructure.StatisticsHelper.NormalPDF(x, mean, sd);
+
+    // Pooled length counts of a synthetic cohort: mutant cfDNA around 145 and 100 bp, wild-type around 167 bp.
+    private static readonly Dictionary<int, int> CohortMutantCounts =
+        CohortCounts(l => (1000 * Dnorm(l, 145, 14)) + (200 * Dnorm(l, 100, 5)));
+
+    private static readonly Dictionary<int, int> CohortNormalCounts =
+        CohortCounts(l => (8000 * Dnorm(l, 167, 11)) + (900 * Dnorm(l, 145, 14)));
+
+    // K1 — length masses for an explicit bandwidth. Half of the reads (length 200) lie outside the window {99..101}; INVAR2 does
+    // not renormalise ("Weights take into account the TOTAL number of reads of all sizes"), so they lower every mass.
     [Test]
-    public void FromKernelDensity_SingleObservationExplicitBandwidth_MatchesAnalyticGaussianIntegral()
+    public void FromKernelDensity_ExplicitBandwidth_MatchesInvar2AndIsNotRenormalised()
     {
-        // One mutant observation effectively at length 100 (the count at 150 is far outside the {99..101} window;
-        // its Gaussian tail at h = 0.5 is < 1e-280, so the masses on 99/100/101 are the single-observation values).
-        var mutantCounts = new Dictionary<int, int> { [KdeObservedLength] = 1, [200] = 1 };
-        var normalCounts = new Dictionary<int, int> { [KdeObservedLength] = 1, [200] = 1 };
+        var counts = new Dictionary<int, int> { [100] = 1, [200] = 1 };
         OncologyAnalyzer.FragmentSizeProfile profile = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
-            mutantCounts, normalCounts, bandwidth: KdeBandwidth, minLength: 99, maxLength: 101);
+            counts, counts, bandwidth: 0.5, minLength: 99, maxLength: 101);
 
         Assert.Multiple(() =>
         {
-            Assert.That(profile.MutantProbability(100), Is.EqualTo(KdeExpectedCentre).Within(1e-10),
-                "KDE mass at the observed length = (2*Phi(1)-1)/total, the analytic Gaussian bin integral.");
-            Assert.That(profile.MutantProbability(101), Is.EqualTo(KdeExpectedFlank).Within(1e-10),
-                "KDE mass one bin above = (Phi(3)-Phi(1))/total.");
-            Assert.That(profile.MutantProbability(99), Is.EqualTo(KdeExpectedFlank).Within(1e-10),
-                "KDE is symmetric: the mass one bin below equals the mass one bin above.");
+            Assert.That(profile.MutantProbability(99), Is.EqualTo(0.078671028409079968).Within(RIntegrateTolerance));
+            Assert.That(profile.MutantProbability(100), Is.EqualTo(0.34130510522680207).Within(RIntegrateTolerance));
+            Assert.That(profile.MutantProbability(101), Is.EqualTo(0.078671028409079871).Within(RIntegrateTolerance));
         });
     }
 
-    // K2 — the per-length KDE masses integrate to ~1 over the support (Gaussian kernel integrates to 1; the
-    // profile is renormalised). Silverman (1986) eq. 2.2: ∫K = 1.
-    [Test]
-    public void FromKernelDensity_OverSupport_IntegratesToOne()
+    // K2 — the default (Silverman bandwidth x 0.03) and the pipeline smoothing (0.25) against INVAR2, both profiles.
+    [TestCase(0.03, true, new[] { 3.1e-19, 0.0034986945289315332, 0.0050299539053730389, 0.0057461069098559631, 0.0060068656568921831, 0.022515659188825272, 0.0050442433139816154, 0.00084255158786815799, 5e-20 })]
+    [TestCase(0.03, false, new[] { 4.4e-19, 0.00044900059045490152, 0.00057965705312902345, 0.00067315591520403467, 0.00078641141304998591, 0.012584820665594885, 0.032001770499969454, 0.016354222237990983, 2.3e-18 })]
+    [TestCase(0.25, true, new[] { 0, 0.0039699661323612185, 0.0050434036477393553, 0.0056682499644294115, 0.006341900699248405, 0.021994135143004891, 0.0050236293715717169, 0.0011021776915845216, 0 })]
+    [TestCase(0.25, false, new[] { 0, 0.00047840486714622753, 0.00062063431929076885, 0.0007011635995939642, 0.00078750245726779268, 0.012970916091761368, 0.031170277857846464, 0.016539027189276252, 0 })]
+    public void FromKernelDensity_CohortCounts_MatchInvar2(double adjust, bool mutant, double[] expected)
     {
-        var mutantCounts = new Dictionary<int, int> { [120] = 80, [170] = 20 };
-        var normalCounts = new Dictionary<int, int> { [120] = 20, [170] = 80 };
-        const int min = 60;
-        const int max = 300;
         OncologyAnalyzer.FragmentSizeProfile profile = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
-            mutantCounts, normalCounts, bandwidth: 10.0, minLength: min, maxLength: max);
+            CohortMutantCounts, CohortNormalCounts, bandwidthAdjust: adjust);
 
-        double mutantSum = 0.0;
-        double normalSum = 0.0;
-        for (int len = min; len <= max; len++)
-        {
-            mutantSum += profile.MutantProbability(len);
-            normalSum += profile.NormalProbability(len);
-        }
+        double[] actual = Array.ConvertAll(
+            KdeProbeLengths, l => mutant ? profile.MutantProbability(l) : profile.NormalProbability(l));
+
+        Assert.That(actual, Is.EqualTo(expected).Within(RIntegrateTolerance));
+    }
+
+    // K2b — the default smoothing is the INVAR2 function/script default 0.03.
+    [Test]
+    public void FromKernelDensity_DefaultSmoothing_IsInvar2Default()
+    {
+        OncologyAnalyzer.FragmentSizeProfile byDefault =
+            OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(CohortMutantCounts, CohortNormalCounts);
+
+        Assert.That(byDefault.MutantProbability(150), Is.EqualTo(0.022515659188825272).Within(RIntegrateTolerance));
+    }
+
+    // K2c — reads outside the window keep their weight and their influence on the bandwidth.
+    [Test]
+    public void FromKernelDensity_LengthOutsideWindow_LowersTotalMass()
+    {
+        var counts = new Dictionary<int, int> { [40] = 50, [100] = 30, [120] = 20 };
+        OncologyAnalyzer.FragmentSizeProfile profile =
+            OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(counts, counts, bandwidthAdjust: 0.25);
 
         Assert.Multiple(() =>
         {
-            Assert.That(mutantSum, Is.EqualTo(1.0).Within(1e-9),
-                "The renormalised KDE mutant masses sum to 1 over the integer support.");
-            Assert.That(normalSum, Is.EqualTo(1.0).Within(1e-9),
-                "The renormalised KDE normal masses sum to 1 over the integer support.");
+            Assert.That(profile.MutantProbability(118), Is.EqualTo(0.013857351212171132).Within(RIntegrateTolerance));
+            Assert.That(profile.MutantProbability(120), Is.EqualTo(0.014757686490218722).Within(RIntegrateTolerance));
+            Assert.That(Enumerable.Range(60, 241).Sum(profile.MutantProbability),
+                Is.EqualTo(0.50007638849001101).Within(1e-5), "Only the reads near the window contribute mass.");
         });
     }
 
@@ -964,37 +1149,16 @@ public class OncologyAnalyzer_DetectMRD_Tests
         });
     }
 
-    // K5 — the auto (Silverman's-rule) bandwidth path also produces a valid, smooth, normalised profile and the
-    // adjust multiplier scales the bandwidth: a larger adjust => smoother => more mass leaks to the flanks.
-    [Test]
-    public void FromKernelDensity_AutoBandwidth_AdjustControlsSmoothness()
+    // K5 — automatic bandwidth, small sample with a gap: adjust 0.3 vs 1.5 against INVAR2.
+    [TestCase(0.3, new[] { 0, 0.048163562141613117, 0.054102337785556953, 0.053873239134499144, 0.0514987854837229, 8.0013104262549989e-10, 0.0033273400048787244, 0.027277830901773697, 0 })]
+    [TestCase(1.5, new[] { 0.00049560109860365673, 0.011113300163298701, 0.011213518873344751, 0.011239285090507051, 0.011248491327300755, 0.0077616670680812861, 0.0063914812296192829, 0.0060167366092111069, 2.6933786289657653e-08 })]
+    public void FromKernelDensity_AutoBandwidth_MatchesInvar2(double adjust, double[] expected)
     {
         var counts = new Dictionary<int, int> { [120] = 60, [121] = 40, [180] = 50 };
-        const int min = 60;
-        const int max = 300;
+        OncologyAnalyzer.FragmentSizeProfile profile =
+            OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(counts, counts, bandwidthAdjust: adjust);
 
-        OncologyAnalyzer.FragmentSizeProfile narrow = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
-            counts, counts, bandwidthAdjust: 0.3, minLength: min, maxLength: max);
-        OncologyAnalyzer.FragmentSizeProfile wide = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
-            counts, counts, bandwidthAdjust: 1.5, minLength: min, maxLength: max);
-
-        double narrowSum = 0.0;
-        double wideSum = 0.0;
-        for (int len = min; len <= max; len++)
-        {
-            narrowSum += narrow.MutantProbability(len);
-            wideSum += wide.MutantProbability(len);
-        }
-
-        // Mass on a length midway between the two observed clusters (a "valley") — wider bandwidth fills it more.
-        const int valley = 150;
-        Assert.Multiple(() =>
-        {
-            Assert.That(narrowSum, Is.EqualTo(1.0).Within(1e-9), "Auto-bandwidth narrow profile is normalised.");
-            Assert.That(wideSum, Is.EqualTo(1.0).Within(1e-9), "Auto-bandwidth wide profile is normalised.");
-            Assert.That(wide.MutantProbability(valley), Is.GreaterThan(narrow.MutantProbability(valley)),
-                "A larger adjust => wider bandwidth => more smoothed mass in the valley between clusters.");
-        });
+        Assert.That(Array.ConvertAll(KdeProbeLengths, profile.NormalProbability), Is.EqualTo(expected).Within(RIntegrateTolerance));
     }
 
     // K6 — a KDE profile drops into EstimateInvarSignalWithSize unchanged: short tumour fragments still raise the
@@ -1073,21 +1237,66 @@ public class OncologyAnalyzer_DetectMRD_Tests
         });
     }
 
-    // K9 — INVAR2 guard: with fewer than two distinct observed lengths a density cannot be estimated, so the
-    // smoothed profile falls back to the uniform weight (mirrors estimate_real_length_probability's
-    // `if (length(counts) > 1)` guard).
+    // K9 — INVAR2 estimate_real_length_probability: `probability <- 0` unless length(counts) > 1.
     [Test]
-    public void FromKernelDensity_SinglePoint_FallsBackToUniform()
+    public void FromKernelDensity_SingleLength_HasZeroProbability()
     {
-        var counts = new Dictionary<int, int> { [120] = 100 };
-        const int min = 60;
-        const int max = 300;
-        OncologyAnalyzer.FragmentSizeProfile profile = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
-            counts, counts, bandwidth: 10.0, minLength: min, maxLength: max);
+        var single = new Dictionary<int, int> { [120] = 100 };
+        OncologyAnalyzer.FragmentSizeProfile profile =
+            OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(single, CohortNormalCounts);
 
-        double uniform = 1.0 / ((max - min) + 1);
-        Assert.That(profile.MutantProbability(120), Is.EqualTo(uniform).Within(1e-12),
-            "A single observed length cannot define a density => uniform fall-back (INVAR2 length(counts)>1 guard).");
+        Assert.That(Enumerable.Range(60, 241).Select(profile.MutantProbability), Is.All.Zero);
+    }
+
+    // K10 — several lengths without a molecule: INVAR2 stops ("Cannot create weights").
+    [Test]
+    public void FromKernelDensity_NoMolecules_Throws()
+    {
+        var none = new Dictionary<int, int> { [120] = 0, [130] = 0 };
+
+        Assert.Throws<ArgumentException>(
+            () => OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(CohortMutantCounts, none));
+    }
+
+    // K11 — calculateLikelihoodRatioForSampleWithSize end to end, with/without leave-one-out counts, both weighting modes.
+    [TestCase(0.03, false, false, 0.28007835002770065, 0.17162797040673858)]
+    [TestCase(0.03, true, false, 0.1551838814379991, 0.088342887174695295)]
+    [TestCase(0.25, false, false, 0.27099972078385104, 0.16658426958404615)]
+    [TestCase(0.25, true, false, 0.25027322142630659, 0.15290062858366485)]
+    [TestCase(0.03, false, true, 0.2374926105199906, 0.14550352194195912)]
+    [TestCase(0.03, true, true, 0.17975362571271258, 0.14347297479449872)]
+    [TestCase(0.25, false, true, 0.23441004407259669, 0.14555415431579977)]
+    [TestCase(0.25, true, true, 0.22690087664428837, 0.14532045529559245)]
+    public void EstimateInvarSignalWithSize_KernelProfile_MatchesInvar2(
+        double smoothing, bool leaveOneOut, bool onlyWeighMutants, double expectedLr, double expectedP)
+    {
+        List<OncologyAnalyzer.InvarMolecule> molecules = ShortTumourMolecules();
+        IReadOnlyDictionary<int, int> mutantCounts = leaveOneOut
+            ? OncologyAnalyzer.FragmentSizeProfile.ExcludeSampleMutantMolecules(CohortMutantCounts, molecules)
+            : CohortMutantCounts;
+        OncologyAnalyzer.FragmentSizeProfile profile = OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(
+            mutantCounts, CohortNormalCounts, bandwidthAdjust: smoothing);
+
+        OncologyAnalyzer.InvarSignalResult result = OncologyAnalyzer.EstimateInvarSignalWithSize(
+            molecules, profile, onlyWeighMutants: onlyWeighMutants);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(expectedLr).Within(1e-6));
+            Assert.That(result.EstimatedTumorFraction, Is.EqualTo(expectedP).Within(1e-6));
+        });
+    }
+
+    // K12 — leaveOneOutFilter: one read less per mutant molecule, never below 0, wild-type molecules ignored.
+    [Test]
+    public void ExcludeSampleMutantMolecules_SubtractsMutantMoleculesOnly()
+    {
+        var pooled = new Dictionary<int, int> { [120] = 25, [170] = 1, [180] = 7 };
+
+        IReadOnlyDictionary<int, int> remaining =
+            OncologyAnalyzer.FragmentSizeProfile.ExcludeSampleMutantMolecules(pooled, ShortTumourMolecules());
+
+        Assert.That(remaining, Is.EquivalentTo(new Dictionary<int, int> { [120] = 15, [170] = 0, [180] = 7 }));
     }
 
     #endregion
@@ -1097,9 +1306,9 @@ public class OncologyAnalyzer_DetectMRD_Tests
     // OS1 — a planted high-signal locus among background-only loci is flagged as an outlier and removed,
     // recovering the true (background-only) signal. Reference (Python port of INVAR2 repolish, Evidence
     // OUTLIER dataset): 9 clean loci (1 mutant read / 1000) + 1 planted locus (50 / 1000), tumour AF 0.4,
-    // background 0.001. P_ESTIMATE = 0.001, P_THRESHOLD = 0.05/10 = 0.005.
-    //  tail(1,1000,0.001) = 0.6323 > 0.005 => clean loci PASS (not outliers);
-    //  tail(50,1000,0.001) = 3.73e-66 <= 0.005 => planted locus flagged as outlier.
+    // background 0.001. P_ESTIMATE = 0.001, P_THRESHOLD = 0.05/9 (the 9 loci of the estimate).
+    //  tail(1,1000,0.001) = 0.6323 > 0.0056 => clean loci PASS (not outliers);
+    //  tail(50,1000,0.001) = 3.73e-66 <= 0.0056 => planted locus flagged as outlier.
     [Test]
     public void SuppressOutlierLoci_PlantedHighSignalLocus_FlaggedAndRemoved()
     {
@@ -1164,6 +1373,54 @@ public class OncologyAnalyzer_DetectMRD_Tests
                 "After outlier removal the residual signal is pure background => IMAFv2 = 0.");
             Assert.That(imafWithOutlier, Is.GreaterThan(imafCleaned),
                 "The outlier inflated IMAFv2 before suppression.");
+        });
+    }
+
+    // OS2b — verdicts and tails of the original INVAR2 repolish (one row per read).
+    //  weightDepth: P = sum(alt*AF)/sum(depth*AF) = 0.00146214, reads weigh the mean, not loci.
+    //  threshold: alpha is divided by the 3 loci of the estimate (0.0167), not by all 4 (0.0125): tail 0.01433 is an outlier.
+    //  noMutant: no mutant read in the estimate => P = 0 and any locus with a mutant read is an outlier.
+    private static IEnumerable<TestCaseData> RepolishCases()
+    {
+        yield return new TestCaseData(
+            new[] { IL(5, 2000, 0.9, 0.002), IL(1, 300, 0.1, 0.002), IL(2, 4000, 0.5, 0.002) }, 0.01,
+            new[] { false, false, false }, new[] { 0.17204948798124398, 0.35529555307269228, 0.98030824326671495 }).SetName("weightDepth");
+        yield return new TestCaseData(
+            new[] { IL(1, 1000, 0.4, 0.001), IL(1, 1000, 0.4, 0.001), IL(1, 1000, 0.4, 0.001), IL(3, 500, 0.4, 0.001) }, 0.005,
+            new[] { false, false, false, true },
+            new[] { 0.63230457522903594, 0.63230457522903594, 0.63230457522903594, 0.014330797584368954 }).SetName("threshold");
+        yield return new TestCaseData(
+            new[] { IL(0, 1000, 0.4, 0.001), IL(0, 1000, 0.4, 0.001), IL(1, 50, 0.4, 0.001) }, 0.01,
+            new[] { false, false, true }, new[] { 1.0, 1.0, 0.0 }).SetName("noMutant");
+        yield return new TestCaseData(
+            new[] { IL(4, 4000, 0.1, 0.0005), IL(0, 100, 0.9, 0.0005), IL(1, 2000, 0.5, 0.0005), IL(3, 300, 0.4, 0.0005) }, 0.01,
+            new[] { false, false, false, false }, new[] { 0.9904943279740086, 1, 0.99364805715078863, 0.041348996599593901 }).SetName("emDominates");
+        yield return new TestCaseData(
+            new[] { IL(1, 1000, 0.4, 0.0) with { BackgroundDepth = 20000 }, IL(2, 1000, 0.4, 0.0005), IL(0, 1000, 0.4, 0.0) with { BackgroundDepth = 20000 } }, 0.01,
+            new[] { false, false, false }, new[] { 0.82660154348140746, 0.52251283489485223, 1.0 }).SetName("zeroBackground");
+        yield return new TestCaseData(
+            new[] { IL(1, 1000, 0.4, 0.001), IL(1, 1000, 0.4, 0.001), IL(9, 1000, 0.4, 0.001) with { LocusNoisePass = false } }, 0.01,
+            new[] { false, false, true }, new[] { 0.63230457522903594, 0.63230457522903594, 1.0936095204800182e-06 }).SetName("failedFilter");
+        yield return new TestCaseData(
+            new[] { IL(30, 1000, 0.4, 0.001), IL(0, 1, 0.4, 0.001) with { LocusNoisePass = false } }, 1e-7,
+            new[] { true, true }, new[] { 0.0, 1.0 }).SetName("noLocusSelected");
+    }
+
+    [TestCaseSource(nameof(RepolishCases))]
+    public void SuppressOutlierLoci_MatchesInvar2Repolish(
+        OncologyAnalyzer.InvarLocus[] loci, double afThreshold, bool[] outlier, double[] tails)
+    {
+        IReadOnlyList<OncologyAnalyzer.InvarOutlierResult> results =
+            OncologyAnalyzer.SuppressOutlierLoci(loci, alleleFrequencyThreshold: afThreshold);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Select(r => r.IsOutlier), Is.EqualTo(outlier));
+            Assert.That(results.Select(r => r.Locus.OutlierPass), Is.EqualTo(outlier.Select(o => !o)));
+            for (int i = 0; i < tails.Length; i++)
+            {
+                Assert.That(results[i].BinomialTailProbability, Is.EqualTo(tails[i]).Within(tails[i] * 1e-10), $"locus {i}");
+            }
         });
     }
 
@@ -1303,6 +1560,46 @@ public class OncologyAnalyzer_DetectMRD_Tests
             "At least one control observation is required.");
     }
 
+    // LN7 — samples are counted with n_distinct(SAMPLE_ID): 20 observations of one sample are one sample.
+    // R: BACKGROUND_AF = 2/29000, N_SAMPLES = 10, N_SAMPLES_WITH_SIGNAL = 1, DP_SUM = 29000; 1/10 is not < 0.1 => fail
+    // (counting observations gives 2/29 < 0.1 => pass).
+    [Test]
+    public void EstimateLocusBackground_RepeatedSampleId_CountsDistinctSamples()
+    {
+        IEnumerable<OncologyAnalyzer.ControlLocusObservation> controls =
+            Enumerable.Range(0, 20).Select(i => Ctrl("A", i < 2 ? 1 : 0, 0, 1000))
+                .Concat(Enumerable.Range(1, 9).Select(i => Ctrl($"B{i}", 0, 0, 1000)));
+
+        OncologyAnalyzer.LocusErrorRate result = OncologyAnalyzer.EstimateLocusBackground(controls);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.BackgroundErrorRate, Is.EqualTo(6.8965517241379313e-05).Within(1e-18));
+            Assert.That(result.ControlSampleCount, Is.EqualTo(10));
+            Assert.That(result.ControlSamplesWithSignal, Is.EqualTo(1));
+            Assert.That(result.BackgroundDepth, Is.EqualTo(29000));
+            Assert.That(result.LocusNoisePass, Is.False);
+        });
+    }
+
+    // LN8 — no control coverage: R gives BACKGROUND_AF = NaN, LOCUS_NOISE.PASS = NA, and filter() drops the locus.
+    [Test]
+    public void EstimateLocusBackground_NoControlCoverage_DoesNotPass()
+    {
+        OncologyAnalyzer.LocusErrorRate result =
+            OncologyAnalyzer.EstimateLocusBackground(new[] { Ctrl("A", 0, 0, 0), Ctrl("B", 0, 0, 0) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.BackgroundErrorRate, Is.NaN);
+            Assert.That(result.LocusNoisePass, Is.False);
+        });
+    }
+
+    [Test]
+    public void EstimateLocusBackground_MissingSampleId_Throws() =>
+        Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimateLocusBackground(new[] { Ctrl(null!, 0, 0, 10) }));
+
     // BS1 — both-strands filter: alt on both strands passes; alt on a single strand fails; no alt passes.
     // Reference (INVAR2): BOTH_STRANDS.PASS = ALT_F > 0 & ALT_R > 0 | AF == 0.
     [Test]
@@ -1318,6 +1615,165 @@ public class OncologyAnalyzer_DetectMRD_Tests
                 "Alt only on the reverse strand => strand-biased => fails.");
             Assert.That(OncologyAnalyzer.PassesBothStrandsFilter(0, 0), Is.True,
                 "No alt reads (AF == 0) => passes (nothing to be strand-biased).");
+        });
+    }
+
+    #endregion
+
+    #region EstimateContextBackgrounds / contamination risk / detection cut-off (INVAR2)
+
+    private static OncologyAnalyzer.OffTargetObservation Off(
+        char reference, char? alternate, string trinucleotide, int altF, int altR, int depth, bool noisePass = true) =>
+        new(reference, alternate, trinucleotide, altF, altR, depth, noisePass);
+
+    // CB1 — original calculateBackgroundError + errorTableComplementaryClasses, type locus_noise.both_strands:
+    //  C>T in ACG: 5/15000 merged with G>A in CGT 2/10000 = 7/25000; the strand-biased record is dropped;
+    //  C>A only in a noisy record: 0/15000; T>G in ATA 3/1000 merged with the filtered A>C in TAT 0/450.
+    [Test]
+    public void EstimateContextBackgrounds_MatchesInvar2()
+    {
+        IReadOnlyDictionary<string, OncologyAnalyzer.InvarContextBackground> rates =
+            OncologyAnalyzer.EstimateContextBackgrounds(new[]
+            {
+                Off('C', null, "ACG", 0, 0, 10000), Off('C', 'T', "ACG", 3, 2, 5000), Off('C', 'T', "ACG", 4, 0, 1000),
+                Off('G', 'A', "CGT", 1, 1, 3000), Off('G', null, "CGT", 0, 0, 7000),
+                Off('C', 'A', "ACG", 2, 2, 800, noisePass: false),
+                Off('T', null, "ATA", 0, 0, 900), Off('T', 'G', "ATA", 1, 2, 100),
+                Off('A', 'C', "TAT", 5, 0, 50), Off('A', null, "TAT", 0, 0, 450),
+            });
+
+        Assert.That(rates.Values, Is.EquivalentTo(new[]
+        {
+            new OncologyAnalyzer.InvarContextBackground("A[C>A]G", 0, 15000, 0.0),
+            new OncologyAnalyzer.InvarContextBackground("A[C>T]G", 7, 25000, 7.0 / 25000),
+            new OncologyAnalyzer.InvarContextBackground("A[T>G]A", 3, 1450, 3.0 / 1450),
+        }));
+    }
+
+    // CB2 — a class whose trinucleotide has no passing record has no rate (NA in R).
+    [Test]
+    public void EstimateContextBackgrounds_NoPassingRecord_OmitsClass()
+    {
+        Assert.That(OncologyAnalyzer.EstimateContextBackgrounds(new[] { Off('C', 'T', "ACG", 4, 0, 1000) }), Is.Empty);
+    }
+
+    [Test]
+    public void EstimateContextBackgrounds_InvalidInput_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.EstimateContextBackgrounds(null!));
+            foreach (OncologyAnalyzer.OffTargetObservation bad in new[]
+                     { Off('C', 'T', "AGG", 0, 0, 1), Off('C', 'C', "ACG", 0, 0, 1), Off('C', 'N', "ACG", 0, 0, 1), Off('C', 'T', "AC", 0, 0, 1) })
+            {
+                Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimateContextBackgrounds(new[] { bad }));
+            }
+        });
+    }
+
+    // CR1 — getContaminatedSamples: pooled AF > threshold (strict) over loci that pass noise and strand filters.
+    [Test]
+    public void IsInvarContaminationRisk_PooledFractionAboveThreshold()
+    {
+        OncologyAnalyzer.InvarLocus noisy = IL(500, 1000, 0.4, 0.001) with { LocusNoisePass = false };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.IsInvarContaminationRisk(new[] { IL(21, 1000, 0.4, 0.001), IL(0, 1000, 0.4, 0.001) }), Is.True);
+            Assert.That(OncologyAnalyzer.IsInvarContaminationRisk(new[] { IL(20, 1000, 0.4, 0.001), IL(0, 1000, 0.4, 0.001), noisy }), Is.False);
+            Assert.That(OncologyAnalyzer.IsInvarContaminationRisk(Array.Empty<OncologyAnalyzer.InvarLocus>()), Is.False);
+        });
+    }
+
+    private static readonly double[] ControlScores = { 0, 0, 0.001, 0.0002, 0, 0.003, 0.0005, 0, 0.0009, 0.004 };
+    private static readonly double[] PatientScores = { 0.002, 0.01, 0.0004, 0.03, 0.0008 };
+
+    private static IEnumerable<OncologyAnalyzer.InvarScoreObservation> Scores(double[] scores, params long[] depths) =>
+        scores.Select((s, i) => new OncologyAnalyzer.InvarScoreObservation(s, true, depths[i % depths.Length]));
+
+    // DC1 — original cutPointGLRT with OptimalCutpoints 1.1-5 (MaxSpSe).
+    [Test]
+    public void CalibrateInvarDetectionThreshold_MatchesInvar2CutPoint()
+    {
+        OncologyAnalyzer.InvarDetectionCutoff all = OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+            Scores(PatientScores, 50_000), Scores(ControlScores, 60_000));
+        OncologyAnalyzer.InvarDetectionCutoff byDepth = OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+            Scores(PatientScores, 50_000, 70_000, 90_000, 50_000, 60_000),
+            Scores(ControlScores, 40_000, 60_000, 60_000, 60_000, 40_000, 60_000, 60_000, 60_000, 60_000, 40_000));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(all.ScoreThreshold, Is.EqualTo(0.0013999999999999985).Within(1e-15));
+            Assert.That(all.Specificity, Is.EqualTo(0.8).Within(1e-15));
+            Assert.That(byDepth.ScoreThreshold, Is.EqualTo(0.0012857142857142846).Within(1e-15), "Controls shallower than every patient are left out.");
+            Assert.That(byDepth.Specificity, Is.EqualTo(6.0 / 7).Within(1e-15));
+        });
+    }
+
+    // DC2 — all controls at 0: threshold 1e-31, so only a positive score is detected; scores without mutant reads count as 0.
+    [Test]
+    public void CalibrateInvarDetectionThreshold_ZeroControls_UsesTinyThreshold()
+    {
+        var controls = new OncologyAnalyzer.InvarScoreObservation[]
+            { new(0.5, false, 60_000), new(0, true, 60_000), new(9, true, 20_000) };
+
+        OncologyAnalyzer.InvarDetectionCutoff cutoff = OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+            Scores(new[] { 0.002, 0.01 }, 15_000), controls);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cutoff.ScoreThreshold, Is.EqualTo(1e-31).Within(1e-45));
+            Assert.That(cutoff.Specificity, Is.EqualTo(1.0));
+        });
+    }
+
+    // DC3 — INVAR2 singleIteration: score 1 is the sample itself, scores 2..10 are bootstrap resamples of the same size.
+    [Test]
+    public void ScoreInvarControl_FirstScoreIsTheSample_OthersAreResamples()
+    {
+        List<OncologyAnalyzer.InvarMolecule> molecules = ShortTumourMolecules();
+
+        IReadOnlyList<OncologyAnalyzer.InvarScoreObservation> sized =
+            OncologyAnalyzer.ScoreInvarControl(molecules, ShortTumourProfile(), seed: 7);
+        IReadOnlyList<OncologyAnalyzer.InvarScoreObservation> again =
+            OncologyAnalyzer.ScoreInvarControl(molecules, ShortTumourProfile(), seed: 7);
+        IReadOnlyList<OncologyAnalyzer.InvarScoreObservation> noSize =
+            OncologyAnalyzer.ScoreInvarControl(molecules, iterations: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sized, Has.Count.EqualTo(10));
+            Assert.That(sized[0].Score, Is.EqualTo(0.19691792427890675).Within(1e-12), "INVAR2 value of SW1.");
+            Assert.That(sized.Skip(1).Select(s => s.Score), Has.Some.Not.EqualTo(sized[0].Score));
+            Assert.That(sized.Select(s => (s.MutantReadsPresent, s.InformativeReads)), Is.All.EqualTo((true, 200L)));
+            Assert.That(again, Is.EqualTo(sized), "Same seed, same scores.");
+            Assert.That(noSize.Single().Score, Is.EqualTo(OncologyAnalyzer.EstimateInvarSignal(
+                new[] { IL(12, 200, SizeAf, SizeBg) }).LikelihoodRatio).Within(1e-12), "Reads of one locus = one locus of that depth.");
+        });
+    }
+
+    [Test]
+    public void ScoreInvarControl_InvalidArguments_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.ScoreInvarControl(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.ScoreInvarControl(ShortTumourMolecules(), iterations: 0));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.ScoreInvarControl(Array.Empty<OncologyAnalyzer.InvarMolecule>()));
+        });
+    }
+
+    [Test]
+    public void CalibrateInvarDetectionThreshold_NoUsableSample_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+                Scores(PatientScores, 50_000), Scores(ControlScores, 20_000)));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+                Array.Empty<OncologyAnalyzer.InvarScoreObservation>(), Scores(ControlScores, 60_000)));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.CalibrateInvarDetectionThreshold(
+                Scores(new[] { double.NaN }, 50_000), Scores(ControlScores, 60_000)));
         });
     }
 

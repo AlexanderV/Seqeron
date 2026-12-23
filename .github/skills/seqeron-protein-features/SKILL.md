@@ -77,7 +77,7 @@ tool doc. Report the base explicitly.
 - **Cross-check:** an IDR should overlap a hydrophobicity **minimum** from pipeline (e) and (usually) a protein SEG low-complexity region.
 
 ### (b) Membrane / secretion topology → signal peptide + TM helices
-1. **[MCP]** `predict_signal_peptide`(proteinSequence, prokaryote?=false) → signal-peptide presence + cleavage site.
+1. **[MCP]** `predict_signal_peptide`(proteinSequence, prokaryote?=false, searchLength=40) → signal-peptide presence + cleavage site.
 2. **[MCP]** `predict_transmembrane_helices`(proteinSequence, windowSize?=19, threshold?=1.6) → TM segments + in/out topology.
 - **[C# API]** `ProteinMotifFinder.PredictSignalPeptide(...)` → `.PredictTransmembraneHelices(...)`.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** from pipeline (e); a called signal peptide occupies the N-terminus and should not be double-counted as TM1.
@@ -118,7 +118,7 @@ hydrophobicity to corroborate (1) and (3).
 
 Tool / `Method ID` chain (MCP names; C# path in parentheses):
 1. `predict_disorder`(sequence, minRegionLength=5) → `disorderedRegions` (report boundaries + `overallDisorderContent`; confidence advisory). (`DisorderPredictor.PredictDisorder`)
-2. `predict_signal_peptide`(proteinSequence, prokaryote=false) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
+2. `predict_signal_peptide`(proteinSequence, prokaryote=false, searchLength=40) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
 3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments + topology. (`ProteinMotifFinder.PredictTransmembraneHelices`)
 4. `predict_coiled_coils`(proteinSequence) + `find_protein_domains`(proteinSequence) → coiled-coil + domain calls. (`ProteinMotifFinder.PredictCoiledCoils` / `.FindDomains`)
 5. `find_protein_low_complexity_regions`(proteinSequence) → SEG intervals to down-weight motif hits. (`ProteinMotifFinder.FindLowComplexityRegions`)
@@ -127,7 +127,7 @@ Tool / `Method ID` chain (MCP names; C# path in parentheses):
 ```
 Provenance
 1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based, boundaries validated; confidence advisory], overallDisorderContent
-2) predict_signal_peptide(proteinSequence, prokaryote=false) → signal peptide + cleavage site
+2) predict_signal_peptide(proteinSequence, prokaryote=false, searchLength=40) → signal peptide + cleavage site
 3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments + topology
 4) predict_coiled_coils(proteinSequence); find_protein_domains(proteinSequence) → coiled-coil + domains
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (mask/down-weight)

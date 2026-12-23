@@ -171,11 +171,12 @@ public static partial class RnaSecondaryStructure
         // Any step >= total yields only start 0; bounding it keeps start + step within int.
         step = Math.Min(step, total);
         byte[] all = TurnerModel.Encode(seq);
-        int side = Math.Min(total, Math.Max(2 * maxW, WindowMfe_ChunkSide));
+        int side = (int)Math.Min(total, Math.Max(2L * maxW, WindowMfe_ChunkSide));
 
+        int size = TableSize(side, side);
         var pool = ArrayPool<double>.Shared;
-        double[] vBuf = pool.Rent(side * side);
-        double[] wmBuf = pool.Rent(side * side);
+        double[] vBuf = pool.Rent(size);
+        double[] wmBuf = pool.Rent(size);
         double[] wInt = pool.Rent(side);   // exterior prefix W for "has a 3' neighbour inside the window"
         try
         {

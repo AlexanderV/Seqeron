@@ -6,11 +6,11 @@
 | Test Unit ID | PROTMOTIF-PATTERN-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
-This unit groups the four pattern-matching primitives of `ProteinMotifFinder`: enumerate occurrences of a regular-expression motif in a protein sequence (`FindMotifByPattern`), translate a PROSITE PA-line pattern into an equivalent .NET regular expression (`ConvertPrositeToRegex`), run a PROSITE pattern end-to-end against a sequence (`FindMotifByProsite`), and detect a small built-in set of domain signatures (`FindDomains`). The matching is specification-driven (exact, deterministic): a position matches iff it satisfies the regular expression derived from the PROSITE grammar. Each reported match carries an information-content score in bits and a model E-value. Use it to locate short functional motifs (glycosylation sites, phosphorylation sites, P-loops, zinc fingers) by pattern rather than by alignment.
+This unit groups the pattern-matching primitives of `ProteinMotifFinder`: enumerate occurrences of a regular-expression motif in a protein sequence (`FindMotifByPattern`), translate a PROSITE PA-line pattern into an equivalent .NET regular expression (`ConvertPrositeToRegex`), run a PROSITE pattern end-to-end against a sequence (`FindMotifByProsite`), and detect a small built-in set of domain signatures (`FindDomains`). The matching is specification-driven (exact, deterministic): a position matches iff it satisfies the regular expression derived from the PROSITE grammar. Each reported match carries an information-content score in bits and the expected number of random occurrences. `ExpectedRandomMatches` gives the per-pattern statistic ScanProsite prints. Use it to locate short functional motifs (glycosylation sites, phosphorylation sites, P-loops, zinc fingers) by pattern rather than by alignment.
 
 ## 2. Scientific / Formal Basis
 
@@ -44,7 +44,23 @@ Ranges `(n,m)` are valid only on `x`; a range on a residue letter (`A(2,4)`) is 
 
 A fixed residue (k=1) contributes log2(20) ≈ 4.3219 bits; a wildcard `x` (k=20) contributes 0 bits; max per protein site is log2(20) ≈ 4.32 bits [3].
 
-**E-value (model).** Expected number of random matches under a uniform i.i.d. amino-acid background: E = (N − L + 1) · 2^(−Score), where N is the sequence length and L the match length. This is the standard combinatorial expectation derived from the IC definition [3]; it is a model quantity, not ScanProsite's Swiss-Prot-frequency E-value.
+The sum runs over the residues of the hit, along the alternation branch and repeat counts that actually matched.
+
+**E-value.** The null model is that of EMOTIF [5] (and of the ScanProsite statistic [6]): residues are independent and follow the Swiss-Prot composition; "the specificity of a motif is the product of the probabilities in each position", a group of residues matching "with the sum of the probabilities of the individual amino acids" and a wild card with probability 1.
+
+> E(hit) = (N − L + 1) · Πᵢ Σ_{a accepted at i} p(a)
+
+N = sequence length, L = hit length. It is the expected number of random occurrences of the hit's element configuration (same gap lengths). A hit anchored by `<`/`>` has one possible position instead of N − L + 1. p(a) are HMMER's Swiss-Prot averages (`p7_AminoFrequencies`, shared with `Plan7ProfileHmm`).
+
+**Expected random matches of a pattern** (`ExpectedRandomMatches(pattern, residues)`) sums E over every combination of gap lengths. ScanProsite prints this number for user patterns ("Approximate number of expected random matches [Ref: PMID 11535175] in ~ 100'000 sequences (50'000'000 residues)"):
+
+| Pattern | ScanProsite | `ExpectedRandomMatches(…, 50 000 000)` | uniform 1/20 background |
+|---|---|---|---|
+| `S-[DSRHP]-C-A-W` | 13 | 11.5 | 78 |
+| `C-x(4)-C-x(9,15)-[FL]-x(2)-[FL]-P-x(8,9)-W` | 1.9 | 1.64 | 44 |
+| `C-S-x-H-F-x(10,27)-[VI]-P` | 5.1 | 5.18 | 28 |
+
+The remaining difference is the Swiss-Prot release behind the composition, which ScanProsite does not state.
 
 ### 2.4 Properties and Invariants
 
@@ -52,11 +68,11 @@ A fixed residue (k=1) contributes log2(20) ≈ 4.3219 bits; a wildcard `x` (k=20
 |----|-----------|---------------|
 | INV-01 | Null/empty sequence or pattern yields no matches and no exception. | Guard clauses return early. |
 | INV-02 | `Sequence == sequence.Substring(Start, End−Start+1)` (uppercased); `End = Start + len − 1`. | Match is sliced from the captured group. |
-| INV-03 | Score = Σ log2(20/kᵢ) over pattern positions. | IC per position, Schneider & Stephens (1990) [3]. |
+| INV-03 | Score = Σ log2(20/kᵢ) over the matched positions. | IC per position, Schneider & Stephens (1990) [3]. |
 | INV-04 | `ConvertPrositeToRegex` maps each PA-line atom to its regex deterministically. | Direct grammar translation [1]. |
-| INV-05 | Matching is case-insensitive; positions are 0-based. | Inputs upper-cased; `RegexOptions.IgnoreCase`. |
+| INV-05 | Matching is case-insensitive (ASCII, culture-invariant); positions are 0-based. | Sequence folded with `SequenceCase`; `IgnoreCase \| CultureInvariant` for raw regexes. |
 | INV-06 | Unsupported metacharacters (`?`,`+`, …) raise `FormatException`; `*` after an element is the supported ScanProsite Kleene star. | Reject-don't-drop policy [1]; ps_scan `prositeToRegexp`. |
-| INV-07 | E-value ≥ 0 and equals (N−L+1)·2^(−Score). | Definition above [3]. |
+| INV-07 | E-value ≥ 0 and equals (N−L+1)·Π P (1·Π P when anchored). | Definition above [5]. |
 
 ## 3. Contract
 
@@ -68,7 +84,10 @@ A fixed residue (k=1) contributes log2(20) ≈ 4.3219 bits; a wildcard `x` (k=20
 | regexPattern | string | required | .NET regex for the motif | null/empty → empty; invalid regex → empty |
 | motifName | string | "Custom" | Label stored on each match | — |
 | patternId | string | "" | Pattern identifier stored on each match | — |
-| prositePattern | string | required (PROSITE entry points) | PROSITE PA-line | PA-line grammar only; `*`/`?`/`+` rejected |
+| prositePattern | string | required (PROSITE entry points) | PROSITE pattern | PA-line grammar plus `*`; `?`/`+` and inverted ranges rejected |
+| noOverlaps | bool | false | ps_scan `-v` | overloads |
+| allowIncludes | bool | false | ps_scan `-i` | overloads |
+| options | `PrositeScanOptions` | ps_scan defaults | `NonGreedy` (`-g`), `NoOverlaps` (`-v`), `AllowIncludes` (`-i`), `MaxUnknownResidues` (`-x`) | `FindMotifByProsite` overload |
 
 ### 3.2 Output / Return Value
 
@@ -76,20 +95,20 @@ A fixed residue (k=1) contributes log2(20) ≈ 4.3219 bits; a wildcard `x` (k=20
 
 ### 3.3 Preconditions and Validation
 
-Null/empty sequence or pattern → empty enumeration (no exception). Input is upper-cased; matching is case-insensitive. Coordinates are 0-based inclusive. An invalid .NET regex yields an empty enumeration; an unsupported PROSITE construct (`*`, `?`, `+`) throws `FormatException` from `ConvertPrositeToRegex` (and thus from `FindMotifByProsite`).
+Null/empty sequence or pattern → empty enumeration (no exception). Input is upper-cased; matching is case-insensitive. Coordinates are 0-based inclusive. An invalid .NET regex yields an empty enumeration. In a raw regex letters are literal: `B`, `Z` and `X` have no ambiguity meaning, unlike in a PROSITE pattern. A pattern that exceeds the 2 s backtracking budget is continued with the linear-time `NonBacktracking` engine; if it uses a construct that engine lacks, `RegexMatchTimeoutException` is thrown, so an unfinished scan is never reported as "no matches". An unsupported PROSITE construct (`?`, `+`) throws `FormatException` from `ConvertPrositeToRegex` (and thus from `FindMotifByProsite`).
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. (PROSITE entry points) `ConvertPrositeToRegex` scans the PA line left-to-right, emitting the regex token for each atom; a trailing `.` ends parsing.
-2. `FindMotifByPattern` wraps the regex in a zero-width lookahead `(?=(...))` so every start position (including overlapping ones) is enumerated.
-3. For each capture, compute the IC score from the per-position allowed-residue counts, and the model E-value.
+2. `FindMotifByPattern` searches for the next match, reports it unless it lies inside the previous hit, and resumes one residue after its start (after its end with `noOverlaps`): the loop of ps_scan `scanPattern`.
+3. Every residue atom of the regex is a named group, so each hit gives the accepted residue set of each matched position; Score and E-value are computed from these.
 4. `FindDomains` runs a fixed set of signature regexes (e.g. P-loop `[AG].{4}GK[ST]`) through step 2–3 and wraps results as `ProteinDomain`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-Allowed-residue count kᵢ per position drives the score: fixed letter → 1; `[ABC]` → class size; `[^ABC]` → 20 − size; `.` → 20; quantifier `{n}`/`{n,m}` repeats the count n times (minimum). Alphabet size 20 per the 20 standard amino acids [3].
+The accepted-residue count kᵢ per position drives the score: fixed letter → 1; `[ABC]` → class size; `[^ABC]` → 20 − size; `.` → 20; any other regex class (`\w`, `[A-F]`, `[A-Z-[CP]]`) by testing the 20 residues; a back-reference → 1. An atom contributes once per residue it matched. PROSITE `B` accepts N, D (k = 2), `Z` Q, E. Alphabet size 20 per the 20 standard amino acids [3].
 
 ### 4.3 Complexity
 
@@ -106,12 +125,13 @@ Allowed-residue count kᵢ per position drives the score: fixed letter → 1; `[
 
 - `ProteinMotifFinder.FindMotifByPattern(...)`: enumerate regex motif occurrences with IC score + E-value.
 - `ProteinMotifFinder.ConvertPrositeToRegex(...)`: PROSITE PA-line → .NET regex.
-- `ProteinMotifFinder.FindMotifByProsite(...)`: convert then match (delegate).
+- `ProteinMotifFinder.FindMotifByProsite(...)`: convert then match (delegate); overload with `PrositeScanOptions`.
+- `ProteinMotifFinder.ExpectedRandomMatches(...)`: ScanProsite's expected random matches of a pattern.
 - `ProteinMotifFinder.FindDomains(...)`: run built-in signature patterns (delegate).
 
 ### 5.2 Current Behavior
 
-Matching uses .NET `Regex` with `IgnoreCase` and a lookahead wrapper to recover overlapping occurrences. **Suffix tree was evaluated and not used:** the repository `SuffixTree` performs exact-substring search only; it cannot evaluate the character classes, negated classes, quantifiers, and anchors that PROSITE patterns require, so it does not fit this regex-based matcher. Unsupported PROSITE constructs (`*`, `?`, `+`) are rejected with `FormatException` rather than silently dropped.
+Matching uses .NET `Regex`, restarted after each hit to recover overlapping occurrences. **Suffix tree was evaluated and not used:** the repository `SuffixTree` performs exact-substring search only; it cannot evaluate the character classes, negated classes, quantifiers, and anchors that PROSITE patterns require, so it does not fit this regex-based matcher. Unsupported PROSITE constructs (`?`, `+`) are rejected with `FormatException` rather than silently dropped.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -120,9 +140,13 @@ Matching uses .NET `Regex` with `IgnoreCase` and a lookahead wrapper to recover 
 - Full PA-line atom translation (`x`, `[..]`, `{..}`, `x(n)`, `x(n,m)`, `A(n)`, `<`, `>`, trailing `.`) per the PROSITE syntax [1].
 - Information-content score Σ log2(20/kᵢ) per Schneider & Stephens (1990) [3].
 
-**Intentionally simplified:**
+- E-value and `ExpectedRandomMatches` under the i.i.d. Swiss-Prot composition [5][6].
+- All pattern options of `ps_scan` (`-g`, `-v`, `-i`, `-x`), identical to `ps_scan.pl` 1.91 in 61 440 of 61 440 option/sequence/pattern combinations (58 127 hits; `tools/review/oracles/B14/pattern_options_ps_scan_oracle.pl`).
 
-- E-value uses a uniform i.i.d. amino-acid background; **consequence:** the number differs from ScanProsite's Swiss-Prot-frequency E-value (a model quantity, see [3] for the IC basis).
+**Deliberate differences from `ps_scan.pl`:**
+
+- `[<A]` away from the N-terminus: ps_scan cuts the sequence at the resume position, so its `^` can match inside the protein; here `<` is the N-terminus only.
+- Database entries scanned without `-x`: ps_scan lets a greedy element run over X and then discards the hit, which can lose a hit that `-x 0` finds. The default here is `-x 0`, also what ps_scan uses for `-p` patterns.
 
 **Not implemented:**
 
@@ -132,8 +156,8 @@ Matching uses .NET `Regex` with `IgnoreCase` and a lookahead wrapper to recover 
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Overlapping enumeration via lookahead | Assumption | All overlapping starts are listed; PROSITE papers do not specify this | accepted | Repository contract; positions where the pattern can start are unchanged |
-| 2 | Uniform-background E-value | Assumption | E-value is model-defined, not ScanProsite's | accepted | IC basis is [3] |
+| 1 | Overlapping hits are listed, included hits are not | ps_scan default | — | sourced | README of ps_scan; `scanPattern` |
+| 2 | Swiss-Prot composition taken from HMMER | Assumption | ≤ 15 % from the values ScanProsite printed | accepted | ScanProsite does not state its release |
 
 ## 6. Edge Cases and Limitations
 
@@ -145,12 +169,13 @@ Matching uses .NET `Regex` with `IgnoreCase` and a lookahead wrapper to recover 
 | Invalid .NET regex | empty enumeration | guarded `try/catch` |
 | Unsupported PROSITE `?`/`+` | `FormatException` | INV-06, reject-don't-drop [1] |
 | Kleene star `<{C}*>` | `^[^C]*$` | ps_scan `prositeToRegexp` |
-| Overlapping matches | all start positions listed | lookahead [5.2] |
+| Overlapping matches | listed, except hits inside the previous hit | ps_scan `scanPattern` |
+| Catastrophic backtracking | same hits, found by the linear-time engine | §3.3 |
 | Mixed/lower case input | same matches as upper case | INV-05 |
 
 ### 6.2 Limitations
 
-Patterns only — generalized profiles, position-specific scoring, and Swiss-Prot-frequency E-values are out of scope. `FindDomains` checks a small fixed signature set, not the full Pfam/PROSITE catalogue.
+Patterns only — generalized profiles and position-specific scoring are out of scope. `FindDomains` checks a small fixed signature set, not the full Pfam/PROSITE catalogue.
 
 ## 7. Examples and Related Material
 
@@ -163,6 +188,7 @@ Patterns only — generalized profiles, position-specific scoring, and Swiss-Pro
 var m = ProteinMotifFinder.FindMotifByPattern("AAARGDAAA", "RGD", "RGD", "PS00016").Single();
 // m.Start == 3, m.End == 5, m.Sequence == "RGD"
 // m.Score == 3 * log2(20) == 12.965784284662089 bits  (3 fixed residues)
+// m.EValue == 7 * p(R) * p(G) * p(D) == 0.0014087721894529
 ```
 
 **Numerical walk-through:** RGD has three fixed positions, each allowing k=1 of 20 residues → IC = 3 × log2(20/1) = 3 × 4.321928094887363 = 12.965784284662089 bits. For `[ST].[RK]`, k = 2, 20, 2 → IC = log2(10) + 0 + log2(10) = 6.643856189774724 bits.
@@ -179,3 +205,6 @@ var m = ProteinMotifFinder.FindMotifByPattern("AAARGDAAA", "RGD", "RGD", "PS0001
 2. de Castro E, Sigrist CJA, Gattiker A, Bulliard V, Langendijk-Genevaux PS, Gasteiger E, Bairoch A, Hulo N. 2006. ScanProsite: detection of PROSITE signature matches and ProRule-associated functional and structural residues in proteins. Nucleic Acids Research 34(Web Server):W362–W365. https://doi.org/10.1093/nar/gkl124
 3. Schneider TD, Stephens RM. 1990. Sequence logos: a new way to display consensus sequences. Nucleic Acids Research 18(20):6097–6100. https://doi.org/10.1093/nar/18.20.6097
 4. PROSITE entries PS00001, PS00005, PS00016, PS00017, PS00029. https://prosite.expasy.org/PS00001 (accessed 2026-06-14)
+5. Nevill-Manning CG, Wu TD, Brutlag DL. 1998. Highly specific protein sequence motifs for genome analysis. PNAS 95(11):5865–5871. https://pmc.ncbi.nlm.nih.gov/articles/PMC34488 (opened 2026-12-22)
+6. ScanProsite result pages with the "expected random matches" line, which cites Nicodème P. 2001, Fast approximate motif statistics, J Comput Biol 8:235–248 (PMID 11535175; not opened): https://kodomo.fbb.msu.ru/~maslovake/term4/pr10/ScanProsite.html (opened 2026-12-22), https://web-genobioinfo.toulouse.inrae.fr/~mathe/L3/TP5/ScanProsite.htm (search excerpt).
+7. `ps_scan.pl` 1.91: https://raw.githubusercontent.com/ebi-pf-team/interproscan/master/core/jms-implementation/support-mini-x86-32/bin/prosite/ps_scan.pl
