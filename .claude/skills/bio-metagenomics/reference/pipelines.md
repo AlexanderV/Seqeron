@@ -53,41 +53,53 @@ internally); zero-abundance entries dropped. Outputs:
 `beta_diversity`(sample1Name, sample1, sample2Name, sample2) with two `[{name,fraction}]` vectors:
 - **Bray-Curtis** `1 − 2·Σ min(aᵢ,bᵢ) / Σ(aᵢ+bᵢ)` — uses abundances.
 - **Jaccard distance** `1 − |shared|/|union|` — presence/absence, "present" = abundance `>0`.
-- `sharedSpecies`, `uniqueToSample1`, `uniqueToSample2`; `uniFracDistance` is **always 0** (no tree supplied).
-- Empty vectors → zero distances (no error).
+- `sharedSpecies`, `uniqueToSample1`, `uniqueToSample2`.
+- **UniFrac** (unweighted, weighted, normalized weighted; scikit-bio definitions) only with `treeNewick`
+  (rooted, tips include every species); without a tree the three fields are `null`.
+- Two empty vectors → `brayCurtis` null, `jaccardDistance` 0 (no error).
 
 For a **per-taxon test across two condition groups** (not a single pairwise distance), use
-`differential_abundance` instead of `beta_diversity`.
+`differential_abundance` instead of `beta_diversity`: Welch t-test per taxon, `foldChange` = log2 fold change
+(`"Infinity"`/`"-Infinity"` for a taxon absent from one condition), `pValue` and Benjamini-Hochberg
+`adjustedPValue`; `useAdjustedPValue=true` judges significance on the adjusted value.
 
-## Binning (`bin_contigs`) — ⚠ META-BIN-001, min mode `Moderate`
+## Binning (`bin_contigs`)
 
-Input `contigs=[{contigId,sequence,coverage}]`; optional `numBins` (=k, default 10),
-`minBinSize` (bp, default 500000), `expectedGenomeSize` (bp, default 4000000). Bins by **k-means over
-three features**: GC content, normalised coverage, and tetranucleotide (TETRA) frequency (Teeling
-2004, Pearson distance). Centroids are **deterministically seeded** across GC-sorted contigs →
-reproducible. Per bin with total length `≥ minBinSize`:
+Input `contigs=[{contigId,sequence,coverage,depths?,depthVariances?}]`; `algorithm`:
 
-- `completeness = min(totalLength / expectedGenomeSize × 100, 100)`
-- `contamination = min(stddev(GC)/0.5 × 100, 100)` (within-bin GC variance, CheckM-style, Parks 2014)
-- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy` is reserved/empty.
-- Bins below `minBinSize` are dropped; empty/all-small input → empty list.
+- **`kmeans`** (default): optional `numBins` (=k, default 10). Repository design: k-means over GC content, coverage
+  scaled by the maximum, and the TETRA z-score tetranucleotide signature (Teeling 2004, distance `(1 - r)/2`).
+  Centroids are deterministically seeded across GC-sorted contigs.
+- **`metabat2`**: port of MetaBAT 2.15 (Kang 2019); number of bins from the data; `depths`/`depthVariances` per
+  sample, `minContig` (default 2500), `seed` (default 1). Unbinned contigs appear in no bin.
 
-**Envelope / STOP rule.** `MetagenomicsAnalyzer.BinContigs` is guarded by **META-BIN-001** (domain-level
-CheckM completeness/contamination). Minimum access mode **`Moderate`** (the default): allowed under
-`Moderate`/`Permissive`, **throws `SeqeronLimitationException` under `Strict`**. If a binning call
-throws, **stop and report the limitation** — do not force output. In C#, only bootstrap
-`Moderate`/`Permissive` when the caller explicitly accepts the domain-level approximation. Always
-label completeness/contamination as *domain-level estimates*, not marker-based CheckM values.
+Per bin with total length `≥ minBinSize` (default 500000 bp; `expectedGenomeSize` default 4000000 bp):
+
+- `completeness = min(totalLength / expectedGenomeSize × 100, 100)` — length proxy
+- `contamination = min(stddev(GC)/0.5 × 100, 100)` — GC-spread proxy
+- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy`: see the tool doc.
+
+**Neither is a CheckM value** — say so when reporting. Bins below `minBinSize` are dropped.
+
+**Marker-gene quality (C# API only) — ⚠ META-BIN-001, min mode `Moderate`.**
+`EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` apply CheckM's formulas and hit rules to the
+bundled **domain-level** marker sets (or caller-supplied lineage sets) and **throw
+`SeqeronLimitationException` under `Strict`**: stop and report the limitation. `bin_contigs` itself is not guarded.
 Source of truth: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md);
 algorithm: [`docs/algorithms/Metagenomics/Genome_Binning.md`](../../../../docs/algorithms/Metagenomics/Genome_Binning.md).
 
 ## Function, resistance, functional diversity
 
-- **`predict_functions`** — predict functional annotations for a protein set; feed its output to
-  `functional_diversity`.
+- **`predict_functions`** — supply exactly one of `functionDatabase` (exact motif containment, ungapped
+  BLOSUM62 statistics) or `referenceProteins` (BLOSUM62 11/1 local-alignment search with `blastp
+  -comp_based_stats 0` statistics, `maxEValue` default 10); best hit per protein. No databases are bundled.
+  Feed the output to `functional_diversity`.
 - **`functional_diversity`** — functional richness + Shannon over functions (an alpha-style index in
   function space rather than taxon space).
-- **`find_resistance_genes`** — screen genes for antibiotic-resistance markers
+- **`find_resistance_genes`** — supply exactly one of `resistanceDatabase` (exact marker motifs, either
+  strand), `referenceGenes` (ResFinder acquired-gene search of nucleotide contigs: identity 0.90 / coverage
+  0.60 defaults, genes shorter than `wordSize` 28 cannot be hit) or `proteinModels` (CARD RGI protein homolog
+  model: Perfect / Strict / Loose). Databases are caller-supplied; no mutation models
   ([`Antibiotic_Resistance_Detection.md`](../../../../docs/algorithms/Metagenomics/Antibiotic_Resistance_Detection.md)).
 
 ## Pan-genome (PanGenomeAnalyzer) — comparative multi-genome

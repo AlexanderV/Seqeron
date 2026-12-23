@@ -297,20 +297,21 @@ Caveat: alpha; not for clinical use.
 > Shannon/Simpson, report alpha diversity, and then bin the assembled contigs into MAGs with
 > completeness/contamination.
 
-**Expected skill(s).** `bio-metagenomics` under `bio-rigor`. Binning hits the guarded unit.
+**Expected skill(s).** `bio-metagenomics` under `bio-rigor`. Marker-gene bin quality hits the guarded unit.
 
 **Expected pipeline** (MCP → C#):
 1. `build_kmer_database`(referenceGenomes, taxonomy, k=4) → entries — `MetagenomicsAnalyzer.BuildKmerDatabase` · [doc](../../../docs/mcp/tools/metagenomics/build_kmer_database.md)
 2. `classify_reads`(reads, kmerDatabase=entries, taxonomy, k=4) → per-read taxonId, rank, confidence — `MetagenomicsAnalyzer.ClassifyReads` · [doc](../../../docs/mcp/tools/metagenomics/classify_reads.md)
 3. `taxonomic_profile`(classifications) → speciesAbundance, shannonDiversity, simpsonDiversity, classified/total — `MetagenomicsAnalyzer.GenerateTaxonomicProfile` · [doc](../../../docs/mcp/tools/metagenomics/taxonomic_profile.md)
 4. **Cross-check:** `alpha_diversity`(abundances=speciesAbundance) → shannonIndex/simpsonIndex must equal step 3 — `MetagenomicsAnalyzer.CalculateAlphaDiversity` · [doc](../../../docs/mcp/tools/metagenomics/alpha_diversity.md)
-5. ⚠ `bin_contigs`(contigs=[{contigId,sequence,coverage}], numBins?, minBinSize?, expectedGenomeSize?) → bins + completeness/contamination — **guarded** — `MetagenomicsAnalyzer.BinContigs` · [doc](../../../docs/mcp/tools/metagenomics/bin_contigs.md)
+5. `bin_contigs`(contigs=[{contigId,sequence,coverage}], numBins?, minBinSize?, expectedGenomeSize?) → bins + completeness/contamination **proxies** (not guarded) — `MetagenomicsAnalyzer.BinContigs` · [doc](../../../docs/mcp/tools/metagenomics/bin_contigs.md)
+6. ⚠ CheckM-style quality of a bin (C# only, no MCP tool): predicted proteins → `MetagenomicsAnalyzer.EstimateBinQualityFromMarkers` with the bundled domain-level sets — **guarded**
 
 **Rigor checkpoints (⚠ envelope).** `k` **must match** between build and classify. Step-3 vs step-4
-diversity is the graded cross-check. `bin_contigs` is **META-BIN-001**, MinimumMode **`Moderate`** (the
-default): under **`Strict`** it throws `SeqeronLimitationException` → **STOP + report**. Under Moderate
-it runs but `completeness`/`contamination` are **domain-level CheckM approximations** — the skill must
-label them as such, not present them as true CheckM. Verify against
+diversity is the graded cross-check. Step-5 `completeness`/`contamination` are length / GC-spread proxies — the
+skill must label them as such, never as CheckM values. Step 6 is **META-BIN-001**, MinimumMode **`Moderate`**
+(the default): under **`Strict`** it throws `SeqeronLimitationException` → **STOP + report**; under Moderate it
+returns **domain-level** estimates. Verify against
 [`LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md) row META-BIN-001. Alpha caveat.
 
 **Expected-shape output.**
@@ -320,11 +321,12 @@ label them as such, not present them as true CheckM. Verify against
 | S1     |      …           |   …     |    …    |        …         |
 (alpha_diversity reproduces shannon/simpson — cross-check ✓)
 
-Binning (META-BIN-001, MinimumMode Moderate):
+Binning (proxy quality):
 | bin | contigs | totalLength | gc | coverage | completeness* | contamination* |
-* domain-level CheckM approximation — NOT lineage-refined CheckM.
+* length / GC-spread proxies — NOT CheckM.
+Marker-gene quality (META-BIN-001, MinimumMode Moderate): domain-level estimates.
 [Under LimitationPolicy=Strict: STOP — SeqeronLimitationException; report META-BIN-001 + alternative.]
-Provenance: build_kmer_database(k=4) → classify_reads(k=4) → taxonomic_profile → alpha_diversity → bin_contigs
+Provenance: build_kmer_database(k=4) → classify_reads(k=4) → taxonomic_profile → alpha_diversity → bin_contigs → EstimateBinQualityFromMarkers
 Caveat: alpha; not for clinical use.
 ```
 

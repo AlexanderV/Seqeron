@@ -16,28 +16,28 @@ Method families: `MetagenomicsAnalyzer` (10) and `PanGenomeAnalyzer` (9).
 | Tool | Method ID | Purpose |
 |---|---|---|
 | [`taxonomic_profile`](../../../../docs/mcp/tools/metagenomics/taxonomic_profile.md) | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | Aggregate per-read classifications → relative abundance per rank + species-level Shannon/Simpson; excludes unclassified from denominator. |
-| [`differential_abundance`](../../../../docs/mcp/tools/metagenomics/differential_abundance.md) | `MetagenomicsAnalyzer.DifferentialAbundance` | Per-taxon differential abundance between two condition groups. |
+| [`differential_abundance`](../../../../docs/mcp/tools/metagenomics/differential_abundance.md) | `MetagenomicsAnalyzer.DifferentialAbundance` | Per-taxon differential abundance between two condition groups (Welch t-test, log2 fold change, raw and BH-adjusted p). |
 
 ## Diversity
 
 | Tool | Method ID | Purpose |
 |---|---|---|
 | [`alpha_diversity`](../../../../docs/mcp/tools/metagenomics/alpha_diversity.md) | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | Within-sample: Shannon, Simpson, inverse Simpson, Chao1, observed species, Pielou evenness. Accepts counts or fractions. |
-| [`beta_diversity`](../../../../docs/mcp/tools/metagenomics/beta_diversity.md) | `MetagenomicsAnalyzer.CalculateBetaDiversity` | Between two samples: Bray-Curtis, Jaccard (presence/absence), shared/unique species. UniFrac=0 (no tree). |
+| [`beta_diversity`](../../../../docs/mcp/tools/metagenomics/beta_diversity.md) | `MetagenomicsAnalyzer.CalculateBetaDiversity` | Between two samples: Bray-Curtis, Jaccard (presence/absence), shared/unique species; UniFrac (unweighted, weighted, normalized) with `treeNewick`, else null. |
 | [`functional_diversity`](../../../../docs/mcp/tools/metagenomics/functional_diversity.md) | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | Functional richness + Shannon functional diversity over predicted functions. |
 
 ## Function & resistance
 
 | Tool | Method ID | Purpose |
 |---|---|---|
-| [`predict_functions`](../../../../docs/mcp/tools/metagenomics/predict_functions.md) | `MetagenomicsAnalyzer.PredictFunctions` | Predict functional annotations for proteins. |
-| [`find_resistance_genes`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) | `MetagenomicsAnalyzer.FindResistanceGenes` | Search genes for antibiotic-resistance markers. |
+| [`predict_functions`](../../../../docs/mcp/tools/metagenomics/predict_functions.md) | `MetagenomicsAnalyzer.PredictFunctions` | Function / pathway / KO / COG transfer: motif containment or `referenceProteins` alignment search. |
+| [`find_resistance_genes`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) | `MetagenomicsAnalyzer.FindResistanceGenes` | Antibiotic resistance: exact motifs, ResFinder gene search (`referenceGenes`) or RGI protein homolog model (`proteinModels`). |
 
-## Binning (⚠ META-BIN-001 — guarded, min mode `Moderate`)
+## Binning
 
 | Tool | Method ID | Purpose |
 |---|---|---|
-| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | k-means bin contigs into MAGs over GC/coverage/TETRA; reports completeness & contamination (domain-level CheckM). **Throws under `Strict`** — see STOP rule in `SKILL.md`. |
+| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | Bin contigs into MAGs: k-means over GC/coverage/TETRA or `algorithm=metabat2`; completeness & contamination are **proxies**. Not guarded; marker-gene QC (C# only) is META-BIN-001. |
 
 ## Pan-genome (PanGenomeAnalyzer — multi-genome comparative)
 
