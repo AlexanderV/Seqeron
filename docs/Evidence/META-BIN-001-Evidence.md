@@ -71,14 +71,13 @@
 
 (Rewritten 2026-12-23, review B17; the earlier "Deviations: none" claim was wrong.)
 
-### `MetagenomicsAnalyzer.BinContigs` — repository design, not a published binner
+### `MetagenomicsAnalyzer.BinContigs` — MetaBAT 2 with one depth per contig
 
-- Distance `|GC_a - GC_b| + |cov_a - cov_b|/max(cov) + (1 - r)/2`, r = Pearson correlation of the TETRA z-score
-  vectors (Teeling et al. 2004). Lloyd k-means (at most 50 iterations), seeds spread over GC-sorted contigs, no
-  random numbers. No cited source prescribes this distance or k-means.
-- Completeness `min(100 L / expectedGenomeSize, 100)` and contamination
-  `min(100 · popSD(GC) / 0.5, 100)` are **proxies**. They are not CheckM estimates and Parks et al. do not
-  define them; marker-gene quality is `EstimateBinQualityFromMarkers`.
+- Review B17 WP14 (2026-12-23) removed the former k-means binner and the length / GC-spread quality proxies: no
+  cited source prescribes them. `BinContigs` delegates to `BinContigsMetaBat2` (`metabat2 --cvExt`).
+- `--unbinned` lists and depth-file reading: `metabat2.cpp` 2.15 (`output_bins`, the assembly / abundance
+  readers) and `jgi_summarize_bam_contig_depths.cpp` `printDepthTable`; 150 random communities identical
+  (partitions, unbinned, tooShort, lowDepth), `tools/review/oracles/B17/metabat2_oracle.py`.
 
 ### `MetagenomicsAnalyzer.BinContigsMetaBat2` — MetaBAT 2 (port of 2.15)
 

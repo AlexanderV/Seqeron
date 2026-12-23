@@ -6,7 +6,7 @@
 
 > This addendum covers the marker-gene quality metrics added on top of the existing TNF/coverage
 > binning + proxy metrics (documented in `META-BIN-001-Evidence.md`). The proxy completeness
-> (length ratio) and contamination (GC stddev) and the default `BinContigs` path are unchanged.
+> (length ratio) and contamination (GC stddev) and the default `BinContigs` path were unchanged at the time (removed by review B17 WP14: binners leave both fields null).
 
 ---
 

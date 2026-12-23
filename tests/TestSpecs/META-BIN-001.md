@@ -1,5 +1,12 @@
 # META-BIN-001: Genome Binning - Test Specification
 
+> **Superseded in part (review B17 WP14, 2026-12-23).** The k-means binner and the length / GC-spread
+> completeness / contamination described in the sections up to the MetaBAT 2 / marker sections were removed:
+> `BinContigs(contigs, MetaBat2Options?)` is MetaBAT 2 with one depth per contig. Current cases and expected
+> values (`metabat2` 2.15): `MetagenomicsAnalyzer_GenomeBinning_Tests` (partition, unbinned / too-short /
+> low-depth lists, depth file, `AssignBinQuality`), `MetagenomicsAnalyzer_MetaBat2Binning_Tests`, oracles
+> `tools/review/oracles/B17/{binning,metabat2}_oracle.py`.
+
 ## Test Unit Information
 
 | Field | Value |

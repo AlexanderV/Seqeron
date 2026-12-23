@@ -25,7 +25,7 @@
 - **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs`
 - **Canonical building blocks:** `KmerAnalyzer.CountKmers` (ACGT only), `KmerAnalyzer.GenerateAllKmers(4)`,
   `DnaSequence.GetReverseComplementString`, `StatisticsHelper.PearsonCorrelation`.
-- **MCP:** no tool exposes the signature; `bin_contigs` uses it through `BinContigs`.
+- **MCP:** `tetranucleotide_zscores` / `tetranucleotide_correlation`.
 
 ## 3. Formulas
 

@@ -65,21 +65,13 @@ For a **per-taxon test across two condition groups** (not a single pairwise dist
 
 ## Binning (`bin_contigs`)
 
-Input `contigs=[{contigId,sequence,coverage,depths?,depthVariances?}]`; `algorithm`:
-
-- **`kmeans`** (default): optional `numBins` (=k, default 10). Repository design: k-means over GC content, coverage
-  scaled by the maximum, and the TETRA z-score tetranucleotide signature (Teeling 2004, distance `(1 - r)/2`).
-  Centroids are deterministically seeded across GC-sorted contigs.
-- **`metabat2`**: port of MetaBAT 2.15 (Kang 2019); number of bins from the data; `depths`/`depthVariances` per
-  sample, `minContig` (default 2500), `seed` (default 1). Unbinned contigs appear in no bin.
-
-Per bin with total length `≥ minBinSize` (default 500000 bp; `expectedGenomeSize` default 4000000 bp):
-
-- `completeness = min(totalLength / expectedGenomeSize × 100, 100)` — length proxy
-- `contamination = min(stddev(GC)/0.5 × 100, 100)` — GC-spread proxy
-- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy` is empty unless `kmerDatabase` + `taxonomy` are passed (BAT vote over the contigs' Kraken classifications; C#: `AssignBinTaxonomy`).
-
-**Neither is a CheckM value** — say so when reporting. Bins below `minBinSize` are dropped.
+MetaBAT 2 (port of 2.15, Kang 2019); the number of bins comes from the data. Input
+`contigs=[{contigId,sequence,coverage?,depths?,depthVariances?}]` or a `depthFile`
+(`jgi_summarize_bam_contig_depths`); `minContig` (default 2500), `minBinSize` (default 200000), `seed` (default 1).
+Output: bins (`contigIds`, `totalLength`, `gcContent`, `coverage`) and the `unbinned` / `tooShort` / `lowDepth`
+contigs. `completeness`/`contamination` are null: estimate them from marker genes. `predictedTaxonomy` is empty
+unless `kmerDatabase` + `taxonomy` are passed (BAT vote over the contigs' Kraken classifications; C#:
+`AssignBinTaxonomy`).
 
 **Marker-gene quality (C# API only) — ⚠ META-BIN-001, min mode `Moderate`.**
 `EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` apply CheckM's formulas and hit rules to the
@@ -119,7 +111,7 @@ pan-genome as **open** (new genes keep appearing) or **closed**. Background:
 | profile Shannon/Simpson | `alpha_diversity(speciesAbundance)` must reproduce them |
 | classification confidence | recompute C/Q = `matchedKmers`/`totalKmers` from the same item |
 | beta Jaccard | equals `1 − sharedSpecies/(sharedSpecies+uniqueToSample1+uniqueToSample2)` |
-| bin completeness | `totalLength / expectedGenomeSize` — sanity vs the reported percentage |
+| bin membership | contigs in bins + unbinned + tooShort + lowDepth = input contigs |
 | core vs accessory | core ∪ accessory clusters ≈ full pan-genome cluster set |
 
 ## Units & conventions (report explicitly)
@@ -127,7 +119,7 @@ pan-genome as **open** (new genes keep appearing) or **closed**. Background:
 - Abundances are **fractions in [0,1]** (or raw counts, normalised internally). Diversity indices are
   unitless; Shannon is in **nats** (natural log). Simpson higher = less diverse; inverse Simpson higher
   = more diverse.
-- Lengths (`totalLength`, `minBinSize`, `expectedGenomeSize`) are in **bp**; `completeness`/
+- Lengths (`totalLength`, `minBinSize`) are in **bp**; `completeness`/
   `contamination` are **percentages** (0–100).
 - `k` (k-mer length) must be **identical** for `build_kmer_database` and `classify_reads`.
 - State `classifiedReads/totalReads` whenever you report a profile — the abundance denominator excludes

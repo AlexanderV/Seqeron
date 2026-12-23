@@ -32,9 +32,8 @@ for a community-ecology / metagenome question and gives a **dual-mode** recipe (
 
 ## ⚠ Envelope — one guarded unit, on the C# marker-QC path only
 
-**No Metagenomics MCP tool is guarded**: `bin_contigs` (both algorithms) never throws under `Strict`, and
-its `completeness`/`contamination` are **proxies** (bin length / `expectedGenomeSize`; within-bin GC spread),
-not CheckM estimates — label them so. The guard **`META-BIN-001`** (minimum access mode **`Moderate`**, the
+**`bin_contigs` is not guarded** (it never throws under `Strict`); its `completeness`/`contamination`
+are **null** (they need marker genes). The guard **`META-BIN-001`** (minimum access mode **`Moderate`**, the
 default) is on the marker-gene completeness/contamination path of the C# API:
 `MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` (bundled
 **domain-level** marker sets). Under **`Strict`** these throw `SeqeronLimitationException`. **STOP rule:**
@@ -51,7 +50,7 @@ the domain-level estimate.
 | **Alpha diversity** of one sample (Shannon, Simpson, Chao1, evenness) | `alpha_diversity` / `MetagenomicsAnalyzer.CalculateAlphaDiversity` |
 | **Beta diversity** between two samples (Bray-Curtis, Jaccard; UniFrac with `treeNewick`) | `beta_diversity` / `MetagenomicsAnalyzer.CalculateBetaDiversity` |
 | Per-taxon **differential abundance** between two condition groups | `differential_abundance` / `MetagenomicsAnalyzer.DifferentialAbundance` |
-| **Bin contigs** into MAGs (k-means or `algorithm=metabat2`) | `bin_contigs` / `MetagenomicsAnalyzer.BinContigs` |
+| **Bin contigs** into MAGs (MetaBAT 2) | `bin_contigs` / `MetagenomicsAnalyzer.BinContigs` |
 | Predict **functions** for proteins (motifs, or `referenceProteins` alignment search) | `predict_functions` / `MetagenomicsAnalyzer.PredictFunctions` |
 | **Functional diversity** (richness + Shannon over functions) | `functional_diversity` / `MetagenomicsAnalyzer.CalculateFunctionalDiversity` |
 | Detect **antibiotic-resistance** genes (motifs, ResFinder `referenceGenes`, RGI `proteinModels`) | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
@@ -91,10 +90,10 @@ Envelope: none guarded on this path. Caveat: alpha — validate before decision 
 - Bray-Curtis uses abundances; Jaccard uses presence/absence (`>0`). For a per-taxon test across replicates use `differential_abundance` instead (Welch t-test; `pValue` and Benjamini-Hochberg `adjustedPValue`; `useAdjustedPValue=true` to judge significance on the latter).
 
 ### (d) Assembled contigs → binning into MAGs
-1. **[MCP]** `bin_contigs`(contigs=`[{contigId,sequence,coverage,depths?,depthVariances?}]`, algorithm?="kmeans", numBins?=10, minBinSize?=500000, expectedGenomeSize?=4000000, minContig?=2500, seed?=1) → `items[]` with `contigIds`, `totalLength`, `gcContent`, `coverage`, `completeness`, `contamination`.
-- **[C# API]** `MetagenomicsAnalyzer.BinContigs(contigs,numBins,minBinSize,expectedGenomeSize)` (k-means) or `.BinContigsMetaBat2(metaBatContigs,options,expectedGenomeSize)`.
-- `kmeans`: repository k-means over GC, scaled coverage and TETRA z-scores, caller-chosen k. `metabat2`: port of MetaBAT 2.15, chooses the number of bins itself; use it when a published binner is required. `completeness`/`contamination` are proxies in both.
-- Marker-based quality (C# only, ⚠ META-BIN-001): predicted proteins of a bin → `.EstimateBinQualityFromMarkers` / `.EstimateBinQualityFromGenes`.
+1. **[MCP]** `bin_contigs`(contigs=`[{contigId,sequence,coverage?,depths?,depthVariances?}]`, minBinSize?=200000, minContig?=2500, seed?=1, depthFile?, depthFileMeanOnly?=false) → `items[]` with `contigIds`, `totalLength`, `gcContent`, `coverage`, `completeness`/`contamination` (null), plus `unbinned`, `tooShort`, `lowDepth`.
+- **[C# API]** `MetagenomicsAnalyzer.BinContigs(contigs,options)` or `.BinContigsMetaBat2WithUnbinned(metaBatContigs,options)`; depth file: `.ParseMetaBatDepthTable` + `.ToMetaBatContigs`.
+- MetaBAT 2.15 port: the number of bins comes from the data (tetranucleotide frequencies and per-sample depths).
+- Marker-based quality (⚠ META-BIN-001): predicted proteins of the bins → `.AssignBinQuality(bins, genes, markerSets, hmms)` (C#) or `estimate_bin_quality` per bin.
 
 ### (e) Multi-genome set → pan-genome (core / accessory / markers)
 1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome.

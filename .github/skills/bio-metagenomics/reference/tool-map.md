@@ -37,7 +37,7 @@ Method families: `MetagenomicsAnalyzer` (10) and `PanGenomeAnalyzer` (9).
 
 | Tool | Method ID | Purpose |
 |---|---|---|
-| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | Bin contigs into MAGs: k-means over GC/coverage/TETRA or `algorithm=metabat2`; completeness & contamination are **proxies**. Not guarded; marker-gene QC (C# only) is META-BIN-001. |
+| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | Bin contigs into MAGs with MetaBAT 2; lists unbinned contigs; completeness/contamination null. Not guarded; marker-gene QC is META-BIN-001. |
 
 ## Pan-genome (PanGenomeAnalyzer — multi-genome comparative)
 
