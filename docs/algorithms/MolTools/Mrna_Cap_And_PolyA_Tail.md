@@ -61,7 +61,7 @@ Tail analysis: A runs; non-A element = maximal stretch starting and ending in a 
 
 ### 3.2 Output / Return Value
 
-`CapStartAnalysis` (promoter index 0-based or -1, initiator, required initiator, cap type, compatible flag, issues), `PolyATailReport` (length, A runs, longest run, non-A elements with 1-based start, open 3' end, issues), `IvtTemplateReport` (both). Issue codes are stable strings with severity Info, Warning or Error.
+`CapStartAnalysis` (promoter index 0-based or -1, initiator, required initiator, cap type, compatible flag, issues), `PolyATailReport` (length, A runs, longest run, non-A elements with 1-based start, open 3' end, issues), `TailCapTemplateReport` (both). Issue codes are stable strings with severity Info, Warning or Error.
 
 ### 3.3 Preconditions and Validation
 
