@@ -69,6 +69,7 @@ public sealed class BuildThreadsTests
         using var dir = new TempDir();
         string input = WriteInput(dir, "in.txt", s_text.Value);
         string target = dir.File("x.sesa");
+        HostMemory.Settle();
         EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(input), target, new EsaBuildOptions { Threads = threads, Fsync = false });
         Assert.That(Sha256Hex(target), Is.EqualTo(Reference(psi: true, rmq: false)), $"{threads} threads: the container is the container of one thread, byte for byte");
         Assert.That(r.ThreadsUsed, Is.InRange(1, threads), "no more workers than the caller asked for");

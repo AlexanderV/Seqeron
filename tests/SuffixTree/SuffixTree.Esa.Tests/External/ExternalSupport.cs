@@ -5,6 +5,13 @@ using SuffixTree.Esa.External;
 namespace SuffixTree.Esa.Tests.External;
 
 /// <summary>A scratch directory of one test (deleted with it).</summary>
+/// <summary>The memory gate A1 (RssAnon at most 320 MB) reads the whole process, and in a test run that process is the test host.</summary>
+internal static class HostMemory
+{
+    /// <summary>Returns to the system what earlier tests left behind, so that the figure of the next build is the builder's and not their garbage.</summary>
+    internal static void Settle() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+}
+
 internal sealed class TempDir : IDisposable
 {
     internal TempDir()

@@ -281,6 +281,7 @@ public sealed class FacadeContainerHashTests
     {
         using var dir = new TempDir();
         string target = dir.File("out.sesa");
+        HostMemory.Settle();
         EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(Data(input)), target, new EsaBuildOptions { Threads = 4 });
         string sha = Sha(target);
         Assert.That(sha, Is.EqualTo(expected), $"the container of {input} through the facade");
