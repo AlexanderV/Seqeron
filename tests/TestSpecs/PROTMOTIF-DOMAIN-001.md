@@ -368,7 +368,7 @@ pyhmmer 0.12.1 `hmmsearch` — GBB1_HUMAN (P62873, L=340) vs PF00400 → **7** d
 - INV-HMM-09: domain count and per-envelope `EnvelopeStart`/`EnvelopeEnd` reproduce hmmsearch
   (well-separated domains).
 - INV-HMM-10: per-domain `BitScore` reproduces hmmsearch's per-domain score to single precision
-  (~1e-2 bits, float32 vs float64); `IndependentEValue` to a 5% band.
+  (~1e-2 bits); `IndependentEValue` to a 5% band.
 - INV-HMM-11: a single well-resolved domain → exactly one envelope; its score ≈ the per-sequence
   `HmmSearchBitScore`.
 
@@ -466,9 +466,11 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 | H20d | FindDomains_Ensemble_IsDeterministicAcrossRuns | ✅ |
 | H20e | FindDomains_WellSeparatedTandemSh3_StillSplitsByFlankBound | ✅ |
 | H20f | FindDomains_SingleDomain_StillYieldsOneEnvelope_UnderEnsembleDefault | ✅ |
+| H20g | Plan7ProfileHmm_SseTraceback_Tests.RegionEnsemble_EqualsInstrumentedHmmsearch (8 targets) | ✅ |
+| H20h | Plan7ProfileHmm_SseTraceback_Tests.PyrrolysineAndSelenocysteine_FollowEaselRounding | ✅ |
 
 ### E.6 Residual
 
-Envelope count and coordinates equal `hmmsearch` on the constructs above (scores within ~0.06 bits). On 12,245 comparisons with
-repeat-rich targets, 8 sequences get another domain definition (F2193 in `docs/Validation/review-2026-09/B10.md`, open). Suspected
-cause: HMMER samples a float32 matrix, this engine a float64 one.
+Envelope count and coordinates equal `hmmsearch` on the constructs above (scores within ~0.06 bits). On repeat-rich
+targets the Forward matrix, the sampled traces, envelopes and scores equal `hmmsearch` 3.4 bit for bit (F2193, closed):
+`Plan7ProfileHmm_SseTraceback_Tests` and `Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests.HmmSearch_RepeatCorpus_MatchesHmmsearch`.

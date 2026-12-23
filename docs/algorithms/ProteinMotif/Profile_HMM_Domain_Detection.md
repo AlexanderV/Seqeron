@@ -249,13 +249,12 @@ exact-substring search, so the repository suffix tree does not apply.
   [31][32][13][22]. **Verified to hmmsearch (pyhmmer 0.12.1):** the GBB1_HUMAN 7-blade WD40
   β-propeller (PF00400, L=340) decomposes into the **same 7 envelopes** (env 45-83, 87-125, 133-170,
   174-212, 216-254, 259-298, 303-340) with per-domain scores matching to ≈1e-3 bits and i-Evalues to
-  ≥3 sig figs; a single SH3 domain gives one envelope (3-50, 68.54 bits) — HMMER uses float32, this
-  engine float64.
+  ≥3 sig figs; a single SH3 domain gives one envelope (3-50, 68.54 bits).
 - **Opt-in stochastic-traceback clustering of closely-overlapping multi-domain regions**
   (`region_trace_ensemble` → `p7_spensemble_Cluster`; default `clusterOverlapping=true`): for a region
   the `rt3` test flags multi-domain, sample `nsamples=200` stochastic tracebacks of the region's
-  multihit Forward matrix (`p7_GStochasticTrace`: backward walk normalising predecessor log-scores with
-  `esl_vec_FLogNorm` and sampling via `esl_rnd_FChoose` over a verbatim port of Easel's fixed-seed LCG
+  multihit Forward matrix (`impl_sse/stotrace.c` `p7_StochasticTrace`: backward walk normalising the predecessor
+  probabilities with `esl_vec_FNorm` and sampling via `esl_rnd_FChoose` over a verbatim port of Easel's fixed-seed LCG
   RNG, `--seed 42`), index each into `B..E` segment pairs (`p7_trace_Index`), single-linkage-cluster the
   ensemble (`link_spsamples`: ≥0.8 overlap of the smaller segment in seq+hmm, start/end within 4
   diagonals), keep clusters with posterior ≥0.25, take consensus endpoints (widest with frequency ≥
@@ -266,6 +265,16 @@ exact-substring search, so the repository suffix tree does not apply.
   trim=16 → 1-33 / 33-80 — envelope coordinates **exact**, per-domain scores within ~0.06 bits; the
   ensemble is deterministic (fixed-seed LCG, reproducible across runs).
 
+- **Single-precision domain definition** (`Plan7ProfileHmm.SseProfile.cs`): the search path (`FindDomains`, `FindDomainHits`,
+  `SearchSequence`, `HmmSearch`) computes `p7_ForwardParser` / `p7_BackwardParser` / `p7_DomainDecoding`, `p7_Forward`, `p7_Backward`,
+  `p7_Decoding`, `p7_StochasticTrace`, `p7_Null2_ByTrace`, `p7_Null2_ByExpectation`, `p7_OptimalAccuracy` and `p7_OATrace` in the
+  operation order of `impl_sse` (striped `float` vectors, row scale factors, `esl_sse_expf`). This is necessary, not a speed-up only: a random
+  roll within one rounding error of a path boundary changes every later sampled trace. **Measured (F2193):** against `hmmer-3.4` instrumented to print
+  its matrices and traces (`tools/review/oracles/B14/hmmer_region_trace_oracle.py`), two corpora of 3,200 repeat-rich targets each (one with
+  B, J, Z, X, O, U) give the same Forward matrix bytes and sampled segments in all 2,554 multi-domain regions, and the same envelope,
+  envelope score, bias sum and alignment in all 23,198 envelopes. The stand-alone scores (`LocalForwardScore`, `HmmSearchBitScore`, the glocal scores) and the
+  Forward stage of the filter cascade stay in double precision.
+
 **Intentionally simplified:**
 
 - None in the search path. `HmmSearchBitScore` is a whole-sequence-null2 approximation (§5.1); the facade
@@ -273,17 +282,6 @@ exact-substring search, so the repository suffix tree does not apply.
 
 **Not implemented:**
 
-- **Exact RNG-bit parity** of the stochastic-traceback ensemble: the clustering reproduces the
-  domain **count** and envelope **coordinates** of `hmmsearch` exactly with a verbatim port of Easel's
-  fixed-seed LCG, but bit-for-bit identity of every sampled trace would additionally require HMMER's
-  single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose` float arithmetic
-  (this engine computes the Forward matrix in `double`). The consensus endpoints (a tally over 200
-  samples) usually, but not always, survive that difference. **Measured (F2193, `docs/Validation/review-2026-09/B10.md`):**
-  on 12,245 sequence comparisons built from tandem repeats and overlapping duplications (`hmmer_h74_oracle.py`), 8 sequences get
-  another domain definition than `hmmsearch` 3.4: 3 another number of domains, the others another envelope border or alignment.
-  The float32 traceback is the suspected cause, not a proven one. On ordinary targets (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
-  outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
-  has no observable effect on that corpus.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.
 
 ### 5.4 Deviations and Assumptions
@@ -291,7 +289,7 @@ exact-substring search, so the repository suffix tree does not apply.
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | `ViterbiScore` / `ForwardScore` are glocal; HMMER3 programs score locally only | Design | valid for excised domains; GA thresholds and `STATS LOCAL` do not apply to them | accepted | §5.1 |
-| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); stochastic clustering of overlapping-domain regions is implemented (default `clusterOverlapping=true`) but not RNG-bit-exact | Design | Well-separated AND closely-overlapping domains decompose with hmmsearch envelope-coordinate parity, except 8 of 12,245 repeat-rich comparisons (F2193) | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
+| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); clustering of overlapping-domain regions is on by default (`clusterOverlapping=true`) | Design | same envelopes, alignments and scores as x86-64 `hmmsearch` 3.4 | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
 
 ## 6. Edge Cases and Limitations
 
@@ -319,10 +317,8 @@ envelope. The **stochastic-traceback clustering** of *closely-overlapping* domai
 (`region_trace_ensemble` → `p7_spensemble_Cluster`, the path a region the `rt3` test flags as
 multi-domain takes) is now also reproduced (opt-in, default on) and **verified against pyhmmer
 0.12.1**: a closely-overlapping tandem-SH3 construct splits into the same overlapping envelopes
-(coordinates exact, scores within ~0.06 bits, deterministic). The only remaining residual is exact
-RNG-bit parity of the per-sample trace ensemble (HMMER samples in float32 with a fixed-seed LCG; this
-engine ports the LCG verbatim but computes the Forward matrix in float64). On repeat-rich targets this
-probably explains the 8 of 12,245 comparisons whose domains differ from `hmmsearch` (F2193, §5.3).
+(coordinates exact, deterministic). The domain definition runs in HMMER's single-precision arithmetic, so the
+sampled traces are those of `hmmsearch` (§5.3); no difference is known.
 
 ## 7. Examples and Related Material
 
@@ -363,7 +359,7 @@ over the domain envelope (positions 3–50) `= 0.02554` bits (hmmsearch `bias` 0
 scores `31.139467 / 19.004278 / 25.053679 / 35.552242 / 40.454269 / 23.443121 / 27.824228` and
 i-Evalues `1.21e-11 / 8.41e-08 / 1.02e-09 / 4.85e-13 / 1.36e-14 / 3.31e-09 / 1.36e-10`.
 `Plan7ProfileHmm.FindDomains` reproduces the envelope bounds **exactly** and the scores/i-Evalues to
-single precision (HMMER float32 vs this engine's float64). A single SH3 (P12931, L=55) vs `PF00018`
+the printed digits. A single SH3 (P12931, L=55) vs `PF00018`
 gives **1** envelope `3-50`, score `68.540695`, i-Evalue `1.45e-23`.
 
 ```csharp

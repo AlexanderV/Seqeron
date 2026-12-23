@@ -48,7 +48,7 @@ public sealed partial class PrositeProfile
     /// Builds a profile from the data blocks of its <c>MA</c> lines. Syntax: Bucher, "A generalised profile syntax for
     /// protein and nucleic acid sequence motifs", version 1.3, Section 3 (<c>profile.txt</c> of the pftools).
     /// </summary>
-    private sealed class Parser(string text)
+    private sealed class ProfileReader(string text)
     {
         private const string States = "BMIDE";
 

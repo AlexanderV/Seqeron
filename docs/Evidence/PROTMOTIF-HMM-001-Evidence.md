@@ -70,8 +70,20 @@ The 69 sequences are 61 human UniProt entries, the test domains, copies with amb
 **Oracles:** `tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `tools/review/oracles/B14/hmmer_glocal_oracle.c`.
 **Frozen output:** `plan7_bundled_hmmsearch_oracle.jsonl.gz`, `plan7_glocal_oracle.jsonl.gz` in `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Profile/`.
 
-**Known difference (F2193, review batch B10, open):** on 12,245 comparisons with repeat-rich targets
-(`tools/review/oracles/B10/hmmer_h74_oracle.py`), 8 sequences get another domain definition than `hmmsearch` 3.4.
+**Domain definition on repeat-rich targets (F2193, closed in B14 WP9):** 8 of 12,245 comparisons got another domain definition than
+`hmmsearch` 3.4. There were two causes:
+
+| cause | targets | proof |
+|---|---|---|
+| the stochastic traceback read a double-precision Forward matrix; `hmmsearch` reads a single-precision one | envelopes of `f1_t49`, `f0_t275`, `f0_t331`, `f5_t99`, `f5_t331`; null2 (from the same traces) of `f4_t307`, `f6_t19` | in `hmmer-3.4` itself, replacing only the region's Forward matrix by the same recursion in double precision moves the first envelope of `f1_t49` from 1-155 to 1-154 (the old output here): traces 0 to 136 are equal, trace 137 is the first that differs. Of 3,200 targets, 28 get other traces this way, exactly those five other envelopes, and `f4_t307` and `f6_t19` another null2 (0.03 and 0.58 nats) |
+| clusters were compared for domination before they were sorted by start point; `p7_spensemble_Cluster` sorts first, so on equal posteriors the earlier one is dropped | `f1_t355` | sorting first, with the double matrix kept, gives the `hmmsearch` envelope 21-58 |
+
+The domain definition now runs in the operation order of `impl_sse`. Against the instrumented build, 2,554 regions have the same matrix
+bytes and sampled traces, and 23,198 envelopes the same scores (as `float` bits) and alignments.
+
+**Oracle:** `tools/review/oracles/B14/hmmer_region_trace_oracle.py`; sources: hmmer-3.4 `src/impl_sse/{fwdback,decoding,stotrace,null2,optacc,p7_oprofile}.c`,
+`src/{p7_domaindef,p7_spensemble,p7_pipeline,modelconfig,logsum}.c`, `easel/{esl_sse,esl_vectorops,esl_random,esl_alphabet}.c`.
+**Test:** `Plan7ProfileHmm_SseTraceback_Tests`.
 
 ---
 
