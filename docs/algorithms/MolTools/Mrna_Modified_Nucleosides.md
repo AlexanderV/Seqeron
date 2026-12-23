@@ -24,11 +24,11 @@ Full substitution means that one nucleotide is replaced at every position (Karik
 
 Duplex (Eq. 5 of [1]): dG37 = 4.09 + sum of nearest-neighbour stacks + end penalties, with Psi-A doublets from Table 3 (`AP/UA` -2.80, `CP/GA` -2.77, `GP/CA` -3.29, `UP/AA` -1.62, `PA/AU` -2.10, `PC/AG` -2.49, `PG/AC` -2.20, `PU/AA` -2.74 kcal/mol), Watson-Crick doublets from Turner 2004 / Xia 1998, 0.31 for a terminal Psi-A pair and 0.45 for a terminal U-A pair.
 
-Structure: `Unmodified` = `RnaSecondaryStructure.CalculateFreeEnergy` (Psi read as U); `Delta` = sum over stacks containing a Psi-A pair next to a Watson-Crick pair of (Table 3 value - Turner value of the same doublet with Psi as U) + (0.31 - 0.45) per exterior-loop or multiloop helix end closed by a Psi-A pair; `Modified = Unmodified + Delta`. This is the replacement ViennaRNA 2.8.0 performs [8].
+Structure: `Unmodified` = `RnaSecondaryStructure.CalculateFreeEnergy` (Psi read as U); `Delta` = sum over stacks containing a Psi-A pair next to a Watson-Crick pair of (Table 3 value - Turner value of the same doublet with Psi as U) + (0.31 - 0.45) per helix end facing a loop (exterior loop, multiloop, hairpin, interior loop other than 1x1, bulge > 1) closed by a Psi-A pair; a single-nucleotide bulge counts as the stack of its two pairs (Turner bulge-1 rule); `Modified = Unmodified + Delta`. This is the replacement ViennaRNA 2.8.0 performs [8].
 
 ### 2.3 Modeling Assumptions
 
-A1 un-parameterised Psi contexts (two adjacent Psi-A pairs, Psi.G wobble, Psi-A beside G.U) keep the Turner value and are counted; A2 partial substitution = round-half-away(f x N) positions by a seeded partial Fisher-Yates shuffle (the sources fix only the fractions); A3 the terminal correction is applied only at exterior-loop and multiloop helix ends (NNDB end-penalty sites), not at hairpin or interior-loop closing pairs, where the ViennaRNA engine also charges it; A4 310.15 K only; A5 0-based positions; A6 DNA T read as U, case-insensitive; A7 m1Psi, m5C, 5moU thermodynamics refused.
+A1 un-parameterised Psi contexts (two adjacent Psi-A pairs, Psi.G wobble, Psi-A beside G.U) keep the Turner value and are counted; A2 partial substitution = round-half-away(f x N) positions by a seeded partial Fisher-Yates shuffle (the sources fix only the fractions); A3 (revised by the independent check U8) the terminal correction is applied at every helix end the ViennaRNA 2.8.0 engine charges it at, hairpin and interior-loop closing pairs included (1x1 interior loops, single-nucleotide bulges and stacks excluded), because the reference implementation does so and the repository Turner model carries the AU end term at those loops too; A4 310.15 K only; A5 0-based positions; A6 DNA T read as U, case-insensitive; A7 m1Psi, m5C, 5moU thermodynamics refused.
 
 ### 2.4 Properties and Invariants
 
@@ -62,7 +62,7 @@ Substitution returns exactly the parent-base positions in increasing order (full
 1. Normalise (upper case, T to U), validate the modification list, refuse non-Psi thermodynamics.
 2. Evaluate the unmodified structure with `RnaSecondaryStructure.CalculateFreeEnergy`.
 3. Walk the dot-bracket: for every stacked pair doublet with a Psi pair look up Table 3 (either strand); replaced stacks add the difference to the Turner value, others are counted as un-parameterised.
-4. For every exterior-loop or multiloop helix end closed by Psi-A add 0.31 - 0.45.
+4. For every helix end facing a loop (not a stack or a single-nucleotide bulge) closed by Psi-A add 0.31 - 0.45; a single-nucleotide bulge is processed like a stack (step 3).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -88,11 +88,11 @@ Reproduces the 24 published predicted duplex dG37 values of Hudson 2013 Table 1 
 |------|--------|--------|
 | Table 3 values and terminal 0.31 | Hudson 2013 [1] | exact |
 | Duplex prediction (Eq. 5) | [1] Table 1 | within 0.011 for all 24 duplexes |
-| Stack substitution on a structure | ViennaRNA 2.8.0 `sc_cb_mod.c` [8] | equal within the stack-rounding tolerance for exterior/multiloop rule |
+| Stack substitution on a structure | ViennaRNA 2.8.0 `sc_cb_mod.c` [8] | equal within the stack-rounding tolerance (67 structure rows, 8 MFE rows) |
 
 ### 5.4 Deviations and Assumptions
 
-Hairpin / interior-loop closing Psi-A pairs: the engine adds the terminal term, NNDB does not; the unit follows NNDB (A3, Evidence F2). ViennaRNA `eval_structure` omits the modified exterior-stem terminal term while its MFE charges it (Evidence F1); the oracle uses the constrained-MFE path.
+Hairpin / interior-loop closing Psi-A pairs: first implemented without the terminal term (A3 of the first version, Evidence F2); the independent check U8 found that the repository Turner model charges the AU end term there (interior loops, bulges > 1, triloops) and that ViennaRNA 2.8.0 replaces it by 0.31, so the unit now follows the engine (finding F-MODNUC-1; also F-MODNUC-2: single-nucleotide bulge stacks). ViennaRNA `eval_structure` omits the modified exterior-stem terminal term while its MFE charges it (Evidence F1); the oracle uses the constrained-MFE path.
 
 ## 6. Edge Cases and Limitations
 
