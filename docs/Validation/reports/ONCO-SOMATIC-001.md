@@ -94,3 +94,12 @@ No code defect; no description defect. One test-coverage gap (negative-read guar
 - The "reads carry no individual base qualities" limitation above no longer applies. Still not modelled (need full
   reads or external resources): local assembly, haplotype Pair-HMM, overlapping-mate quality capping, germline-resource
   priors, FilterMutectCalls; multiallelic sites.
+
+### Audit WP7 (2026-12-23) — Strelka somatic SNV model
+
+- Added `CallStrelkaSomaticSnv` (per-read and count overloads): the Saunders 2012 joint tumor/normal allele-frequency
+  SNV model (QSS, QSS_NT, NT). No indel model, realignment or post-call filters.
+- Cross-check: the 2012 Strelka functions compiled with stubs, a Python transcription and the C# code gave identical
+  QSS / QSS_NT / NT on 3000 random pileups (Evidence, "Addendum 2026-12").
+- The statements above that the Bayesian callers are only simplified by the VAF rule apply to `CallSomaticMutations`
+  alone; the Mutect2 and Strelka models are separate methods.

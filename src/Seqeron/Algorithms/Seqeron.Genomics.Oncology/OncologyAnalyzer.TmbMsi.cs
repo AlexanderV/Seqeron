@@ -1,3 +1,5 @@
+using Seqeron.Genomics.IO;
+
 namespace Seqeron.Genomics.Oncology;
 
 public static partial class OncologyAnalyzer
@@ -62,6 +64,62 @@ public static partial class OncologyAnalyzer
         // TMB = mutations / megabase (Chalmers et al. 2017).
         return mutationCount / targetRegionMb;
     }
+
+    /// <summary>
+    /// Computes the coding size of a target (the TMB denominator, in Mb) from 0-based half-open (BED)
+    /// intervals: the number of positions covered by both <paramref name="targetRegions"/> and
+    /// <paramref name="codingRegions"/>, divided by 1,000,000. Each set is treated as a union, so overlapping
+    /// targets, overlapping CDS of several transcripts / genes and both strands count a position once.
+    /// Source of the denominator definition: Chalmers ZR et al. (2017), Genome Medicine 9:34 — mutations are
+    /// counted in "the coding region of targeted genes" per megabase; FDA SSED P170019/S016 (793 kb coding).
+    /// </summary>
+    /// <param name="targetRegions">Assay target intervals, e.g. from <see cref="BedParser.Parse(string, BedParser.BedFormat)"/>.</param>
+    /// <param name="codingRegions">CDS intervals on the same assembly and chromosome naming (names are compared exactly).</param>
+    /// <returns>
+    /// The coding target size in Mb. It is 0 when the two sets do not overlap (e.g. mismatched chromosome
+    /// naming); <see cref="CalculateTMB(int, double)"/> rejects that value.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A collection or a chromosome name is null.</exception>
+    /// <exception cref="ArgumentException">An interval has a negative start or an end before its start.</exception>
+    public static double CalculateCodingTargetSizeMb(
+        IEnumerable<BedParser.BedRecord> targetRegions,
+        IEnumerable<BedParser.BedRecord> codingRegions)
+    {
+        ArgumentNullException.ThrowIfNull(targetRegions);
+        ArgumentNullException.ThrowIfNull(codingRegions);
+
+        List<BedParser.BedRecord> targets = ValidatedIntervals(targetRegions, nameof(targetRegions));
+        List<BedParser.BedRecord> coding = ValidatedIntervals(codingRegions, nameof(codingRegions));
+
+        // |T ∩ C| = |T| + |C| − |T ∪ C|, each term the length of a bedtools-style merge (O(n log n)).
+        long codingTargetBases = UnionLength(targets) + UnionLength(coding) - UnionLength(targets.Concat(coding));
+        return codingTargetBases / 1_000_000.0;
+    }
+
+    private static List<BedParser.BedRecord> ValidatedIntervals(
+        IEnumerable<BedParser.BedRecord> intervals, string paramName)
+    {
+        List<BedParser.BedRecord> list = intervals.ToList();
+        foreach (BedParser.BedRecord interval in list)
+        {
+            if (interval.Chrom is null)
+            {
+                throw new ArgumentNullException(paramName, "Interval chromosome name is null.");
+            }
+
+            if (interval.ChromStart < 0 || interval.ChromEnd < interval.ChromStart)
+            {
+                throw new ArgumentException(
+                    $"Invalid interval {interval.Chrom}:{interval.ChromStart}-{interval.ChromEnd}; " +
+                    "0 <= start <= end is required.", paramName);
+            }
+        }
+
+        return list;
+    }
+
+    private static long UnionLength(IEnumerable<BedParser.BedRecord> intervals) =>
+        BedParser.MergeOverlapping(intervals).Sum(r => (long)r.Length);
 
     /// <summary>
     /// Computes TMB from a set of classified somatic calls (e.g. from <see cref="CallSomaticMutations"/>):

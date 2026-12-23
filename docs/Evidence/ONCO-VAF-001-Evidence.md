@@ -118,7 +118,7 @@
 ## Assumptions
 
 1. **Quantile (revised 2026-12-22):** z = Φ⁻¹(1 − α/2), not the rounded 1.96; this is what the reference implementations use and it allows any confidence level.
-2. **ASSUMPTION: `AdjustVAFForPurity` normal copy number = 2 and assumes the observed VAF is from a heterozygous-eligible diploid-normal background.** The CNAqc/Tarabichi formulas fix normal ploidy at 2 (autosomal diploid). Sex chromosomes / non-diploid normals are out of scope.
+2. **Normal copy number (revised 2026-12-22):** the 3-argument `AdjustVAFForPurity` assumes a diploid normal (CN_n = 2). The 4-argument overload and `PurityVariant.NormalCopyNumber` accept another normal copy number (e.g. 1 on non-PAR X/Y of an XY individual).
 
 ---
 
