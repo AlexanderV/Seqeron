@@ -253,6 +253,64 @@ public class PhylogeneticsTools
             support.Select(kv => new BootstrapSupportItem(kv.Key, kv.Value)).ToList());
     }
 
+    /// <summary>Strict / majority-rule / extended majority-rule consensus of a set of trees.</summary>
+    [McpServerTool(Name = "consensus_tree", Title = "Phylogenetics — Consensus Tree", ReadOnly = true)]
+    [Description("Consensus tree of trees on the same taxa. method Strict (clades in every tree), MajorityRule (default; more than half of the trees for p = 0.5, else at least p, as ape consensus) or ExtendedMajorityRule (majority clades, then others by decreasing frequency while compatible, as PHYLIP CONSENSE MRe; equal frequencies are taken in clade-key order, which other programs may resolve differently). rooted=false (default) compares splits and roots the result next to the first leaf of the first tree; rooted=true compares clades. Returns the Newick with internal nodes labelled by frequency (no branch lengths) and the frequency of each non-trivial clade.")]
+    public static ConsensusTreeResult ConsensusTree(
+        [Description("Trees in Newick format (at least one), same leaf names.")] string[] trees,
+        [Description("Strict | MajorityRule | ExtendedMajorityRule. Default: MajorityRule.")] string? method = null,
+        [Description("Threshold proportion in [0.5, 1], MajorityRule only. Default: 0.5.")] double p = 0.5,
+        [Description("Compare clades of rooted trees instead of splits. Default: false.")] bool rooted = false)
+    {
+        ArgumentNullException.ThrowIfNull(trees);
+        var rule = (method ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "") switch
+        {
+            "" or "majorityrule" or "majority" or "ml" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.MajorityRule,
+            "strict" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.Strict,
+            "extendedmajorityrule" or "extended" or "mre" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.ExtendedMajorityRule,
+            _ => throw new ArgumentException($"Unknown consensus method: '{method}'. Expected: Strict | MajorityRule | ExtendedMajorityRule.")
+        };
+        var parsed = trees.Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t)).ToList();
+        var result = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusTree(parsed, rule, p, rooted);
+        return new ConsensusTreeResult(
+            global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(result.Root, includeBranchLengths: false),
+            result.Support.Select(kv => new BootstrapSupportItem(kv.Key, kv.Value)).ToList());
+    }
+
+    /// <summary>Depth of every node of a tree.</summary>
+    [McpServerTool(Name = "node_depths", Title = "Phylogenetics — Node Depths", ReadOnly = true)]
+    [Description("Depth of every node, as Biopython Bio.Phylo depths(): the root has its own branch length (usually 0), every other node adds its branch length to its parent's depth, or 1 per branch with unitBranchLengths=true. Nodes are in preorder with the parent's index (-1 for the root). depth is null if the sum exceeds the double range.")]
+    public static NodeDepthsResult NodeDepths(
+        [Description("Tree in Newick format.")] string newick,
+        [Description("Count branches instead of adding branch lengths. Default: false.")] bool unitBranchLengths = false)
+    {
+        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        var depths = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.GetNodeDepths(node, unitBranchLengths);
+        return new NodeDepthsResult(depths
+            .Select((d, i) => new NodeDepthItem(i, d.ParentIndex, d.Node.Name, d.Node.IsLeaf, FiniteOrNull(d.Depth)))
+            .ToList());
+    }
+
+    /// <summary>Average transfer distance per branch and transfer index per taxon (booster auxiliary outputs).</summary>
+    [McpServerTool(Name = "transfer_bootstrap_statistics", Title = "Phylogenetics — Transfer Bootstrap Statistics", ReadOnly = true)]
+    [Description("Auxiliary outputs of transfer bootstrap (booster -a tbe): for each internal branch of the reference tree its depth p (taxa on the smaller side), average transfer distance over the replicate trees and TBE support; for each taxon the transfer index in percent (booster -S): how often it must be moved on branches with p >= ceil(1/distanceCutoff + 1) and normalised distance <= distanceCutoff. transferIndex is null when some replicate has no such branch (e.g. no branch with p >= 5 at the default 0.3). The two branches at a bifurcating root are listed separately, as booster.")]
+    public static TransferBootstrapStatisticsResult TransferBootstrapStatistics(
+        [Description("Reference tree in Newick format.")] string referenceTree,
+        [Description("Replicate trees in Newick format (at least one), same leaf names as the reference.")] string[] replicateTrees,
+        [Description("Normalised transfer distance cutoff of the transfer index, in (0, 1] (booster -d). Default: 0.3.")] double distanceCutoff = 0.3)
+    {
+        ArgumentNullException.ThrowIfNull(replicateTrees);
+        var reference = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(referenceTree);
+        var replicates = replicateTrees
+            .Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t))
+            .ToList();
+        var result = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TransferBootstrapStatistics(
+            reference, replicates, distanceCutoff);
+        return new TransferBootstrapStatisticsResult(
+            result.Branches.Select(b => new TransferBranchItem(b.Clade, b.Depth, b.AverageTransferDistance, b.Support)).ToList(),
+            result.TransferIndex.Select(kv => new TaxonTransferItem(kv.Key, FiniteOrNull(kv.Value))).ToList());
+    }
+
     /// <summary>Most Recent Common Ancestor of two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "mrca", Title = "Phylogenetics — Most Recent Common Ancestor", ReadOnly = true)]
     [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists. Fails when a queried name labels more than one leaf.")]

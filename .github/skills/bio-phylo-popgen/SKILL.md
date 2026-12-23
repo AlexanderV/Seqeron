@@ -5,8 +5,9 @@ description: >-
   Seqeron (MCP tools OR the C# API). Phylogenetics: distance matrices
   (p-distance / Jukes-Cantor / Kimura-2P / Hamming), tree construction
   (Neighbor-Joining, UPGMA), Newick parse/serialize, tree stats (depth, length,
-  leaves, MRCA, patristic + rooted/unrooted Robinson-Foulds distance), bootstrap
-  support (Felsenstein, transfer/TBE). Population genetics: allele/genotype
+  leaves, node depths, MRCA, patristic + rooted/unrooted Robinson-Foulds distance),
+  bootstrap support (Felsenstein, transfer/TBE + transfer index), consensus trees
+  (strict / majority-rule / extended). Population genetics: allele/genotype
   frequencies (biallelic and multi-allelic), minor allele frequency (MAF) + MAF
   filtering, Hardy-Weinberg equilibrium (chi-square, exact, X-linked,
   multi-allelic), Fst / F-statistics (Wright, Hudson, Weir-Cockerham, Nei Gst),
@@ -23,7 +24,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-phylo-popgen — phylogeny + population genetics
 
-Routing + orchestration skill for the **Phylogenetics** (15) and **Population** (37) servers = **52 tools**.
+Routing + orchestration skill for the **Phylogenetics** (18) and **Population** (37) servers = **55 tools**.
 It picks the right tool for a tree-building or popgen question and gives a **dual-mode** recipe
 (MCP tool calls **and** the equivalent `Seqeron.Genomics` C# `Method ID`s).
 
@@ -45,10 +46,11 @@ It picks the right tool for a tree-building or popgen question and gives a **dua
 | Pairwise **distance matrix** of aligned seqs | `distance_matrix` / `PhylogeneticAnalyzer.CalculateDistanceMatrix` |
 | Evolutionary **distance between two** aligned seqs | `pairwise_distance` / `PhylogeneticAnalyzer.CalculatePairwiseDistance` |
 | **Serialize / parse** Newick | `to_newick` / `.ToNewick` · `parse_newick` / `.ParseNewick` |
-| Tree **stats** (height / total length / leaves) | `tree_depth` `.GetTreeDepth` · `tree_length` `.CalculateTreeLength` · `tree_leaves` `.GetLeaves` |
+| Tree **stats** (height / total length / leaves) | `tree_depth` `.GetTreeDepth` · `tree_length` `.CalculateTreeLength` · `tree_leaves` `.GetLeaves` · per-node depth (Bio.Phylo `depths()`) `node_depths` `.GetNodeDepths` |
 | **MRCA** / path length between taxa | `mrca` `.FindMRCA` · `patristic_distance` `.PatristicDistance` |
 | **Compare two trees** (topology distance) | rooted `robinson_foulds_distance` `.RobinsonFouldsDistance` · unrooted + normalized `unrooted_robinson_foulds_distance` `.CalculateUnrootedRobinsonFoulds` / `.CalculateNormalizedUnrootedRobinsonFoulds` |
-| **Clade support** (resampling) | `bootstrap_support` `.Bootstrap` (Felsenstein or TBE, codon blocks) · `transfer_bootstrap_support` `.TransferBootstrapSupport` (TBE from replicate trees you supply) |
+| **Clade support** (resampling) | `bootstrap_support` `.Bootstrap` (Felsenstein or TBE, codon blocks) · `transfer_bootstrap_support` `.TransferBootstrapSupport` (TBE from replicate trees you supply) · `transfer_bootstrap_statistics` `.TransferBootstrapStatistics` (booster average transfer distance per branch + transfer index per taxon) |
+| **Consensus tree** of replicate / candidate trees (strict, majority-rule p, extended) | `consensus_tree` `.ConsensusTree` |
 | **Allele frequencies** from genotype counts · **any number of alleles** | `allele_frequencies` `.CalculateAlleleFrequencies(AA,Aa,aa)` · `multiallelic_allele_frequencies` `.CalculateAlleleFrequencies(calls)` |
 | **MAF** from a genotype vector · **multi-allelic MAF** · **filter** variants by MAF | `minor_allele_frequency` `.CalculateMAF` · `multiallelic_minor_allele_frequency` `.CalculateMultiallelicMAF` · `filter_variants_by_maf` `.FilterByMAF` |
 | **Observed heterozygosity** from individuals' genotypes | `observed_heterozygosity` / `.CalculateObservedHeterozygosity` |
@@ -98,7 +100,7 @@ Envelope: none guarded. Caveat: alpha — validate before any decision use.
 2. **[MCP]** `hardy_weinberg_test`(variantId, observedHomozygousMajor, observedHeterozygous, observedHomozygousMinor, significanceLevel=0.05, `method`=`chisquare`|`exact`|`midp`) → `expectedHomozygousMajor/expectedHeterozygous/expectedHomozygousMinor`, `chiSquare`, `pValue`, `inEquilibrium`.
    `exact` is Wigginton et al. 2005 (as PLINK `--hardy`); prefer it for small counts or rare alleles.
 3. **X-chromosome:** `hardy_weinberg_x_test`(maleA, maleB, femaleAA, femaleAB, femaleBB, method=`exact`|`midp`|`chisquare`) — Graffelman & Weir 2016; the null includes equal allele frequencies in males and females.
-4. **More than two alleles:** `hardy_weinberg_multiallelic_test`(genotypeCounts lower-triangular, optional `maleAlleleCounts` for X, `method`=`exact` (Louis & Dempster full enumeration) | `montecarlo` (Guo & Thompson; `permutations`, `seed`)); `maxTables` bounds the exact enumeration.
+4. **More than two alleles:** `hardy_weinberg_multiallelic_test`(genotypeCounts lower-triangular, optional `maleAlleleCounts` for X, `method`=`exact` (Louis & Dempster full enumeration) | `montecarlo` (Guo & Thompson; `permutations`, `seed`)); `maxTables` bounds the exact enumeration (≤ 2e8, plus a 2e9-step budget for very many alleles); Monte Carlo needs `permutations × (2N + k) ≤ 1e9` (lower `permutations` above about 5000 individuals).
 - **[C# API]** `.CalculateAlleleFrequencies(nAA,nAa,naa)` → `.TestHardyWeinberg(id,AA,Aa,aa,alpha,method)` · `.TestHardyWeinbergXLinked` · `.TestHardyWeinbergMultiallelic`.
 - **Cross-check:** HWE-expected `2pqn` should use the same `p` from step 1; for `chisquare` `inEquilibrium` ⇔ `pValue ≥ α` (1 df χ²); the exact P-value is never smaller than the exact probability of the observed table.
 
@@ -132,7 +134,7 @@ Envelope: none guarded. Caveat: alpha — validate before any decision use.
 5. `integrated_haplotype_score` is the low-level variant taking **precomputed EHH curves**; `scan_selection_signals` combines Tajima's D / Fst / iHS you computed per region (P-values: two-sided normal tail for D and iHS, `null` for Fst).
 
 ### (g) Genotypes → ancestry / ROH
-- `estimate_ancestry`(individuals, referencePops, algorithm=`block`|`em`, bootstrapReplicates) — supervised ADMIXTURE (binomial maximum likelihood, block-bootstrap standard errors on request); `estimate_ancestry_unsupervised`(individuals, populations=K, seed, …) — joint estimation of proportions and K ancestral allele-frequency vectors (a seed-dependent local maximum; labels `K1..Kk` are arbitrary). `populationLabels` = ADMIXTURE `--supervised` (labelled individuals fixed, frequencies estimated from all); `crossValidationFolds`=5 reports the `--cv` error (compare K = 1, 2, …, take the minimum); `lambda`/`epsilon` = penalized estimation (`-l`/`-e`, also on `estimate_ancestry`).
+- `estimate_ancestry`(individuals, referencePops, algorithm=`block`|`em`, bootstrapReplicates) — supervised ADMIXTURE (binomial maximum likelihood, block-bootstrap standard errors on request; every individual needs one genotype per panel SNP); `estimate_ancestry_unsupervised`(individuals, populations=K, seed, …) — joint estimation of proportions and K ancestral allele-frequency vectors (a seed-dependent local maximum; labels `K1..Kk` are arbitrary). `populationLabels` = ADMIXTURE `--supervised` (labelled individuals fixed, frequencies estimated from all); `crossValidationFolds`=5 reports the `--cv` error (compare K = 1, 2, …, take the minimum); `lambda`/`epsilon` = penalized estimation (`-l`/`-e`, also on `estimate_ancestry`).
 - `runs_of_homozygosity`(genotypes=[{position, genotype}…], method=`plink`|`consecutive`, …) — PLINK `--homozyg` scanning window (default) or the detectRUNS consecutive-runs method; `inbreeding_from_roh`(rohSegments, genomeLength) → F_ROH = Σ(end−start)/L_AUTO (`null` for a non-positive length).
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)

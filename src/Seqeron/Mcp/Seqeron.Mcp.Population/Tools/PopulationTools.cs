@@ -231,14 +231,14 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "hardy_weinberg_multiallelic_test", Title = "Population — Hardy-Weinberg Test (multi-allelic)", ReadOnly = true)]
-    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).")]
+    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir). Work is bounded: exact fails beyond maxTables tables or 2e9 enumeration steps; Monte Carlo needs permutations x (2N + alleles) <= 1e9 (default permutations: up to about 5000 individuals).")]
     public static HardyWeinbergMultiallelicTestResult HardyWeinbergMultiallelicTest(
         [Description("Variant identifier.")] string variantId,
         [Description("Lower-triangular genotype counts; row i holds genotypes {j, i}, j = 0..i: [[AA], [AB, BB], [AC, BC, CC]]. Female genotypes for an X marker.")] int[][] genotypeCounts,
         [Description("X-chromosomal markers only: males carrying each allele.")] int[]? maleAlleleCounts = null,
         [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
         [Description("exact (default) or montecarlo.")] string? method = "exact",
-        [Description("Monte Carlo replicates (default 100000, at most 10000000).")] int permutations = 100_000,
+        [Description("Monte Carlo replicates (default 100000, at most 10000000; permutations x (2N + alleles) at most 1000000000).")] int permutations = 100_000,
         [Description("Monte Carlo seed (default 1).")] int seed = 1,
         [Description("Largest number of tables the exact test may enumerate (default 20000000, at most 200000000).")] long maxTables = 20_000_000)
     {
@@ -251,8 +251,9 @@ public class PopulationTools
         // Bounds on the work of one server call.
         if (permutations > 10_000_000)
             throw new ArgumentException("permutations is limited to 10000000.", nameof(permutations));
-        if (maxTables > 200_000_000)
-            throw new ArgumentException("maxTables is limited to 200000000.", nameof(maxTables));
+        if (maxTables > PopulationGeneticsAnalyzer.MaxMultiallelicExactTables)
+            throw new ArgumentException(
+                $"maxTables is limited to {PopulationGeneticsAnalyzer.MaxMultiallelicExactTables}.", nameof(maxTables));
 
         PopulationGeneticsAnalyzer.MultiallelicHardyWeinbergResult r;
         try
@@ -523,7 +524,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "ihs_from_haplotypes", Title = "Population — iHS from phased haplotypes", ReadOnly = true)]
-    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined.")]
+    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined. Optional isAccessible (scikit-allel is_accessible) makes marker distances the accessible fraction of each gap.")]
     public static HaplotypeIhsResult IhsFromHaplotypes(
         [Description("Phased haplotypes, one string per chromosome; equal length, one character per marker.")] string[] haplotypes,
         [Description("Marker positions (strictly increasing), one per character.")] int[] positions,
@@ -535,7 +536,8 @@ public class PopulationTools
         [Description("Null result when a gap wider than this is crossed (default 200000); null disables.")] double? maxGap = 200000,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible): element i is the base at 1-based position i + 1, longer than the last position. Distances between markers are then the accessible fraction of each gap (gapScale is not applied; maxGap still uses the physical gap).")] bool[]? isAccessible = null)
     {
         var options = new PopulationGeneticsAnalyzer.IhsOptions
         {
@@ -544,6 +546,7 @@ public class PopulationTools
             MinMaf = minMaf,
             GapScale = gapScale,
             MaxGap = maxGap,
+            IsAccessible = isAccessible,
             MissingData = ParseMissingHandling(missingAlleleHandling),
             MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
         };
@@ -655,7 +658,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "xpehh_scan", Title = "Population — XP-EHH scan between two populations", ReadOnly = true)]
-    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined.")]
+    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined. Optional isAccessible (scikit_allel method) makes marker distances the accessible fraction of each gap.")]
     public static XpEhhScanResult XpehhScan(
         [Description("Phased haplotypes of population 1, one string per chromosome.")] string[] haplotypes1,
         [Description("Phased haplotypes of population 2 (any number of chromosomes).")] string[] haplotypes2,
@@ -668,7 +671,8 @@ public class PopulationTools
         [Description("Stop at the first marker at least this far from the core; null disables (default).")] double? maxExtend = null,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles (scikit_allel only): assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible; method scikit_allel only): element i is the base at 1-based position i + 1, longer than the last position; marker distances become the accessible fraction of each gap (gapScale not applied).")] bool[]? isAccessible = null)
     {
         var parsed = NormalizeOption(method) switch
         {
@@ -680,6 +684,7 @@ public class PopulationTools
             new PopulationGeneticsAnalyzer.XpEhhOptions
             {
                 Method = parsed, MinEhh = minEhh, IncludeEdges = includeEdges, GapScale = gapScale, MaxGap = maxGap, MaxExtend = maxExtend,
+                IsAccessible = isAccessible,
                 MissingData = ParseMissingHandling(missingAlleleHandling),
                 MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
             }, mapPositions);
@@ -843,9 +848,9 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "estimate_ancestry", Title = "Population — Estimate Ancestry", ReadOnly = true)]
-    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.")]
+    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, an individual's genotype count differs from the panels, or an individual has no informative genotype.")]
     public static EstimateAncestryResult EstimateAncestry(
-        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). An individual whose genotype count differs from the panels is skipped (an error with bootstrap).")] IndividualItem[] individuals,
+        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). Every individual needs one value per panel SNP.")] IndividualItem[] individuals,
         [Description("Reference populations with per-SNP allele-1 frequencies in [0,1].")] RefPopItem[] referencePops,
         [Description("Maximum iterations per individual (default 100, at most 100000).")] int maxIterations = 100,
         [Description("Optimizer: block (default; ADMIXTURE block relaxation) or em (FRAPPE EM, converges slowly).")] string algorithm = "block",
