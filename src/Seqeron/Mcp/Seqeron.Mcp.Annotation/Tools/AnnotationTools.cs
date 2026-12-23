@@ -719,7 +719,7 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,

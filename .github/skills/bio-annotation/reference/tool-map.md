@@ -324,7 +324,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_orthologs` | X | Best-hit ortholog pairs | `ComparativeGenomics.FindOrthologs` |
 | `find_reciprocal_best_hits` | X | RBH pairs | `ComparativeGenomics.FindReciprocalBestHits` |
 | `find_syntenic_blocks` | X | Collinear ortholog runs | `ComparativeGenomics.FindSyntenicBlocks` |
-| `find_conserved_clusters` | X | Common-interval gene clusters | `ComparativeGenomics.FindConservedClusters` |
+| `find_conserved_clusters` | X | Common-interval gene clusters; gene teams (maxGap > 0) | `ComparativeGenomics.FindConservedClusters` |
 | `generate_dot_plot` | X | Matching k-mer coordinates | `ComparativeGenomics.GenerateDotPlot` |
 | `reversal_distance` | X | Exact reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
 

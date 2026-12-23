@@ -572,7 +572,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (90 tools)
+## MolTools (94 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -626,6 +626,10 @@
 | `mrna_codon_design` | `MrnaCodonStructure.Design` | [doc](../../mcp/tools/moltools/mrna_codon_design.md) |
 | `mrna_codon_mfe` | `MrnaCodonStructure.CalculateMfeNoDangles` | [doc](../../mcp/tools/moltools/mrna_codon_mfe.md) |
 | `mrna_codon_score` | `MrnaCodonStructure.CalculateObjective` | [doc](../../mcp/tools/moltools/mrna_codon_score.md) |
+| `mrna_construct_assemble` | `MrnaConstructAssembler.Assemble` | [doc](../../mcp/tools/moltools/mrna_construct_assemble.md) |
+| `mrna_construct_gc_report` | `MrnaConstructAssembler.AnalyzeGc` | [doc](../../mcp/tools/moltools/mrna_construct_gc_report.md) |
+| `mrna_construct_junction_screen` | `MrnaConstructAssembler.ScreenJunctions` | [doc](../../mcp/tools/moltools/mrna_construct_junction_screen.md) |
+| `mrna_construct_verify_round_trip` | `MrnaConstructAssembler.VerifyRoundTrip` | [doc](../../mcp/tools/moltools/mrna_construct_verify_round_trip.md) |
 | `mrna_degscore` | `MrnaStability.CalculateDegScore` | [doc](../../mcp/tools/moltools/mrna_degscore.md) |
 | `mrna_immunostim_profile` | `MrnaImmunostim.Analyze` | [doc](../../mcp/tools/moltools/mrna_immunostim_profile.md) |
 | `mrna_ivt_assess_linearization` | `MrnaIvtTemplate.AssessLinearization` | [doc](../../mcp/tools/moltools/mrna_ivt_assess_linearization.md) |

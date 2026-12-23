@@ -879,7 +879,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.FindConservedClusters",
     "docPath": "docs/mcp/tools/analysis/find_conserved_clusters.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L915"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
     "tool": "find_degenerate_motif",
@@ -2258,7 +2258,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.FindConservedElements",
     "docPath": "docs/mcp/tools/annotation/find_conserved_elements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1222"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "find_cpg_islands",
@@ -4114,6 +4114,34 @@
     "methodId": "MrnaCodonStructure.CalculateObjective",
     "docPath": "docs/mcp/tools/moltools/mrna_codon_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171"
+  },
+  {
+    "tool": "mrna_construct_assemble",
+    "server": "MolTools",
+    "methodId": "MrnaConstructAssembler.Assemble",
+    "docPath": "docs/mcp/tools/moltools/mrna_construct_assemble.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L151"
+  },
+  {
+    "tool": "mrna_construct_gc_report",
+    "server": "MolTools",
+    "methodId": "MrnaConstructAssembler.AnalyzeGc",
+    "docPath": "docs/mcp/tools/moltools/mrna_construct_gc_report.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L599"
+  },
+  {
+    "tool": "mrna_construct_junction_screen",
+    "server": "MolTools",
+    "methodId": "MrnaConstructAssembler.ScreenJunctions",
+    "docPath": "docs/mcp/tools/moltools/mrna_construct_junction_screen.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561"
+  },
+  {
+    "tool": "mrna_construct_verify_round_trip",
+    "server": "MolTools",
+    "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
+    "docPath": "docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L506"
   },
   {
     "tool": "mrna_degscore",
