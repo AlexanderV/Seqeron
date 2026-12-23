@@ -639,9 +639,9 @@ public class MetagenomicsMetamorphicTests
     [Description("INV: each contig is matched against the reference set independently, so reordering the contigs yields the same set of (contig, gene) hits.")]
     public void Resistance_ContigOrder_Invariant()
     {
-        var forward = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbLarge)
+        var forward = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbLarge, wordSize: 8)
             .Select(h => (h.ContigId, h.ResistanceGene)).ToHashSet();
-        var reversed = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs.Reverse(), ResDbLarge)
+        var reversed = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs.Reverse(), ResDbLarge, wordSize: 8)
             .Select(h => (h.ContigId, h.ResistanceGene)).ToHashSet();
 
         reversed.Should().BeEquivalentTo(forward, because: "per-contig matching does not depend on contig order");
@@ -655,8 +655,8 @@ public class MetagenomicsMetamorphicTests
     [Description("SUB: adding reference genes can only let more contigs match, so the larger DB's hit set is a superset of the smaller DB's.")]
     public void Resistance_LargerDatabase_MoreHits()
     {
-        var small = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbSmall).Select(h => h.ContigId).ToHashSet();
-        var large = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbLarge).Select(h => h.ContigId).ToHashSet();
+        var small = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbSmall, wordSize: 8).Select(h => h.ContigId).ToHashSet();
+        var large = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(ResContigs, ResDbLarge, wordSize: 8).Select(h => h.ContigId).ToHashSet();
 
         small.IsSubsetOf(large).Should().BeTrue(because: "the larger DB still contains every reference of the smaller one");
         large.Count.Should().BeGreaterThan(small.Count, because: "adding GeneB makes contig c2 a hit");

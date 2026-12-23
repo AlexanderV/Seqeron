@@ -42,6 +42,9 @@ public record GeneInput(string GeneId, string Sequence);
 /// <summary>Resistance-gene database entry (motif → name/antibiotic class).</summary>
 public record ResistanceDatabaseEntry(string Motif, string Name, string AntibioticClass);
 
+/// <summary>Reference resistance gene (nucleotide) for the ResFinder-style search.</summary>
+public record ReferenceGeneEntry(string GeneId, string Sequence, string Name, string AntibioticClass);
+
 /// <summary>Genome (id + ordered list of genes) for pan-genome tools.</summary>
 public record GenomeInput(string GenomeId, IReadOnlyList<GeneInput> Genes);
 
@@ -84,12 +87,23 @@ public record FunctionalDiversityResult(
     double FunctionalDiversity,
     IReadOnlyList<PathwayCountItem> PathwayCounts);
 
-/// <summary>One predicted resistance-gene hit.</summary>
+/// <summary>One resistance-gene hit. <c>Coverage</c> and coordinates are set by the referenceGenes and
+/// proteinModels searches; <c>Category</c>, <c>BitScore</c> and <c>EValue</c> by the proteinModels search.</summary>
 public record ResistanceGeneItem(
     string GeneId,
     string ResistanceGene,
     string AntibioticClass,
-    double Identity);
+    double Identity,
+    double? Coverage = null,
+    int? QueryStart = null,
+    int? QueryEnd = null,
+    int? ReferenceStart = null,
+    int? ReferenceEnd = null,
+    bool? ReverseStrand = null,
+    string? ReferenceId = null,
+    string? Category = null,
+    double? BitScore = null,
+    double? EValue = null);
 
 /// <summary>Result of find_resistance_genes.</summary>
 public record FindResistanceGenesResult(IReadOnlyList<ResistanceGeneItem> Items);

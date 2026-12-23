@@ -220,24 +220,56 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Search genes for antibiotic-resistance markers via motif containment
-    /// against a resistance database.
+    /// Antibiotic-resistance detection: exact markers, ResFinder-style gene search, or CARD RGI protein
+    /// homolog model, depending on which database is supplied.
     /// </summary>
     [McpServerTool(Name = "find_resistance_genes", Title = "Metagenomics — Resistance Gene Search", ReadOnly = true)]
-    [Description("Search nucleotide genes for antibiotic-resistance markers via motif containment against a resistance database; reports the gene id, hit name, antibiotic class, and identity.")]
+    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: megablast-like alignment of both strands, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: Perfect / Strict (bit score >= model cut-off) / Loose).")]
     public static FindResistanceGenesResult FindResistanceGenes(
-        [Description("Genes to scan (gene id + nucleotide sequence).")] IReadOnlyList<GeneInput> genes,
-        [Description("Resistance database entries (motif + name + antibiotic class).")] IReadOnlyList<ResistanceDatabaseEntry> resistanceDatabase)
+        [Description("Queries (gene/contig id + sequence): nucleotide, or protein with proteinModels.")] IReadOnlyList<GeneInput> genes,
+        [Description("Exact marker entries (motif + name + antibiotic class).")] IReadOnlyList<ResistanceDatabaseEntry>? resistanceDatabase = null,
+        [Description("Reference resistance genes (geneId, nucleotide sequence, name, antibioticClass), e.g. ResFinder.")] IReadOnlyList<ReferenceGeneEntry>? referenceGenes = null,
+        [Description("CARD-style protein models (id, proteinSequence, name, antibioticClass, bitScoreCutoff).")] IReadOnlyList<MetagenomicsAnalyzer.ResistanceModel>? proteinModels = null,
+        [Description("referenceGenes: minimum identity 0-1 (default 0.90).")] double identityThreshold = MetagenomicsAnalyzer.DefaultResistanceIdentityThreshold,
+        [Description("referenceGenes: minimum reference coverage 0-1 (default 0.60).")] double coverageThreshold = MetagenomicsAnalyzer.DefaultResistanceCoverageThreshold,
+        [Description("referenceGenes: exact seed length (default 28, megablast).")] int wordSize = MetagenomicsAnalyzer.DefaultResistanceWordSize,
+        [Description("referenceGenes: overlap at which two hits compete (default 30, ResFinder acq_overlap).")] int allowedOverlap = MetagenomicsAnalyzer.DefaultResistanceAllowedOverlap,
+        [Description("proteinModels: also report Loose hits.")] bool includeLoose = false)
     {
-        var dict = new Dictionary<string, (string Name, string AntibioticClass)>(resistanceDatabase.Count);
-        foreach (var e in resistanceDatabase)
-            dict[e.Motif] = (e.Name, e.AntibioticClass);
+        int databases = (resistanceDatabase is null ? 0 : 1) + (referenceGenes is null ? 0 : 1) + (proteinModels is null ? 0 : 1);
+        if (databases != 1)
+            throw new ArgumentException("Supply exactly one of resistanceDatabase, referenceGenes or proteinModels.", nameof(resistanceDatabase));
 
         var inputs = genes.Select(g => (g.GeneId, g.Sequence));
-        var hits = MetagenomicsAnalyzer.FindResistanceGenes(inputs, dict)
-            .Select(t => new ResistanceGeneItem(t.GeneId, t.ResistanceGene, t.AntibioticClass, t.Identity))
-            .ToList();
-        return new FindResistanceGenesResult(hits);
+        IEnumerable<ResistanceGeneItem> items;
+        if (referenceGenes is not null)
+        {
+            items = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(
+                    inputs, referenceGenes.Select(r => (r.GeneId, r.Sequence, r.Name, r.AntibioticClass)),
+                    identityThreshold, coverageThreshold, wordSize, allowedOverlap)
+                .Select(h => new ResistanceGeneItem(h.ContigId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
+                    h.Coverage, h.QueryStart, h.QueryEnd, h.ReferenceStart, h.ReferenceEnd, h.IsReverseStrand, h.ReferenceId));
+        }
+        else if (proteinModels is not null)
+        {
+            items = MetagenomicsAnalyzer.FindResistanceGenesByProteinHomology(inputs, proteinModels, includeLoose)
+                .Select(h => new ResistanceGeneItem(h.GeneId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
+                    h.Coverage, ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue));
+        }
+        else
+        {
+            var dict = new Dictionary<string, (string Name, string AntibioticClass)>(resistanceDatabase!.Count);
+            foreach (var e in resistanceDatabase)
+            {
+                if (!dict.TryAdd(e.Motif, (e.Name, e.AntibioticClass)))
+                    throw new ArgumentException($"Duplicate motif '{e.Motif}' in the resistance database.", nameof(resistanceDatabase));
+            }
+
+            items = MetagenomicsAnalyzer.FindResistanceGenes(inputs, dict)
+                .Select(t => new ResistanceGeneItem(t.GeneId, t.ResistanceGene, t.AntibioticClass, t.Identity));
+        }
+
+        return new FindResistanceGenesResult(items.ToList());
     }
 
     /// <summary>

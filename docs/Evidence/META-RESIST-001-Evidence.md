@@ -78,6 +78,13 @@
 
 ---
 
+### Reference code opened in the 2026-12-23 review
+
+- PyPI `cgecore` 2.0.1 `blaster/blaster.py` (ResFinder hit selection, identity and coverage formulas) and PyPI `resfinder` 4.7.3 (`run_resfinder.py`, `cge/resfinder.py`, `cge/config.py`: identity 0.8, coverage 0.6, `acq_overlap` 30).
+- arpcard/rgi `app/HomologModel.py`, `app/Base.py`, `app/Blast.py`, `app/Diamond.py`, `app/MainBase.py` (raw.githubusercontent.com).
+- Oracle `tools/review/oracles/B17/resistance_oracle.py` (runs `Blaster` with BLAST+ 2.12.0).
+- Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Zankari et al. (2012)
@@ -112,12 +119,7 @@ coverage = window / reference-length), not from any hard-coded gene list.
 
 ## Assumptions
 
-1. **ASSUMPTION: Gapless (ungapped) alignment model** — The detector locates the best *ungapped*
-   alignment (reference slid across the contig, no insertions/deletions). ResFinder uses full
-   gapped BLAST; the BLAST identity formula (matches / alignment columns) is identical for the
-   gapless case (no gap columns). This affects output only for genes whose true alignment to the
-   contig requires indels; for substitution-only divergence and contig-edge truncation (the cases
-   the coverage floor targets) it is exact. Documented as a scope simplification.
+None for the alignment model (gapped local alignment on both strands). Declared differences from the reference programs are listed in the algorithm document §5.4.
 
 ---
 
@@ -128,7 +130,7 @@ coverage = window / reference-length), not from any hard-coded gene list.
 3. **MUST Test:** Contig-edge partial hit (coverage < 1) still scored by reference length; passes if ≥ coverage threshold. — Evidence: Zankari (2012) 2/5 rule; Sci Rep (2023) edge rationale.
 4. **MUST Test:** Below identity threshold → not reported. — Evidence: Zankari (2012) noise/fragment rule.
 5. **MUST Test:** Below coverage threshold → not reported. — Evidence: Zankari (2012) coverage floor.
-6. **MUST Test:** Best-matching gene only (highest identity) reported per contig. — Evidence: Zankari (2012) "best-matching genes"; RGI best hit.
+6. **MUST Test:** Best-matching gene only (identity × coverage) reported per contig locus. — Evidence: Zankari (2012) "best-matching genes"; RGI best hit.
 7. **MUST Test:** Default thresholds equal ResFinder values (0.90 ID / 0.60 cov). — Evidence: ResFinder web service / GitHub README.
 8. **SHOULD Test:** null/empty/invalid-threshold inputs raise the documented exceptions. — Rationale: contract robustness.
 9. **COULD Test:** tie-break by coverage when identity ties. — Rationale: deterministic selection.
@@ -147,5 +149,7 @@ coverage = window / reference-length), not from any hard-coded gene list.
 ---
 
 ## Change History
+
+- **2026-12-23**: review B17: gapped two-strand search and ResFinder selection; RGI homolog model.
 
 - **2026-06-13**: Initial documentation.

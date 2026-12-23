@@ -23,6 +23,8 @@ namespace Seqeron.Mcp.Metagenomics;
 [JsonSerializable(typeof(IReadOnlyList<MetagenomicsAnalyzer.FunctionalReference>))]
 [JsonSerializable(typeof(IReadOnlyList<GeneInput>))]
 [JsonSerializable(typeof(IReadOnlyList<ResistanceDatabaseEntry>))]
+[JsonSerializable(typeof(IReadOnlyList<ReferenceGeneEntry>))]
+[JsonSerializable(typeof(IReadOnlyList<MetagenomicsAnalyzer.ResistanceModel>))]
 [JsonSerializable(typeof(IReadOnlyList<GenomeInput>))]
 [JsonSerializable(typeof(IReadOnlyList<MetagenomicsAnalyzer.TaxonomicClassification>))]
 [JsonSerializable(typeof(IReadOnlyList<MetagenomicsAnalyzer.FunctionalAnnotation>))]

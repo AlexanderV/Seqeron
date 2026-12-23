@@ -1545,11 +1545,11 @@ public class MetagenomicsProperties
         Gen.Choose(0, int.MaxValue).Select(seed =>
         {
             var rng = new Random(seed);
-            const string aa = "ACDEFGHIKLMNPQRSTVWY";
+            const string bases = "ACGT";
             string Rand(int n)
             {
                 var c = new char[n];
-                for (int i = 0; i < n; i++) c[i] = aa[rng.Next(aa.Length)];
+                for (int i = 0; i < n; i++) c[i] = bases[rng.Next(bases.Length)];
                 return new string(c);
             }
             var sigs = FunctionDb.Keys.ToList();
@@ -1693,25 +1693,26 @@ public class MetagenomicsProperties
     #region META-RESIST-001: P: hit matches resistance DB; R: identity ∈ (0,1]; D: deterministic
 
     // FindResistanceGenes reports a hit when a resistance-marker motif is contained in a gene; the
-    // reported name/class come from the matching DB entry and identity = motifLen / geneLen.
+    // reported name/class come from the matching DB entry and identity is that of the exact match (1).
+    // Either strand is searched.
 
     private static readonly IReadOnlyDictionary<string, (string Name, string AntibioticClass)> ResistanceDb =
         new Dictionary<string, (string, string)>
         {
-            ["BLA"] = ("blaTEM", "beta-lactam"),
-            ["TET"] = ("tetA", "tetracycline"),
-            ["VAN"] = ("vanA", "glycopeptide"),
+            ["ATGAGTATTCAA"] = ("blaTEM", "beta-lactam"),
+            ["ATGAAATCTAAC"] = ("tetA", "tetracycline"),
+            ["ATGAATAGAATA"] = ("vanA", "glycopeptide"),
         };
 
     private static Arbitrary<(string GeneId, string Seq)[]> ResistanceGenesArbitrary() =>
         Gen.Choose(0, int.MaxValue).Select(seed =>
         {
             var rng = new Random(seed);
-            const string aa = "ACDEFGHIKLMNPQRSTVWY";
+            const string bases = "ACGT";
             string Rand(int n)
             {
                 var c = new char[n];
-                for (int i = 0; i < n; i++) c[i] = aa[rng.Next(aa.Length)];
+                for (int i = 0; i < n; i++) c[i] = bases[rng.Next(bases.Length)];
                 return new string(c);
             }
             var motifs = ResistanceDb.Keys.ToList();
@@ -1721,6 +1722,8 @@ public class MetagenomicsProperties
             {
                 // Embed a motif in some genes; leave others to chance.
                 string body = rng.Next(2) == 0 ? motifs[rng.Next(motifs.Count)] : "";
+                if (body.Length > 0 && rng.Next(2) == 0)
+                    body = DnaSequence.GetReverseComplementString(body);
                 genes[i] = ($"g{i}", Rand(rng.Next(6)) + body + Rand(rng.Next(6)));
             }
             return genes;
@@ -1728,7 +1731,7 @@ public class MetagenomicsProperties
 
     /// <summary>
     /// INV-1 (P + R): every hit's name/class come from a DB entry whose motif is contained in the
-    /// gene, with identity in (0,1].
+    /// gene (on either strand), with identity 1.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Resistance_HitsMatchDatabase()
@@ -1738,9 +1741,10 @@ public class MetagenomicsProperties
             var byId = genes.ToDictionary(g => g.GeneId, g => g.Seq);
             var hits = MetagenomicsAnalyzer.FindResistanceGenes(genes.Select(g => (g.GeneId, g.Seq)), ResistanceDb).ToList();
             bool ok = hits.All(h =>
-                h.Identity is > 0.0 and <= 1.0 &&
+                h.Identity == 1.0 &&
                 ResistanceDb.Any(kv => kv.Value.Name == h.ResistanceGene && kv.Value.AntibioticClass == h.AntibioticClass
-                                       && byId[h.GeneId].Contains(kv.Key, StringComparison.Ordinal)));
+                                       && (byId[h.GeneId].Contains(kv.Key, StringComparison.Ordinal)
+                                           || byId[h.GeneId].Contains(DnaSequence.GetReverseComplementString(kv.Key), StringComparison.Ordinal))));
             return ok.Label("a resistance hit did not match a contained DB motif");
         });
     }
@@ -1753,7 +1757,7 @@ public class MetagenomicsProperties
     [Category("Property")]
     public void Resistance_EmbeddedMotif_IsReported()
     {
-        var genes = new[] { ("g1", "AKBLAQR"), ("g2", "AKDEFGH") };
+        var genes = new[] { ("g1", "CCATGAGTATTCAAGG"), ("g2", "CCCCCCGGGGGGCCCC") };
         var hits = MetagenomicsAnalyzer.FindResistanceGenes(genes, ResistanceDb).ToList();
         Assert.Multiple(() =>
         {

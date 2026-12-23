@@ -686,8 +686,8 @@ public class MetagenomicsCombinatorialTests
     // Dimensions: dbSize(3) × identity(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
     //
     // Model (ResFinder; Zankari 2012): a contig's best ungapped match to each reference gene gives a
-    // percent identity (identical positions / alignment length) and reference coverage; a gene is
-    // reported only when both clear their thresholds, with the single best-matching reference per contig.
+    // percent identity (identical columns / alignment columns) and reference coverage; a gene is
+    // reported only when both clear their thresholds, with one best reference per contig locus.
     //
     // Axis mapping (documented): dbSize → reference-database size; identity → the identity threshold.
     // Engineered construct: a contig embedding a reference copy with interior mismatches ⇒ 85% identity,
@@ -695,7 +695,7 @@ public class MetagenomicsCombinatorialTests
     // threshold ≤ 0.85, independent of how many decoy references are present.
     // ═══════════════════════════════════════════════════════════════════════
 
-    private const string ResistRef = "ACGTACGTACGTACGTACGT"; // 20 nt reference resistance gene
+    private const string ResistRef = "ATGGCTAGCAGGTTCCACGT"; // 20 nt reference resistance gene (not self-complementary)
 
     [Test, Combinatorial]
     public void MetaResist_DetectsResistanceGene_AcrossDbSizeAndIdentity(
@@ -713,7 +713,7 @@ public class MetagenomicsCombinatorialTests
         while (refs.Count < dbSize) { refs.Add(($"decoy{d}", decoys[d], $"DCY{d}", "none")); d++; }
 
         var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(
-            new[] { ("contig1", contig) }, refs, identityThreshold: identity).ToList();
+            new[] { ("contig1", contig) }, refs, identityThreshold: identity, wordSize: 4, allowedOverlap: 0).ToList();
 
         bool expectHit = identity <= 0.85 + 1e-9;
         if (expectHit)
@@ -739,10 +739,10 @@ public class MetagenomicsCombinatorialTests
     {
         var refs = new[] { ("arr1", ResistRef, "ARR-1", "beta-lactam") };
 
-        MetagenomicsAnalyzer.FindAntibioticResistanceGenes(new[] { ("c", "GG" + ResistRef + "GG") }, refs, 1.0)
+        MetagenomicsAnalyzer.FindAntibioticResistanceGenes(new[] { ("c", "GG" + ResistRef + "GG") }, refs, 1.0, wordSize: 4, allowedOverlap: 0)
             .Should().ContainSingle(h => h.PercentIdentity >= 1.0 - 1e-9, "an exact copy is 100% identity");
 
-        MetagenomicsAnalyzer.FindAntibioticResistanceGenes(new[] { ("c", new string('G', 30)) }, refs, 0.8)
+        MetagenomicsAnalyzer.FindAntibioticResistanceGenes(new[] { ("c", new string('G', 30)) }, refs, 0.8, wordSize: 4)
             .Should().BeEmpty("an unrelated contig has no passing match");
     }
 

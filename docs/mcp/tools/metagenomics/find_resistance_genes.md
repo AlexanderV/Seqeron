@@ -14,34 +14,48 @@ Search genes for antibiotic-resistance markers.
 
 ## Description
 
-Scans each gene for antibiotic-resistance markers by simple substring (motif) containment
-against a resistance database. When a gene's sequence contains a database motif, a hit is
-reported with the entry's name, antibiotic class, and an identity of
-`motifLength / geneLength`. A gene may produce multiple hits (one per matching motif).
+Supply exactly one database:
+
+- `resistanceDatabase` — exact marker motifs; a hit is a complete, difference-free occurrence on either strand
+  (identity 1). Several motifs per gene are all reported.
+- `referenceGenes` — ResFinder acquired-gene search of nucleotide contigs (`FindAntibioticResistanceGenes`).
+- `proteinModels` — CARD RGI protein homolog model on protein queries
+  (`FindResistanceGenesByProteinHomology`): Perfect, Strict (bit score >= the model cut-off), Loose.
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L1562](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1562)
+- Algorithm: [Antibiotic_Resistance_Detection.md](../../../algorithms/Metagenomics/Antibiotic_Resistance_Detection.md)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genes` | GeneInput[] | Yes | Genes to scan. |
-| `resistanceDatabase` | ResistanceDatabaseEntry[] | Yes | `{ motif, name, antibioticClass }` entries. |
+| `genes` | GeneInput[] | Yes | Queries: nucleotide, or protein with `proteinModels`. |
+| `resistanceDatabase` | `{ motif, name, antibioticClass }`[] | one of three | Exact markers. |
+| `referenceGenes` | `{ geneId, sequence, name, antibioticClass }`[] | one of three | Resistance genes. |
+| `proteinModels` | `{ id, proteinSequence, name, antibioticClass, bitScoreCutoff }`[] | one of three | Protein models. |
+| `identityThreshold` | number | No (0.90) | `referenceGenes` only. |
+| `coverageThreshold` | number | No (0.60) | `referenceGenes` only. |
+| `wordSize` | integer | No (28) | `referenceGenes` only; shorter genes cannot be hit. |
+| `allowedOverlap` | integer | No (30) | `referenceGenes` only. |
+| `includeLoose` | boolean | No (false) | `proteinModels` only. |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items[].geneId` | string | Gene id of the hit. |
-| `items[].resistanceGene` | string | Matched database entry name. |
+| `items[].geneId` | string | Query id. |
+| `items[].resistanceGene` | string | Matched entry name. |
 | `items[].antibioticClass` | string | Antibiotic class. |
-| `items[].identity` | number | `motifLength / geneLength`. |
+| `items[].identity` | number | Identical columns / alignment columns (0–1). |
+| `items[].coverage` | number or null | Fraction of the reference covered. |
+| `items[].queryStart`, `queryEnd`, `referenceStart`, `referenceEnd`, `reverseStrand` | or null | `referenceGenes` hits (1-based). |
+| `items[].referenceId` | string or null | Reference gene / model id. |
+| `items[].category`, `bitScore`, `eValue` | or null | `proteinModels` hits. |
 
 ## Errors
 
-None. Genes with no motif match are omitted.
+Not exactly one database, a duplicate motif, a threshold outside [0, 1], `wordSize` < 1 or `allowedOverlap` < 0.
 
 ## Example
 
@@ -50,14 +64,14 @@ None. Genes with no motif match are omitted.
 
 **Response:**
 ```json
-{ "items": [ { "geneId": "g1", "resistanceGene": "blaX-like", "antibioticClass": "beta-lactam", "identity": 0.7 } ] }
+{ "items": [ { "geneId": "g1", "resistanceGene": "blaX-like", "antibioticClass": "beta-lactam", "identity": 1.0 } ] }
 ```
 
-Identity = 7 / 10 = 0.7.
+Identity = 7 identical columns / 7 alignment columns = 1.
 
 ## References
 
-- [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs) — `FindResistanceGenes`
+- [MetagenomicsAnalyzer.Resistance.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs)
 - Zankari E. et al. (2012) J. Antimicrob. Chemother. 67:2640 (ResFinder).
 
 ## See Also
