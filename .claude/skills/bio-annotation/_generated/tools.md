@@ -170,6 +170,7 @@
 | `aimer_bin_extension` | Annotation | `EpigeneticsAnalyzer.ExtendAimerBins` | [doc](../../../../docs/mcp/tools/annotation/aimer_bin_extension.md) |
 | `aimer_get_amr` | Annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_amr.md) |
 | `aimer_get_bin` | Annotation | `EpigeneticsAnalyzer.CallAimerBin` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_bin.md) |
+| `align_bisulfite_read_pairs` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReadPairs` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_read_pairs.md) |
 | `align_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | Annotation | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../../../docs/mcp/tools/annotation/align_mirna_to_target.md) |
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |
@@ -299,6 +300,7 @@
 | `merge_methylation_strands` | Annotation | `EpigeneticsAnalyzer.MergeStrands` | [doc](../../../../docs/mcp/tools/annotation/merge_methylation_strands.md) |
 | `merge_overlapping_svs` | Annotation | `StructuralVariantAnalyzer.MergeOverlappingSVs` | [doc](../../../../docs/mcp/tools/annotation/merge_overlapping_svs.md) |
 | `methylation_from_bisulfite` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite.md) |
+| `methylation_from_bisulfite_read_pairs` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md) |
 | `methylation_from_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | Annotation | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../../../docs/mcp/tools/annotation/methylation_profile.md) |
 | `mirna_seed_sequence` | Annotation | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../../../docs/mcp/tools/annotation/mirna_seed_sequence.md) |

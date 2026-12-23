@@ -55,8 +55,7 @@ public class AnnotateHistoneModificationsTests
     public void AnnotateHistoneModifications_MethodParameter_SelectsDecoder()
     {
         var input = new List<HistoneModificationInputDto> { Mod("H3K9me3", 0.9), Mod("H3K9ac", 0.9), Mod("H3K27ac", 0.9) };
-        Assert.That(AnnotationTools.AnnotateHistoneModifications(input, "SignatureTable").Annotations.Select(a => a.PredictedState),
-            Is.EqualTo(new[] { "Heterochromatin", "ActivePromoter", "ActiveEnhancer" }));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateHistoneModifications(input, "SignatureTable"));   // retired (R2-A7.3)
         Assert.That(AnnotationTools.AnnotateHistoneModifications(input, "Roadmap15").Annotations.Select(a => a.PredictedState),
             Is.EqualTo(new[] { "Heterochromatin", "LowSignal", "LowSignal" }));
         Assert.That(AnnotationTools.AnnotateHistoneModifications(input).Annotations.Select(a => a.PredictedState),

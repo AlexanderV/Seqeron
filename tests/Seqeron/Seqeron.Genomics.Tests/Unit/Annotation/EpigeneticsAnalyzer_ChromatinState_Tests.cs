@@ -97,15 +97,14 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
 
     // M7 — H3K9me3 alone → heterochromatin (Roadmap Het; Nicetto 2019)
     [Test]
-    public void PredictChromatinState_K9me3Only_Heterochromatin()
+    public void PredictChromatinState_K9me3Only_ZnfRepeats_NearTieWithHet()
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present,
-            method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present);
 
-        Assert.That(state, Is.EqualTo(ChromatinState.Heterochromatin),
-            "H3K9me3 marks constitutive heterochromatin (Roadmap Het) in the legacy signature table; the Roadmap18 model call is the near-tie ZNF/Rpts");
+        Assert.That(state, Is.EqualTo(ChromatinState.ZnfRepeats),
+            "H3K9me3 alone: Roadmap18 posterior ZNF/Rpts 0.4412 vs Het 0.4156 (numpy) - the near tie resolves to ZNF/Rpts");
     }
 
     // M8 — H3K4me3 + H3K27me3 → bivalent promoter (Roadmap TssBiv), not active or repressed

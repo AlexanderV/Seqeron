@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "IndexedFasta.Fetch",
-  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L233",
-  "description": "Fetch a region of an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' (1-based, inclusive), optionally reverse complemented.",
+  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L291",
+  "description": "Fetch a region of a FASTA or FASTQ file of the workspace (plain or BGZF) like 'samtools faidx' (1-based, inclusive), optionally reverse complemented.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "fastaHandle": {
         "type": "string",
-        "description": "Workspace handle of the uncompressed FASTA or FASTQ file",
+        "description": "Workspace handle of the FASTA or FASTQ file, plain or BGZF-compressed",
         "minLength": 1
       },
       "region": {
@@ -39,6 +39,14 @@
         "minimum": 1,
         "maximum": 1048576,
         "default": 65536
+      },
+      "gziHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "BGZF only: handle of the .gzi (default: fastaHandle + '.gzi' if it exists, else built in memory)",
+        "default": null
       }
     },
     "required": [
@@ -75,6 +83,13 @@
           "null"
         ],
         "description": "Handle of the .fai used; omitted if the file was indexed in memory"
+      },
+      "gziHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Handle of the .gzi used; omitted if none"
       }
     },
     "required": [

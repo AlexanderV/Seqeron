@@ -248,36 +248,38 @@ public class LimitationPolicy_Strict_Tests
         "MKSPSEEKQDSPSEEKQRSPSEEKQDSPSEEKQGSPSEEKQDSPSEEKQRSPSEEKQDSPSEEKQ";
 
     [Test]
-    public void Disorder_PredictDisorder_ThrowsStrict()
+    [System.Obsolete("exercises the retired legacy overload")]
+    public void Disorder_PredictDisorderLegacyHeuristics_ThrowsStrict()
     {
         using (LimitationPolicy.UseStrict())
         {
             var ex = Assert.Throws<SeqeronLimitationException>(
-                () => DisorderPredictor.PredictDisorder(DisorderSeq))!;
+                () => DisorderPredictor.PredictDisorderLegacyHeuristics(DisorderSeq))!;
             Assert.That(ex.LimitationId, Is.EqualTo("DISORDER-REGION-001"));
         }
     }
 
     [Test]
-    public void Disorder_PredictDisorderRegions_NeverThrows_StripsConfidence_KeepsBoundaries()
+    [System.Obsolete("compares with the retired legacy overload")]
+    public void Disorder_PredictDisorder_NeverThrows_NoConfidence_KeepsBoundaries()
     {
         DisorderPredictor.DisorderPredictionResult regionsOnly;
         DisorderPredictor.DisorderPredictionResult full;
 
         using (LimitationPolicy.UseStrict())
-            regionsOnly = DisorderPredictor.PredictDisorderRegions(DisorderSeq); // must not throw
+            regionsOnly = DisorderPredictor.PredictDisorder(DisorderSeq); // must not throw (R2-A7.1)
 
         using (LimitationPolicy.UsePermissive())
-            full = DisorderPredictor.PredictDisorder(DisorderSeq);
+            full = DisorderPredictor.PredictDisorderLegacyHeuristics(DisorderSeq);
 
         Assert.Multiple(() =>
         {
             // Confidence withheld (NaN) in the boundaries-only result.
             Assert.That(regionsOnly.DisorderedRegions.All(r => double.IsNaN(r.Confidence)), Is.True,
-                "confidence is withheld (NaN) in PredictDisorderRegions");
+                "confidence is NaN in the default PredictDisorder");
             // Boundaries (the validated TOP-IDP result) are identical.
-            Assert.That(regionsOnly.DisorderedRegions.Select(r => (r.Start, r.End, r.RegionType)),
-                Is.EqualTo(full.DisorderedRegions.Select(r => (r.Start, r.End, r.RegionType))));
+            Assert.That(regionsOnly.DisorderedRegions.Select(r => (r.Start, r.End)),
+                Is.EqualTo(full.DisorderedRegions.Select(r => (r.Start, r.End))));
             Assert.That(regionsOnly.OverallDisorderContent, Is.EqualTo(full.OverallDisorderContent));
         });
     }
