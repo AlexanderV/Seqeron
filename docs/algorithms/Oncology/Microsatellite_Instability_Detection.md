@@ -5,12 +5,12 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-MSI-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-14 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Microsatellite instability (MSI) is a hypermutable phenotype caused by defective DNA mismatch repair, used clinically to predict response to immune-checkpoint blockade and to screen for Lynch syndrome. This unit implements the **scoring-and-classification layer** of MSI detection: given per-locus stability calls, it computes the MSI score as the fraction of unstable microsatellite loci and classifies the sample as MSI-High or microsatellite-stable using the MSIsensor2 20% cutoff [1][2], and provides the categorical NCI/Bethesda marker-count classification (MSS / MSI-L / MSI-H) [3]. It is specification/threshold-driven and deterministic. The upstream per-locus instability call (chi-square comparison of tumor-vs-normal repeat-length distributions) is out of scope.
+Microsatellite instability (MSI) is a hypermutable phenotype caused by defective DNA mismatch repair, used clinically to predict response to immune-checkpoint blockade and to screen for Lynch syndrome. This unit implements (a) the paired tumor-normal MSIsensor per-locus test from repeat-length histograms, FDR correction and MSI score [1][4], (b) scoring and classification from already-called per-locus flags with the MSIsensor2 20% cutoff [2], and (c) the NCI/Bethesda marker-count / marker-fraction classification [3][5]. Read alignment and repeat-length counting from BAM files are not part of the library.
 
 ## 2. Scientific / Formal Basis
 
@@ -26,11 +26,11 @@ Microsatellites are short tandem repeats (e.g. mononucleotide runs such as BAT-2
 MSI score = u / n          (reported as a fraction in [0,1]; ×100 for percent)
 ```
 
-A site is called unstable in MSIsensor when the chi-square comparison of tumor vs normal length distributions is significant under a default FDR of 0.05 [1] (upstream, out of scope here).
+**Paired per-locus test (MSIsensor [1][4]).** For each locus, `N[i]` and `T[i]` are the numbers of normal and tumor reads with `i+1` repeat units. The locus is evaluated only if both totals are at least the coverage cutoff (20; WGS 15). The 2×k table of the k non-empty bins gives Pearson's `X² = Σ (O−E)²/E`, `df = k−1`, `p = Q(df/2, X²/2)` (p = 1 if k = 1 or X² = 0). Over the m evaluated loci sorted by p, `FDR = p·m/rank`; a locus is somatic (unstable) if its own FDR ≤ 0.05 (MSIsensor does not apply the BH step-up monotonisation; BH is available as an option). Score = unstable / evaluated.
 
 **Continuous classification.** MSIsensor2 [2]: a sample is **MSI-High** when `MSI score ≥ 20%` (inclusive); otherwise stable.
 
-**Categorical (Bethesda) classification.** Over a fixed reference panel of markers, the NCI workshop [3] defines: **MSI-H** if ≥ 2 of 5 markers are unstable; **MSI-L** if exactly 1 of 5 is unstable; **MSS** if none is unstable.
+**Categorical (Bethesda) classification.** On the 5-marker reference panel [3]: **MSI-H** if ≥ 2 markers are unstable, **MSI-L** if 1, **MSS** if 0. With more than 5 markers the criteria are fractional: **MSI-H** if at least 30–40% of markers are unstable, **MSI-L** if some but fewer [5][6]. The default fraction is 30% [6]; 40% is reported by Umar et al. 2004 [5] and can be passed.
 
 ### 2.4 Properties and Invariants
 
@@ -39,7 +39,8 @@ A site is called unstable in MSIsensor when the chi-square comparison of tumor v
 | INV-01 | 0 ≤ MSI score ≤ 1 | score = u/n with 0 ≤ u ≤ n [1][2] |
 | INV-02 | score = u/n exactly | direct definition [2] |
 | INV-03 | continuous status = MSI-High iff score ≥ 0.20 | MSIsensor2 cutoff [2] |
-| INV-04 | Bethesda: 0→MSS, 1→MSI-L, ≥2→MSI-H | Boland et al. 1998 [3] |
+| INV-04 | Bethesda, ≤5 markers: 0→MSS, 1→MSI-L, ≥2→MSI-H; >5 markers: MSI-H iff u/n ≥ 0.30 (default), else MSI-L (u>0) / MSS | [3][5][6] |
+| INV-05 | Paired path: score = unstable / evaluated (coverage-passing) loci | [1][4] |
 
 ### 2.5 Comparison with Related Methods
 
@@ -60,6 +61,9 @@ A site is called unstable in MSIsensor when the chi-square comparison of tumor v
 | score | double | required | MSI score (fraction) | finite, in [0,1] |
 | unstableMarkers / totalMarkers | int | required | Bethesda marker counts | 0 ≤ unstable ≤ total; total > 0 |
 | locusUnstableFlags | IEnumerable&lt;bool&gt; | required | per-locus stability (true=unstable) | non-null, non-empty |
+| largePanelMsiHighFraction | double | 0.30 | MSI-H fraction for panels > 5 markers | (0,1] |
+| loci | IEnumerable&lt;MsiLocusHistogram&gt; | required | normal/tumor read counts by repeat count (element i = i+1 units) | counts ≥ 0; ≥ 1 evaluable locus |
+| options | MsiSensorOptions | MinimumCoverage 20, NormalizeCoverage false, FdrThreshold 0.05, FdrMethod MsiSensor, MsiHighScoreThreshold 0.035 | parameters of the paired test | ranges validated |
 
 ### 3.2 Output / Return Value
 
@@ -68,6 +72,7 @@ A site is called unstable in MSIsensor when the chi-square comparison of tumor v
 | (CalculateMSIScore) | double | MSI score in [0,1] |
 | (ClassifyMSIStatus / ClassifyBethesdaPanel) | MsiStatus | MSS / MSI_Low / MSI_High |
 | MsiResult | record struct | UnstableLoci, TotalLoci, Score, Status |
+| MsiSensorResult | record | Summary (MsiResult) and per-locus coverage, difference, X², df, p, FDR, IsUnstable |
 
 ### 3.3 Preconditions and Validation
 
@@ -89,6 +94,8 @@ A site is called unstable in MSIsensor when the chi-square comparison of tumor v
 | MsiHighScoreThreshold | 0.20 (≥, inclusive) | niu-lab/msisensor2 README [2] |
 | BethesdaMsiHighMarkerCount | 2 | Boland et al. 1998 [3] |
 | BethesdaMsiLowMarkerCount | 1 | Boland et al. 1998 [3] |
+| BethesdaLargePanelMsiHighFraction | 0.30 | [6]; 40% in [5] |
+| MsiSensorPairedScoreThreshold | 0.035 (≥) | Niu et al. 2014 [1]: MSI > 3.5, MSS < 3.5 |
 
 ### 4.3 Complexity
 
@@ -96,6 +103,7 @@ A site is called unstable in MSIsensor when the chi-square comparison of tumor v
 |-----------|------|-------|-------|
 | CalculateMSIScore / Classify* | O(1) | O(1) | arithmetic / comparison |
 | DetectMSI | O(n) | O(1) | single pass over n loci flags |
+| DetectMSIFromLengthDistributions | O(n·b + n log n) | O(n·b) | n loci, b length bins; sort for FDR |
 
 This is not a search/matching unit, so the repository suffix tree is **not applicable** (no substring search, pattern matching, or occurrence enumeration is performed).
 
@@ -103,16 +111,17 @@ This is not a search/matching unit, so the repository suffix tree is **not appli
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.TmbMsi.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs)
 
 - `OncologyAnalyzer.CalculateMSIScore(int, int)`: fraction unstable/total.
 - `OncologyAnalyzer.ClassifyMSIStatus(double)`: continuous MSI-H (≥20%) vs MSS.
-- `OncologyAnalyzer.ClassifyBethesdaPanel(int, int)`: categorical MSS/MSI-L/MSI-H.
+- `OncologyAnalyzer.ClassifyBethesdaPanel(int, int, double)`: categorical MSS/MSI-L/MSI-H.
+- `OncologyAnalyzer.DetectMSIFromLengthDistributions(loci, options)`: paired MSIsensor test.
 - `OncologyAnalyzer.DetectMSI(IEnumerable<bool>)`: end-to-end count → score → status.
 
 ### 5.2 Current Behavior
 
-The continuous `ClassifyMSIStatus` returns only MSI_High or MSS (no MSI_Low band), because MSIsensor2 defines only a binary MSI-H cutoff on the continuous score [2]; MSI_Low is produced solely by `ClassifyBethesdaPanel` from a discrete marker count [3]. `DetectMSI` uses the MSIsensor2 continuous cutoff. No suffix tree is used (Section 4.3).
+The continuous `ClassifyMSIStatus` returns only MSI_High or MSS (no MSI_Low band), because MSIsensor2 defines only a binary MSI-H cutoff on the continuous score [2]; MSI_Low is produced solely by `ClassifyBethesdaPanel` from a discrete marker count [3]. `DetectMSI` uses the MSIsensor2 continuous cutoff; the paired path uses the paired cutoff 3.5% (MSIsensor itself reports only the score; other cohorts use e.g. ≥10%, set `MsiHighScoreThreshold`). The chi-square tail is computed with `StatisticsHelper.RegularizedGammaQ`, BH with `StatisticsHelper.BenjaminiHochbergAdjust`. No suffix tree is used (Section 4.3).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -120,16 +129,21 @@ The continuous `ClassifyMSIStatus` returns only MSI_High or MSS (no MSI_Low band
 
 - MSI score = unstable loci / valid loci [1][2].
 - Continuous MSI-H at score ≥ 20% (inclusive) [2].
-- Bethesda categorical: ≥2/5→MSI-H, 1/5→MSI-L, 0→MSS [3].
+- Bethesda categorical: count rule for ≤5 markers, fraction rule for larger panels [3][5][6].
+- MSIsensor paired test: coverage filter, Pearson chi-square, optional coverage normalization with integer truncation (`-z 1`), FDR rule, distribution-difference value, score [1][4].
+
+**Deviation from the MSIsensor binary:**
+
+- MSIsensor integrates the chi-square tail approximately (200-term series, approximate Γ, floor 1e-14). It returns 1e-14 (significant) for near-zero statistics with many bins, e.g. df 9, X² = 0.0100 (exact p = 0.999999999999). The library uses the exact tail. On 2694 simulated evaluable loci both gave identical calls; differences and X² agree with the compiled source and SciPy.
 
 **Intentionally simplified:**
 
-- Per-locus instability calling (chi-square tumor-vs-normal length distributions, FDR 0.05): **approximation:** accepted as upstream input (per-locus boolean flags); **consequence:** the user must supply already-called locus stability, not raw BAM/read data [1].
-- No MSI_Low band on the continuous score: **consequence:** sub-20% samples report MSS, matching MSIsensor2's binary cutoff [2].
+- No MSI_Low band on the continuous score: **consequence:** sub-cutoff samples report MSS.
 
 **Not implemented:**
 
-- Tumor-vs-normal distribution modelling / chi-square testing from reads; **users should rely on:** an upstream caller (MSIsensor/MSIsensor2) to produce per-locus flags.
+- Extraction of repeat-length histograms from BAM/reference (MSIsensor `scan` and read counting); **users should rely on:** MSIsensor's `_dis` output or an equivalent counter.
+- Tumor-only calling (MSIsensor entropy mode, MSIsensor2 trained models); **users should rely on:** the respective tool to produce per-locus flags.
 
 ### 5.4 Deviations and Assumptions
 
@@ -148,11 +162,14 @@ The continuous `ClassifyMSIStatus` returns only MSI_High or MSS (no MSI_Low band
 | score = 0.20 | MSI-H | inclusive cutoff [2] |
 | score = 0.0 | MSS | < 20% [2] |
 | 1 of 5 markers | MSI-L | Boland 1998 [3] |
+| 2 of 20 markers | MSI-L | fraction rule [6] |
+| locus below coverage | not evaluated, excluded from denominator | [4] |
+| one non-empty bin | p = 1 | [4] |
 | empty flags / null | throws | no valid loci / guard |
 
 ### 6.2 Limitations
 
-MSS vs MSI-L is unreliable on small panels [3]. The unit does not perform per-locus calling from sequencing reads; it requires upstream stability calls. Only the MSIsensor2 20% cutoff and the Bethesda 5-marker rule are implemented; tumor-type-specific or alternative cut-points (e.g. MSIsensor's 3.5% cohort boundary [1]) are not.
+MSS vs MSI-L is unreliable on small panels [3]. The unit works from repeat-length histograms or per-locus calls, not from raw reads. Score cut-offs are cohort- and assay-specific and can be set in the paired path.
 
 ## 7. Examples and Related Material
 
@@ -185,3 +202,6 @@ var s = OncologyAnalyzer.ClassifyBethesdaPanel(2, 5); // MsiStatus.MSI_High
 1. Niu B, Ye K, Zhang Q, Lu C, Xie M, McLellan MD, Wendl MC, Ding L. 2014. MSIsensor: microsatellite instability detection using paired tumor-normal sequence data. Bioinformatics 30(7):1015–1016. https://doi.org/10.1093/bioinformatics/btt755
 2. niu-lab. msisensor2 — Microsatellite instability (MSI) detection for tumor only data. README (accessed 2026-06-14). https://github.com/niu-lab/msisensor2
 3. Boland CR, Thibodeau SN, Hamilton SR, Sidransky D, Eshleman JR, Burt RW, et al. 1998. A National Cancer Institute Workshop on Microsatellite Instability for cancer detection and familial predisposition: development of international criteria for the determination of microsatellite instability in colorectal cancer. Cancer Res 58(22):5248–5257. https://pubmed.ncbi.nlm.nih.gov/9823339/
+4. niu-lab/msisensor (ding-lab/msisensor), source `homo.cpp`, `chi.cpp`, `sample.cpp`, `param.cpp`, `window.cpp`. https://github.com/niu-lab/msisensor
+5. Umar A, Boland CR, Terdiman JP, et al. 2004. Revised Bethesda Guidelines for HNPCC (Lynch syndrome) and microsatellite instability. J Natl Cancer Inst 96(4):261-268. https://pmc.ncbi.nlm.nih.gov/articles/PMC2933058
+6. Br J Cancer article sj.bjc.6602534 (NCI 1998 rule: MSI-H at 30% or more of tested loci). https://www.nature.com/articles/6602534

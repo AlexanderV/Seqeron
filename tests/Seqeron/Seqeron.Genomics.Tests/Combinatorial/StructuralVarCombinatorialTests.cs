@@ -189,7 +189,8 @@ public class StructuralVarCombinatorialTests
             pairs[0].Item3, pairs[0].Item4, "chr1", pairs[0].Item6, pairs[0].Item7, pairs[0].Item8, true);
         StructuralVariantAnalyzer.ClassifySV(sig).Should().Be(expectedType, "the PEM signature classifies the SV type");
 
-        var svs = StructuralVariantAnalyzer.DetectSVs(pairs, minSupport: minSupport).ToList();
+        // The score (-y 30) needs a genome-scale background; these pairs are only the event itself.
+        var svs = StructuralVariantAnalyzer.DetectSVs(pairs, minSupport: minSupport, coveredReferenceLength: 1_000_000).ToList();
 
         bool expectReported = nPairs >= minSupport;
         (svs.Count != 0).Should().Be(expectReported, "a cluster is reported iff its support clears minSupport");

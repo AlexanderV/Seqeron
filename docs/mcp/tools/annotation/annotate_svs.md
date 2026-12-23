@@ -14,21 +14,16 @@ Annotate structural variants with overlapping genes/exons and a coarse functiona
 
 ## Description
 
-For each structural variant, finds the same-chromosome genes it overlaps (`sv.Start <= gene.End &&
-sv.End >= gene.Start`) and the exons within them it hits (`GENE:exonN`, 1-based). The functional
-impact is then classified:
-
-- **Exon(s) hit** → `HIGH` for Deletion / Inversion / Translocation, `MODERATE` for Duplication and
-  everything else.
-- **Gene overlap but no exon** → `MODIFIER`.
-- **No gene overlap** → `LOW`.
-
-`isPathogenic` is `true` when the impact is `HIGH` or `MODERATE`. `populationFrequency` is always
-`0` (no population database attached).
+For each structural variant (both breakends of a translocation), finds the genes and exons (`GENE:exonN`,
+1-based) it overlaps and assigns Ensembl VEP structural-variant consequence terms; `functionalImpact` is the
+IMPACT of the most severe term, `HIGH` (transcript_ablation / amplification, feature_truncation / elongation,
+splice donor / acceptor) or `MODIFIER` (coding_sequence_variant, intron_variant, intergenic_variant). Genes are
+taken as single transcripts and, having no strand, as forward-strand for donor/acceptor naming.
+`isPathogenic` is always `false` and `populationFrequency` 0: neither is assessed.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1149)
+- Source: [StructuralVariantAnalyzer.cs#L1552](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1552)
 
 ## Input Schema
 
@@ -41,7 +36,7 @@ impact is then classified:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `annotations` | array | Per-SV `{ svId, affectedGenes[], affectedExons[], functionalImpact, populationFrequency, isPathogenic }` |
+| `annotations` | array | Per-SV `{ svId, affectedGenes[], affectedExons[], functionalImpact, populationFrequency, isPathogenic, consequences[] }` |
 
 ## Errors
 
@@ -56,14 +51,14 @@ impact is then classified:
 
 **Response:**
 ```json
-{ "annotations": [ { "svId": "sv1", "affectedGenes": ["GENE1"], "affectedExons": ["GENE1:exon1"], "functionalImpact": "HIGH", "isPathogenic": true } ] }
+{ "annotations": [ { "svId": "sv1", "affectedGenes": ["GENE1"], "affectedExons": ["GENE1:exon1"], "functionalImpact": "HIGH", "isPathogenic": false, "consequences": ["TranscriptAblation"] } ] }
 ```
 
-### Example 2: No gene overlap (LOW)
+### Example 2: No gene overlap (intergenic)
 
 **Response:**
 ```json
-{ "annotations": [ { "svId": "sv1", "affectedGenes": [], "affectedExons": [], "functionalImpact": "LOW", "isPathogenic": false } ] }
+{ "annotations": [ { "svId": "sv1", "affectedGenes": [], "affectedExons": [], "functionalImpact": "MODIFIER", "isPathogenic": false } ] }
 ```
 
 ## Performance

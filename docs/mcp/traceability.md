@@ -465,6 +465,16 @@
 | hardy_weinberg_test | Population | PopulationGeneticsAnalyzer.TestHardyWeinberg | Population/PopulationGeneticsAnalyzer.cs#L398 | 0/0 | – | – | Build-Ready |
 | inbreeding_from_roh | Population | PopulationGeneticsAnalyzer.CalculateInbreedingFromROH | Population/PopulationGeneticsAnalyzer.cs#L1008 | 0/0 | – | – | Build-Ready |
 | integrated_haplotype_score | Population | PopulationGeneticsAnalyzer.CalculateIHS | Population/PopulationGeneticsAnalyzer.cs#L822 | 0/0 | – | – | Build-Ready |
+| weir_cockerham_fst | Population | PopulationGeneticsAnalyzer.CalculateWeirCockerham | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| nei_gst | Population | PopulationGeneticsAnalyzer.CalculateNeiGst | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| ihs_from_haplotypes | Population | PopulationGeneticsAnalyzer.CalculateIHS | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| ehh_decay | Population | PopulationGeneticsAnalyzer.CalculateEhhDecay | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| ihs_unphased | Population | PopulationGeneticsAnalyzer.CalculateUnphasedIHS | Population/PopulationGeneticsAnalyzer.SelectionScans.cs | 0/0 | – | – | Build-Ready |
+| nsl_from_haplotypes | Population | PopulationGeneticsAnalyzer.CalculateNsl | Population/PopulationGeneticsAnalyzer.SelectionScans.cs | 0/0 | – | – | Build-Ready |
+| ihh12_from_haplotypes | Population | PopulationGeneticsAnalyzer.CalculateIhh12 | Population/PopulationGeneticsAnalyzer.SelectionScans.cs | 0/0 | – | – | Build-Ready |
+| xpehh_scan | Population | PopulationGeneticsAnalyzer.ScanXpEhh | Population/PopulationGeneticsAnalyzer.SelectionScans.cs | 0/0 | – | – | Build-Ready |
+| rehh_scan | Population | PopulationGeneticsAnalyzer.ScanRehh | Population/PopulationGeneticsAnalyzer.RehhScan.cs | 0/0 | – | – | Build-Ready |
+| rehh_cross_population | Population | PopulationGeneticsAnalyzer.CompareRehhPopulations | Population/PopulationGeneticsAnalyzer.RehhScan.cs | 0/0 | – | – | Build-Ready |
 | linkage_disequilibrium | Population | PopulationGeneticsAnalyzer.CalculateLD | Population/PopulationGeneticsAnalyzer.cs#L697 | 0/0 | – | – | Build-Ready |
 | minor_allele_frequency | Population | PopulationGeneticsAnalyzer.CalculateMAF | Population/PopulationGeneticsAnalyzer.cs#L138 | 0/0 | – | – | Build-Ready |
 | nucleotide_diversity | Population | PopulationGeneticsAnalyzer.CalculateNucleotideDiversity | Population/PopulationGeneticsAnalyzer.cs#L179 | 0/0 | – | – | Build-Ready |
