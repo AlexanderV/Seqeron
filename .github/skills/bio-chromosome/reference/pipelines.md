@@ -15,7 +15,7 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 | `find_heterochromatin_regions` | `windowSize=100000` (step = windowSize/2), `minRepeatContent=0.5`; class by midpoint: <5%/>95% Telomeric, 45–55% Centromeric, else Constitutive |
 | `predict_g_bands` | `bandSize`, `darkBandGcThreshold`, `lightBandGcThreshold` — GC below dark→gpos100, below light→gpos50, else gneg |
 | `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes listed separately and assessed by total number (45,X = monosomy, 47,XXY = trisomy; `expectedSexChromosomeCount` overrides) |
-| `detect_aneuploidy` | `binSize=1000000`; `logRatio=log2(meanDepth/medianDepth)`, `copyNumber=round(2^logRatio×2)` clamped [0,10] |
+| `detect_aneuploidy` | `binSize=1000000`; `logRatio=log2(meanDepth/medianDepth)`, `copyNumber=round(ploidy×2^logRatio)`, `ploidy=2`, capped at `maxCopyNumber=10`; `purity` < 1 corrects for normal cells (mosaic/tumour); leave out assembly gaps (zero depth = CN 0) |
 | `detect_ploidy` | `ploidy=round(median/expectedDiploidDepth × 2)` clamped [1,`maxPloidy`=8]; depths must keep the diploid scale (mean-normalized depths always give 2) |
 | `find_synteny_blocks` | `minGenes=3` (>0), `maxGap=10` (Mb) |
 | `find_syntenic_blocks_assemblies` | `minBlockSize` (k-mer anchors) |

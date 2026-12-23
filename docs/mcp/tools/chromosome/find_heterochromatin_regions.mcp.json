@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindHeterochromatinRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1545",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1552",
   "description": "Identify heterochromatin regions by k-mer repeat content; classifies as Telomeric, Centromeric, or Constitutive.",
   "inputSchema": {
     "type": "object",

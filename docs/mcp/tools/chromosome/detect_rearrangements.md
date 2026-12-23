@@ -20,7 +20,7 @@ positions and optional size/description. A single collinear forward block yields
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1681](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1681)
+- Source: [ChromosomeAnalyzer.cs#L1688](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1688)
 
 ## Input Schema
 
@@ -46,5 +46,5 @@ A single collinear forward block → `{ "items": [] }`.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1681)
+- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1688)
 - [find_synteny_blocks](find_synteny_blocks.md)

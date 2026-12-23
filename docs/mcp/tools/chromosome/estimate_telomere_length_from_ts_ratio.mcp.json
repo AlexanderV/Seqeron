@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L701",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L708",
   "description": "Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference.",
   "inputSchema": {
     "type": "object",

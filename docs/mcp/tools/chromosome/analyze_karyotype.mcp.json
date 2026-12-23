@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnalyzeKaryotype",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L299",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L306",
   "description": "Analyze a karyotype from chromosome descriptors: total/autosome counts, sex chromosomes, ploidy, and whole-chromosome aneuploidies named by absolute copy count (sex chromosomes by their total number).",
   "inputSchema": {
     "type": "object",

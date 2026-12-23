@@ -5,30 +5,37 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectAneuploidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1792",
-  "description": "Detect copy-number states from binned read-depth data; reports per-bin copy number, log2 ratio and confidence.",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1827",
+  "description": "Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "depthData": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "position": { "type": "integer" }, "depth": { "type": "number" } }, "required": ["chromosome", "position", "depth"] } },
-      "medianDepth": { "type": "number", "exclusiveMinimum": 0, "description": "Genome-wide median depth." },
-      "binSize": { "type": "integer", "default": 1000000, "exclusiveMinimum": 0 }
+      "depthData": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "position": { "type": "integer", "minimum": 0 }, "depth": { "type": "number", "minimum": 0 } }, "required": ["chromosome", "position", "depth"] } },
+      "medianDepth": { "type": "number", "exclusiveMinimum": 0, "description": "Depth of a chromosome with 'ploidy' copies, usually the autosomal median depth." },
+      "binSize": { "type": "integer", "default": 1000000, "exclusiveMinimum": 0 },
+      "ploidy": { "type": "integer", "default": 2, "minimum": 1, "description": "Copies at medianDepth." },
+      "purity": { "type": "number", "default": 1.0, "exclusiveMinimum": 0, "maximum": 1, "description": "Fraction of cells carrying the aberrations." },
+      "expectedCopyNumbers": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Copies in the normal cells where different from ploidy; used only when purity < 1." },
+      "maxCopyNumber": { "type": "integer", "default": 10, "minimum": 1, "description": "Largest reported copy number." }
     },
     "required": ["depthData", "medianDepth"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "copyNumber": { "type": "integer" }, "logRatio": { "type": "number" }, "confidence": { "type": "number" } }, "required": ["chromosome", "start", "end", "copyNumber", "logRatio", "confidence"] } }
+      "items": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "copyNumber": { "type": "integer" }, "logRatio": { "type": ["number", "string"], "description": "\"-Infinity\" for a zero-depth bin." }, "confidence": { "type": "number" } }, "required": ["chromosome", "start", "end", "copyNumber", "logRatio", "confidence"] } }
     },
     "required": ["items"]
   },
   "errors": [
     { "code": 1001, "message": "Depth data cannot be null" },
     { "code": 1002, "message": "Median depth must be positive" },
-    { "code": 1003, "message": "Bin size must be positive" }
+    { "code": 1003, "message": "Bin size must be positive" },
+    { "code": 1004, "message": "Positions must be non-negative and depths finite and non-negative" },
+    { "code": 1005, "message": "Ploidy, purity, expected copy numbers or maxCopyNumber out of range" }
   ],
   "examples": [
-    { "name": "Diploid bin at median depth", "input": { "depthData": "[5 positions in bin 0, depth 30]", "medianDepth": 30.0, "binSize": 1000000 }, "output": { "items": [ { "chromosome": "chr1", "start": 0, "end": 999999, "copyNumber": 2, "logRatio": 0.0, "confidence": 1.0 } ] } }
+    { "name": "Diploid bin at median depth", "input": { "depthData": "[5 positions in bin 0, depth 30]", "medianDepth": 30.0, "binSize": 1000000 }, "output": { "items": [ { "chromosome": "chr1", "start": 0, "end": 999999, "copyNumber": 2, "logRatio": 0.0, "confidence": 1.0 } ] } },
+    { "name": "Trisomy in 30% of the cells", "input": { "depthData": [ { "chromosome": "chr21", "position": 0, "depth": 34.5 } ], "medianDepth": 30.0, "purity": 0.3 }, "output": { "items": [ { "chromosome": "chr21", "start": 0, "end": 999999, "copyNumber": 3, "logRatio": 0.2016338611696504, "confidence": 1.0 } ] } }
   ]
 }

@@ -177,11 +177,15 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "detect_aneuploidy", Title = "Aneuploidy — Detect from depth", ReadOnly = true)]
-    [Description("Detect copy-number states from binned read-depth data; reports per-bin copy number, log2 ratio and confidence.")]
+    [Description("Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.")]
     public static CopyNumberStatesResult DetectAneuploidy(
-        [Description("Read-depth samples per chromosome position.")] IReadOnlyList<DepthSample> depthData,
-        [Description("Genome-wide median depth.")] double medianDepth,
-        [Description("Bin size in bp (default 1,000,000).")] int binSize = 1000000)
+        [Description("Read-depth samples (position >= 0; depth finite, >= 0). Leave out assembly gaps: zero depth is copy number 0.")] IReadOnlyList<DepthSample> depthData,
+        [Description("Depth of a chromosome with 'ploidy' copies, usually the autosomal median depth.")] double medianDepth,
+        [Description("Bin size in bp (default 1,000,000).")] int binSize = 1000000,
+        [Description("Copies at medianDepth (default 2).")] int ploidy = 2,
+        [Description("Fraction of cells carrying the aberrations, in (0, 1] (default 1); copy numbers are then those of these cells.")] double purity = 1.0,
+        [Description("Copies in the normal cells where different from ploidy, e.g. {\"chrX\":1,\"chrY\":1} for a male; used only when purity < 1.")] Dictionary<string, int>? expectedCopyNumbers = null,
+        [Description("Largest reported copy number (default 10); higher values are capped.")] int maxCopyNumber = 10)
     {
         if (depthData is null)
             throw new ArgumentException("Depth data cannot be null", nameof(depthData));
@@ -191,21 +195,24 @@ public class ChromosomeTools
             throw new ArgumentException("Bin size must be positive", nameof(binSize));
 
         var tuples = depthData.Select(d => (d.Chromosome, d.Position, d.Depth));
-        return new(SourceCa.DetectAneuploidy(tuples, medianDepth, binSize).ToList());
+        return new(SourceCa.DetectAneuploidy(
+            tuples, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber).ToList());
     }
 
     [McpServerTool(Name = "identify_whole_chromosome_aneuploidy", Title = "Aneuploidy — Whole-chromosome", ReadOnly = true)]
-    [Description("Identify whole-chromosome aneuploidies (Monosomy/Trisomy/Tetrasomy/etc.) from per-bin copy-number states.")]
+    [Description("Identify whole-chromosome aneuploidies (Nullisomy/Monosomy/Trisomy/.../Polysomy) from per-bin copy-number states: the dominant copy number covers >= minFraction of the bins and differs from the expected one.")]
     public static WholeChromosomeAneuploidiesResult IdentifyWholeChromosomeAneuploidy(
-        [Description("Per-bin copy-number states.")] IReadOnlyList<SourceCa.CopyNumberState> copyNumberStates,
-        [Description("Minimum dominant fraction (default 0.8).")] double minFraction = 0.8)
+        [Description("Per-bin copy-number states of equal width (from detect_aneuploidy).")] IReadOnlyList<SourceCa.CopyNumberState> copyNumberStates,
+        [Description("Minimum dominant fraction (default 0.8).")] double minFraction = 0.8,
+        [Description("Normal copies of a chromosome (default 2).")] int expectedPloidyLevel = 2,
+        [Description("Normal copies of chromosomes that differ, e.g. {\"chrX\":1,\"chrY\":1} for a male, {\"chrY\":0} for a female.")] Dictionary<string, int>? expectedCopyNumbers = null)
     {
         if (copyNumberStates is null)
             throw new ArgumentException("Copy-number states cannot be null", nameof(copyNumberStates));
         if (minFraction is <= 0 or > 1)
             throw new ArgumentException("Minimum fraction must be in (0, 1]", nameof(minFraction));
 
-        return new(SourceCa.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction)
+        return new(SourceCa.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction, expectedPloidyLevel, expectedCopyNumbers)
             .Select(a => new WholeChromosomeAneuploidy(a.Chromosome, a.CopyNumber, a.Type))
             .ToList());
     }

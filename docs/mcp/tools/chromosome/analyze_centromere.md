@@ -31,7 +31,7 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L737](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L737)
+- Source: [ChromosomeAnalyzer.cs#L744](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L744)
 - Reference: Levan A, Fredga K, Sandberg AA (1964). "Nomenclature for centromeric position on chromosomes." *Hereditas* 52(2):201–220.
 
 ## Input Schema
@@ -112,5 +112,5 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeCentromere](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L737)
+- [ChromosomeAnalyzer.AnalyzeCentromere](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L744)
 - Levan et al. (1964), *Hereditas* 52(2):201–220.

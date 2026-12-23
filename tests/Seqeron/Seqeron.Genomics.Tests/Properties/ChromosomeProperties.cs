@@ -1261,7 +1261,7 @@ public class ChromosomeProperties
 
     /// <summary>
     /// Independent cytogenetic label oracle (§4.2 whole-chromosome map):
-    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Copy number = {cn}</c>.
+    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Polysomy ({cn} copies)</c>.
     /// </summary>
     private static string ExpectedWholeChromType(int cn) => cn switch
     {
@@ -1270,7 +1270,7 @@ public class ChromosomeProperties
         3 => "Trisomy",
         4 => "Tetrasomy",
         5 => "Pentasomy",
-        _ => $"Copy number = {cn}"
+        _ => $"Polysomy ({cn} copies)"
     };
 
     /// <summary>
@@ -1547,14 +1547,14 @@ public class ChromosomeProperties
     /// <summary>
     /// INV-03 label anchors (§4.2 map): a fully dominant chromosome of each non-disomic copy number
     /// is reported with the exact cytogenetic label — 0 Nullisomy, 1 Monosomy, 3 Trisomy, 4
-    /// Tetrasomy, 5 Pentasomy, and a fallback <c>Copy number = 6</c> for other non-disomic values.
+    /// Tetrasomy, 5 Pentasomy, and <c>Polysomy (6 copies)</c> for other non-disomic values.
     /// </summary>
     [TestCase(0, "Nullisomy", TestName = "CN 0 → Nullisomy")]
     [TestCase(1, "Monosomy", TestName = "CN 1 → Monosomy")]
     [TestCase(3, "Trisomy", TestName = "CN 3 → Trisomy")]
     [TestCase(4, "Tetrasomy", TestName = "CN 4 → Tetrasomy")]
     [TestCase(5, "Pentasomy", TestName = "CN 5 → Pentasomy")]
-    [TestCase(6, "Copy number = 6", TestName = "CN 6 → fallback label")]
+    [TestCase(6, "Polysomy (6 copies)", TestName = "CN 6 → Polysomy")]
     [Category("Property")]
     public void IdentifyWholeChromosome_LabelAnchors(int cn, string expectedType)
     {

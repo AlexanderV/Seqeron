@@ -14,7 +14,7 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 |---|---|---|---|
 | `analyze_karyotype` | `ChromosomeAnalyzer.AnalyzeKaryotype` | Group autosomes by base name, flag ISCN aneuploidy vs `expectedPloidyLevel` from descriptors. | `analyze_karyotype.md` |
 | `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | Per-bin `logRatio`/`copyNumber`/confidence from depth samples + genome median. | `detect_aneuploidy.md` |
-| `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ 2 covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
+| `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ expected (2, or `expectedCopyNumbers`) covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
 | `detect_ploidy` | `ChromosomeAnalyzer.DetectPloidy` | Genome-wide `ploidy = round(median/expectedDiploidDepth × 2)`, clamped [1,8]. | `detect_ploidy.md` |
 
 ## Centromere / arm / bands / heterochromatin

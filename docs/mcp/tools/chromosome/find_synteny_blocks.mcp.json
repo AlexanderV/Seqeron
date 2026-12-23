@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindSyntenyBlocks",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1603",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1610",
   "description": "Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs.",
   "inputSchema": {
     "type": "object",

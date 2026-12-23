@@ -255,14 +255,21 @@ public static class ChromosomeAnalyzer
         string? Description);
 
     /// <summary>
-    /// Copy number state.
+    /// Copy number state of one genomic bin.
     /// </summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Start">Bin start (0-based, inclusive).</param>
+    /// <param name="End">Bin end (inclusive).</param>
+    /// <param name="CopyNumber">Integer copy number.</param>
+    /// <param name="LogRatio">log2(depth / baseline); −∞ for a bin without coverage.</param>
+    /// <param name="Confidence">Agreement of the observed depth ratio with the called copy number, 0–1.</param>
     public readonly record struct CopyNumberState(
         string Chromosome,
         int Start,
         int End,
         int CopyNumber,
-        double LogRatio,
+        // −∞ (a bin with zero depth) is written as the JSON literal "-Infinity" instead of failing serialization.
+        [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double LogRatio,
         double Confidence);
 
     #endregion
@@ -1787,47 +1794,96 @@ public static class ChromosomeAnalyzer
     #region Aneuploidy Detection
 
     /// <summary>
-    /// Detects aneuploidy from read depth data.
+    /// Integer copy number of fixed-width bins from read depth, calibrated against the depth of a normal chromosome.
     /// </summary>
+    /// <remarks>
+    /// <para>Per bin: v = log2(mean depth / <paramref name="medianDepth"/>); n = r·2^v for a pure sample, otherwise
+    /// n = max(0, (r·2^v − x·(1 − p)) / p); the call is n rounded half-to-even. This is <c>cnvkit call -m clonal</c>
+    /// (<see cref="CopyNumberMath"/>; CNVkit <c>cnvlib/call.py</c>) with r = <paramref name="ploidy"/>, p =
+    /// <paramref name="purity"/> and x = the copies in the normal cells. The baseline is one depth for all chromosomes, so
+    /// r is the same for sex chromosomes: a single X reads as 1. The cap <paramref name="maxCopyNumber"/> is not part of
+    /// CNVkit.</para>
+    /// <para>Bins are called independently. Depths are used as given: correct GC/mappability bias and leave out positions
+    /// in assembly gaps beforehand, because zero depth is called as copy number 0. A bin or chromosome without
+    /// observations gives no state. <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score,
+    /// not a probability.</para>
+    /// </remarks>
+    /// <param name="depthData">Depth observations; position ≥ 0, depth finite and ≥ 0. Empty → no states.</param>
+    /// <param name="medianDepth">Depth at which a chromosome has <paramref name="ploidy"/> copies, usually the median depth
+    /// of the autosomes. ≤ 0 → no states.</param>
+    /// <param name="binSize">Bin width in bp (≥ 1).</param>
+    /// <param name="ploidy">Copies at <paramref name="medianDepth"/> (≥ 1; CNVkit <c>--ploidy</c>).</param>
+    /// <param name="purity">Fraction of cells carrying the aberrations, in (0, 1] (CNVkit <c>--purity</c>); also the
+    /// fraction of abnormal cells of a mosaic sample. The copy numbers are then those of the abnormal cells.</param>
+    /// <param name="expectedCopyNumbers">Copies in the normal cells for chromosomes that differ from
+    /// <paramref name="ploidy"/>, e.g. chrX = 1 and chrY = 1 for a male. Used only when <paramref name="purity"/> &lt; 1.</param>
+    /// <param name="maxCopyNumber">Largest reported copy number (≥ 1); a call at this value means "at least".</param>
+    /// <returns>One state per occupied bin, in position order within each chromosome.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range, or <paramref name="medianDepth"/> is NaN
+    /// or infinite.</exception>
+    /// <exception cref="ArgumentException">A depth is NaN, infinite or negative, a position is negative, or an expected
+    /// copy number is negative.</exception>
     public static IEnumerable<CopyNumberState> DetectAneuploidy(
         IEnumerable<(string Chromosome, int Position, double Depth)> depthData,
         double medianDepth,
-        int binSize = 1000000)
+        int binSize = 1000000,
+        int ploidy = 2,
+        double purity = 1.0,
+        IReadOnlyDictionary<string, int>? expectedCopyNumbers = null,
+        int maxCopyNumber = 10)
     {
+        ArgumentNullException.ThrowIfNull(depthData);
+        if (!double.IsFinite(medianDepth))
+            throw new ArgumentOutOfRangeException(nameof(medianDepth), medianDepth, "The baseline depth must be finite.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(binSize, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(ploidy, 1);
+        CopyNumberMath.ValidatePurity(purity);
+        ValidateExpectedCopyNumbers(expectedCopyNumbers);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxCopyNumber, 1);
+
         var data = depthData.ToList();
-
-        if (data.Count == 0 || medianDepth <= 0)
-            yield break;
-
-        // Group by chromosome
-        var byChrom = data.GroupBy(d => d.Chromosome);
-
-        foreach (var chromGroup in byChrom)
+        foreach (var (chromosome, position, depth) in data)
         {
-            // Bin the data
-            var bins = chromGroup
-                .GroupBy(d => d.Position / binSize)
-                .OrderBy(g => g.Key)
-                .ToList();
+            if (position < 0 || !double.IsFinite(depth) || depth < 0)
+                throw new ArgumentException(
+                    $"Positions must be non-negative and depths finite and non-negative, but {chromosome}:{position} has depth {depth}.",
+                    nameof(depthData));
+        }
 
-            foreach (var bin in bins)
+        return medianDepth <= 0
+            ? []
+            : CallBins(data, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber);
+    }
+
+    private static IEnumerable<CopyNumberState> CallBins(
+        List<(string Chromosome, int Position, double Depth)> data,
+        double medianDepth,
+        int binSize,
+        int ploidy,
+        double purity,
+        IReadOnlyDictionary<string, int>? expectedCopyNumbers,
+        int maxCopyNumber)
+    {
+        foreach (var chromGroup in data.GroupBy(d => d.Chromosome))
+        {
+            int normalCopies = ExpectedCopies(chromGroup.Key, ploidy, expectedCopyNumbers);
+
+            foreach (var bin in chromGroup.GroupBy(d => d.Position / binSize).OrderBy(g => g.Key))
             {
-                double meanDepth = bin.Average(d => d.Depth);
-                double logRatio = Math.Log2(meanDepth / medianDepth);
+                double logRatio = Math.Log2(bin.Average(d => d.Depth) / medianDepth);
 
-                // Determine copy number
-                int copyNumber = (int)Math.Round(Math.Pow(2, logRatio) * 2);
-                copyNumber = Math.Max(0, Math.Min(10, copyNumber));
+                double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
+                int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
 
-                // Calculate confidence
-                double expected = copyNumber / 2.0;
-                double observed = Math.Pow(2, logRatio);
-                double confidence = 1.0 - Math.Min(1.0, Math.Abs(expected - observed));
+                double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
+                double observedRatio = Math.Pow(2, logRatio);
+                double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
 
                 yield return new CopyNumberState(
                     chromGroup.Key,
                     bin.Key * binSize,
-                    (bin.Key + 1) * binSize - 1,
+                    (int)Math.Min((bin.Key + 1L) * binSize - 1, int.MaxValue),
                     copyNumber,
                     logRatio,
                     confidence);
@@ -1835,43 +1891,78 @@ public static class ChromosomeAnalyzer
         }
     }
 
+    private static int ExpectedCopies(string chromosome, int ploidy, IReadOnlyDictionary<string, int>? expectedCopyNumbers)
+        => expectedCopyNumbers is not null && expectedCopyNumbers.TryGetValue(chromosome, out int copies) ? copies : ploidy;
+
+    private static void ValidateExpectedCopyNumbers(IReadOnlyDictionary<string, int>? expectedCopyNumbers)
+    {
+        if (expectedCopyNumbers is not null && expectedCopyNumbers.Values.Any(copies => copies < 0))
+            throw new ArgumentException("Expected copy numbers cannot be negative.", nameof(expectedCopyNumbers));
+    }
+
     /// <summary>
-    /// Identifies whole chromosome aneuploidy.
+    /// Reports chromosomes on which one abnormal copy number covers at least <paramref name="minFraction"/> of the bins.
     /// </summary>
+    /// <remarks>
+    /// <para>The default 0.8 is the arm-level aneuploidy cutoff of Taylor et al. 2018 (Cancer Cell 33:676): an arm is
+    /// altered when at least 80 % of it is. Here the fraction is a share of bins, so the states must have equal width, as
+    /// from <see cref="DetectAneuploidy"/>. When two copy numbers share the largest fraction (possible only for
+    /// <paramref name="minFraction"/> ≤ 0.5) none is dominant and nothing is reported.</para>
+    /// <para>The term names the absolute copy count, as in <see cref="AnalyzeKaryotype"/> (Monosomy = 1, Disomy = 2 where 2
+    /// is not expected, …; above 5 "Polysomy (N copies)").</para>
+    /// </remarks>
+    /// <param name="copyNumberStates">Per-bin states. Empty → no calls.</param>
+    /// <param name="minFraction">Minimum share of bins with the dominant copy number, in (0, 1].</param>
+    /// <param name="expectedPloidyLevel">Normal copies of a chromosome (≥ 1).</param>
+    /// <param name="expectedCopyNumbers">Normal copies of chromosomes that differ from
+    /// <paramref name="expectedPloidyLevel"/> (names matched exactly), e.g. chrX = 1 and chrY = 1 for a male, chrY = 0 for a
+    /// female. Without it a normal male X is reported as a monosomy.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="copyNumberStates"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minFraction"/> is outside (0, 1] or
+    /// <paramref name="expectedPloidyLevel"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentException">A state or an expected copy number is negative.</exception>
     public static IEnumerable<(string Chromosome, int CopyNumber, string Type)> IdentifyWholeChromosomeAneuploidy(
         IEnumerable<CopyNumberState> copyNumberStates,
-        double minFraction = 0.8)
+        double minFraction = 0.8,
+        int expectedPloidyLevel = 2,
+        IReadOnlyDictionary<string, int>? expectedCopyNumbers = null)
     {
+        ArgumentNullException.ThrowIfNull(copyNumberStates);
+        if (!(minFraction > 0 && minFraction <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minFraction), minFraction, "The minimum fraction must be in (0, 1].");
+        ArgumentOutOfRangeException.ThrowIfLessThan(expectedPloidyLevel, 1);
+        ValidateExpectedCopyNumbers(expectedCopyNumbers);
+
         var states = copyNumberStates.ToList();
+        if (states.Any(s => s.CopyNumber < 0))
+            throw new ArgumentException("Copy numbers cannot be negative.", nameof(copyNumberStates));
 
-        var byChrom = states.GroupBy(s => s.Chromosome);
+        return CallWholeChromosomes(states, minFraction, expectedPloidyLevel, expectedCopyNumbers);
+    }
 
-        foreach (var chromGroup in byChrom)
+    private static IEnumerable<(string Chromosome, int CopyNumber, string Type)> CallWholeChromosomes(
+        List<CopyNumberState> states,
+        double minFraction,
+        int expectedPloidyLevel,
+        IReadOnlyDictionary<string, int>? expectedCopyNumbers)
+    {
+        foreach (var chromGroup in states.GroupBy(s => s.Chromosome))
         {
-            var cnCounts = chromGroup
+            var ranked = chromGroup
                 .GroupBy(s => s.CopyNumber)
-                .Select(g => (CopyNumber: g.Key, Fraction: g.Count() / (double)chromGroup.Count()))
-                .OrderByDescending(g => g.Fraction)
+                .Select(g => (CopyNumber: g.Key, Bins: g.Count()))
+                .OrderByDescending(g => g.Bins)
                 .ToList();
 
-            if (cnCounts.Count > 0)
+            var dominant = ranked[0];
+            bool isTied = ranked.Count > 1 && ranked[1].Bins == dominant.Bins;
+            double fraction = dominant.Bins / (double)chromGroup.Count();
+
+            if (!isTied
+                && fraction >= minFraction
+                && dominant.CopyNumber != ExpectedCopies(chromGroup.Key, expectedPloidyLevel, expectedCopyNumbers))
             {
-                var dominant = cnCounts[0];
-
-                if (dominant.Fraction >= minFraction && dominant.CopyNumber != 2)
-                {
-                    string type = dominant.CopyNumber switch
-                    {
-                        0 => "Nullisomy",
-                        1 => "Monosomy",
-                        3 => "Trisomy",
-                        4 => "Tetrasomy",
-                        5 => "Pentasomy",
-                        _ => $"Copy number = {dominant.CopyNumber}"
-                    };
-
-                    yield return (chromGroup.Key, dominant.CopyNumber, type);
-                }
+                yield return (chromGroup.Key, dominant.CopyNumber, GetAneuploidyTerm(dominant.CopyNumber));
             }
         }
     }

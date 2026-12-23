@@ -92,8 +92,8 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 ```
 
 ### (b) Read depth → whole-chromosome aneuploidy / ploidy
-1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000) → per-bin `copyNumber`, `logRatio`, `confidence`.
-2. **[MCP]** `identify_whole_chromosome_aneuploidy`(depthData, medianDepth, binSize?, minFraction?) → per-chromosome dominant CN ≠ 2 as ISCN aneuploidy.
+1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000, ploidy?=2, purity?=1, expectedCopyNumbers?, maxCopyNumber?=10) → per-bin `copyNumber`, `logRatio`, `confidence`.
+2. **[MCP]** `identify_whole_chromosome_aneuploidy`(copyNumberStates=step 1 `items`, minFraction?=0.8, expectedPloidyLevel?=2, expectedCopyNumbers?) → chromosomes whose dominant CN differs from the expected one. For a male pass `expectedCopyNumbers={"chrX":1,"chrY":1}`, for a female `{"chrY":0}`.
 3. **[MCP]** (genome-wide) `detect_ploidy`(normalizedDepths, expectedDiploidDepth) → overall `ploidy`.
 - **[C# API]** `ChromosomeAnalyzer.DetectAneuploidy(...)` → `.IdentifyWholeChromosomeAneuploidy(...)` → `.DetectPloidy(...)`.
 - Descriptor-only alternative (no depth): `analyze_karyotype`(chromosomes=[{name,length,isSexChromosome}], expectedPloidyLevel?=2) → `abnormalities`.

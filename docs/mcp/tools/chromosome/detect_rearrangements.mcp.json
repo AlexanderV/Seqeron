@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectRearrangements",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1681",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1688",
   "description": "Detect chromosomal rearrangements (inversions, translocations, deletions, duplications) from synteny blocks.",
   "inputSchema": {
     "type": "object",
