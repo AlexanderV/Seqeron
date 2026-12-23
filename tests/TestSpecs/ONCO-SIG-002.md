@@ -301,7 +301,7 @@ COSMIC references").
 |--------|-------|------|-------|
 | `ExtractSignatures(countMatrix, rank, NmfObjective, …)` | OncologyAnalyzer | Canonical | KL/Poisson (Theorem 2) and Frobenius (Theorem 1) variants (Source 9) |
 | `SelectRank(countMatrix, minRank, maxRank, …)` | OncologyAnalyzer | Canonical | cophenetic + silhouette stability + error rank selection (Source 10/11) |
-| `MatchToReferenceSignatures(extracted, references)` | OncologyAnalyzer | Canonical | greedy best-cosine label per extracted signature (Source 11) |
+| `MatchToReferenceSignatures(extracted, references)` | OncologyAnalyzer | Canonical | nearest-reference (max cosine, first on ties) label per extracted signature (MutationalPatterns `rename_nmf_signatures`) |
 | `RankStability`, `RankSelectionResult`, `SignatureMatch` (records) | OncologyAnalyzer | Internal | diagnostics / outputs |
 
 ### B.4 Invariants (enhancement)
@@ -344,7 +344,7 @@ M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and p
 |---|-----------|---------|
 | 5 | Consensus clustering = argmax over H columns + average-linkage cophenetic distance (Brunet 2004 via nimfa/renozao-NMF) | M-RS1, M-RS2 |
 | 6 | Per-signature stability = average silhouette width with cosine distance (SigProfiler "silhouette of the cluster"; Rousseeuw 1987) | M-RS1 |
-| 7 | Matching = greedy best-cosine per extracted signature (per-signature reduction of SigProfiler Hungarian) | M-MT1, M-MT2 |
+| 7 | Matching = nearest reference by cosine per extracted signature (MutationalPatterns semantics) | M-MT1, M-MT2 |
 
 ### B.8 Open Questions / Decisions (enhancement)
 
@@ -354,3 +354,15 @@ M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and p
    average/minimum stability, and mean reconstruction error are all returned for auditability.
 3. The reference set for `MatchToReferenceSignatures` is caller-supplied (COSMIC not embedded), per the existing
    `FitSignatures` convention; "auto-matching" = labelling each extracted signature with its closest reference.
+
+
+## Review 2026-12 (B23, part 2) - reference-locked tests
+
+`SelectRank` was rebuilt on the SigProfilerExtractor 1.6.1 procedure (bootstrap replicates, GMM/100X/log2 normalisation,
+Hungarian partition clustering + silhouette stability, NNLS refit errors, `stabVsRError` rank walk with `ranksums`);
+the Brunet cophenetic correlation is a diagnostic (R `hclust` average-linkage port). New tests
+(`OncologyAnalyzer_NmfRankSelectionReference_Tests.cs`, 32 cases) lock each deterministic component to its reference
+tool: scikit-learn 1.10 `non_negative_factorization(solver="mu")` for both Lee & Seung updates, scipy
+`linear_sum_assignment`, sklearn `silhouette_samples(metric="cosine")`, R 4.3 `hclust`/`cophenetic`/`cor`, scipy
+`ranksums`, SigProfilerExtractor `get_normalization_cutoff` / `normalize_samples`, SigProfilerAssignment
+`fit_signatures_pool` + `calculate_similarities`, the `stabVsRError` selection block, scipy `cdist(cosine)`.
