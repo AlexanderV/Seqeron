@@ -474,58 +474,36 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The ROH-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// A run of homozygosity (ROH) is a contiguous stretch over which an individual is
-/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). FindROH detects
-/// runs with the window-free *consecutive-runs* method (Marras et al. 2015 [3]):
-/// SNPs are processed in ascending position order; a candidate run grows while it
-/// holds at most `maxHeterozygotes` opposite (genotype == 1) calls and no inter-SNP
-/// gap exceeds `maxGap`; crossing either limit closes the run at its LAST homozygous
-/// SNP and restarts at the breaking SNP. A closed run is reported on the inclusive
-/// [first homozygous SNP .. last homozygous SNP] interval ONLY IF it holds
-/// SnpCount ≥ minSnps AND End − Start ≥ minLength (PLINK 1.9 `--homozyg-snp` /
-/// `--homozyg-kb` thresholds [2]).
-///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md §2.2 (Core Model), §2.4
-///     (INV-01: every reported run has SnpCount ≥ minSnps and End − Start ≥
-///      minLength — BOTH thresholds checked before emission; INV-02: a reported run
-///      has ≤ maxHeterozygotes opposite genotypes and no gap > maxGap; INV-03: runs
-///      emitted in ascending Start order with Start ≤ End), §3 (Contract), §6.1
-///      (Edge Cases), §7.1 (Worked Example). Genotype 1 is the opposite call; any
-///      other integer is treated as homozygous (no missing sentinel, §3.3).
+/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). The method fuzzed
+/// here is FindROHConsecutive, the window-free consecutive-runs method (Marras et al.
+/// 2015 [3], with detectRUNS consecutiveRUNS rules): SNPs are processed in ascending
+/// position order; a run starts at a homozygous SNP and takes following SNPs until the
+/// heterozygous calls exceed `maxHeterozygotes`, the missing (negative) calls exceed
+/// `maxMissing`, or the distance to the previous SNP reaches `maxGap`. It is kept ONLY
+/// IF it holds SnpCount ≥ minSnps AND End − Start ≥ minLength.
+///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md
 ///
 /// Entry point under test —
-///   PopulationGeneticsAnalyzer.FindROH(
+///   PopulationGeneticsAnalyzer.FindROHConsecutive(
 ///       IEnumerable&lt;(int Position, int Genotype)&gt; genotypes,
 ///       int minSnps = 100, int minLength = 1_000_000,
-///       int maxHeterozygotes = 1, int maxGap = 1_000_000)
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 1485–1581). Documented validation/edge behavior
-///   (Runs_Of_Homozygosity.md §3.3, §6.1):
-///     • null genotypes → a *documented, intentional* ArgumentNullException; and
-///       minSnps &lt; 1, or NEGATIVE minLength / maxHeterozygotes / maxGap →
-///       ArgumentOutOfRangeException — the BE "0"/"−1" validation gates (§3.3;
-///       lines 1492–1501). These are eager, thrown BEFORE iteration (the deferred
-///       iterator is wrapped, §5.2). This is the KEY negative/zero-argument concern.
-///     • EMPTY genotype input → NO runs (nothing to scan, §6.1; line 1514).
-///     • ALL-HETEROZYGOUS track (every genotype == 1) → NO runs: a het SNP cannot
-///       seed a homozygous run, so snpCount never leaves 0 (§6.1 "Leading
-///       heterozygotes"; lines 1560–1563). This is the KEY all-het boundary.
-///     • ALL-HOMOZYGOUS track (no genotype == 1, consecutive gaps ≤ maxGap) → ONE
-///       maximal run [firstPos .. lastPos] with SnpCount = number of SNPs, retained
-///       iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength (INV-01). This is
-///       the KEY all-homozygous boundary.
-///     • minLength EDGE: a run whose span is EXACTLY minLength is RETAINED
-///       (End − Start ≥ minLength is a ≥, §2.4 INV-01 / line 1532); one bp below the
-///       threshold is DISCARDED. The twin minSnps edge: SnpCount EXACTLY minSnps is
-///       retained, one below discarded ("passing count but not length, or
-///       vice-versa → discarded", §6.1). This is the KEY minLength-edge boundary.
-///     • UNSORTED input is sorted internally and yields the SAME runs (§6.1; line
-///       1513). Output runs are non-overlapping, ascending in Start, Start ≤ End
-///       (INV-03).
-///   FindROH returns positions (int bp); there is no floating-point output, so the
-///   fuzz NaN/Infinity concern lives entirely on the F_ROH companion (covered by
-///   POP-ROH's CalculateInbreedingFromROH at the same surface; here we pin that
-///   FindROH never crashes/hangs and that every emitted run obeys INV-01..INV-03 on
-///   random valid tracks, under `[CancelAfter]`). Expected runs are derived BY HAND
-///   from the documented contract (§2.2/§2.4), never read back off the code.
+///       int maxHeterozygotes = 0, int maxGap = 1_000_000, int maxMissing = 0)
+///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs).
+///   Documented validation/edge behavior:
+///     • null genotypes → ArgumentNullException; minSnps &lt; 1 or NEGATIVE
+///       minLength / maxHeterozygotes / maxGap / maxMissing →
+///       ArgumentOutOfRangeException, thrown eagerly (the BE "0"/"−1" gates).
+///     • EMPTY genotype input → NO runs.
+///     • ALL-HETEROZYGOUS track → NO runs: a run cannot start at a het SNP.
+///     • ALL-HOMOZYGOUS track (gaps &lt; maxGap) → ONE run [firstPos .. lastPos],
+///       retained iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength.
+///     • minLength / minSnps EDGE: exactly the threshold is retained, one below
+///       is discarded.
+///     • UNSORTED input is sorted internally; runs are non-overlapping, ascending
+///       in Start, Start ≤ End.
+///   Every emitted run is checked for these on random valid tracks under
+///   `[CancelAfter]`. Expected runs are derived BY HAND
+///   from the documented contract, never read back off the code.
 /// ───────────────────────────────────────────────────────────────────────────
 /// </summary>
 [TestFixture]
@@ -1783,7 +1761,8 @@ public class PopulationGeneticsFuzzTests
             Panel("B", 0.2, 0.8),
         };
 
-        var result = PopulationGeneticsAnalyzer.EstimateAncestry(individuals, refs, maxIterations: 1).Single();
+        var result = PopulationGeneticsAnalyzer.EstimateAncestry(
+            individuals, refs, maxIterations: 1, PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm).Single();
 
         result.IndividualId.Should().Be("ind1", "the input id is echoed unchanged (§3.2)");
         result.Proportions["A"].Should().BeApproximately(0.8, Tolerance,
@@ -2027,8 +2006,8 @@ public class PopulationGeneticsFuzzTests
 
     // ═══════════════════════════════════════════════════════════════════
     //  POP-ROH-001 — runs of homozygosity detection : fuzz targets
-    //  Surface: FindROH(IEnumerable<(int Position, int Genotype)>,
-    //                    minSnps, minLength, maxHeterozygotes, maxGap)
+    //  Surface: FindROHConsecutive(IEnumerable<(int Position, int Genotype)>,
+    //                    minSnps, minLength, maxHeterozygotes, maxGap, maxMissing)
     // ═══════════════════════════════════════════════════════════════════
 
     #region POP-ROH-001 — runs of homozygosity
@@ -2071,11 +2050,11 @@ public class PopulationGeneticsFuzzTests
     {
         var snps = HomTrack(count: 100, spacing: 20_000); // 0 .. 1_980_000
 
-        var runs = PopulationGeneticsAnalyzer.FindROH(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
+        var runs = PopulationGeneticsAnalyzer.FindROHConsecutive(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
 
         runs.Should().ContainSingle("an unbroken homozygous track is one maximal ROH (§7.1)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP (§7.1)");
-        runs[0].End.Should().Be(1_980_000, "the run ends at the last homozygous SNP, 99·20000 (§7.1)");
+        runs[0].End.Should().Be(1_980_000, "the run ends at the last SNP, 99·20000 (§7.1)");
         runs[0].SnpCount.Should().Be(100, "all 100 SNPs are homozygous and in one run (§7.1)");
     }
 
@@ -2088,7 +2067,7 @@ public class PopulationGeneticsFuzzTests
     /// homozygous SNP exists to seed a run, so FindROH must return ZERO runs no
     /// matter how long the track or how permissive the thresholds — a heterozygous
     /// SNP never starts a homozygous run (Runs_Of_Homozygosity.md §6.1 "Leading
-    /// heterozygotes"; lines 1560–1563). Verified across a locally-seeded sweep of
+    /// heterozygotes"). Verified across a locally-seeded sweep of
     /// track lengths and (deliberately trivial) minSnps = 1, minLength = 0 so the
     /// emptiness comes purely from the all-het structure, not from a threshold cut.
     /// No crash, no hang, and crucially never a phantom run over heterozygous SNPs.
@@ -2106,7 +2085,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
+                .FindROHConsecutive(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
                 .ToList();
 
             act.Should().NotThrow("an all-heterozygous track is a defined input, not an error");
@@ -2137,12 +2116,12 @@ public class PopulationGeneticsFuzzTests
         var track = Enumerable.Range(0, 50).Select(i => (i * 100, i % 2 == 0 ? 0 : 2)).ToList();
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         runs.Should().ContainSingle("an unbroken all-homozygous track is exactly one ROH (§2.2)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP");
-        runs[0].End.Should().Be(4_900, "the run ends at the last homozygous SNP, 49·100 (§2.2)");
+        runs[0].End.Should().Be(4_900, "the run ends at the last SNP, 49·100 (§2.2)");
         runs[0].SnpCount.Should().Be(50, "both hom-ref (0) and hom-alt (2) are homozygous; only 1 is opposite (§3.3)");
     }
 
@@ -2159,7 +2138,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 10, spacing: 1_000); // 0 .. 9000, 10 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
+            .FindROHConsecutive(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
             .ToList();
 
         runs.Should().BeEmpty(
@@ -2190,7 +2169,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 5, spacing: 100); // 0,100,200,300,400 → span 400, 5 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2223,7 +2202,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 6, spacing: 100); // 6 SNPs, span 500
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2248,7 +2227,7 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_EmptyTrack_YieldsNoRuns()
     {
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
+            .FindROHConsecutive(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
             .ToList();
 
         runs.Should().BeEmpty("an empty track has nothing to scan → no runs (§6.1)");
@@ -2267,23 +2246,23 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_InvalidArguments_ThrowDocumentedValidationExceptions()
     {
         // null genotypes — ArgumentNullException, eagerly.
-        var nullCall = () => PopulationGeneticsAnalyzer.FindROH(null!);
+        var nullCall = () => PopulationGeneticsAnalyzer.FindROHConsecutive(null!);
         nullCall.Should().Throw<ArgumentNullException>("null genotypes are rejected eagerly (§3.3)");
 
         var track = HomTrack(count: 3, spacing: 100);
 
         // minSnps must be ≥ 1: 0 and −1 are out of range (the BE "0"/"−1" class).
-        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: 0);
+        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: 0);
         minSnpsZero.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
-        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: -1);
+        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: -1);
         minSnpsNeg.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
 
         // Negative minLength / maxHeterozygotes / maxGap are each rejected independently.
-        var negLength = () => PopulationGeneticsAnalyzer.FindROH(track, minLength: -1);
+        var negLength = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minLength: -1);
         negLength.Should().Throw<ArgumentOutOfRangeException>("minLength cannot be negative (§3.3)");
-        var negHet = () => PopulationGeneticsAnalyzer.FindROH(track, maxHeterozygotes: -1);
+        var negHet = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxHeterozygotes: -1);
         negHet.Should().Throw<ArgumentOutOfRangeException>("maxHeterozygotes cannot be negative (§3.3)");
-        var negGap = () => PopulationGeneticsAnalyzer.FindROH(track, maxGap: -1);
+        var negGap = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxGap: -1);
         negGap.Should().Throw<ArgumentOutOfRangeException>("maxGap cannot be negative (§3.3)");
     }
 
@@ -2332,7 +2311,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(shuffled, minSnps, minLength, maxHet, maxGap)
+                .FindROHConsecutive(shuffled, minSnps, minLength, maxHet, maxGap)
                 .ToList();
 
             act.Should().NotThrow("a random valid track with valid thresholds is always a defined input");
@@ -2434,6 +2413,10 @@ public class PopulationGeneticsFuzzTests
     /// </summary>
     private static Random IhsRng() => new(20260620);
 
+    /// <summary>Integrate to the chromosome edge, no MAF filter, no gap rules: the model of the doc's hand-derived examples
+    /// (scikit-allel <c>include_edges=True, min_maf=0</c>).</summary>
+    private static readonly PopulationGeneticsAnalyzer.IhsOptions IhsEdges = new() { IncludeEdges = true, MinMaf = 0 };
+
     #endregion
 
     #region Positive sanity — the documented §7.1 worked example (iHH_A=10, iHH_D=40, iHS=ln 0.25)
@@ -2461,7 +2444,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA1GG", "AA1GG", "AA1GG", "TC0TC", "GA0AG", "CT0CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(10.0, 1e-9,
             "3 all-distinct ancestral chromosomes ⇒ EHH_A = 0 at the first flank, ½(1+0)·10 each side, truncated (§7.1)");
@@ -2493,7 +2476,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "A1A", "A1A", "C0C", "C0C" };
         var positions = new[] { 0, 10, 20 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(20.0, 1e-9,
             "two identical ancestral chromosomes ⇒ EHH_A = 1 throughout ⇒ iHH_A = 10 + 10 (§2.2)");
@@ -2522,7 +2505,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA0GG", "AA0GG", "AA0GG", "TC1TC", "GA1AG", "CT1CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(40.0, 1e-9, "the identical trio now carries the ancestral allele");
         ihs.IhhDerived.Should().BeApproximately(10.0, 1e-9, "the all-distinct trio now carries the derived allele");
@@ -2554,7 +2537,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { $"A{core}A", $"C{core}T", $"G{core}G", $"A{core}C" };
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "a fixed/monomorphic focal SNP carries only one allele → iHS is undefined and must be rejected, " +
@@ -2575,7 +2558,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "GAT", "CAT", "GAC" }; // core column (index 1) is all 'A'
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "the core allele must be '0' or '1'; any other symbol is an undefined polarization and is rejected (§3.3)");
@@ -2586,15 +2569,10 @@ public class PopulationGeneticsFuzzTests
     #region BE — single locus (one marker, no flanks) ⇒ a DEFINED zero score, not NaN
 
     /// <summary>
-    /// BE "single locus": when there is exactly ONE marker — the focal SNP itself, with no
-    /// flanking markers to decay over — neither direction has a marker to integrate, so
-    /// iHH_A = iHH_D = 0. The doc's score is ln(iHH_A/iHH_D); with both areas 0 that is the
-    /// degenerate ln(0/0). The contract (§3.3 "An empty EHH sample returns 0"; INV-02
-    /// "iHH ≥ 0") requires a DEFINED result, so the implementation collapses the 0/0 to a
-    /// score of 0 rather than emitting NaN. The focal SNP is still polymorphic ('1' and
-    /// '0' both present, derived frequency 1/2) so the monomorphic guard does NOT fire.
-    /// This pins the single-locus boundary: no flank ⇒ zero integrated area ⇒ a clean 0,
-    /// never NaN or ±Infinity.
+    /// BE "single locus": exactly ONE marker (the focal SNP, no flank) with one chromosome per
+    /// allele. A single chromosome has no pair, so EHH and iHH are undefined (scikit-allel NaN),
+    /// and so is ln(iHH_A/iHH_D); the score is NaN, never a fabricated 0 and never ±Infinity.
+    /// The focal SNP is still polymorphic, so the monomorphic guard does NOT fire.
     /// </summary>
     [Test]
     public void CalculateIhs_SingleLocus_NoFlanks_YieldsDefinedZeroScore()
@@ -2602,14 +2580,13 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "1", "0" }; // one marker = the core; polymorphic
         var positions = new[] { 5 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0, IhsEdges);
 
-        ihs.IhhAncestral.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_A = 0 (INV-02)");
-        ihs.IhhDerived.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_D = 0 (INV-02)");
-        ihs.UnstandardizedIHS.Should().Be(0.0,
-            "with both integrated areas 0 the score collapses to a DEFINED 0, not the ln(0/0) NaN (§3.3)");
-        ihs.UnstandardizedIHS.Should().NotBe(double.NaN);
-        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must be finite");
+        ihs.IhhAncestral.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.IhhDerived.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.UnstandardizedIHS.Should().Be(double.NaN,
+            "ln of an undefined ratio is undefined: NaN, never a fabricated 0 (scikit-allel NaN, rehh NA)");
+        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must not be infinite");
         ihs.DerivedAlleleFrequency.Should().BeApproximately(0.5, 1e-12, "1 of 2 core chromosomes is derived");
     }
 
@@ -2673,7 +2650,7 @@ public class PopulationGeneticsFuzzTests
         var nullHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(null!, positions, 1);
         nullHaps.Should().Throw<ArgumentNullException>("null haplotypes are rejected (§3.3)");
 
-        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1);
+        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1, IhsEdges);
         nullPos.Should().Throw<ArgumentNullException>("null positions are rejected (§3.3)");
 
         var negCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, -1);
@@ -2682,11 +2659,11 @@ public class PopulationGeneticsFuzzTests
         var bigCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, positions.Length);
         bigCore.Should().Throw<ArgumentOutOfRangeException>("coreIndex == positions.Count is out of range (§3.3)");
 
-        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1);
+        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1, IhsEdges);
         emptyHaps.Should().Throw<ArgumentException>("an empty haplotype list has nothing to score (§3.3)");
 
         // One row is shorter than positions.Count → inconsistent length.
-        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1);
+        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1, IhsEdges);
         ragged.Should().Throw<ArgumentException>("each haplotype must have one allele per position (§3.3)");
     }
 
@@ -2750,16 +2727,19 @@ public class PopulationGeneticsFuzzTests
             }
 
             PopulationGeneticsAnalyzer.IhsResult result = default;
-            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex);
+            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex, IhsEdges);
             act.Should().NotThrow("a random polymorphic, length-consistent panel is always a defined input");
 
-            result.IhhAncestral.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            result.IhhDerived.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            double.IsNaN(result.IhhAncestral).Should().BeFalse("iHH_A must be finite");
-            double.IsNaN(result.IhhDerived).Should().BeFalse("iHH_D must be finite");
+            // iHH is NaN when undefined (a lone chromosome carries the allele) and otherwise a sum of
+            // non-negative trapezoids (INV-02); never ±Infinity.
+            foreach (double ihh in new[] { result.IhhAncestral, result.IhhDerived })
+            {
+                double.IsInfinity(ihh).Should().BeFalse("iHH is never infinite");
+                if (!double.IsNaN(ihh))
+                    ihh.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
+            }
 
             double s = result.UnstandardizedIHS;
-            double.IsNaN(s).Should().BeFalse("a score over a valid panel is never NaN (the fuzz bar)");
             double.IsInfinity(s).Should().BeFalse("a score over a valid panel is never ±Infinity (the fuzz bar)");
 
             if (result.IhhAncestral > 0 && result.IhhDerived > 0)
@@ -2767,7 +2747,7 @@ public class PopulationGeneticsFuzzTests
                     Math.Log(result.IhhAncestral / result.IhhDerived), 1e-9,
                     "with both areas positive the score is exactly ln(iHH_A/iHH_D) (§2.2)");
             else
-                s.Should().Be(0.0, "with a zero integrated area the documented score is a defined 0 (§3.3)");
+                double.IsNaN(s).Should().BeTrue("an undefined or zero area makes ln(iHH_A/iHH_D) undefined: NaN, not a fabricated 0");
 
             result.DerivedAlleleFrequency.Should().BeInRange(0.0, 1.0, "a derived allele frequency is a proportion");
 
@@ -2780,13 +2760,15 @@ public class PopulationGeneticsFuzzTests
                 flipped[c] = new string(chars);
             }
 
-            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex);
+            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex, IhsEdges);
 
             // ln(iHH_A/iHH_D) = −ln(iHH_D/iHH_A): flipping swaps the two integrated areas,
             // so the score must be the exact negation (both 0 when either area vanishes).
-            if ((result.IhhAncestral > 0 && result.IhhDerived > 0))
+            if (result.IhhAncestral > 0 && result.IhhDerived > 0)
                 flippedResult.UnstandardizedIHS.Should().BeApproximately(-s, 1e-9,
                     "flipping the ancestral/derived labels negates ln(iHH_A/iHH_D) (INV-04)");
+            else
+                double.IsNaN(flippedResult.UnstandardizedIHS).Should().BeTrue("flipping the labels keeps an undefined score undefined");
         }
     }
 

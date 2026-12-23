@@ -208,7 +208,8 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     [Test]
     public void CalculateEpigeneticAge_BuiltInClock_EmptyMethylation_ReturnsAntiTransformOfIntercept()
     {
-        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(new Dictionary<string, double>());
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            new Dictionary<string, double>(), EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(34.605652418).Within(1e-9),
             "No CpGs → LP = intercept 0.695507258 → 21*LP+20 = 34.605652418 (built-in clock + anti.trafo)");
@@ -222,7 +223,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     {
         var methylation = new Dictionary<string, double> { ["cg00864867"] = 1.0 };
 
-        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation);
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(68.200697468).Within(1e-9),
             "LP = 0.695507258 + 1.59976405 = 2.295271308 → 21*LP+20 = 68.200697468 (built-in coef)");
@@ -240,7 +241,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
             ["cg27544190"] = 1.0,
         };
 
-        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation);
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(10.936325872311789).Within(1e-9),
             "LP = -0.564936093 (<0) → 21*exp(LP)-1 = 10.9363... (built-in coef, exponential branch)");
@@ -258,7 +259,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
             ["cg09809672"] = 0.33,
         };
 
-        double viaDefault = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation);
+        double viaDefault = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
         double viaExplicit = EpigeneticsAnalyzer.CalculateEpigeneticAge(
             methylation,
             EpigeneticsAnalyzer.HorvathMultiTissueCoefficients,
@@ -320,7 +321,8 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     [Test]
     public void CalculateSkinBloodAge_BuiltInClock_EmptyMethylation_ReturnsAntiTransformOfIntercept()
     {
-        double age = EpigeneticsAnalyzer.CalculateSkinBloodAge(new Dictionary<string, double>());
+        double age = EpigeneticsAnalyzer.CalculateSkinBloodAge(
+            new Dictionary<string, double>(), EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(12.428819664840216).Within(1e-9),
             "No CpGs → LP = intercept -0.447119319 (<0) → 21*exp(LP)-1 = 12.4288... (anti.trafo, adult.age=20)");
@@ -333,7 +335,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     {
         var methylation = new Dictionary<string, double> { ["cg12140144"] = 1.0 };
 
-        double age = EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation);
+        double age = EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(18.309250637525345).Within(1e-9),
             "LP = -0.447119319 + 0.36318117 = -0.083938149 (<0) → 21*exp(LP)-1 = 18.30925... (built-in coef)");
@@ -350,7 +352,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
             ["cg01892695"] = 0.33,
         };
 
-        double viaDefault = EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation);
+        double viaDefault = EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
         double viaExplicit = EpigeneticsAnalyzer.CalculateEpigeneticAge(
             methylation,
             EpigeneticsAnalyzer.HorvathSkinBloodCoefficients,
@@ -411,7 +413,8 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     [Test]
     public void CalculatePhenoAge_BuiltInClock_EmptyMethylation_ReturnsIntercept()
     {
-        double age = EpigeneticsAnalyzer.CalculatePhenoAge(new Dictionary<string, double>());
+        double age = EpigeneticsAnalyzer.CalculatePhenoAge(
+            new Dictionary<string, double>(), EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(60.664).Within(1e-12),
             "No CpGs and no transform → DNAm PhenoAge = intercept = 60.664 (Levine 2018 linear predictor)");
@@ -423,7 +426,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     {
         var methylation = new Dictionary<string, double> { ["cg15611364"] = 1.0 };
 
-        double age = EpigeneticsAnalyzer.CalculatePhenoAge(methylation);
+        double age = EpigeneticsAnalyzer.CalculatePhenoAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(123.78815047).Within(1e-9),
             "age = 60.664 + 63.12415047*1 = 123.78815047, returned untransformed (Levine 2018)");
@@ -439,7 +442,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
             ["cg17605084"] = 0.5,
         };
 
-        double age = EpigeneticsAnalyzer.CalculatePhenoAge(methylation);
+        double age = EpigeneticsAnalyzer.CalculatePhenoAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
 
         Assert.That(age, Is.EqualTo(70.22137867).Within(1e-9),
             "age = 60.664 + 0.5*63.12415047 + 0.5*(-44.00939313) = 70.22137867 (no transform, Levine 2018)");
@@ -452,7 +455,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
     public void CalculatePhenoAge_DoesNotApplyAntiTransform()
     {
         var empty = new Dictionary<string, double>();
-        double phenoAge = EpigeneticsAnalyzer.CalculatePhenoAge(empty);
+        double phenoAge = EpigeneticsAnalyzer.CalculatePhenoAge(empty, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
         double withTransform = EpigeneticsAnalyzer.HorvathAntiTransform(EpigeneticsAnalyzer.PhenoAgeIntercept);
 
         Assert.Multiple(() =>
@@ -493,7 +496,7 @@ public class EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests
             ["cg00503840"] = 0.33,
         };
 
-        double viaDefault = EpigeneticsAnalyzer.CalculatePhenoAge(methylation);
+        double viaDefault = EpigeneticsAnalyzer.CalculatePhenoAge(methylation, EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
         double viaExplicit = EpigeneticsAnalyzer.CalculatePhenoAge(
             methylation,
             EpigeneticsAnalyzer.PhenoAgeCoefficients,

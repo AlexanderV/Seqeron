@@ -1,0 +1,28 @@
+threads=1: 3 fresh processes (cost_p1_ReadsPerSecondPerThread_AtLeast10000_At1e8.txt, cost_p2_ReadsPerSecondPerThread_AtLeast10000_At1e8.txt, cost_p3_ReadsPerSecondPerThread_AtLeast10000_At1e8.txt)
+  threads                          median 1.000  min 1.000  max 1.000   per process 1.000 1.000 1.000
+  reads_per_s                      median 16251.000  min 15050.000  max 16324.000   per process 15050.000 16324.000 16251.000
+  null_reads_per_s                 median 15802.000  min 13516.000  max 17102.000   per process 13516.000 17102.000 15802.000
+  null_ratio                       median 1.028  min 0.955  max 1.113   per process 1.113 0.955 1.028
+  with_positions_reads_per_s       median 16094.000  min 14052.000  max 16979.000   per process 14052.000 16979.000 16094.000
+  with_positions_minus_without_us_per_read median 0.601  min -2.363  max 4.719   per process 4.719 -2.363 0.601
+  locate_us_per_read               median 0.268  min 0.223  max 0.324   per process 0.324 0.268 0.223
+  seeds_per_read                   median 1.920  min 1.920  max 1.920   per process 1.920 1.920 1.920
+  occurrences_per_read             median 1.920  min 1.920  max 1.920   per process 1.920 1.920 1.920
+  positions_per_read               median 1.920  min 1.920  max 1.920   per process 1.920 1.920 1.920
+  mean_seed_length                 median 75.000  min 75.000  max 75.000   per process 75.000 75.000 75.000
+  s3_0_reference_reads_per_s       median 17060.000  min 17060.000  max 17060.000   per process 17060.000 17060.000 17060.000
+  ratio_to_s3_0                    median 0.953  min 0.882  max 0.957   per process 0.882 0.957 0.953
+  rounds                           median 7.000  min 7.000  max 7.000   per process 7.000 7.000 7.000
+  R5: median 16251 reads/s on 1 thread(s) (>= 10000: MET)
+threads=4: 3 fresh processes (cost_p1_ReadsPerSecond_FourThreads_AtLeast30000.txt, cost_p2_ReadsPerSecond_FourThreads_AtLeast30000.txt, cost_p3_ReadsPerSecond_FourThreads_AtLeast30000.txt)
+  threads                          median 4.000  min 4.000  max 4.000   per process 4.000 4.000 4.000
+  reads_per_s                      median 49654.000  min 47306.000  max 62987.000   per process 49654.000 47306.000 62987.000
+  null_reads_per_s                 median 48731.000  min 46292.000  max 62500.000   per process 46292.000 48731.000 62500.000
+  null_ratio                       median 1.008  min 0.971  max 1.073   per process 1.073 0.971 1.008
+  one_thread_reads_per_s           median 12730.000  min 12538.000  max 17623.000   per process 12538.000 12730.000 17623.000
+  factor                           median 3.720  min 3.570  max 3.960   per process 3.960 3.720 3.570
+  processors                       median 4.000  min 4.000  max 4.000   per process 4.000 4.000 4.000
+  s3_0_reference_reads_per_s       median 54279.000  min 54279.000  max 54279.000   per process 54279.000 54279.000 54279.000
+  ratio_to_s3_0                    median 0.915  min 0.872  max 1.160   per process 0.915 0.872 1.160
+  rounds                           median 7.000  min 7.000  max 7.000   per process 7.000 7.000 7.000
+  R5: median 49654 reads/s on 4 thread(s) (>= 30000: MET)

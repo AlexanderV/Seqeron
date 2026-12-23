@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.CreateCoreGenomeAlignment",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L824",
-  "description": "Concatenate a single genome's representative sequences for the supplied core clusters into a per-genome alignment block.",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562",
+  "description": "Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -52,7 +52,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "result": { "type": "string", "description": "Concatenated core-cluster sequences for the genome ('' if the genome is absent)." }
+      "result": { "type": "string", "description": "The genome's row of the concatenated core alignment ('' if the genome is absent)." }
     },
     "required": ["result"]
   },

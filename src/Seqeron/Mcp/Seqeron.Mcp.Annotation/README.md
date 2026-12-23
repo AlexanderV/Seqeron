@@ -70,7 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_cpg_sites` | Return all CpG dinucleotide start positions in a sequence. |
 | `find_deletions` | Detect only deletions between two DNA sequences. |
 | `find_discordant_pairs` | Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation). |
-| `find_dmrs` | Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window. |
+| `find_dmrs` | Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs. |
 | `find_dominant_isoforms` | For each gene, identify the most-expressed transcript isoform and report its share of the total per-gene expression. |
 | `find_donor_sites` | Find 5' (donor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score5; optional GC and U12 /RTATCCTY donors. |
 | `find_indels` | Detect insertions and deletions (indels) between two DNA sequences. |
@@ -103,8 +103,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames (optional `translationTable` / `startCodons`). |
 | `maxent_score` | MaxEntScan (Yeo & Burge 2004) splice-site score in bits: Donor = score5 on the 9-nt window, Acceptor = score3 on the 23-nt window. |
 | `merge_overlapping_svs` | Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold. |
-| `methylation_from_bisulfite` | Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference. |
-| `methylation_profile` | Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation. |
+| `methylation_from_bisulfite` | Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). |
+| `methylation_profile` | Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012). |
 | `mirna_seed_sequence` | Extract the canonical seed region (positions 2-8) from a miRNA sequence. |
 | `normalize_variant` | Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; |
 | `over_representation_analysis` | Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation. |
@@ -129,7 +129,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `score_target_site_grimson` | TargetScan 5.0 / Grimson et al. (2007, Mol Cell 27:91) context score of an 8mer, 7mer-m8 or 7mer-A1 site in a 3'UTR (index 0 = first nt after the stop codon): site type + 3' pairing + local AU + position contributions in log2 fold-change units (negative = repressed). |
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
 | `segment_copy_number` | Segment copy-number probe data into log-ratio plateaus (CBS-like). |
-| `simulate_bisulfite_conversion` | Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect. |
+| `simulate_bisulfite_conversion` | Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result). |
 | `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |
 | `to_gff3` | Serialize gene annotations to spec-valid GFF3 (header, CDS phase per gene, percent-encoding); rejects invalid strands and empty/inverted intervals. |

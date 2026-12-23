@@ -136,7 +136,7 @@ $$
 | `[CalculateFst], [CalculatePairwiseFst] estimator` | `FstEstimator` | `Wright` | `Wright` or `Hudson` | |
 | `[CalculatePairwiseFst] populations` | `IEnumerable<(string PopulationId, IReadOnlyList<(double, int)> Variants)>` | required | Per-population locus lists | As above |
 | `[CalculateFStatistics] pop1Name`, `pop2Name` | `string` | required | Labels copied into the result | |
-| `[CalculateFStatistics] variantData` | `IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)>` | required | Per-locus heterozygote counts, sample sizes, allele frequencies | 0 ≤ `HetObs` ≤ n and ≤ 2n·min(p, 1−p) (+0.5+0.001n rounding allowance) |
+| `[CalculateFStatistics] variantData` | `IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)>` | required | Per-locus heterozygote counts, sample sizes, allele frequencies | 0 ≤ `HetObs` ≤ n; genotype counts must exist: an integer allele count c with \|c/(2n) − p\| ≤ 0.0005 such that `HetObs` ≤ min(c, 2n − c) and c − `HetObs` is even (p = 0 or 1: `HetObs` = 0) |
 | `[CalculateFStatistics] estimator` | `FStatisticsEstimator` | `Wright` | `Wright` or `WeirCockerham` | |
 
 ### 3.2 Output / Return Value

@@ -72,19 +72,37 @@
 2. **Two-sided p-value rule (verbatim paraphrase):** "p-value by summing the probabilities for all tables with probabilities less than or equal to that of the observed table." Sum over all tables (same fixed margins) whose hypergeometric probability ≤ the observed table's probability.
 3. **Worked example (verbatim cells + value):** table Studying = {Men 1, Women 9} (row total 10), Not-studying = {Men 11, Women 3} (row total 14), column totals 12/12, n=24. Single-table probability **p ≈ 0.001346076**. The most-extreme same-direction table has p ≈ 0.000033652; the one-tailed sum ≈ 0.001379728.
 
+### B15 review (2026-12-23) — methylKit 1.40.0 source, SLIM and R oracle
+
+**Opened / run:** Bioconductor release source tarball `methylKit_1.40.0.tar.gz` (https://bioconductor.org/packages/release/bioc/src/contrib/methylKit_1.40.0.tar.gz): `R/regionalize.R` (`tileMethylCounts`, `regionCounts`), `R/diffMeth.R` (`calculateDiffMeth`, `fast.fisher`, `p.adjusted`, `SLIMfunc`, `QValuesfun`, `getMethylDiff`); raw GitHub `DESCRIPTION`/`diffMeth.R` (al2na/methylKit master). R 4.3.3 (Ubuntu) was installed and the methylKit functions above were executed verbatim.
+
+**Key Extracted Points (code, verbatim logic):**
+
+1. **Fixed tiling grid:** `numTiles = floor((max.length - (win.size - step.size))/step.size) + 1`, windows `IRanges(start = 1 + 0:(numTiles-1)*step.size, width = win.size)` — anchored at coordinate 1, not at the first covered base.
+2. **Per-sample pooling:** `regionCounts` sums `coverage`, `numCs`, `numTs` and counts covered bases per window per sample; `sum.dt[covered >= cov.bases]`.
+3. **Unite before testing:** only windows present in both samples enter `calculateDiffMeth`; there is no zero-fill for a missing sample.
+4. **meth.diff of pooled counts:** `100*(subst[,set1.Cs]/subst[,set1.Cs-1]) - 100*(subst[,set2.Cs]/subst[,set2.Cs-1])` = 100·C₂/cov₂ − 100·C₁/cov₁ (treatment − control, coverage-weighted) — not the mean of per-site differences.
+5. **Test and adjustment:** `fast.fisher` (cut-down `fisher.test`, two-sided `relErr <- 1 + 10^(-7)`, `sum(d[d <= d[x - lo + 1] * relErr])`); q-values = `p.adjusted(fpval, method = adjust)` with default `adjust = "SLIM"` over all tested windows.
+6. **Selection:** `getMethylDiff(difference = 25, qvalue = 0.01)`: `qvalue < qvalue & meth.diff > difference` (hyper), `< -difference` (hypo).
+7. **SLIM:** Wang, Tuominen & Tsai (2011) Bioinformatics 27:225–231 (`SLIMfunc(rawp, STA = .1, Divi = 10, Pz = 0.05, B = 100)`, `QValuesfun`): with few p-values π₀ collapses to 0 (R: `p.adjusted(0.3, "SLIM") = 0`).
+
+**Reference numbers (R):** `fast.fisher(matrix(c(1,11,9,3),2))$p.value = 0.0027594561852200836` (two-sided; the 0.001346076 of the Wikipedia example is the single-table probability); `[[0,60],[60,0]]` → 2.070073888186974e-35; `[[12,108],[108,12]]` → 2.4754282622101551e-39; unequal-coverage window `[[3,101],[61,43]]` → p 3.6466375229738988e-20, meth.diff 0.55769230769230771. Full 160-window dataset: 74 tested windows, SLIM π₀ = 0.32432432432432584, 15 windows called (tiles 8, 20, 24, 32, 40, 44, 76, 80, 84, 88, 92, 100, 112, 124, 144); BH calls the same 15.
+
+
 ---
 
 ## Documented Corner Cases and Failure Modes
 
 ### From methylKit (tileMethylCounts / calculateDiffMeth)
 
+0. **Window covered in one sample only:** not tested (`unite` keeps windows present in both samples) — B15 review.
 1. **Empty input:** With no covered positions there are no tiles and no DMRs — the function yields an empty result set.
 2. **Sparse tile (low coverage):** `cov.bases` filters tiles with too few covered bases; default `cov.bases=0` keeps all tiles. A tile must contain at least one informative cytosine to be tested.
 3. **One sample per group:** Fisher's exact test is applied (the implemented regime here). With replicates, logistic regression is used instead (out of scope).
 
 ### From Fisher's exact test (Wikipedia / primary)
 
-1. **Zero-coverage group:** If one group has no reads in a window (row total 0), the 2×2 table is degenerate; the only possible table given the margins is the observed one, so the exact two-sided p-value is 1.0 (no evidence of difference).
+1. **Zero-coverage group:** If one group has no reads in a window (row total 0), the 2×2 table is degenerate and the exact two-sided p-value is 1.0 (`FisherExactTwoSidedPValue`); in the DMR pipeline such a window is not covered in that sample and is not tested at all (methylKit `unite`).
 2. **Identical proportions / zero marginal:** When a row or column total is 0, or both groups have identical methylated/unmethylated counts producing the only feasible table, p = 1.0.
 
 ---
@@ -123,6 +141,7 @@ This dataset validates the hypergeometric single-table probability used inside t
 
 ## Assumptions
 
+0. **(B15) Superseded text below:** the unweighted mean of per-site differences, the greedy data-anchored window and the zero-fill of missing samples described in earlier revisions of this unit were defects against the methylKit code above and were replaced by the pooled-count `meth.diff`, the fixed grid and `unite`.
 1. **ASSUMPTION: Per-window pooling of single-sample sites into one 2×2 table.** methylKit's Fisher path operates on per-base coverage counts; this unit pools the covered cytosines inside a tiling window into one 2×2 table (sum of methylated reads vs sum of unmethylated reads, each group) and applies Fisher's exact test to the window. This mirrors `tileMethylCounts` (sum counts over the window) followed by Fisher's exact on the tiled counts; it is the documented methylKit tile→test pipeline, so it is treated as evidence-backed rather than a free assumption.
 2. **ASSUMPTION: numC and numT are derived from `MethylationLevel × Coverage` and `(1 − MethylationLevel) × Coverage`, rounded to the nearest integer.** The repository `MethylationSite` stores a fractional level and an integer coverage rather than raw C/T counts; reconstructing integer counts is required to build the 2×2 table. methylKit stores numCs/numTs directly; the rounding is a representation detail, not a change to the C/(C+T) definition.
 
@@ -153,3 +172,4 @@ This dataset validates the hypergeometric single-table probability used inside t
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: B15 review — methylKit source/R oracle added (tiling grid, `unite`, pooled `meth.diff`, `fast.fisher`, SLIM q-values).
