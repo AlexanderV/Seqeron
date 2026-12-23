@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred3_redox",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred3Redox",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1806",
+  "description": "IUPred3 redox mode: the long-disorder profile with cysteines read as serine (reduced state) and the redox-sensitive regions where that profile exceeds the oxidised profile (0-based inclusive). Needs the caller's licensed tables.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "redoxScores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "redoxScores",
+      "regions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "19 residues without cysteines (synthetic tables)",
+      "input": {
+        "sequence": "MDVFMKGLSKAKEGVVAAA",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "redoxScores": [
+          0.4478002143232994,
+          0.4393062404907874,
+          0.4337421332781328,
+          0.43085322823313055,
+          0.43029583374851926,
+          0.4316561779326937,
+          0.43446935548041715,
+          0.43823827454353287,
+          0.44245260360167754,
+          0.44660771833299195,
+          0.4502236484848347,
+          0.452864024744493,
+          0.4541550256098963,
+          0.4538043242603273,
+          0.45162003542713464,
+          0.44752966226444557,
+          0.4415990432198771,
+          0.4340512989052494,
+          0.42528577896729713
+        ],
+        "regions": []
+      }
+    }
+  ]
+}

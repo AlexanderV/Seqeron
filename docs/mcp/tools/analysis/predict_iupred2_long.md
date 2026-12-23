@@ -20,7 +20,7 @@ Example values are those of the synthetic parameter tables of the library tests 
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L1192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1192)
+- Source: [DisorderPredictor.cs#L1344](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1344)
 - Algorithm: [Disorder_Prediction.md](../../../algorithms/ProteinPred/Disorder_Prediction.md)
 
 ## Input Schema
@@ -28,7 +28,8 @@ Example values are those of the synthetic parameter tables of the library tests 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Protein sequence. |
-| `parametersDirectory` | string or null | No | Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA. |
+| `parametersDirectory` | string or null | No | Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA. |
+| `newSmoothing` | boolean | No | IUPred2A new_smoothing: an extra +-15 residue moving average of the energy profile (default false). |
 
 ## Output Schema
 
@@ -64,5 +65,8 @@ Example values are those of the synthetic parameter tables of the library tests 
 
 ## See Also
 
+- [predict_iupred2_short](predict_iupred2_short.md)
+- [predict_iupred2_glob](predict_iupred2_glob.md)
+- [predict_iupred3](predict_iupred3.md)
 - [predict_anchor2](predict_anchor2.md)
 - [predict_disorder](predict_disorder.md)

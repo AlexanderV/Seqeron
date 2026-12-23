@@ -47,6 +47,19 @@ public class MrnaCodonStructure_InputContract_Tests
         Assert.That(() => MrnaCodonStructure.Design(protein, Human), NUnit.Framework.Throws.TypeOf<ArgumentException>(), $"M13: '{protein}' is not 20 amino acids + '*' (Ev-Corner#4)");
     }
 
+    // M13 (U8 break) - the alphabet is the 20 ASCII one-letter codes: invariant upper-casing maps U+017F (long s) to 'S' and U+0131 (dotless i) to 'I',
+    // which are not amino-acid codes (linear_design.cpp accepts only the ASCII letters after upper-casing; Evidence Corner#4). Design and
+    // CountSynonymousCodingsLog10 must reject them like any other non-amino-acid character.
+    [TestCase("M\u017F")]
+    [TestCase("\u017FK")]
+    [TestCase("M\u0131")]
+    [TestCase("K\u212A")]
+    public void NonAsciiLookalikeLetter_Throws(string protein)
+    {
+        Assert.That(() => MrnaCodonStructure.Design(protein, Human), NUnit.Framework.Throws.TypeOf<ArgumentException>(), $"M13: Design '{protein}' is not 20 amino acids + '*' (Ev-Corner#4)");
+        Assert.That(() => MrnaCodonStructure.CountSynonymousCodingsLog10(protein), NUnit.Framework.Throws.TypeOf<ArgumentException>(), $"M13: Count '{protein}' is not 20 amino acids + '*' (Ev-Corner#4)");
+    }
+
     // M13 / A3 - an internal '*' is rejected (the tool accepts it; a CDS with an internal stop is not a coding design); a trailing '*' is accepted.
     [Test]
     [Category("Assumption")]

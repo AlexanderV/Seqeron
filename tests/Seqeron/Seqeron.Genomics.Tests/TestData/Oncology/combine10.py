@@ -1,5 +1,6 @@
 import gzip, sys
-inp = open('data/in.txt').read().split('\n'); out = open('data/out.txt').read().split('\n')
+# usage: combine10.py <in.txt> <out.txt> <oracle.tsv.gz>
+inp = open(sys.argv[1]).read().split('\n'); out = open(sys.argv[2]).read().split('\n')
 cases_in = []; cur = None
 for l in inp:
     if l.startswith('CASE'): cur = [l]; cases_in.append(cur)
@@ -22,6 +23,5 @@ lines = hdr[:]
 for ci, co in zip(cases_in, cases_out):
     lines += ci + co + ["ENDCASE"]
 txt = "\n".join(lines) + "\n"
-open('data/oracle.tsv', 'w').write(txt)
-gzip.open('data/oracle10.tsv.gz', 'wb', 9).write(txt.encode())
+gzip.open(sys.argv[3], 'wb', 9).write(txt.encode())
 print(len(txt))

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnalyzeTelomeres",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L507",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L485",
   "description": "Analyze 5'/3' telomere repeat tracts on a chromosome sequence; reports lengths, repeat purity, and whether a measured tract is critically short (seqtk telo scan).",
   "inputSchema": {
     "type": "object",

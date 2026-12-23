@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred1",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred1",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315",
+  "description": "IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores. Needs the caller's IUPred 1.0 files ss, histo, ss_casp, histo_casp (e.g. MobiDB-lite bin/IUPred; academic licence, not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "shortMode": {
+        "description": "Use the short variant (default false = long).",
+        "type": "boolean",
+        "default": false
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred 1.0 directory; default: environment variable SEQERON_IUPRED1_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred 1.0 files is third-party licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED1_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred 1.0 files not usable under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ten residues (synthetic IUPred 1.0 files)",
+      "input": {
+        "sequence": "MKVLAAGIVG",
+        "parametersDirectory": "/opt/mobidb-lite/bin/IUPred"
+      },
+      "output": {
+        "scores": [
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226,
+          0.6226
+        ]
+      }
+    }
+  ]
+}
