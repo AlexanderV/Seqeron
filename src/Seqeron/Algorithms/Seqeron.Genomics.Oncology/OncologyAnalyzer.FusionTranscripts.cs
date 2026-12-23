@@ -887,7 +887,7 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Arriba <c>get_fusion_site</c> (output_fusions.cpp) for a breakpoint and a set of isoforms: intergenic outside the gene, intron
     /// without overlapping exon, CDS when any isoform is coding there, otherwise 5'UTR/3'UTR by majority of the isoforms (UTR on a tie,
-    /// exon when no isoform with an exon there is coding).
+    /// exon when no isoform with an exon there is coding or the gene is not). Only the exons of the gene count, although a transcript identifier that several genes use has exons of all of them.
     /// </summary>
     private static BreakpointSite ClassifyArribaSite(IReadOnlyList<FusionTranscript> transcripts, FusionGene gene, long position)
     {
@@ -903,7 +903,7 @@ public static partial class OncologyAnalyzer
             for (int i = 0; i < transcript.Exons.Count; i++)
             {
                 FusionExon exon = transcript.Exons[i];
-                if (!exon.Contains(position))
+                if (!exon.Contains(position) || transcript.ExonRecords[i].Gene != gene.Order)
                 {
                     continue;
                 }
@@ -928,12 +928,32 @@ public static partial class OncologyAnalyzer
             return BreakpointSite.Intron;
         }
 
+        if (!gene.IsProteinCoding)
+        {
+            return BreakpointSite.Exon;
+        }
+
         return (after - before) switch
         {
             > 0 => BreakpointSite.ThreePrimeUtr,
             < 0 => BreakpointSite.FivePrimeUtr,
             _ => after == 0 ? BreakpointSite.Exon : BreakpointSite.Utr,
         };
+    }
+
+    /// <summary><c>get_transcripts</c> (<see cref="BestArribaTranscripts"/>) for transcribed bases that are given as genome intervals.</summary>
+    private static List<FusionTranscript> SelectTranscripts(
+        FusionGeneAnnotation annotation, FusionGene gene, FusionGenomicBreakpoint breakpoint,
+        IReadOnlyList<(long Start, long End)>? segments, bool breakpointIsHighestSenseBase)
+    {
+        long[] transcribed = TranscribedPositions(breakpoint, segments);
+        int breakpointIndex = breakpointIsHighestSenseBase == gene.OnForwardStrand ? transcribed.Length - 1 : 0;
+        long[] boundaries = annotation.ExonBoundaries(NormalizeContig(gene.Chromosome));
+        var exons = gene.Transcripts
+            .SelectMany(t => Enumerable.Range(0, t.Exons.Count).Where(i => t.ExonRecords[i].Gene == gene.Order).Select(i => (Transcript: t, Number: i))).ToList();
+        int first = LowerBound(boundaries, transcribed[0]);
+        return BestArribaTranscripts(i => transcribed[i], 0, transcribed.Length - 1, breakpointIndex, Enumerable.Range(first, boundaries.Length - first).Select(k =>
+            (boundaries[k], k > 0 ? boundaries[k - 1] : (long?)null, exons.Where(e => e.Transcript.Exons[e.Number].Contains(boundaries[k])))));
     }
 
     /// <summary>
@@ -943,64 +963,48 @@ public static partial class OncologyAnalyzer
     /// The candidates are visited in annotation order; Arriba visits them in the order of an <c>unordered_map</c> keyed by address, which
     /// matters only when the UTR/coding preference makes the comparison non-transitive.
     /// </summary>
-    private static List<FusionTranscript> SelectTranscripts(
-        FusionGeneAnnotation annotation, FusionGene gene, FusionGenomicBreakpoint breakpoint,
-        IReadOnlyList<(long Start, long End)>? segments, bool breakpointIsHighestSenseBase)
+    /// <param name="transcribed">The transcribed bases: 1-based genome positions, 0 for characters of the transcript sequence without one.</param>
+    /// <param name="from">Index of the transcribed base with the lowest position.</param>
+    /// <param name="to">Index of the one with the highest position; less than <paramref name="from"/> on the reverse strand.</param>
+    /// <param name="breakpoint">Index of the base at the breakpoint.</param>
+    /// <param name="regions">
+    /// The annotation index from the first transcribed base on: last position of the region, last position of the region before it (<see langword="null"/>: none) and the exons of the gene in the region.
+    /// </param>
+    private static List<FusionTranscript> BestArribaTranscripts(Func<int, long> transcribed, int from, int to, int breakpoint,
+        IEnumerable<(long Key, long? Previous, IEnumerable<(FusionTranscript Transcript, int Number)> Exons)> regions)
     {
-        long[] transcribed = TranscribedPositions(breakpoint, segments);
-        long breakpointBase = breakpointIsHighestSenseBase == gene.OnForwardStrand ? transcribed[^1] : transcribed[0];
-        long lastBase = transcribed[^1];
-        long[] boundaries = annotation.ExonBoundaries(NormalizeContig(gene.Chromosome));
-
         var score = new Dictionary<FusionTranscript, uint>();
         var peak = new SortedDictionary<FusionTranscript, uint>(Comparer<FusionTranscript>.Create((x, y) => x.Order.CompareTo(y.Order)));
         var codingAtBreakpoint = new HashSet<FusionTranscript>();
         var utrBases = new Dictionary<FusionTranscript, uint>();
-        int next = 0;
-        for (int k = LowerBound(boundaries, transcribed[0]); k < boundaries.Length && next < transcribed.Length; k++)
+        int low = Math.Min(from, to), high = Math.Max(from, to), next = from;
+        bool IsMoietyLeft() => next >= low && next <= high;
+        foreach ((long key, long? previous, IEnumerable<(FusionTranscript, int)> regionExons) in regions)
         {
-            long key = boundaries[k];
-            var exons = gene.Transcripts
-                .SelectMany(t => t.Exons.Where(e => e.Contains(key)).Select(e => (Transcript: t, Exon: e))).ToList();
-            long lastTranscribed = lastBase;
-            for (; next < transcribed.Length && transcribed[next] <= key; next++)
+            if (!IsMoietyLeft())
             {
-                long position = transcribed[next];
-                foreach ((FusionTranscript transcript, FusionExon exon) in exons.Where(e => e.Exon.Contains(position)))
+                break;
+            }
+
+            var exons = regionExons.ToList();
+            long lastTranscribed = transcribed(to);
+            for (; IsMoietyLeft() && transcribed(next) <= key; next += from <= to ? 1 : -1)
+            {
+                foreach ((FusionTranscript transcript, int number) in exons.Where(e => e.Item1.Exons[e.Item2].Contains(transcribed(next))))
                 {
-                    score[transcript] = score.GetValueOrDefault(transcript) + 1;
-                    lastTranscribed = position;
-                    bool isFirst = exon.Start == transcript.Start, isLast = exon.End == transcript.End;
-                    if (isFirst || isLast)
-                    {
-                        utrBases[transcript] = utrBases.GetValueOrDefault(transcript) + 1;
-                    }
-
-                    if (position != breakpointBase)
-                    {
-                        continue;
-                    }
-
-                    if (exon.IsCoding && exon.CodingStart <= position && position <= exon.CodingEnd)
-                    {
-                        codingAtBreakpoint.Add(transcript);
-                    }
-
-                    if ((position - exon.Start <= 2 && !isFirst) || (exon.End - position <= 2 && !isLast))
-                    {
-                        score[transcript] += 10;
-                    }
+                    ScoreBase(transcript, number, transcribed(next));
+                    lastTranscribed = transcribed(next);
                 }
             }
 
-            foreach ((FusionTranscript transcript, FusionExon exon) in exons)
+            foreach ((FusionTranscript transcript, int number) in exons)
             {
                 uint current = score.GetValueOrDefault(transcript);
                 peak[transcript] = Math.Max(current, peak.GetValueOrDefault(transcript));
 
                 // The difference is computed as unsigned int in Arriba: an interval beyond the last transcribed base resets the score.
-                long exonStart = k > 0 ? boundaries[k - 1] : exon.Start - 1;
-                uint skipped = unchecked((uint)(Math.Min(key, lastBase) - Math.Max(lastTranscribed + 1, exonStart) + 1));
+                long exonStart = previous ?? transcript.Exons[number].Start - 1;
+                uint skipped = unchecked((uint)(Math.Min(key, transcribed(to)) - Math.Max(lastTranscribed + 1, exonStart) + 1));
                 score[transcript] = current - Math.Min(skipped, current);
             }
         }
@@ -1043,6 +1047,32 @@ public static partial class OncologyAnalyzer
         }
 
         return sorted;
+
+        void ScoreBase(FusionTranscript transcript, int number, long position)
+        {
+            FusionExon exon = transcript.Exons[number];
+            bool isFirst = number == 0, isLast = number == transcript.Exons.Count - 1;
+            score[transcript] = score.GetValueOrDefault(transcript) + 1;
+            if (isFirst || isLast)
+            {
+                utrBases[transcript] = utrBases.GetValueOrDefault(transcript) + 1;
+            }
+
+            if (next != breakpoint)
+            {
+                return;
+            }
+
+            if (exon.IsCoding && exon.CodingStart <= position && position <= exon.CodingEnd)
+            {
+                codingAtBreakpoint.Add(transcript);
+            }
+
+            if ((position - exon.Start <= 2 && !isFirst) || (exon.End - position <= 2 && !isLast))
+            {
+                score[transcript] += 10;
+            }
+        }
     }
 
     private static long[] TranscribedPositions(FusionGenomicBreakpoint breakpoint, IReadOnlyList<(long Start, long End)>? segments)
@@ -1408,11 +1438,11 @@ public static partial class OncologyAnalyzer
                 startsWithAtg = Read([(CodingStart, CodingStart + CodonLength - 1)])?.Sequence == "ATG";
                 for (int i = CodonLength - 1; i < coding.Positions.Length; i += CodonLength)
                 {
-                    protein[coding.Positions[i]] = TranslateReferenceCodon(coding.Sequence.AsSpan(i - CodonLength + 1, CodonLength));
+                    protein[coding.Positions[i]] = TranslateArribaCodon(coding.Sequence.AsSpan(i - CodonLength + 1, CodonLength));
                 }
 
                 if (_stop.Length == CodonLength && Read(_stop.Select(p => (p, p))) is { } stop
-                    && (Transcript.StopCodon.Count > 0 || TranslateReferenceCodon(stop.Sequence) == StopCodonSymbol))
+                    && (Transcript.StopCodon.Count > 0 || TranslateArribaCodon(stop.Sequence) == StopCodonSymbol))
                 {
                     cds = coding.Sequence + stop.Sequence;
                 }
@@ -1427,25 +1457,11 @@ public static partial class OncologyAnalyzer
             (string Sequence, long[] Positions)? Read(IEnumerable<(long Start, long End)> intervals) =>
                 ReadTranscribedBases(reference, chromosome, Transcript.OnForwardStrand, intervals);
         }
-
-        private static char TranslateReferenceCodon(ReadOnlySpan<char> codon)
-        {
-            Span<char> clean = stackalloc char[CodonLength];
-            for (int i = 0; i < clean.Length; i++)
-            {
-                clean[i] = codon[i] is 'A' or 'C' or 'G' or 'T' ? codon[i] : 'N';
-            }
-
-            return GeneticCode.Standard.Translate(clean.ToString());
-        }
     }
 
     /// <summary>
-    /// Arriba <c>get_fusion_peptide_sequence</c> (annotate_protein_domains.cpp) for the fusion transcript of an isoform pair:
-    /// translation from the start codon of the 5' isoform through the junction to a stop codon in the 3' part; residues that differ from
-    /// the wild-type protein of their gene, junction-spanning codons and everything out of frame are lower case, <c>|</c> marks the end
-    /// of the 5' part and, with non-template bases, the start of the 3' part.
-    /// Returns <see langword="null"/> when the 5' bases are unknown and <c>.</c> when the 5' part has no translatable coding region.
+    /// Arriba <c>get_fusion_peptide_sequence</c> (annotate_protein_domains.cpp) for the fusion transcript of an isoform pair
+    /// (<see cref="TranslateArribaTranscript"/>). Returns <see langword="null"/> when the 5' bases are unknown and <c>.</c> when the 5' part has no translatable coding region.
     /// </summary>
     private static string? BuildArribaPeptide(
         FusionSide side5, (string Sequence, long[] Positions) bases3, FusionSide? side3, string nonTemplateBases)
@@ -1460,23 +1476,36 @@ public static partial class OncologyAnalyzer
             return ".";
         }
 
-        // transcript_sequence = 5' part | [non-template bases |] 3' part; control characters have no genome position.
+        // transcript_sequence = 5' part | [non-template bases |] 3' part; as in Arriba an unknown base is a question mark.
         string junction = nonTemplateBases.Length == 0 ? "|" : $"|{nonTemplateBases.ToUpperInvariant()}|";
-        string sequence = bases5.Sequence + junction + bases3.Sequence;
-        int end5 = bases5.Sequence.Length - 1;
+        string sequence = (bases5.Sequence + junction + bases3.Sequence).Replace('N', '?');
         int start3 = bases5.Sequence.Length + junction.Length;
-        int end3 = sequence.Length - 1;
         IReadOnlyDictionary<long, char> protein3 = side3 is { HasUsableStartCodon: true, HasTranscribedCodingBase: true } ? side3.ReferenceProtein : new Dictionary<long, char>();
 
+        // The 5' part starts at the first base of the isoform, so translation starts at the first coding base.
+        return TranslateArribaTranscript(sequence, Array.FindIndex(bases5.Positions, p => p >= side5.CodingStart), bases5.Sequence.Length - 1, start3, sequence.Length - 1,
+            i => i < start3 ? side5.ReferenceProtein.GetValueOrDefault(bases5.Positions[i]) : protein3.GetValueOrDefault(bases3.Positions[i - start3]));
+    }
+
+    /// <summary>
+    /// The translation of <c>get_fusion_peptide_sequence</c>: from the first coding base of the 5' part through the junction to a stop codon in the 3' part; residues that differ from
+    /// the wild-type protein of their gene, junction-spanning codons and everything out of frame are lower case, <c>|</c> marks the end
+    /// of the 5' part and, with non-template bases, the start of the 3' part. <c>.</c> when nothing is translated.
+    /// </summary>
+    /// <param name="sequence">The fusion transcript. Letters <c>ACGT</c> of either case and <c>?</c> (unknown base) are translated, other characters skipped.</param>
+    /// <param name="start">Index of the first coding base.</param>
+    /// <param name="end5">Index of the last character of the 5' part.</param>
+    /// <param name="start3">Index of the first character of the 3' part: <paramref name="end5"/> + 2 without non-template bases.</param>
+    /// <param name="end3">Index of the last character of the 3' part; as in Arriba this one is not translated (<c>position &lt; transcription_3_end</c>).</param>
+    /// <param name="wildType">The residue of the wild-type protein whose codon ends at an index of the 5' or 3' part; <c>'\0'</c>: none.</param>
+    private static string TranslateArribaTranscript(string sequence, int start, int end5, int start3, int end3, Func<int, char> wildType)
+    {
         var peptide = new StringBuilder((sequence.Length / CodonLength) + 2);
         var codon = new StringBuilder(CodonLength);
         int codon5Bases = 0, codon3Bases = 0;
-
-        // The 5' part starts at the first base of the isoform, so translation starts at the first coding base.
-        // As in Arriba the last base of the transcript is not translated ("position < transcription_3_end").
-        for (int i = Array.FindIndex(bases5.Positions, p => p >= side5.CodingStart); i < end3; i++)
+        for (int i = start; i < end3; i++)
         {
-            if (sequence[i] is 'A' or 'C' or 'G' or 'T')
+            if (sequence[i] is 'A' or 'C' or 'G' or 'T' or 'a' or 'c' or 'g' or 't' or '?')
             {
                 if (codon.Length == 0)
                 {
@@ -1497,13 +1526,10 @@ public static partial class OncologyAnalyzer
 
             if (codon.Length == CodonLength)
             {
-                char aminoAcid = GeneticCode.Standard.Translate(codon.ToString());
+                char aminoAcid = TranslateArribaCodon(codon.ToString());
                 codon.Clear();
-                bool wildType = i <= end5
-                    ? codon5Bases == CodonLength && side5.ReferenceProtein.TryGetValue(bases5.Positions[i], out char reference5) && reference5 == aminoAcid
-                    : i >= start3 && codon3Bases == CodonLength
-                        && protein3.TryGetValue(bases3.Positions[i - start3], out char reference3) && reference3 == aminoAcid;
-                peptide.Append(wildType ? aminoAcid : char.ToLowerInvariant(aminoAcid));
+                bool isWithinOnePart = (i <= end5 && codon5Bases == CodonLength) || (i >= start3 && codon3Bases == CodonLength);
+                peptide.Append(isWithinOnePart && wildType(i) == aminoAcid ? aminoAcid : char.ToLowerInvariant(aminoAcid));
                 if (codon3Bases >= 2 && aminoAcid == StopCodonSymbol)
                 {
                     break;
@@ -1515,7 +1541,7 @@ public static partial class OncologyAnalyzer
                 MarkJunction();
             }
 
-            if (nonTemplateBases.Length > 0 && ((i + 2 == start3 && codon.Length <= 1) || (codon3Bases == 1 && codon.Length == 0)))
+            if (start3 > end5 + 2 && ((i + 2 == start3 && codon.Length <= 1) || (codon3Bases == 1 && codon.Length == 0)))
             {
                 MarkJunction();
             }
@@ -1530,6 +1556,20 @@ public static partial class OncologyAnalyzer
                 peptide.Append('|');
             }
         }
+    }
+
+    /// <summary>Arriba <c>dna_to_protein</c>: standard genetic code; <c>?</c> when an unknown base leaves the residue open (<c>GC?</c> is alanine).</summary>
+    private static char TranslateArribaCodon(ReadOnlySpan<char> codon)
+    {
+        Span<char> clean = stackalloc char[CodonLength];
+        for (int i = 0; i < clean.Length; i++)
+        {
+            char c = char.ToUpperInvariant(codon[i]);
+            clean[i] = c is 'A' or 'C' or 'G' or 'T' ? c : 'N';
+        }
+
+        char aminoAcid = GeneticCode.Standard.Translate(clean.ToString());
+        return aminoAcid == 'X' ? '?' : aminoAcid;
     }
 
     #endregion

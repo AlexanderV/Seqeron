@@ -110,6 +110,18 @@ public static partial class OncologyAnalyzer
         /// <summary><c>-m</c> (0..1).</summary>
         public float MaxMismapperFraction { get; init; } = DefaultArribaMaxMismapperFraction;
 
+        /// <summary>Lines of the list of tags (<c>-t</c>: two genes or ranges and a label) for the column <c>tags</c>; <c>null</c>: no tags.</summary>
+        public IEnumerable<string>? Tags { get; init; }
+
+        /// <summary>Lines of the protein domains (<c>-p</c>, GFF3) for the column <c>retained_protein_domains</c>; <c>null</c>: no domains.</summary>
+        public IEnumerable<string>? ProteinDomains { get; init; }
+
+        /// <summary><c>-X</c>: the rows of discarded events have transcript, peptide, reading frame and read names too, which takes long when there are many.</summary>
+        public bool PrintExtraInfoForDiscardedFusions { get; init; }
+
+        /// <summary><c>-I</c>: parts of the transcript that the reads do not cover are filled in from the reference sequence.</summary>
+        public bool FillSequenceGaps { get; init; }
+
         internal string EffectiveInterestingContigs => DisabledFilters.Contains(ArribaFilter.UninterestingContigs) ? "*" : InterestingContigs;
 
         internal void Check()
