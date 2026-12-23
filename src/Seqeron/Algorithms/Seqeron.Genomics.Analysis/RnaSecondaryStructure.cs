@@ -2642,6 +2642,7 @@ public static partial class RnaSecondaryStructure
     public static string GenerateRandomRna(int length, Random random, double gcContent = 0.5)
     {
         ArgumentNullException.ThrowIfNull(random);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (!(gcContent >= 0 && gcContent <= 1))
             throw new ArgumentOutOfRangeException(nameof(gcContent), gcContent, "gcContent must be in [0, 1].");
         var sb = new StringBuilder(length);

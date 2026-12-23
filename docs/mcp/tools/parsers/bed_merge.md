@@ -28,6 +28,7 @@ Merges overlapping or book-ended (adjacent) BED records on the same chromosome i
 | `maxDistance` | integer | No (0) | bedtools `-d` maximum gap to merge |
 | `strandSpecific` | boolean | No (false) | bedtools `-s`: merge only same-strand features |
 | `format` | string | No (`auto`) | BED format of the content (see [bed_parse](bed_parse.md)) |
+| `widenZeroLength` | boolean | No (false) | bedtools 2.31.1 handling of zero-length features (widened by one base on each side); default: empty half-open intervals |
 
 ## Output Schema
 

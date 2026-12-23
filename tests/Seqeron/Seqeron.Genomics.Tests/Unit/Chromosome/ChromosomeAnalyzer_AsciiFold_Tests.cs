@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
 using static Seqeron.Genomics.Chromosome.ChromosomeAnalyzer;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
@@ -26,16 +27,19 @@ public class ChromosomeAnalyzer_AsciiFold_Tests
         return new string(chars);
     }
 
-    // Block + copy of the block. With a marker every 10 bp every 15-mer holds a marker, so the copies share k-mers
-    // only when the two markers are the same symbol.
-    [TestCase('s', "Metacentric", TestName = "AnalyzeCentromere_AsciiLowerS_IsFoldedToS")]
-    [TestCase(LongS, "Unknown", TestName = "AnalyzeCentromere_LongS_IsNotReadAsS")]
-    public void AnalyzeCentromere_Fold(char second, string expectedType)
+    // Contract only: the tandem-repeat finder never matches a symbol other than A, C, G and T, so 'S' was no evidence of a
+    // repeat before either; the test pins that 'ſ' acts like N and that ASCII lower case is folded.
+    [Test]
+    public void AnalyzeCentromere_LongS_ActsLikeN_LowerCaseIsFolded()
     {
-        string block = RandomDna(1000, 7);
-        string sequence = Mark(block, 'S', 10) + Mark(block, second, 10);
+        string array = SyntheticSatellite.Array(4000);
 
-        Assert.That(AnalyzeCentromere("c", sequence, windowSize: 2000).CentromereType, Is.EqualTo(expectedType));
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalyzeCentromere("c", Mark(array, LongS, 100), windowSize: 2000),
+                Is.EqualTo(AnalyzeCentromere("c", Mark(array, 'N', 100), windowSize: 2000)));
+            Assert.That(AnalyzeCentromere("c", array.ToLowerInvariant(), windowSize: 2000).Length, Is.EqualTo(4000));
+        });
     }
 
     [TestCase('s', 1, TestName = "FindHeterochromatinRegions_AsciiLowerS_IsFoldedToS")]

@@ -28,6 +28,7 @@ GTF output, for records linked by `ID` / `Parent` (checked against gffread 0.12.
 | `outputFormat` | string | Yes | Output format |
 | `format` | string | No | Input format: 'gff3', 'gtf', 'gff2', or 'auto' (default) |
 | `sequenceAlphabet` | string | No | Alphabet of the ##FASTA sequences |
+| `keepDocumentLines` | boolean | No | GTF/GFF2 output: keep comment and `##` lines at their positions (GFF2 also the sequences as `##DNA`/`##Protein` blocks); default false, records only as gffread |
 
 ## Output Schema
 

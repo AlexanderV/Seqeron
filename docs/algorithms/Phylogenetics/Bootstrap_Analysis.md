@@ -56,7 +56,7 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | Branch match | exact leaf-set identity (binary) [2] | gradual transfer distance [2] |
 | Behavior on large trees | support drops with a single misplaced taxon | more robust to rogue taxa |
 
-**TBE (Lemoine et al. 2018 [2]; `supportType: TransferBootstrapExpectation`).** For a reference split b with p taxa on its smaller side, the transfer distance to a replicate split b* is `min(H, n − H)` (H = Hamming distance of the side vectors), `φ(b)` its minimum over **all** replicate branches, leaf branches included (so φ ≤ p − 1), and `TBE(b) = 1 − mean(φ)/(p − 1)`. All trees are read as unrooted; splits with p < 2 have no value.
+**TBE (Lemoine et al. 2018 [2]; `supportType: TransferBootstrapExpectation`).** For a reference split b with p taxa on its smaller side, the transfer distance to a replicate split b* is `min(H, n − H)` (H = Hamming distance of the side vectors), `φ(b)` its minimum over **all** replicate branches, leaf branches included (so φ ≤ p − 1), and `TBE(b) = 1 − mean(φ)/(p − 1)`. All trees are read as unrooted; splits with p < 2 have no value. For a rooted reference tree (UPGMA) the two branches below the root are one split: each is reported under its own clade key with the same value, as `booster`, which keeps the root and writes a support on both branches.
 
 ## 3. Contract
 

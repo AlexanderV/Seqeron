@@ -171,13 +171,25 @@ and then decode `%3A %3B %3D %25 %2C %0D %0A %09` (VCF 4.3 §1.2; other `%` sequ
 ### 4.5 Validation
 
 `Validate(content)` / `ValidateFile(path)` return `VcfDiagnostic(Line, Kind, Field, SampleIndex,
-RejectedByHtslib, Message)` for the data lines; parsing itself is unchanged. Checked: column count; CHROM, POS,
+RejectedByHtslib, Message)`; parsing itself is unchanged.
+
+Header (VCF 4.3 §1.4-1.5): `##fileformat=VCFvX.Y` first and once; `##key=value` lines, structured `<...>` lists
+for INFO/FORMAT/FILTER/ALT/contig/META/SAMPLE/PEDIGREE (`##pedigreeDB` / `##assembly` take a URL); ID required,
+unique per key and first; INFO/FORMAT start with ID, Number, Type, Description; Number, Type, Flag=0, quoted
+Description and extra fields, FILTER/ALT/contig ID rules, contig length and md5; reserved key definitions (files
+declaring VCFv4.3); one tab-delimited `#CHROM` line before the data, FORMAT plus unique sample names, no trailing
+tab. EBI vcf-validator 0.10.2 accepts some of what the specification text forbids (repeated IDs, non-zero Flag
+Number, contig length/md5, custom structured lines without ID, a second `##fileformat`); these are reported. It
+checks META attribute values and PEDIGREE/SAMPLE value characters, which the specification does not define; they
+are not checked.
+
+Data lines: column count; CHROM, POS,
 QUAL; ID and FILTER (white space, repeats, reserved `0`); REF `[ACGTNacgtn]+`; ALT bases, `*`, lone `.`,
 `<ID>`, mate and single breakends; INFO/FORMAT key syntax, repeats, GT first; declaration in the header; value
 count for `Number` = integer, `A`, `R`, `G` (ploidy from GT; without it, haploid or diploid count) and Flag;
 value `Type` (32-bit Integer without the 8 reserved values, Float syntax of §1.3, single Character after
 decoding); GT syntax and allele index (a leading phasing indicator only from VCF 4.4). A single `.` satisfies
-any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted. Header lines are not validated.
+any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted.
 `RejectedByHtslib` marks the lines htslib 1.24 refuses (FORMAT number or GT it cannot read, more sample values
 than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, bad POS).
 
@@ -256,8 +268,18 @@ tab or newline characters into record fields they write (encode them, 4.4).
   is used as stored (as `bcftools` does), and the index is built from it.
 - A record can only be found through the bins its indexer put it in: an index written by an older htslib that
   ignores `SVLEN` (e.g. `tabix` 1.19) does not reach such a record beyond its `REF`/`END` span.
-- Not exposed through MCP: the MCP parser tools take text content, which cannot carry binary input. Writing
-  BGZF, BCF or indexes is not provided (reading only).
+- **MCP:** `bcf_read`, `vcf_query_region`, `tabix_query` (file paths); writers `bgzf_compress`, `tabix_index`,
+  `bcf_write`.
+- **BGZF writing** (`BgzfWriter`, SAMv1 §4.1): blocks of 0xff00 input bytes with the `BC` subfield and the
+  28-byte EOF marker, as `bgzip`; the deflate bytes differ from zlib's.
+- **Index writing** (`TabixIndexWriter.Build` / `BuildBcf`): a port of htslib `hts_idx_push` / `hts_idx_finish`
+  and `tbx_index` / `bcf_index` (TBI and CSI). Contents equal htslib's (htslib writes bins in hash order). The
+  input must be BGZF, each sequence contiguous and sorted; TBI is limited to positions below 2^29.
+- **BCF writing** (`BcfWriter`): the encoding of htslib `vcf_parse` (header with `PASS` first and `IDX`, smallest
+  integer types, missing / END_OF_VECTOR, GT with VCF 4.4 phasing, `rlen` of `get_rlen`); uncompressed bytes equal
+  `bcftools view -Ob/-Ou` for valid input. Undeclared contig, FILTER, INFO or FORMAT names are errors (htslib
+  adds them to the header with a warning). Writing from `VcfRecord` cannot keep a value-less non-Flag INFO key
+  (the record model stores it as `true`); `WriteVcfLine` keeps the text.
 
 ## 6. Edge Cases and Limitations
 
@@ -280,6 +302,7 @@ tab or newline characters into record fields they write (encode them, 4.4).
 
 - Tests: [VcfParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/VcfParserTests.cs)
 - Binary/indexed readers: [BinaryVariantReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryVariantReaderTests.cs)
+- Binary/index writers: [BinaryWriterTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryWriterTests.cs)
 - Related tests: [VcfParseTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfParseTests.cs), [VcfUtilityTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfUtilityTests.cs)
 - Test specification: [PARSE-VCF-001.md](../../../tests/TestSpecs/PARSE-VCF-001.md)
 

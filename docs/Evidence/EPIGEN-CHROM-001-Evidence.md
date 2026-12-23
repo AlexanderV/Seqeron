@@ -225,6 +225,12 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - **Roadmap colormaps — opened** (egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/{colormap,labelmap}_*.tab).
 - **Oracle:** `ChromHMM.jar` v1.28 on synthetic binarized data (4 files, 4 marks, seeded generator); outputs committed under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/ChromHmmLearn/`.
 
+## Audit A26 (B15): float32 parity and callpeak
+
+- MACS3 3.1.0 (PyPI): `BedGraph.py` (float32 bedGraph values and cutoff); `PeakDetect.py`, `CallPeakUnit.py`, `PileupV2.py`, `PeakModel.py`,
+  `PairedEndTrack.py` (callpeak stages; the paired-end control sum is held in an integer). CLI `macs3 bdgpeakcall` / `callpeak` used as oracle
+  on generated data: 10 float32 cases and 21 callpeak parameter sets, all equal.
+
 ## Change History
 
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
