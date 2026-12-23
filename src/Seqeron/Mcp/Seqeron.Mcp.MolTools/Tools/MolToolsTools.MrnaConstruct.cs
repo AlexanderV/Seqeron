@@ -17,11 +17,11 @@ public partial class MolToolsTools
         IReadOnlyList<EpitopeLinker> linkers = MrnaLinkerLibrary.Catalogue;
         if (!string.IsNullOrWhiteSpace(linker_class))
         {
-            if (!Enum.TryParse<LinkerClass>(linker_class, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            if (!Enum.GetNames<LinkerClass>().Any(n => string.Equals(n, linker_class.Trim(), StringComparison.OrdinalIgnoreCase)))
                 throw new System.ArgumentException(
                     $"Unknown linker class '{linker_class}'. Expected: Flexible | Rigid | CleavageDirecting | HelperEpitopeSpacer | DesignedSpacer | Candidate.",
                     nameof(linker_class));
-            linkers = MrnaLinkerLibrary.GetByClass(parsed);
+            linkers = MrnaLinkerLibrary.GetByClass(Enum.Parse<LinkerClass>(linker_class.Trim(), ignoreCase: true));
         }
 
         return new LinkerCatalogueResult(

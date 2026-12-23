@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_polya_analyze",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaTailCap.AnalyzeTail",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaTailCap.cs#L254",
+  "description": "Length, A-run lengths, longest A run, non-A elements (start and end with a non-A, no internal run of 4 or more A; 1-based start), open 3' end, and coded advisory issues: longest A run below 12 (PABP) or above 70 (assumption), masked non-A 3' end (Holtkamp 2006), non-A element outside positions 21..80 or flanked by fewer than 20 A (EP 3 167 059 B1), length below the A120 reference (Info), EMPTY_TAIL / INVALID_CHARACTER (Error). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tail": {
+        "type": "string",
+        "description": "Tail sequence (A, C, G, U/T; case-insensitive)."
+      }
+    },
+    "required": [
+      "tail"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "Tail length."
+      },
+      "aRuns": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Lengths of all maximal A runs."
+      },
+      "longestARun": {
+        "type": "integer",
+        "description": "Longest A run."
+      },
+      "nonAElements": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Elements {start (1-based), length, sequence}."
+      },
+      "hasOpenThreePrimeEnd": {
+        "type": "boolean",
+        "description": "True if the last nucleotide is A."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Coded issues {code, severity, message}."
+      }
+    },
+    "required": [
+      "length",
+      "aRuns",
+      "longestARun",
+      "nonAElements",
+      "hasOpenThreePrimeEnd",
+      "issues"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Tail cannot be null."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Diagnose a poly(A) tail.",
+      "input": {
+        "tail": "A30 GCAUAUGACU A70 (written out in full)"
+      },
+      "output": {
+        "length": 110,
+        "aRuns": [
+          30,
+          1,
+          1,
+          1,
+          70
+        ],
+        "longestARun": 70,
+        "nonAElements": [
+          {
+            "start": 31,
+            "length": 10,
+            "sequence": "GCAUAUGACU"
+          }
+        ],
+        "hasOpenThreePrimeEnd": true,
+        "issues": [
+          {
+            "code": "LENGTH_BELOW_120",
+            "severity": "Info",
+            "message": "..."
+          }
+        ]
+      }
+    }
+  ]
+}
