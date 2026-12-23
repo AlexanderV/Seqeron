@@ -238,3 +238,11 @@ None — format is well-documented by NCBI and INSDC.
 ## Review 2026-09 (B20): conformance tests
 
 `Unit/IO/GenBankParser_Conformance_Tests.cs` (oracle Biopython 1.89): per-segment strands and site/fuzzy forms, remote references, malformed locations, origin-spanning spans, wrapped locations, repeated and multi-line qualifiers, header fields, ORIGIN text, preamble, `/transl_table` and `/codon_start`, `/transl_except`, writer round trip, SequenceIO delegation, protein LOCUS. MCP: `GenBankParseTests.GenBankLocationTools_ReportSegments_AndRejectUnusableLocations`.
+
+
+## B20 audit R1-WP3 additions (FlatFileConsistencyTests.cs)
+
+| Test | Source / reference value |
+|------|--------------------------|
+| AssembleContig_* , TryParseContig_* | gbrel 3.4.15; Biopython Location.extract; NT_019265 length 1,250,660 |
+| GenBank_LocusLength_IsChecked | Biopython length warning |

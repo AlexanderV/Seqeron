@@ -672,8 +672,8 @@ public class EpigeneticsProperties
             "H3K27AC" => EpigeneticsAnalyzer.ChromatinState.ActiveEnhancer,
             "H3K36ME3" => EpigeneticsAnalyzer.ChromatinState.Transcribed,
             "H3K27ME3" => EpigeneticsAnalyzer.ChromatinState.Repressed,
-            "H3K9ME3" => EpigeneticsAnalyzer.ChromatinState.Heterochromatin,
-            "H3K9AC" => EpigeneticsAnalyzer.ChromatinState.ActivePromoter,
+            // Default method Roadmap18: single H3K9me3 → ZNF/Rpts (near tie with Het); H3K9ac is not a model mark → no information.
+            "H3K9ME3" => EpigeneticsAnalyzer.ChromatinState.ZnfRepeats,
             _ => EpigeneticsAnalyzer.ChromatinState.LowSignal,
         };
 
@@ -736,7 +736,7 @@ public class EpigeneticsProperties
         {
             Assert.That(result[0].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.ActivePromoter));
             Assert.That(result[1].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.ActiveEnhancer));
-            Assert.That(result[2].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.Heterochromatin));
+            Assert.That(result[2].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.ZnfRepeats));   // Roadmap18 argmax (legacy table: Heterochromatin)
             Assert.That(result[3].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.LowSignal));
             Assert.That(result[4].PredictedState, Is.EqualTo(EpigeneticsAnalyzer.ChromatinState.LowSignal));
         });

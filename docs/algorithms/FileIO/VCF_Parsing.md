@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-VCF parsing reads Variant Call Format records and their header metadata for genomic variation exchange.[1][2] In this repository, `VcfParser` parses VCF content from files and strings, optionally returns a structured header, classifies variants, filters records, inspects genotype/sample fields, computes summary statistics, calculates transition/transversion ratios, writes records, and exposes INFO helpers. The implementation follows the VCF text model closely for common workflows, and, like htslib, leaves INFO/FORMAT value typing to callers.[1]
+VCF parsing reads Variant Call Format records and their header metadata for genomic variation exchange.[1][2] In this repository, `VcfParser` parses VCF content from files and strings, optionally returns a structured header, classifies variants, filters records, inspects genotype/sample fields, computes summary statistics, calculates transition/transversion ratios, writes records, and exposes INFO helpers. The implementation follows the VCF text model closely for common workflows, and, like htslib, keeps INFO/FORMAT values as written; percent decoding and VCF 4.3 validation are opt-in (4.4, 4.5).[1]
 
 ## 2. Scientific / Formal Basis
 
@@ -70,7 +70,7 @@ Genotype notation preserved from the current document is:[1]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` or `ParseFileWithHeader(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` or `ParseFileWithHeader(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `[Parse] content` | `string` | required | VCF text passed to `Parse(...)` | Null or empty input yields no records |
 | `[ParseWithHeader] content` | `string` | required | VCF text passed to `ParseWithHeader(...)` | Null input throws; empty content yields a default header and no records |
 | `records` | `IEnumerable<VcfRecord>` | required | Parsed records used by filters and statistics helpers | Enumeration may be traversed multiple times |
@@ -95,7 +95,7 @@ Genotype notation preserved from the current document is:[1]
 
 ### 3.3 Preconditions and Validation
 
-`Parse(...)` returns no records for null or empty content. `ParseWithHeader(...)` requires non-null content; empty content yields a default `VCFv4.3` header with no records, while null content throws during reader construction. `ParseFile(...)` returns no records for null, empty, or missing paths. `ParseFileWithHeader(...)` returns a default `VCFv4.3` header with empty collections and no records when the path is missing. A data line is rejected when it has fewer than 8 tab-separated columns or when `POS` is not an integer. `QUAL` becomes `null` when its value is `.`, `FILTER` becomes an empty array when its value is `.`, and INFO flags without `=` are stored as `"true"`.
+`Parse(...)` returns no records for null or empty content. `ParseWithHeader(...)` requires non-null content; empty content yields a default `VCFv4.3` header with no records, while null content throws during reader construction. `ParseFile(...)` and `ParseFileWithHeader(...)` throw for a missing or empty path (3.1). A data line is rejected when it has fewer than 8 tab-separated columns or when `POS` is not an integer. `QUAL` becomes `null` when its value is `.`, `FILTER` becomes an empty array when its value is `.`, and INFO flags without `=` are stored as `"true"`.
 
 ## 4. Algorithm
 
@@ -147,6 +147,40 @@ included, as `bcftools view -g hom`); otherwise heterozygous. A leading phasing 
 ignored. Allele frequency is AC/AN over called alleles, counting the called alleles of partial genotypes
 (`bcftools +fill-tags`).
 
+Region selection (`FilterByRegion`, 1-based inclusive) follows `bcftools --regions-overlap`:
+
+| `VcfRegionOverlap` | A record is selected when | bcftools default of |
+|--------------------|---------------------------|---------------------|
+| `Position` (0; the overload without a mode) | `start <= POS <= end` | `view -t` |
+| `Record` (1) | `POS <= end` and `GetRecordEnd >= start` | `view -r` |
+| `Variant` (2) | as `Record`, with POS advanced by the leading bases REF shares (case-sensitively) with every ALT | - |
+
+`GetRecordEnd` is htslib 1.24 `POS + rlen - 1`: the largest of `POS + len(REF) - 1`, INFO `END`,
+`POS + |SVLEN|` for a symbolic `DEL`/`DUP`/`CNV`/`INV` allele (subtypes included, not `INS`) and, for `<*>` /
+`<NON_REF>`, `POS + LEN - 1` over the samples' FORMAT `LEN`. `END`/`SVLEN` are read as integers whether or not a
+header declares them (they are reserved keys); htslib ignores them in a file whose header omits them. For a
+tabix-indexed `.vcf.gz`, bcftools 1.24 finds a `SVLEN`-only allele one base short of this end (`tbx.c` omits
+the `+1` of `vcf.c` `get_rlen`); BCF/CSI and this implementation include that base, as `SVLEN` requires.
+
+### 4.4 Percent encoding
+
+Values stay as written (htslib/pysam do the same). `GetInfoValues` / `GetSampleValues` split a value at ','
+and then decode `%3A %3B %3D %25 %2C %0D %0A %09` (VCF 4.3 §1.2; other `%` sequences are kept, one pass);
+`DecodePercentEncoding` / `EncodePercentEncoding` work on single values.
+
+### 4.5 Validation
+
+`Validate(content)` / `ValidateFile(path)` return `VcfDiagnostic(Line, Kind, Field, SampleIndex,
+RejectedByHtslib, Message)` for the data lines; parsing itself is unchanged. Checked: column count; CHROM, POS,
+QUAL; ID and FILTER (white space, repeats, reserved `0`); REF `[ACGTNacgtn]+`; ALT bases, `*`, lone `.`,
+`<ID>`, mate and single breakends; INFO/FORMAT key syntax, repeats, GT first; declaration in the header; value
+count for `Number` = integer, `A`, `R`, `G` (ploidy from GT; without it, haploid or diploid count) and Flag;
+value `Type` (32-bit Integer without the 8 reserved values, Float syntax of §1.3, single Character after
+decoding); GT syntax and allele index (a leading phasing indicator only from VCF 4.4). A single `.` satisfies
+any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted. Header lines are not validated.
+`RejectedByHtslib` marks the lines htslib 1.24 refuses (FORMAT number or GT it cannot read, more sample values
+than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, bad POS).
+
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
@@ -168,6 +202,8 @@ ignored. Allele frequency is AC/AN over called alleles, counting the called alle
 - `VcfParser.GetGenotype(...)`, `IsHomRef(...)`, `IsHomAlt(...)`, `IsHet(...)`, `GetAlleleDepth(...)`, `GetReadDepth(...)`, `CalculateAlleleFrequency(...)`: Genotype and sample helpers.
 - `VcfParser.CalculateStatistics(...)`, `CalculateTiTvRatio(...)`, `WriteToStream(...)`, `WriteToFile(...)`: Statistics and writing helpers.
 - `VcfParser.GetInfoValue(...)`, `GetInfoInt(...)`, `GetInfoDouble(...)`, `HasInfoFlag(...)`: INFO access helpers.
+- `VcfParser.FilterByRegion(..., VcfRegionOverlap)`, `GetRecordEnd(...)`: record-overlap selection (MCP `vcf_filter` `start`/`end`/`regionsOverlap`).
+- [VcfParser.Validation.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs): `DecodePercentEncoding(...)`, `EncodePercentEncoding(...)`, `GetInfoValues(...)`, `GetSampleValues(...)`, `Validate(...)`, `ValidateFile(...)`.
 
 ### 5.2 Current Behavior
 
@@ -188,9 +224,11 @@ ignored. Allele frequency is AC/AN over called alleles, counting the called alle
 Parsing, header handling, allele typing, genotype classes, AC/AN, statistics and Ti/Tv were checked against the
 VCF v4.3 specification, bcftools 1.19 / htslib and pysam 0.24.1.
 
-**Not enforced (same as htslib/pysam, which keep the text):** INFO/FORMAT values are exposed as strings without
-checking header `Number`/`Type`; percent-encoded characters are not decoded; REF/ALT base content is not
-validated. Callers must not put tab or newline characters into record fields they write.
+**Lenient parsing (as htslib/pysam, which keep the text):** the parser exposes values as written, without
+decoding or checking them; use 4.4 and 4.5 for decoded values and conformance. Unlike htslib it also keeps the
+lines flagged `RejectedByHtslib` (other than those it skips, 5.2). Region modes and `GetRecordEnd` were checked
+against bcftools/pysam 1.24, validation against EBI vcf-validator 0.10.2 and htslib 1.24. Callers must not put
+tab or newline characters into record fields they write (encode them, 4.4).
 
 **Out of scope:** the BCF2 binary format and tabix/CSI indexed access are separate formats, not part of this
 text parser.

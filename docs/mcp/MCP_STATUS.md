@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 623 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 650 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 623 | 623 |
-| Schema+Binding tests | 623 | 623 |
-| Docs (.md + .mcp.json) | 623 | 623 |
+| Gold-standard binding | 650 | 650 |
+| Schema+Binding tests | 650 | 650 |
+| Docs (.md + .mcp.json) | 650 | 650 |
 
 ## Per-server summary
 
@@ -19,7 +19,7 @@
 |---|---|---:|:--:|:--:|:--:|---|
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
-| Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
+| Parsers | Seqeron.Mcp.Parsers | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 139 | 139/139 | 139/139 | 139/139 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
@@ -27,7 +27,7 @@
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
-| Population | Seqeron.Mcp.Population | 20 | 20/20 | 20/20 | 20/20 | ✅ done |
+| Population | Seqeron.Mcp.Population | 30 | 30/30 | 30/30 | 30/30 | ✅ done |
 
 ## Per-tool ledger
 
@@ -94,7 +94,7 @@
 | 34 | `translate_dna` | ☑ | ☑ | ☑ |
 | 35 | `translate_rna` | ☑ | ☑ | ☑ |
 
-### Parsers (Seqeron.Mcp.Parsers) — 41 tools
+### Parsers (Seqeron.Mcp.Parsers) — 47 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -102,43 +102,49 @@
 | 2 | `bed_intersect` | ☑ | ☑ | ☑ |
 | 3 | `bed_merge` | ☑ | ☑ | ☑ |
 | 4 | `bed_parse` | ☑ | ☑ | ☑ |
-| 5 | `embl_features` | ☑ | ☑ | ☑ |
-| 6 | `embl_parse` | ☑ | ☑ | ☑ |
-| 7 | `embl_statistics` | ☑ | ☑ | ☑ |
-| 8 | `fasta_format` | ☑ | ☑ | ☑ |
-| 9 | `fasta_parse` | ☑ | ☑ | ☑ |
-| 10 | `fasta_write` | ☑ | ☑ | ☑ |
-| 11 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
-| 12 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
-| 13 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
-| 14 | `fastq_filter` | ☑ | ☑ | ☑ |
-| 15 | `fastq_format` | ☑ | ☑ | ☑ |
-| 16 | `fastq_parse` | ☑ | ☑ | ☑ |
-| 17 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
-| 18 | `fastq_statistics` | ☑ | ☑ | ☑ |
-| 19 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
-| 20 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
-| 21 | `fastq_write` | ☑ | ☑ | ☑ |
-| 22 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
-| 23 | `genbank_features` | ☑ | ☑ | ☑ |
-| 24 | `genbank_parse` | ☑ | ☑ | ☑ |
-| 25 | `genbank_parse_location` | ☑ | ☑ | ☑ |
-| 26 | `genbank_statistics` | ☑ | ☑ | ☑ |
-| 27 | `gff_filter` | ☑ | ☑ | ☑ |
-| 28 | `gff_parse` | ☑ | ☑ | ☑ |
-| 29 | `gff_statistics` | ☑ | ☑ | ☑ |
-| 30 | `vcf_classify` | ☑ | ☑ | ☑ |
-| 31 | `vcf_filter` | ☑ | ☑ | ☑ |
-| 32 | `vcf_has_flag` | ☑ | ☑ | ☑ |
-| 33 | `vcf_is_het` | ☑ | ☑ | ☑ |
-| 34 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
-| 35 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
-| 36 | `vcf_is_indel` | ☑ | ☑ | ☑ |
-| 37 | `vcf_is_snp` | ☑ | ☑ | ☑ |
-| 38 | `vcf_parse` | ☑ | ☑ | ☑ |
-| 39 | `vcf_statistics` | ☑ | ☑ | ☑ |
-| 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
-| 41 | `vcf_write` | ☑ | ☑ | ☑ |
+| 5 | `contig_assemble` | ☑ | ☑ | ☑ |
+| 6 | `embl_features` | ☑ | ☑ | ☑ |
+| 7 | `embl_parse` | ☑ | ☑ | ☑ |
+| 8 | `embl_statistics` | ☑ | ☑ | ☑ |
+| 9 | `fasta_format` | ☑ | ☑ | ☑ |
+| 10 | `fasta_parse` | ☑ | ☑ | ☑ |
+| 11 | `fasta_write` | ☑ | ☑ | ☑ |
+| 12 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
+| 13 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
+| 14 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
+| 15 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
+| 16 | `fastq_filter` | ☑ | ☑ | ☑ |
+| 17 | `fastq_format` | ☑ | ☑ | ☑ |
+| 18 | `fastq_parse` | ☑ | ☑ | ☑ |
+| 19 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
+| 20 | `fastq_position_quality` | ☑ | ☑ | ☑ |
+| 21 | `fastq_statistics` | ☑ | ☑ | ☑ |
+| 22 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
+| 23 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
+| 24 | `fastq_write` | ☑ | ☑ | ☑ |
+| 25 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
+| 26 | `genbank_features` | ☑ | ☑ | ☑ |
+| 27 | `genbank_parse` | ☑ | ☑ | ☑ |
+| 28 | `genbank_parse_location` | ☑ | ☑ | ☑ |
+| 29 | `genbank_statistics` | ☑ | ☑ | ☑ |
+| 30 | `gff_convert` | ☑ | ☑ | ☑ |
+| 31 | `gff_document` | ☑ | ☑ | ☑ |
+| 32 | `gff_filter` | ☑ | ☑ | ☑ |
+| 33 | `gff_parse` | ☑ | ☑ | ☑ |
+| 34 | `gff_statistics` | ☑ | ☑ | ☑ |
+| 35 | `vcf_classify` | ☑ | ☑ | ☑ |
+| 36 | `vcf_filter` | ☑ | ☑ | ☑ |
+| 37 | `vcf_has_flag` | ☑ | ☑ | ☑ |
+| 38 | `vcf_is_het` | ☑ | ☑ | ☑ |
+| 39 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
+| 40 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
+| 41 | `vcf_is_indel` | ☑ | ☑ | ☑ |
+| 42 | `vcf_is_snp` | ☑ | ☑ | ☑ |
+| 43 | `vcf_parse` | ☑ | ☑ | ☑ |
+| 44 | `vcf_statistics` | ☑ | ☑ | ☑ |
+| 45 | `vcf_validate` | ☑ | ☑ | ☑ |
+| 46 | `vcf_variant_length` | ☑ | ☑ | ☑ |
+| 47 | `vcf_write` | ☑ | ☑ | ☑ |
 
 ### Alignment (Seqeron.Mcp.Alignment) — 79 tools
 
@@ -683,30 +689,40 @@
 | 12 | `tree_leaves` | ☑ | ☑ | ☑ |
 | 13 | `tree_length` | ☑ | ☑ | ☑ |
 
-### Population (Seqeron.Mcp.Population) — 20 tools
+### Population (Seqeron.Mcp.Population) — 30 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `allele_frequencies` | ☑ | ☑ | ☑ |
 | 2 | `diversity_statistics` | ☑ | ☑ | ☑ |
-| 3 | `estimate_ancestry` | ☑ | ☑ | ☑ |
-| 4 | `f_statistics` | ☑ | ☑ | ☑ |
-| 5 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
-| 6 | `fst` | ☑ | ☑ | ☑ |
-| 7 | `haplotype_blocks` | ☑ | ☑ | ☑ |
-| 8 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
-| 9 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
-| 10 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
-| 11 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
-| 12 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
-| 13 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
-| 14 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
-| 15 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
-| 16 | `pairwise_fst` | ☑ | ☑ | ☑ |
-| 17 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
-| 18 | `scan_selection_signals` | ☑ | ☑ | ☑ |
-| 19 | `tajimas_d` | ☑ | ☑ | ☑ |
-| 20 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 3 | `ehh_decay` | ☑ | ☑ | ☑ |
+| 4 | `estimate_ancestry` | ☑ | ☑ | ☑ |
+| 5 | `f_statistics` | ☑ | ☑ | ☑ |
+| 6 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
+| 7 | `fst` | ☑ | ☑ | ☑ |
+| 8 | `haplotype_blocks` | ☑ | ☑ | ☑ |
+| 9 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
+| 10 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
+| 11 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
+| 12 | `ihh12_from_haplotypes` | ☑ | ☑ | ☑ |
+| 13 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
+| 14 | `ihs_unphased` | ☑ | ☑ | ☑ |
+| 15 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
+| 16 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
+| 17 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
+| 18 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 19 | `nei_gst` | ☑ | ☑ | ☑ |
+| 20 | `nsl_from_haplotypes` | ☑ | ☑ | ☑ |
+| 21 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
+| 22 | `pairwise_fst` | ☑ | ☑ | ☑ |
+| 23 | `rehh_cross_population` | ☑ | ☑ | ☑ |
+| 24 | `rehh_scan` | ☑ | ☑ | ☑ |
+| 25 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
+| 26 | `scan_selection_signals` | ☑ | ☑ | ☑ |
+| 27 | `tajimas_d` | ☑ | ☑ | ☑ |
+| 28 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 29 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
+| 30 | `xpehh_scan` | ☑ | ☑ | ☑ |
 
 ## Planned (not started, 2026-11-10) — oncology and the neoantigen vaccine pipeline
 

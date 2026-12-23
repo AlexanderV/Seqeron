@@ -20,15 +20,17 @@ verified bin-for-bin against `macs3 bdgpeakcall` 3.1.0. Each sample covers `[pos
 (next start − previous end, bp) is **≤ `maxGap`**; a merged peak is reported only when its length (last end − first
 start) is **≥ `minWidth`** bp. Unsampled positions count as below the threshold. Each region carries its maximum
 signal (`accessibilityScore`), the MACS `summitPosition` (the middle one of the equal-valued runs tied for the maximum;
-a run's position is its midpoint) and a presentation label `peakType` (**Strong** > 0.8, **Moderate** > 0.5, else
-**Weak**; not part of MACS). `end` is the last covered base (inclusive; the MACS bed end is `end + 1`).
-`nearbyGenes` is populated by downstream annotation and is empty here.
+a run's position is its midpoint) and `peakType`, the constant `narrowPeak` (the output class of MACS `bdgpeakcall`; the
+former unsourced Strong/Moderate/Weak score tiers were removed). `end` is the last covered base (inclusive; the MACS bed end
+is `end + 1`). `nearbyGenes` lists the ids of the optional `genes` intervals that overlap the peak (peak `[start, end]` against
+feature `[start, end)`, the same rule as DMR annotation: `peak.start < feature.end && feature.start <= peak.end`); it is empty
+when no `genes` are supplied.
 
 Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1335)
+- Source: [EpigeneticsAnalyzer.cs#L1423](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1423)
 
 ## Input Schema
 
@@ -39,6 +41,7 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 | `minWidth` | integer | No | Minimum region width in bp (default 100) |
 | `maxGap` | integer | No | Maximum gap in bp between accessible bins merged into one region (default 50) |
 | `binWidth` | integer | No | Width in bp of every sample's bin (default 1) |
+| `genes` | array | No | Optional gene/feature intervals `{ id, start, end }` (half-open) in the signal's coordinates, used to populate `nearbyGenes` |
 
 ## Output Schema
 
@@ -48,8 +51,8 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 | `regions[].end` | integer | Last covered base (inclusive) |
 | `regions[].summitPosition` | integer | MACS summit position |
 | `regions[].accessibilityScore` | number | Maximum signal in the region |
-| `regions[].peakType` | string | Strong / Moderate / Weak |
-| `regions[].nearbyGenes` | string[] | Nearby genes (empty here) |
+| `regions[].peakType` | string | Always `narrowPeak` (MACS output class) |
+| `regions[].nearbyGenes` | string[] | Ids of the supplied `genes` intervals overlapping the region (empty without `genes`) |
 
 ## Errors
 
@@ -66,7 +69,7 @@ Positions 0, 10, …, 200 at signal 0.9 (1-bp bins, 9-bp gaps ≤ maxGap) form o
 
 **Response:**
 ```json
-{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 0.9, "peakType": "Strong", "nearbyGenes": [], "summitPosition": 100 } ] }
+{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 0.9, "peakType": "narrowPeak", "nearbyGenes": [], "summitPosition": 100 } ] }
 ```
 
 ### Example 2: All below threshold

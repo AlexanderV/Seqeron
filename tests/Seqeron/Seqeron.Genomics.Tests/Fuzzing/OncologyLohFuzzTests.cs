@@ -269,7 +269,9 @@ public sealed class OncologyLohFuzzTests
         var segments = new[]
         {
             Loh("9", 0, SizeLimit),                                   // exactly 15 Mb → NOT counted
+            Het("9", SizeLimit, 20_000_000),                          // separator (scarHRD merges LOH across gaps)
             Loh("9", 20_000_000, 20_000_000 + SizeLimit + 1),        // 15 Mb + 1 bp → counted
+            Het("9", 20_000_000 + SizeLimit + 1, 40_000_000),        // separator
             Loh("9", 40_000_000, 40_000_000 + 50_000_000),           // 50 Mb → counted
             Het("9", anchorStart, anchorStart + 1_000_000),          // het anchor (not whole-chromosome LOH)
         };

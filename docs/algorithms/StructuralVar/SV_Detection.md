@@ -5,210 +5,148 @@
 | Algorithm Group | StructuralVar |
 | Test Unit ID | SV-DETECT-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Implemented (BreakDancerMax port; see 5.4) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Detects germline/somatic structural variants (SVs) from paired-end mappings by recognising
-discordant read-pair *signatures*. A read pair whose mates map farther apart than the library
-insert size signals a deletion; closer than expected signals an insertion; mates on the same
-strand signal an inversion; mates on different chromosomes signal a translocation [1]. The
-detector flags anomalous pairs using an insert-size cutoff in standard deviations [2], clusters
-nearby supporting pairs, and reports an SV for each cluster meeting a minimum read-pair support
-[2]. It is a heuristic, signature-based method (not exhaustive assembly or read-depth modelling).
+Calls structural variants (SVs) from paired-end mappings with the BreakDancerMax algorithm [2], using the
+paired-end mapping signatures of [1]. The same class also merges, filters, annotates and genotypes SV calls
+with published rules (bedtools/SURVIVOR [7][8], Ensembl VEP [9], SVTyper [10]).
 
 ## 2. Scientific / Formal Basis
 
-### 2.1 Domain Context
+### 2.1 Signatures
 
-A paired-end library sequences both ends of DNA fragments of a known approximate length (the
-*insert size*). Concordant pairs map to the reference with the expected separation and the
-forward-reverse (FR) orientation — one mate on the '+' strand, the mate on '−', pointing inward
-(SAM proper-pair FLAG 0x02) [4]. Structural rearrangements in the donor genome perturb this
-mapping, producing *discordant* pairs whose pattern (the *signature*) identifies the event type
-[1].
+Mates are first ordered by (chromosome, position), so the listing order of the two mates does not matter. For a
+forward-reverse (FR) library with insert size mean mu, s.d. sigma and cutoff c, the first matching rule wins:
 
-### 2.2 Core Model
+| Signature | Type | BreakDancer class |
+|-----------|------|-------------------|
+| different chromosomes | Translocation | CTX |
+| same strand | Inversion | FF / RR (reported INV) |
+| leftmost mate on '-' (everted) | Duplication (tandem) [5][6] | RF (reported ITX) |
+| abs(insert size) > mu + c*sigma | Deletion | large insert |
+| abs(insert size) < mu - c*sigma | Insertion | small insert |
+| otherwise | concordant | normal |
 
-For a library with mean insert size μ and standard deviation σ, and a cutoff c (in units of σ),
-a read pair with observed insert size s and mate chromosomes (chr₁, chr₂) / strands (st₁, st₂) is
-classified as follows [1][2][4]:
+A mate-pair (outward-facing) library inverts the strand expected on the leftmost mate [5].
 
-- **Discordant by span:** `s < μ − c·σ` OR `s > μ + c·σ` (bounds = μ ± c·σ) [2].
-- **Deletion (DEL):** same chromosome, span larger than the insert size (`s > μ + c·σ`) — "the mapped distance is greater than the insert size" [1].
-- **Insertion (INS):** same chromosome, span smaller than the insert size (`s < μ − c·σ`) — "if the event is an insertion, then the distance is smaller" [1].
-- **Inversion (INV):** same chromosome, mates on the same strand (`st₁ == st₂`) — "the orientation of the read, lying within the inversion, flipped" [1]; FF/RR is the abnormal orientation that supports an inversion [4].
-- **Duplication (DUP):** same chromosome, reverse-forward (RF, outward-facing / "everted") orientation (`st₁ == '−'`, `st₂ == '+'`) — DELLY, LUMPY, Manta and SVXplorer all read an RF read-pair cluster as a tandem-duplication candidate (an FR cluster is the deletion candidate) [5][6]. RF is "proper" only for opposite-orientation mate-pair libraries, not for the short-insert FR library modelled here [4].
-- **Translocation (CTX):** mates on different chromosomes (`chr₁ ≠ chr₂`) — a linking signature that "can connect regions ... on different chromosomes" [1]; BreakDancer code CTX [2].
+### 2.2 Region graph and score
 
-The only concordant (proper-pair, FLAG 0x02) orientation for this short-insert library is **FR**: the upstream mate on '+' and the downstream mate on '−', pointing inward [4]. Every other orientation (FF/RR ⇒ inversion, RF ⇒ duplication) is discordant.
+1. Both mates of every anomalous pair are sorted; a new region starts when the chromosome changes or the gap to
+   the previous anomalous read exceeds the window d. A region is kept if its length exceeds -s (7) and its
+   sequence coverage is at most 1000x.
+2. d = max(mu - 2*readLength, 50), lowered to (covered reference length / number of insert-size-anomalous reads),
+   or to 50 when there are none.
+3. Regions (or one region with itself) joined by at least r pairs form a candidate. Its type is the majority
+   signature, which must itself have r pairs.
+4. lambda = (total size of the joined regions) x (reads of that signature in the library / covered reference
+   length); logP = ln P(X > k), X ~ Poisson(lambda), k = supporting pairs; Q = min(99, round(-10*logP/ln 10)).
+   With several libraries the per-library logP are added, or combined with Fisher's method.
+5. Calls with Q > -y (30) are reported.
 
-### 2.3 Modeling Assumptions
-
-| ID | Assumption | Consequence if Violated |
-|----|------------|--------------------------|
-| ASM-01 | The library insert size is approximately normal with known μ and σ, so μ ± c·σ bounds the concordant span range [2]. | A skewed/multimodal insert distribution mis-flags concordant pairs or misses true discordant pairs. |
-| ASM-02 | Inter-chromosomal mapping is classified as Translocation *before* orientation/span are examined (chromosome difference takes precedence) [1]. | A same-strand cross-chromosome pair would otherwise be mislabelled an inversion; inversion is defined only intra-chromosomally. |
-
-### 2.4 Properties and Invariants
-
-| ID | Invariant | Holds because |
-|----|-----------|---------------|
-| INV-01 | `chr₁ ≠ chr₂` ⇒ Translocation, irrespective of span/orientation. | Linking signature across chromosomes [1]; ASM-02 precedence. |
-| INV-02 | Same chromosome and `st₁ == st₂` ⇒ Inversion. | Flipped-orientation signature [1][4]. |
-| INV-03 | Same chromosome, opposite strands, `s > μ + c·σ` ⇒ Deletion. | Span larger than insert size [1]. |
-| INV-04 | Same chromosome, opposite strands, `s < μ − c·σ` ⇒ Insertion. | Span smaller than insert size [1]. |
-| INV-05 | A pair is discordant-by-span iff `s < μ − c·σ` or `s > μ + c·σ`. | Bounds = μ ± c·σ [2]. |
-| INV-06 | `DetectSVs` emits an SV for a cluster iff its supporting-pair count ≥ minSupport. | Minimum-support gate (BreakDancer -r, default 2) [2]. |
-
-### 2.5 Comparison with Related Methods
-
-| Aspect | PEM-signature detection (this) | Read-depth (CNV) detection |
-|--------|-------------------------------|----------------------------|
-| Signal | Discordant pair span/orientation | Coverage depth per window |
-| Copy-neutral events (inversion, balanced translocation) | Detectable [1] | Not detectable |
-| Breakpoint resolution | Pair-level (approximate) | Window-level |
+Size estimate (column 8 of BreakDancer) = mean abs(insert size) of the supporting pairs - library mean.
 
 ## 3. Contract
 
-### 3.1 Inputs and Parameters
+### 3.1 `DetectSVs` parameters
 
-| Name | Type | Default | Description | Constraints |
-|------|------|---------|-------------|-------------|
-| readPairs | `IEnumerable<(string,string,int,char,string,int,char,int)>` | required | Mapped pairs: ReadId, Chr1, Pos1, Strand1, Chr2, Pos2, Strand2, InsertSize | Strand ∈ {'+','−'}; positions 0-based |
-| expectedInsertSize | int | 400 | Library mean insert size μ | > 0 |
-| insertSizeStdDev | int | 50 | Library insert-size σ | ≥ 0 |
-| cutoffSd | double | 3.0 | Anomaly cutoff c in units of σ [2] | ≥ 0 |
-| clusterDistance | int | 500 | Max coordinate gap to keep adjacent pairs in one cluster | ≥ 0 |
-| minSupport | int | 2 | Minimum supporting pairs to call an SV [2] | ≥ 1 |
+| Name | Default | Description |
+|------|---------|-------------|
+| readPairs | required | (ReadId, Chr1, Pos1, Strand1, Chr2, Pos2, Strand2, InsertSize); ALL mapped pairs of the library, concordant ones included (they set the background) |
+| expectedInsertSize / insertSizeStdDev | 400 / 50 | mu, sigma |
+| cutoffSd | 3 | c (-c) |
+| clusterDistance | null | window d; null derives it (2.2) |
+| minSupport | 2 | r (-r) |
+| minScore | 30 | -y; negative keeps all |
+| readLength | 0 | used by d, the coverage filter and coordinate padding; 0 if unknown |
+| coveredReferenceLength | null | null derives sum over chromosomes of (last - first read); supply it for subsets |
+| minRegionLength | 7 | -s |
+| matePairLibrary | false | outward-facing library |
 
-### 3.2 Output / Return Value
+The overload taking `IReadOnlyList<PairedEndLibrary>` analyses several libraries jointly (`useFisher` = -f).
+Mapping quality is not an input; filter reads first (BreakDancer -q 35).
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `ClassifySV` | `SVType` | One of Deletion / Insertion / Inversion / Duplication / Translocation / ComplexRearrangement |
-| `DetectSVs` | `IEnumerable<StructuralVariant>` | One SV per qualifying cluster (Type, Start, End, Length, SupportingReads, Quality) |
-| `FindDiscordantPairs` | `IEnumerable<ReadPairSignature>` | The pairs flagged anomalous |
+`ClusterDiscordantPairs` runs the same algorithm on discordant pairs only; because the background is then
+unknown unless `coveredReferenceLength` is given, its default `minScore` is -1 (no score filter).
 
-### 3.3 Preconditions and Validation
+### 3.2 Output
 
-Null `readPairs` / `discordantPairs` throws `ArgumentNullException`. Empty input yields an empty
-result. Coordinates are treated as 0-based; strands use '+'/'−'. No normalization of chromosome
-names is performed (string equality). The classifier assumes the input pair is already anomalous;
-a concordant pair passed directly to `ClassifySV` is classified by the same rules but would not
-normally be produced by `FindDiscordantPairs`.
+`Start`/`End` are the facing edges of the two regions (the breakpoints lie between/within them), in input
+coordinates. `Chromosome2` is set for translocations. `Length` = abs(size estimate) for DEL/INS, End - Start for
+DUP/INV, 0 for translocations. `SupportingReads` = pairs of the reported signature; `Quality` = Q;
+`SizeEstimate` = column 8.
 
-## 4. Algorithm
+### 3.3 Post-processing
 
-### 4.1 High-Level Steps
+| Method | Rule |
+|--------|------|
+| `MergeOverlappingSVs` | same type and chromosomes; reciprocal overlap >= `overlapFraction` with the group seed on closed intervals [7]; translocations when both breakends are within 1000 bp [8] |
+| `FilterSVs` | quality, support, length bounds; translocations are exempt from length bounds [8] |
+| `AnnotateSVs` | VEP SV terms transcript_ablation / amplification, feature_truncation / elongation, splice donor / acceptor, coding_sequence_variant, intron_variant, intergenic_variant; IMPACT of the most severe term [9]. Pathogenicity and population frequency are not assessed (`false`, 0) |
+| `GenotypeSV` | SVTyper `bayes_gt`: alt-read probability (0.001, 0.5, 0.9), duplications (0.01, 0.2, 1/3); GQ = min(200, floor(10*(best - second log10 likelihood))) [10] |
 
-1. **Flag discordant pairs** (`FindDiscordantPairs`): mark a pair anomalous if interchromosomal, span outside μ ± c·σ, or non-FR orientation (i.e. FF/RR/RF) [1][2][4][5][6].
-2. **Cluster** (`ClusterDiscordantPairs`): sort by (chr, position) and group pairs whose coordinates lie within `clusterDistance` of the previous pair.
-3. **Support gate:** discard clusters with fewer than `minSupport` pairs [2].
-4. **Classify** (`ClassifySV`): assign the cluster's SV type from the representative pair's PEM signature [1].
+### 3.4 Validation
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+Null input throws `ArgumentNullException`; negative `readLength` or read counts throw
+`ArgumentOutOfRangeException`. Empty input yields an empty result.
 
-Classification order (first match wins), per §2.2: (1) `chr₁ ≠ chr₂` → Translocation; (2)
-`st₁ == st₂` → Inversion; (3) RF (`st₁ == '−'`, `st₂ == '+'`) → Duplication; (4) FR and
-`s > μ + c·σ` → Deletion; (5) FR and `s < μ − c·σ` → Insertion; (6) otherwise →
-ComplexRearrangement. Numeric parameters: cutoff c default 3 σ [2]; min support default 2 [2].
+## 4. Complexity
 
-### 4.3 Complexity
-
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| FindDiscordantPairs | O(n) | O(1) streaming | Per-pair classification is O(1). |
-| ClusterDiscordantPairs / DetectSVs | O(n log n) | O(n) | Dominated by the sort of discordant pairs. |
-| ClassifySV | O(1) | O(1) | Constant-time signature test. |
+`FindDiscordantPairs` O(n); `DetectSVs` O(n log n) sort plus region linking; post-processing O(n log n + n*g).
 
 ## 5. Implementation Notes
 
-### 5.1 Location and Entry Points
+### 5.1 Location
 
-**Implementation location:** [StructuralVariantAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
+[StructuralVariantAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs).
+No substring search is performed, so the suffix tree is not applicable.
 
-- `StructuralVariantAnalyzer.DetectSVs(...)`: canonical entry point — find discordant → cluster → classify.
-- `StructuralVariantAnalyzer.ClassifySV(...)`: maps a read-pair signature to an `SVType`.
-- `StructuralVariantAnalyzer.FindDiscordantPairs(...)`: anomaly detection using the μ ± c·σ cutoff and FR/RF orientation test.
+### 5.2 Cross-check
 
-### 5.2 Current Behavior
+Calls (position, type, size, score, support) were compared with BreakDancerMax built from genome/breakdancer
+sources on randomized scenarios (single and two libraries, with and without Fisher): identical with the
+deviations of 5.4 applied to the reference build.
 
-The detector is single-pass and signature-based. `FindDiscordantPairs` additionally flags any pair
-above a hard `maxInsertSize` guard (default 10000); such a pair with no matching basic signature is
-classified `ComplexRearrangement`. Clustering is a simple linear sweep over the sorted pairs rather
-than a windowing/CBS model. **Search reuse:** this unit performs no substring/pattern search over a
-sequence (it operates on already-mapped coordinate records), so the repository suffix tree is not
-applicable and was not used.
+### 5.4 Deviations from BreakDancerMax
 
-### 5.3 Conformance to Theory / Spec
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- Deletion = larger span, Insertion = smaller span, Inversion = flipped (same-strand) orientation, Translocation = interchromosomal linking signature [1].
-- Discordant-by-span cutoff bounds μ ± c·σ with default c = 3 [2].
-- Minimum supporting read pairs default 2 [2].
-- Concordant orientation is FR only (inward-facing, FLAG 0x02); FF/RR (inversion) and RF (everted ⇒ duplication) are abnormal [4][5][6].
-
-**Intentionally simplified:**
-
-- Clustering: linear adjacency sweep; **consequence:** no statistical confidence model or windowing as in BreakDancer's connection scoring — cluster membership depends only on `clusterDistance`.
-- Tandem duplication is resolved from the RF (everted) read-pair signature [5][6], but more complex linking signatures (interspersed/distal duplications, copy-paste insertions producing overlapping FR+RF clusters) are folded into `ComplexRearrangement` rather than separately resolved; **consequence:** only the basic tandem-duplication signature is distinguished here.
-
-**Not implemented:**
-
-- Insertions larger than the fragment insert size (no span signature) [1]; **users should rely on:** split-read / assembly-based detection (out of scope for this unit).
-- Inserted-sequence recovery and breakpoint base-resolution refinement; **users should rely on:** the split-read methods in this class (`FindSplitReads`, `ClusterSplitReads`).
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Inter-chromosomal precedence over orientation | Assumption | Determines Translocation vs Inversion for cross-chromosome same-strand pairs | accepted | ASM-02; inversion defined intra-chromosomally only [1] |
+| # | Deviation | Effect |
+|---|-----------|--------|
+| 1 | Coordinate padding uses the given read length (BreakDancer: longest read of the last region, 0 if it has one read) | Start may differ by the read length |
+| 2 | Reverse-reverse pairs are counted with forward-forward in the score background (BreakDancer merges them for support only) | inversion scores |
+| 3 | Mates at identical positions are read as FR | rare INS/ITX difference |
+| 4 | One pass over all regions (BreakDancer flushes every -b 100 regions) | memory only |
+| 5 | No MAPQ filter, no copy-number / allele-frequency column, `-t` (restrict to translocations) not offered | not reported |
 
 ## 6. Edge Cases and Limitations
 
-### 6.1 Edge Cases
+| Case | Behaviour |
+|------|-----------|
+| abs(insert) exactly mu +/- c*sigma | concordant |
+| pairs with identical coordinates only | zero-length regions, discarded by -s |
+| toy input without concordant background | lambda is high, score low; supply `coveredReferenceLength` |
+| single pair, mates farther apart than d | two one-read regions, discarded |
 
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Empty `readPairs` | Empty result | No pairs to classify |
-| Null input | `ArgumentNullException` | Input validation contract |
-| Span exactly μ ± c·σ | Concordant (not discordant) | Bound is inclusive; discordant iff strictly outside [2] |
-| Cluster below minSupport | No SV emitted | Support gate [2] |
-| Cross-chromosome, same strand | Translocation | ASM-02 precedence [1] |
+Insertions longer than the fragment give no span signature, no inserted sequence is recovered and
+breakpoints are approximate [1].
 
-### 6.2 Limitations
-
-PEM signatures cannot see insertions longer than the fragment, do not recover inserted sequence,
-and give only approximate (pair-level) breakpoints [1]. The normal-insert-size assumption (ASM-01)
-degrades on skewed libraries. Tandem duplications are not separately classified.
-
-## 7. Examples and Related Material
-
-### 7.1 Worked Example
-
-**API usage example:**
+## 7. Worked Example
 
 ```csharp
 var pairs = new[]
 {
-    // three concordant deletion-signature pairs (same chr, FR, span 5000 > 400 + 3*50)
     ("r1","chr1",1000,'+',"chr1",6000,'-',5000),
     ("r2","chr1",1010,'+',"chr1",6010,'-',5000),
     ("r3","chr1",1020,'+',"chr1",6020,'-',5000),
 };
-
-var svs = StructuralVariantAnalyzer.DetectSVs(
-    pairs, expectedInsertSize: 400, insertSizeStdDev: 50,
-    cutoffSd: 3.0, clusterDistance: 500, minSupport: 2).ToList();
-// svs[0].Type == SVType.Deletion, svs[0].SupportingReads == 3
+var sv = StructuralVariantAnalyzer.DetectSVs(pairs).Single();
+// Deletion, Start 1020, End 6000, Length 4600 (5000 - 400), SupportingReads 3
 ```
 
-### 7.3 Related Tests, Evidence, or Documents
+### 7.3 Related
 
-- Tests: [StructuralVariantAnalyzer_DetectSVs_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/StructuralVariantAnalyzer_DetectSVs_Tests.cs) — covers `INV-01`..`INV-06`
+- Tests: [StructuralVariantAnalyzer_DetectSVs_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/StructuralVariantAnalyzer_DetectSVs_Tests.cs)
 - Evidence: [SV-DETECT-001-Evidence.md](../../../docs/Evidence/SV-DETECT-001-Evidence.md)
 
 ## 8. References
@@ -219,3 +157,8 @@ var svs = StructuralVariantAnalyzer.DetectSVs(
 4. Kennedy A. 2012. Forward and reverse reads in paired-end sequencing (SAM proper-pair FLAG 0x02; BWA FR convention; "RF, FF or RR … that's a problem"). https://www.cureffi.org/2012/12/19/forward-and-reverse-reads-in-paired-end-sequencing/
 5. Rausch T, Zichner T, Schlattl A, et al. 2012. DELLY: structural variant discovery by integrated paired-end and split-read analysis. Bioinformatics 28(18):i333–i339. https://doi.org/10.1093/bioinformatics/bts378 (deletion = default orientation, far span; tandem duplication = mates with swapped relative order keeping default strands, i.e. RF/everted)
 6. Kumar S, Razzaq SK, Vo AD, et al. 2020. SVXplorer: a three-tier approach to identification of structural variants. PLoS Comput Biol 16(4):e1007737. https://doi.org/10.1371/journal.pcbi.1007737 (FR cluster ⇒ deletion candidate; RF cluster ⇒ tandem-duplication candidate; FF/RR ⇒ inversion)
+7. Quinlan AR, Hall IM. 2010. BEDTools. Bioinformatics 26:841-842 (`intersect -f -r`).
+8. Jeffares DC et al. 2017. SURVIVOR. Nat Commun 8:14061; sources https://github.com/fritzsedlazeck/SURVIVOR
+9. Ensembl ensembl-variation release/112, `Constants.pm`, `VariationEffect.pm`.
+10. Chiang C et al. 2015. SpeedSeq / SVTyper. Nat Methods 12:966-968; https://github.com/hall-lab/svtyper
+

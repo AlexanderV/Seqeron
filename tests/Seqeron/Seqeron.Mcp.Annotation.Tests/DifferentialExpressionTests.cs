@@ -84,6 +84,15 @@ public class DifferentialExpressionTests
     }
 
     [Test]
+    public void DifferentialExpression_Pseudocount()
+    {
+        var data = new List<DiffExprInputDto> { new("g", [0, 0], [3, 3]) };
+        Assert.That(AnnotationTools.DifferentialExpression(data).Results[0].Log2FoldChange, Is.EqualTo(2).Within(1e-15));
+        Assert.That(AnnotationTools.DifferentialExpression(data, pseudocount: 3).Results[0].Log2FoldChange, Is.EqualTo(1).Within(1e-15));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DifferentialExpression(data, pseudocount: -1));
+    }
+
+    [Test]
     public void DifferentialExpression_OtherMethods()
     {
         // limma eBayes on log2 values with equal variances; see TranscriptomeAnalyzer_ExpressionStatistics_Tests.
@@ -94,6 +103,11 @@ public class DifferentialExpressionTests
         var moderated = AnnotationTools.DifferentialExpression(log2, method: "moderated-t").Results;
         Assert.That(moderated.Select(r => r.GeneId), Is.EqualTo(new[] { "g1", "g2", "g3" }), "sorted by p-value");
         Assert.That(moderated[0].PValue, Is.EqualTo(0.003253980077500919).Within(1e-12));
+
+        // Three genes: limma eBayes(trend = TRUE) puts a line through the log variances (1, 1.21, 0.81) over the means.
+        var trend = AnnotationTools.DifferentialExpression(log2, method: "moderated-t-trend").Results;
+        Assert.That(trend[0].GeneId, Is.EqualTo("g1"));
+        Assert.That(trend[0].PValue, Is.EqualTo(0.00563948597927908).Within(1e-10));
 
         var counts = Enumerable.Range(0, 20)
             .Select(i => new DiffExprInputDto($"c{i}", [50 + i, 60 - i, 55], [52, 58 - i, 50 + i])).ToList();

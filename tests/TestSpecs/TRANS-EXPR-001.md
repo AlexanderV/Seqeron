@@ -51,6 +51,8 @@
 | `QuantileNormalize(samples, tieMethod)` | TranscriptomeAnalyzer | **Canonical** | Bolstad 2003; two tie rules; missing values |
 | `CalculateEffectiveLength(length, mean)` | TranscriptomeAnalyzer | **Canonical** | l − μ + 1 (RSEM manual) |
 | `Log2Transform(values, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log2(x + c) |
+| `CalculateTmmFactors(samples, …)` | TranscriptomeAnalyzer | **Canonical** | Robinson & Oshlack 2010 |
+| `CalculateSizeFactors(samples)` | TranscriptomeAnalyzer | **Canonical** | median of ratios; tested in `TranscriptomeAnalyzer_CountModel_Tests` |
 
 ---
 
@@ -217,3 +219,7 @@ Reference values: `tools/review/oracles/B19/expr_quantile_oracle.R` (see the Evi
 | R10 | `QuantileNormalize_SingleSampleWithMissingValue_IsUnchanged`, `…_InvalidShape_Throws` | limma |
 | R11 | `QuantileNormalize_GenomeSizedSamples_FinishesQuickly` | O(s·n log n) contract |
 | R12 | `Log2Transform_ZeroAndNegativeSums_FollowIeee` | R `log2` |
+| R13 | `TmmFactors_MatchEdgeR`, `TmmFactors_SparseCounts_MatchEdgeR` | edgeR 4.0.16, `expr_tmm_oracle.R` |
+| R14 | `TmmFactors_CorrectForRnaComposition` | example in the introduction of Robinson & Oshlack (2010) |
+| R15 | `TmmFactors_WithoutCommonGenes_AreOne`, `TmmFactors_InvalidInput_Throws` | edgeR; contract |
+| R16 | `AverageRanks_MatchesR` (StatisticsHelper) | R `rank` |
