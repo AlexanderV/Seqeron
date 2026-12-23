@@ -331,29 +331,42 @@ public class PopulationTools
     // -------- Inbreeding / ROH --------
 
     [McpServerTool(Name = "inbreeding_from_roh", Title = "Population — Inbreeding from ROH", ReadOnly = true)]
-    [Description("Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength.")]
+    [Description("Estimate the genomic inbreeding coefficient F_ROH = Σ(end − start) / genomeLength (McQuillan et al. 2008). null when genomeLength is not positive.")]
     public static InbreedingFromRohResult InbreedingFromRoh(
-        [Description("Runs of homozygosity as {start, end} segments.")] RohSegmentItem[] rohSegments,
-        [Description("Total assayed genome length.")] int genomeLength)
+        [Description("Autosomal runs of homozygosity as {start, end} segments; each contributes end − start.")] RohSegmentItem[] rohSegments,
+        [Description("SNP-covered autosomal genome length L_AUTO in bp.")] long genomeLength)
     {
         var segs = rohSegments.Select(s => (s.Start, s.End));
         var f = PopulationGeneticsAnalyzer.CalculateInbreedingFromROH(segs, genomeLength);
-        return new InbreedingFromRohResult(f);
+        return new InbreedingFromRohResult(NullIfNaN(f));
     }
 
     [McpServerTool(Name = "runs_of_homozygosity", Title = "Population — Runs of Homozygosity", ReadOnly = true)]
-    [Description("Identify runs of homozygosity (ROH) from per-SNP genotype calls (0/1/2) using minimum SNP count, minimum length, and maximum heterozygote tolerance.")]
+    [Description("Identify runs of homozygosity (ROH) on one chromosome from per-SNP genotype calls: PLINK --homozyg scanning window (default) or the consecutive-runs method (detectRUNS).")]
     public static RunsOfHomozygosityResult RunsOfHomozygosity(
-        [Description("Per-SNP {position, genotype} entries (genotype: 0=hom-ref, 1=het, 2=hom-alt).")] GenotypePositionItem[] genotypes,
-        [Description("Minimum number of SNPs in a run (default 50).")] int minSnps = 50,
+        [Description("Per-SNP {position, genotype} entries of one chromosome (genotype: 0=hom-ref, 1=het, 2=hom-alt, negative=missing).")] GenotypePositionItem[] genotypes,
+        [Description("Minimum number of SNPs in a run (default 100).")] int minSnps = 100,
         [Description("Minimum run length in bp (default 1,000,000).")] int minLength = 1_000_000,
-        [Description("Maximum tolerated heterozygous calls per run (default 1).")] int maxHeterozygotes = 1)
+        [Description("Maximum heterozygotes in a run (default: unlimited for plink, 0 for consecutive).")] int? maxHeterozygotes = null,
+        [Description("Maximum distance in bp between neighbouring SNPs of a run (default 1,000,000).")] int maxGap = 1_000_000,
+        [Description("Detection method: plink (default) or consecutive.")] string method = "plink",
+        [Description("plink only: scanning window size in SNPs (default 50).")] int windowSnps = 50,
+        [Description("plink only: heterozygotes allowed in a window hit (default 1).")] int windowMaxHeterozygotes = 1,
+        [Description("plink only: missing calls allowed in a window hit (default 5).")] int windowMaxMissing = 5,
+        [Description("plink only: minimum window hit rate, in (0, 1] (default 0.05).")] double windowThreshold = 0.05,
+        [Description("plink only: maximum bp per SNP of a run (default 50,000).")] int maxBpPerSnp = 50_000,
+        [Description("consecutive only: missing calls allowed in a run (default 0).")] int maxMissing = 0)
     {
         var input = genotypes.Select(g => (g.Position, g.Genotype));
-        var items = PopulationGeneticsAnalyzer
-            .FindROH(input, minSnps, minLength, maxHeterozygotes)
-            .Select(r => new RohRegionItem(r.Start, r.End, r.SnpCount))
-            .ToList();
+        var runs = (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "plink" => PopulationGeneticsAnalyzer.FindROH(input, minSnps, minLength, maxHeterozygotes, maxGap,
+                windowSnps, windowMaxHeterozygotes, windowMaxMissing, windowThreshold, maxBpPerSnp),
+            "consecutive" => PopulationGeneticsAnalyzer.FindROHConsecutive(input, minSnps, minLength,
+                maxHeterozygotes ?? 0, maxGap, maxMissing),
+            _ => throw new ArgumentException($"Unknown method '{method}': expected plink or consecutive.", nameof(method)),
+        };
+        var items = runs.Select(r => new RohRegionItem(r.Start, r.End, r.SnpCount)).ToList();
         return new RunsOfHomozygosityResult(items);
     }
 

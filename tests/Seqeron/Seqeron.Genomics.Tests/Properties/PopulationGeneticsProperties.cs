@@ -609,8 +609,8 @@ public class PopulationGeneticsProperties
 
     #region POP-ROH-001: R: ROH start < end; M: lower minLength → ≥ ROH; P: homozygous within run; D: deterministic
 
-    // FindROH detects runs of homozygosity: maximal runs that begin/end on a homozygous SNP and
-    // tolerate at most maxHeterozygotes interior heterozygous calls (PLINK ROH model).
+    // FindROHConsecutive (detectRUNS consecutiveRUNS rules): a run begins at a homozygous SNP and
+    // holds at most maxHeterozygotes heterozygous calls, possibly including its last SNP.
 
     /// <summary>Generates 10..30 SNPs at increasing positions, mostly homozygous (0/2) with some het (1).</summary>
     private static Arbitrary<(int Position, int Genotype)[]> RohGenotypesArbitrary() =>
@@ -628,8 +628,8 @@ public class PopulationGeneticsProperties
         }).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R + P): every ROH starts and ends on a homozygous SNP at Start &lt; End, spans ≥ minSnps
-    /// SNPs, and tolerates at most maxHeterozygotes interior heterozygotes.
+    /// INV-1 (R + P): every ROH starts on a homozygous SNP at Start &lt; End, spans ≥ minSnps
+    /// SNPs, and tolerates at most maxHeterozygotes heterozygotes.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Roh_RunsAreHomozygous()
@@ -638,11 +638,11 @@ public class PopulationGeneticsProperties
         {
             const int maxHet = 1;
             var byPos = genotypes.ToDictionary(g => g.Position, g => g.Genotype);
-            var rohs = PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: 2, minLength: 0, maxHeterozygotes: maxHet, maxGap: 100_000).ToList();
+            var rohs = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: 2, minLength: 0, maxHeterozygotes: maxHet, maxGap: 100_000).ToList();
             bool ok = rohs.All(r =>
             {
                 if (!(r.Start < r.End && r.Start >= 0 && r.SnpCount >= 2)) return false;
-                if (byPos[r.Start] == 1 || byPos[r.End] == 1) return false; // bounded by homozygous SNPs
+                if (byPos[r.Start] == 1) return false; // a run starts at a homozygous SNP
                 int het = genotypes.Count(g => g.Position >= r.Start && g.Position <= r.End && g.Genotype == 1);
                 return het <= maxHet;
             });
@@ -658,8 +658,8 @@ public class PopulationGeneticsProperties
     {
         return Prop.ForAll(RohGenotypesArbitrary(), genotypes =>
         {
-            int loose = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 1, 100_000).Count();
-            int strict = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 15_000, 1, 100_000).Count();
+            int loose = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 1, 100_000).Count();
+            int strict = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 15_000, 1, 100_000).Count();
             return (loose >= strict).Label($"lower minLength gave fewer ROH ({loose} < {strict})");
         });
     }
@@ -672,8 +672,8 @@ public class PopulationGeneticsProperties
     public void Roh_AllHomozygous_IsOneRun_AndDeterministic()
     {
         var genotypes = Enumerable.Range(0, 10).Select(i => (i * 1000, 0)).ToArray();
-        var a = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 0, 100_000).ToList();
-        var b = PopulationGeneticsAnalyzer.FindROH(genotypes, 2, 0, 0, 100_000).ToList();
+        var a = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 0, 100_000).ToList();
+        var b = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, 2, 0, 0, 100_000).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(a, Has.Count.EqualTo(1), "a fully homozygous stretch is a single ROH");

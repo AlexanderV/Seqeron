@@ -474,58 +474,36 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The ROH-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// A run of homozygosity (ROH) is a contiguous stretch over which an individual is
-/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). FindROH detects
-/// runs with the window-free *consecutive-runs* method (Marras et al. 2015 [3]):
-/// SNPs are processed in ascending position order; a candidate run grows while it
-/// holds at most `maxHeterozygotes` opposite (genotype == 1) calls and no inter-SNP
-/// gap exceeds `maxGap`; crossing either limit closes the run at its LAST homozygous
-/// SNP and restarts at the breaking SNP. A closed run is reported on the inclusive
-/// [first homozygous SNP .. last homozygous SNP] interval ONLY IF it holds
-/// SnpCount ≥ minSnps AND End − Start ≥ minLength (PLINK 1.9 `--homozyg-snp` /
-/// `--homozyg-kb` thresholds [2]).
-///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md §2.2 (Core Model), §2.4
-///     (INV-01: every reported run has SnpCount ≥ minSnps and End − Start ≥
-///      minLength — BOTH thresholds checked before emission; INV-02: a reported run
-///      has ≤ maxHeterozygotes opposite genotypes and no gap > maxGap; INV-03: runs
-///      emitted in ascending Start order with Start ≤ End), §3 (Contract), §6.1
-///      (Edge Cases), §7.1 (Worked Example). Genotype 1 is the opposite call; any
-///      other integer is treated as homozygous (no missing sentinel, §3.3).
+/// homozygous at (nearly) every marker (McQuillan et al. 2008 [1]). The method fuzzed
+/// here is FindROHConsecutive, the window-free consecutive-runs method (Marras et al.
+/// 2015 [3], with detectRUNS consecutiveRUNS rules): SNPs are processed in ascending
+/// position order; a run starts at a homozygous SNP and takes following SNPs until the
+/// heterozygous calls exceed `maxHeterozygotes`, the missing (negative) calls exceed
+/// `maxMissing`, or the distance to the previous SNP reaches `maxGap`. It is kept ONLY
+/// IF it holds SnpCount ≥ minSnps AND End − Start ≥ minLength.
+///   — docs/algorithms/Population_Genetics/Runs_Of_Homozygosity.md
 ///
 /// Entry point under test —
-///   PopulationGeneticsAnalyzer.FindROH(
+///   PopulationGeneticsAnalyzer.FindROHConsecutive(
 ///       IEnumerable&lt;(int Position, int Genotype)&gt; genotypes,
 ///       int minSnps = 100, int minLength = 1_000_000,
-///       int maxHeterozygotes = 1, int maxGap = 1_000_000)
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 1485–1581). Documented validation/edge behavior
-///   (Runs_Of_Homozygosity.md §3.3, §6.1):
-///     • null genotypes → a *documented, intentional* ArgumentNullException; and
-///       minSnps &lt; 1, or NEGATIVE minLength / maxHeterozygotes / maxGap →
-///       ArgumentOutOfRangeException — the BE "0"/"−1" validation gates (§3.3;
-///       lines 1492–1501). These are eager, thrown BEFORE iteration (the deferred
-///       iterator is wrapped, §5.2). This is the KEY negative/zero-argument concern.
-///     • EMPTY genotype input → NO runs (nothing to scan, §6.1; line 1514).
-///     • ALL-HETEROZYGOUS track (every genotype == 1) → NO runs: a het SNP cannot
-///       seed a homozygous run, so snpCount never leaves 0 (§6.1 "Leading
-///       heterozygotes"; lines 1560–1563). This is the KEY all-het boundary.
-///     • ALL-HOMOZYGOUS track (no genotype == 1, consecutive gaps ≤ maxGap) → ONE
-///       maximal run [firstPos .. lastPos] with SnpCount = number of SNPs, retained
-///       iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength (INV-01). This is
-///       the KEY all-homozygous boundary.
-///     • minLength EDGE: a run whose span is EXACTLY minLength is RETAINED
-///       (End − Start ≥ minLength is a ≥, §2.4 INV-01 / line 1532); one bp below the
-///       threshold is DISCARDED. The twin minSnps edge: SnpCount EXACTLY minSnps is
-///       retained, one below discarded ("passing count but not length, or
-///       vice-versa → discarded", §6.1). This is the KEY minLength-edge boundary.
-///     • UNSORTED input is sorted internally and yields the SAME runs (§6.1; line
-///       1513). Output runs are non-overlapping, ascending in Start, Start ≤ End
-///       (INV-03).
-///   FindROH returns positions (int bp); there is no floating-point output, so the
-///   fuzz NaN/Infinity concern lives entirely on the F_ROH companion (covered by
-///   POP-ROH's CalculateInbreedingFromROH at the same surface; here we pin that
-///   FindROH never crashes/hangs and that every emitted run obeys INV-01..INV-03 on
-///   random valid tracks, under `[CancelAfter]`). Expected runs are derived BY HAND
-///   from the documented contract (§2.2/§2.4), never read back off the code.
+///       int maxHeterozygotes = 0, int maxGap = 1_000_000, int maxMissing = 0)
+///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs).
+///   Documented validation/edge behavior:
+///     • null genotypes → ArgumentNullException; minSnps &lt; 1 or NEGATIVE
+///       minLength / maxHeterozygotes / maxGap / maxMissing →
+///       ArgumentOutOfRangeException, thrown eagerly (the BE "0"/"−1" gates).
+///     • EMPTY genotype input → NO runs.
+///     • ALL-HETEROZYGOUS track → NO runs: a run cannot start at a het SNP.
+///     • ALL-HOMOZYGOUS track (gaps &lt; maxGap) → ONE run [firstPos .. lastPos],
+///       retained iff SnpCount ≥ minSnps AND lastPos − firstPos ≥ minLength.
+///     • minLength / minSnps EDGE: exactly the threshold is retained, one below
+///       is discarded.
+///     • UNSORTED input is sorted internally; runs are non-overlapping, ascending
+///       in Start, Start ≤ End.
+///   Every emitted run is checked for these on random valid tracks under
+///   `[CancelAfter]`. Expected runs are derived BY HAND
+///   from the documented contract, never read back off the code.
 /// ───────────────────────────────────────────────────────────────────────────
 /// </summary>
 [TestFixture]
@@ -2028,8 +2006,8 @@ public class PopulationGeneticsFuzzTests
 
     // ═══════════════════════════════════════════════════════════════════
     //  POP-ROH-001 — runs of homozygosity detection : fuzz targets
-    //  Surface: FindROH(IEnumerable<(int Position, int Genotype)>,
-    //                    minSnps, minLength, maxHeterozygotes, maxGap)
+    //  Surface: FindROHConsecutive(IEnumerable<(int Position, int Genotype)>,
+    //                    minSnps, minLength, maxHeterozygotes, maxGap, maxMissing)
     // ═══════════════════════════════════════════════════════════════════
 
     #region POP-ROH-001 — runs of homozygosity
@@ -2072,11 +2050,11 @@ public class PopulationGeneticsFuzzTests
     {
         var snps = HomTrack(count: 100, spacing: 20_000); // 0 .. 1_980_000
 
-        var runs = PopulationGeneticsAnalyzer.FindROH(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
+        var runs = PopulationGeneticsAnalyzer.FindROHConsecutive(snps).ToList(); // defaults: minSnps 100, minLength 1 Mb
 
         runs.Should().ContainSingle("an unbroken homozygous track is one maximal ROH (§7.1)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP (§7.1)");
-        runs[0].End.Should().Be(1_980_000, "the run ends at the last homozygous SNP, 99·20000 (§7.1)");
+        runs[0].End.Should().Be(1_980_000, "the run ends at the last SNP, 99·20000 (§7.1)");
         runs[0].SnpCount.Should().Be(100, "all 100 SNPs are homozygous and in one run (§7.1)");
     }
 
@@ -2089,7 +2067,7 @@ public class PopulationGeneticsFuzzTests
     /// homozygous SNP exists to seed a run, so FindROH must return ZERO runs no
     /// matter how long the track or how permissive the thresholds — a heterozygous
     /// SNP never starts a homozygous run (Runs_Of_Homozygosity.md §6.1 "Leading
-    /// heterozygotes"; lines 1560–1563). Verified across a locally-seeded sweep of
+    /// heterozygotes"). Verified across a locally-seeded sweep of
     /// track lengths and (deliberately trivial) minSnps = 1, minLength = 0 so the
     /// emptiness comes purely from the all-het structure, not from a threshold cut.
     /// No crash, no hang, and crucially never a phantom run over heterozygous SNPs.
@@ -2107,7 +2085,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
+                .FindROHConsecutive(allHet, minSnps: 1, minLength: 0, maxHeterozygotes: 0, maxGap: int.MaxValue)
                 .ToList();
 
             act.Should().NotThrow("an all-heterozygous track is a defined input, not an error");
@@ -2138,12 +2116,12 @@ public class PopulationGeneticsFuzzTests
         var track = Enumerable.Range(0, 50).Select(i => (i * 100, i % 2 == 0 ? 0 : 2)).ToList();
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 50, minLength: 4_900, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         runs.Should().ContainSingle("an unbroken all-homozygous track is exactly one ROH (§2.2)");
         runs[0].Start.Should().Be(0, "the run starts at the first homozygous SNP");
-        runs[0].End.Should().Be(4_900, "the run ends at the last homozygous SNP, 49·100 (§2.2)");
+        runs[0].End.Should().Be(4_900, "the run ends at the last SNP, 49·100 (§2.2)");
         runs[0].SnpCount.Should().Be(50, "both hom-ref (0) and hom-alt (2) are homozygous; only 1 is opposite (§3.3)");
     }
 
@@ -2160,7 +2138,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 10, spacing: 1_000); // 0 .. 9000, 10 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
+            .FindROHConsecutive(track, minSnps: 11, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000_000)
             .ToList();
 
         runs.Should().BeEmpty(
@@ -2191,7 +2169,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 5, spacing: 100); // 0,100,200,300,400 → span 400, 5 SNPs
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: 5, minLength: minLength, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2224,7 +2202,7 @@ public class PopulationGeneticsFuzzTests
         var track = HomTrack(count: 6, spacing: 100); // 6 SNPs, span 500
 
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
+            .FindROHConsecutive(track, minSnps: minSnps, minLength: 0, maxHeterozygotes: 0, maxGap: 1_000)
             .ToList();
 
         if (retained)
@@ -2249,7 +2227,7 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_EmptyTrack_YieldsNoRuns()
     {
         var runs = PopulationGeneticsAnalyzer
-            .FindROH(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
+            .FindROHConsecutive(Array.Empty<(int, int)>(), minSnps: 1, minLength: 0)
             .ToList();
 
         runs.Should().BeEmpty("an empty track has nothing to scan → no runs (§6.1)");
@@ -2268,23 +2246,23 @@ public class PopulationGeneticsFuzzTests
     public void FindRoh_InvalidArguments_ThrowDocumentedValidationExceptions()
     {
         // null genotypes — ArgumentNullException, eagerly.
-        var nullCall = () => PopulationGeneticsAnalyzer.FindROH(null!);
+        var nullCall = () => PopulationGeneticsAnalyzer.FindROHConsecutive(null!);
         nullCall.Should().Throw<ArgumentNullException>("null genotypes are rejected eagerly (§3.3)");
 
         var track = HomTrack(count: 3, spacing: 100);
 
         // minSnps must be ≥ 1: 0 and −1 are out of range (the BE "0"/"−1" class).
-        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: 0);
+        var minSnpsZero = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: 0);
         minSnpsZero.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
-        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROH(track, minSnps: -1);
+        var minSnpsNeg = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minSnps: -1);
         minSnpsNeg.Should().Throw<ArgumentOutOfRangeException>("minSnps < 1 is invalid (§3.1, §3.3)");
 
         // Negative minLength / maxHeterozygotes / maxGap are each rejected independently.
-        var negLength = () => PopulationGeneticsAnalyzer.FindROH(track, minLength: -1);
+        var negLength = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, minLength: -1);
         negLength.Should().Throw<ArgumentOutOfRangeException>("minLength cannot be negative (§3.3)");
-        var negHet = () => PopulationGeneticsAnalyzer.FindROH(track, maxHeterozygotes: -1);
+        var negHet = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxHeterozygotes: -1);
         negHet.Should().Throw<ArgumentOutOfRangeException>("maxHeterozygotes cannot be negative (§3.3)");
-        var negGap = () => PopulationGeneticsAnalyzer.FindROH(track, maxGap: -1);
+        var negGap = () => PopulationGeneticsAnalyzer.FindROHConsecutive(track, maxGap: -1);
         negGap.Should().Throw<ArgumentOutOfRangeException>("maxGap cannot be negative (§3.3)");
     }
 
@@ -2333,7 +2311,7 @@ public class PopulationGeneticsFuzzTests
 
             List<(int Start, int End, int SnpCount)> runs = null!;
             var act = () => runs = PopulationGeneticsAnalyzer
-                .FindROH(shuffled, minSnps, minLength, maxHet, maxGap)
+                .FindROHConsecutive(shuffled, minSnps, minLength, maxHet, maxGap)
                 .ToList();
 
             act.Should().NotThrow("a random valid track with valid thresholds is always a defined input");

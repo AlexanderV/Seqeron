@@ -2735,182 +2735,258 @@ public static class PopulationGeneticsAnalyzer
 
     #region Inbreeding
 
-    // Default minimum number of homozygous SNPs a run must contain to be retained.
-    // PLINK 1.9 --homozyg-snp default is 100 consecutive SNPs (Chang et al. 2015,
-    // PLINK 1.9 "Runs of homozygosity" documentation, --homozyg-snp).
-    private const int DefaultRohMinSnps = 100;
-
-    // Default minimum physical length (in base pairs) for a retained run.
-    // PLINK 1.9 --homozyg-kb default is 1000 kb = 1,000,000 bp (Chang et al. 2015).
-    private const int DefaultRohMinLengthBp = 1_000_000;
-
-    // Default maximum number of heterozygous (opposite) genotypes tolerated inside a
-    // single run before it is broken. The consecutive-runs method of Marras et al.
-    // (2015) allows a small number of opposite genotypes (maxOppRun) to account for
-    // genotyping error; PLINK's scanning window likewise permits one heterozygous call
-    // per window (--homozyg-window-het default 1).
-    private const int DefaultRohMaxHeterozygotes = 1;
-
-    // Default maximum physical gap (in base pairs) between two consecutive SNPs that may
-    // still belong to the same run. PLINK 1.9 --homozyg-gap default is 1000 kb =
-    // 1,000,000 bp (Chang et al. 2015): SNPs farther apart than this break the run.
-    private const int DefaultRohMaxGapBp = 1_000_000;
+    // PLINK 1.9 --homozyg defaults (https://www.cog-genomics.org/plink/1.9/ibd#homozyg).
+    private const int DefaultRohMinSnps = 100;                    // --homozyg-snp 100
+    private const int DefaultRohMinLengthBp = 1_000_000;          // --homozyg-kb 1000
+    private const int DefaultRohMaxGapBp = 1_000_000;             // --homozyg-gap 1000
+    private const int DefaultRohWindowSnps = 50;                  // --homozyg-window-snp 50
+    private const int DefaultRohWindowMaxHeterozygotes = 1;       // --homozyg-window-het 1
+    private const int DefaultRohWindowMaxMissing = 5;             // --homozyg-window-missing 5
+    private const double DefaultRohWindowThreshold = 0.05;        // --homozyg-window-threshold 0.05
+    private const int DefaultRohMaxBpPerSnp = 50_000;             // --homozyg-density 50
 
     /// <summary>
-    /// Calculates the genomic inbreeding coefficient F_ROH from runs of homozygosity:
-    /// F_ROH = (Σ L_ROH) / L_AUTO, the total length of an individual's runs of homozygosity
-    /// (above a chosen minimum length) divided by the length of the autosomal genome covered
-    /// by SNPs (McQuillan et al. 2008, Eq. for F_roh = ΣL_roh / L_auto).
+    /// Calculates the genomic inbreeding coefficient F_ROH = ΣL_ROH / L_AUTO: the total length of an
+    /// individual's runs of homozygosity (above the minimum length chosen at detection) divided by the
+    /// length of the autosomal genome covered by SNPs, excluding centromeres (McQuillan et al. 2008,
+    /// Am J Hum Genet 83:359; there L_AUTO = 2,673,768 kb). The caller passes autosomal runs only.
     /// </summary>
     /// <param name="rohSegments">
-    /// Half-open ROH intervals <c>[Start, End)</c>; each contributes length <c>End − Start</c>.
+    /// ROH intervals; each contributes <c>End − Start</c>. Passing the first and last SNP positions
+    /// returned by <see cref="FindROH"/> gives the PLINK 1.07 length (<c>subtract-1-from-lengths</c>);
+    /// pass <c>End + 1</c> for the PLINK 1.9 length. Segments of different chromosomes may be
+    /// concatenated; segments of one chromosome must not overlap.
     /// </param>
-    /// <param name="genomeLength">
-    /// L_AUTO — the SNP-covered autosomal genome length in the same units as the segments
-    /// (base pairs). Must be positive.
-    /// </param>
-    /// <returns>
-    /// F_ROH in [0, 1] when segments lie within the genome. Returns 0 when
-    /// <paramref name="genomeLength"/> is non-positive (no defined denominator).
-    /// </returns>
+    /// <param name="genomeLength">L_AUTO in the same units as the segments (base pairs).</param>
+    /// <returns>F_ROH; <see cref="double.NaN"/> when <paramref name="genomeLength"/> is not positive.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="rohSegments"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when a segment ends before it starts.</exception>
     public static double CalculateInbreedingFromROH(
         IEnumerable<(int Start, int End)> rohSegments,
-        int genomeLength)
+        long genomeLength)
     {
         ArgumentNullException.ThrowIfNull(rohSegments);
 
-        if (genomeLength <= 0)
-            return 0;
+        long totalRoh = 0;
+        foreach (var (start, end) in rohSegments)
+        {
+            if (end < start)
+                throw new ArgumentException($"ROH segment ends ({end}) before it starts ({start}).", nameof(rohSegments));
+            totalRoh += (long)end - start;
+        }
 
-        long totalROH = rohSegments.Sum(r => (long)(r.End - r.Start));
-        return (double)totalROH / genomeLength;
+        return genomeLength > 0 ? (double)totalRoh / genomeLength : double.NaN;
     }
 
     /// <summary>
-    /// Identifies runs of homozygosity (ROH) with the window-free consecutive-runs method
-    /// of Marras et al. (2015): the genome is scanned SNP by SNP in ascending position
-    /// order; a candidate run is extended while it contains at most
-    /// <paramref name="maxHeterozygotes"/> opposite (heterozygous) genotypes and no gap
-    /// between consecutive SNPs exceeds <paramref name="maxGap"/>. A run that violates either
-    /// limit is closed (ending at the last SNP that still satisfied them), and a new run
-    /// starts at the breaking SNP. A closed run is reported only when it contains at least
-    /// <paramref name="minSnps"/> homozygous SNPs and spans at least <paramref name="minLength"/>
-    /// base pairs (PLINK 1.9 --homozyg-snp / --homozyg-kb thresholds; Chang et al. 2015).
+    /// Identifies runs of homozygosity (ROH) on one chromosome of one individual with the scanning-window
+    /// algorithm of PLINK <c>--homozyg</c> (Purcell et al. 2007; PLINK 1.9), verified against PLINK 1.90b7.2:
+    /// <list type="number">
+    /// <item>A window of <paramref name="windowSnps"/> consecutive SNPs slides one SNP at a time; a window is
+    /// a "hit" when it has at most <paramref name="windowMaxHeterozygotes"/> heterozygous and at most
+    /// <paramref name="windowMaxMissing"/> missing calls. A chromosome with fewer SNPs than the window has no ROH.</item>
+    /// <item>A SNP is eligible when the hit rate of the windows covering it is at least
+    /// <paramref name="windowThreshold"/> (on chromosomes shorter than 2·window − 1 SNPs, PLINK's
+    /// denominator for the trailing SNPs exceeds their true coverage; this is reproduced).</item>
+    /// <item>Consecutive eligible SNPs form a segment; it is cut where neighbouring SNPs are more than
+    /// <paramref name="maxGap"/> bp apart and, when <paramref name="maxHeterozygotes"/> is given
+    /// (<c>--homozyg-het</c>), before each heterozygote that would exceed that number.</item>
+    /// <item>A segment is reported when it has at least <paramref name="minSnps"/> SNPs, its length
+    /// <c>End − Start + 1</c> is at least <paramref name="minLength"/> bp, and that length divided by the SNP
+    /// count is at most <paramref name="maxBpPerSnp"/> (<c>--homozyg-density</c>).</item>
+    /// </list>
+    /// PLINK analyses autosomes only by default and its documentation advises LD/MAF filtering of the input.
     /// </summary>
     /// <param name="genotypes">
-    /// Per-SNP <c>(Position, Genotype)</c> pairs, where genotype 0 = homozygous reference and
-    /// 2 = homozygous alternate (both homozygous) and 1 = heterozygous (opposite). Positions
-    /// need not be pre-sorted; they are ordered ascending internally.
+    /// Per-SNP <c>(Position, Genotype)</c>: 0 or 2 = homozygous, 1 = heterozygous, negative = missing.
+    /// Positions of a single chromosome, in any order.
     /// </param>
-    /// <param name="minSnps">Minimum number of SNPs in a retained run (default 100; PLINK --homozyg-snp).</param>
-    /// <param name="minLength">Minimum physical length in bp of a retained run (default 1,000,000; PLINK --homozyg-kb 1000).</param>
-    /// <param name="maxHeterozygotes">Maximum opposite (heterozygous) genotypes tolerated within a run (default 1).</param>
-    /// <param name="maxGap">Maximum bp gap between consecutive SNPs in one run (default 1,000,000; PLINK --homozyg-gap 1000).</param>
-    /// <returns>
-    /// The retained runs as <c>(Start, End, SnpCount)</c>, where Start/End are the positions of
-    /// the first and last SNP of the run (inclusive) and SnpCount is the number of SNPs in it,
-    /// emitted in ascending Start order.
-    /// </returns>
+    /// <param name="minSnps">Minimum SNPs in a run (<c>--homozyg-snp</c>, default 100).</param>
+    /// <param name="minLength">Minimum run length in bp (<c>--homozyg-kb</c>, default 1,000,000).</param>
+    /// <param name="maxHeterozygotes">Maximum heterozygotes in a final run (<c>--homozyg-het</c>); null (default) = unlimited.</param>
+    /// <param name="maxGap">Maximum distance in bp between neighbouring SNPs of a run (<c>--homozyg-gap</c>, default 1,000,000).</param>
+    /// <param name="windowSnps">Scanning window size in SNPs (<c>--homozyg-window-snp</c>, default 50).</param>
+    /// <param name="windowMaxHeterozygotes">Heterozygotes allowed in a window hit (<c>--homozyg-window-het</c>, default 1).</param>
+    /// <param name="windowMaxMissing">Missing calls allowed in a window hit (<c>--homozyg-window-missing</c>, default 5).</param>
+    /// <param name="windowThreshold">Minimum window hit rate, in (0, 1] (<c>--homozyg-window-threshold</c>, default 0.05).</param>
+    /// <param name="maxBpPerSnp">Maximum inverse density in bp per SNP (<c>--homozyg-density</c>, default 50,000).</param>
+    /// <returns>Runs as <c>(Start, End, SnpCount)</c> (first and last SNP positions) in ascending order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="genotypes"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="minSnps"/> &lt; 1, or any of <paramref name="minLength"/>,
-    /// <paramref name="maxHeterozygotes"/>, <paramref name="maxGap"/> is negative.
-    /// </exception>
+    /// <exception cref="ArgumentException">Thrown for a genotype code above 2.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown for an out-of-range threshold.</exception>
     public static IEnumerable<(int Start, int End, int SnpCount)> FindROH(
         IEnumerable<(int Position, int Genotype)> genotypes,
         int minSnps = DefaultRohMinSnps,
         int minLength = DefaultRohMinLengthBp,
-        int maxHeterozygotes = DefaultRohMaxHeterozygotes,
-        int maxGap = DefaultRohMaxGapBp)
+        int? maxHeterozygotes = null,
+        int maxGap = DefaultRohMaxGapBp,
+        int windowSnps = DefaultRohWindowSnps,
+        int windowMaxHeterozygotes = DefaultRohWindowMaxHeterozygotes,
+        int windowMaxMissing = DefaultRohWindowMaxMissing,
+        double windowThreshold = DefaultRohWindowThreshold,
+        int maxBpPerSnp = DefaultRohMaxBpPerSnp)
     {
         ArgumentNullException.ThrowIfNull(genotypes);
-        if (minSnps < 1)
-            throw new ArgumentOutOfRangeException(nameof(minSnps), minSnps, "Minimum SNP count must be at least 1.");
-        if (minLength < 0)
-            throw new ArgumentOutOfRangeException(nameof(minLength), minLength, "Minimum length cannot be negative.");
-        if (maxHeterozygotes < 0)
-            throw new ArgumentOutOfRangeException(nameof(maxHeterozygotes), maxHeterozygotes, "Maximum heterozygotes cannot be negative.");
-        if (maxGap < 0)
-            throw new ArgumentOutOfRangeException(nameof(maxGap), maxGap, "Maximum gap cannot be negative.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(minSnps, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(minLength);
+        if (maxHeterozygotes is { } limit)
+            ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSnps, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(windowMaxHeterozygotes);
+        ArgumentOutOfRangeException.ThrowIfNegative(windowMaxMissing);
+        if (!(windowThreshold > 0 && windowThreshold <= 1))
+            throw new ArgumentOutOfRangeException(nameof(windowThreshold), windowThreshold, "Window threshold must be in (0, 1].");
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBpPerSnp, 1);
 
-        return FindROHIterator(genotypes, minSnps, minLength, maxHeterozygotes, maxGap);
+        return Iterate();
+
+        IEnumerable<(int Start, int End, int SnpCount)> Iterate()
+        {
+            var snps = SortRohGenotypes(genotypes);
+            int n = snps.Length;
+            if (n < windowSnps)
+                yield break;
+
+            // hitsBefore[w] = number of hit windows among windows 0..w-1 (window w starts at SNP w).
+            int windows = n - windowSnps + 1;
+            var hitsBefore = new int[windows + 1];
+            int het = 0, missing = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Count(snps[i].Genotype, 1);
+                int w = i - windowSnps + 1;
+                if (w < 0)
+                    continue;
+                bool hit = het <= windowMaxHeterozygotes && missing <= windowMaxMissing;
+                hitsBefore[w + 1] = hitsBefore[w] + (hit ? 1 : 0);
+                Count(snps[w].Genotype, -1);
+            }
+
+            void Count(int genotype, int delta)
+            {
+                if (genotype == 1) het += delta;
+                else if (genotype < 0) missing += delta;
+            }
+
+            bool Eligible(int i)
+            {
+                int hits = hitsBefore[Math.Min(i, windows - 1) + 1] - hitsBefore[Math.Max(0, i - windowSnps + 1)];
+                int cover = Math.Min(i < windows ? i + 1 : n - i, windowSnps);
+                return hits >= windowThreshold * cover * (1 - 1e-12);
+            }
+
+            bool Qualifies(int first, int last)
+            {
+                int count = last - first + 1;
+                long length = (long)snps[last].Position - snps[first].Position + 1;
+                return count >= minSnps && length >= minLength && length <= (long)maxBpPerSnp * count;
+            }
+
+            int start = -1, hets = 0;
+            for (int i = 0; i <= n; i++)
+            {
+                bool eligible = i < n && Eligible(i);
+                bool isHet = eligible && snps[i].Genotype == 1;
+                if (start >= 0 && (!eligible
+                    || (long)snps[i].Position - snps[i - 1].Position > maxGap
+                    || (isHet && hets >= maxHeterozygotes)))
+                {
+                    if (Qualifies(start, i - 1))
+                        yield return (snps[start].Position, snps[i - 1].Position, i - start);
+                    start = -1;
+                }
+                if (!eligible || (start < 0 && isHet && maxHeterozygotes == 0))
+                    continue;
+                if (start < 0)
+                {
+                    start = i;
+                    hets = 0;
+                }
+                if (isHet)
+                    hets++;
+            }
+        }
     }
 
-    private static IEnumerable<(int Start, int End, int SnpCount)> FindROHIterator(
+    /// <summary>
+    /// Identifies runs of homozygosity on one chromosome with the window-free consecutive-runs method
+    /// (Marras et al. 2015, Anim Genet 46:110), with the run rules of <c>consecutiveRUNS.run</c> of the
+    /// detectRUNS R package (verified against it). A run starts at a homozygous SNP and takes following SNPs
+    /// (heterozygous and missing calls included, also at its end) until the heterozygotes exceed
+    /// <paramref name="maxHeterozygotes"/>, the missing calls exceed <paramref name="maxMissing"/> (the
+    /// offending SNP belongs to no run) or the distance to the previous SNP reaches <paramref name="maxGap"/>.
+    /// It is kept when it has at least <paramref name="minSnps"/> SNPs and <c>End − Start</c> is at least
+    /// <paramref name="minLength"/>.
+    /// </summary>
+    /// <param name="genotypes">As in <see cref="FindROH"/>.</param>
+    /// <param name="minSnps">Minimum SNPs in a run (default 100).</param>
+    /// <param name="minLength">Minimum <c>End − Start</c> in bp (default 1,000,000).</param>
+    /// <param name="maxHeterozygotes">Heterozygotes allowed per run (maxOppRun, default 0).</param>
+    /// <param name="maxGap">A distance of at least this many bp between SNPs ends a run (default 1,000,000).</param>
+    /// <param name="maxMissing">Missing calls allowed per run (maxMissRun, default 0).</param>
+    /// <returns>Runs as <c>(Start, End, SnpCount)</c> (first and last SNP positions) in ascending order.</returns>
+    public static IEnumerable<(int Start, int End, int SnpCount)> FindROHConsecutive(
         IEnumerable<(int Position, int Genotype)> genotypes,
-        int minSnps,
-        int minLength,
-        int maxHeterozygotes,
-        int maxGap)
+        int minSnps = DefaultRohMinSnps,
+        int minLength = DefaultRohMinLengthBp,
+        int maxHeterozygotes = 0,
+        int maxGap = DefaultRohMaxGapBp,
+        int maxMissing = 0)
     {
-        var genoList = genotypes.OrderBy(g => g.Position).ToList();
-        if (genoList.Count == 0)
-            yield break;
+        ArgumentNullException.ThrowIfNull(genotypes);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minSnps, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(minLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxHeterozygotes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxMissing);
 
-        // State of the currently growing run. The run is reported on the closed interval
-        // [runStartIndex .. lastHomIndex]: a run must begin and end on a homozygous SNP, so
-        // trailing tolerated heterozygotes are not part of the emitted run. snpCountAtLastHom
-        // is the SNP count of that emitted interval (interior tolerated heterozygotes included).
-        int runStartIndex = 0;     // first SNP of the current run (homozygous)
-        int snpCount = 0;          // SNPs scanned into the current run so far
-        int hetCount = 0;          // opposite genotypes inside the current run so far
-        int lastHomIndex = 0;      // index of the most recent homozygous SNP in the run
-        int snpCountAtLastHom = 0; // snpCount as of lastHomIndex (the emitted interval size)
+        return Iterate();
 
-        bool QualifiesForEmit(out (int, int, int) run)
+        IEnumerable<(int Start, int End, int SnpCount)> Iterate()
         {
-            int start = genoList[runStartIndex].Position;
-            int end = genoList[lastHomIndex].Position;
-            run = (start, end, snpCountAtLastHom);
-            return snpCountAtLastHom >= minSnps && end - start >= minLength;
-        }
-
-        for (int i = 0; i < genoList.Count; i++)
-        {
-            var (pos, geno) = genoList[i];
-            bool isHet = geno == 1;
-
-            // A gap larger than maxGap breaks the run before this SNP is considered.
-            bool gapBreak = snpCount > 0 && pos - genoList[i - 1].Position > maxGap;
-            // Adding this SNP would push opposite-genotype count past the tolerance.
-            bool hetBreak = isHet && hetCount + 1 > maxHeterozygotes;
-
-            if (snpCount > 0 && (gapBreak || hetBreak))
+            var snps = SortRohGenotypes(genotypes);
+            int start = -1, het = 0, missing = 0;
+            for (int i = 0; i <= snps.Length; i++)
             {
-                if (QualifiesForEmit(out var run))
-                    yield return run;
+                int genotype = i < snps.Length ? snps[i].Genotype : 0;
+                bool ends = i == snps.Length
+                    || (start >= 0 && (long)snps[i].Position - snps[i - 1].Position >= maxGap);
+                bool exceeds = false;
+                if (!ends && start >= 0)
+                {
+                    if (genotype == 1) exceeds = ++het > maxHeterozygotes;
+                    else if (genotype < 0) exceeds = ++missing > maxMissing;
+                }
 
-                // Restart a fresh run at the breaking SNP. A heterozygous breaker cannot seed a
-                // homozygous run, so begin counting from the next homozygous SNP instead.
-                runStartIndex = i;
-                snpCount = isHet ? 0 : 1;
-                hetCount = 0;
-                lastHomIndex = i;
-                snpCountAtLastHom = isHet ? 0 : 1;
-                continue;
-            }
+                if (start >= 0 && (ends || exceeds))
+                {
+                    int count = i - start;
+                    if (count >= minSnps && (long)snps[i - 1].Position - snps[start].Position >= minLength)
+                        yield return (snps[start].Position, snps[i - 1].Position, count);
+                    start = -1;
+                }
 
-            if (snpCount == 0)
-            {
-                if (isHet)
-                    continue; // skip leading heterozygous SNPs until a run can start
-                runStartIndex = i;
-            }
-
-            snpCount++;
-            if (isHet)
-            {
-                hetCount++;
-            }
-            else
-            {
-                lastHomIndex = i;
-                snpCountAtLastHom = snpCount;
+                if (!exceeds && start < 0 && i < snps.Length && (genotype == 0 || genotype == 2))
+                {
+                    start = i;
+                    het = missing = 0;
+                }
             }
         }
+    }
 
-        if (snpCount > 0 && QualifiesForEmit(out var finalRun))
-            yield return finalRun;
+    private static (int Position, int Genotype)[] SortRohGenotypes(IEnumerable<(int Position, int Genotype)> genotypes)
+    {
+        var snps = genotypes.OrderBy(g => g.Position).ToArray();
+        foreach (var (position, genotype) in snps)
+        {
+            if (genotype > 2)
+                throw new ArgumentException(
+                    $"Genotype {genotype} at position {position}: a diploid biallelic genotype is 0, 1 or 2 (negative = missing).",
+                    nameof(genotypes));
+        }
+        return snps;
     }
 
     #endregion

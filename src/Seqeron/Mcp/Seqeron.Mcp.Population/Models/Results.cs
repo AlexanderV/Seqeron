@@ -190,7 +190,7 @@ public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items
 public record RohSegmentItem(int Start, int End);
 
 /// <summary>Result of inbreeding_from_roh operation.</summary>
-public record InbreedingFromRohResult(double InbreedingCoefficient);
+public record InbreedingFromRohResult(double? InbreedingCoefficient);
 
 /// <summary>Per-position genotype call for runs_of_homozygosity input.</summary>
 public record GenotypePositionItem(int Position, int Genotype);

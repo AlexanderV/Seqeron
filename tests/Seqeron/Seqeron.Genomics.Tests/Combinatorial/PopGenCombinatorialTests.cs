@@ -479,7 +479,7 @@ public class PopGenCombinatorialTests
     // ═══════════════════════════════════════════════════════════════════════
     // Unit: POP-ROH-001 — Runs of homozygosity (PopGen)
     // Checklist: docs/checklists/09_COMBINATORIAL_TESTING.md, row 208.
-    // Spec: tests/TestSpecs/POP-ROH-001.md (canonical FindROH / CalculateInbreedingFromROH). ADVANCED §10.
+    // Spec: tests/TestSpecs/POP-ROH-001.md (FindROHConsecutive / CalculateInbreedingFromROH). ADVANCED §10.
     // Dimensions: minLen(3) × density(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
     //
     // Model (Marras 2015; PLINK --homozyg): a run of consecutive homozygous SNPs is reported when it
@@ -499,7 +499,7 @@ public class PopGenCombinatorialTests
         var genotypes = Enumerable.Range(0, 10).Select(i => (i * spacing, 0)).ToList(); // 10 homozygous SNPs
         int span = 9 * spacing;
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: 5, minLength: minLen,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: 5, minLength: minLen,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
 
         bool expectReported = span >= minLen;
@@ -531,7 +531,7 @@ public class PopGenCombinatorialTests
         genos.Add((7 * 10_000, 1));
         for (int i = 8; i < 14; i++) genos.Add((i * 10_000, 0));
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genos, minSnps: 5, minLength: 10_000,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genos, minSnps: 5, minLength: 10_000,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
         roh.Should().HaveCount(2, "the heterozygote stretch splits the ROH into two");
 

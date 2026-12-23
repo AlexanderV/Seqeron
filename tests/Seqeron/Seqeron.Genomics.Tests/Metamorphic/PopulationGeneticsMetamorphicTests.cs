@@ -676,7 +676,7 @@ public class PopulationGeneticsMetamorphicTests
     // Unit: POP-ROH-001 — runs of homozygosity detection (PopGen).
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 208.
     //
-    // API under test (PopulationGeneticsAnalyzer.FindROH):
+    // API under test (PopulationGeneticsAnalyzer.FindROHConsecutive):
     //   Window-free consecutive-runs method (Marras et al. 2015): SNPs are scanned in ascending
     //   position order, a run is extended while opposite (het) genotypes ≤ maxHeterozygotes and no
     //   inter-SNP gap exceeds maxGap, and a closed run is reported only if it has ≥ minSnps SNPs and
@@ -709,7 +709,7 @@ public class PopulationGeneticsMetamorphicTests
 
     private static List<(int Start, int End, int SnpCount)> FindRoh(
         List<(int Position, int Genotype)> genotypes, int minLength) =>
-        PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: RohMinSnps, minLength: minLength,
+        PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: RohMinSnps, minLength: minLength,
             maxHeterozygotes: 1, maxGap: RohMaxGap).ToList();
 
     #endregion
