@@ -124,6 +124,19 @@ at both sides of each limit were also run through the original and agree. Functi
    except 10 genomes (12 simple events) where the program stops early because no candidate junction is left.
 5. 34 small tables at both sides of each limit: identical, except the two with one short junction (same early stop). These are the unit-test values.
 
+### Setton et al. (2023) and gGnome `qrp()` (added 2026-12-23)
+
+**Opened:** PMC10482687 (NCBI BioC API), Nature 621:129–137; the same gGnome commit. **Authority rank:** 1.
+
+1. "Gap segments were defined as short genomic segments joining reference-consecutive break ends, each belonging to distinct junctions and
+   occurring on opposite strands"; "(+) polarity corresponded to a gap segment with junctions directly attached to it"; "Short (less than 1 Mbp)".
+2. "A reciprocal pair (rPair) is a special case of a cyclic reciprocal cluster that contains two gap segments of either orientation. rDups,
+   rDels and rDelDups each contain two (+) gap segments, two (−) gap segments and one (+) and one (−) gap segment, respectively."
+3. Oracle `sv_gGnome_simple_oracle.R`, mode `qrp`, all three pairing modes: 16 cell-line graphs and 172 random genomes. 182 of 188 identical. The other six:
+   a duplication around fully nested junctions, dropped by the program (2 cell lines, 1 random genome), and strict mode in a genome without
+   any strict link (3 random genomes). Each was traced to its cause; the code of the program explains both.
+4. 27 small tables at both sides of each limit: identical except one table for each of these two causes.
+
 ### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
 
 **Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author
