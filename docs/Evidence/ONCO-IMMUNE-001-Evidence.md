@@ -140,7 +140,7 @@
 2. **Selection metric:** the ν chosen is the one giving "the lowest root mean square between **m** and the deconvolution result **f** × **B**" (RMSE between observed mixture and reconstruction).
 3. **Output:** "by default, deconvolution results are expressed as relative fractions normalized to 1" — i.e. the regression coefficients are zero-clipped (negatives → 0) and the remaining coefficients normalised to sum 1.
 4. **LM22 dimensions:** "a signature matrix file consisting of 547 genes that accurately distinguish 22 mature human hematopoietic populations" → 547 genes × 22 cell types.
-5. **Standardisation:** the mixture and signature expression are z-score standardised before regression (Newman et al., 2015, Online Methods).
+5. **Standardisation:** the mixture is z-scored with its own mean and sample sd, the signature matrix with ONE mean and ONE sample sd for the whole matrix (CIBERSORT.R v1.04; re-verified 2026-12-23, see `IMMUNE-NUSVR-001-Evidence.md`).
 
 ---
 
@@ -249,21 +249,21 @@
 | Signature B | bundled 5-marker × 22-cell-type `DefaultSignatureMatrix` |
 | Planted fractions f | T_cells_CD8 = 0.60, B_cells_naive = 0.30, Monocytes = 0.10 |
 | Bulk m | `m = B·f` (85 overlapping genes) |
-| Expected | `DeconvoluteImmuneCellsNuSvr(m)` recovers f within ≈0.005 per type; all others ≈0; Σ = 1 |
-| Observed (this session) | CD8 0.5971, B_naive 0.2989, Monocytes 0.1040; corr 0.99997 |
+| Expected / Observed (R e1071, 2026-12-23) | the real CIBERSORT core algorithm returns CD8 0.60001, B_naive 0.29999, Monocytes 0.09998 (ν = 0.5; absent types ≤ 1.2e-5); the C# implementation equals R to 1e-15 (planted-truth recovery of 22 types is only as exact as SMO's tolerance 1e-3 allows). Superseded: the earlier "within ≈0.005; CD8 0.5971" came from the previous custom solver. |
 
-### Dataset 5: scikit-learn `NuSVR` cross-implementation reference
+### Dataset 5: e1071 (LIBSVM) CIBERSORT-core reference — SUPERSEDED the scikit-learn dataset (2026-12-23)
 
-**Source:** scikit-learn 1.6.1 `NuSVR(kernel='linear', nu, C=1.0)` (libsvm backend), run this session on the standardised problem below.
+**Source:** R 4.3.3 `e1071::svm(type = "nu-regression", kernel = "linear", nu, cost = 1, scale = FALSE)` on the globally standardised problem (`tools/review/oracles/B26/cibersort_toy_oracle.R`, case `toy_all`).
+The scikit-learn reference of 2026-06-25 (0.508497 / 0.179491 / 0.312012, ν = 0.75) used a *per-column* z-score of the signature matrix, which is not what CIBERSORT does; with CIBERSORT's standardisation the answer is different (ν = 0.25).
 
 | Parameter | Value |
 |-----------|-------|
 | Signature (3 cell types × 3 disjoint markers each) | TypeA {a1:10,a2:8,a3:6}, TypeB {b1:9,b2:7,b3:5}, TypeC {c1:11,c2:4,c3:8} |
 | Planted f | TypeA 0.5, TypeB 0.2, TypeC 0.3 |
-| Standardisation | per-column z-score of B and z-score of m (population sd) |
-| Selected ν (lowest RMSE) | 0.75 |
-| sklearn normalised fractions | TypeA 0.508497, TypeB 0.179491, TypeC 0.312012 |
-| This implementation | TypeA 0.50846, TypeB 0.17956, TypeC 0.31198 (agreement < 2×10⁻³) |
+| Standardisation | `X <- (X − mean(X)) / sd(X)` (one mean, one sample sd); `y <- (y − mean(y)) / sd(y)` |
+| Selected ν (lowest RMSE, `which.min`) | 0.25 (ν = 0.75 alone: 0.50007 / 0.19998 / 0.29995) |
+| R normalised fractions | TypeA 0.5908624569000885, TypeB 0.10964913584442743, TypeC 0.299488407255484; correlation 0.9852599454718438; RMSE 0.4898460706624863 |
+| This implementation | identical to 1e-15 |
 
 ### Dataset 6: Bundled ABIS-Seq planted-truth recovery (Monaco 2019, CC BY 4.0)
 
@@ -274,9 +274,9 @@
 | Dimensions | 1296 genes × 17 cell types |
 | Reference values (exact, from Table S5) | S1PR3/Monocytes C = 45.720735005602499; CD8A/T CD8 Memory = 1060.1507652944399; MS4A1/B Naive = 3220.5650656491198 |
 | Planted f (two well-separated lineages) | NK 0.60, Monocytes C 0.40 |
-| Recovered (this implementation) | NK ≈ 0.650, Monocytes C ≈ 0.350; all 15 absent types exactly 0; correlation ≈ 0.996 (within AbisRecoveryTolerance 0.06) |
+| Recovered (R e1071 = this implementation to 1e-15) | NK 0.59999087, Monocytes C 0.39999570 (ν = 0.5); the 15 absent types 0 … 2.9e-6; correlation 0.99999999999 |
 | Planted f (single population) | Monocytes C 1.0 |
-| Recovered (this implementation) | Monocytes C = 1.0 exactly, all others 0, correlation = 1.0 |
+| Recovered (R e1071 = this implementation) | Monocytes C = 0.99998745 (absent types ≤ 3.0e-6), correlation 0.99999999998 — the real algorithm does not return an exact one-hot |
 
 Note on recovery quality: ABIS has 1296 shared genes spanning ~4 orders of magnitude; after z-standardisation the ε-insensitive ν-SVR recovers well-separated lineages to within a small bounded deviation and pure single-population mixtures exactly. Highly collinear T-cell-heavy mixtures recover the correct support but looser proportions (a documented property of the unmodified engine, consistent with Newman 2015 corner case 3 — collinear cell types are harder to distinguish), so the planted-truth test uses well-separated lineages + a one-hot case.
 
@@ -288,7 +288,7 @@ Note on recovery quality: ABIS has 1296 shared genes spanning ~4 orders of magni
 
 2. **RESOLVED (2026-06-25): ν-SVR now implemented.** The CIBERSORT ν-support-vector-regression deconvolution (Newman et al., 2015; Schölkopf et al., 2000) is implemented as the opt-in `DeconvoluteImmuneCellsNuSvr` (sweeps ν ∈ {0.25, 0.5, 0.75}, selects lowest-RMSE, zero-clips and normalises to sum 1). `DeconvoluteImmuneCells` retains the NNLS/LLSR baseline (Abbas et al., 2009) unchanged. The ν-SVR solver was verified by (a) planted-truth recovery and (b) a cross-implementation match against scikit-learn 1.6.1 `NuSVR` (libsvm). **Residual:** the LM22 matrix itself is caller-supplied (Stanford licence forbids redistribution — see Online Source 9); exact reproduction of CIBERSORT's published per-sample fractions also requires LM22 + the tool's full quantile-normalisation pipeline, which is out of scope.
 
-3. **ASSUMPTION: Simplified ssGSEA** — EstimateInfiltration uses a simplified ssGSEA scoring approach (mean expression of signature genes with rank-based weighting). Justification: The core ssGSEA algorithm is well-defined but the full implementation requires the GSEA enrichment score computation. A simplified enrichment scoring retains the essential concept.
+3. **RESOLVED (2026-12-23): ssGSEA is now the ESTIMATE algorithm** — per-sample ranks with average ties, rank^0.25 hit weights, integral of the running sum (verified against an independent base-R re-expression of ESTIMATE's `estimateScore()`; see "B26 review" below). The earlier "simplified ssGSEA" wording described a pre-June version.
 
 ---
 
@@ -305,7 +305,7 @@ Note on recovery quality: ABIS has 1296 shared genes spanning ~4 orders of magni
 9. **SHOULD Test:** Expression profile with genes not in signature → ignored — Rationale: Robustness to extra genes
 10. **COULD Test:** Large number of cell types → all fractions computed — Rationale: Scalability
 11. **MUST Test (ν-SVR):** Planted-truth `m = B·f` → `DeconvoluteImmuneCellsNuSvr` recovers f — Evidence: Newman et al. (2015) linear mixture (Dataset 4)
-12. **MUST Test (ν-SVR):** Match scikit-learn/libsvm `NuSVR` on a small standardised problem — Evidence: cross-implementation reference (Dataset 5); Schölkopf et al. (2000)
+12. **MUST Test (ν-SVR):** Match R `e1071::svm` (LIBSVM; CIBERSORT's solver) on planted problems — Evidence: Dataset 5; `IMMUNE-NUSVR-001-Evidence.md`; Schölkopf et al. (2000)
 13. **MUST Test (ν-SVR):** Selected ν ∈ {0.25, 0.5, 0.75} by lowest RMSE — Evidence: CIBERSORT protocol (Chen et al., 2018)
 14. **MUST Test (ν-SVR):** Fractions ≥ 0 and Σ = 1 (zero-clip + normalise) — Evidence: Newman et al. (2015)
 15. **MUST Test (loader):** LM22-format TSV parses to cellType→(gene→value); rejects empty/ragged/non-numeric — Evidence: LM22 file format (Newman et al., 2015)
@@ -324,7 +324,7 @@ Note on recovery quality: ABIS has 1296 shared genes spanning ~4 orders of magni
 6. Schölkopf B, Smola AJ, Williamson RC, Bartlett PL (2000). New support vector algorithms. Neural Computation 12(5):1207-1245. https://doi.org/10.1162/089976600300015565 (PMID 10905814). ν-SVR equations from Smola AJ, Schölkopf B (2004), A tutorial on support vector regression, Statistics and Computing 14:199-222, eqs (60)–(62): https://alex.smola.org/papers/2003/SmoSch03b.pdf
 7. Chen B, Khodadoust MS, Liu CL, Newman AM, Alizadeh AA (2018). Profiling Tumor Infiltrating Immune Cells with CIBERSORT. Methods Mol Biol 1711:243-259. https://pmc.ncbi.nlm.nih.gov/articles/PMC5895181/
 8. CIBERSORT licence (Stanford University). Verbatim clauses: https://gist.github.com/dhimmel/58dcd9b512e669f20a65ddf73997b733 ; registration/download gate: https://cibersort.stanford.edu
-9. Pedregosa F, et al. (2011). Scikit-learn: Machine Learning in Python (NuSVR, libsvm backend). JMLR 12:2825-2830. Used as the cross-implementation ν-SVR reference (v1.6.1).
+9. Pedregosa F, et al. (2011). Scikit-learn: Machine Learning in Python (NuSVR, libsvm backend). JMLR 12:2825-2830. Used as the ν-SVR reference until 2026-12-23; replaced by the real R `e1071`/LIBSVM (its fork differs from LIBSVM master in the solver and matched R only in robust cases).
 10. Monaco G, Lee B, Xu W, Mustafah S, Hwang YY, Carré C, Burdin N, et al. (2019). RNA-Seq Signatures Normalized by mRNA Abundance Allow Absolute Deconvolution of Human Immune Cell Types. Cell Reports 26(6):1627-1640.e7. https://doi.org/10.1016/j.celrep.2019.01.041 (PMID 30726743; open access, CC BY 4.0; PMC6367568). Bundled ABIS-Seq signature matrix = Table S5, sheet "ABIS-Seq" (`mmc6.xlsx`).
 
 ---
@@ -334,3 +334,42 @@ Note on recovery quality: ABIS has 1296 shared genes spanning ~4 orders of magni
 - **2026-03-06**: Initial documentation.
 - **2026-06-25**: Added Online Sources 7–9 (ν-SVR formulation per Schölkopf 2000 / Smola tutorial eqs 60–62; CIBERSORT ν sweep + RMSE selection + zero-clip/sum-to-1; LM22 licence decision — caller-supplied, not redistributable). Resolved Assumption 2 (ν-SVR implemented as opt-in `DeconvoluteImmuneCellsNuSvr` + `LoadSignatureMatrix`). Added planted-truth + scikit-learn `NuSVR` cross-check datasets.
 - **2026-06-25**: Bundled the ABIS-Seq immune signature matrix (Monaco et al., 2019, CC BY 4.0; 1296 genes × 17 cell types) as an embedded resource, exposed via `LoadBundledAbisSignatureMatrix()` feeding the existing ν-SVR — deconvolution now works out-of-the-box. Added Online Source 10, Dataset 6 (ABIS planted-truth), and test recommendations 16–17. Partially resolved Assumption 1: the residual is now the **CIBERSORT-LM22-specific** matrix only (still caller-supplied; no exact-CIBERSORT parity claim). Defaults unchanged.
+- **2026-12-23 (B26 full review):** ν-SVR / CIBERSORT evidence moved to `IMMUNE-NUSVR-001-Evidence.md` (real e1071/preprocessCore/R-RNG comparison, solver replaced); Datasets 4–6 and Assumption 3 corrected; ESTIMATE ssGSEA and NNLS re-verified (section below).
+
+---
+
+## B26 review (2026-12-23) — ESTIMATE ssGSEA and NNLS
+
+### Sources opened
+
+1. **ESTIMATE R package `estimateScore()`** (R-Forge `estimate` 1.0.13, GPL-2; read via rdrr.io/rforge/estimate/src/R/estimateScore.R) and **tidyestimate** (github.com/KaiAragaki/tidyestimate, `R/estimate_score.R`, `gene_sets`, `common_genes`; GPL ≥ 2) — both only read.
+   Facts: per sample `rank(ties.method = "average")`, `10000 * rank / N` (N = number of genes **after `filterCommonGenes`**, the 10 412 genes shared by the Affymetrix, Agilent and RNA-seq platforms), genes ordered by decreasing value (ties keep the input order),
+   hit weight `|rank|^0.25` normalised over the hits, miss penalty `1 / N_miss`, `ES = sum(cumsum(P_hit) − cumsum(P_miss))`; ESTIMATE score = stromal + immune; Affymetrix purity `cos(0.6049872018 + 0.0001467884 · score)`, NA when negative.
+2. **Yoshihara et al. (2013)** Nat Commun 4:2612, https://www.nature.com/articles/ncomms3612 (opened 2026-12-23; "Rights and permissions": Creative Commons Attribution-NonCommercial-ShareAlike 3.0). Methods: "we extracted 10,412 common genes" shared by the six expression platforms; the supplementary information lists Supplementary Data 1 ("A gene list of stromal and immune signatures"), Supplementary Data 2 (scores in TCGA), Supplementary Note 1 (TCGA contributors) and Supplementary Fig. S1 (flowchart) — **the 10,412-gene list is not published in the paper**.
+   **BLOCKED proof for embedding the common-gene list:** the list ships only inside the ESTIMATE R package (`rdrr.io/rforge/estimate/`, DESCRIPTION `License: GPL-2`, version 1.0.13) and `tidyestimate` (`DESCRIPTION` of github.com/KaiAragaki/tidyestimate, `License: GPL (>= 2)`); this repository is MIT-licensed, so a GPL data table cannot be bundled. Sources tried: the paper and its supplementary listing (no list), ESTIMATE on R-Forge (HTTP 403; the rdrr.io mirror is readable), tidyestimate (GPL). Consequence: the `commonGenes` overload takes the list from the caller; without it N is the number of genes of the profile.
+3. **scipy.optimize.nnls 1.18.1** (SciPy; Lawson & Hanson 1995, ch. 23) as the NNLS reference — executed; its C source `scipy/optimize/src/nnls.c` (https://raw.githubusercontent.com/scipy/scipy/main/scipy/optimize/src/nnls.c, BSD-3, opened 2026-12-23) was read for the algorithm only: entering variable = largest positive dual; the candidate is rejected ("Reject j as a candidate to be moved from set z to set p. Set w(j)=0., and loop back to test dual coeffs again") when its coefficient in the enlarged fit is not positive (`ztest > 0` test, plus a column-independence test); inner loop with the alpha interpolation; QR (Householder) updates for the passive-set fit.
+4. **tidyestimate `gene_sets`**: the HGNC-updated lists differ from the repository's default lists (the symbols of the original `SI_geneset.gmt`) in exactly six same-position renames — FYB→FYB1, WISP1→CCN4, GPR124→ADGRA2, LPPR4→PLPPR4, TXNDC3→NME8, ODZ4→TENM4; every old symbol is a listed synonym of the new one in tidyestimate's `common_genes` table.
+   `ImmuneAnalyzer.SignatureGeneSymbolAliases` records them, and a signature gene is matched under either symbol. 
+5. **Yoshihara 2013 Supplementary Data 1** (xlsx, sheet "signatures", rows `Stromal141_UP` and `Immune141_UP`; https://static-content.springer.com/esm/art%3A10.1038%2Fncomms3612/MediaObjects/41467_2013_BFncomms3612_MOESM488_ESM.xlsx, opened 2026-12-23): 141 distinct genes per list. `DefaultStromalSignatureGenes` and `DefaultImmuneSignatureGenes` are **identical to these lists in content and order** (`tools/review/oracles/B26/estimate_signature_check.py`; `python3 -I`, standard library only); the paper uses the original symbols (`WISP1`, `GPR124`, `LPPR4`, `TXNDC3`, `ODZ4` in the stromal list at positions 22, 27, 42, 125, 135; `FYB` at position 2 of the immune list, 0-based), i.e. the six renames are exactly the symbols the lists keep and the aliases resolve. No change to the lists was necessary.
+
+### Findings and reference numbers
+
+| Check | Reference (R / scipy) | Result |
+|-------|----------------------|--------|
+| ESTIMATE ssGSEA, 982 genes, integer (massively tied) values, 3 samples, default lists (alias-resolved, overlap 141 / 141) | `estimate_oracle.R` (base-R re-expression; `LC_ALL=C` tie order = gene symbol) | stromal / immune / ESTIMATE / purity within 5e-12: S1 −61.99499519 / 316.43799078 / 254.44299559 / 0.80069823; S2 310.33916334 / −11.30601439 / 299.03314895 / 0.79676002; S3 72.44994745 / 47.89639103 / 120.34633848 / 0.81233431 |
+| Same with `commonGenes` = signature genes + 300 fillers | `estimate_oracle.R` on the filtered matrix | S1 144.06197826, S2 147.26310272, S3 83.06351727 (ESTIMATE score), equal to 1e-9 |
+| Superseded implementation (position ranks, dictionary-order ties) | — | ESTIMATE scores 273.43 / 319.42 / 144.41 instead of 254.44 / 299.03 / 120.35 (+7.5 % / +6.8 % / +20 %) on tied data |
+| `SolveNnls` vs `scipy.optimize.nnls`, 280 random systems of 7 kinds (full, noisy, signed, rank-deficient, wide, ill-conditioned 1e-4, negative rhs) | `nnls_systems.py` (N = 280) | worst absolute residual excess 3.6e-15, worst \|Δx\| on unique-solution systems 1.1e-14, no system worse than scipy (before the iterative refinement of the passive-set solve: 2.2e-13 and 1.3e-14) |
+| 12 ABIS mixtures (1296 × 17, κ(A) = 214) | scipy | worst absolute residual excess 5.7e-14 (relative 5.9e-16; before the refinement 1.4e-13) |
+| Harsher collinearity (columns equal to within 1e-6 / 1e-7 / 1e-8), 60 systems | `nnls_harsh_systems.py` | amp 1e-6: 4.6e-15; amp 1e-7: worst excess 7.6e-8; amp 1e-8: 1.2e-8; 6 of 60 systems worse than scipy, worst relative 1.6e-5 (before the rejection of dependent candidates: 8 of 60, worst 1.2e-7 / 2.5e-5). Limit: the normal equations cannot resolve columns differing by ~1e-7 that scipy's QR still resolves — documented |
+
+Hand-computed tie case (unit test): profile A = 2, B = 2, C = 1, D = 0; average ranks D 1, C 2, A = B = 3.5; immune {B, D}: score `2p − 2`, stromal {A, D}: `3p − 1.5`, `p = 3.5^¼ / (3.5^¼ + 1)`.
+
+### Behaviour decisions
+
+- **NaN expression** = not measured: the gene takes no rank and does not count towards N (±Infinity is an ordinary extreme value). Previously NaN produced an undefined sort order.
+- Equal values are ordered by gene symbol (ordinal) so the score does not depend on the dictionary enumeration order (the R package keeps the input order; its input is sorted by symbol in the oracle).
+- The score is a sum over N positions: it scales with the number of ranked genes. Without the common-gene filter the number is profile-specific; the documentation says so and `EstimateTumorPurity` remains the Affymetrix-only transform.
+- **NNLS (`SolveNnls`), two changes (2026-12-23, both reference-confirmed above):** (1) *Candidate rejection.* The old loop had no Lawson–Hanson step 6: when the entering variable got the coefficient 0 in the passive-set fit it was dropped again, the gradient was recomputed, and the same variable was chosen again until `maxIterations` — blocking every lower-dual candidate. Trace of harsh system 31 (5 columns equal to within 1e-7): iteration 1 enters column 4 with dual 2.2e-10, `z = [0, 0, 2.5267, 0, 0]` (z[4] exactly 0), repeated at iterations 3, 5, 7, … Now the candidate is rejected (`w = 0`) as in `nnls.c`; harsh system 23 (25 × 4): residual excess over scipy 5.8e-8 → −3e-16 (test `SolveNnls_NearlyDependentCandidate_IsRejectedAndTheNextCandidateEnters`). With `z == 0` the old alpha ratio `0/0` was also `NaN`. (2) *Guarded iterative refinement* of the passive-set solve (`z += (AᵀA)⁻¹Aᵀ(b − Az)`, accepted only if the residual norm decreases, at most 3 steps): the 280-system sweep improves from 2.2e-13 to 3.6e-15 and the consistent 15 × 8 system from 5.8e-14 to 4e-15 (test `SolveNnls_ConsistentSystem_ReachesTheRoundOffResidualOfScipy`); ABIS 1.4e-13 → 5.7e-14. **Remaining limit:** for columns equal to within ~1e-7 the normal equations (condition number squared) cannot resolve a column that scipy's QR accepts (scipy: `z > 0`; here: `z[q] ≤ 0`, 6 of 60 harsh systems, worst excess 7.6e-8). Checked in long double: the residual of the C# solution equals the exact least-squares residual on its own support (so the per-support solve is exact; only the support differs). Tried and not adopted (no gain on the 60 harsh systems): column equilibration of the normal equations (10 of 60 worse, worst 1.7e-7) and a scale-free stopping tolerance `n·eps·max|A|·max|b|` instead of the absolute `1e-15`. A Householder-QR passive-set solve would remove the limit but would leave `SolveLinearSystem` unused (kept by decision, B26 post-completion note).
+- `DeconvoluteImmuneCells` (Abbas-style NNLS): `Rmse` is computed from the *normalised* fractions against the raw mixture, so it also contains the scale ratio between mixture and signature; `Correlation` is scale-free. Documented in the XML docs; not changed (no reference defines this RMSE).
+- `DefaultSignatureMatrix` is an illustrative 22 × 5-marker toy (cell-type names from LM22, hand-assigned weights), not LM22: documented.

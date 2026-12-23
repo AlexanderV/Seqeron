@@ -2676,8 +2676,8 @@ public class OncologyMetamorphicTests
 
     #region IMMUNE-NUSVR-001 — ν-SVR immune deconvolution
 
-    // A disjoint 3-cell-type signature matrix with three unique marker genes each (the proven
-    // well-conditioned matrix cross-validated against scikit-learn NuSVR in the unit fixture).
+    // A disjoint 3-cell-type signature matrix with three unique marker genes each (the matrix
+    // cross-validated against R e1071::svm — the CIBERSORT core algorithm — in the unit fixture).
     private static Dictionary<string, IReadOnlyDictionary<string, double>> BuildDisjointSignature() =>
         new()
         {
@@ -2715,10 +2715,16 @@ public class OncologyMetamorphicTests
         result.CellFractions.Values.Should().OnlyContain(v => v >= -1e-9, because: "fractions are zero-clipped to be non-negative");
         result.CellFractions.Values.Sum().Should().BeApproximately(1.0, 1e-6, because: "fractions are renormalised to sum to 1");
 
-        // Recovery: each planted fraction is recovered within tolerance.
+        // Recovery: each planted fraction is recovered within tolerance. The real CIBERSORT core algorithm (R e1071, ν = 0.25
+        // selected) returns 0.5909 / 0.1096 / 0.2995 for the planted 0.5 / 0.2 / 0.3 on this tiny 9-gene matrix, i.e. a
+        // deviation of up to 0.091 — the tolerance is the recovery quality of the real algorithm, not of a smoother estimator.
         foreach (var (cellType, f) in planted)
-            result.CellFractions[cellType].Should().BeApproximately(f, 0.06,
+            result.CellFractions[cellType].Should().BeApproximately(f, 0.10,
                 because: $"the ν-SVR deconvolution recovers the planted fraction of {cellType} ({f}) within the documented tolerance");
+
+        // The ordering of the planted fractions is preserved.
+        result.CellFractions["CellA"].Should().BeGreaterThan(result.CellFractions["CellC"]);
+        result.CellFractions["CellC"].Should().BeGreaterThan(result.CellFractions["CellB"]);
 
         // Determinism.
         var again = ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr(mixture, signature);

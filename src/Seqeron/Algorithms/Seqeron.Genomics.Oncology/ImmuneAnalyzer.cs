@@ -1,4 +1,5 @@
 using System.Globalization;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Oncology;
 
@@ -6,15 +7,19 @@ namespace Seqeron.Genomics.Oncology;
 /// Provides immune infiltration estimation algorithms for tumor samples.
 /// <list type="bullet">
 /// <item><description>
-/// <b>EstimateInfiltration</b>: ssGSEA-based immune/stromal enrichment scoring and
-/// tumor purity estimation per Yoshihara et al. (2013) and Barbie et al. (2009).
+/// <b>EstimateInfiltration</b>: the ESTIMATE immune/stromal ssGSEA scores of Yoshihara et al. (2013) (ssGSEA: Barbie et al., 2009);
+/// <b>EstimateTumorPurity</b>: its Affymetrix purity transform.
 /// </description></item>
 /// <item><description>
 /// <b>DeconvoluteImmuneCells</b>: NNLS-based immune cell type deconvolution per
 /// Lawson &amp; Hanson (1995) and Abbas et al. (2009, PLoS One 4:e6098).
 /// </description></item>
+/// <item><description>
+/// <b>DeconvoluteImmuneCellsNuSvr</b> / <b>RunCibersort</b>: CIBERSORT (Newman et al., 2015) — linear ν-SVR solved as LIBSVM/e1071 solves it,
+/// with the quantile normalisation, permutation P-value and absolute mode of the CIBERSORT script.
+/// </description></item>
 /// </list>
-/// Both methods accept configurable gene sets and signature matrices.
+/// The methods accept configurable gene sets and signature matrices.
 /// </summary>
 public static class ImmuneAnalyzer
 {
@@ -130,12 +135,13 @@ public static class ImmuneAnalyzer
     };
 
     /// <summary>
-    /// Default signature matrix for 22 immune cell types with curated marker gene expression weights.
-    /// The 22 cell phenotypes correspond to the LM22 reference (Newman et al., 2015).
-    /// Per-cell-type genes are representative markers from literature, not the full 547-gene LM22 matrix.
-    /// A custom signature matrix (including the full LM22) can be supplied via the
-    /// <c>signatureMatrix</c> parameter of <see cref="DeconvoluteImmuneCells"/>.
-    /// Source: Newman et al. (2015), Nature Methods 12(5):453-457.
+    /// A small <b>illustrative</b> signature matrix: 22 cell-type names borrowed from LM22 (Newman et al., 2015) with five hand-assigned
+    /// marker genes each. The weights are invented round numbers chosen to separate the cell types in demonstrations and tests; they are
+    /// <b>not</b> LM22 (547 genes, derived from microarray data), not derived from any expression dataset, and fractions deconvoluted
+    /// against it are not biologically meaningful. For real data supply a derived matrix — the bundled ABIS-Seq matrix
+    /// (<see cref="LoadBundledAbisSignatureMatrix"/>), or LM22 under your own licence (<see cref="LoadSignatureMatrix"/>) — through the
+    /// <c>signatureMatrix</c> parameter of <see cref="DeconvoluteImmuneCells"/>, <see cref="DeconvoluteImmuneCellsNuSvr"/> or
+    /// <see cref="RunCibersort"/>.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> DefaultSignatureMatrix =
         new Dictionary<string, IReadOnlyDictionary<string, double>>
@@ -318,6 +324,24 @@ public static class ImmuneAnalyzer
             }
         };
 
+
+    /// <summary>
+    /// Signature genes whose HGNC symbol changed after the ESTIMATE gene lists were published: original symbol → current symbol.
+    /// The default lists keep the original symbols of ESTIMATE's <c>SI_geneset.gmt</c>; a gene is matched under either symbol
+    /// (<see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?)"/>).
+    /// Source: the HGNC-updated lists of <c>tidyestimate::gene_sets</c> (CRAN, KaiAragaki/tidyestimate) differ from the original lists in exactly these
+    /// six positions; each original symbol is a listed synonym of the new one in tidyestimate's <c>common_genes</c> table.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> SignatureGeneSymbolAliases = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["FYB"] = "FYB1",
+        ["WISP1"] = "CCN4",
+        ["GPR124"] = "ADGRA2",
+        ["LPPR4"] = "PLPPR4",
+        ["TXNDC3"] = "NME8",
+        ["ODZ4"] = "TENM4",
+    };
+
     #endregion
 
     #region Records
@@ -361,8 +385,8 @@ public static class ImmuneAnalyzer
     /// </summary>
     /// <param name="CellFractions">Cell-type name → estimated fraction in [0, 1], summing to 1 (after zero-clip and renormalisation).</param>
     /// <param name="BestNu">The ν value (from <see cref="CibersortNuValues"/>) selected as giving the lowest RMSE.</param>
-    /// <param name="Correlation">Pearson correlation between observed mixture and reconstructed profile at the selected ν.</param>
-    /// <param name="Rmse">Root mean square error of the fit at the selected ν.</param>
+    /// <param name="Correlation">Pearson correlation cor(X·w, y) between the standardised mixture and its reconstruction at the selected ν (CIBERSORT "Correlation").</param>
+    /// <param name="Rmse">Root mean square error sqrt(mean((X·w − y)²)) on the standardised scale at the selected ν (CIBERSORT "RMSE").</param>
     /// <param name="OverlappingGenes">Number of signature genes found in the expression profile.</param>
     public readonly record struct NuSvrDeconvolutionResult(
         IReadOnlyDictionary<string, double> CellFractions,
@@ -371,50 +395,124 @@ public static class ImmuneAnalyzer
         double Rmse,
         int OverlappingGenes);
 
+    /// <summary>
+    /// Absolute mode of the CIBERSORT R script (<c>absolute = TRUE</c>, <c>abs_method</c>).
+    /// </summary>
+    public enum CibersortAbsoluteMode
+    {
+        /// <summary>Relative mode (default): the cell-type fractions sum to 1.</summary>
+        None = 0,
+
+        /// <summary><c>abs_method = "sig.score"</c>: the fractions are scaled by <c>median(sample) / max(median(all normalised mixture values), 1)</c>.</summary>
+        SigScore = 1,
+
+        /// <summary><c>abs_method = "no.sumto1"</c>: the clipped regression weights are reported without the sum-to-one constraint.</summary>
+        NoSumToOne = 2,
+    }
+
+    /// <summary>
+    /// Result of <see cref="RunCibersort"/> for one mixture sample — the columns of the CIBERSORT output
+    /// (cell-type columns, <c>P-value</c>, <c>Correlation</c>, <c>RMSE</c>, <c>Absolute score</c>) plus the selected ν.
+    /// </summary>
+    /// <param name="Sample">Sample name (the mixture key).</param>
+    /// <param name="CellFractions">Cell-type name → fraction (sum 1), or → absolute value in an absolute mode.</param>
+    /// <param name="PValue">Permutation P-value; <see cref="double.NaN"/> without permutations (the R script prints 9999).</param>
+    /// <param name="Correlation">cor(X·w, y) on the standardised data at the selected ν (CIBERSORT "Correlation"; 0 when undefined).</param>
+    /// <param name="Rmse">sqrt(mean((X·w − y)²)) on the standardised data at the selected ν (CIBERSORT "RMSE").</param>
+    /// <param name="BestNu">The ν of <c>{0.25, 0.5, 0.75}</c> with the lowest RMSE.</param>
+    /// <param name="AbsoluteScore">Sum of the reported values in an absolute mode (CIBERSORT "Absolute score"); NaN in relative mode.</param>
+    /// <param name="OverlappingGenes">Number of genes shared by the signature matrix and the mixtures.</param>
+    public readonly record struct CibersortSampleResult(
+        string Sample,
+        IReadOnlyDictionary<string, double> CellFractions,
+        double PValue,
+        double Correlation,
+        double Rmse,
+        double BestNu,
+        double AbsoluteScore,
+        int OverlappingGenes);
+
     #endregion
 
     #region Immune Infiltration Estimation (ESTIMATE)
 
     /// <summary>
-    /// Estimates immune and stromal infiltration from a gene expression profile
-    /// using ssGSEA-based enrichment scoring per the ESTIMATE algorithm.
+    /// Estimates immune and stromal infiltration from a gene expression profile with the single-sample enrichment scores of
+    /// the <b>ESTIMATE</b> algorithm (Yoshihara et al., 2013): ssGSEA of Barbie et al. (2009) over the 141-gene stromal and the
+    /// 141-gene immune signature.
     /// <para>
-    /// Algorithm: For each gene set (immune, stromal), computes a
-    /// single-sample Gene Set Enrichment Analysis (ssGSEA) score:
-    /// 1. Rank all genes in the expression profile by expression level (descending).
-    /// 2. Walk through the ranked list; accumulate +hit (weighted by rank^τ, τ=0.25, where rank = N−i for position i in descending sort) for signature genes, −miss otherwise.
-    /// 3. The enrichment score is the integral (sum) of the running sum across all positions.
+    /// Algorithm (as <c>estimateScore()</c> of the ESTIMATE R package, GPL-2, and <c>tidyestimate::estimate_score()</c>;
+    /// verified against an independent base-R re-expression, see <c>tools/review/oracles/B26/estimate_oracle.R</c>):
+    /// </para>
+    /// <list type="number">
+    /// <item><description>Rank the genes of the profile by expression; equal values get the <b>average rank</b> (R <c>rank(ties.method = "average")</c>)
+    /// and are ordered by gene symbol (ordinal) so the score does not depend on the enumeration order of the dictionary.</description></item>
+    /// <item><description>Walk down the ranking from the highest expression: a signature gene adds <c>rank^τ / Σ rank^τ</c> (τ = <see cref="SsGseaTau"/> = 0.25,
+    /// the sum over the signature genes present), any other gene subtracts <c>1/(N − N_hit)</c>.</description></item>
+    /// <item><description>The enrichment score is the <b>sum of the running sum over all N positions</b> (ssGSEA integral, not the maximum deviation of classic GSEA).
+    /// <see cref="InfiltrationResult.EstimateScore"/> = immune + stromal score.</description></item>
+    /// </list>
+    /// <para>
+    /// <b>Scale and platform.</b> The score is a sum over N positions and therefore grows with the number N of ranked genes. The ESTIMATE package
+    /// ranks the 10,412 "common genes" shared by the Affymetrix, Agilent and RNA-seq platforms (<c>filterCommonGenes</c>); pass that set through
+    /// the <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/> overload to reproduce
+    /// the package. Without it the genes of the profile define N and the score is a relative, profile-specific quantity.
+    /// <see cref="InfiltrationResult.TumorPurity"/> applies the Affymetrix-calibrated cosine of <see cref="EstimateTumorPurity"/> to that score, clamped to [0, 1]
+    /// (the package reports NA below 0); use <see cref="EstimateTumorPurity"/> for the unclamped transform.
     /// </para>
     /// <para>
-    /// Source: Yoshihara et al. (2013), Nature Communications 4:2612.
-    /// Source: Barbie et al. (2009), Nature 462:108-112 (ssGSEA method).
-    /// Source: Hänzelmann et al. (2013), BMC Bioinformatics 14:7 (GSVA package, ssGSEA integral form).
+    /// A signature gene whose current HGNC symbol differs from the one of the original list (<see cref="SignatureGeneSymbolAliases"/>) is matched under either symbol.
+    /// An empty profile, or a gene set without gene in the profile, scores 0 (the R package reports NA). A gene whose expression is NaN is
+    /// treated as not measured: it is not ranked and does not count towards N (±Infinity is an ordinary, extreme value).
+    /// </para>
+    /// <para>
+    /// Source: Yoshihara et al. (2013), Nature Communications 4:2612; Barbie et al. (2009), Nature 462:108-112 (ssGSEA);
+    /// Hänzelmann et al. (2013), BMC Bioinformatics 14:7 (GSVA).
     /// </para>
     /// </summary>
     /// <param name="expressionProfile">Dictionary mapping gene names to expression values (e.g., log2 TPM).</param>
     /// <param name="immuneGenes">Custom immune signature gene set. If null, uses <see cref="DefaultImmuneSignatureGenes"/>.</param>
     /// <param name="stromalGenes">Custom stromal signature gene set. If null, uses <see cref="DefaultStromalSignatureGenes"/>.</param>
     /// <returns>An <see cref="InfiltrationResult"/> with immune score, stromal score, ESTIMATE score, and tumor purity.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
     public static InfiltrationResult EstimateInfiltration(
         IReadOnlyDictionary<string, double> expressionProfile,
         IReadOnlyList<string>? immuneGenes = null,
         IReadOnlyList<string>? stromalGenes = null)
+        => EstimateInfiltration(expressionProfile, immuneGenes, stromalGenes, commonGenes: null);
+
+    /// <summary>
+    /// <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?)"/> restricted to a set of genes:
+    /// only the genes of <paramref name="commonGenes"/> are ranked (ESTIMATE's <c>filterCommonGenes</c> step; with the 10,412 common genes of the ESTIMATE
+    /// package this reproduces its scores). Genes of the profile outside the set are ignored, as are signature genes outside it.
+    /// </summary>
+    /// <param name="expressionProfile">Dictionary mapping gene names to expression values.</param>
+    /// <param name="immuneGenes">Custom immune signature gene set, or null for the default.</param>
+    /// <param name="stromalGenes">Custom stromal signature gene set, or null for the default.</param>
+    /// <param name="commonGenes">The genes to rank (ordinal symbol match), or null to rank every gene of the profile.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
+    public static InfiltrationResult EstimateInfiltration(
+        IReadOnlyDictionary<string, double> expressionProfile,
+        IReadOnlyList<string>? immuneGenes,
+        IReadOnlyList<string>? stromalGenes,
+        IReadOnlyCollection<string>? commonGenes)
     {
         ArgumentNullException.ThrowIfNull(expressionProfile);
 
         immuneGenes ??= DefaultImmuneSignatureGenes;
         stromalGenes ??= DefaultStromalSignatureGenes;
 
-        if (expressionProfile.Count == 0)
+        var ranking = RankProfile(expressionProfile, commonGenes);
+        if (ranking.Genes.Length == 0)
         {
             return new InfiltrationResult(0.0, 0.0, 0.0, ComputeTumorPurity(0.0), 0, 0);
         }
 
-        var immuneOverlap = immuneGenes.Where(g => expressionProfile.ContainsKey(g)).ToHashSet();
-        var stromalOverlap = stromalGenes.Where(g => expressionProfile.ContainsKey(g)).ToHashSet();
+        var immuneOverlap = ResolveSignatureGenes(immuneGenes, ranking.Index);
+        var stromalOverlap = ResolveSignatureGenes(stromalGenes, ranking.Index);
 
-        double immuneScore = ComputeSsGseaScore(expressionProfile, immuneOverlap);
-        double stromalScore = ComputeSsGseaScore(expressionProfile, stromalOverlap);
+        double immuneScore = ComputeSsGseaScore(ranking, immuneOverlap);
+        double stromalScore = ComputeSsGseaScore(ranking, stromalOverlap);
         double estimateScore = immuneScore + stromalScore;
         double tumorPurity = ComputeTumorPurity(estimateScore);
 
@@ -500,6 +598,19 @@ public static class ImmuneAnalyzer
     /// PLoS One 4:e6098) — distinct from CIBERSORT which uses ν-SVR (Newman et al., 2015).
     /// NNLS: Lawson &amp; Hanson (1995), Solving Least Squares Problems, SIAM, Chapter 23.
     /// Cell type framework: Newman et al. (2015), Nature Methods 12(5):453-457.
+    /// </para>
+    /// <para>
+    /// The solver is the Lawson–Hanson active-set algorithm (a candidate whose coefficient in the passive-set fit is not positive
+    /// is rejected, step 6, as in SciPy); the least squares on the passive set is solved through the normal equations followed by
+    /// guarded iterative refinement on the residual of the original system. It reproduces <c>scipy.optimize.nnls</c> (residual
+    /// within 4e-15 and the solution within 1.1e-14 on 280 random systems, within 6e-14 on the 1296 × 17 ABIS matrix; see the
+    /// Evidence file). On a signature matrix with nearly collinear columns (columns agreeing to ~1e-7, condition number above
+    /// ~1e7) the normal equations cannot resolve the difference, a column that SciPy's QR still accepts is rejected as dependent,
+    /// and the residual can exceed SciPy's by up to ~8e-8 (relative 1.6e-5, 6 of 60 harsh test systems).
+    /// <see cref="DeconvolutionResult.Correlation"/> is scale-free; <see cref="DeconvolutionResult.Rmse"/> compares the mixture with
+    /// the reconstruction <c>S·f</c> from the <b>normalised</b> fractions (sum 1), so it also contains the scale ratio between
+    /// mixture and signature and is meaningful when both are on the same scale. If <paramref name="signatureMatrix"/> is null the
+    /// illustrative <see cref="DefaultSignatureMatrix"/> is used (not LM22).
     /// </para>
     /// </summary>
     /// <param name="expressionProfile">Dictionary mapping gene names to expression values.</param>
@@ -607,50 +718,61 @@ public static class ImmuneAnalyzer
     #region Immune Cell Deconvolution (CIBERSORT ν-SVR)
 
     /// <summary>
-    /// Deconvolutes immune cell-type proportions from a bulk expression profile using
-    /// <b>ν-support-vector regression</b> (ν-SVR) with a linear kernel — the regression engine of
-    /// CIBERSORT (Newman et al., 2015).
+    /// Deconvolutes immune cell-type proportions of ONE bulk expression profile with the <b>CIBERSORT core algorithm</b>
+    /// (<c>CoreAlg</c> of the CIBERSORT script; Newman et al., 2015): linear-kernel <b>ν-support-vector regression</b>
+    /// solved by LIBSVM (Chang &amp; Lin, 2011), exactly as R <c>e1071::svm(type = "nu-regression", kernel = "linear",
+    /// nu = ν, scale = FALSE)</c> does.
     /// <para>
-    /// For the mixture vector <c>m</c> (genes) and a signature matrix <c>B</c> (genes × cell types),
-    /// a linear ν-SVR of <c>m</c> on the columns of <c>B</c> is solved at each ν in
-    /// <see cref="CibersortNuValues"/> (0.25, 0.5, 0.75). For each ν the regression weight vector
-    /// <c>f</c> = <c>w</c> is recovered; the ν giving the lowest RMSE between <c>m</c> and
-    /// <c>B·f</c> is selected. Negative weights are set to 0 and the remaining weights are
-    /// normalised to sum to 1, giving cell-type fractions.
+    /// Algorithm (identical step for step to CIBERSORT, see <c>docs/Evidence/IMMUNE-NUSVR-001-Evidence.md</c>):
+    /// </para>
+    /// <list type="number">
+    /// <item><description>Genes = intersection of the signature matrix and the profile, sorted by name (ordinal), as the script
+    /// sorts both inputs by row name.</description></item>
+    /// <item><description>The signature matrix is z-scored with <b>one</b> mean and <b>one</b> sample standard deviation
+    /// (n − 1) for the whole matrix: <c>X ← (X − mean(X)) / sd(X)</c>; the mixture vector is z-scored with its own mean and
+    /// sample sd: <c>y ← (y − mean(y)) / sd(y)</c>.</description></item>
+    /// <item><description>For each ν of <see cref="CibersortNuValues"/> (0.25, 0.5, 0.75; cost C = <see cref="NuSvrCost"/> = 1,
+    /// tolerance 0.001, shrinking) the ν-SVR of y on the columns of X is solved; the weights are
+    /// <c>w = coefs · SV</c> (= Σᵢ (αᵢ − αᵢ*)·xᵢ), negative weights are set to 0 and the rest is divided by its sum.</description></item>
+    /// <item><description>The ν with the lowest <c>RMSE = sqrt(mean((X·w − y)²))</c> of these normalised weights is kept
+    /// (<c>which.min</c>: the first one on a tie); <see cref="NuSvrDeconvolutionResult.Correlation"/> is
+    /// <c>cor(X·w, y)</c> at that ν. Both are reported on CIBERSORT's standardised scale (CIBERSORT's "Correlation" and
+    /// "RMSE" output columns).</description></item>
+    /// </list>
+    /// <para>
+    /// The CIBERSORT pipeline around this core — quantile normalisation of the mixtures, the permutation P-value, absolute
+    /// mode — is <see cref="RunCibersort"/>. The two coincide for a single sample with QN, P-value and absolute mode off.
     /// </para>
     /// <para>
-    /// The ν-SVR optimisation follows Schölkopf et al. (2000): minimise
-    /// <c>½‖w‖² + C(Σ(ξ_i+ξ_i*)/ℓ + νε)</c> subject to the ε-insensitive tube constraints, whose
-    /// linear-kernel dual is maximise
-    /// <c>−½ Σ(α_i−α_i*)(α_j−α_j*)⟨x_i,x_j⟩ + Σ y_i(α_i−α_i*)</c> subject to
-    /// <c>Σ(α_i−α_i*)=0</c>, <c>Σ(α_i+α_i*) ≤ C·ν·ℓ</c>, <c>α_i, α_i* ∈ [0, C]</c>; here
-    /// <c>w = Σ(α_i−α_i*)x_i</c>. Per Theorem 9 of Schölkopf et al. (2000), ν is an upper bound on
-    /// the fraction of points outside the tube and a lower bound on the fraction of support vectors.
+    /// <b>Signature matrices.</b> CIBERSORT is normally run with LM22 (547 genes × 22 cell types), distributed by Stanford under
+    /// a non-commercial licence that forbids redistribution; it is <b>not</b> bundled — obtain <c>LM22.txt</c> from
+    /// https://cibersort.stanford.edu under your own licence and pass it through <see cref="LoadSignatureMatrix"/>. The
+    /// redistributable (CC BY 4.0) ABIS-Seq matrix of Monaco et al. (2019) is bundled
+    /// (<see cref="LoadBundledAbisSignatureMatrix"/>). If <paramref name="signatureMatrix"/> is null the small illustrative
+    /// <see cref="DefaultSignatureMatrix"/> is used — hand-assigned marker weights, <b>not</b> LM22 and not derived from any
+    /// dataset; use it for demonstrations only.
     /// </para>
     /// <para>
-    /// <b>LM22.</b> CIBERSORT is normally run with the LM22 signature matrix (547 genes × 22 cell
-    /// types). LM22 is distributed by Stanford under a non-commercial licence that forbids
-    /// redistribution ("RECIPIENT shall not distribute the Program or transfer it to any other
-    /// person or organization without prior written permission from STANFORD"), so it is <b>not</b>
-    /// bundled with this library. Obtain <c>LM22.txt</c> from https://cibersort.stanford.edu under
-    /// your own licence and supply it via <see cref="LoadSignatureMatrix"/>. If
-    /// <paramref name="signatureMatrix"/> is null, the bundled representative 5-marker
-    /// <see cref="DefaultSignatureMatrix"/> is used (a small synthetic matrix, not LM22).
+    /// A degenerate input — a constant mixture, or a signature matrix without variance — has no regression problem: the
+    /// fractions are all 0, <see cref="NuSvrDeconvolutionResult.BestNu"/> is the first ν and correlation/RMSE are 0 (the
+    /// R script would stop with an error).
     /// </para>
     /// <para>
-    /// Source: Newman et al. (2015), Nature Methods 12(5):453-457, doi:10.1038/nmeth.3337.
-    /// Source: Schölkopf, Smola, Williamson &amp; Bartlett (2000), Neural Computation 12(5):1207-1245,
-    /// doi:10.1162/089976600300015565; Smola &amp; Schölkopf (2004) tutorial, eqs (60)-(62).
+    /// Source: Newman et al. (2015), Nature Methods 12(5):453-457, doi:10.1038/nmeth.3337 (Methods); the CIBERSORT R script
+    /// v1.04 (<c>CoreAlg</c>, <c>CIBERSORT</c>); Schölkopf et al. (2000), Neural Computation 12(5):1207-1245; Chang &amp; Lin
+    /// (2011), ACM TIST 2(3):27 (LIBSVM, <see cref="LibSvmNuSvr"/>).
     /// </para>
     /// </summary>
-    /// <param name="expressionProfile">Dictionary mapping gene names to expression values (mixture vector m).</param>
+    /// <param name="expressionProfile">Dictionary mapping gene names to expression values (mixture vector m); finite values only.</param>
     /// <param name="signatureMatrix">
-    /// Signature matrix B: outer key = cell type, inner dictionary = gene → reference expression.
-    /// If null, uses <see cref="DefaultSignatureMatrix"/> (NOT LM22 — see remarks). Supply LM22 via
-    /// <see cref="LoadSignatureMatrix"/>.
+    /// Signature matrix B: outer key = cell type, inner dictionary = gene → reference expression (a gene missing from a cell
+    /// type's dictionary counts as 0). If null, uses <see cref="DefaultSignatureMatrix"/> (NOT LM22 — see remarks).
     /// </param>
-    /// <param name="nuValues">ν values to sweep. If null, uses <see cref="CibersortNuValues"/> (0.25, 0.5, 0.75).</param>
+    /// <param name="nuValues">ν values to sweep, each in (0, 1]. If null, uses <see cref="CibersortNuValues"/> (0.25, 0.5, 0.75).</param>
     /// <returns>A <see cref="NuSvrDeconvolutionResult"/> with cell-type fractions, the selected ν, correlation, RMSE, and overlap count.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
+    /// <exception cref="ArgumentException">A non-finite expression value, or an empty <paramref name="nuValues"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A ν outside (0, 1].</exception>
     public static NuSvrDeconvolutionResult DeconvoluteImmuneCellsNuSvr(
         IReadOnlyDictionary<string, double> expressionProfile,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? signatureMatrix = null,
@@ -658,11 +780,9 @@ public static class ImmuneAnalyzer
     {
         ArgumentNullException.ThrowIfNull(expressionProfile);
 
-        // A non-finite (NaN / ±Infinity) expression value would propagate through z-score
-        // standardisation, the SMO solver, and the fit diagnostics, leaking a NaN/Infinity into the
-        // contracted-finite output fields (CellFractions / Correlation / Rmse). The linear-mixture model
-        // (§2.C) is defined only for finite expression, so reject non-finite input up front with a
-        // documented validation exception rather than emitting a corrupted result.
+        // A non-finite (NaN / ±Infinity) expression value would propagate through z-score standardisation, the solver
+        // and the fit diagnostics, leaking a NaN/Infinity into the contracted-finite output fields. The linear-mixture
+        // model is defined only for finite expression, so reject non-finite input up front.
         foreach (var value in expressionProfile.Values)
         {
             if (!double.IsFinite(value))
@@ -676,136 +796,224 @@ public static class ImmuneAnalyzer
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-IMMUNE-001");
 
         signatureMatrix ??= DefaultSignatureMatrix;
-        nuValues ??= CibersortNuValues;
-
-        var allSignatureGenes = signatureMatrix.Values
-            .SelectMany(cellGenes => cellGenes.Keys)
-            .Distinct()
-            .ToList();
-
-        var overlappingGenes = allSignatureGenes
-            .Where(g => expressionProfile.ContainsKey(g))
-            .ToList();
+        IReadOnlyList<double> nus = ValidateNuValues(nuValues ?? CibersortNuValues);
 
         var cellTypes = signatureMatrix.Keys.ToList();
+        List<string> genes = SortedSignatureGenes(signatureMatrix, expressionProfile.ContainsKey);
 
-        if (overlappingGenes.Count == 0 || cellTypes.Count == 0)
+        if (genes.Count == 0 || cellTypes.Count == 0)
         {
             var emptyFractions = cellTypes.ToDictionary(ct => ct, _ => 0.0);
             return new NuSvrDeconvolutionResult(emptyFractions, BestNu: 0.0, Correlation: 0.0, Rmse: 0.0, OverlappingGenes: 0);
         }
 
-        int nGenes = overlappingGenes.Count;
-        int nCellTypes = cellTypes.Count;
+        double[,] b = BuildSignatureMatrix(signatureMatrix, cellTypes, genes);
+        double[] m = new double[genes.Count];
+        for (int i = 0; i < m.Length; i++)
+            m[i] = expressionProfile[genes[i]];
 
-        // Build mixture vector m and signature matrix B (genes × cell types).
-        double[] m = new double[nGenes];
-        double[,] b = new double[nGenes, nCellTypes];
-        for (int i = 0; i < nGenes; i++)
-        {
-            m[i] = expressionProfile[overlappingGenes[i]];
-            for (int j = 0; j < nCellTypes; j++)
-            {
-                if (signatureMatrix[cellTypes[j]].TryGetValue(overlappingGenes[i], out double val))
-                    b[i, j] = val;
-            }
-        }
-
-        // CIBERSORT normalises both the mixture and the signature to zero mean / unit variance
-        // before regression so the SVR scale is comparable across features and samples.
-        // Source: Newman et al. (2015) — "the mixture and signature gene expression values are
-        // standardized (z-score)". The recovered weights w of the standardized regression are the
-        // cell-type coefficients; only their sign and relative magnitude (post-normalisation) matter.
-        double[] mz = Standardize(m);
-        double[,] bz = StandardizeColumns(b, nGenes, nCellTypes);
-
-        // Solve the linear ν-SVR for each ν; keep the weight vector with the lowest reconstruction RMSE.
-        double[]? bestWeights = null;
-        double bestNu = 0.0;
-        double bestRmse = double.PositiveInfinity;
-
-        foreach (double nu in nuValues)
-        {
-            double[] w = SolveNuSvrLinear(bz, mz, nGenes, nCellTypes, nu, NuSvrCost);
-
-            // Reconstruct on the standardized scale and measure RMSE (CIBERSORT's selection metric).
-            double[] reconstructed = new double[nGenes];
-            for (int i = 0; i < nGenes; i++)
-            {
-                double acc = 0.0;
-                for (int j = 0; j < nCellTypes; j++)
-                    acc += bz[i, j] * w[j];
-                reconstructed[i] = acc;
-            }
-
-            double rmse = ComputeRmse(mz, reconstructed);
-            if (rmse < bestRmse)
-            {
-                bestRmse = rmse;
-                bestNu = nu;
-                bestWeights = w;
-            }
-        }
-
-        double[] fractions = bestWeights ?? new double[nCellTypes];
-
-        // Zero-clip negative coefficients and normalise to sum 1.
-        // Source: Newman et al. (2015) — negative weights are set to zero and the remaining
-        // coefficients are normalised to sum to 1 to yield cell-type fractions.
-        for (int j = 0; j < nCellTypes; j++)
-        {
-            if (fractions[j] < 0.0)
-                fractions[j] = 0.0;
-        }
-
-        double sum = fractions.Sum();
-        if (sum > 0.0)
-        {
-            for (int j = 0; j < nCellTypes; j++)
-                fractions[j] /= sum;
-        }
-
-        // Quality metrics on the ORIGINAL (non-standardized) scale, against the final fractions.
-        double[] recon = new double[nGenes];
-        for (int i = 0; i < nGenes; i++)
-        {
-            double acc = 0.0;
-            for (int j = 0; j < nCellTypes; j++)
-                acc += b[i, j] * fractions[j];
-            recon[i] = acc;
-        }
-
-        double correlation = ComputePearsonCorrelation(m, recon);
-        double finalRmse = ComputeRmse(m, recon);
+        CoreAlgResult core = CibersortCore(b, m, nus);
+        double[] fractions = NormalizeToSumOne(core.Weights);
 
         var cellFractions = new Dictionary<string, double>();
-        for (int j = 0; j < nCellTypes; j++)
+        for (int j = 0; j < cellTypes.Count; j++)
             cellFractions[cellTypes[j]] = fractions[j];
 
-        return new NuSvrDeconvolutionResult(cellFractions, bestNu, correlation, finalRmse, overlappingGenes.Count);
+        return new NuSvrDeconvolutionResult(cellFractions, core.BestNu, core.Correlation, core.Rmse, genes.Count);
+    }
+
+    /// <summary>
+    /// The complete <b>CIBERSORT</b> pipeline (<c>CIBERSORT()</c> of the CIBERSORT R script v1.04; Newman et al., 2015) for a
+    /// matrix of mixture samples: log detection, quantile normalisation, gene intersection, ν-SVR core algorithm per sample,
+    /// permutation P-value and absolute mode. With the defaults it reproduces <c>CIBERSORT(sig, mix, perm, QN = TRUE,
+    /// absolute = FALSE)</c> of R (e1071 / LIBSVM; preprocessCore) to the solver tolerance — verified against the real R
+    /// packages (see the Evidence file).
+    /// <list type="number">
+    /// <item><description><b>Log detection.</b> If the largest value of the mixture matrix is below 50, the matrix is taken to be
+    /// in log2 space and replaced by 2^Y (<paramref name="autoAntiLog"/>).</description></item>
+    /// <item><description><b>Quantile normalisation</b> (<paramref name="quantileNormalize"/>, default on): every sample gets the
+    /// mean of the sorted samples as its distribution — <c>preprocessCore::normalize.quantiles</c>, including its rule for ties
+    /// (the average rank; a half-integer rank takes the mean of the two neighbouring target values). A single sample is unchanged.</description></item>
+    /// <item><description>Genes = intersection of the signature matrix and the mixtures, sorted by name (ordinal).</description></item>
+    /// <item><description>Core algorithm per sample as in <see cref="DeconvoluteImmuneCellsNuSvr"/>.</description></item>
+    /// <item><description><b>P-value</b> (<paramref name="permutations"/> &gt; 0; CIBERSORT recommends ≥ 100): the null distribution
+    /// is the correlation of <paramref name="permutations"/> random mixtures (as many values as there are genes, drawn without
+    /// replacement from all values of the normalised mixture matrix, then standardised); the sorted null distribution gives
+    /// <c>p = 1 − which.min(|null − r|) / length(null)</c> for each sample's correlation r. The random draws are those of R
+    /// <c>set.seed(<paramref name="seed"/>); sample(n, k)</c> (Mersenne-Twister, rejection sampling), so the P-values
+    /// equal those of the R script run after the same <c>set.seed</c>. Without permutations the P-value is NaN (the script prints 9999).</description></item>
+    /// <item><description><b>Absolute mode</b> (<paramref name="absoluteMode"/>): <see cref="CibersortAbsoluteMode.SigScore"/>
+    /// multiplies the fractions of a sample by <c>median(sample) / max(median(all normalised values), 1)</c>;
+    /// <see cref="CibersortAbsoluteMode.NoSumToOne"/> keeps the clipped weights without the sum-to-one constraint. The
+    /// absolute score is the sum of the reported values.</description></item>
+    /// </list>
+    /// <para>
+    /// Samples must share one gene set (the mixture is a matrix); gene names are matched exactly (case-sensitive), as in the
+    /// script. See <see cref="DeconvoluteImmuneCellsNuSvr"/> for the signature matrices and for degenerate inputs.
+    /// </para>
+    /// <para>
+    /// Source: the CIBERSORT R script v1.04 (<c>CIBERSORT</c>, <c>CoreAlg</c>, <c>doPerm</c>); Newman et al. (2015) Nature Methods
+    /// 12:453; Bolstad et al. (2003), Bioinformatics 19:185 (quantile normalisation; preprocessCore <c>qnorm.c</c>); R
+    /// <c>src/main/RNG.c</c>, <c>random.c</c> for the random stream.
+    /// </para>
+    /// </summary>
+    /// <param name="mixtures">Sample name → (gene → expression); every sample must have the same genes, all values finite.</param>
+    /// <param name="signatureMatrix">Cell type → (gene → reference expression); null = <see cref="DefaultSignatureMatrix"/> (illustrative, not LM22).</param>
+    /// <param name="permutations">Number of permutations for the P-value; 0 = none.</param>
+    /// <param name="quantileNormalize">Quantile-normalise the mixture samples (CIBERSORT default: yes).</param>
+    /// <param name="absoluteMode">Absolute mode of CIBERSORT (default: off).</param>
+    /// <param name="seed">Seed of the permutation stream (R <c>set.seed</c>).</param>
+    /// <param name="autoAntiLog">Apply the "max &lt; 50 ⇒ 2^Y" log detection of the script (default: yes).</param>
+    /// <param name="nuValues">ν values to sweep; null = 0.25, 0.5, 0.75.</param>
+    /// <returns>One <see cref="CibersortSampleResult"/> per sample, in the order of <paramref name="mixtures"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="mixtures"/> is null.</exception>
+    /// <exception cref="ArgumentException">No sample, samples with different genes, a non-finite value, or an empty <paramref name="nuValues"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Negative <paramref name="permutations"/>, or a ν outside (0, 1].</exception>
+    public static IReadOnlyList<CibersortSampleResult> RunCibersort(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> mixtures,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? signatureMatrix = null,
+        int permutations = 0,
+        bool quantileNormalize = true,
+        CibersortAbsoluteMode absoluteMode = CibersortAbsoluteMode.None,
+        int seed = 1,
+        bool autoAntiLog = true,
+        IReadOnlyList<double>? nuValues = null)
+    {
+        ArgumentNullException.ThrowIfNull(mixtures);
+        if (mixtures.Count == 0)
+            throw new ArgumentException("At least one mixture sample is required.", nameof(mixtures));
+        ArgumentOutOfRangeException.ThrowIfNegative(permutations);
+        if (!Enum.IsDefined(absoluteMode))
+            throw new ArgumentOutOfRangeException(nameof(absoluteMode), absoluteMode, "Unknown absolute mode.");
+
+        var sampleNames = mixtures.Keys.ToList();
+        int nSamples = sampleNames.Count;
+        List<string> mixGenes = SortedMixtureGenes(mixtures);
+
+        Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-IMMUNE-001");
+
+        signatureMatrix ??= DefaultSignatureMatrix;
+        IReadOnlyList<double> nus = ValidateNuValues(nuValues ?? CibersortNuValues);
+        var cellTypes = signatureMatrix.Keys.ToList();
+
+        // Mixture matrix Y (genes sorted by name × samples).
+        double[,] y = new double[mixGenes.Count, nSamples];
+        for (int s = 0; s < nSamples; s++)
+        {
+            var sample = mixtures[sampleNames[s]];
+            for (int g = 0; g < mixGenes.Count; g++)
+                y[g, s] = sample[mixGenes[g]];
+        }
+
+        // Anti-log if max < 50 (CIBERSORT.R: the mixture is assumed to be log2 expression).
+        if (autoAntiLog && mixGenes.Count > 0)
+        {
+            double max = double.NegativeInfinity;
+            foreach (double v in y)
+                max = Math.Max(max, v);
+            if (max < 50)
+            {
+                for (int g = 0; g < mixGenes.Count; g++)
+                    for (int s = 0; s < nSamples; s++)
+                        y[g, s] = Math.Pow(2, y[g, s]);
+            }
+        }
+
+        if (quantileNormalize && mixGenes.Count > 0)
+            y = QuantileNormalize(y);
+
+        double yMedian = 1.0;
+        if (mixGenes.Count > 0)
+        {
+            var all = new List<double>(y.Length);
+            foreach (double v in y)
+                all.Add(v);
+            yMedian = Math.Max(StatisticsHelper.Median(all), 1.0);
+        }
+
+        // Intersect genes (both sorted by name, so the order is preserved).
+        var mixIndex = new Dictionary<string, int>(mixGenes.Count, StringComparer.Ordinal);
+        for (int g = 0; g < mixGenes.Count; g++)
+            mixIndex[mixGenes[g]] = g;
+        List<string> genes = SortedSignatureGenes(signatureMatrix, mixIndex.ContainsKey);
+        int nGenes = genes.Count;
+
+        var results = new CibersortSampleResult[nSamples];
+        if (nGenes == 0 || cellTypes.Count == 0)
+        {
+            for (int s = 0; s < nSamples; s++)
+                results[s] = new CibersortSampleResult(
+                    sampleNames[s], cellTypes.ToDictionary(ct => ct, _ => 0.0),
+                    PValue: double.NaN, Correlation: 0.0, Rmse: 0.0, BestNu: 0.0,
+                    AbsoluteScore: absoluteMode == CibersortAbsoluteMode.None ? double.NaN : 0.0, OverlappingGenes: 0);
+            return results;
+        }
+
+        double[,] xz = StandardizeMatrix(BuildSignatureMatrix(signatureMatrix, cellTypes, genes));
+        var yz = new double[nGenes, nSamples];
+        for (int g = 0; g < nGenes; g++)
+            for (int s = 0; s < nSamples; s++)
+                yz[g, s] = y[mixIndex[genes[g]], s];
+
+        // Empirical null distribution of correlation coefficients (doPerm).
+        double[]? nullDistribution = permutations > 0 ? CibersortNullDistribution(xz, yz, permutations, seed, nus) : null;
+
+        for (int s = 0; s < nSamples; s++)
+        {
+            var raw = new double[nGenes];
+            for (int g = 0; g < nGenes; g++)
+                raw[g] = yz[g, s];
+
+            CoreAlgResult core = CoreAlgOnStandardized(xz, Standardize(raw), nus);
+
+            double[] w = absoluteMode == CibersortAbsoluteMode.NoSumToOne ? core.Weights : NormalizeToSumOne(core.Weights);
+            if (absoluteMode == CibersortAbsoluteMode.SigScore)
+            {
+                double scale = StatisticsHelper.Median(raw) / yMedian;
+                for (int j = 0; j < w.Length; j++)
+                    w[j] *= scale;
+            }
+
+            double pValue = nullDistribution is null ? double.NaN : PermutationPValue(nullDistribution, core.Correlation);
+            double absoluteScore = absoluteMode == CibersortAbsoluteMode.None ? double.NaN : w.Sum();
+
+            var fractions = new Dictionary<string, double>();
+            for (int j = 0; j < cellTypes.Count; j++)
+                fractions[cellTypes[j]] = w[j];
+
+            results[s] = new CibersortSampleResult(
+                sampleNames[s], fractions, pValue, core.Correlation, core.Rmse, core.BestNu, absoluteScore, nGenes);
+        }
+
+        return results;
     }
 
     /// <summary>
     /// Parses a CIBERSORT LM22-format signature matrix from tab-separated text into the
-    /// <c>cellType → (gene → value)</c> shape consumed by <see cref="DeconvoluteImmuneCellsNuSvr"/>
-    /// and <see cref="DeconvoluteImmuneCells"/>.
+    /// <c>cellType → (gene → value)</c> shape consumed by <see cref="DeconvoluteImmuneCellsNuSvr"/>,
+    /// <see cref="RunCibersort"/> and <see cref="DeconvoluteImmuneCells"/>.
     /// <para>
-    /// Format (per the LM22 distribution): a tab-separated table whose first row is a header —
-    /// the first column label (e.g. "Gene symbol") followed by the cell-type column names — and
-    /// whose subsequent rows each give a gene symbol followed by one numeric value per cell type.
-    /// The full LM22 is 547 genes × 22 cell types.
+    /// Format (per the LM22 distribution, read by R <c>read.table(sep = "\t", header = TRUE, row.names = 1)</c> in the CIBERSORT
+    /// script): a tab-separated table whose first row is a header — the first column label (e.g. "Gene symbol") followed by the
+    /// cell-type column names — and whose subsequent rows each give a gene symbol followed by one numeric value per cell type.
+    /// Surrounding double quotes of a field are removed (as R does). Blank lines are skipped. The full LM22 is 547 genes × 22
+    /// cell types. Gene symbols are kept exactly as written (matching against a mixture is case-sensitive, as in CIBERSORT).
+    /// </para>
+    /// <para>
+    /// As in CIBERSORT ("no missing values") every value must be a finite number; duplicated gene symbols and duplicated
+    /// cell-type names are rejected (R: "duplicate 'row.names' are not allowed").
     /// </para>
     /// <para>
     /// <b>Licence.</b> The LM22 matrix itself is NOT bundled: Stanford distributes it under a
     /// non-commercial licence forbidding redistribution. Obtain <c>LM22.txt</c> from
     /// https://cibersort.stanford.edu under your own licence and pass its contents here.
-    /// Source (format): Newman et al. (2015), Nature Methods 12(5):453-457, Supplementary Table.
+    /// Source (format): Newman et al. (2015), Nature Methods 12(5):453-457, Supplementary Table; CIBERSORT R script v1.04.
     /// </para>
     /// </summary>
     /// <param name="tsvLines">The lines of an LM22-format TSV (first line = header).</param>
     /// <returns>A signature matrix: cell-type name → (gene symbol → reference expression value).</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="tsvLines"/> is null.</exception>
-    /// <exception cref="FormatException">If the header or any data row is malformed (no columns, ragged rows, or non-numeric value).</exception>
+    /// <exception cref="FormatException">If the header or any data row is malformed (no columns, ragged rows, non-numeric or non-finite value, empty or duplicated gene symbol, empty or duplicated cell-type name).</exception>
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> LoadSignatureMatrix(
         IEnumerable<string> tsvLines)
     {
@@ -833,14 +1041,19 @@ public static class ImmuneAnalyzer
 
         int nCellTypes = headerCols.Length - 1;
         var cellTypeNames = new string[nCellTypes];
-        var matrix = new Dictionary<string, Dictionary<string, double>>(nCellTypes);
+        var matrix = new Dictionary<string, Dictionary<string, double>>(nCellTypes, StringComparer.Ordinal);
         for (int j = 0; j < nCellTypes; j++)
         {
-            string name = headerCols[j + 1].Trim();
+            string name = Unquote(headerCols[j + 1]);
+            if (name.Length == 0)
+                throw new FormatException($"Signature matrix header column {j + 2} has an empty cell-type name.");
+            if (matrix.ContainsKey(name))
+                throw new FormatException($"Duplicate cell-type name '{name}' in the signature-matrix header.");
             cellTypeNames[j] = name;
-            matrix[name] = new Dictionary<string, double>();
+            matrix[name] = new Dictionary<string, double>(StringComparer.Ordinal);
         }
 
+        var seenGenes = new HashSet<string>(StringComparer.Ordinal);
         while (e.MoveNext())
         {
             string line = e.Current;
@@ -852,11 +1065,19 @@ public static class ImmuneAnalyzer
                 throw new FormatException(
                     $"Ragged signature-matrix row: expected {headerCols.Length} columns, got {cols.Length}.");
 
-            string gene = cols[0].Trim();
+            string gene = Unquote(cols[0]);
+            if (gene.Length == 0)
+                throw new FormatException("Signature matrix row with an empty gene symbol.");
+            if (!seenGenes.Add(gene))
+                throw new FormatException($"Duplicate gene symbol '{gene}' in the signature matrix.");
+
             for (int j = 0; j < nCellTypes; j++)
             {
-                if (!double.TryParse(cols[j + 1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+                string cell = Unquote(cols[j + 1]);
+                if (!double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
                     throw new FormatException($"Non-numeric signature value '{cols[j + 1]}' for gene '{gene}', cell type '{cellTypeNames[j]}'.");
+                if (!double.IsFinite(val))
+                    throw new FormatException($"Non-finite signature value '{cols[j + 1]}' for gene '{gene}', cell type '{cellTypeNames[j]}' (CIBERSORT requires no missing values).");
                 matrix[cellTypeNames[j]][gene] = val;
             }
         }
@@ -868,15 +1089,15 @@ public static class ImmuneAnalyzer
 
     /// <summary>
     /// Loads the <b>bundled ABIS-Seq immune-cell signature matrix</b> (Monaco et al., 2019) so that
-    /// <see cref="DeconvoluteImmuneCellsNuSvr"/> works out-of-the-box without a caller-supplied matrix.
+    /// <see cref="DeconvoluteImmuneCellsNuSvr"/> / <see cref="RunCibersort"/> work out-of-the-box without a caller-supplied matrix.
     /// <para>
     /// The matrix is the RNA-seq (ABIS-Seq) "well-conditioned signature matrix" of Monaco et al. (2019):
     /// <see cref="AbisSignatureGeneCount"/> genes × <see cref="AbisSignatureCellTypeCount"/> immune cell
     /// types (Monocytes C, NK, T CD8 Memory, T CD4 Naive, T CD8 Naive, B Naive, T CD4 Memory, MAIT,
     /// T gd Vd2, Neutrophils LD, T gd non-Vd2, Basophils LD, Monocytes NC+I, B Memory, mDCs, pDCs,
-    /// Plasmablasts). Values are mRNA-abundance-normalised expression on the original ABIS scale.
-    /// Pass the result as the <c>signatureMatrix</c> argument of <see cref="DeconvoluteImmuneCellsNuSvr"/>
-    /// or <see cref="DeconvoluteImmuneCells"/>.
+    /// Plasmablasts). Values are mRNA-abundance-normalised TPM on the original ABIS scale.
+    /// Pass the result as the <c>signatureMatrix</c> argument of <see cref="DeconvoluteImmuneCellsNuSvr"/>,
+    /// <see cref="RunCibersort"/> or <see cref="DeconvoluteImmuneCells"/>.
     /// </para>
     /// <para>
     /// <b>Provenance and licence.</b> The matrix is Table S5 (sheet "ABIS-Seq") of the open-access paper,
@@ -885,6 +1106,9 @@ public static class ImmuneAnalyzer
     /// article under the CC BY license"), which permits redistribution with attribution; the bundled
     /// resource carries this provenance/licence in its header. Unlike CIBERSORT LM22 (Stanford,
     /// no-redistribution — caller-supplied via <see cref="LoadSignatureMatrix"/>), ABIS may be bundled.
+    /// Two gene symbols that Excel had converted to date serials in the supplementary file (<c>43161</c>, <c>43162</c>) are
+    /// restored to <c>MARC2</c> and <c>MARCH3</c> as in the authors' own matrix (github.com/giannimonaco/ABIS); the values
+    /// agree with that file in all 1296 × 17 cells (largest absolute difference 5.6e-17, i.e. text-conversion noise).
     /// Source: Monaco G, Lee B, Xu W, et al. "RNA-Seq Signatures Normalized by mRNA Abundance Allow
     /// Absolute Deconvolution of Human Immune Cell Types." Cell Reports 26(6):1627-1640.e7, 2019,
     /// doi:10.1016/j.celrep.2019.01.041; PMID:30726743.
@@ -916,109 +1140,301 @@ public static class ImmuneAnalyzer
 
     #endregion
 
-    #region Private Helpers
+    #region CIBERSORT helpers
+
+    /// <summary>Result of CIBERSORT's <c>CoreAlg</c> for one standardised mixture vector.</summary>
+    /// <param name="Weights">The clipped (≥ 0), not yet normalised weights q of the selected ν.</param>
+    /// <param name="BestNu">Selected ν.</param>
+    /// <param name="Correlation">cor(X·w, y) at the selected ν (0 when undefined).</param>
+    /// <param name="Rmse">sqrt(mean((X·w − y)²)) at the selected ν.</param>
+    private readonly record struct CoreAlgResult(double[] Weights, double BestNu, double Correlation, double Rmse);
+
+    private static IReadOnlyList<double> ValidateNuValues(IReadOnlyList<double> nuValues)
+    {
+        ArgumentNullException.ThrowIfNull(nuValues);
+        if (nuValues.Count == 0)
+            throw new ArgumentException("At least one ν value is required.", nameof(nuValues));
+        foreach (double nu in nuValues)
+        {
+            if (!(nu > 0.0 && nu <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(nuValues), nu, "Every ν must lie in (0, 1].");
+        }
+
+        return nuValues;
+    }
+
+    /// <summary>Genes of the signature matrix accepted by <paramref name="keep"/>, sorted ordinally (R <c>order()</c> in the C locale).</summary>
+    private static List<string> SortedSignatureGenes(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> signatureMatrix, Func<string, bool> keep)
+    {
+        var genes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var cellGenes in signatureMatrix.Values)
+        {
+            foreach (string gene in cellGenes.Keys)
+            {
+                if (keep(gene))
+                    genes.Add(gene);
+            }
+        }
+
+        var sorted = genes.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        return sorted;
+    }
+
+    /// <summary>The common gene set of all mixture samples, sorted ordinally; throws if the samples differ or hold non-finite values.</summary>
+    private static List<string> SortedMixtureGenes(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> mixtures)
+    {
+        List<string>? genes = null;
+        foreach (var (name, sample) in mixtures)
+        {
+            if (sample is null)
+                throw new ArgumentException($"Mixture sample '{name}' is null.", nameof(mixtures));
+            foreach (double value in sample.Values)
+            {
+                if (!double.IsFinite(value))
+                    throw new ArgumentException(
+                        $"Mixture sample '{name}' contains a non-finite value (NaN or Infinity).", nameof(mixtures));
+            }
+
+            if (genes is null)
+            {
+                genes = sample.Keys.ToList();
+                genes.Sort(StringComparer.Ordinal);
+            }
+            else if (sample.Count != genes.Count || genes.Any(g => !sample.ContainsKey(g)))
+            {
+                throw new ArgumentException(
+                    $"Mixture sample '{name}' does not have the same genes as the first sample; CIBERSORT mixtures form one matrix.",
+                    nameof(mixtures));
+            }
+        }
+
+        return genes ?? new List<string>();
+    }
+
+    /// <summary>Signature matrix B (genes × cell types); a gene absent from a cell type's dictionary counts as 0.</summary>
+    private static double[,] BuildSignatureMatrix(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> signatureMatrix,
+        IReadOnlyList<string> cellTypes, IReadOnlyList<string> genes)
+    {
+        var b = new double[genes.Count, cellTypes.Count];
+        for (int j = 0; j < cellTypes.Count; j++)
+        {
+            var cellGenes = signatureMatrix[cellTypes[j]];
+            for (int i = 0; i < genes.Count; i++)
+            {
+                if (cellGenes.TryGetValue(genes[i], out double value))
+                    b[i, j] = value;
+            }
+        }
+
+        return b;
+    }
+
+    /// <summary>CIBERSORT's <c>X &lt;- (X - mean(X)) / sd(as.vector(X))</c> and <c>y &lt;- (y - mean(y)) / sd(y)</c> + <c>CoreAlg</c> for one raw mixture vector.</summary>
+    private static CoreAlgResult CibersortCore(double[,] b, double[] m, IReadOnlyList<double> nuValues)
+        => CoreAlgOnStandardized(StandardizeMatrix(b), Standardize(m), nuValues);
 
     /// <summary>
-    /// Computes ssGSEA enrichment score for a gene set in an expression profile.
-    /// Returns the integral (sum) of the weighted running sum across all ranked positions.
-    /// Hit weights use rank^τ where τ = <see cref="SsGseaTau"/> (0.25) and rank = N − i
-    /// for gene at sorted position i (0-indexed, descending by expression).
-    /// <para>
-    /// Source: Barbie et al. (2009), Nature 462:108-112.
-    /// Source: Hänzelmann et al. (2013), BMC Bioinformatics 14:7 (GSVA ssGSEA implementation).
-    /// The GSVA ssGSEA function weights hits by rank (integer position), not by expression value.
-    /// </para>
+    /// CIBERSORT <c>CoreAlg(X, y)</c> for a standardised signature matrix and mixture vector: a linear ν-SVR per ν
+    /// (<see cref="LibSvmNuSvr"/>), weights <c>q = coefs · SV</c> clipped at 0, <c>w = q / sum(q)</c>, the ν with the lowest
+    /// RMSE of <c>X·w</c> against y (first one on a tie, R <c>which.min</c>).
     /// </summary>
-    private static double ComputeSsGseaScore(
-        IReadOnlyDictionary<string, double> expressionProfile,
-        HashSet<string> geneSet)
+    private static CoreAlgResult CoreAlgOnStandardized(double[,] x, double[] y, IReadOnlyList<double> nuValues)
     {
-        if (geneSet.Count == 0 || expressionProfile.Count == 0)
-            return 0.0;
+        int nGenes = x.GetLength(0);
+        int nCols = x.GetLength(1);
 
-        // Rank genes by expression (descending).
-        var rankedGenes = expressionProfile
-            .OrderByDescending(kvp => kvp.Value)
-            .Select(kvp => kvp.Key)
-            .ToList();
-
-        int n = rankedGenes.Count;
-        int nHits = geneSet.Count;
-        int nMiss = n - nHits;
-
-        if (nHits == 0 || nMiss == 0)
-            return 0.0;
-
-        // Compute total hit weight: sum of rank^τ for genes in the set.
-        // rank = N − i where i is the gene's zero-indexed position in descending-expression order.
-        // Highest expression → highest rank = N. Lowest expression → rank = 1.
-        // τ = 0.25 per Barbie et al. (2009) and GSVA default (Hänzelmann et al., 2013).
-        double totalHitWeight = 0.0;
-        for (int i = 0; i < n; i++)
+        CoreAlgResult? best = null;
+        bool bestDegenerate = true;
+        foreach (double nu in nuValues)
         {
-            if (geneSet.Contains(rankedGenes[i]))
+            double[] coefs = LibSvmNuSvr.Fit(x, y, nu, NuSvrCost).Coefficients;
+
+            var q = new double[nCols];
+            for (int i = 0; i < nGenes; i++)
             {
-                int rank = n - i;
-                totalHitWeight += Math.Pow(rank, SsGseaTau);
+                double c = coefs[i];
+                if (c == 0.0)
+                    continue;
+                for (int j = 0; j < nCols; j++)
+                    q[j] += c * x[i, j];
+            }
+
+            for (int j = 0; j < nCols; j++)
+            {
+                if (q[j] < 0.0)
+                    q[j] = 0.0;
+            }
+
+            double[] w = NormalizeToSumOne(q);
+            var k = new double[nGenes];
+            for (int i = 0; i < nGenes; i++)
+            {
+                double acc = 0.0;
+                for (int j = 0; j < nCols; j++)
+                    acc += x[i, j] * w[j];
+                k[i] = acc;
+            }
+
+            // A ν whose weights are all ≤ 0 has no fractions (R: 0/0 = NaN RMSE, which which.min() skips): it can only be
+            // selected when every ν is like that (the R script then stops with an error; the fractions here are 0).
+            bool degenerate = !(q.Sum() > 0.0);
+            double rmse = ComputeRmse(k, y);
+            bool replace = best is null
+                || (bestDegenerate && !degenerate)
+                || (bestDegenerate == degenerate && !degenerate && rmse < best.Value.Rmse);
+            if (replace)
+            {
+                best = new CoreAlgResult(q, nu, ComputePearsonCorrelation(k, y), rmse);
+                bestDegenerate = degenerate;
             }
         }
 
-        if (totalHitWeight == 0.0)
-            return 0.0;
-
-        // Compute ssGSEA enrichment score as the integral (sum) of the running sum.
-        // This is the area under the enrichment curve — distinct from classic GSEA which uses max deviation.
-        // Source: Hänzelmann et al. (2013), GSVA package ssGSEA implementation.
-        double runningSum = 0.0;
-        double integral = 0.0;
-        double missStep = 1.0 / nMiss;
-
-        for (int i = 0; i < n; i++)
-        {
-            if (geneSet.Contains(rankedGenes[i]))
-            {
-                int rank = n - i;
-                double hitWeight = Math.Pow(rank, SsGseaTau) / totalHitWeight;
-                runningSum += hitWeight;
-            }
-            else
-            {
-                runningSum -= missStep;
-            }
-
-            integral += runningSum;
-        }
-
-        return integral;
+        return best!.Value;
     }
 
     /// <summary>
-    /// Standardizes a vector to zero mean and unit (population) standard deviation (z-score).
-    /// If the standard deviation is ~0, returns the mean-centred vector (all zeros) to avoid div-by-0.
-    /// Source: Newman et al. (2015) — mixture/signature z-score standardisation prior to ν-SVR.
+    /// CIBERSORT's <c>doPerm</c>: the sorted correlations of <paramref name="permutations"/> random mixtures, each made of
+    /// <c>nrow(X)</c> values drawn without replacement (R <c>sample</c>, stream of <c>set.seed(seed)</c>) from all values of the
+    /// normalised, gene-intersected mixture matrix (column-major), standardised and run through <c>CoreAlg</c>.
+    /// </summary>
+    internal static double[] CibersortNullDistribution(
+        double[,] standardizedSignature, double[,] mixtureValues, int permutations, int seed, IReadOnlyList<double> nuValues)
+    {
+        int nGenes = standardizedSignature.GetLength(0);
+        int nSamples = mixtureValues.GetLength(1);
+        var pool = new double[mixtureValues.Length];
+        int k = 0;
+        for (int s = 0; s < nSamples; s++)           // R: as.list(data.matrix(Y)) — column-major
+            for (int g = 0; g < mixtureValues.GetLength(0); g++)
+                pool[k++] = mixtureValues[g, s];
+
+        var rng = new RDefaultRandom(seed);
+        var distribution = new double[permutations];
+        for (int p = 0; p < permutations; p++)
+        {
+            int[] pick = rng.SampleWithoutReplacement(pool.Length, nGenes);
+            var yr = new double[nGenes];
+            for (int g = 0; g < nGenes; g++)
+                yr[g] = pool[pick[g]];
+            distribution[p] = CoreAlgOnStandardized(standardizedSignature, Standardize(yr), nuValues).Correlation;
+        }
+
+        Array.Sort(distribution);
+        return distribution;
+    }
+
+    /// <summary><c>q / sum(q)</c>; an all-zero q (R: 0/0 = NaN) yields all-zero fractions.</summary>
+    private static double[] NormalizeToSumOne(double[] q)
+    {
+        double sum = 0.0;
+        foreach (double v in q)
+            sum += v;
+
+        var w = new double[q.Length];
+        if (sum > 0.0)
+        {
+            for (int j = 0; j < q.Length; j++)
+                w[j] = q[j] / sum;
+        }
+
+        return w;
+    }
+
+    /// <summary>
+    /// CIBERSORT's p-value: <c>1 - which.min(abs(nulldist - r)) / length(nulldist)</c> for a sorted null distribution
+    /// (<c>which.min</c> = first minimum).
+    /// </summary>
+    private static double PermutationPValue(double[] sortedNull, double correlation)
+    {
+        int best = 0;
+        double bestDistance = Math.Abs(sortedNull[0] - correlation);
+        for (int i = 1; i < sortedNull.Length; i++)
+        {
+            double distance = Math.Abs(sortedNull[i] - correlation);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+
+        return 1.0 - (best + 1.0) / sortedNull.Length;
+    }
+
+    /// <summary>
+    /// Quantile normalisation of the columns (samples) of a genes × samples matrix, exactly as
+    /// <c>preprocessCore::normalize.quantiles</c> (qnorm.c): the target distribution is the mean of the sorted columns
+    /// (long-double sum of each order statistic, divided by the number of columns); a value of average rank r takes <c>target[⌊r⌋−1]</c>, or
+    /// <c>(target[⌊r⌋−1] + target[⌊r⌋]) / 2</c> when <c>r − ⌊r⌋ &gt; 0.4</c> (ties).
+    /// Source: Bolstad et al. (2003), Bioinformatics 19:185-193; preprocessCore 1.67 <c>src/qnorm.c</c>.
+    /// </summary>
+    internal static double[,] QuantileNormalize(double[,] matrix)
+    {
+        int rows = matrix.GetLength(0);
+        int cols = matrix.GetLength(1);
+        var result = new double[rows, cols];
+        if (rows == 0 || cols == 0)
+            return result;
+
+        // Target distribution: the mean of the sorted columns. preprocessCore (threaded build, the Linux default) sums each
+        // order statistic over the columns in an 80-bit long double, rounds to double and divides by the number of columns.
+        var sortedColumns = new double[cols][];
+        var column = new double[rows];
+        for (int j = 0; j < cols; j++)
+        {
+            for (int i = 0; i < rows; i++)
+                column[i] = matrix[i, j];
+            Array.Sort(column);
+            sortedColumns[j] = (double[])column.Clone();
+        }
+
+        var target = new double[rows];
+        var orderStatistic = new double[cols];
+        for (int i = 0; i < rows; i++)
+        {
+            for (int j = 0; j < cols; j++)
+                orderStatistic[j] = sortedColumns[j][i];
+            target[i] = StatisticsHelper.ExtendedPrecisionSum(orderStatistic) / cols;
+        }
+
+        for (int j = 0; j < cols; j++)
+        {
+            for (int i = 0; i < rows; i++)
+                column[i] = matrix[i, j];
+            double[] ranks = StatisticsHelper.AverageRanks(column);
+            for (int i = 0; i < rows; i++)
+            {
+                double rank = ranks[i];
+                double floor = Math.Floor(rank);
+                int lower = (int)floor - 1;
+                result[i, j] = rank - floor > 0.4 ? 0.5 * (target[lower] + target[lower + 1]) : target[lower];
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Standardises a vector as R <c>(v - mean(v)) / sd(v)</c>: zero mean, unit <b>sample</b> standard deviation (n − 1;
+    /// R <c>sd</c>). A vector without spread (constant, or fewer than two values) has no z-score (R: NaN); all zeros are returned.
+    /// Source: CIBERSORT R script v1.04 (<c>y &lt;- (y - mean(y)) / sd(y)</c>).
     /// </summary>
     internal static double[] Standardize(double[] v)
     {
         int n = v.Length;
-        if (n == 0)
-            return Array.Empty<double>();
-
-        double mean = v.Average();
-        double sumSq = 0.0;
-        for (int i = 0; i < n; i++)
-        {
-            double d = v[i] - mean;
-            sumSq += d * d;
-        }
-
-        double sd = Math.Sqrt(sumSq / n);
-        double[] result = new double[n];
-        if (sd < 1e-15)
-        {
-            for (int i = 0; i < n; i++)
-                result[i] = 0.0;
+        var result = new double[n];
+        if (n < 2 || AllEqual(v))
             return result;
-        }
+
+        // R's mean() and sd() accumulate in 80-bit long double; the emulation makes z-scores — and with them the
+        // solution path of the tolerance-limited SMO solver — bit-identical to R.
+        double mean = StatisticsHelper.ExtendedPrecisionMean(v);
+        double sd = Math.Sqrt(StatisticsHelper.ExtendedPrecisionVariance(v));
+        if (!(sd > 0.0) || !double.IsFinite(sd))
+            return result;
 
         for (int i = 0; i < n; i++)
             result[i] = (v[i] - mean) / sd;
@@ -1027,247 +1443,157 @@ public static class ImmuneAnalyzer
     }
 
     /// <summary>
-    /// Standardizes each column of an n×k matrix to zero mean and unit (population) standard deviation.
+    /// Standardises a whole matrix with ONE mean and ONE sample standard deviation, as the CIBERSORT script does for the
+    /// signature matrix: <c>X &lt;- (X - mean(X)) / sd(as.vector(X))</c> (not per column). A matrix without spread yields zeros.
     /// </summary>
-    internal static double[,] StandardizeColumns(double[,] matrix, int nRows, int nCols)
+    internal static double[,] StandardizeMatrix(double[,] matrix)
     {
-        double[,] result = new double[nRows, nCols];
-        for (int j = 0; j < nCols; j++)
-        {
-            double mean = 0.0;
-            for (int i = 0; i < nRows; i++)
-                mean += matrix[i, j];
-            mean /= nRows;
+        int rows = matrix.GetLength(0);
+        int cols = matrix.GetLength(1);
+        var result = new double[rows, cols];
+        var flat = new double[rows * cols];       // column-major, as R's as.vector
+        int k = 0;
+        for (int j = 0; j < cols; j++)
+            for (int i = 0; i < rows; i++)
+                flat[k++] = matrix[i, j];
 
-            double sumSq = 0.0;
-            for (int i = 0; i < nRows; i++)
-            {
-                double d = matrix[i, j] - mean;
-                sumSq += d * d;
-            }
+        if (flat.Length < 2 || AllEqual(flat))
+            return result;
 
-            double sd = Math.Sqrt(sumSq / nRows);
-            if (sd < 1e-15)
-            {
-                for (int i = 0; i < nRows; i++)
-                    result[i, j] = 0.0;
-            }
-            else
-            {
-                for (int i = 0; i < nRows; i++)
-                    result[i, j] = (matrix[i, j] - mean) / sd;
-            }
-        }
+        double mean = StatisticsHelper.ExtendedPrecisionMean(flat);
+        double sd = Math.Sqrt(StatisticsHelper.ExtendedPrecisionVariance(flat));
+        if (!(sd > 0.0) || !double.IsFinite(sd))
+            return result;
+
+        for (int i = 0; i < rows; i++)
+            for (int j = 0; j < cols; j++)
+                result[i, j] = (matrix[i, j] - mean) / sd;
 
         return result;
     }
 
-    /// <summary>
-    /// Solves a linear-kernel ν-support-vector regression of the target vector <paramref name="y"/>
-    /// on the columns of the design matrix <paramref name="x"/> (rows = samples/genes,
-    /// columns = features/cell types) and returns the primal weight vector <c>w</c> (length nCols).
-    /// <para>
-    /// Implements the ν-SVR dual of Schölkopf et al. (2000) (Smola &amp; Schölkopf tutorial eqs (60)-(62)):
-    /// maximise <c>−½ Σ(α_i−α_i*)(α_j−α_j*)⟨x_i,x_j⟩ + Σ y_i(α_i−α_i*)</c> subject to
-    /// <c>Σ(α_i−α_i*)=0</c>, <c>Σ(α_i+α_i*) ≤ C·ν·ℓ</c> and <c>α_i, α_i* ∈ [0, C]</c>, where here a
-    /// "sample" is a gene (row of the signature matrix) whose feature vector is that gene's row.
-    /// The primal weights are recovered as <c>w = Σ(α_i−α_i*)·rowFeature_i</c> — these are the
-    /// cell-type regression coefficients <c>f</c>.
-    /// </para>
-    /// <para>
-    /// The dual QP is convex; it is solved by an SMO-style pairwise coordinate ascent over the dual
-    /// variables β_i = α_i − α_i* that exactly maintains the equality constraint Σβ_i = 0 (each step
-    /// moves a pair (β_p, β_q) by (+δ, −δ)) and enforces the ν budget Σ|β_i| ≤ C·ν·ℓ and the box
-    /// |β_i| ≤ C. At optimum the KKT conditions of the dual hold; see the accompanying tests.
-    /// </para>
-    /// <para>Source: Schölkopf et al. (2000), Neural Computation 12(5):1207-1245; Newman et al. (2015), Nature Methods 12:453.</para>
-    /// </summary>
-    /// <param name="x">Design matrix, nRows × nCols (gene rows × cell-type features).</param>
-    /// <param name="y">Target vector (mixture), length nRows.</param>
-    /// <param name="nRows">Number of samples (genes).</param>
-    /// <param name="nCols">Number of features (cell types) = length of the returned weight vector.</param>
-    /// <param name="nu">ν parameter in (0, 1].</param>
-    /// <param name="cost">Regularisation constant C (box bound on dual variables).</param>
-    private static double[] SolveNuSvrLinear(double[,] x, double[] y, int nRows, int nCols, double nu, double cost)
+    private static bool AllEqual(double[] v)
     {
-        // Work in the "sample = gene row" space: each sample i has feature vector x[i, :].
-        // Dual variable per sample: beta_i = alpha_i - alpha_i* in [-C, C].
-        // Linear kernel K_ij = <x_i, x_j>.
-        int l = nRows;
-        double[,] k = new double[l, l];
-        for (int i = 0; i < l; i++)
+        for (int i = 1; i < v.Length; i++)
         {
-            for (int j = i; j < l; j++)
-            {
-                double dot = 0.0;
-                for (int c = 0; c < nCols; c++)
-                    dot += x[i, c] * x[j, c];
-                k[i, j] = dot;
-                k[j, i] = dot;
-            }
+            if (v[i] != v[0])
+                return false;
         }
 
-        // ν budget on Σ(α_i + α_i*) = Σ|β_i|.
-        double nuBudget = cost * nu * l;
+        return true;
+    }
 
-        double[] beta = new double[l];           // β_i = α_i − α_i*
-        // Gradient of the dual objective W(β) = −½ βᵀKβ + Σ y_i β_i (subject to constraints)
-        // with respect to β_i: g_i = y_i − Σ_j K_ij β_j. (β starts at 0 ⇒ g_i = y_i.)
-        double[] grad = new double[l];
-        Array.Copy(y, grad, l);
+    /// <summary>Removes the surrounding blanks and a pair of double quotes of a table field (R <c>read.table</c> with <c>quote = "\""</c>).</summary>
+    private static string Unquote(string field)
+    {
+        string s = field.Trim();
+        return s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1].Trim() : s;
+    }
 
-        const double Tol = 1e-10;
-        const double Eps = 1e-12;
-        int maxIterations = 200 * Math.Max(l, 1);
+    #endregion
 
-        for (int iter = 0; iter < maxIterations; iter++)
+    #region Private Helpers
+
+    /// <summary>The genes of a profile in descending expression order with their (average) ranks.</summary>
+    /// <param name="Genes">Gene symbols, highest expression first; ties by symbol (ordinal).</param>
+    /// <param name="Weights">Per position: (average ascending rank)^τ — the ssGSEA hit weight before normalisation.</param>
+    /// <param name="Index">Gene symbol → position in <paramref name="Genes"/>.</param>
+    private readonly record struct ProfileRanking(string[] Genes, double[] Weights, Dictionary<string, int> Index);
+
+    /// <summary>
+    /// Ranks the (optionally restricted) genes of a profile as ESTIMATE does: average ranks for ties
+    /// (<c>rank(ties.method = "average")</c>), descending order, ties in gene-symbol order. The factor 10000/N of
+    /// ESTIMATE's <c>10000·rank/N</c> cancels in the normalised hit weights and is omitted. A NaN value is "not measured": the gene is not ranked.
+    /// </summary>
+    private static ProfileRanking RankProfile(IReadOnlyDictionary<string, double> profile, IReadOnlyCollection<string>? commonGenes)
+    {
+        HashSet<string>? allowed = commonGenes is null ? null : new HashSet<string>(commonGenes, StringComparer.Ordinal);
+        var genes = new List<string>(profile.Count);
+        var values = new List<double>(profile.Count);
+        foreach (var (gene, value) in profile)
         {
-            // Select a working pair (p, q) by maximum-violating-pair on the equality constraint.
-            // Moving (β_p, β_q) by (+δ, −δ) keeps Σβ_i = 0. The directional gradient is g_p − g_q;
-            // pick p maximising g (subject to being allowed to increase) and q minimising g.
-            double sumAbs = 0.0;
-            for (int i = 0; i < l; i++)
-                sumAbs += Math.Abs(beta[i]);
-
-            int p = -1, q = -1;
-            double gMaxUp = double.NegativeInfinity;   // best candidate to increase β
-            double gMaxDown = double.PositiveInfinity;  // best candidate to decrease β
-
-            for (int i = 0; i < l; i++)
-            {
-                bool canIncrease = beta[i] < cost - Eps && (sumAbs < nuBudget - Eps || beta[i] < -Eps);
-                bool canDecrease = beta[i] > -cost + Eps && (sumAbs < nuBudget - Eps || beta[i] > Eps);
-
-                if (canIncrease && grad[i] > gMaxUp)
-                {
-                    gMaxUp = grad[i];
-                    p = i;
-                }
-                if (canDecrease && grad[i] < gMaxDown)
-                {
-                    gMaxDown = grad[i];
-                    q = i;
-                }
-            }
-
-            if (p == -1 || q == -1 || p == q)
-                break;
-
-            double violation = gMaxUp - gMaxDown;
-            if (violation < Tol)
-                break;
-
-            // Unconstrained optimal step for moving (β_p += δ, β_q -= δ):
-            // δ* = (g_p − g_q) / (K_pp + K_qq − 2 K_pq).
-            double curvature = k[p, p] + k[q, q] - 2.0 * k[p, q];
-            if (curvature < Eps)
-                curvature = Eps;
-
-            double delta = (grad[p] - grad[q]) / curvature;
-            if (delta <= 0.0)
-                break;
-
-            // Clip δ against the box on β_p and β_q.
-            double maxUpP = cost - beta[p];      // β_p may rise to +C
-            double maxDownQ = beta[q] + cost;    // β_q may fall to −C
-            delta = Math.Min(delta, Math.Min(maxUpP, maxDownQ));
-
-            // Clip δ against the ν budget Σ|β_i| ≤ nuBudget.
-            // The change in Σ|β| from this (+δ, −δ) move depends on the signs of β_p, β_q.
-            delta = ClipDeltaForNuBudget(beta[p], beta[q], delta, sumAbs, nuBudget, Eps);
-
-            if (delta <= Eps)
-                break;
-
-            beta[p] += delta;
-            beta[q] -= delta;
-
-            // Update gradient: g_i -= δ (K_ip − K_iq).
-            for (int i = 0; i < l; i++)
-                grad[i] -= delta * (k[i, p] - k[i, q]);
-        }
-
-        // Recover primal weights w = Σ_i β_i x_i (length nCols).
-        double[] w = new double[nCols];
-        for (int i = 0; i < l; i++)
-        {
-            double bi = beta[i];
-            if (bi == 0.0)
+            if (double.IsNaN(value))
+                continue;       // not measured: a gene without a value takes no rank (ESTIMATE ranks the measured genes)
+            if (allowed is not null && !allowed.Contains(gene))
                 continue;
-            for (int c = 0; c < nCols; c++)
-                w[c] += bi * x[i, c];
+            genes.Add(gene);
+            values.Add(value);
         }
 
-        return w;
+        double[] ascendingRanks = StatisticsHelper.AverageRanks(values);
+        string[] geneArray = genes.ToArray();
+        double[] valueArray = values.ToArray();
+        int[] order = Enumerable.Range(0, geneArray.Length).ToArray();
+        Array.Sort(order, (a, b) =>
+        {
+            int byValue = valueArray[b].CompareTo(valueArray[a]); // descending
+            return byValue != 0 ? byValue : string.CompareOrdinal(geneArray[a], geneArray[b]);
+        });
+
+        var sortedGenes = new string[order.Length];
+        var weights = new double[order.Length];
+        var index = new Dictionary<string, int>(order.Length, StringComparer.Ordinal);
+        for (int pos = 0; pos < order.Length; pos++)
+        {
+            sortedGenes[pos] = geneArray[order[pos]];
+            weights[pos] = Math.Pow(ascendingRanks[order[pos]], SsGseaTau);
+            index[sortedGenes[pos]] = pos;
+        }
+
+        return new ProfileRanking(sortedGenes, weights, index);
     }
 
     /// <summary>
-    /// Clips the SMO step δ for a (+δ, −δ) move on (β_p, β_q) so that Σ|β_i| does not exceed the
-    /// ν budget <paramref name="nuBudget"/>. Computes the largest feasible δ ∈ (0, <paramref name="delta"/>]
-    /// such that |β_p+δ| + |β_q−δ| − |β_p| − |β_q| keeps the total ≤ budget.
+    /// The positions (in the ranking) of the signature genes present in the profile; a gene absent under its listed symbol is looked up
+    /// under its current HGNC symbol (<see cref="SignatureGeneSymbolAliases"/>). Duplicates collapse (R <c>intersect</c>).
     /// </summary>
-    private static double ClipDeltaForNuBudget(double betaP, double betaQ, double delta, double sumAbs, double nuBudget, double eps)
+    private static HashSet<int> ResolveSignatureGenes(IReadOnlyList<string> signature, Dictionary<string, int> index)
     {
-        // ΔsumAbs(δ) = (|β_p+δ| − |β_p|) + (|β_q−δ| − |β_q|). Piecewise-linear, non-decreasing slope
-        // in regions; the worst case is when both moves add magnitude (β_p ≥ 0, β_q ≤ 0), giving
-        // ΔsumAbs = 2δ. Solve sumAbs + ΔsumAbs(δ) ≤ nuBudget for δ.
-        double headroom = nuBudget - sumAbs;
-        if (headroom <= eps)
+        var positions = new HashSet<int>();
+        foreach (string gene in signature)
         {
-            // No budget headroom: only moves that do not increase Σ|β| are allowed, i.e. δ limited so
-            // that β_p moves toward 0 (β_p < 0) and/or β_q moves toward 0 (β_q > 0).
-            // Slope of ΔsumAbs at δ→0+ is sign-based: +1 if β_p ≥ 0 else −1, plus +1 if β_q ≤ 0 else −1.
-            double slope = (betaP >= 0 ? 1.0 : -1.0) + (betaQ <= 0 ? 1.0 : -1.0);
-            if (slope > 0)
-                return 0.0;
-            // slope ≤ 0: the move (weakly) frees budget up to the kink where a sign flips.
-            double kink = double.PositiveInfinity;
-            if (betaP < 0) kink = Math.Min(kink, -betaP);       // β_p reaches 0
-            if (betaQ > 0) kink = Math.Min(kink, betaQ);        // β_q reaches 0
-            return Math.Min(delta, kink);
-        }
-
-        // Compute ΔsumAbs as a function of δ and cap δ so it does not exceed headroom.
-        // Use the conservative worst-case slope of +2 only where both add magnitude; otherwise the
-        // exact piecewise value. Walk to the first sign kink, accumulate.
-        double remaining = delta;
-        double budgetLeft = headroom;
-        double bp = betaP, bq = betaQ;
-        double allowed = 0.0;
-
-        while (remaining > eps)
-        {
-            double slope = (bp >= 0 ? 1.0 : -1.0) + (bq <= 0 ? 1.0 : -1.0);
-
-            // Distance to the next kink (where bp hits 0 going up, or bq hits 0 going down).
-            double kink = remaining;
-            if (bp < 0) kink = Math.Min(kink, -bp);
-            if (bq > 0) kink = Math.Min(kink, bq);
-
-            if (slope <= 0)
+            if (index.TryGetValue(gene, out int pos)
+                || (SignatureGeneSymbolAliases.TryGetValue(gene, out string? current) && index.TryGetValue(current, out pos)))
             {
-                // This segment does not consume budget; take it fully.
-                allowed += kink;
-                bp += kink;
-                bq -= kink;
-                remaining -= kink;
-                continue;
+                positions.Add(pos);
             }
-
-            // slope > 0: this segment consumes budget at the given slope.
-            double maxBySegment = budgetLeft / slope;
-            double step = Math.Min(kink, maxBySegment);
-            allowed += step;
-            budgetLeft -= step * slope;
-            bp += step;
-            bq -= step;
-            remaining -= step;
-
-            if (budgetLeft <= eps)
-                break;
         }
 
-        return allowed;
+        return positions;
+    }
+
+    /// <summary>
+    /// ssGSEA enrichment score of a gene set (given as ranking positions): the sum over all positions of the running sum of
+    /// hit weights (rank^τ normalised over the hits) minus miss penalties (1 / number of misses).
+    /// <para>
+    /// Source: Barbie et al. (2009), Nature 462:108-112; Hänzelmann et al. (2013), BMC Bioinformatics 14:7;
+    /// Yoshihara et al. (2013) / ESTIMATE <c>estimateScore()</c> (ES = sum(RES)).
+    /// </para>
+    /// </summary>
+    private static double ComputeSsGseaScore(ProfileRanking ranking, HashSet<int> hitPositions)
+    {
+        int n = ranking.Genes.Length;
+        int nHits = hitPositions.Count;
+        int nMiss = n - nHits;
+        if (nHits == 0 || nMiss == 0)
+            return 0.0;
+
+        double totalHitWeight = 0.0;
+        foreach (int pos in hitPositions)
+            totalHitWeight += ranking.Weights[pos];
+        if (!(totalHitWeight > 0.0))
+            return 0.0;
+
+        double runningSum = 0.0;
+        double integral = 0.0;
+        double missStep = 1.0 / nMiss;
+        for (int pos = 0; pos < n; pos++)
+        {
+            runningSum += hitPositions.Contains(pos) ? ranking.Weights[pos] / totalHitWeight : -missStep;
+            integral += runningSum;
+        }
+
+        return integral;
     }
 
     /// <summary>
@@ -1283,9 +1609,12 @@ public static class ImmuneAnalyzer
     /// <summary>
     /// Non-negative least squares (NNLS) solver using the Lawson-Hanson active set method.
     /// Finds x that minimizes ||Ax - b||² subject to x ≥ 0.
+    /// The entering variable is the one with the largest positive dual w = A^T(b - Ax); if the passive-set fit gives it a
+    /// non-positive coefficient (it is numerically dependent on the passive columns) it is rejected (w = 0) and the next
+    /// candidate is tried (Lawson &amp; Hanson step 6; scipy/optimize/src/nnls.c does the same).
     /// Source: Lawson &amp; Hanson (1995), Solving Least Squares Problems, SIAM, Chapter 23.
     /// </summary>
-    private static double[] SolveNnls(double[,] a, double[] b, int nRows, int nCols, int maxIterations)
+    internal static double[] SolveNnls(double[,] a, double[] b, int nRows, int nCols, int maxIterations)
     {
         double[] x = new double[nCols];
         double[] w = new double[nCols]; // gradient
@@ -1316,12 +1645,24 @@ public static class ImmuneAnalyzer
             // Move variable to passive set.
             passiveSet[maxIdx] = true;
 
+            // Lawson & Hanson (1995) step 6 (also scipy/optimize/src/nnls.c): if the least-squares fit on the enlarged passive
+            // set does not give the entering variable a positive coefficient (it is numerically dependent on the passive
+            // columns), reject it — set w_q = 0 and choose the next candidate. Without this the same candidate is selected
+            // again and again until the iteration limit and blocks every candidate with a smaller dual.
+            double[]? z = SolvePassiveSetLeastSquares(a, b, passiveSet, nRows, nCols);
+            if (z[maxIdx] <= 0.0)
+            {
+                passiveSet[maxIdx] = false;
+                w[maxIdx] = 0.0;
+                continue;
+            }
+
             // Inner loop: solve least squares on passive set, fix infeasible variables.
             bool feasible = false;
             while (!feasible)
             {
-                // Solve least squares for passive variables only.
-                double[] z = SolvePassiveSetLeastSquares(a, b, passiveSet, nRows, nCols);
+                // Solve least squares for passive variables only (the first pass reuses the fit made above).
+                z ??= SolvePassiveSetLeastSquares(a, b, passiveSet, nRows, nCols);
 
                 // Check feasibility.
                 feasible = true;
@@ -1364,6 +1705,7 @@ public static class ImmuneAnalyzer
                     }
                 }
 
+                z = null;
                 iteration++;
                 if (iteration >= maxIterations)
                     break;
@@ -1411,7 +1753,7 @@ public static class ImmuneAnalyzer
 
     /// <summary>
     /// Solves least squares for variables in the passive set only.
-    /// Uses normal equations: (A_p^T * A_p) * z_p = A_p^T * b.
+    /// Uses normal equations (A_p^T * A_p) * z_p = A_p^T * b followed by guarded iterative refinement on the residual of the original system.
     /// </summary>
     private static double[] SolvePassiveSetLeastSquares(double[,] a, double[] b, bool[] passiveSet, int nRows, int nCols)
     {
@@ -1452,12 +1794,61 @@ public static class ImmuneAnalyzer
         // Solve via Gaussian elimination with partial pivoting.
         double[] solution = SolveLinearSystem(ata, atb, nPassive);
 
+        // The normal equations square the condition number of A_p, so for nearly collinear columns the solution carries an
+        // error of the order cond(A_p)^2 · eps. Refine it with the residual of the ORIGINAL system, z += (A_p^T A_p)^-1 A_p^T (b - A_p z),
+        // which converges while cond(A_p)^2 · eps < 1; a step is kept only if it lowers the residual norm, so refinement can
+        // never make the fit worse (and a rank-deficient or non-finite system stays as solved above).
+        double bestNorm = PassiveResidualNorm(a, b, passiveIndices, solution, nRows);
+        for (int step = 0; step < PassiveSetRefinementSteps && bestNorm > 0.0; step++)
+        {
+            // A_p^T (b - A_p z) from the original data (not from the squared system).
+            var correction = new double[nPassive];
+            for (int i = 0; i < nRows; i++)
+            {
+                double ri = b[i];
+                for (int pk = 0; pk < nPassive; pk++)
+                    ri -= a[i, passiveIndices[pk]] * solution[pk];
+                for (int pi = 0; pi < nPassive; pi++)
+                    correction[pi] += a[i, passiveIndices[pi]] * ri;
+            }
+
+            double[] delta = SolveLinearSystem(ata, correction, nPassive);
+            var refined = new double[nPassive];
+            for (int pi = 0; pi < nPassive; pi++)
+                refined[pi] = solution[pi] + delta[pi];
+
+            double refinedNorm = PassiveResidualNorm(a, b, passiveIndices, refined, nRows);
+            if (!(refinedNorm < bestNorm))
+                break;
+
+            solution = refined;
+            bestNorm = refinedNorm;
+        }
+
         for (int pi = 0; pi < nPassive; pi++)
         {
             z[passiveIndices[pi]] = solution[pi];
         }
 
         return z;
+    }
+
+    /// <summary>Maximum number of iterative-refinement steps of the passive-set least-squares solve.</summary>
+    private const int PassiveSetRefinementSteps = 3;
+
+    /// <summary>Euclidean norm of b − A_p·z_p over the passive columns.</summary>
+    private static double PassiveResidualNorm(double[,] a, double[] b, List<int> passiveIndices, double[] z, int nRows)
+    {
+        double ss = 0.0;
+        for (int i = 0; i < nRows; i++)
+        {
+            double ri = b[i];
+            for (int pk = 0; pk < passiveIndices.Count; pk++)
+                ri -= a[i, passiveIndices[pk]] * z[pk];
+            ss += ri * ri;
+        }
+
+        return Math.Sqrt(ss);
     }
 
     /// <summary>
@@ -1534,43 +1925,14 @@ public static class ImmuneAnalyzer
     }
 
     /// <summary>
-    /// Computes Pearson correlation coefficient between two vectors.
+    /// Pearson correlation coefficient of two vectors — the canonical <see cref="StatisticsHelper.PearsonCorrelation"/>
+    /// (two-pass, clamped to [−1, 1], as R <c>cor</c>), with the undefined cases (fewer than two values, or a vector without
+    /// spread, for which R returns <c>NA</c>) mapped to 0 so that the contracted-finite result fields stay finite.
     /// </summary>
     internal static double ComputePearsonCorrelation(double[] x, double[] y)
     {
-        int n = x.Length;
-        if (n < 2)
-            return 0.0;
-
-        double sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
-        for (int i = 0; i < n; i++)
-        {
-            sumX += x[i];
-            sumY += y[i];
-            sumXY += x[i] * y[i];
-            sumX2 += x[i] * x[i];
-            sumY2 += y[i] * y[i];
-        }
-
-        double numerator = n * sumXY - sumX * sumY;
-
-        // Each bracket is an (unscaled) variance: non-negative in exact arithmetic, but catastrophic
-        // cancellation on a near-constant, large-magnitude vector can drive it slightly NEGATIVE in
-        // floating point. A negative product would make Math.Sqrt return NaN, leaking a NaN into the
-        // contracted-finite Pearson correlation (∈ [-1, 1]). Clamp each variance to its valid floor of 0
-        // and treat a ~zero variance (no spread) as an undefined correlation → 0, matching the
-        // zero-variance intent of the original guard.
-        double varX = n * sumX2 - sumX * sumX;
-        double varY = n * sumY2 - sumY * sumY;
-        if (!(varX > 1e-15) || !(varY > 1e-15))
-            return 0.0;  // zero/negative spread, or a non-finite (NaN/Inf) variance → correlation undefined.
-
-        double denominator = Math.Sqrt(varX * varY);
-        if (!(denominator > 1e-15))
-            return 0.0;
-
-        double r = numerator / denominator;
-        return double.IsFinite(r) ? r : 0.0;
+        double r = StatisticsHelper.PearsonCorrelation(x, y);
+        return double.IsNaN(r) ? 0.0 : r;
     }
 
     /// <summary>
