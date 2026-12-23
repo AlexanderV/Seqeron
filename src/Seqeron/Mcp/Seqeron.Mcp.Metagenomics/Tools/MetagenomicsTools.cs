@@ -142,62 +142,66 @@ public partial class MetagenomicsTools
     }
 
     /// <summary>
-    /// Bin contigs into MAGs using k-means on GC, normalized coverage, and
-    /// tetranucleotide frequency (Pearson distance, Teeling 2004 TETRA);
-    /// reports completeness and GC-variance contamination (Parks 2014).
+    /// Bin contigs into MAGs with MetaBAT 2 and list the contigs left out of every bin.
     /// </summary>
     [McpServerTool(Name = "bin_contigs", Title = "Metagenomics — Bin Contigs (MAG)", ReadOnly = true)]
-    [Description("Cluster contigs into metagenome-assembled genomes. algorithm=\"kmeans\" (default): k-means over GC content, scaled coverage and the TETRA z-score tetranucleotide signature (Teeling 2004), at most numBins bins. algorithm=\"metabat2\": MetaBAT 2 (Kang 2019), which chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Completeness (length / expectedGenomeSize) and contamination (within-bin GC spread) are proxies, not marker-gene estimates. With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
+    [Description("Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019; metabat2 2.15), which chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Depths come from depthFile (jgi_summarize_bam_contig_depths output) or from each contig's depths / coverage. Also returns the contigs in no bin (unbinned), shorter than 1000 bp (tooShort) and rejected for their depth (lowDepth). completeness and contamination are null: they need marker genes (estimate_bin_quality). With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
     public static BinContigsResult BinContigs(
-        [Description("Contigs with sequences and per-contig coverage. metabat2 also reads depths (mean depth per sample; default [coverage], [] = composition only) and depthVariances (per sample; omitted = variance equals mean).")] IReadOnlyList<ContigInput> contigs,
-        [Description("kmeans only: maximum number of bins / k (default 10).")] int numBins = 10,
-        [Description("Minimum total bin length to be reported, in bp (default 500000; metabat2's own -s default is 200000).")] double minBinSize = 500000,
-        [Description("Expected genome size in bp for completeness estimation (default 4_000_000).")] double expectedGenomeSize = 4_000_000,
-        [Description("\"kmeans\" (default) or \"metabat2\".")] string algorithm = "kmeans",
-        [Description("metabat2 only: minimum contig length for binning, >= 1500 (default 2500).")] int minContig = 2500,
-        [Description("metabat2 only: random seed (default 1).")] int seed = 1,
+        [Description("Contigs with sequences. Without depthFile each contig needs coverage (one sample) or depths (mean depth per sample; [] = composition only), optionally depthVariances (per sample; omitted = variance equals mean).")] IReadOnlyList<ContigInput> contigs,
+        [Description("Minimum total bin length to be reported, in bp (metabat2 -s, default 200000).")] long minBinSize = 200_000,
+        [Description("Minimum contig length for binning, >= 1500 (metabat2 -m, default 2500); contigs of 1000 bp up to it can only be recruited.")] int minContig = 2500,
+        [Description("Random seed (default 1).")] int seed = 1,
+        [Description("Content of a depth file (metabat2 -a); replaces the depths of the contigs. Contigs without a line are left out.")] string? depthFile = null,
+        [Description("depthFile has only contigName and mean depths, no length/total/variance columns (metabat2 --cvExt).")] bool depthFileMeanOnly = false,
         [Description("Optional canonical-k-mer→taxon-id database (build_kmer_database) for predictedTaxonomy; needs taxonomy.")] IReadOnlyList<KmerDatabaseEntry>? kmerDatabase = null,
         [Description("Taxonomy tree nodes of kmerDatabase (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput>? taxonomy = null,
         [Description("k-mer length of kmerDatabase (default 31).")] int k = 31,
         [Description("BAT f: a taxon needs more than this fraction of the bin's vote weight, [0, 1) (default 0.3).")] double taxonomySupport = MetagenomicsAnalyzer.DefaultBinTaxonomySupport)
     {
+        ArgumentNullException.ThrowIfNull(contigs);
         if (kmerDatabase is null != taxonomy is null)
             throw new ArgumentException("Supply kmerDatabase and taxonomy together.", nameof(kmerDatabase));
+        ArgumentOutOfRangeException.ThrowIfNegative(seed);
 
-        BinContigsResult Result(IEnumerable<MetagenomicsAnalyzer.GenomeBin> bins)
+        IEnumerable<MetagenomicsAnalyzer.MetaBatContig> records;
+        if (depthFile is null)
         {
-            if (kmerDatabase is null)
-                return new BinContigsResult(bins.ToList());
+            records = contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(
+                c.ContigId,
+                c.Sequence,
+                c.Depths ?? (c.Coverage is { } coverage
+                    ? new[] { coverage }
+                    : throw new ArgumentException($"Contig '{c.ContigId}' has no coverage or depths.")),
+                c.DepthVariances));
+        }
+        else
+        {
+            using var reader = new StringReader(depthFile);
+            records = MetagenomicsAnalyzer.ToMetaBatContigs(
+                contigs.Select(c => (c.ContigId, c.Sequence)),
+                MetagenomicsAnalyzer.ParseMetaBatDepthTable(reader, depthFileMeanOnly));
+        }
 
+        var options = new MetagenomicsAnalyzer.MetaBat2Options
+        {
+            MinContig = minContig,
+            MinClusterSize = minBinSize,
+            Seed = (uint)seed,
+        };
+        var binning = MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned(records, options);
+
+        var bins = binning.Bins;
+        if (kmerDatabase is not null)
+        {
             var database = new Dictionary<string, int>(kmerDatabase.Count);
             foreach (var entry in kmerDatabase)
                 database[entry.Kmer] = entry.TaxonId;
-            return new BinContigsResult(MetagenomicsAnalyzer.AssignBinTaxonomy(
-                bins, contigs.Select(c => (c.ContigId, c.Sequence)), database, ToTaxonomyTree(taxonomy!), k, taxonomySupport));
+            bins = MetagenomicsAnalyzer.AssignBinTaxonomy(
+                bins, contigs.Select(c => (c.ContigId, c.Sequence)), database, ToTaxonomyTree(taxonomy!), k, taxonomySupport)
+                .ToList();
         }
 
-        if (string.Equals(algorithm, "metabat2", StringComparison.OrdinalIgnoreCase))
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(seed);
-            if (!(minBinSize >= 0))
-                throw new ArgumentOutOfRangeException(nameof(minBinSize), minBinSize, "Must be >= 0.");
-
-            var options = new MetagenomicsAnalyzer.MetaBat2Options
-            {
-                MinContig = minContig,
-                MinClusterSize = (long)Math.Ceiling(minBinSize),
-                Seed = (uint)seed,
-            };
-            var records = contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(
-                c.ContigId, c.Sequence, c.Depths ?? new[] { c.Coverage }, c.DepthVariances));
-            return Result(MetagenomicsAnalyzer.BinContigsMetaBat2(records, options, expectedGenomeSize));
-        }
-
-        if (!string.Equals(algorithm, "kmeans", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"Unknown algorithm '{algorithm}': use \"kmeans\" or \"metabat2\".", nameof(algorithm));
-
-        var inputs = contigs.Select(c => (c.ContigId, c.Sequence, c.Coverage));
-        return Result(MetagenomicsAnalyzer.BinContigs(inputs, numBins, minBinSize, expectedGenomeSize));
+        return new BinContigsResult(bins, binning.Unbinned, binning.TooShort, binning.LowDepth);
     }
 
     /// <summary>

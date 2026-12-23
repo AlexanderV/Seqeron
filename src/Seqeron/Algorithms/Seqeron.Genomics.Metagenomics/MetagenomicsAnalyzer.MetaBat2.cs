@@ -14,6 +14,7 @@
 // prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
 // EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
 
+using System.Globalization;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Metagenomics;
@@ -73,6 +74,25 @@ public static partial class MetagenomicsAnalyzer
         public uint Seed { get; init; } = 1;
     }
 
+    /// <summary>
+    /// MetaBAT 2 result with the contigs left out of every bin, by the file in which <c>metabat2 --unbinned</c>
+    /// writes them.
+    /// </summary>
+    /// <param name="Bins">The bins.</param>
+    /// <param name="Unbinned">
+    /// <c>*.unbinned.fa</c>: contigs of at least 1000 bp with usable depth that are in no bin (long ones first).
+    /// </param>
+    /// <param name="TooShort"><c>*.tooShort.fa</c>: contigs shorter than 1000 bp.</param>
+    /// <param name="LowDepth">
+    /// <c>*.lowDepth.fa</c>: contigs of at least 1000 bp rejected for their depth (total effective mean depth below
+    /// <c>--minCVSum</c>, a mean above 1e7 or a variance above 1e14), in input order.
+    /// </param>
+    public sealed record MetaBat2Binning(
+        IReadOnlyList<GenomeBin> Bins,
+        IReadOnlyList<string> Unbinned,
+        IReadOnlyList<string> TooShort,
+        IReadOnlyList<string> LowDepth);
+
     private const int MetaBatTnfSize = 136;
     private const int MetaBatMinSmallContig = 1000;
     private const int MetaBatMinSamplesForCorrelation = 3;
@@ -89,10 +109,10 @@ public static partial class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="contigs">Contigs; every contig must have the same number of samples.</param>
     /// <param name="options">Parameters; null = MetaBAT defaults.</param>
-    /// <param name="expectedGenomeSize">Used only for the length-proxy <see cref="GenomeBin.Completeness"/>.</param>
     /// <returns>
     /// Bins of at least <see cref="MetaBat2Options.MinClusterSize"/> bp, numbered by their first contig;
-    /// contigs keep input order (long ones first). Contigs in no bin are unbinned.
+    /// contigs keep input order (long ones first). <see cref="BinContigsMetaBat2WithUnbinned"/> also lists the
+    /// contigs in no bin.
     /// <see cref="GenomeBin.Coverage"/> is the mean over contigs of the mean depth over samples.
     /// </returns>
     /// <exception cref="ArgumentNullException">A null argument, sequence or depth list.</exception>
@@ -100,13 +120,22 @@ public static partial class MetagenomicsAnalyzer
     /// <exception cref="ArgumentOutOfRangeException">A parameter or depth is out of range.</exception>
     public static IReadOnlyList<GenomeBin> BinContigsMetaBat2(
         IEnumerable<MetaBatContig> contigs,
-        MetaBat2Options? options = null,
-        double expectedGenomeSize = 4_000_000)
+        MetaBat2Options? options = null)
+        => BinContigsMetaBat2WithUnbinned(contigs, options).Bins;
+
+    /// <summary>
+    /// <see cref="BinContigsMetaBat2"/> that also returns the contigs left out of every bin
+    /// (<c>metabat2 --unbinned</c>).
+    /// </summary>
+    /// <param name="contigs">Contigs; every contig must have the same number of samples.</param>
+    /// <param name="options">Parameters; null = MetaBAT defaults.</param>
+    public static MetaBat2Binning BinContigsMetaBat2WithUnbinned(
+        IEnumerable<MetaBatContig> contigs,
+        MetaBat2Options? options = null)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         options ??= new MetaBat2Options();
         ValidateMetaBatOptions(options);
-        ThrowIfNotPositive(expectedGenomeSize, nameof(expectedGenomeSize));
 
         var all = contigs.ToList();
         var (nSamples, meanOnly) = ValidateMetaBatContigs(all);
@@ -118,15 +147,20 @@ public static partial class MetagenomicsAnalyzer
         // Long contigs form the graph, contigs of 1000..MinContig bp can only be recruited.
         var large = new List<MetaBatContig>();
         var small = new List<MetaBatContig>();
+        var tooShort = new List<string>();
+        var lowDepth = new List<string>();
         foreach (var contig in all)
         {
             int length = contig.Sequence.Length;
-            if (length < Math.Min(options.MinContig, MetaBatMinSmallContig))
-                continue;
-            if (nSamples > 0 && !HasUsableDepth(contig, meanOnly, options.MinCV, minCvSum))
-                continue;
-            if (length >= options.MinContig) large.Add(contig);
-            else if (length >= MetaBatMinSmallContig) small.Add(contig);
+            // MinContig ≥ 1500, so everything below 1000 bp is neither binned nor recruited.
+            if (length < MetaBatMinSmallContig)
+                tooShort.Add(contig.ContigId);
+            else if (nSamples > 0 && !HasUsableDepth(contig, meanOnly, options.MinCV, minCvSum))
+                lowDepth.Add(contig.ContigId);
+            else if (length >= options.MinContig)
+                large.Add(contig);
+            else
+                small.Add(contig);
         }
 
         int n = large.Count;
@@ -167,17 +201,151 @@ public static partial class MetagenomicsAnalyzer
         MetaBatContig Contig(int index) => index < n ? large[index] : small[index - n];
 
         var bins = new List<GenomeBin>();
+        var inBin = new bool[n + small.Count];
         foreach (var members in clusters.Values.Select(m => m.Order().ToList()).OrderBy(m => m[0]))
         {
             if (members.Sum(i => (long)Contig(i).Sequence.Length) < options.MinClusterSize)
                 continue;
 
+            foreach (int i in members)
+                inBin[i] = true;
             var records = members.Select(i => Contig(i)).Select(c =>
                 (c.ContigId, c.Sequence, Coverage: c.MeanDepths.Count == 0 ? 0.0 : c.MeanDepths.Average())).ToList();
-            bins.Add(CreateGenomeBin(bins.Count + 1, records, expectedGenomeSize));
+            bins.Add(CreateGenomeBin(bins.Count + 1, records));
         }
 
-        return bins;
+        var unbinned = Enumerable.Range(0, inBin.Length).Where(i => !inBin[i]).Select(i => Contig(i).ContigId).ToList();
+        return new MetaBat2Binning(bins, unbinned, tooShort, lowDepth);
+    }
+
+    /// <summary>A parsed MetaBAT depth table (<c>jgi_summarize_bam_contig_depths</c>).</summary>
+    /// <param name="SampleNames">Column names of the mean depths (the BAM names).</param>
+    /// <param name="Rows">One row per contig, in file order.</param>
+    public sealed record MetaBatDepthTable(
+        IReadOnlyList<string> SampleNames,
+        IReadOnlyList<MetaBatDepthRow> Rows);
+
+    /// <summary>Depths of one contig.</summary>
+    /// <param name="ContigId">Contig name up to the first blank (<c>trim_fasta_label</c>).</param>
+    /// <param name="MeanDepths">Mean depth per sample.</param>
+    /// <param name="DepthVariances">Depth variance per sample; null for a mean-only table.</param>
+    public readonly record struct MetaBatDepthRow(
+        string ContigId,
+        IReadOnlyList<double> MeanDepths,
+        IReadOnlyList<double>? DepthVariances);
+
+    /// <summary>
+    /// Reads a depth file as <c>metabat2 -a</c> does: tab separated with one header line. By default the layout of
+    /// <c>jgi_summarize_bam_contig_depths</c>, <c>contigName contigLen totalAvgDepth (bam bam-var)*</c> (length and
+    /// total are not used). With <paramref name="meanOnly"/> (<c>--cvExt</c>, third-party tables) the layout is
+    /// <c>contigName depth*</c> and the variances are taken to equal the means.
+    /// </summary>
+    /// <param name="reader">Depth file content.</param>
+    /// <param name="meanOnly">The table has no variance columns (<c>--cvExt</c>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
+    /// <exception cref="FormatException">
+    /// No data line, an unpaired mean/variance column, a line with another number of columns, a value that is not a
+    /// finite non-negative number, or a repeated contig.
+    /// </exception>
+    public static MetaBatDepthTable ParseMetaBatDepthTable(TextReader reader, bool meanOnly = false)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        int fixedColumns = meanOnly ? 1 : 3;
+        int step = meanOnly ? 1 : 2;
+
+        string? header = reader.ReadLine();
+        var rows = new List<MetaBatDepthRow>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int columns = -1;
+        int lineNumber = 1;
+        string[] Fields(string line)
+        {
+            // std::getline: a trailing separator does not open another field.
+            var fields = line.Split('\t');
+            return fields.Length > 1 && fields[^1].Length == 0 ? fields[..^1] : fields;
+        }
+
+        for (string? line; (line = reader.ReadLine()) is not null;)
+        {
+            lineNumber++;
+            var fields = Fields(line);
+            if (columns < 0)
+            {
+                // The first data line fixes the number of samples.
+                columns = fields.Length;
+                if (columns < fixedColumns || (columns - fixedColumns) % step != 0)
+                    throw new FormatException(
+                        $"Depth table line {lineNumber}: {columns} columns do not form contigName"
+                        + (meanOnly ? " followed by depths." : ", contigLen, totalAvgDepth and mean/variance pairs."));
+            }
+
+            if (fields[0].Length == 0)
+                continue;
+            if (fields.Length != columns)
+                throw new FormatException($"Depth table line {lineNumber}: {fields.Length} columns, expected {columns}.");
+
+            int blank = fields[0].AsSpan().IndexOfAny(' ', '\t');
+            string id = blank < 0 ? fields[0] : fields[0][..blank];
+            if (!seen.Add(id))
+                throw new FormatException($"Depth table line {lineNumber}: contig '{id}' is repeated.");
+
+            int samples = (columns - fixedColumns) / step;
+            var means = new double[samples];
+            var variances = meanOnly ? null : new double[samples];
+            for (int s = 0; s < samples; s++)
+            {
+                means[s] = Value(fields[fixedColumns + s * step]);
+                if (variances is not null)
+                    variances[s] = Value(fields[fixedColumns + s * step + 1]);
+            }
+
+            rows.Add(new MetaBatDepthRow(id, means, variances));
+
+            double Value(string text)
+                => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+                   && v >= 0 && double.IsFinite(v)
+                    ? v
+                    : throw new FormatException($"Depth table line {lineNumber}: invalid depth '{text}'.");
+        }
+
+        if (rows.Count == 0)
+            throw new FormatException("The depth table has no data line.");
+
+        var names = Fields(header!);
+        var sampleNames = Enumerable.Range(0, (columns - fixedColumns) / step)
+            .Select(s => fixedColumns + s * step)
+            .Select(i => i < names.Length ? names[i] : "")
+            .ToList();
+        return new MetaBatDepthTable(sampleNames, rows);
+    }
+
+    /// <summary>
+    /// The contigs of an assembly with the depths of a depth table, as <c>metabat2 -i assembly -a depths</c> takes
+    /// them: assembly order, names cut at the first blank, and contigs without a depth line left out. (<c>metabat2</c>
+    /// additionally stops when the table is not in assembly order; here the assembly order is used.)
+    /// </summary>
+    /// <param name="assembly">Contig names (FASTA headers) and sequences.</param>
+    /// <param name="depths">The depth table.</param>
+    /// <exception cref="ArgumentNullException">An argument, id or sequence is null.</exception>
+    public static IReadOnlyList<MetaBatContig> ToMetaBatContigs(
+        IEnumerable<(string ContigId, string Sequence)> assembly,
+        MetaBatDepthTable depths)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(depths);
+
+        var rows = depths.Rows.ToDictionary(r => r.ContigId, StringComparer.Ordinal);
+        var contigs = new List<MetaBatContig>();
+        foreach (var (contigId, sequence) in assembly)
+        {
+            if (contigId is null || sequence is null)
+                throw new ArgumentNullException(nameof(assembly), "Contig id and sequence must not be null.");
+            int blank = contigId.AsSpan().IndexOfAny(' ', '\t');
+            if (rows.TryGetValue(blank < 0 ? contigId : contigId[..blank], out var row))
+                contigs.Add(new MetaBatContig(contigId, sequence, row.MeanDepths, row.DepthVariances));
+        }
+
+        return contigs;
     }
 
     private static void ValidateMetaBatOptions(MetaBat2Options o)

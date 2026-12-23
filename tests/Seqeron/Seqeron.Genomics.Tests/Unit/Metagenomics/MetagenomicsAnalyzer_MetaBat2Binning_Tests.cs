@@ -14,7 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
 {
     /// <summary>MINSTD generator, mirrored in the oracle.</summary>
-    private sealed class Lcg(long seed)
+    internal sealed class Lcg(long seed)
     {
         private long _x = seed;
 
@@ -25,7 +25,7 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
         }
     }
 
-    private static string GenomeContig(Lcg rng, int genome, int length)
+    internal static string GenomeContig(Lcg rng, int genome, int length)
     {
         var chars = new char[length];
         int previous = 0;
@@ -39,7 +39,7 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
         return new string(chars);
     }
 
-    private static string SkewedContig(Lcg rng, int[] perMille, int length)
+    internal static string SkewedContig(Lcg rng, int[] perMille, int length)
     {
         var chars = new char[length];
         for (int k = 0; k < length; k++)
@@ -52,7 +52,7 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
         return new string(chars);
     }
 
-    private static List<MetagenomicsAnalyzer.MetaBatContig> Community(
+    internal static List<MetagenomicsAnalyzer.MetaBatContig> Community(
         long seed, int[] sizes, double[][] depths, int[] lengths)
     {
         var rng = new Lcg(seed);
@@ -70,13 +70,13 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
         return contigs;
     }
 
-    private static string[] Partition(IEnumerable<MetagenomicsAnalyzer.GenomeBin> bins)
+    internal static string[] Partition(IEnumerable<MetagenomicsAnalyzer.GenomeBin> bins)
         => bins.Select(b => string.Join(" ", b.ContigIds.Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal).ToArray();
 
-    private static string[] Ids(int genome, IEnumerable<int> indices)
+    internal static string[] Ids(int genome, IEnumerable<int> indices)
         => indices.Select(i => $"g{genome}_{i}").ToArray();
 
-    private static string Join(string[] ids) => string.Join(" ", ids.Order(StringComparer.Ordinal));
+    internal static string Join(string[] ids) => string.Join(" ", ids.Order(StringComparer.Ordinal));
 
     [Test]
     public void MetaBat2_CompositionOnly_MatchesReferenceBinary()
@@ -172,46 +172,6 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
             Assert.That(z["TTAC"], Is.EqualTo(2.0).Within(1e-12));
             Assert.That(MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation(sequence, other),
                 Is.EqualTo(0.18376600296604956).Within(1e-12));
-        });
-    }
-
-    [Test]
-    public void BinContigs_ContigsOfOneGenomeOnBothStrands_StayTogether()
-    {
-        // Two genomes with equal GC; the former strand-specific 4-mer distance was 0.76 between the two
-        // strands of one genome and 0.25 between the genomes (oracle), so it grouped by strand.
-        var rng = new Lcg(21);
-        var contigs = new List<(string ContigId, string Sequence, double Coverage)>();
-        foreach (var (genome, weights) in new[] { ("a", new[] { 400, 200, 300, 100 }), ("b", new[] { 300, 100, 400, 200 }) })
-        {
-            for (int i = 0; i < 6; i++)
-            {
-                string sequence = SkewedContig(rng, weights, 4000);
-                if (i % 2 == 1)
-                    sequence = DnaSequence.GetReverseComplementString(sequence);
-                contigs.Add(($"{genome}{i}", sequence, 10.0));
-            }
-        }
-
-        var bins = MetagenomicsAnalyzer.BinContigs(contigs, numBins: 2, minBinSize: 0).ToList();
-
-        Assert.That(Partition(bins), Is.EqualTo(new[] { "a0 a1 a2 a3 a4 a5", "b0 b1 b2 b3 b4 b5" }));
-    }
-
-    [Test]
-    public void BinContigs_InvalidInput_Throws()
-    {
-        var one = new[] { ("a", "ACGT", 1.0) };
-
-        Assert.Multiple(() =>
-        {
-            Assert.Throws<ArgumentNullException>(() => MetagenomicsAnalyzer.BinContigs(null!).ToList());
-            Assert.Throws<ArgumentNullException>(() => MetagenomicsAnalyzer.BinContigs([("a", null!, 1.0)]).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.BinContigs(one, numBins: 0).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.BinContigs(one, minBinSize: -1).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.BinContigs(one, expectedGenomeSize: 0).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.BinContigs([("a", "ACGT", -1.0)]).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.BinContigs([("a", "ACGT", double.NaN)]).ToList());
         });
     }
 }

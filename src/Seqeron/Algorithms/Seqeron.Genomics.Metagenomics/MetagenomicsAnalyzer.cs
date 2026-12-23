@@ -168,6 +168,8 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>
     /// Represents a binned contig (MAG - Metagenome Assembled Genome). <c>PredictedTaxonomy</c> is empty as
     /// returned by the binners; <see cref="AssignBinTaxonomy"/> fills it from a k-mer database.
+    /// <c>Completeness</c> and <c>Contamination</c> (percent) are null as returned by the binners, which have no
+    /// genes to assess; <see cref="AssignBinQuality"/> fills them with the CheckM marker-gene estimates.
     /// </summary>
     public readonly record struct GenomeBin(
         string BinId,
@@ -175,8 +177,8 @@ public static partial class MetagenomicsAnalyzer
         double TotalLength,
         double GcContent,
         double Coverage,
-        double Completeness,
-        double Contamination,
+        double? Completeness,
+        double? Contamination,
         string PredictedTaxonomy);
 
     /// <summary>
@@ -1161,8 +1163,8 @@ public static partial class MetagenomicsAnalyzer
     /// compared with <see cref="TetranucleotideZScoreCorrelation"/> (Pearson correlation).
     /// </para>
     /// <para>
-    /// This does <b>not</b> replace the default raw-frequency path used internally by
-    /// <see cref="BinContigs"/>; it is provided for callers who want the full TETRA z-score signature.
+    /// The binner (<see cref="BinContigs"/>, MetaBAT 2) does not use this signature: it has its own
+    /// tetranucleotide-frequency distance.
     /// </para>
     /// </summary>
     /// <param name="sequence">
@@ -1290,85 +1292,24 @@ public static partial class MetagenomicsAnalyzer
         KmerAnalyzer.GenerateAllKmers(4).ToArray();
 
     /// <summary>
-    /// Bins contigs with the repository's k-means binner: hard clustering over GC content, coverage and the
-    /// TETRA tetranucleotide signature. The composite distance and the k-means procedure are a repository
-    /// design, not a published binner; for the published MetaBAT 2 algorithm use
-    /// <see cref="BinContigsMetaBat2"/>.
-    /// <para>
-    /// Distance: <c>|GC_a − GC_b| + |cov_a − cov_b| / max(cov) + (1 − r)/2</c>, where r is the Pearson
-    /// correlation of the two 256-component TETRA z-score signatures (Teeling et al. 2004; see
-    /// <see cref="CalculateTetranucleotideZScores"/>), so the signature does not depend on the strand on
-    /// which a contig was assembled. Lloyd iteration (at most 50) from deterministic seeds spread over the
-    /// GC-sorted contigs; no random numbers are used.
-    /// </para>
-    /// <para>
-    /// The quality fields are proxies, not marker-gene estimates: completeness is
-    /// <c>min(100 · length / expectedGenomeSize, 100)</c>; contamination is the population standard deviation
-    /// of the per-contig GC fractions relative to its maximum 0.5 on [0, 1], in percent. For CheckM
-    /// (Parks et al. 2015) marker-gene quality use <see cref="EstimateBinQualityFromMarkers"/>.
-    /// </para>
+    /// Bins contigs with the default binner, MetaBAT 2 (Kang et al. 2019; <see cref="BinContigsMetaBat2"/>), from one
+    /// mean coverage per contig: one sample whose depth variance is taken to equal the mean
+    /// (<c>metabat2 --cvExt</c>). Contigs shorter than <see cref="MetaBat2Options.MinContig"/>, contigs whose
+    /// coverage is below <see cref="MetaBat2Options.MinCVSum"/> (default 1) and bins smaller than
+    /// <see cref="MetaBat2Options.MinClusterSize"/> (default 200 000 bp) are not reported.
     /// </summary>
-    /// <param name="contigs">Input contigs with sequences and coverage (finite, ≥ 0).</param>
-    /// <param name="numBins">Maximum number of bins (k for k-means), ≥ 1.</param>
-    /// <param name="minBinSize">Minimum total length for a bin to be reported.</param>
-    /// <param name="expectedGenomeSize">Expected genome size in bp for completeness estimation, &gt; 0.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or a sequence is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A numeric argument or a coverage is out of range.</exception>
-    public static IEnumerable<GenomeBin> BinContigs(
+    /// <param name="contigs">Input contigs with sequences and mean coverage (finite, ≥ 0).</param>
+    /// <param name="options">MetaBAT 2 parameters; null = <c>metabat2</c> defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contigs"/>, an id or a sequence is null.</exception>
+    /// <exception cref="ArgumentException">Duplicate contig identifiers.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter or a coverage is out of range.</exception>
+    public static IReadOnlyList<GenomeBin> BinContigs(
         IEnumerable<(string ContigId, string Sequence, double Coverage)> contigs,
-        int numBins = 10,
-        double minBinSize = 500000,
-        double expectedGenomeSize = 4_000_000)
+        MetaBat2Options? options = null)
     {
         ArgumentNullException.ThrowIfNull(contigs);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numBins);
-        if (!(minBinSize >= 0))
-            throw new ArgumentOutOfRangeException(nameof(minBinSize), minBinSize, "Must be ≥ 0.");
-        ThrowIfNotPositive(expectedGenomeSize, nameof(expectedGenomeSize));
-
-        var contigList = contigs.ToList();
-        foreach (var (contigId, sequence, coverage) in contigList)
-        {
-            if (sequence is null)
-                throw new ArgumentNullException(nameof(contigs), $"Contig '{contigId}' has a null sequence.");
-            ThrowIfInvalidDepth(coverage, contigId);
-        }
-
-        var bins = new List<GenomeBin>();
-        if (contigList.Count == 0)
-            return bins;
-
-        // Coverage is scaled to [0, 1] for the distance.
-        double maxCov = contigList.Max(c => c.Coverage);
-        if (maxCov <= 0) maxCov = 1;
-
-        var features = contigList.Select(c => new ContigFeatures(
-            GcContent: c.Sequence.CalculateGcFractionFast(),
-            Coverage: c.Coverage / maxCov,
-            Signature: TetranucleotideZScoreVector(c.Sequence)
-        )).ToList();
-
-        var assignments = KMeansCluster(features, Math.Min(numBins, contigList.Count));
-
-        foreach (var cluster in Enumerable.Range(0, contigList.Count).GroupBy(i => assignments[i]))
-        {
-            var members = cluster.ToList();
-            if (members.Sum(i => (double)contigList[i].Sequence.Length) < minBinSize)
-                continue;
-
-            bins.Add(CreateGenomeBin(
-                bins.Count + 1,
-                members.Select(i => contigList[i]).ToList(),
-                expectedGenomeSize));
-        }
-
-        return bins;
-    }
-
-    private static void ThrowIfNotPositive(double value, string name)
-    {
-        if (!(value > 0))
-            throw new ArgumentOutOfRangeException(name, value, "Must be > 0.");
+        return BinContigsMetaBat2(
+            contigs.Select(c => new MetaBatContig(c.ContigId, c.Sequence, new[] { c.Coverage })), options);
     }
 
     private static void ThrowIfInvalidDepth(double depth, string contigId)
@@ -1378,106 +1319,57 @@ public static partial class MetagenomicsAnalyzer
                 nameof(depth), depth, $"Contig '{contigId}': coverage must be finite and ≥ 0.");
     }
 
-    /// <summary>Summary record of one bin (shared by both binners).</summary>
+    /// <summary>Summary record of one bin.</summary>
     private static GenomeBin CreateGenomeBin(
         int number,
-        IReadOnlyList<(string ContigId, string Sequence, double Coverage)> members,
-        double expectedGenomeSize)
-    {
-        double totalLength = members.Sum(m => (double)m.Sequence.Length);
-        var gcValues = members.Select(m => m.Sequence.CalculateGcFractionFast()).ToList();
-
-        return new GenomeBin(
+        IReadOnlyList<(string ContigId, string Sequence, double Coverage)> members)
+        => new(
             BinId: $"bin.{number}",
             ContigIds: members.Select(m => m.ContigId).ToList(),
-            TotalLength: totalLength,
-            GcContent: gcValues.Average(),
+            TotalLength: members.Sum(m => (double)m.Sequence.Length),
+            GcContent: members.Average(m => m.Sequence.CalculateGcFractionFast()),
             Coverage: members.Average(m => m.Coverage),
-            Completeness: Math.Min(totalLength / expectedGenomeSize * 100, 100),
-            // Population SD (the bin's contigs are the whole population); 0.5 is its maximum on [0, 1]
-            // (Popoviciu's inequality).
-            Contamination: Math.Min(Math.Sqrt(StatisticsHelper.PopulationVariance(gcValues)) / 0.5 * 100, 100),
+            Completeness: null,
+            Contamination: null,
             PredictedTaxonomy: "");
-    }
-
-    private readonly record struct ContigFeatures(
-        double GcContent,
-        double Coverage,
-        double[] Signature);
-
-    private static int[] KMeansCluster(List<ContigFeatures> features, int k, int maxIterations = 50)
-    {
-        int n = features.Count;
-
-        // -1 = unassigned, so the first assignment step is always followed by a centroid update.
-        var assignments = new int[n];
-        Array.Fill(assignments, -1);
-
-        // Initialize centroids by spreading across GC-sorted data (deterministic, diverse)
-        var sortedIndices = Enumerable.Range(0, n).OrderBy(i => features[i].GcContent).ToList();
-        var centroids = new ContigFeatures[k];
-        for (int c = 0; c < k; c++)
-        {
-            centroids[c] = features[sortedIndices[(int)((long)c * n / k)]];
-        }
-
-        for (int iter = 0; iter < maxIterations; iter++)
-        {
-            bool changed = false;
-
-            // Assignment step: assign each point to nearest centroid
-            for (int i = 0; i < n; i++)
-            {
-                double minDist = double.MaxValue;
-                int best = 0;
-                for (int c = 0; c < k; c++)
-                {
-                    double dist = CompositeDistance(features[i], centroids[c]);
-                    if (dist < minDist)
-                    {
-                        minDist = dist;
-                        best = c;
-                    }
-                }
-                if (assignments[i] != best)
-                {
-                    assignments[i] = best;
-                    changed = true;
-                }
-            }
-
-            if (!changed)
-                break;
-
-            // Update step: recompute centroids
-            for (int c = 0; c < k; c++)
-            {
-                var members = Enumerable.Range(0, n).Where(i => assignments[i] == c).ToList();
-                if (members.Count == 0)
-                    continue;
-
-                var signature = new double[TetranucleotideAlphabetSize];
-                foreach (int i in members)
-                    for (int t = 0; t < signature.Length; t++)
-                        signature[t] += features[i].Signature[t] / members.Count;
-
-                centroids[c] = new ContigFeatures(
-                    members.Average(i => features[i].GcContent),
-                    members.Average(i => features[i].Coverage),
-                    signature);
-            }
-        }
-
-        return assignments;
-    }
 
     /// <summary>
-    /// GC difference + scaled coverage difference + TETRA signature distance (1 − r)/2 ∈ [0, 1].
+    /// Fills <see cref="GenomeBin.Completeness"/> and <see cref="GenomeBin.Contamination"/> of each bin with the CheckM
+    /// marker-gene estimates (Parks et al. 2015; <see cref="AssessBinFromGenes"/>) over the genes of the bin's contigs.
     /// </summary>
-    private static double CompositeDistance(ContigFeatures a, ContigFeatures b)
-        => Math.Abs(a.GcContent - b.GcContent)
-           + Math.Abs(a.Coverage - b.Coverage)
-           + (1.0 - CorrelationOrZero(a.Signature, b.Signature)) / 2.0;
+    /// <param name="bins">Bins to assess.</param>
+    /// <param name="genes">
+    /// Predicted proteins of the contigs: contig id, gene id (unique; <c>scaffold_number</c> names enable the merging
+    /// of hits on adjacent genes) and amino-acid sequence. Genes of contigs outside every bin are ignored.
+    /// </param>
+    /// <param name="markerSets">The collocated marker sets (e.g. from <see cref="ParseCheckMMarkerSets"/>).</param>
+    /// <param name="markerHmms">The marker HMMs.</param>
+    /// <param name="options">Marker-hit processing; null = CheckM defaults.</param>
+    /// <returns>The bins with both fields set (0 / 0 for a bin without any marker gene).</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static IReadOnlyList<GenomeBin> AssignBinQuality(
+        IEnumerable<GenomeBin> bins,
+        IEnumerable<(string ContigId, string GeneId, string ProteinSequence)> genes,
+        IEnumerable<MarkerSet> markerSets,
+        IEnumerable<MarkerHmm> markerHmms,
+        MarkerDetectionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(bins);
+        ArgumentNullException.ThrowIfNull(genes);
+        ArgumentNullException.ThrowIfNull(markerSets);
+        ArgumentNullException.ThrowIfNull(markerHmms);
+
+        var sets = markerSets.ToList();
+        var hmms = markerHmms.ToList();
+        var genesByContig = genes.ToLookup(g => g.ContigId, g => (g.GeneId, g.ProteinSequence), StringComparer.Ordinal);
+
+        return bins.Select(bin =>
+        {
+            var quality = AssessBinFromGenes(
+                bin.ContigIds.SelectMany(id => genesByContig[id]), sets, hmms, options).Quality;
+            return bin with { Completeness = quality.Completeness, Contamination = quality.Contamination };
+        }).ToList();
+    }
 
     #endregion
 
@@ -2435,7 +2327,7 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>
     /// Detects single-copy markers in a bin's proteins with <see cref="DetectMarkers"/> and computes
     /// CheckM-style completeness, contamination and strain heterogeneity (Parks et al. 2015) over the supplied collocated
-    /// marker sets. Opt-in; the TNF/proxy <see cref="BinContigs"/> path and its defaults are unchanged.
+    /// marker sets. <see cref="AssignBinQuality"/> applies the estimate to binned contigs.
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences.</param>
     /// <param name="markerSets">The collocated marker sets <c>M</c> (ids must match the HMM marker ids).</param>

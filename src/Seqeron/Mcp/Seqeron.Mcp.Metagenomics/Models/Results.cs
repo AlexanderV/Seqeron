@@ -28,7 +28,7 @@ public record AbundanceSample(IReadOnlyList<AbundanceItem> Items);
 public record ContigInput(
     string ContigId,
     string Sequence,
-    double Coverage,
+    double? Coverage = null,
     IReadOnlyList<double>? Depths = null,
     IReadOnlyList<double>? DepthVariances = null);
 
@@ -78,7 +78,10 @@ public record TaxonomicProfileResult(
 
 /// <summary>Result of bin_contigs.</summary>
 public record BinContigsResult(
-    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.GenomeBin> Items);
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.GenomeBin> Items,
+    IReadOnlyList<string> Unbinned,
+    IReadOnlyList<string> TooShort,
+    IReadOnlyList<string> LowDepth);
 
 /// <summary>Result of predict_functions.</summary>
 public record PredictFunctionsResult(

@@ -4,7 +4,9 @@
 Needs `apt-get install metabat` (2.15) and a built Seqeron solution. Usage (from the repo root):
     python3 -I tools/review/oracles/B17/metabat2_oracle.py [cases] [first_seed]
 Random communities (order-3 Markov genomes, 0-6 samples, with and without depth variances, random options) are
-binned by both; the partitions of binned contigs must be identical. `metabat2` is run with `-t 1 -v`
+binned by both; the partitions of binned contigs and the contents of the `--unbinned` files (unbinned, tooShort,
+lowDepth) must be identical. The C# side reads the same depth file with ParseMetaBatDepthTable; some contigs have no
+depth line. `metabat2` is run with `-t 1 -v`
 (without -v, 2.15 never accumulates the short-contig total and so discards all short-contig recruitment).
 """
 import json, os, random, subprocess, sys, tempfile
@@ -16,9 +18,20 @@ var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 foreach (var file in File.ReadAllLines(args[0]))
 {
     var data = JsonSerializer.Deserialize<Case>(File.ReadAllText(file), options)!;
-    var contigs = data.Contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(c.Id, c.Seq, c.Mean, c.Var));
-    var bins = MetagenomicsAnalyzer.BinContigsMetaBat2(contigs, data.Options);
-    File.WriteAllText(file + ".out", JsonSerializer.Serialize(bins.Select(b => b.ContigIds)));
+    IEnumerable<MetagenomicsAnalyzer.MetaBatContig> contigs;
+    var depth = Path.Combine(Path.GetDirectoryName(file)!, "depth.tsv");
+    if (File.Exists(depth))
+    {
+        using var reader = new StreamReader(depth);
+        var table = MetagenomicsAnalyzer.ParseMetaBatDepthTable(reader, data.Contigs[0].Var is null);
+        contigs = MetagenomicsAnalyzer.ToMetaBatContigs(data.Contigs.Select(c => (c.Id, c.Seq)), table);
+    }
+    else
+    {
+        contigs = data.Contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(c.Id, c.Seq, c.Mean, c.Var));
+    }
+    var r = MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned(contigs, data.Options);
+    File.WriteAllText(file + ".out", JsonSerializer.Serialize(new { Bins = r.Bins.Select(b => b.ContigIds), r.Unbinned, r.TooShort, r.LowDepth }));
 }
 record Contig(string Id, string Seq, double[] Mean, double[]? Var);
 record Case(Contig[] Contigs, MetagenomicsAnalyzer.MetaBat2Options Options);
@@ -98,7 +111,7 @@ def run_metabat(case, work):
         for c in contigs:
             f.write(f">{c['Id']}\n{c['Seq']}\n")
     out = os.path.join(work, "cls.tsv")
-    cmd = ["metabat2", "-i", fasta, "-o", out, "--saveCls", "--noBinOut", "-l", "-v", "-t", "1",
+    cmd = ["metabat2", "-i", fasta, "-o", out, "--saveCls", "--unbinned", "--noBinOut", "-l", "-v", "-t", "1",
            "-m", str(o["MinContig"]), "--maxP", str(o["MaxP"]), "--minS", str(o["MinS"]),
            "--maxEdges", str(o["MaxEdges"]), "--pTNF", str(o["PTnf"]), "-x", str(o["MinCV"]),
            "-s", str(o["MinClusterSize"]), "--seed", str(o["Seed"])]
@@ -108,15 +121,18 @@ def run_metabat(case, work):
     if n:
         cv_ext = contigs[0]["Var"] is None
         depth = os.path.join(work, "depth.tsv")
+        # One case in four: some contigs have no depth line.
+        rng = random.Random(len(contigs) * 7919 + n)
+        listed = [c for c in contigs if rng.random() < 0.95] if rng.random() < 0.25 else contigs
         with open(depth, "w") as f:
             if cv_ext:
                 f.write("contigName\t" + "\t".join(f"s{i}" for i in range(n)) + "\n")
-                for c in contigs:
+                for c in listed:
                     f.write(c["Id"] + "\t" + "\t".join(map(str, c["Mean"])) + "\n")
                 cmd.append("--cvExt")
             else:
                 f.write("contigName\tcontigLen\ttotalAvgDepth\t" + "\t".join(f"s{i}\ts{i}-var" for i in range(n)) + "\n")
-                for c in contigs:
+                for c in listed:
                     cols = [c["Id"], str(len(c["Seq"])), str(sum(c["Mean"]))]
                     for m, v in zip(c["Mean"], c["Var"]):
                         cols += [str(m), str(v)]
@@ -131,7 +147,13 @@ def run_metabat(case, work):
         if label != "0":
             clusters.setdefault(label, set()).add(name)
     sizes = {c["Id"]: len(c["Seq"]) for c in contigs}
-    return sorted(sorted(m) for m in clusters.values() if sum(sizes[x] for x in m) >= o["MinClusterSize"])
+    def labels(suffix):
+        path = out + "." + suffix
+        return [line.strip() for line in open(path) if line.strip()] if os.path.exists(path) else []
+
+    # metabat2 writes lowDepth only when it reads a depth file.
+    return {"Bins": sorted(sorted(m) for m in clusters.values() if sum(sizes[x] for x in m) >= o["MinClusterSize"]),
+            "Unbinned": labels("unbinned"), "TooShort": labels("tooShort"), "LowDepth": labels("lowDepth")}
 
 
 def main():
@@ -164,14 +186,18 @@ def main():
     subprocess.run(["dotnet", "run", "-c", "Release", "--project", runner, "--", listing], check=True)
     bad = []
     for k, path in enumerate(files):
-        got = sorted(sorted(b) for b in json.load(open(path + ".out")))
+        got = json.load(open(path + ".out"))
+        got["Bins"] = sorted(sorted(b) for b in got["Bins"])
         stats["cases"] += 1
-        stats["bins"] += len(expected[k])
-        stats["multi_bins"] += sum(len(b) > 1 for b in expected[k])
-        stats["contigs_binned"] += sum(map(len, expected[k]))
+        bins = expected[k]["Bins"]
+        stats["bins"] += len(bins)
+        stats["multi_bins"] += sum(len(b) > 1 for b in bins)
+        stats["contigs_binned"] += sum(map(len, bins))
+        for key in ("Unbinned", "TooShort", "LowDepth"):
+            stats[key] = stats.get(key, 0) + len(expected[k][key])
         case = json.load(open(path))
         length = {c["Id"]: len(c["Seq"]) for c in case["Contigs"]}
-        stats["short_recruited"] += sum(length[i] < case["Options"]["MinContig"] for b in expected[k] for i in b)
+        stats["short_recruited"] += sum(length[i] < case["Options"]["MinContig"] for b in bins for i in b)
         if got != expected[k]:
             bad.append(first + k)
     print(stats, "mismatching seeds:", bad[:20], f"({len(bad)})", "work:", work)
