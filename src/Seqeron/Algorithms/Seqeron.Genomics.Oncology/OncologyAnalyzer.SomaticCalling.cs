@@ -144,7 +144,7 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
-    #region Mutect2 somatic likelihoods model (count-based pileup form)
+    #region Mutect2 somatic likelihoods model (biallelic pileup form)
 
     /// <summary>
     /// Mutect2 default <c>--tumor-lod-to-emit</c>: an alt allele is emitted only when its tumor log10 odds
@@ -175,6 +175,20 @@ public static partial class OncologyAnalyzer
     private const double PairHmmTristateCorrection = 3.0;
 
     /// <summary>
+    /// Mutect2 default <c>--base-quality-score-threshold</c> (18): before the Pair-HMM, a base quality below this
+    /// value is replaced by <see cref="Mutect2MinUsableBaseQuality"/>. Source: GATK
+    /// <c>PairHMM.BASE_QUALITY_SCORE_THRESHOLD = 18</c>, applied by
+    /// <c>PairHMMLikelihoodCalculationEngine.capMinimumReadQualities</c>.
+    /// </summary>
+    public const int DefaultMutect2BaseQualityScoreThreshold = 18;
+
+    /// <summary>GATK <c>QualityUtils.MIN_USABLE_Q_SCORE = 6</c>, the quality assigned to sub-threshold bases.</summary>
+    private const int Mutect2MinUsableBaseQuality = 6;
+
+    /// <summary>Largest Phred value a GATK/SAM quality byte can hold here (MAPQ 255, base qualities &lt; 128).</summary>
+    private const int Mutect2MaxQuality = 255;
+
+    /// <summary>
     /// Convergence threshold of the Dirichlet mean-field iteration (L1 change / total &lt; 0.001).
     /// Source: GATK <c>SomaticLikelihoodsEngine.CONVERGENCE_THRESHOLD = 0.001</c>.
     /// </summary>
@@ -203,7 +217,57 @@ public static partial class OncologyAnalyzer
         double NormalVaf,
         double TumorLog10Odds,
         double NormalLog10Odds,
-        SomaticStatus Status);
+        SomaticStatus Status)
+    {
+        /// <summary>
+        /// Mutect2's Bayesian allele-fraction estimate of the alt allele in the tumor (the VCF <c>FORMAT/AF</c>
+        /// value): β_alt / (β_ref + β_alt), the mean of the Dirichlet posterior β = α + Σ_r z̄_r with flat prior
+        /// α = (1, 1) (GATK <c>SomaticGenotypingEngine.addGenotypes</c>). 0.5 (the prior mean) for an empty
+        /// pileup. Differs from the empirical <see cref="TumorVaf"/> by the pseudocounts and base-quality
+        /// weighting. GATK reports it only for emitted alleles; here it is computed for every input.
+        /// </summary>
+        public double TumorAlleleFraction { get; init; }
+
+        /// <summary>
+        /// The same estimate for the matched-normal sample (GATK writes <c>FORMAT/AF</c> per sample);
+        /// NaN when there is no matched normal.
+        /// </summary>
+        public double NormalAlleleFraction { get; init; }
+    }
+
+    /// <summary>One read (fragment) covering a variant site.</summary>
+    /// <param name="BaseQuality">Phred base quality of the read base at the site (0–255).</param>
+    /// <param name="MappingQuality">
+    /// Read mapping quality; when given, the base quality is capped by it as in Mutect2. Null applies no cap.
+    /// </param>
+    public readonly record struct Mutect2Read(int BaseQuality, int? MappingQuality = null);
+
+    /// <summary>Reads of one sample at a biallelic site, split by the allele their base supports.</summary>
+    /// <param name="RefReads">Reads whose base is the reference allele.</param>
+    /// <param name="AltReads">Reads whose base is the alternate allele.</param>
+    /// <param name="OtherReads">
+    /// Optional reads whose base matches neither allele. Mutect2 keeps them in the likelihood matrix as equally
+    /// unlikely (ε/3) under both alleles.
+    /// </param>
+    public sealed record Mutect2Pileup(
+        IReadOnlyList<Mutect2Read> RefReads,
+        IReadOnlyList<Mutect2Read> AltReads,
+        IReadOnlyList<Mutect2Read>? OtherReads = null);
+
+    /// <summary>A variant site with per-read tumor and (optionally) matched-normal evidence.</summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Position">1-based position.</param>
+    /// <param name="ReferenceAllele">Reference allele.</param>
+    /// <param name="AlternateAllele">Alternate allele.</param>
+    /// <param name="Tumor">Tumor reads.</param>
+    /// <param name="Normal">Matched-normal reads; null selects tumor-only mode (an empty pileup is an uncovered normal).</param>
+    public sealed record Mutect2ReadEvidence(
+        string Chromosome,
+        int Position,
+        string ReferenceAllele,
+        string AlternateAllele,
+        Mutect2Pileup Tumor,
+        Mutect2Pileup? Normal = null);
 
     /// <summary>
     /// Classifies tumor variants with the GATK Mutect2 somatic likelihoods model evaluated on a biallelic
@@ -223,11 +287,13 @@ public static partial class OncologyAnalyzer
     /// </list>
     /// Read counts are the only evidence available in <see cref="VariantObservation"/>, so every read is
     /// assigned the same base quality <paramref name="baseQuality"/> and ref reads = total − alt (biallelic
-    /// site). Because the variant base is the only position at which the two haplotypes differ, the shared
-    /// likelihood of the remaining read bases cancels in both log-odds, so the count form reproduces
-    /// Mutect2's per-read computation exactly for uniform base quality. Not modelled here (they act on the
-    /// read level or in <c>FilterMutectCalls</c>): local assembly, fragment merging / PCR-quality capping of
-    /// overlapping mates, germline-resource population priors and the post-call filters.
+    /// site); use <see cref="CallSomaticMutationsMutect2(IEnumerable{Mutect2ReadEvidence}, double, double, int)"/>
+    /// for per-read qualities. As in Mutect2, a quality below
+    /// <see cref="DefaultMutect2BaseQualityScoreThreshold"/> is replaced by 6. The likelihoods are those of the
+    /// variant base under the ungapped alignment (the shared likelihood of the other read bases cancels in both
+    /// log-odds). Not modelled here (they need full reads or act in <c>FilterMutectCalls</c>): local assembly,
+    /// haplotype Pair-HMM gap paths, fragment merging / PCR-quality capping of overlapping mates,
+    /// germline-resource population priors and the post-call filters.
     /// </summary>
     /// <param name="variants">Tumor variant observations with matched-normal read evidence.</param>
     /// <param name="baseQuality">Phred base quality Q (≥ 1) assigned to every read.</param>
@@ -257,34 +323,103 @@ public static partial class OncologyAnalyzer
         var calls = new List<Mutect2SomaticCall>();
         foreach (VariantObservation variant in variants)
         {
-            double tumorVaf = CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads);
-            double normalVaf = CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
-
-            double tlod = CalculateMutect2TumorLog10Odds(
+            CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads); // validates the counts
+            var tumor = Mutect2UniformReadClasses(
                 variant.TumorTotalReads - variant.TumorAltReads, variant.TumorAltReads, baseQuality);
-            double nlod = hasMatchedNormal
-                ? CalculateMutect2NormalLog10Odds(
-                    variant.NormalTotalReads - variant.NormalAltReads, variant.NormalAltReads, baseQuality)
-                : double.NaN;
-
-            SomaticStatus status;
-            if (!(tlod > tumorLog10OddsThreshold))
+            Mutect2ReadClass[]? normal = null;
+            if (hasMatchedNormal)
             {
-                status = SomaticStatus.NotDetected;
-            }
-            else if (!hasMatchedNormal || nlod > normalLog10OddsThreshold)
-            {
-                status = SomaticStatus.Somatic;
-            }
-            else
-            {
-                status = SomaticStatus.Germline;
+                CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
+                normal = Mutect2UniformReadClasses(
+                    variant.NormalTotalReads - variant.NormalAltReads, variant.NormalAltReads, baseQuality);
             }
 
-            calls.Add(new Mutect2SomaticCall(variant, tumorVaf, normalVaf, tlod, nlod, status));
+            calls.Add(Mutect2Call(variant, tumor, normal, tumorLog10OddsThreshold, normalLog10OddsThreshold));
         }
 
         return calls;
+    }
+
+    /// <summary>
+    /// Classifies variants with the GATK Mutect2 somatic likelihoods model from per-read base qualities. Each
+    /// read's quality is first capped by its mapping quality (when given) and replaced by 6 when below
+    /// <paramref name="baseQualityScoreThreshold"/> (<c>capMinimumReadQualities</c>); the model is then that of
+    /// <see cref="CallSomaticMutationsMutect2(IEnumerable{VariantObservation}, int, bool, double, double)"/>:
+    /// likelihoods 1−ε / ε/3 with the Q45 mismapping floor, variational TLOD, diploid NLOD, and the posterior
+    /// allele fractions. A site is tumor-only when its <see cref="Mutect2ReadEvidence.Normal"/> is null. Each
+    /// read is treated as an independent fragment (supply one entry per overlapping mate pair).
+    /// </summary>
+    /// <param name="variants">Sites with per-read evidence.</param>
+    /// <param name="tumorLog10OddsThreshold">TLOD emission threshold (default 3.0).</param>
+    /// <param name="normalLog10OddsThreshold">NLOD threshold (default 2.2).</param>
+    /// <param name="baseQualityScoreThreshold">GATK <c>--base-quality-score-threshold</c> (default 18, at least 6).</param>
+    /// <returns>One call per site, in input order; the VCF-like <see cref="Mutect2SomaticCall.Variant"/> carries the read counts.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/>, a site, a tumor pileup or a read list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A quality or threshold is out of range.</exception>
+    public static IReadOnlyList<Mutect2SomaticCall> CallSomaticMutationsMutect2(
+        IEnumerable<Mutect2ReadEvidence> variants,
+        double tumorLog10OddsThreshold = DefaultMutect2TumorLog10OddsThreshold,
+        double normalLog10OddsThreshold = DefaultMutect2NormalLog10OddsThreshold,
+        int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ValidateFiniteThreshold(tumorLog10OddsThreshold, nameof(tumorLog10OddsThreshold));
+        ValidateFiniteThreshold(normalLog10OddsThreshold, nameof(normalLog10OddsThreshold));
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+
+        var calls = new List<Mutect2SomaticCall>();
+        foreach (Mutect2ReadEvidence site in variants)
+        {
+            ArgumentNullException.ThrowIfNull(site);
+            var tumor = Mutect2PileupReadClasses(site.Tumor, baseQualityScoreThreshold);
+            var normal = site.Normal is null ? null : Mutect2PileupReadClasses(site.Normal, baseQualityScoreThreshold);
+            var variant = new VariantObservation(
+                site.Chromosome, site.Position, site.ReferenceAllele, site.AlternateAllele,
+                site.Tumor.AltReads.Count, Mutect2Depth(site.Tumor),
+                site.Normal?.AltReads.Count ?? 0, site.Normal is null ? 0 : Mutect2Depth(site.Normal));
+
+            calls.Add(Mutect2Call(variant, tumor, normal, tumorLog10OddsThreshold, normalLog10OddsThreshold));
+        }
+
+        return calls;
+    }
+
+    private static int Mutect2Depth(Mutect2Pileup pileup)
+        => pileup.RefReads.Count + pileup.AltReads.Count + (pileup.OtherReads?.Count ?? 0);
+
+    /// <summary>TLOD / NLOD / allele fractions and the emit / germline decision for one site.</summary>
+    private static Mutect2SomaticCall Mutect2Call(
+        VariantObservation variant, Mutect2ReadClass[] tumor, Mutect2ReadClass[]? normal,
+        double tumorLog10OddsThreshold, double normalLog10OddsThreshold)
+    {
+        double tlod = Mutect2TumorLog10Odds(tumor);
+        double nlod = normal is null ? double.NaN : Mutect2NormalLog10Odds(normal);
+
+        SomaticStatus status;
+        if (!(tlod > tumorLog10OddsThreshold))
+        {
+            status = SomaticStatus.NotDetected;
+        }
+        else if (normal is null || nlod > normalLog10OddsThreshold)
+        {
+            status = SomaticStatus.Somatic;
+        }
+        else
+        {
+            status = SomaticStatus.Germline;
+        }
+
+        return new Mutect2SomaticCall(
+            variant,
+            CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads),
+            CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads),
+            tlod,
+            nlod,
+            status)
+        {
+            TumorAlleleFraction = Mutect2AlleleFraction(tumor),
+            NormalAlleleFraction = normal is null ? double.NaN : Mutect2AlleleFraction(normal),
+        };
     }
 
     /// <summary>
@@ -292,7 +427,8 @@ public static partial class OncologyAnalyzer
     /// <paramref name="refReads"/> ref and <paramref name="altReads"/> alt reads at uniform base quality:
     /// the log10 ratio of the variational model evidence with alleles {ref, alt} to that with {ref} only
     /// (GATK <c>SomaticGenotypingEngine.somaticLogOdds</c> / <c>SomaticLikelihoodsEngine.logEvidence</c>,
-    /// flat Dirichlet prior (1, 1)). Returns 0 for an empty pileup (GATK: evidence 0 with no reads).
+    /// flat Dirichlet prior (1, 1)). A quality below 18 is replaced by 6, as in Mutect2. Returns 0 for an
+    /// empty pileup (GATK: evidence 0 with no reads).
     /// </summary>
     /// <param name="refReads">Reads supporting the reference allele (≥ 0).</param>
     /// <param name="altReads">Reads supporting the alternate allele (≥ 0).</param>
@@ -302,21 +438,20 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
-        if (refReads + altReads == 0)
-        {
-            return 0.0;
-        }
+        return Mutect2TumorLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
 
-        Mutect2ReadLogLikelihoods(baseQuality, out double logMatch, out double logMismatch);
-
-        // Two read classes: ref reads (ln ℓ_ref, ln ℓ_alt) = (match, mismatch); alt reads = (mismatch, match).
-        double logEvidenceBoth = Mutect2LogEvidenceBiallelic(refReads, altReads, logMatch, logMismatch);
-
-        // Ref-only allele set: a single allele with pseudocount 1 ⇒ g(α) = g(β) = 0 and every responsibility 1,
-        // so the evidence is Σ_r ln ℓ_r,ref.
-        double logEvidenceRefOnly = refReads * logMatch + altReads * logMismatch;
-
-        return (logEvidenceBoth - logEvidenceRefOnly) / Math.Log(10.0);
+    /// <summary>
+    /// <see cref="CalculateMutect2TumorLog10Odds(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Tumor reads.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>TLOD in log10 units.</returns>
+    public static double CalculateMutect2TumorLog10Odds(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2TumorLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
     }
 
     /// <summary>
@@ -332,14 +467,99 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
+        return Mutect2NormalLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
 
-        Mutect2ReadLogLikelihoods(baseQuality, out double logMatch, out double logMismatch);
+    /// <summary>
+    /// <see cref="CalculateMutect2NormalLog10Odds(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Matched-normal reads.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>NLOD in log10 units.</returns>
+    public static double CalculateMutect2NormalLog10Odds(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2NormalLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+    }
 
-        double logHalf = Math.Log(0.5);
-        double hetPerRead = StatisticsHelper.LogAddExp(logMatch, logMismatch) + logHalf; // symmetric for ref and alt reads
-        double homRef = refReads * logMatch + altReads * logMismatch;
-        double het = (refReads + altReads) * hetPerRead;
-        return (homRef - het) / Math.Log(10.0);
+    /// <summary>
+    /// Mutect2's Bayesian alt allele-fraction estimate for a biallelic pileup at uniform base quality:
+    /// β_alt / (β_ref + β_alt) of the Dirichlet posterior with flat prior (1, 1); see
+    /// <see cref="Mutect2SomaticCall.TumorAlleleFraction"/>. 0.5 for an empty pileup.
+    /// </summary>
+    /// <param name="refReads">Reads supporting the reference allele (≥ 0).</param>
+    /// <param name="altReads">Reads supporting the alternate allele (≥ 0).</param>
+    /// <param name="baseQuality">Phred base quality Q (≥ 1).</param>
+    /// <returns>Allele fraction in (0, 1).</returns>
+    public static double CalculateMutect2AlleleFraction(int refReads, int altReads, int baseQuality)
+    {
+        ValidateReadCounts(refReads, altReads);
+        ValidateBaseQuality(baseQuality);
+        return Mutect2AlleleFraction(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
+
+    /// <summary>
+    /// <see cref="CalculateMutect2AlleleFraction(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Reads of one sample.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>Allele fraction in (0, 1).</returns>
+    public static double CalculateMutect2AlleleFraction(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2AlleleFraction(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+    }
+
+    /// <summary>Reads sharing the same (ln ℓ_ref, ln ℓ_alt): they have identical responsibilities.</summary>
+    private readonly record struct Mutect2ReadClass(double LogRef, double LogAlt, int Count);
+
+    private static Mutect2ReadClass[] Mutect2UniformReadClasses(int refReads, int altReads, int baseQuality)
+    {
+        int quality = Mutect2EffectiveBaseQuality(baseQuality, null, DefaultMutect2BaseQualityScoreThreshold);
+        Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
+        return new[]
+        {
+            new Mutect2ReadClass(logMatch, logMismatch, refReads),
+            new Mutect2ReadClass(logMismatch, logMatch, altReads),
+        }.Where(c => c.Count > 0).ToArray();
+    }
+
+    private static Mutect2ReadClass[] Mutect2PileupReadClasses(Mutect2Pileup pileup, int baseQualityScoreThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(pileup);
+        ArgumentNullException.ThrowIfNull(pileup.RefReads);
+        ArgumentNullException.ThrowIfNull(pileup.AltReads);
+
+        var classes = new Dictionary<(double LogRef, double LogAlt), int>();
+        Add(pileup.RefReads, supportsRef: true, supportsAlt: false);
+        Add(pileup.AltReads, supportsRef: false, supportsAlt: true);
+        Add(pileup.OtherReads ?? Array.Empty<Mutect2Read>(), supportsRef: false, supportsAlt: false);
+        return classes.Select(c => new Mutect2ReadClass(c.Key.LogRef, c.Key.LogAlt, c.Value)).ToArray();
+
+        void Add(IReadOnlyList<Mutect2Read> reads, bool supportsRef, bool supportsAlt)
+        {
+            foreach (Mutect2Read read in reads)
+            {
+                if (read.BaseQuality is < 0 or > Mutect2MaxQuality || read.MappingQuality is < 0 or > Mutect2MaxQuality)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(reads), read, "Base and mapping qualities must be in [0, 255].");
+                }
+
+                int quality = Mutect2EffectiveBaseQuality(read.BaseQuality, read.MappingQuality, baseQualityScoreThreshold);
+                Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
+                var key = (supportsRef ? logMatch : logMismatch, supportsAlt ? logMatch : logMismatch);
+                classes[key] = classes.GetValueOrDefault(key) + 1;
+            }
+        }
+    }
+
+    /// <summary>GATK <c>capMinimumReadQualities</c>: cap by MAPQ, then replace sub-threshold qualities by 6.</summary>
+    private static int Mutect2EffectiveBaseQuality(int baseQuality, int? mappingQuality, int threshold)
+    {
+        int capped = mappingQuality is int mapq ? Math.Min(baseQuality, mapq) : baseQuality;
+        return capped < threshold ? Mutect2MinUsableBaseQuality : capped;
     }
 
     /// <summary>
@@ -359,57 +579,91 @@ public static partial class OncologyAnalyzer
         logMismatch = Math.Max(mismatch, cap);
     }
 
-    /// <summary>
-    /// Variational log model evidence ln P(R | {ref, alt}) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
-    /// for two read classes (n_ref ref reads, n_alt alt reads) with a flat Dirichlet prior α = (1, 1):
-    /// iterate β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from β = (1, 1) until
-    /// ‖β_new − β‖₁ / Σβ_new &lt; 0.001, then
-    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
-    /// Reads of one class share identical responsibilities, so the per-read sums are class count × value.
-    /// </summary>
-    private static double Mutect2LogEvidenceBiallelic(int refReads, int altReads, double logMatch, double logMismatch)
+    private static double Mutect2TumorLog10Odds(Mutect2ReadClass[] reads)
     {
-        // Allele order (ref, alt). Ref-read column (logMatch, logMismatch); alt-read column (logMismatch, logMatch).
-        double[] prior = { 1.0, 1.0 };
+        if (reads.Length == 0)
+        {
+            return 0.0;
+        }
+
+        double[] posterior = Mutect2AlleleFractionsPosterior(reads);
+        double logEvidenceBoth = Mutect2LogEvidence(reads, posterior);
+
+        // Ref-only allele set: a single allele with pseudocount 1 ⇒ g(α) = g(β) = 0 and every responsibility 1,
+        // so the evidence is Σ_r ln ℓ_r,ref.
+        double logEvidenceRefOnly = reads.Sum(c => c.Count * c.LogRef);
+
+        return (logEvidenceBoth - logEvidenceRefOnly) / Math.Log(10.0);
+    }
+
+    private static double Mutect2NormalLog10Odds(Mutect2ReadClass[] reads)
+    {
+        double logHalf = Math.Log(0.5);
+        double homRef = reads.Sum(c => c.Count * c.LogRef);
+        double het = reads.Sum(c => c.Count * (StatisticsHelper.LogAddExp(c.LogRef, c.LogAlt) + logHalf));
+        return (homRef - het) / Math.Log(10.0);
+    }
+
+    private static double Mutect2AlleleFraction(Mutect2ReadClass[] reads)
+    {
+        // No reads: GATK uses the flat prior pseudocounts themselves.
+        double[] posterior = reads.Length == 0 ? new[] { 1.0, 1.0 } : Mutect2AlleleFractionsPosterior(reads);
+        return posterior[1] / (posterior[0] + posterior[1]);
+    }
+
+    /// <summary>
+    /// GATK <c>SomaticLikelihoodsEngine.alleleFractionsPosterior</c> for alleles (ref, alt) with a flat
+    /// Dirichlet prior α = (1, 1): iterate β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from
+    /// β = (1, 1) until ‖β_new − β‖₁ / Σβ_new &lt; 0.001.
+    /// </summary>
+    private static double[] Mutect2AlleleFractionsPosterior(Mutect2ReadClass[] reads)
+    {
         double[] posterior = { 1.0, 1.0 };
         bool converged = false;
         while (!converged)
         {
-            Mutect2Responsibilities(posterior, logMatch, logMismatch, out double refReadRef, out double refReadAlt,
-                out double altReadRef, out double altReadAlt);
-            double[] updated =
+            double[] updated = { 1.0, 1.0 };
+            foreach (Mutect2ReadClass c in reads)
             {
-                refReads * refReadRef + altReads * altReadRef + prior[0],
-                refReads * refReadAlt + altReads * altReadAlt + prior[1],
-            };
+                (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
+                updated[0] += c.Count * zRef;
+                updated[1] += c.Count * zAlt;
+            }
+
             double distance = Math.Abs(posterior[0] - updated[0]) + Math.Abs(posterior[1] - updated[1]);
             converged = distance / (updated[0] + updated[1]) < Mutect2ConvergenceThreshold;
             posterior = updated;
         }
 
-        Mutect2Responsibilities(posterior, logMatch, logMismatch, out double rr, out double ra,
-            out double ar, out double aa);
-
-        double priorContribution = LogDirichletNormalization(prior);
-        double posteriorContribution = -LogDirichletNormalization(posterior);
-        double refReadTerm = LikelihoodTerm(logMatch, rr) + LikelihoodTerm(logMismatch, ra) - XLogX(rr) - XLogX(ra);
-        double altReadTerm = LikelihoodTerm(logMismatch, ar) + LikelihoodTerm(logMatch, aa) - XLogX(ar) - XLogX(aa);
-        return priorContribution + posteriorContribution + refReads * refReadTerm + altReads * altReadTerm;
+        return posterior;
     }
 
     /// <summary>
-    /// Mean-field responsibilities z̄_ra = softmax_a(ψ(β_a) − ψ(Σβ) + ln ℓ_ra) for a ref read and an alt read.
+    /// Variational log model evidence ln P(R | {ref, alt}) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
+    /// at the converged posterior β:
+    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
     /// </summary>
-    private static void Mutect2Responsibilities(
-        double[] posterior, double logMatch, double logMismatch,
-        out double refReadRef, out double refReadAlt, out double altReadRef, out double altReadAlt)
+    private static double Mutect2LogEvidence(Mutect2ReadClass[] reads, double[] posterior)
+    {
+        double evidence = LogDirichletNormalization(new[] { 1.0, 1.0 }) - LogDirichletNormalization(posterior);
+        foreach (Mutect2ReadClass c in reads)
+        {
+            (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
+            evidence += c.Count * (LikelihoodTerm(c.LogRef, zRef) + LikelihoodTerm(c.LogAlt, zAlt)
+                - XLogX(zRef) - XLogX(zAlt));
+        }
+
+        return evidence;
+    }
+
+    /// <summary>Mean-field responsibilities z̄_ra = softmax_a(ψ(β_a) − ψ(Σβ) + ln ℓ_ra) of one read class.</summary>
+    private static (double Ref, double Alt) Mutect2Responsibilities(double[] posterior, Mutect2ReadClass read)
     {
         double digammaSum = StatisticsHelper.Digamma(posterior[0] + posterior[1]);
         double logWeightRef = StatisticsHelper.Digamma(posterior[0]) - digammaSum;
         double logWeightAlt = StatisticsHelper.Digamma(posterior[1]) - digammaSum;
 
-        (refReadRef, refReadAlt) = Softmax2(logWeightRef + logMatch, logWeightAlt + logMismatch);
-        (altReadRef, altReadAlt) = Softmax2(logWeightRef + logMismatch, logWeightAlt + logMatch);
+        return Softmax2(logWeightRef + read.LogRef, logWeightAlt + read.LogAlt);
     }
 
     private static (double First, double Second) Softmax2(double a, double b)
@@ -447,6 +701,16 @@ public static partial class OncologyAnalyzer
         }
     }
 
+    private static void ValidateBaseQualityScoreThreshold(int threshold)
+    {
+        // GATK PairHMMLikelihoodCalculationEngine rejects a threshold below MIN_USABLE_Q_SCORE.
+        if (threshold is < Mutect2MinUsableBaseQuality or > Mutect2MaxQuality)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(threshold), threshold, "Base-quality score threshold must be in [6, 255].");
+        }
+    }
+
     private static void ValidateReadCounts(int refReads, int altReads)
     {
         if (refReads < 0)
@@ -477,7 +741,10 @@ public static partial class OncologyAnalyzer
     /// Computes the empirical variant allele frequency (VAF) at a locus as the fraction of covering reads
     /// that support the alternate allele: VAF = altReads / totalReads. This is the model-free allele
     /// fraction derived from per-allele read depths (GATK <c>AD</c> field: alt AD / Σ AD; samtools read
-    /// counts), distinct from Mutect2's Bayesian <c>AF</c> estimate. A site with no coverage
+    /// counts), distinct from Mutect2's Bayesian <c>AF</c> estimate (the posterior mean under a flat
+    /// Dirichlet prior with base-quality weighting), which is
+    /// <see cref="CalculateMutect2AlleleFraction(int, int, int)"/> /
+    /// <see cref="Mutect2SomaticCall.TumorAlleleFraction"/>. A site with no coverage
     /// (totalReads == 0) returns 0, since an uncovered site provides no evidence of the allele.
     /// </summary>
     /// <param name="altReads">Reads supporting the alternate allele (≥ 0, ≤ <paramref name="totalReads"/>).</param>

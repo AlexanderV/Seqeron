@@ -5,7 +5,7 @@
 **Algorithm:** Somatic Mutation Calling (tumor vs matched normal classification)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-09-28
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -49,6 +49,9 @@
 | `Classify(variant, ...)` | OncologyAnalyzer | Canonical | Single-variant form of the above |
 | `FilterGermlineVariants(variants, ...)` | OncologyAnalyzer | Canonical | Returns somatic subset only |
 | `CalculateSomaticScore(variant)` | OncologyAnalyzer | Canonical | Monotone separation score in [0,1] |
+| `CallSomaticMutationsMutect2(variants, baseQuality, ...)` | OncologyAnalyzer | Canonical | Mutect2 model, one base quality (§5.7) |
+| `CallSomaticMutationsMutect2(sites, ...)` | OncologyAnalyzer | Canonical | Mutect2 model, per-read qualities (§5.7) |
+| `CalculateMutect2TumorLog10Odds` / `NormalLog10Odds` / `AlleleFraction` | OncologyAnalyzer | Canonical | TLOD / NLOD / AF (§5.7) |
 
 ---
 
@@ -168,6 +171,12 @@
 | M16 | Tumor-only vs uncovered matched normal | Somatic (NLOD NaN) vs Germline (NLOD 0) | "no matched normal ⇒ ℓ_n = 1"; !hasNormal ∨ NLOD > 2.2 |
 | C2 | Empty pileup | TLOD = NLOD = 0 | GATK evidence 0 with no reads |
 | C3 | Invalid input (null, Q < 1, NaN threshold, alt > total, negative reads) | throws | contract |
+| M17 | Per-read TLOD / NLOD / AF on 7 pileups (mixed, sub-18, MAPQ-capped, third-base, alt-only) | GATK-port values (1e-8) | capMinimumReadQualities; SomaticLikelihoodsEngine; addGenotypes |
+| M18 | Base-quality score threshold 6 keeps Q12/Q17 | TLOD −1.3959, AF 0.02294 | --base-quality-score-threshold |
+| M19 | Count form TLOD and AF at 9 pileups (incl. Q10 → Q6, empty → AF 0.5); per-read equals count form | GATK-port values (1e-8) | PairHMM threshold 18; addGenotypes |
+| M20 | Per-read calls: statuses, counts, VAF, tumor / normal AF, tumor-only NaN | GATK-port values | SomaticGenotypingEngine |
+| M21 | Count-form calls expose tumor / normal AF | 0.2547 / 0.1000 / NaN | addGenotypes |
+| C4 | Per-read invalid input (null, quality outside 0–255, threshold < 6) | throws | GATK engine constructor |
 
 ## 6. Assumption Register
 
@@ -182,4 +191,4 @@
 
 ## 7. Open Questions / Decisions
 
-1. Full Bayesian caller LOD/somatic-quality models (Strelka somaticLOD, Mutect2 TLOD) are out of scope; the rule-based tumor/normal classification per Saunders 2012 / Yan 2021 is implemented and tested. The score is a documented surrogate, not a caller LOD.
+1. The Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; uniform or per-read qualities) is implemented and tested (§5.7). Strelka's somatic probability model is not implemented. `CallSomaticMutations` remains the rule-based classification per Saunders 2012 / Yan 2021; its score is a documented surrogate, not a caller LOD.

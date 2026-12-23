@@ -5,12 +5,12 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-SOMATIC-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (VAF-threshold rule + Mutect2 somatic likelihoods model, count-based pileup form) |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Implemented (VAF-threshold rule + Mutect2 somatic likelihoods model, biallelic pileup form with uniform or per-read qualities) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Somatic mutation calling classifies each tumor variant as **somatic** (acquired by the tumor) or **germline** (inherited) by comparing the variant's allele frequency in the tumor against its allele frequency in a matched normal sample. A variant is somatic when it is present in the tumor and absent in the matched normal [1][3]. This implementation is a deterministic, rule-based classifier on observed allele fractions; it realizes the somatic-state criterion of established callers but does not reproduce their full Bayesian probability / log-odds models, which are intentionally out of scope.
+Somatic mutation calling classifies each tumor variant as **somatic** (acquired by the tumor) or **germline** (inherited) by comparing the variant's allele frequency in the tumor against its allele frequency in a matched normal sample. A variant is somatic when it is present in the tumor and absent in the matched normal [1][3]. Two classifiers are provided: a deterministic VAF-threshold rule that realizes the somatic-state criterion of established callers (§2–§4), and the GATK Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; §5.5). Strelka's probability model is not implemented.
 
 ## 2. Scientific / Formal Basis
 
@@ -103,7 +103,8 @@ The rule-based realization: a variant is **Somatic** when `f_t ≥ τ_t` (presen
 - `OncologyAnalyzer.FilterGermlineVariants(variants, τ_t, τ_n)`: returns the somatic subset.
 - `OncologyAnalyzer.CalculateSomaticScore(variant)`: separation score in [0, 1].
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(variants, baseQuality, hasMatchedNormal, τ_TLOD = 3.0, τ_NLOD = 2.2)`: Mutect2 somatic likelihoods model (§5.5).
-- `OncologyAnalyzer.CalculateMutect2TumorLog10Odds(ref, alt, Q)` / `CalculateMutect2NormalLog10Odds(ref, alt, Q)`: TLOD / NLOD.
+- `OncologyAnalyzer.CallSomaticMutationsMutect2(sites, τ_TLOD, τ_NLOD, baseQualityScoreThreshold = 18)`: the same model from per-read qualities (`Mutect2ReadEvidence`, `Mutect2Pileup`, `Mutect2Read`).
+- `OncologyAnalyzer.CalculateMutect2TumorLog10Odds` / `CalculateMutect2NormalLog10Odds` / `CalculateMutect2AlleleFraction`: TLOD / NLOD / allele fraction, from `(ref, alt, Q)` or from a `Mutect2Pileup`.
 
 ### 5.2 Current Behavior
 
@@ -123,7 +124,7 @@ Pure in-memory classification on `VariantObservation` records (no VCF parsing in
 - Normal absence: a fixed VAF ceiling τ_n replaces Strelka's Bayesian ref/ref genotype posterior; **consequence:** a single cutoff rather than a probability — borderline normal contamination near τ_n flips deterministically instead of by posterior.
 - Somatic confidence: max(0, f_t − f_n) instead of a Bayesian somatic LOD/QSS; **consequence:** the score is a monotone surrogate, not a calibrated quality.
 
-**Implemented since 2026-09 (see §5.5):** the Mutect2 somatic likelihoods model (TLOD / NLOD and the emission logic) on read counts.
+**Implemented since 2026-09 (see §5.5):** the Mutect2 somatic likelihoods model (TLOD / NLOD, emission logic, posterior allele fraction) on read counts or per-read qualities.
 
 **Not implemented:**
 
@@ -148,10 +149,18 @@ Source: GATK `docs/mutect/mutect.tex` §"Somatic Likelihoods Model" and the GATK
   from β = (1,1) until ‖Δβ‖₁/Σβ < 0.001; ln P(R|A) = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
 - TLOD = [ln P(R|{ref,alt}) − ln P(R|{ref})]/ln 10; NLOD = [Σ ln ℓ_ref − Σ (ln(ℓ_ref+ℓ_alt) + ln ½)]/ln 10.
 - Emit when TLOD > 3.0 (`--tumor-lod-to-emit`); with a matched normal, Somatic iff NLOD > 2.2 (`--normal-lod`), else skipped as Germline; tumor-only skips the NLOD test (ℓ_n = 1).
-- Count form: all reads share one base quality and ref = total − alt; since only the variant base differs between
-  alleles, the shared likelihood of the remaining bases cancels, so the result equals Mutect2's per-read computation
-  for uniform Q. Cross-checked against a per-read Python port of the GATK code (agreement < 1e-8) and against the exact
-  flat-prior marginal likelihood (e.g. 75 ref/25 alt Q30: 61.5425 vs exact 61.5429).
+- Quality preprocessing (`PairHMMLikelihoodCalculationEngine.capMinimumReadQualities`): each base quality is capped by
+  the read's mapping quality, then replaced by 6 (`QualityUtils.MIN_USABLE_Q_SCORE`) when below 18
+  (`--base-quality-score-threshold`).
+- Allele fraction (`SomaticGenotypingEngine.addGenotypes`, VCF `FORMAT/AF`): β = `alleleFractionsPosterior` with flat
+  prior (1, 1), AF = β_alt/(β_ref+β_alt); exposed per sample as `Mutect2SomaticCall.TumorAlleleFraction` /
+  `NormalAlleleFraction` (NaN without a normal; 0.5, the prior mean, for an empty pileup). GATK writes it only for
+  emitted alleles; here it is computed for every input. It is not the empirical VAF (`TumorVaf`).
+- Count form: all reads share one base quality and ref = total − alt. Per-read form: each `Mutect2Read` carries its
+  base quality and optional mapping quality; reads with a third base can be passed as `OtherReads` (ε/3 under both
+  alleles, as in GATK's matrix). One entry is one fragment. In both forms the likelihood is that of the variant base
+  under the ungapped alignment. Cross-checked against a per-read Python port of the GATK code (agreement < 1e-8) and
+  against the exact flat-prior marginal likelihood (e.g. 75 ref/25 alt Q30: 61.5425 vs exact 61.5429).
 
 | Pileup (ref/alt, Q) | TLOD | Pileup (ref/alt, Q) | NLOD |
 |---|---|---|---|
@@ -159,6 +168,9 @@ Source: GATK `docs/mutect/mutect.tex` §"Somatic Likelihoods Model" and the GATK
 | 98/2, Q30 | 1.2661 | 97/3, Q30 | 19.6585 |
 | 97/3, Q30 | 3.2296 | 7/0, Q30 | 2.1062 |
 | 97/3, Q20 | 0.3264 | 8/0, Q30 | 2.4071 |
+
+Allele fraction at Q30: 75/25 → 0.2547 (VAF 0.25); 97/3 → 0.0390 (VAF 0.03); 100/0 → 0.0098. Per-read example (ref
+30×Q37, 30×Q30, 15×Q22; alt 12×Q35, 6×Q20, 3×Q41): TLOD 53.2183, AF 0.2238 (VAF 0.2188).
 
 ## 6. Edge Cases and Limitations
 
@@ -174,7 +186,7 @@ Source: GATK `docs/mutect/mutect.tex` §"Somatic Likelihoods Model" and the GATK
 
 ### 6.2 Limitations
 
-Single-site allele-fraction rule only: no haplotype modeling, no indel error model, no copy-number / LOH correction, no panel-of-normals, no read-level artifact filtering. Not a substitute for a probabilistic somatic caller; thresholds are deterministic cutoffs, not calibrated posteriors.
+The rule of §4 is a single-site allele-fraction rule with deterministic cutoffs, not calibrated posteriors. Neither it nor the biallelic Mutect2 form does haplotype modeling, and neither has an indel error model, copy-number / LOH correction, panel-of-normals or read-level artifact filtering. Neither is a substitute for a full somatic caller.
 
 ## 7. Examples and Related Material
 

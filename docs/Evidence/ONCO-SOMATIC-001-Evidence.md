@@ -157,7 +157,32 @@ Reference dataset (per-read Python port of the above, scipy digamma/gammaln; exa
 | 100/0, 30 | −2.0042635241874462 | — | 30.088511009736504 |
 | 7/0, 8/0 (normal), 30 | — | — | 2.106195770681557 / 2.407080880778922 |
 
+### Per-read qualities and allele fraction (sources opened 2026-12-23)
+
+- `.../tools/walkers/haplotypecaller/PairHMMLikelihoodCalculationEngine.java` — `capMinimumReadQualities`: base quality
+  capped by mapping quality, then set to `QualityUtils.MIN_USABLE_Q_SCORE` when below the threshold; threshold < 6 rejected.
+- `.../utils/pairhmm/PairHMM.java` `BASE_QUALITY_SCORE_THRESHOLD = 18`; `.../utils/QualityUtils.java` `MIN_USABLE_Q_SCORE = 6`.
+- `.../tools/walkers/mutect/SomaticGenotypingEngine.java` — `addGenotypes`: flat pseudocounts, `alleleFractionsPosterior`,
+  `FORMAT/AF` = `normalizeSumToOne(posterior)` per sample (flat prior itself for no reads).
+
+Finding: the 2026-09-28 count form skipped the quality preprocessing, so for Q < 18 it did not reproduce Mutect2
+(97 ref/3 alt at Q10: GATK uses Q6, TLOD −1.90915, AF 0.01287). Fixed.
+
+Reference dataset (per-read Python port of the above, scipy 1.18.1); `n×Qq` = n reads of base quality q:
+
+| Pileup (ref; alt) | TLOD | NLOD | AF |
+|---|---|---|---|
+| 30×Q37 30×Q30 15×Q22; 12×Q35 6×Q20 3×Q41 | 53.218319030797026 | −47.18980218685256 | 0.22384949554496725 |
+| 97×Q37; Q12 Q17 Q5 | −1.9412799265439824 | 27.107616809762035 | 0.011665599742952164 |
+| 97×Q37; 3×Q18 | −0.21787240063019372 | 23.282673001696253 | 0.03498201703403422 |
+| 40×(Q37,MAPQ60); 4×(Q37,MAPQ60) 4×(Q37,MAPQ10) | 11.059644196157194 | −6.250077045012512 | 0.1475565024096578 |
+| 50×Q30; 10×Q30; other 5×Q30 | 22.09527599702395 | −16.713760823614532 | 0.1768368720702863 |
+| 20×Q33 10×Q25; Q15 | −1.4339761335898193 | 8.328361376509132 | 0.03551442478429542 |
+| none; Q30 Q40 Q2 | 8.311050246294672 | −8.048360777574839 | 0.7963524523758355 |
+| 75×Q30; 25×Q30 | 61.54246801643642 | −56.8286575639046 | 0.25474322063862076 |
+
 ## Change History
 
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added Mutect2 somatic likelihoods model evidence (campaign 2026-09 review).
+- **2026-12-23**: Per-read base/mapping qualities, base-quality threshold and allele-fraction estimate.

@@ -17,7 +17,7 @@
 **Key Extracted Points:**
 
 1. **AF FORMAT field:** Mutect2 emits a per-sample `AF` FORMAT field documented as "Allele fractions of alternate alleles in the tumor".
-2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF.
+2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF. Mutect2's model `AF` itself is implemented under ONCO-SOMATIC-001 (`CalculateMutect2AlleleFraction`).
 
 ### Wikipedia — Binomial proportion confidence interval (Wilson score interval)
 
