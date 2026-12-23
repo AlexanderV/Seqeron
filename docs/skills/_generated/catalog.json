@@ -4452,6 +4452,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
+    "tool": "consensus_tree",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.ConsensusTree",
+    "docPath": "docs/mcp/tools/phylogenetics/consensus_tree.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
     "tool": "distance_matrix",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
@@ -4463,6 +4470,13 @@
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.FindMRCA",
     "docPath": "docs/mcp/tools/phylogenetics/mrca.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "node_depths",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.GetNodeDepths",
+    "docPath": "docs/mcp/tools/phylogenetics/node_depths.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
@@ -4498,6 +4512,13 @@
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.ToNewick",
     "docPath": "docs/mcp/tools/phylogenetics/to_newick.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "transfer_bootstrap_statistics",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.TransferBootstrapStatistics",
+    "docPath": "docs/mcp/tools/phylogenetics/transfer_bootstrap_statistics.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
@@ -4569,6 +4590,13 @@
     "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
     "docPath": "docs/mcp/tools/population/estimate_ancestry.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
+  },
+  {
+    "tool": "estimate_ancestry_unsupervised",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
+    "docPath": "docs/mcp/tools/population/estimate_ancestry_unsupervised.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs"
   },
   {
     "tool": "f_statistics",

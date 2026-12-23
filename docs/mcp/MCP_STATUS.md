@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 711 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 733 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 711 | 711 |
-| Schema+Binding tests | 711 | 711 |
-| Docs (.md + .mcp.json) | 711 | 711 |
+| Gold-standard binding | 733 | 733 |
+| Schema+Binding tests | 733 | 733 |
+| Docs (.md + .mcp.json) | 733 | 733 |
 
 ## Per-server summary
 
@@ -26,7 +26,7 @@
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
-| Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
+| Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
 ## Per-tool ledger
@@ -715,25 +715,28 @@
 | 58 | `find_sites_custom_enzyme` | ☑ | ☑ | ☑ |
 | 59 | `restriction_digest_custom_enzyme` | ☑ | ☑ | ☑ |
 
-### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 15 tools
+### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 18 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `bootstrap_support` | ☑ | ☑ | ☑ |
 | 2 | `build_phylogenetic_tree` | ☑ | ☑ | ☑ |
 | 3 | `build_tree_from_matrix` | ☑ | ☑ | ☑ |
-| 4 | `distance_matrix` | ☑ | ☑ | ☑ |
-| 5 | `mrca` | ☑ | ☑ | ☑ |
-| 6 | `pairwise_distance` | ☑ | ☑ | ☑ |
-| 7 | `parse_newick` | ☑ | ☑ | ☑ |
-| 8 | `patristic_distance` | ☑ | ☑ | ☑ |
-| 9 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
-| 10 | `to_newick` | ☑ | ☑ | ☑ |
-| 11 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
-| 12 | `tree_depth` | ☑ | ☑ | ☑ |
-| 13 | `tree_leaves` | ☑ | ☑ | ☑ |
-| 14 | `tree_length` | ☑ | ☑ | ☑ |
-| 15 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
+| 4 | `consensus_tree` | ☑ | ☑ | ☑ |
+| 5 | `distance_matrix` | ☑ | ☑ | ☑ |
+| 6 | `mrca` | ☑ | ☑ | ☑ |
+| 7 | `node_depths` | ☑ | ☑ | ☑ |
+| 8 | `pairwise_distance` | ☑ | ☑ | ☑ |
+| 9 | `parse_newick` | ☑ | ☑ | ☑ |
+| 10 | `patristic_distance` | ☑ | ☑ | ☑ |
+| 11 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
+| 12 | `to_newick` | ☑ | ☑ | ☑ |
+| 13 | `transfer_bootstrap_statistics` | ☑ | ☑ | ☑ |
+| 14 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
+| 15 | `tree_depth` | ☑ | ☑ | ☑ |
+| 16 | `tree_leaves` | ☑ | ☑ | ☑ |
+| 17 | `tree_length` | ☑ | ☑ | ☑ |
+| 18 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
 
 ### Population (Seqeron.Mcp.Population) — 37 tools
 

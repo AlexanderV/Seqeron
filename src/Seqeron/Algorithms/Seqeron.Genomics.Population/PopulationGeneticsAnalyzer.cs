@@ -3974,6 +3974,17 @@ public static partial class PopulationGeneticsAnalyzer
         /// the iHH is kept, not NaN). null = no limit (Voight, scikit-allel).</summary>
         public double? MaxExtend { get; init; }
 
+        /// <summary>
+        /// Genome accessibility mask, element i for the base at 1-based position i + 1 (scikit-allel
+        /// <c>is_accessible</c>; must be longer than the last marker position). When given, the distance between
+        /// neighbouring markers is the integration step times (accessible bases from the left marker, inclusive,
+        /// to the right marker, exclusive) / (physical gap), and <see cref="GapScale"/> is not applied (scikit-allel
+        /// <c>compute_ihh_gaps</c>: accessibility replaces the gap rescaling); <see cref="MaxGap"/> still tests the
+        /// physical gap. Defined for iHS and scikit-allel XP-EHH only: iHH12 and the selscan variants reject it.
+        /// null = off (default).
+        /// </summary>
+        public IReadOnlyList<bool>? IsAccessible { get; init; }
+
         /// <summary>How a missing allele in a haplotype enters EHH (default scikit-allel: sharing continues;
         /// rehh: the chromosome is removed). Without missing alleles the two agree.</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
@@ -4043,6 +4054,7 @@ public static partial class PopulationGeneticsAnalyzer
         for (int i = 1; i < markerCount; i++)
             if (positions[i] <= positions[i - 1])
                 throw new ArgumentException("Positions must be strictly increasing.", nameof(positions));
+        ValidateAccessibility(options.IsAccessible, positions, nameof(options));
         if (mapPositions is not null)
         {
             if (mapPositions.Count != markerCount)
@@ -4265,6 +4277,7 @@ public static partial class PopulationGeneticsAnalyzer
         double previousEhh = startEhh;
         double area = 0;
         int previous = coreIndex;
+        int[]? accessible = options.IsAccessible is null ? null : AccessiblePrefixSums(options.IsAccessible);
 
         for (int marker = coreIndex + step; marker >= 0 && marker < positions.Count; marker += step)
         {
@@ -4272,7 +4285,13 @@ public static partial class PopulationGeneticsAnalyzer
             if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
                 return double.NaN;
             double dx = Math.Abs(map[marker] - map[previous]);
-            if (options.GapScale.HasValue && gap > options.GapScale.Value)
+            if (accessible != null)
+            {
+                // scikit-allel: the step is scaled by the accessible fraction of the gap instead of GapScale.
+                int low = Math.Min(positions[previous], positions[marker]), high = Math.Max(positions[previous], positions[marker]);
+                dx *= (double)(accessible[high - 1] - accessible[low - 1]) / gap;
+            }
+            else if (options.GapScale.HasValue && gap > options.GapScale.Value)
                 dx *= options.GapScale.Value / gap;
 
             // Fewer than two chromosomes left (rehh exclusion): EHH 0, the curve has decayed.
@@ -4295,6 +4314,29 @@ public static partial class PopulationGeneticsAnalyzer
 
         // EHH never decayed to the cutoff before the chromosome end.
         return options.IncludeEdges ? area : double.NaN;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<bool>, int[]> AccessiblePrefix = new();
+
+    /// <summary>prefix[i] = number of accessible bases among the first i (positions 1..i); cached per mask.</summary>
+    private static int[] AccessiblePrefixSums(IReadOnlyList<bool> mask) =>
+        AccessiblePrefix.GetValue(mask, m =>
+        {
+            var prefix = new int[m.Count + 1];
+            for (int i = 0; i < m.Count; i++)
+                prefix[i + 1] = prefix[i] + (m[i] ? 1 : 0);
+            return prefix;
+        });
+
+    /// <summary>Checks the accessibility mask against the marker positions (scikit-allel: 1-based, longer than the last position).</summary>
+    private static void ValidateAccessibility(IReadOnlyList<bool>? isAccessible, IReadOnlyList<int> positions, string paramName)
+    {
+        if (isAccessible is null || positions.Count == 0)
+            return;
+        if (positions[0] < 1)
+            throw new ArgumentException("Positions must be at least 1 when an accessibility mask is given (1-based).", paramName);
+        if (isAccessible.Count <= positions[^1])
+            throw new ArgumentException("The accessibility mask must be longer than the last marker position.", paramName);
     }
 
     /// <summary>Read-only view of integer positions as doubles (physical positions as the integration axis).</summary>
