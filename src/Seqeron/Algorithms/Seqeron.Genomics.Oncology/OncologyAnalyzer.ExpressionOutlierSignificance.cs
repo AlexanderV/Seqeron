@@ -278,4 +278,169 @@ public static partial class OncologyAnalyzer
     }
 
     #endregion
+
+    #region Permutation significance of COPA, OS, ORT and MOST (ONCO-EXPR-001)
+
+    /// <summary>Cancer outlier statistic of one gene.</summary>
+    public enum CancerOutlierStatistic
+    {
+        /// <summary><see cref="CalculateCopaScore"/>.</summary>
+        Copa,
+
+        /// <summary><see cref="CalculateOutlierSum"/>.</summary>
+        OutlierSum,
+
+        /// <summary><see cref="CalculateOutlierRobustT"/>.</summary>
+        OutlierRobustT,
+
+        /// <summary><see cref="CalculateMaximumOrderedSubsetT"/>.</summary>
+        MaximumOrderedSubsetT,
+    }
+
+    /// <summary>Cancer outlier statistic of a gene with its permutation significance. All values are NaN for a scale of 0.</summary>
+    /// <param name="Gene">The gene.</param>
+    /// <param name="Statistic">The statistic for the observed classes.</param>
+    /// <param name="PValue">Gene-specific p-value: fraction of the gene's permuted statistics at least as extreme.</param>
+    /// <param name="PooledPValue">Fraction of the permuted statistics of all genes at least as extreme.</param>
+    /// <param name="FalseDiscoveryRate">
+    /// Smallest estimated FDR of a gene list that contains this gene: Benjamini–Hochberg over the pooled p-values, i.e. the
+    /// mean number of genes per permutation at least as extreme divided by the observed number.
+    /// </param>
+    public readonly record struct OutlierSignificance(
+        string Gene, double Statistic, double PValue, double PooledPValue, double FalseDiscoveryRate);
+
+    /// <summary>
+    /// Cancer outlier statistic of every gene with p-values and false discovery rate from permuted sample classes.
+    /// </summary>
+    /// <remarks>
+    /// <para>The FDR is that of SAM (Tusher et al. 2001, PNAS 98:5116), the procedure with which Tibshirani &amp; Hastie 2007
+    /// (section 4) and Lian 2008 assess the outlier sum and MOST: the average number of genes beyond the threshold over the
+    /// permutations, divided by the number observed. Written with pooled p-values (Storey &amp; Tibshirani 2003, PNAS
+    /// 100:9440, remark C) it is their Benjamini–Hochberg adjustment. The proportion of unchanged genes is taken as 1; for
+    /// Storey's estimate pass the pooled p-values to <see cref="StatisticsHelper.StoreyQValues"/>.</para>
+    /// <para>As in Bioconductor <c>qvalue::empPvals</c> a p-value is not smaller than one over the number of permuted
+    /// statistics. Equal statistics count as at least as extreme; this matters for OS and ORT, which are 0 for many genes.</para>
+    /// </remarks>
+    /// <param name="genes">Gene of each row; unique.</param>
+    /// <param name="expression">Expression, one row per gene and one column per sample; finite.</param>
+    /// <param name="isCancer">Observed class of each sample; both classes are needed.</param>
+    /// <param name="statistic">The statistic.</param>
+    /// <param name="permutations">Permuted classes, e.g. from <see cref="CreateClassPermutations"/>.</param>
+    /// <param name="direction">Direction of the outliers looked for.</param>
+    /// <param name="copaPercentile">
+    /// COPA percentile r for over-expression; with <see cref="ExpressionDirection.Under"/> 1 − r is used.
+    /// </param>
+    /// <param name="zeroMadReplacement">Value in place of a MAD of 0 for COPA and OS; 0 = the gene is NaN.</param>
+    /// <returns>One result per gene, in input order.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">Malformed matrix, classes or permutations.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An unknown statistic, a percentile or replacement out of range.</exception>
+    public static IReadOnlyList<OutlierSignificance> CalculateOutlierSignificance(
+        IReadOnlyList<string> genes,
+        IReadOnlyList<IReadOnlyList<double>> expression,
+        IReadOnlyList<bool> isCancer,
+        CancerOutlierStatistic statistic,
+        IReadOnlyList<IReadOnlyList<bool>> permutations,
+        ExpressionDirection direction = ExpressionDirection.Over,
+        double copaPercentile = DefaultCopaPercentile,
+        double zeroMadReplacement = 0.0)
+    {
+        ArgumentNullException.ThrowIfNull(isCancer);
+        ValidateClasses(genes, expression, isCancer, nameof(isCancer), minimumSamples: 2);
+        ValidatePermutations(permutations, isCancer);
+        ValidatePercentile(copaPercentile, nameof(copaPercentile));
+        if (!Enum.IsDefined(statistic))
+        {
+            throw new ArgumentOutOfRangeException(nameof(statistic), statistic, "Unknown statistic.");
+        }
+
+        // MOST is positive for outliers in either direction; the other statistics of low outliers are negative.
+        double sign = direction == ExpressionDirection.Under && statistic != CancerOutlierStatistic.MaximumOrderedSubsetT ? -1.0 : 1.0;
+        (double Mean, double Deviation)[] moments = statistic == CancerOutlierStatistic.MaximumOrderedSubsetT
+            ? TopNormalSumMoments(isCancer.Count(static c => c))
+            : [];
+        var observed = new double[genes.Count];
+        var permuted = new double[genes.Count][];
+        for (int g = 0; g < genes.Count; g++)
+        {
+            double[] row = [.. expression[g]];
+            Func<IReadOnlyList<bool>, double> evaluate = CreateOutlierEvaluator(
+                row, statistic, direction, direction == ExpressionDirection.Over ? copaPercentile : 1.0 - copaPercentile,
+                zeroMadReplacement, moments);
+            observed[g] = evaluate(isCancer);
+            permuted[g] = double.IsNaN(observed[g])
+                ? []
+                : [.. permutations.Select(p => sign * evaluate(p)).Where(static v => !double.IsNaN(v)).Order()];
+        }
+
+        double[] pooled = [.. permuted.SelectMany(static v => v).Order()];
+        int[] tested = [.. Enumerable.Range(0, genes.Count).Where(g => permuted[g].Length > 0)];
+        double[] pooledPValues = Array.ConvertAll(tested, g => EmpiricalPValue(pooled, sign * observed[g]));
+        double[] falseDiscoveryRates = StatisticsHelper.BenjaminiHochbergAdjust(pooledPValues);
+
+        var results = Array.ConvertAll(
+            [.. genes], static g => new OutlierSignificance(g, double.NaN, double.NaN, double.NaN, double.NaN));
+        for (int i = 0; i < tested.Length; i++)
+        {
+            int g = tested[i];
+            results[g] = new OutlierSignificance(
+                genes[g], observed[g], EmpiricalPValue(permuted[g], sign * observed[g]), pooledPValues[i], falseDiscoveryRates[i]);
+        }
+
+        return results;
+    }
+
+    // Statistic of one gene as a function of the classes. The scaling of COPA and OS uses all samples, so it is done once.
+    private static Func<IReadOnlyList<bool>, double> CreateOutlierEvaluator(
+        double[] row,
+        CancerOutlierStatistic statistic,
+        ExpressionDirection direction,
+        double percentile,
+        double zeroMadReplacement,
+        (double Mean, double Deviation)[] moments)
+    {
+        switch (statistic)
+        {
+            case CancerOutlierStatistic.OutlierRobustT:
+                return classes => CalculateOutlierRobustT(
+                    SelectClass(row, classes, cancer: false), SelectClass(row, classes, cancer: true), direction);
+            case CancerOutlierStatistic.MaximumOrderedSubsetT:
+                return classes => MaximumOrderedSubsetT(
+                    SelectClass(row, classes, cancer: false), SelectClass(row, classes, cancer: true), direction, moments);
+            default:
+                if (!TryStandardizeByMedian(row, zeroMadReplacement, out double[] scaled))
+                {
+                    return static _ => double.NaN;
+                }
+
+                return statistic == CancerOutlierStatistic.Copa
+                    ? classes => StatisticsHelper.SampleQuantileType7(SelectClass(scaled, classes, cancer: true), percentile)
+                    : classes => SelectOutliers(SelectClass(scaled, classes, cancer: true), scaled, direction).Sum();
+        }
+    }
+
+    // Fraction of the ascending null values that are >= the value, not below 1/n (Bioconductor qvalue::empPvals). Equal
+    // statistics of different sample sets can differ by rounding, hence the tolerance.
+    private static double EmpiricalPValue(double[] sortedNull, double value)
+    {
+        const double RelativeTolerance = 1e-10;
+        value -= RelativeTolerance * Math.Max(1.0, Math.Abs(value));
+        int low = 0, high = sortedNull.Length;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (sortedNull[middle] >= value)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        return Math.Max(sortedNull.Length - low, 1) / (double)sortedNull.Length;
+    }
+
+    #endregion
 }
