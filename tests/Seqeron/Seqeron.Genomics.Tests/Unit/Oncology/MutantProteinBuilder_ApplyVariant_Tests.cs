@@ -373,7 +373,9 @@ public class MutantProteinBuilder_ApplyVariant_Tests
             _ => VariantAnnotator.ConsequenceType.SynonymousVariant,
         };
 
-        Assert.That(impact.Consequence, Is.EqualTo(expectedConsequence), $"{id}: VEP consequence class (S3)");
+        // VEP lists every term of a variant, most severe first (S3 VariationEffect.pm): a synonymous change within 3 bases of an exon edge is
+        // "splice_region_variant,synonymous_variant", so the head term is the splice-region one and the coding class is among the terms.
+        Assert.That(impact.Consequences, Does.Contain(expectedConsequence), $"{id}: VEP consequence class among the terms (S3)");
         Assert.That(impact.ProteinPosition, Is.EqualTo(row.ProteinPosition), $"{id}: protein position agrees with the oracle");
         Assert.That(r.ProteinPosition, Is.EqualTo(impact.ProteinPosition), $"{id}: builder and annotator agree on the protein position (INV-9)");
         Assert.That(impact.AminoAcids, Is.EqualTo(expectedAminoAcids), $"{id}: ref/alt amino acids agree with the oracle (INV-9)");
