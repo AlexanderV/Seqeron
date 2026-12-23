@@ -500,7 +500,7 @@ public class MiRnaToolDelegationTests
     public void EveryMiRnaTool_JunkArguments_ReturnsOrThrowsArgumentException()
     {
         var tools = MiRnaTools().ToList();
-        Assert.That(tools, Has.Count.EqualTo(40), "all miRNA tools are fuzzed");
+        Assert.That(tools, Has.Count.EqualTo(41), "all miRNA tools are fuzzed");
         var failures = new List<string>();
         foreach (var tool in tools)
         {

@@ -1,0 +1,146 @@
+{
+ "cluster_with": [
+  "ens",
+  "refseq",
+  "noncode"
+ ],
+ "dropped": {
+  "nc_overlaps_coding_exon": 79
+ },
+ "dropped_by_source": {
+  "refseq": 79
+ },
+ "format": "multi",
+ "held_out_mod": 5,
+ "input_sha256": {
+  "Danio_rerio.GRCz11.116.gtf.gz": "9f77278a5f6d495d3838b3746fd3ba56b9d75e49972d5334eb4fdf5f8b54aaf3",
+  "Danio_rerio.GRCz11.cdna.all.fa.gz": "1312f29821adb94477ef731c9491bc27d826396c13e23fe1801bc4a30a5921fe",
+  "Danio_rerio.GRCz11.cds.all.fa.gz": "b5ff5b220650e0ad426df3082ed0c2587c3f283c41d8f92490297b8ef08c5fad",
+  "Danio_rerio.GRCz11.ncrna.fa.gz": "c3274090183327df23aaa0aadbeead89baacfe29dd1c7cef32f35e8b85d709e2",
+  "GCF_000002035.6_GRCz11_assembly_report.txt": "3cb6981c39180ff3301c5752f5628d65c65661f964623eeccae8b4c6656e6bc6",
+  "GCF_000002035.6_GRCz11_cds_from_genomic.fna.gz": "3833ce650dce870003d8fc9b3b5a160b857ec255e14ea5f6701d93a10d82f7b2",
+  "GCF_000002035.6_GRCz11_genomic.gff.gz": "8f5f048346e0d9a493617472df2fbf55ed4315d9efab0394424a1f36682e8920",
+  "GCF_000002035.6_GRCz11_rna.fna.gz": "0fadf5bb3093ef2ff30ec4befac1a6e8a8aec55544778b8d3d64e414a3557ab4",
+  "danio_rerio.GRCz11.bed.gz": "160bcfe5becb56f6717610ce78c9b69a47a6efd9a7386406d0ca251a9cd6965e",
+  "noncode.fasta.gz": "5902b59cde51e1599422d59121ac3d7a44b5c9c69e58c990dee55a0d9b0312d2",
+  "noncode.tsv": "83f06e75f1ed55a5cb84a3babe3143fd40892343dd7b76793d5e8239134723ef"
+ },
+ "leakage_diagnostic_16mer": {
+  "test_coding_mrna": {
+   "max": 0.2842809364548495,
+   "median_shared_16mer_fraction": 0.002061855670103093,
+   "n": 1357,
+   "n_ge_0.5": 0,
+   "n_ge_0.9": 0
+  },
+  "test_noncoding": {
+   "max": 0.018461538461538463,
+   "median_shared_16mer_fraction": 0.0,
+   "n": 20,
+   "n_ge_0.5": 0,
+   "n_ge_0.9": 0
+  }
+ },
+ "lnc_bad_chars": 0,
+ "lnc_records": 0,
+ "loci": {
+  "c": 7083,
+  "n": 115
+ },
+ "organism": "zebrafish",
+ "outputs": {
+  "test_coding_mrna": {
+   "bytes": 3230025,
+   "records": 1357,
+   "sha256": "6f961057624043b1546f25e1cf4c3637889176dbcfba8ca47d6101094ff8f931"
+  },
+  "test_noncoding": {
+   "bytes": 28914,
+   "records": 20,
+   "sha256": "94d605b67759301029ad155a0bec511201b08351bc0fa35507008cde4de74cd7"
+  },
+  "train_coding_cds": {
+   "bytes": 138163,
+   "records": 85,
+   "sha256": "2218f8195d8e25b855853d6fc229be9c7a2eec31feb43838912681f381a33462"
+  },
+  "train_coding_mrna": {
+   "bytes": 217446,
+   "records": 85,
+   "sha256": "05fc6c1925e20f27c692c956826479fd2bca693cca5602b1bd81967ece7100f2"
+  },
+  "train_noncoding": {
+   "bytes": 99099,
+   "records": 85,
+   "sha256": "f49d8fb19154931765fee2c9e99b5e67b2d79058d1eb1296ac3fb35769191571"
+  }
+ },
+ "overlap_filter": true,
+ "pc_complete_cds": 0,
+ "pc_records": 0,
+ "refseq_curated_only": true,
+ "salt": "seqeron-cpat-zebrafish-locus-v1:",
+ "sequence_identity": {
+  "dropped_redundant": 130,
+  "dropped_redundant_by_class": {
+   "c": 120,
+   "n": 10
+  },
+  "edges": 323,
+  "k": 16,
+  "reps_before": 7198,
+  "sample_mod": 8,
+  "skipped_repetitive_kmers": 1,
+  "threshold": 0.5
+ },
+ "sequence_identity_step": true,
+ "source_counts_in_sets": {
+  "test_coding_mrna": {
+   "refseq": 1357
+  },
+  "test_noncoding": {
+   "refseq": 20
+  },
+  "train_coding_cds": {
+   "refseq": 85
+  },
+  "train_coding_mrna": {
+   "refseq": 85
+  },
+  "train_noncoding": {
+   "refseq": 85
+  }
+ },
+ "source_ens": {
+  "cds_not_in_cdna": 2745,
+  "cds_records": 52089,
+  "lnc_bad_chars": 0,
+  "lnc_filtered_biotype_or_length": 3605,
+  "lnc_records": 8115,
+  "no_gene_extent": 4871,
+  "pc_complete_cds": 39630,
+  "pc_records": 57775
+ },
+ "source_noncode": {
+  "bed_unmapped_chrom": 4,
+  "noncode_lncRNA_urs": 4682
+ },
+ "source_refseq": {
+  "bad_chars": 83,
+  "cds_incomplete": 69,
+  "cds_not_in_rna": 8611,
+  "cds_records": 53509,
+  "lnc_records": 213,
+  "lnc_too_short": 2,
+  "nc_records_all": 14741,
+  "pc_complete_cds": 7874,
+  "pc_records": 53498,
+  "predicted_dropped": 45385
+ },
+ "source_set": [
+  "refseq"
+ ],
+ "train_coding_before_subsample": 5606,
+ "train_noncoding_before_subsample": 85,
+ "unmapped_chromosome_records": 4
+}

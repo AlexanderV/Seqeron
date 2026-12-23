@@ -27,7 +27,7 @@ ANCHOR2 method (`DisorderPredictor.PredictMoRFsAnchor2`) as the separate tool
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L947](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L947)
+- Source: [DisorderPredictor.cs#L1010](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1010)
 
 ## Input Schema
 

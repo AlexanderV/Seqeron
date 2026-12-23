@@ -50,9 +50,10 @@ is wanted, and a domain tool (not this one) for files meant to be parsed.
 
 | Code | Message |
 |------|---------|
-| 1001 | maxBytes must be between 1 and 1048576. (`ArgumentOutOfRangeException`) |
+| 1001 | maxBytes must be between 1 and 1048576 (the default is 65536). (`WorkspaceError.TooLarge`) |
 | 1001 | Invalid workspace handle: … (`ParentSegment`, `Absolute`, `Backslash`, `ReservedPath`, `EscapesRoot`, …) |
 | 1001 | No file at '<handle>'. |
+| 1001 | '<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle). |
 
 ## Examples
 

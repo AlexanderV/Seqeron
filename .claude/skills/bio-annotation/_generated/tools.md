@@ -114,9 +114,19 @@
 | `predict_anchor2` | Analysis | `DisorderPredictor.PredictAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
+| `predict_disembl` | Analysis | `DisorderPredictor.PredictDisEmbl` | [doc](../../../../docs/mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorderRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
+| `predict_globplot` | Analysis | `DisorderPredictor.PredictGlobPlot` | [doc](../../../../docs/mcp/tools/analysis/predict_globplot.md) |
+| `predict_iupred1` | Analysis | `DisorderPredictor.PredictIupred1` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred1.md) |
+| `predict_iupred2_glob` | Analysis | `DisorderPredictor.PredictIupred2Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_glob.md) |
 | `predict_iupred2_long` | Analysis | `DisorderPredictor.PredictIupred2Long` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_long.md) |
+| `predict_iupred2_short` | Analysis | `DisorderPredictor.PredictIupred2Short` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_short.md) |
+| `predict_iupred3` | Analysis | `DisorderPredictor.PredictIupred3` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred3.md) |
+| `predict_iupred3_glob` | Analysis | `DisorderPredictor.PredictIupred3Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred3_glob.md) |
+| `predict_iupred3_redox` | Analysis | `DisorderPredictor.PredictIupred3Redox` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred3_redox.md) |
 | `predict_low_complexity_seg` | Analysis | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_low_complexity_seg.md) |
+| `predict_mobidb_lite_consensus` | Analysis | `DisorderPredictor.PredictMobiDbLiteConsensus` | [doc](../../../../docs/mcp/tools/analysis/predict_mobidb_lite_consensus.md) |
+| `predict_morfchibi` | Analysis | `DisorderPredictor.PredictMoRFchibi` | [doc](../../../../docs/mcp/tools/analysis/predict_morfchibi.md) |
 | `predict_morfs` | Analysis | `DisorderPredictor.PredictMoRFs` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs.md) |
 | `predict_morfs_anchor2` | Analysis | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs_anchor2.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
@@ -141,6 +151,7 @@
 | `rna_to_dot_bracket` | Analysis | `RnaSecondaryStructure.ToDotBracket` | [doc](../../../../docs/mcp/tools/analysis/rna_to_dot_bracket.md) |
 | `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
+| `scan_prosite_database` | Analysis | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_database.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -184,6 +195,7 @@
 | `chromatin_overlap_enrichment` | Annotation | `EpigeneticsAnalyzer.OverlapEnrichment` | [doc](../../../../docs/mcp/tools/annotation/chromatin_overlap_enrichment.md) |
 | `classify_mutation` | Annotation | `VariantCaller.ClassifyMutation` | [doc](../../../../docs/mcp/tools/annotation/classify_mutation.md) |
 | `classify_pre_mirna` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRna` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna.md) |
+| `classify_pre_mirna_micropred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMicroPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_micropred.md) |
 | `classify_pre_mirna_mipred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMiPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_mipred.md) |
 | `classify_pre_mirna_triplet_svm` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_triplet_svm.md) |
 | `classify_repeat` | Annotation | `GenomeAnnotator.ClassifyRepeat` | [doc](../../../../docs/mcp/tools/annotation/classify_repeat.md) |

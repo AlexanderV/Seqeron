@@ -566,3 +566,15 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - **R `hclust.f` / `cor`**: UPGMA tie order and the cophenetic correlation, <= 6e-14 against `Rscript` on 394 tied matrices.
 - **MutationalPatterns** `rename_nmf_signatures`: the nearest-reference semantics of `MatchToReferenceSignatures`.
 - **COSMIC licence** (https://cancer.sanger.ac.uk/cosmic/license, read 2026-12-23): commercial use of COSMIC data requires a licence, so the reference signatures are not bundled.
+
+---
+
+## Review 2026-12 (B23, WP14) - NumPy streams and the GMM cutoff
+
+- **SigProfilerExtractor 1.6.1** `sigpro.py` (seed tree: noise `(0, r)`, W/H `(1 + rank index, r)`, clustering `(1 + ranks + rank index, restart)`, GMM state
+  `SeedSequence(seed).generate_state(1)[0]`) and `subroutines.py` (`prepare_replicate`, `BootstrapCancerGenomes`, `cluster_converge_innerloop`). The reference functions
+  were executed for 1900 random settings: resampled counts, W, H and start centroids are identical; normalised matrices differ by at most 2.6e-15 relative.
+- **scikit-learn 1.10.0** `_kmeans.py`, `_k_means_lloyd.pyx`, `_gaussian_mixture.py`, `_base.py`: 4000 random total vectors (2 to 1500 samples, ties, hypermutators, log-normal,
+  grids), each with a random `random_state`: k-means labels, mixture labels and `get_normalization_cutoff` identical in every case. The former start (optimal two-means
+  split) and label step differed from scikit-learn in 530 of these 4000 cutoffs, e.g. totals {2000, 2000, 3600, 3600}: 4400 against 3600 or 2000.
+- The cutoff depends on the random state: totals {2424, 3000, 2388, 8392, 6668, 340, 656, 2588, 2124, 3536, 3544} give 3855 (state 0) or 2713 (state 1) in scikit-learn.

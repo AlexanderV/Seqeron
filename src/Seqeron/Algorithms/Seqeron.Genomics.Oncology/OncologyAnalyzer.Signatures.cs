@@ -1006,7 +1006,7 @@ public static partial class OncologyAnalyzer
         ValidateRankAndStop(rank, channelCount, maxIterations, tolerance);
 
         (double[][] w, double[][] h, double finalObjective, int iterations, List<double> history) =
-            RunNmf(v, rank, objective, maxIterations, tolerance, seed, channelCount, sampleCount);
+            RunNmf(v, rank, objective, maxIterations, tolerance, PositiveUniforms(new Random(seed)), channelCount, sampleCount);
 
         IReadOnlyList<IReadOnlyList<double>> signatures = TransposeColumnsToSignatures(w, channelCount, rank);
         IReadOnlyList<IReadOnlyList<double>> exposures = RowsToReadOnly(h);
@@ -1047,13 +1047,12 @@ public static partial class OncologyAnalyzer
     /// The objective is monotonically non-increasing (Lee &amp; Seung 2001, Theorems 1 &amp; 2).
     /// </summary>
     private static (double[][] W, double[][] H, double FinalObjective, int Iterations, List<double> History) RunNmf(
-        double[][] v, int rank, NmfObjective objective, int maxIterations, double tolerance, int seed,
+        double[][] v, int rank, NmfObjective objective, int maxIterations, double tolerance, Func<double> uniform,
         int channelCount, int sampleCount)
     {
         // Non-negative random initialisation (Lee & Seung do not prescribe one; uniform (0,1] is standard).
-        var rng = new Random(seed);
-        double[][] w = InitializeNonNegativeFactor(rng, channelCount, rank);   // channels × k
-        double[][] h = InitializeNonNegativeFactor(rng, rank, sampleCount);    // k × samples
+        double[][] w = InitializeNonNegativeFactor(uniform, channelCount, rank);   // channels × k
+        double[][] h = InitializeNonNegativeFactor(uniform, rank, sampleCount);    // k × samples
 
         var history = new List<double>(maxIterations);
         double previousObjective = double.PositiveInfinity;
@@ -1161,11 +1160,10 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Builds a non-negative factor of the given shape with entries drawn uniformly from (0, 1], floored by
-    /// <see cref="NmfEpsilon"/> so no entry is exactly zero (a zero row/column cannot recover under the
-    /// multiplicative updates). Source: standard non-negative random initialisation for Lee &amp; Seung NMF.
+    /// Builds a non-negative factor of the given shape, row by row, from a uniform source. Source: standard
+    /// non-negative random initialisation for Lee &amp; Seung NMF.
     /// </summary>
-    private static double[][] InitializeNonNegativeFactor(Random rng, int rows, int cols)
+    private static double[][] InitializeNonNegativeFactor(Func<double> uniform, int rows, int cols)
     {
         var factor = new double[rows][];
         for (int i = 0; i < rows; i++)
@@ -1173,7 +1171,7 @@ public static partial class OncologyAnalyzer
             var rowValues = new double[cols];
             for (int j = 0; j < cols; j++)
             {
-                rowValues[j] = rng.NextDouble() + NmfEpsilon;
+                rowValues[j] = uniform();
             }
 
             factor[i] = rowValues;
@@ -1181,6 +1179,12 @@ public static partial class OncologyAnalyzer
 
         return factor;
     }
+
+    /// <summary>
+    /// Uniform entries from (0, 1]: <see cref="NmfEpsilon"/> is added so that no entry is exactly zero (a zero
+    /// row/column cannot recover under the multiplicative updates).
+    /// </summary>
+    private static Func<double> PositiveUniforms(Random random) => () => random.NextDouble() + NmfEpsilon;
 
     /// <summary>
     /// Multiplicative update of H: <c>H ← H ⊙ (Wᵀ V) ⊘ (Wᵀ W H)</c>. Source: Lee &amp; Seung (2001), Theorem 1
@@ -1615,12 +1619,21 @@ public static partial class OncologyAnalyzer
     /// <param name="resample">Bootstrap each replicate (SigProfilerExtractor default <c>true</c>).</param>
     /// <param name="combinedStability">Minimum average + minimum stability (default 1.0).</param>
     /// <param name="normalization">Replicate-matrix normalisation (default: the GMM cutoff).</param>
+    /// <param name="stream">
+    /// Random stream of the resampling and of the NMF and clustering starts. <see cref="RandomStream.NumPyPcg64Dxsm"/>
+    /// gives the resampled catalogs and starting factors that SigProfilerExtractor 1.6.1 draws for the root seed
+    /// <paramref name="seed"/> (<c>Seeds.txt</c>) and the same rank range and replicate count. The GMM cutoff uses the
+    /// reference's random state for the seed whatever the stream.
+    /// </param>
     /// <returns>The selected rank plus per-rank diagnostics.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="countMatrix"/> or a row is null.</exception>
     /// <exception cref="ArgumentException">
     /// Invalid matrix; minRank &lt; 1; maxRank &lt; minRank; maxRank &gt; channel count; runs &lt; 1, or runs &lt; 2
     /// with maxRank ≥ 2 (stability is undefined); bad iteration / tolerance; a stability threshold outside
     /// [0, 1]; or combinedStability outside [0, 2].
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="stream"/> is undefined, or <paramref name="seed"/> is negative with a NumPy stream.
     /// </exception>
     public static RankSelectionResult SelectRank(
         IReadOnlyList<IReadOnlyList<double>> countMatrix,
@@ -1635,7 +1648,8 @@ public static partial class OncologyAnalyzer
         int seed = DefaultNmfSeed,
         bool resample = true,
         double combinedStability = DefaultCombinedStabilityThreshold,
-        NmfMatrixNormalization normalization = NmfMatrixNormalization.GaussianMixture)
+        NmfMatrixNormalization normalization = NmfMatrixNormalization.GaussianMixture,
+        RandomStream stream = RandomStream.DotNet)
     {
         double[][] v = ValidateCountMatrix(countMatrix, out int channelCount, out int sampleCount);
 
@@ -1682,20 +1696,22 @@ public static partial class OncologyAnalyzer
         }
 
         ValidateRankAndStop(minRank, channelCount, maxIterations, tolerance);
+        var streams = new NmfRandomStreams(seed, stream, minRank, maxRank);
 
         // Replicate matrices. Replicate r uses the same matrix at every rank (SigProfilerExtractor gives every
         // rank the same noise seed per replicate).
         double cutoff = normalization switch
         {
-            NmfMatrixNormalization.GaussianMixture => GaussianMixtureCutoff(v, channelCount, sampleCount),
+            NmfMatrixNormalization.GaussianMixture => GaussianMixtureCutoff(
+                v, channelCount, sampleCount, streams.GaussianMixtureState),
             NmfMatrixNormalization.HundredTimesChannels => 100.0 * channelCount,
             _ => double.PositiveInfinity,
         };
         var replicates = new double[runs][][];
         for (int r = 0; r < runs; r++)
         {
-            Random? noise = resample ? new Random(DerivedSeed(seed, 0, r)) : null;
-            replicates[r] = PrepareReplicate(v, noise, normalization, cutoff, channelCount, sampleCount);
+            CatalogResampler? resampler = resample ? streams.Noise(r) : null;
+            replicates[r] = PrepareReplicate(v, resampler, normalization, cutoff, channelCount, sampleCount);
         }
 
         var perRank = new List<RankStability>(maxRank - minRank + 1);
@@ -1713,7 +1729,7 @@ public static partial class OncologyAnalyzer
             for (int r = 0; r < runs; r++)
             {
                 (double[][] w, double[][] h, double finalObjective, _, _) = RunNmf(
-                    replicates[r], k, objective, maxIterations, tolerance, DerivedSeed(seed, k, r),
+                    replicates[r], k, objective, maxIterations, tolerance, streams.Factors(k, r),
                     channelCount, sampleCount);
 
                 errorSum += finalObjective;
@@ -1753,7 +1769,7 @@ public static partial class OncologyAnalyzer
             }
 
             (double[][] consensusSignatures, double[] stability) = PartitionSignatures(
-                runSignatures, k, runs, channelCount, seed);
+                runSignatures, k, runs, channelCount, streams);
             double[] errors = RelativeL2Errors(consensusSignatures, v, channelCount, sampleCount);
             sampleErrors.Add(errors);
 
@@ -1778,17 +1794,79 @@ public static partial class OncologyAnalyzer
     public const double DefaultMinSignatureStability = 0.20;
 
     /// <summary>
-    /// Deterministic per-(rank, run) seed derivation so the whole rank-selection procedure is reproducible while
-    /// each run still gets a distinct initialisation. Combines the base seed, rank and run index.
+    /// The random sources of one <see cref="SelectRank"/> call, each addressed by what it is used for, so that no draw
+    /// depends on the order of the others. The .NET stream derives an integer seed per use. A NumPy stream derives a
+    /// child of <c>SeedSequence(seed)</c> as SigProfilerExtractor 1.6.1 does (<c>sigpro.py</c>, <c>parallel_runs</c>,
+    /// <c>parallel_clustering</c>): child 0 for the resampling (shared by all ranks), one child per rank for the
+    /// factors, then one per rank for the clustering; replicates and restarts are grandchildren.
     /// </summary>
-    private static int DerivedSeed(int baseSeed, int rank, int run)
+    internal sealed class NmfRandomStreams
     {
-        unchecked
+        private readonly int _seed;
+        private readonly RandomStream _stream;
+        private readonly int _minRank;
+        private readonly int _rankCount;
+
+        internal NmfRandomStreams(int seed, RandomStream stream, int minRank, int maxRank)
         {
-            int hash = baseSeed;
-            hash = (hash * 397) ^ rank;
-            hash = (hash * 397) ^ run;
-            return hash;
+            if (!Enum.IsDefined(stream))
+            {
+                throw new ArgumentOutOfRangeException(nameof(stream), stream, "Unrecognised random stream.");
+            }
+
+            if (stream != RandomStream.DotNet)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(seed);
+            }
+
+            _seed = seed;
+            _stream = stream;
+            _minRank = minRank;
+            _rankCount = maxRank - minRank + 1;
+        }
+
+        /// <summary>
+        /// Random state of the Gaussian-mixture cutoff: <c>SeedSequence(seed).generate_state(1)[0]</c>. A negative
+        /// seed, which NumPy does not accept, is taken as its unsigned 32-bit pattern.
+        /// </summary>
+        internal uint GaussianMixtureState => new NumPySeedSequence(unchecked((uint)_seed)).GenerateState(1)[0];
+
+        /// <summary>Multinomial resampler of replicate <paramref name="run"/>, the same at every rank.</summary>
+        internal CatalogResampler Noise(int run) => _stream == RandomStream.DotNet
+            ? Resampler(BootstrapResampling.Multinomial, new Random(DerivedSeed(0, run)))
+            : Resampler(BootstrapResampling.Multinomial, Child(0, run));
+
+        /// <summary>Uniforms that fill W, then H, of replicate <paramref name="run"/> at rank <paramref name="k"/>.</summary>
+        internal Func<double> Factors(int k, int run) => _stream == RandomStream.DotNet
+            ? PositiveUniforms(new Random(DerivedSeed(k, run)))
+            : Child(1 + k - _minRank, run).NextDouble;
+
+        /// <summary>Random start centroids (k × channels) of one clustering restart at rank <paramref name="k"/>.</summary>
+        internal double[][] Centroids(int k, int channels, int restart)
+        {
+            if (_stream == RandomStream.DotNet)
+            {
+                return InitializeNonNegativeFactor(PositiveUniforms(new Random(DerivedSeed(-k, restart))), k, channels);
+            }
+
+            // The reference draws a channels × k matrix.
+            double[][] drawn = InitializeNonNegativeFactor(
+                Child(1 + _rankCount + k - _minRank, restart).NextDouble, channels, k);
+            return Enumerable.Range(0, k).Select(a => drawn.Select(row => row[a]).ToArray()).ToArray();
+        }
+
+        private NumPyRandom Child(int use, int index)
+            => NumPyRandom.Create(_stream, new NumPySeedSequence(_seed, (uint)use, (uint)index));
+
+        private int DerivedSeed(int use, int index)
+        {
+            unchecked
+            {
+                int hash = _seed;
+                hash = (hash * 397) ^ use;
+                hash = (hash * 397) ^ index;
+                return hash;
+            }
         }
     }
 
@@ -2014,7 +2092,7 @@ public static partial class OncologyAnalyzer
     /// centroids (consensus signatures) and the mean silhouette of each cluster.
     /// </summary>
     internal static (double[][] Centroids, double[] Stability) PartitionSignatures(
-        double[][] signatures, int k, int runs, int channels, int seed)
+        double[][] signatures, int k, int runs, int channels, NmfRandomStreams streams)
     {
         int total = signatures.Length;
         var distance = new double[total][];
@@ -2038,8 +2116,7 @@ public static partial class OncologyAnalyzer
         double bestAverage = double.NegativeInfinity;
         for (int restart = 0; restart < PartitionClusteringRestarts; restart++)
         {
-            var rng = new Random(DerivedSeed(seed, -k, restart));
-            double[][] centroids = InitializeNonNegativeFactor(rng, k, channels);
+            double[][] centroids = streams.Centroids(k, channels, restart);
             var cluster = new int[total];
             double[] stability;
             double average;
@@ -2225,11 +2302,11 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Builds one replicate matrix (SigProfilerExtractor <c>prepare_replicate</c>): multinomial bootstrap of each
-    /// sample when <paramref name="noise"/> is given (<c>BootstrapCancerGenomes</c>), cells floored at 1e-4, then
+    /// sample when <paramref name="resampler"/> is given (<c>BootstrapCancerGenomes</c>), cells floored at 1e-4, then
     /// the sample-wise normalisation (<c>normalize_samples</c>).
     /// </summary>
     internal static double[][] PrepareReplicate(
-        double[][] v, Random? noise, NmfMatrixNormalization normalization, double cutoff, int channels, int samples)
+        double[][] v, CatalogResampler? resampler, NmfMatrixNormalization normalization, double cutoff, int channels, int samples)
     {
         var result = new double[channels][];
         for (int c = 0; c < channels; c++)
@@ -2246,9 +2323,9 @@ public static partial class OncologyAnalyzer
                 column[c] = v[c][s];
             }
 
-            if (noise is not null)
+            if (resampler is not null)
             {
-                MultinomialResample(column, (long)column.Sum(), noise, drawn);
+                resampler(column, (long)column.Sum(), drawn);
             }
             else
             {
@@ -2285,134 +2362,6 @@ public static partial class OncologyAnalyzer
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// SigProfilerExtractor <c>get_normalization_cutoff</c>: while a two-component Gaussian mixture of the sample
-    /// totals separates the component means by at least 4 SD of the larger component, keep only the larger
-    /// component; cutoff = ⌊mean + 2·SD⌋ of what remains, at least 100 × channel count.
-    /// </summary>
-    internal static double GaussianMixtureCutoff(double[][] v, int channels, int samples)
-    {
-        var totals = new double[samples];
-        for (int s = 0; s < samples; s++)
-        {
-            for (int c = 0; c < channels; c++)
-            {
-                totals[s] += v[c][s];
-            }
-        }
-
-        while (totals.Length >= 2)
-        {
-            int[] labels = TwoComponentGaussianMixture(totals);
-            double[] first = totals.Where((_, i) => labels[i] == 0).ToArray();
-            double[] second = totals.Where((_, i) => labels[i] == 1).ToArray();
-            if (first.Length == 0 || second.Length == 0)
-            {
-                break;
-            }
-
-            // Ties keep the first component for both roles, as numpy argmax/argmin do: the means then coincide.
-            double[] larger = second.Length > first.Length ? second : first;
-            double[] smaller = second.Length < first.Length ? second : first;
-            double mean = larger.Average();
-            double sd = Math.Sqrt(StatisticsHelper.PopulationVariance(larger));
-            if (Math.Abs(mean - smaller.Average()) < 4.0 * sd || larger.Length == smaller.Length)
-            {
-                break;
-            }
-
-            totals = larger;
-        }
-
-        double cutoff = Math.Truncate(totals.Average() + (2.0 * Math.Sqrt(StatisticsHelper.PopulationVariance(totals))));
-        return Math.Max(cutoff, 100.0 * channels);
-    }
-
-    /// <summary>
-    /// Hard labels of a one-dimensional two-component Gaussian mixture fitted by EM, initialised from the optimal
-    /// two-means split (scikit-learn <c>GaussianMixture</c> defaults: k-means initialisation, reg_covar 1e-6,
-    /// tolerance 1e-3 on the mean log-likelihood, at most 100 iterations).
-    /// </summary>
-    internal static int[] TwoComponentGaussianMixture(double[] values)
-    {
-        const double RegCovar = 1e-6;
-        int n = values.Length;
-        double[] sorted = values.OrderBy(x => x).ToArray();
-        double grandTotal = sorted.Sum();
-        double leftSum = 0.0;
-        double bestScore = double.NegativeInfinity;
-        double threshold = sorted[0];
-        for (int i = 1; i < n; i++)
-        {
-            // Maximising the between-group sum of squares minimises the two-means inertia.
-            leftSum += sorted[i - 1];
-            double rightSum = grandTotal - leftSum;
-            double score = (leftSum * leftSum / i) + (rightSum * rightSum / (n - i));
-            if (score > bestScore)
-            {
-                bestScore = score;
-                threshold = sorted[i - 1];
-            }
-        }
-
-        var responsibility = new double[n]; // of component 1
-        for (int i = 0; i < n; i++)
-        {
-            responsibility[i] = values[i] > threshold ? 1.0 : 0.0;
-        }
-
-        var weight = new double[2];
-        var mean = new double[2];
-        var variance = new double[2];
-        double previousBound = double.NegativeInfinity;
-        for (int iteration = 0; iteration < 100; iteration++)
-        {
-            for (int g = 0; g < 2; g++)
-            {
-                double mass = 1e-15, sum = 0.0;
-                for (int i = 0; i < n; i++)
-                {
-                    double p = g == 1 ? responsibility[i] : 1.0 - responsibility[i];
-                    mass += p;
-                    sum += p * values[i];
-                }
-
-                mean[g] = sum / mass;
-                double squared = 0.0;
-                for (int i = 0; i < n; i++)
-                {
-                    double p = g == 1 ? responsibility[i] : 1.0 - responsibility[i];
-                    squared += p * (values[i] - mean[g]) * (values[i] - mean[g]);
-                }
-
-                variance[g] = (squared / mass) + RegCovar;
-                weight[g] = mass / n;
-            }
-
-            double bound = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                double log0 = LogWeightedNormal(values[i], weight[0], mean[0], variance[0]);
-                double log1 = LogWeightedNormal(values[i], weight[1], mean[1], variance[1]);
-                double logTotal = StatisticsHelper.LogAddExp(log0, log1);
-                responsibility[i] = Math.Exp(log1 - logTotal);
-                bound += logTotal / n;
-            }
-
-            if (Math.Abs(bound - previousBound) < 1e-3)
-            {
-                break;
-            }
-
-            previousBound = bound;
-        }
-
-        return responsibility.Select(p => p > 0.5 ? 1 : 0).ToArray();
-
-        static double LogWeightedNormal(double x, double weight, double mean, double variance)
-            => Math.Log(weight) - (0.5 * (Math.Log(2.0 * Math.PI * variance) + ((x - mean) * (x - mean) / variance)));
     }
 
     /// <summary>
@@ -3291,8 +3240,7 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Selects how each bootstrap replicate of the mutational catalog is resampled in
     /// <see cref="BootstrapExposures"/>. The schemes differ in whether the total mutational burden N = Σ catalog
-    /// is held fixed and in the per-channel variance. Samplers are ports of NumPy's
-    /// <c>random/src/distributions/distributions.c</c>.
+    /// is held fixed and in the per-channel variance. Samplers are ports of NumPy's (<see cref="NumPyDistributions"/>).
     /// </summary>
     public enum BootstrapResampling
     {
@@ -3383,13 +3331,19 @@ public static partial class OncologyAnalyzer
     /// The bootstrap resampling scheme: <see cref="BootstrapResampling.Multinomial"/> (default, fixed N),
     /// <see cref="BootstrapResampling.Poisson"/> or <see cref="BootstrapResampling.Binomial"/>.
     /// </param>
+    /// <param name="stream">
+    /// Random stream of the resampling, see <see cref="ResampleCatalogs"/>. With
+    /// <see cref="RandomStream.NumPyRandomState"/> and <see cref="BootstrapResampling.Binomial"/> the replicates are
+    /// those of MSA <c>run_NNLS.py --seed</c>.
+    /// </param>
     /// <returns>One <see cref="ExposureConfidenceInterval"/> per signature, in signature order.</returns>
     /// <exception cref="ArgumentNullException">Any argument (or a signature vector) is null.</exception>
     /// <exception cref="ArgumentException">
     /// No signatures, ragged signatures, catalog length ≠ channel count, or a negative catalog count.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// replicates &lt; 1, confidence outside (0, 1), or an unrecognised <paramref name="resampling"/> value.
+    /// replicates &lt; 1, confidence outside (0, 1), an unrecognised <paramref name="resampling"/> or
+    /// <paramref name="stream"/> value, or a negative <paramref name="seed"/> with a NumPy stream.
     /// </exception>
     public static IReadOnlyList<ExposureConfidenceInterval> BootstrapExposures(
         IReadOnlyList<int> catalog,
@@ -3397,99 +3351,30 @@ public static partial class OncologyAnalyzer
         int replicates = DefaultBootstrapReplicates,
         double confidence = DefaultBootstrapConfidence,
         int seed = DefaultBootstrapSeed,
-        BootstrapResampling resampling = BootstrapResampling.Multinomial)
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet)
     {
-        ArgumentNullException.ThrowIfNull(catalog);
-        int channelCount = ValidateSignatures(signatures);
-
-        if (catalog.Count != channelCount)
-        {
-            throw new ArgumentException(
-                $"Catalog length ({catalog.Count}) must equal the signature channel count ({channelCount}).",
-                nameof(catalog));
-        }
-
-        if (replicates < 1)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(replicates), replicates, "At least one bootstrap replicate is required.");
-        }
-
         if (double.IsNaN(confidence) || confidence <= 0.0 || confidence >= 1.0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(confidence), confidence, "Confidence must be in the open interval (0, 1).");
         }
 
-        if (!Enum.IsDefined(resampling))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(resampling), resampling, "Unrecognised bootstrap resampling scheme.");
-        }
-
-        // Observed counts and total N = Σ catalog (the multinomial sample size).
-        long total = 0;
-        var observed = new double[channelCount];
-        for (int k = 0; k < channelCount; k++)
-        {
-            int count = catalog[k];
-            if (count < 0)
-            {
-                throw new ArgumentException("Catalog counts cannot be negative.", nameof(catalog));
-            }
-
-            observed[k] = count;
-            total += count;
-        }
-
-        int signatureCount = signatures.Count;
-
-        // Point estimate: NNLS exposures of the observed (un-resampled) catalog (Senkin 2021; Huang 2018).
-        IReadOnlyList<double> pointEstimate = FitSignatures(observed, signatures).Exposures;
-
-        // Per-signature bootstrap exposure distributions.
-        var replicateExposures = new double[signatureCount][];
-        for (int j = 0; j < signatureCount; j++)
-        {
-            replicateExposures[j] = new double[replicates];
-        }
-
-        var random = new Random(seed);
-        var resampled = new double[channelCount];
-        for (int rep = 0; rep < replicates; rep++)
-        {
-            switch (resampling)
-            {
-                case BootstrapResampling.Poisson:
-                    PoissonResample(observed, random, resampled);
-                    break;
-                case BootstrapResampling.Binomial:
-                    BinomialResample(observed, total, random, resampled);
-                    break;
-                default:
-                    MultinomialResample(observed, total, random, resampled);
-                    break;
-            }
-
-            IReadOnlyList<double> exposures = FitSignatures(resampled, signatures).Exposures;
-            for (int j = 0; j < signatureCount; j++)
-            {
-                replicateExposures[j][rep] = exposures[j];
-            }
-        }
+        SignatureExposureBootstrap bootstrap = BootstrapExposureReplicates(
+            catalog, signatures, replicates, seed, resampling, stream);
 
         double lowerProbability = (1.0 - confidence) / 2.0;
         double upperProbability = 1.0 - lowerProbability;
 
-        var intervals = new ExposureConfidenceInterval[signatureCount];
-        for (int j = 0; j < signatureCount; j++)
+        var intervals = new ExposureConfidenceInterval[signatures.Count];
+        for (int j = 0; j < intervals.Length; j++)
         {
-            double[] distribution = replicateExposures[j];
+            IReadOnlyList<double> distribution = bootstrap.Exposures[j];
             double mean = distribution.Average();
             double lower = StatisticsHelper.SampleQuantileType7(distribution, lowerProbability);
             double upper = StatisticsHelper.SampleQuantileType7(distribution, upperProbability);
             intervals[j] = new ExposureConfidenceInterval(
-                pointEstimate[j], mean, lower, upper, confidence);
+                bootstrap.PointEstimate[j], mean, lower, upper, confidence);
         }
 
         return intervals;
@@ -3569,68 +3454,10 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary>
-    /// Samples a Poisson(lambda) variate as NumPy <c>random_poisson</c>: the multiplication-of-uniforms method
-    /// (Knuth, TAOCP Vol. 2, §3.4.1) for lambda &lt; 10 and Hörmann's transformed rejection PTRS
-    /// (<i>Insurance: Mathematics and Economics</i> 12, 1993, 39–45) for lambda ≥ 10. The multiplication method
-    /// alone cannot be used for large means: e^(−lambda) underflows to 0 near lambda = 745 and the variate
-    /// saturates there. lambda ≤ 0 returns 0.
-    /// </summary>
+    // Without a uniform for a certain outcome, unlike NumPy, so that the seeded .NET streams stay as they were.
     internal static long SamplePoisson(double lambda, Random random)
-    {
-        if (lambda <= 0.0)
-        {
-            return 0;
-        }
+        => lambda <= 0.0 ? 0 : NumPyDistributions.Poisson(lambda, random.NextDouble);
 
-        if (lambda < 10.0)
-        {
-            double limit = Math.Exp(-lambda);
-            long count = 0;
-            double product = random.NextDouble();
-            while (product > limit)
-            {
-                count++;
-                product *= random.NextDouble();
-            }
-
-            return count;
-        }
-
-        double b = 0.931 + (2.53 * Math.Sqrt(lambda));
-        double a = -0.059 + (0.02483 * b);
-        double inverseAlpha = 1.1239 + (1.1328 / (b - 3.4));
-        double vr = 0.9277 - (3.6224 / (b - 2));
-
-        while (true)
-        {
-            double u = random.NextDouble() - 0.5;
-            double v = random.NextDouble();
-            double us = 0.5 - Math.Abs(u);
-            long k = (long)Math.Floor((((2 * a / us) + b) * u) + lambda + 0.43);
-            if (us >= 0.07 && v <= vr)
-            {
-                return k;
-            }
-
-            if (k < 0 || (us < 0.013 && v > us))
-            {
-                continue;
-            }
-
-            if (Math.Log(v) + Math.Log(inverseAlpha) - Math.Log((a / (us * us)) + b)
-                <= StatisticsHelper.LogPoissonRangeProbability(k, k, lambda))
-            {
-                return k;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Samples a Binomial(n, p) variate as NumPy <c>random_binomial</c>: inversion when n·min(p, 1 − p) ≤ 30,
-    /// otherwise the BTPE rejection algorithm (Kachitvichyanukul &amp; Schmeiser, <i>CACM</i> 31, 1988, 216–222).
-    /// The expected cost does not grow with n.
-    /// </summary>
     internal static long SampleBinomial(long n, double p, Random random)
     {
         if (n == 0 || p <= 0.0)
@@ -3638,179 +3465,7 @@ public static partial class OncologyAnalyzer
             return 0;
         }
 
-        if (p >= 1.0)
-        {
-            return n;
-        }
-
-        double r = p <= 0.5 ? p : 1.0 - p;
-        long y = r * n <= 30.0 ? SampleBinomialInversion(n, r, random) : SampleBinomialBtpe(n, r, random);
-        return p <= 0.5 ? y : n - y;
-    }
-
-    /// <summary>NumPy <c>random_binomial_inversion</c> (p ≤ 0.5, n·p ≤ 30): sequential search of the CDF.</summary>
-    private static long SampleBinomialInversion(long n, double p, Random random)
-    {
-        double q = 1.0 - p;
-        double qn = Math.Exp(n * StatisticsHelper.Log1P(-p));
-        double np = n * p;
-        long bound = (long)Math.Min(n, np + (10.0 * Math.Sqrt((np * q) + 1)));
-
-        long x = 0;
-        double px = qn;
-        double u = random.NextDouble();
-        while (u > px)
-        {
-            x++;
-            if (x > bound)
-            {
-                x = 0;
-                px = qn;
-                u = random.NextDouble();
-            }
-            else
-            {
-                u -= px;
-                px = ((n - x + 1) * p * px) / (x * q);
-            }
-        }
-
-        return x;
-    }
-
-    /// <summary>
-    /// NumPy <c>random_binomial_btpe</c> for r ≤ 0.5 and n·r &gt; 30: triangle / parallelogram / exponential-tail
-    /// envelope (steps 10–40) with squeeze and Stirling-corrected acceptance tests (steps 50–52).
-    /// </summary>
-    private static long SampleBinomialBtpe(long n, double r, Random random)
-    {
-        double q = 1.0 - r;
-        double fm = (n * r) + r;
-        long m = (long)Math.Floor(fm);
-        double p1 = Math.Floor((2.195 * Math.Sqrt(n * r * q)) - (4.6 * q)) + 0.5;
-        double xm = m + 0.5;
-        double xl = xm - p1;
-        double xr = xm + p1;
-        double c = 0.134 + (20.5 / (15.3 + m));
-        double a = (fm - xl) / (fm - (xl * r));
-        double laml = a * (1.0 + (a / 2.0));
-        a = (xr - fm) / (xr * q);
-        double lamr = a * (1.0 + (a / 2.0));
-        double p2 = p1 * (1.0 + (2.0 * c));
-        double p3 = p2 + (c / laml);
-        double p4 = p3 + (c / lamr);
-        double nrq = n * r * q;
-
-        while (true)
-        {
-            double u = random.NextDouble() * p4;
-            double v = random.NextDouble();
-            long y;
-            if (u <= p1)
-            {
-                return (long)Math.Floor(xm - (p1 * v) + u); // triangular region: immediate accept
-            }
-
-            if (u <= p2)
-            {
-                double x = xl + ((u - p1) / c);
-                v = (v * c) + 1.0 - (Math.Abs(m - x + 0.5) / p1);
-                if (v > 1.0)
-                {
-                    continue;
-                }
-
-                y = (long)Math.Floor(x);
-            }
-            else if (u <= p3)
-            {
-                if (v == 0.0)
-                {
-                    continue;
-                }
-
-                y = (long)Math.Floor(xl + (Math.Log(v) / laml));
-                if (y < 0)
-                {
-                    continue;
-                }
-
-                v = v * (u - p2) * laml;
-            }
-            else
-            {
-                if (v == 0.0)
-                {
-                    continue;
-                }
-
-                y = (long)Math.Floor(xr - (Math.Log(v) / lamr));
-                if (y > n)
-                {
-                    continue;
-                }
-
-                v = v * (u - p3) * lamr;
-            }
-
-            long k = Math.Abs(y - m);
-            if (k <= 20 || k >= (nrq / 2.0) - 1)
-            {
-                // Explicit evaluation of f(y)/f(m).
-                double s = r / q;
-                double g = s * (n + 1);
-                double f = 1.0;
-                for (long i = m + 1; i <= y; i++)
-                {
-                    f *= (g / i) - s;
-                }
-
-                for (long i = y + 1; i <= m; i++)
-                {
-                    f /= (g / i) - s;
-                }
-
-                if (v <= f)
-                {
-                    return y;
-                }
-
-                continue;
-            }
-
-            double rho = (k / nrq) * ((((k * ((k / 3.0) + 0.625)) + 0.16666666666666666) / nrq) + 0.5);
-            double t = -(double)k * k / (2 * nrq);
-            double logV = Math.Log(v);
-            if (logV < t - rho)
-            {
-                return y;
-            }
-
-            if (logV > t + rho)
-            {
-                continue;
-            }
-
-            double x1 = y + 1.0;
-            double f1 = m + 1.0;
-            double z = n + 1.0 - m;
-            double w = n - y + 1.0;
-            double bound = (xm * Math.Log(f1 / x1))
-                + ((n - m + 0.5) * Math.Log(z / w))
-                + ((y - m) * Math.Log(w * r / (x1 * q)))
-                + BtpeStirlingCorrection(f1) + BtpeStirlingCorrection(z)
-                - BtpeStirlingCorrection(x1) - BtpeStirlingCorrection(w); // signs as NumPy (corrects the 1988 paper)
-            if (logV <= bound)
-            {
-                return y;
-            }
-        }
-    }
-
-    private static double BtpeStirlingCorrection(double x)
-    {
-        double x2 = x * x;
-        return (13860.0 - ((462.0 - ((132.0 - ((99.0 - (140.0 / x2)) / x2)) / x2)) / x2)) / x / 166320.0;
+        return p >= 1.0 ? n : NumPyDistributions.Binomial(n, p, random.NextDouble);
     }
 
     #endregion

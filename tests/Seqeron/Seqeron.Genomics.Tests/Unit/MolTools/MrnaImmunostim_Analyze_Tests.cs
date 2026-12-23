@@ -9,6 +9,7 @@
 // The aggregate Low / Elevated / High rule (INV-13) is ASSUMPTION A7 of the TestSpec (a transparent decision table, not a validated score):
 // its tests are labelled Category("Assumption") and are never MUST statements about biology.
 
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaImmunostim_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;
@@ -150,8 +151,9 @@ public class MrnaImmunostim_Analyze_Tests
     {
         string rna = Rows.Rna("panhandle-3p-overhang2");
 
-        Assert.That(Run(rna).Risk, Is.EqualTo(Run(rna).Risk), "INV-14");
-        Assert.That(Run(rna).DsRna, Is.EqualTo(Run(rna).DsRna), "INV-14");
+        ImmunostimReport first = Run(rna), second = Run(rna);
+        Assert.That(second.Risk, Is.EqualTo(first.Risk), "INV-14");
+        Assert.That(second.DsRna, Is.EqualTo(first.DsRna), "INV-14");
         ImmunostimReport e = Run("");
         Assert.That((e.Motifs.Count, e.Uridines.Uridines, e.DsRna.LongestUninterruptedHelix, e.Cpg.CgCount, e.RigI5pppRisk, e.ThreePrimeExtensionHazard),
             Is.EqualTo((0, 0, 0, 0, false, false)), "INV-14: empty input gives the all-zero profile");

@@ -202,3 +202,7 @@ Sources opened: selscan 3.2.0 source (`selscan-data.cpp`, `stats/ihs.cpp`, `stat
 - XP-EHH: two defined variants (scikit-allel, selscan). selscan removes pooled-monomorphic sites before integrating, which changes the gaps; this is reproduced.
 - rehh: `integrate` differs from the trapezoid rule (interpolated last segment, area above the limit); unphased EHH is the fraction of core-homozygous individuals homozygous over the window; Rsb centres on the median, XP-EHH on the mean.
 - Not reproduced by rehh itself: wholly missing haplogroup (see 6.3).
+
+## R3-WP-E: accessibility-based distances (2026-12-23)
+
+scikit-allel 1.3.13 (installed source, `allel/stats/selection.py`): `compute_ihh_gaps(pos, map_pos, gap_scale, max_gap, is_accessible)` - with `is_accessible` the gaps are `diff(map_pos) * accessible_gaps / physical_gaps` (accessible_gaps[i-1] = `count_nonzero(is_accessible[pos[i-1]-1:pos[i]-1])`, positions 1-based, mask longer than `pos[-1]`), the `gap_scale` rescaling is an `elif` and is skipped, `max_gap` marks `physical_gaps > max_gap` as -1 afterwards. `ihs` and `xpehh` are the only callers. Oracle runs: `allel.ihs(min_maf=0, include_edges)` (sign reversed) and `allel.xpehh` with random masks, gap_scale in {20000, None, 5000}, max_gap in {200000, None, 40000}, 4 x 60 data sets: all finite values agree (<= 1e-9 relative), identical undefined markers.

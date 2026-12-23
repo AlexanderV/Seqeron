@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_disembl",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictDisEmbl",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470",
+  "description": "DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side DisEMBL source directory; default: environment variable SEQERON_DISEMBL_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "hotLoops": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "remark465": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "hotLoops",
+      "remark465"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "DisEMBL headers is third-party licensed and not bundled: give parametersDirectory or set SEQERON_DISEMBL_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "DisEMBL headers not usable under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ten residues (synthetic DisEMBL weights)",
+      "input": {
+        "sequence": "MKVLAAGIVG",
+        "parametersDirectory": "/opt/DisEMBL-1.4/"
+      },
+      "output": {
+        "hotLoops": [
+          0.260411,
+          0.266665,
+          0.261669,
+          0.257689,
+          0.25547,
+          0.247609,
+          0.234266,
+          0.243349,
+          0.234216,
+          0.226163
+        ],
+        "remark465": [
+          0.488903,
+          0.476034,
+          0.442559,
+          0.447852,
+          0.451922,
+          0.430454,
+          0.483543,
+          0.498609,
+          0.540056,
+          0.563655
+        ]
+      }
+    }
+  ]
+}

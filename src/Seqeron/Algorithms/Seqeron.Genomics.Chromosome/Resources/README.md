@@ -1,9 +1,10 @@
-# Bundled alpha-satellite reference consensus monomers
+# Bundled satellite reference consensus sequences
 
 | File | Content | Loader |
 |------|---------|--------|
 | `AlphaSatelliteFamilyReference.fasta` | 37 family-resolved monomers: 23 derived from T2T-CHM13v2.0 (CC0), 14 published by Altemose et al. 2022 (CC BY 4.0) (default reference) | `LoadSuprachromosomalFamilyReference()` |
 | `AlphaSatelliteReference.fasta` | 3 Dfam monomers, A/B type only | `LoadBundledAlphaSatelliteReference()` |
+| `SatelliteReference.fasta` | 19 Dfam consensus sequences of the other human satellites, and (CATTC)n | used by `FindHeterochromatinRegions` |
 
 # AlphaSatelliteReference.fasta (Dfam)
 
@@ -108,3 +109,13 @@ is followed by the first half of the other. La has five undetermined bases (N), 
   profile file, and no region of the CC0 annotation is labelled SF18.
 - Neighbouring layers differ by few bases (SF7 and the Na class of SF8, SF9-SF11, SF12 and SF13): single monomers are less certain
   than arrays.
+
+# SatelliteReference.fasta
+
+Consensus sequences of human satellites, one line each, with the class that `FindHeterochromatinRegions` reports. Copied verbatim from the
+`consensus_sequence` field of the Dfam REST API (`https://dfam.org/api/families/<acc>`) on 2026-12-23; Dfam is CC0 (see above).
+
+`CATTCn` is no Dfam record: 34 copies of CATTC, the unit of satellite 3 (Altemose et al. 2014, doi:10.1371/journal.pcbi.1003628).
+
+Classes: SAR = satellite 1A and HSATI = satellite 1B as in Altemose et al. 2022. HSAT6 is given to satellite 1B, because on CHM13v2.0 it covers the
+AT-rich part of the annotated satellite 1B units. Validation: `docs/algorithms/Chromosome_Analysis/Heterochromatin_Regions.md`.
