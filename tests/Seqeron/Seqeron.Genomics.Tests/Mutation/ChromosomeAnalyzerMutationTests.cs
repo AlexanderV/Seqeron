@@ -741,7 +741,7 @@ public class ChromosomeAnalyzerMutationTests
 
         r.AtContent.Should().BeApproximately(0.0, 1e-9, "no A/T bases");
         r.IsAlphaSatellite.Should().BeFalse(
-            "periodicity alone is insufficient — alpha satellite must also be AT-rich (>50%)");
+            "a GC dinucleotide repeat has no homology to alpha satellite");
     }
 
     [Test]

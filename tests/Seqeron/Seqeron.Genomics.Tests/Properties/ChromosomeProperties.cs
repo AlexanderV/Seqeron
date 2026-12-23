@@ -2158,24 +2158,23 @@ public class ChromosomeProperties
     private const int AlphaMonomer = ChromosomeAnalyzer.AlphaSatelliteMonomerLength; // 171
     private const string CenpBInstance = "CTTCGTTGGAAACGGGA"; // a valid CENP-B box (Y=C, R=A), 17 bp
 
-    /// <summary>Builds an AT-rich 171-bp monomer carrying a CENP-B box at its 5' end, repeated m times.</summary>
+    /// <summary>m copies of the D1 consensus monomer (one CENP-B box) with ~5 % random substitutions, on either strand.</summary>
     private static string BuildAlphaSatellite(int seed, int m)
     {
         var rng = new Random(seed);
-        // 70%-AT filler so the overall AT content clears the >0.50 alpha-satellite gate.
-        char[] atRich = { 'A', 'A', 'T', 'T', 'A', 'T', 'G', 'C', 'A', 'T' };
-        var filler = new char[AlphaMonomer - CenpBInstance.Length];
-        for (int i = 0; i < filler.Length; i++) filler[i] = atRich[rng.Next(atRich.Length)];
-        string monomer = CenpBInstance + new string(filler);
-        return string.Concat(Enumerable.Repeat(monomer, m));
+        char[] monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(r => r.Name == "D1").Sequence.ToCharArray();
+        for (int i = 0; i < AlphaMonomer; i++)
+            if (rng.Next(20) == 0) monomer[i] = "ACGT"[rng.Next(4)];
+        string array = string.Concat(Enumerable.Repeat(new string(monomer), m));
+        return rng.Next(2) == 0 ? array : DnaSequence.GetReverseComplementString(array);
     }
 
     private static Arbitrary<string> AlphaSatelliteArbitrary() =>
         (from seed in Gen.Choose(1, 1_000_000) from m in Gen.Choose(3, 5) select BuildAlphaSatellite(seed, m)).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R): when a sequence is called alpha-satellite, its detected monomer period is ≈ 171 bp
-    /// (within the ±5 bp tolerance window). Exercised on AT-rich 171-bp monomer tandems.
+    /// INV-1 (R): exact tandem copies of an alpha-satellite monomer (~5 % diverged from D1) are called
+    /// alpha-satellite with the 171-bp monomer period.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AlphaSatellite_Period_NearMonomerLength()
@@ -2183,9 +2182,8 @@ public class ChromosomeProperties
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
-            if (!r.IsAlphaSatellite) return true.ToProperty();
-            return (r.BestPeriod >= AlphaMonomer - 5 && r.BestPeriod <= AlphaMonomer + 5)
-                .Label($"alpha-satellite period {r.BestPeriod} not ≈ {AlphaMonomer}");
+            return (r.IsAlphaSatellite && r.BestPeriod == AlphaMonomer)
+                .Label($"detected {r.IsAlphaSatellite}, period {r.BestPeriod}");
         });
     }
 
@@ -2198,7 +2196,7 @@ public class ChromosomeProperties
     {
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
-            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq);
+            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq).Concat(ChromosomeAnalyzer.FindReverseCenpBBoxes(seq)).ToList();
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
             bool ok = boxes.All(p => p >= 0 && p + CenpBInstance.Length <= seq.Length)
                       && r.CenpBBoxCount == boxes.Count;
