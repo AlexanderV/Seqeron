@@ -348,10 +348,13 @@ public sealed partial class Plan7ProfileHmm
     /// is already ≤ F2; P ≤ F2), Forward against the filter-HMM null (P ≤ F3). An uncalibrated profile (no STATS lines) cannot compute
     /// P-values and passes. Thresholds default to <c>hmmsearch</c>'s.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A filter limit is NaN.</exception>
     public HmmerFilterResult RunHmmerFilters(string sequence, Plan7SearchOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var o = options ?? new Plan7SearchOptions();
+        if (double.IsNaN(o.F1) || double.IsNaN(o.F2) || double.IsNaN(o.F3))
+            throw new ArgumentOutOfRangeException(nameof(options), "The filter limits F1, F2 and F3 must be numbers.");
         int n = sequence.Length;
         if (n == 0 || !o.HmmerFilters || Statistics is not { } st)
             return new HmmerFilterResult(true, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);

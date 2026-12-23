@@ -18,7 +18,11 @@ namespace Seqeron.Genomics.Oncology;
 /// (<c>tanh</c> hidden layers, optional MHCflurry "with-skip-connections" densenet wiring, <c>sigmoid</c> output);</description></item>
 /// <item><description>map the [0,1] output to IC50 (nM) via <c>IC50 = 50000^(1 − output)</c> (<c>regression_target.to_ic50</c>);</description></item>
 /// <item><description>aggregate an ensemble of networks by the geometric mean of the per-network IC50s
-/// (the default <c>centrality_measure="mean"</c> applied in log space: <c>exp(mean(log(ic50)))</c>).</description></item>
+/// (the default <c>centrality_measure="mean"</c> applied in log space: <c>exp(mean(log(ic50)))</c>);</description></item>
+/// <item><description>optionally map the ensemble IC50 to MHCflurry's per-allele <b>percent rank</b>
+/// (<c>prediction_percentile</c>: the percentile of the IC50 among the IC50s that the allele predicts for random
+/// peptides; lower = stronger binder) with the caller-supplied <c>percent_ranks.csv</c> of the model release
+/// (<see cref="LoadPercentRankTable(Stream)"/>, <see cref="PredictPercentRank"/>, <see cref="PredictIc50AndPercentRank"/>).</description></item>
 /// </list>
 /// <para>
 /// <b>Input contract.</b> The prediction entry points accept what <c>Class1AffinityPredictor.predict(throw=True)</c>
@@ -34,7 +38,9 @@ namespace Seqeron.Genomics.Oncology;
 /// <c>amino_acid.py</c> (BLOSUM62, amino-acid order <c>ACDEFGHIKLMNPQRSTVWYX</c>),
 /// <c>encodable_sequences.py</c> (<c>left_pad_centered_right_pad</c>), <c>class1_neural_network.py</c>
 /// (<c>make_network</c>, <c>predict</c>), <c>regression_target.py</c> (<c>to_ic50</c>),
-/// <c>ensemble_centrality.py</c> (<c>mean</c>), and the <c>models_class1_pan</c> (release 20200610) network
+/// <c>ensemble_centrality.py</c> (<c>mean</c>), <c>percent_rank_transform.py</c> /
+/// <c>histogram_percent_rank_transform.py</c> (the percent-rank transform, implemented once in
+/// <see cref="PercentRankTable"/>), and the <c>models_class1_pan</c> (release 20200610) network
 /// architecture/weights. O'Donnell, Rubinsteyn, Laserson, "MHCflurry 2.0", Cell Systems 11(1):42-48.e7 (2020),
 /// doi:10.1016/j.cels.2020.06.010. The bundled pseudosequence table and the Apache NOTICE are under
 /// <c>Resources/</c>.
@@ -43,7 +49,9 @@ namespace Seqeron.Genomics.Oncology;
 /// <b>Bundling.</b> The 37-residue allele pseudosequence table is bundled as an embedded resource. The trained
 /// weight ensemble is large (~80 MB across the 10-network <c>models_class1_pan</c> ensemble), so the weights are
 /// <b>not</b> embedded; they are loaded from a caller-supplied MHCflurry weight pack stream (see
-/// <see cref="LoadWeightPack(Stream)"/> / the pack format documented there). This keeps the existing
+/// <see cref="LoadWeightPack(Stream)"/> / the pack format documented there); the per-allele percent-rank table
+/// (<c>percent_ranks.csv</c>, 83 MB, 6,417 allele columns) is likewise caller-supplied
+/// (<see cref="LoadPercentRankTable(Stream)"/>). This keeps the existing
 /// <see cref="OncologyAnalyzer.ClassifyBindingAffinity(double)"/> classification and defaults unchanged; the
 /// neural predictor is strictly opt-in.
 /// </para>
@@ -867,6 +875,112 @@ public static class MhcflurryAffinityPredictor
     {
         double ic50 = PredictIc50(networks, peptide, allele);
         return (ic50, OncologyAnalyzer.ClassifyBindingAffinity(ic50));
+    }
+
+    #endregion
+
+    #region Percent rank (class1_affinity_predictor.percentile_ranks / predict_to_dataframe)
+
+    /// <summary>
+    /// Loads the model release's per-allele percent-rank table (<c>percent_ranks.csv</c> of
+    /// <c>models_class1_pan.selected.20200610</c>, 83 MB, 6,417 allele columns, 1,000 IC50 bin edges 1 .. 50,000 nM) from
+    /// a stream. The file is the caller's data: nothing is bundled. The table is read and validated by
+    /// <see cref="PercentRankTable.Read"/> (the one implementation of
+    /// the transform), with the bundled <see cref="GetAllelePseudosequences"/> table as the allele → pseudosequence map,
+    /// so that an allele without a column of its own is ranked with the column of an allele that has the identical
+    /// pseudosequence, as <c>Class1AffinityPredictor.percent_rank_calibrated_allele</c> does (for example
+    /// <c>HLA-A*24:02</c> uses <c>HLA-A*24:01</c>).
+    /// <para>
+    /// The stream is read as UTF-8 text and left open. Allele names are used exactly as written in the file and in the
+    /// bundled table (<c>HLA-A*02:01</c>); like <see cref="PredictIc50(IReadOnlyList{Network}, string, string)"/> this
+    /// does not apply MHCflurry's <c>normalize_allele_name</c> (the model-directory entry point of MHC-WEIGHTS-001
+    /// does). Source: <c>class1_affinity_predictor.py</c> (<c>load</c>, <c>percentile_ranks</c>),
+    /// <c>histogram_percent_rank_transform.py</c> (<c>from_series</c>: <c>cdf = series.values</c>,
+    /// <c>bin_edges = series.index.values[1:-1]</c>), MHCflurry 2.0.6 / 2.5.45 (Apache-2.0).
+    /// </para>
+    /// </summary>
+    /// <param name="percentRanksCsv">The <c>percent_ranks.csv</c> stream.</param>
+    /// <returns>The percent-rank table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="percentRanksCsv"/> is null.</exception>
+    /// <exception cref="InvalidDataException">The file is empty, truncated or malformed (see <see cref="PercentRankTable.Read"/>).</exception>
+    public static PercentRankTable LoadPercentRankTable(Stream percentRanksCsv)
+    {
+        ArgumentNullException.ThrowIfNull(percentRanksCsv);
+        using var reader = new StreamReader(
+            percentRanksCsv, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1 << 16, leaveOpen: true);
+        return PercentRankTable.Read(reader, GetAllelePseudosequences());
+    }
+
+    /// <summary>
+    /// The MHCflurry percent rank (0–100, lower = stronger binder) of an IC50 for an allele:
+    /// <c>min(cdf[searchsorted(bin_edges, ic50)], 100)</c> with the allele's own CDF column or its equal-pseudosequence
+    /// donor's (<c>Class1AffinityPredictor.percentile_ranks(affinities, allele=allele)</c>). <c>searchsorted</c> is a left
+    /// insertion, so an IC50 exactly equal to a bin edge belongs to the lower interval; an IC50 below the first edge
+    /// (1 nM; zero, negative or −∞ included) gets 0, an IC50 above the last edge (50,000 nM; +∞ included) gets the last
+    /// cumulative value (100 up to float noise: 99.99999999999996 for <c>HLA-B*07:02</c> of the 2020 release), exactly the
+    /// last edge gets the cumulative value before the last bin; NaN gives NaN. The percentile is a step function (no
+    /// interpolation) of the IC50.
+    /// <para>
+    /// The result is the percentile MHCflurry reports in <c>prediction_percentile</c>; thresholds applied to it (for
+    /// example <see cref="OncologyAnalyzer.ClassifyBindingRank"/>) remain the caller's choice.
+    /// </para>
+    /// </summary>
+    /// <param name="percentRanks">The table from <see cref="LoadPercentRankTable(Stream)"/>.</param>
+    /// <param name="ic50Nm">The IC50 in nM (any double; no range check, as in MHCflurry).</param>
+    /// <param name="allele">The allele name exactly as in the file / bundled table (<c>HLA-A*02:01</c>).</param>
+    /// <returns>The percent rank in [0, 100]; NaN for a NaN IC50.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="KeyNotFoundException">
+    /// The allele has no column and no equal-pseudosequence donor (MHCflurry: <c>ValueError</c> with <c>throw=True</c>;
+    /// <see cref="TryPredictPercentRank"/> is the <c>throw=False</c> variant).
+    /// </exception>
+    public static double PredictPercentRank(PercentRankTable percentRanks, double ic50Nm, string allele)
+    {
+        ArgumentNullException.ThrowIfNull(percentRanks);
+        ArgumentNullException.ThrowIfNull(allele);
+        return percentRanks.Transform(allele, ic50Nm);
+    }
+
+    /// <summary>
+    /// The <c>throw=False</c> variant of <see cref="PredictPercentRank"/>: <see langword="false"/> and a NaN
+    /// <paramref name="percentRank"/> (MHCflurry returns NaN and warns) for an allele without a transform.
+    /// </summary>
+    /// <param name="percentRanks">The table from <see cref="LoadPercentRankTable(Stream)"/>.</param>
+    /// <param name="ic50Nm">The IC50 in nM.</param>
+    /// <param name="allele">The allele name.</param>
+    /// <param name="percentRank">The percent rank, or NaN when <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> when the allele has a transform (own or donor).</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static bool TryPredictPercentRank(PercentRankTable percentRanks, double ic50Nm, string allele, out double percentRank)
+    {
+        ArgumentNullException.ThrowIfNull(percentRanks);
+        ArgumentNullException.ThrowIfNull(allele);
+        return percentRanks.TryTransform(allele, ic50Nm, out percentRank);
+    }
+
+    /// <summary>
+    /// Ensemble IC50 and its percent rank for one peptide / allele pair, as the <c>prediction</c> and
+    /// <c>prediction_percentile</c> columns of <c>Class1AffinityPredictor.predict_to_dataframe</c>: the percent rank is
+    /// that of the <b>ensemble</b> (geometric-mean) IC50, not of a single network. The peptide and allele are handled
+    /// exactly as in <see cref="PredictIc50(IReadOnlyList{Network}, string, string)"/>.
+    /// </summary>
+    /// <param name="networks">The network ensemble (from <see cref="LoadWeightPack(Stream)"/>).</param>
+    /// <param name="percentRanks">The table from <see cref="LoadPercentRankTable(Stream)"/>.</param>
+    /// <param name="peptide">Peptide sequence (5–15 standard residues).</param>
+    /// <param name="allele">MHCflurry allele name exactly as keyed in the bundled table.</param>
+    /// <returns>The ensemble IC50 (nM) and its percent rank.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The ensemble is empty, or the peptide has a non-standard residue.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The peptide length is outside [5, 15].</exception>
+    /// <exception cref="KeyNotFoundException">
+    /// The allele is not in the bundled pseudosequence table, or has no percent-rank transform (own or donor).
+    /// </exception>
+    public static (double Ic50Nm, double PercentRank) PredictIc50AndPercentRank(
+        IReadOnlyList<Network> networks, PercentRankTable percentRanks, string peptide, string allele)
+    {
+        ArgumentNullException.ThrowIfNull(percentRanks);
+        double ic50 = PredictIc50(networks, peptide, allele);
+        return (ic50, PredictPercentRank(percentRanks, ic50, allele));
     }
 
     #endregion

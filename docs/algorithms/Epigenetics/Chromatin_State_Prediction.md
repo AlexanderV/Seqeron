@@ -44,7 +44,7 @@ define chromatin states [1].
 ### 2.2 Core Model
 
 ChromHMM "explicitly models the presence or absence of each chromatin mark" [1]; raw
-signal is binarized before state learning (the `BinarizeBed`/`BinarizeBam` step) [2]. A
+signal is binarized before state learning (the `BinarizeBed`/`BinarizeBam` step, implemented here as `BinarizeBed`/`BinarizeBam`, section 5.3) [2]. A
 state is the combinatorial pattern of present marks. The Roadmap Epigenomics 15-state core
 model uses H3K4me3, H3K4me1, H3K36me3, H3K27me3, H3K9me3; the 18-state expanded model adds
 H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
@@ -261,6 +261,25 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
   `ToBrowserDenseBed` / `ToBrowserExpandedBed` (with the Roadmap 15/18-state colormaps).
 - MCP: `learn_chromatin_model`, `reorder_chromatin_model`, `compare_chromatin_models`, `chromatin_overlap_enrichment`,
   `chromatin_neighborhood_enrichment`, `chromatin_browser_bed`.
+
+**Also implemented (audit R2-A4), byte-equal to `ChromHMM.jar` v1.28 on synthetic inputs (`TestData/Epigenetics/ChromHmmPrep`):**
+
+- `BinarizeBed` / `BinarizeBam` (`EpigeneticsAnalyzer.BinarizeBed`, `BinarizeBam`, `BinarizeReads`): BED text and SAM text (BAM binary is the
+  IO-BAM reader's job) to the jar's per-cell, per-chromosome binary, `-t` signal and `-o` control-signal files. Options: `-b -n -s -e -p -f -g
+  -strictthresh -w -u -center -peaks -addchr -stacked -colfields -paired -mixed -splitcols -k -m -splitrows -j -i`, a single control for all marks or a
+  control per mark, the missing-mark value 2 and signal -1. The count threshold is the existing Poisson rule (`PoissonPresenceCount`).
+- `MergeBinary` (`-t binary|signal`, row splitting) and `ConvertGeneTable` (RefSeq-style and bigGenePred tables; TSS, TES, Gene, Exon, TSS window files
+  and TSS/TES anchors; `-w`, `-nobin`, `-noheader`, `-biggenepred`; the chromosome-length table is an explicit argument).
+- `StatePruning` (Euclidean or `-correlation`; nested `elim_N_<model>` initialization files, `Double.toString` number format) and `EvalSubset` (hard
+  states, segments or posterior input; the confusion file with `NumberFormat` rounding).
+- MCP: `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset`.
+
+**Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
+named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
+`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the log-domain posterior used here needs
+none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
+and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
+with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.
 
 **Outside this API:** ChromHMM's file-system layer (directory/gzip input, image and web-page output); callers pass the
 matrices and intervals. Binary files must be passed in ordinal file-name order to reproduce the jar's visiting order.

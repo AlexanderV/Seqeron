@@ -10,6 +10,11 @@
 //          49 cases x 10 networks, worst per-network relative difference 1.4e-6, ensemble 2.3e-7). The embedded
 //          single-network member is PAN-CLASS1-1-3ed9fb2d2dcc9803 (feedforward [512,512]); each single-net case
 //          below carries (numpy float64 IC50, mhcflurry model_pan_8 float32 IC50).
+// Percent rank (audit round 1, A1-10): MHCflurry histogram_percent_rank_transform.py / percent_rank_transform.py
+//          (cdf[numpy.searchsorted(bin_edges, x)], min 100, NaN -> NaN) and class1_affinity_predictor.py
+//          (percentile_ranks, percent_rank_calibrated_allele, predict_to_dataframe), 2.0.6 / 2.1.5 / 2.5.45.
+//          Oracle: tools/review/oracles/B26/mhc_percent_rank_oracle.py (numpy; `synthetic` prints the CSV text and every
+//          probe below, `real` the numbers of the [Explicit] test; both cross-checked against mhcflurry 2.5.45).
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -1125,32 +1130,450 @@ public class MhcflurryAffinityPredictor_PredictIc50_Tests
     // ---- the real 10-network ensemble (opt-in: the 80 MB pack is not in the repository) ----
 
     // Run with SEQERON_MHCFLURRY_WEIGHT_PACK=<path to a pack written by `mhc_nn_oracle.py pack` / MHC-WEIGHTS-001,
-    // sha256 23268304...6d3, 80,029,068 bytes>. It holds all ten models_class1_pan.selected.20200610 members,
-    // four of them with-skip-connections ([256,512,512], [256,512], [256,256,512], [256,512,512]) — the topology
-    // the embedded fixtures cannot cover with real weights. Review result (49 cases x 10 networks, local run):
-    // C# vs numpy float64 worst relative difference 3.6e-15 (ensemble) / 4.9e-15 (per network); C# vs real
-    // mhcflurry 2.5.45 (torch float32) 2.3e-7 (ensemble) / 1.4e-6 (per network). Expected values: mhcflurry
-    // Class1AffinityPredictor.predict `prediction` column.
-    [Explicit("Needs the 80 MB MHCflurry weight pack: set SEQERON_MHCFLURRY_WEIGHT_PACK to its path.")]
-    [TestCase("SIINFEKL", "HLA-A*02:01", 11927.158942)]
-    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.955126)]
-    [TestCase("NLVPMVATV", "HLA-A*02:01", 16.570970)]
-    [TestCase("ELAGIGILTV", "HLA-A*02:01", 83.553840)]
-    [TestCase("SIINFEKL", "HLA-B*07:02", 29061.957983)]
-    [TestCase("GILGF", "HLA-A*02:01", 22484.252412)]
-    [TestCase("GILGFVFTLTVPSER", "HLA-A*02:01", 32468.766330)]
-    [TestCase("FLRGRAYGL", "HLA-B*08:01", 37.905452)]
-    [TestCase("YFYFYFYFY", "HLA-B*40:01", 30875.029344)]
-    public void PredictIc50_RealTenNetworkEnsemble_MatchesMhcflurryPredictor(string peptide, string allele, double mhcflurryIc50)
+    // sha256 23268304...6d3, 80,029,068 bytes> and SEQERON_MHCFLURRY_PERCENT_RANKS=<path to the release's
+    // percent_ranks.csv, 83,090,609 bytes, 6,417 allele columns>. The pack holds all ten
+    // models_class1_pan.selected.20200610 members, four of them with-skip-connections ([256,512,512], [256,512],
+    // [256,256,512], [256,512,512]) — the topology the embedded fixtures cannot cover with real weights. Review result
+    // (49 cases x 10 networks, local run): C# vs numpy float64 worst relative difference 3.6e-15 (ensemble) / 4.9e-15
+    // (per network); C# vs real mhcflurry 2.5.45 (torch float32) 2.3e-7 (ensemble) / 1.4e-6 (per network).
+    // Expected values: mhcflurry Class1AffinityPredictor.predict_to_dataframe `prediction` and `prediction_percentile`
+    // columns (`mhc_percent_rank_oracle.py real --mhcflurry`). The percentile is a step function of the IC50: every
+    // case lies at least 1.0e-3 (relative) from a bin edge, 200 times the 5e-6 IC50 tolerance, so it must be reproduced
+    // exactly (1e-9 absolute). The last case has no column of its own (HLA-A*24:02 uses HLA-A*24:01, the only allele
+    // with that pseudosequence that has a column).
+    [Explicit("Needs the 80 MB MHCflurry weight pack and the 83 MB percent_ranks.csv: set SEQERON_MHCFLURRY_WEIGHT_PACK and SEQERON_MHCFLURRY_PERCENT_RANKS to their paths.")]
+    [TestCase("SIINFEKL", "HLA-A*02:01", 11927.158942, 6.296000000000002)]
+    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.955126, 0.09700000000000007)]
+    [TestCase("NLVPMVATV", "HLA-A*02:01", 16.570970, 0.06075000000000004)]
+    [TestCase("ELAGIGILTV", "HLA-A*02:01", 83.553840, 0.5357499999999995)]
+    [TestCase("SIINFEKL", "HLA-B*07:02", 29061.957983, 23.987000000000002)]
+    [TestCase("GILGF", "HLA-A*02:01", 22484.252412, 15.249750000000002)]
+    [TestCase("GILGFVFTLTVPSER", "HLA-A*02:01", 32468.766330, 71.24887500000001)]
+    [TestCase("FLRGRAYGL", "HLA-B*08:01", 37.905452, 0.004625)]
+    [TestCase("YFYFYFYFY", "HLA-B*40:01", 30875.029344, 18.679374999999997)]
+    [TestCase("SIINFEKL", "HLA-A*24:02", 22084.271712, 9.652375)]
+    public void PredictIc50_RealTenNetworkEnsemble_MatchesMhcflurryPredictor(
+        string peptide, string allele, double mhcflurryIc50, double mhcflurryPercentile)
     {
         string? path = Environment.GetEnvironmentVariable("SEQERON_MHCFLURRY_WEIGHT_PACK");
         Assert.That(path, Is.Not.Null.And.Not.Empty, "SEQERON_MHCFLURRY_WEIGHT_PACK is not set");
+        string? percentPath = Environment.GetEnvironmentVariable("SEQERON_MHCFLURRY_PERCENT_RANKS");
+        Assert.That(percentPath, Is.Not.Null.And.Not.Empty, "SEQERON_MHCFLURRY_PERCENT_RANKS is not set");
         using FileStream stream = File.OpenRead(path!);
         var nets = MhcflurryAffinityPredictor.LoadWeightPack(stream);
         Assert.That(nets, Has.Count.EqualTo(10));
+        using FileStream percentStream = File.OpenRead(percentPath!);
+        PercentRankTable percentRanks = MhcflurryAffinityPredictor.LoadPercentRankTable(percentStream);
+        Assert.That(percentRanks.Alleles, Has.Count.EqualTo(6417));
+        Assert.That(percentRanks.Edges, Has.Count.EqualTo(1000));
 
-        AssertRelClose(MhcflurryAffinityPredictor.PredictIc50(nets, peptide, allele), mhcflurryIc50, 5e-6,
-            $"10-network geometric-mean ensemble for {peptide}/{allele}");
+        var (ic50, percentRank) = MhcflurryAffinityPredictor.PredictIc50AndPercentRank(nets, percentRanks, peptide, allele);
+
+        Assert.Multiple(() =>
+        {
+            AssertRelClose(ic50, mhcflurryIc50, 5e-6, $"10-network geometric-mean ensemble for {peptide}/{allele}");
+            Assert.That(percentRank, Is.EqualTo(mhcflurryPercentile).Within(1e-9),
+                $"prediction_percentile of the 10-network ensemble for {peptide}/{allele}");
+        });
+    }
+
+    #endregion
+
+    #region Percent rank (audit round 1, A1-10: MHCflurry prediction_percentile)
+
+    // Synthetic percent_ranks.csv in the layout mhcflurry writes (`to_series().to_csv`: index [nan] + bin_edges + [nan],
+    // empty first/last `bin` cell): 6 edges (1, 10, 100, 1000, 10000, 50000 nM), 5 bins, so each column has 5 + 3 = 8 values.
+    // Column cdf = [0, 0, cumsum(hist * 100 / sum(hist)), 100] with the histograms
+    //   HLA-A*02:01 [10, 20, 30, 25, 15]  -> 10, 30, 60, 85, 100 (exact)
+    //   HLA-B*07:02 [0, 0, 1, 4, 1]       -> ends at 100.00000000000001 (stored above 100, as in the real file)
+    //   HLA-C*07:02 [0, 0, 1, 10, 1]      -> ends at 99.99999999999999 (stored below 100, as HLA-B*07:02 of the real file)
+    //   HLA-A*24:05 [2, 2, 2, 2, 2]       -> 20, 40, 60, 80, 100
+    //   HLA-A*24:116 [5, 0, 0, 0, 5]      -> 50, 50, 50, 50, 100
+    // (`mhc_percent_rank_oracle.py synthetic`). HLA-A*24:02 and the two A*24 columns share one pseudosequence in the bundled table.
+    private static readonly string SyntheticPercentRanksCsv = string.Join("\n",
+        "bin,HLA-A*02:01,HLA-B*07:02,HLA-C*07:02,HLA-A*24:05,HLA-A*24:116",
+        ",0.0,0.0,0.0,0.0,0.0",
+        "1.0,0.0,0.0,0.0,0.0,0.0",
+        "10.0,10.0,0.0,0.0,20.0,50.0",
+        "100.0,30.0,0.0,0.0,40.0,50.0",
+        "1000.0,60.0,16.666666666666668,8.333333333333334,60.0,50.0",
+        "10000.0,85.0,83.33333333333334,91.66666666666666,80.0,50.0",
+        "50000.0,100.0,100.00000000000001,99.99999999999999,100.0,100.0",
+        ",100.0,100.0,100.0,100.0,100.0",
+        "");
+
+    private static Stream SyntheticPercentRanksStream() =>
+        new MemoryStream(System.Text.Encoding.UTF8.GetBytes(SyntheticPercentRanksCsv));
+
+    private static PercentRankTable LoadSyntheticPercentRanks()
+    {
+        using Stream stream = SyntheticPercentRanksStream();
+        return MhcflurryAffinityPredictor.LoadPercentRankTable(stream);
+    }
+
+    private static IReadOnlyList<MhcflurryAffinityPredictor.Network> LoadSingleAndSkipEnsemble() =>
+        [LoadPack(SingleNetResource)[0], LoadPack(SkipNetResource)[0]];
+
+    // numpy: searchsorted(edges, x) (left side) then cdf[index], min(., 100), NaN -> NaN — one row per allele, the probes
+    // of the oracle in this order: below the first edge, exactly the first edge, just above it, between edges 1 and 2,
+    // exactly the interior edge 10 (left insertion), just above it, inside bin 2, exactly edge 100, inside bin 4,
+    // exactly edge 10000, exactly the last edge 50000, just above the last edge, far above it, zero, negative, +Inf, -Inf, NaN.
+    private static readonly double[] PercentRankProbes =
+        [0.5, 1.0, 1.0000001, 5.0, 10.0, 10.000001, 50.0, 100.0, 5000.0, 10000.0, 50000.0, 50000.000001, 1e9, 0.0, -5.0,
+         double.PositiveInfinity, double.NegativeInfinity, double.NaN];
+
+    private static readonly Dictionary<string, double[]> PercentRankExpected = new()
+    {
+        ["HLA-A*02:01"] = [0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 60.0, 60.0, 85.0, 100.0, 100.0, 0.0, 0.0, 100.0, 0.0, double.NaN],
+        ["HLA-B*07:02"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 16.666666666666668, 16.666666666666668, 83.33333333333334, 100.0, 100.0, 0.0, 0.0, 100.0, 0.0, double.NaN],
+        ["HLA-C*07:02"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.333333333333334, 8.333333333333334, 91.66666666666666, 99.99999999999999, 99.99999999999999, 0.0, 0.0, 99.99999999999999, 0.0, double.NaN],
+    };
+
+    private static IEnumerable<TestCaseData> PercentRankProbeCases()
+    {
+        foreach ((string allele, double[] expected) in PercentRankExpected)
+        {
+            for (int i = 0; i < PercentRankProbes.Length; i++)
+            {
+                yield return new TestCaseData(allele, PercentRankProbes[i], expected[i])
+                    .SetName($"PredictPercentRank_NumpyProbe_{allele}_{PercentRankProbes[i].ToString("R", System.Globalization.CultureInfo.InvariantCulture)}");
+            }
+        }
+    }
+
+    [Test]
+    public void LoadPercentRankTable_SyntheticCsv_ExposesEdgesAndAlleles()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.Edges, Is.EqualTo(new[] { 1.0, 10.0, 100.0, 1000.0, 10000.0, 50000.0 }));
+            Assert.That(table.Alleles, Is.EquivalentTo(new[] { "HLA-A*02:01", "HLA-B*07:02", "HLA-C*07:02", "HLA-A*24:05", "HLA-A*24:116" }));
+        });
+    }
+
+    // numpy `searchsorted` pinned on a hand-derivable table: every position relative to the edges, the stored-above-100 and
+    // stored-below-100 tails, non-positive and non-finite inputs. Expected = oracle (numpy transform; mhcflurry 2.5.45
+    // Class1AffinityPredictor.percentile_ranks gives the same 94 values, worst difference 0).
+    [TestCaseSource(nameof(PercentRankProbeCases))]
+    public void PredictPercentRank_NumpySearchsortedProbes_MatchTheOracle(string allele, double ic50, double expected)
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        double actual = MhcflurryAffinityPredictor.PredictPercentRank(table, ic50, allele);
+
+        if (double.IsNaN(expected))
+        {
+            Assert.That(actual, Is.NaN);
+        }
+        else
+        {
+            Assert.That(actual, Is.EqualTo(expected));
+        }
+    }
+
+    // Hand derivation for HLA-A*02:01 (hist 10/20/30/25/15 over the bins [1,10) [10,100) [100,1000) [1000,10000) [10000,50000]):
+    // numpy.searchsorted is a LEFT insertion, so an IC50 equal to an edge belongs to the interval below it and gets the cdf
+    // entry of that interval: cdf = [0, 0, 10, 30, 60, 85, 100, 100] and index(10.0) = 1 -> 0, index(next double above 10) = 2 -> 10.
+    [Test]
+    public void PredictPercentRank_IcExactlyAnEdge_UsesLeftInsertion_NextDoubleMovesUp()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+        double[] edges = [1.0, 10.0, 100.0, 1000.0, 10000.0, 50000.0];
+        double[] below = [0.0, 0.0, 10.0, 30.0, 60.0, 85.0];       // cdf[index(edge)] with index(edge_k) = k
+        double[] above = [0.0, 10.0, 30.0, 60.0, 85.0, 100.0];     // cdf[index(next double above edge_k)] = cdf[k + 1]
+
+        Assert.Multiple(() =>
+        {
+            for (int k = 0; k < edges.Length; k++)
+            {
+                Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, edges[k], "HLA-A*02:01"), Is.EqualTo(below[k]), $"edge {edges[k]}");
+                Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.BitIncrement(edges[k]), "HLA-A*02:01"), Is.EqualTo(above[k]), $"edge {edges[k]} + 1 ulp");
+            }
+        });
+    }
+
+    // searchsorted can return at most len(edges): the last CDF value (cdf[-1] = 100) is a sentinel that is never read.
+    // At exactly the last edge the answer is the cumulative value BEFORE the last bin (85 here), and only above the last
+    // edge the full cumulative sum, which is whatever the file stores up to float noise: clipped to 100 when stored above
+    // (100.00000000000001), kept when stored below (99.99999999999999; the real HLA-B*07:02 column ends at 99.99999999999996).
+    [Test]
+    public void PredictPercentRank_LastEdge_IsTheCdfBeforeTheLastBin_AndTheTailIsClippedOnlyFromAbove()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, 50000.0, "HLA-A*02:01"), Is.EqualTo(85.0));
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.BitIncrement(50000.0), "HLA-A*02:01"), Is.EqualTo(100.0));
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.PositiveInfinity, "HLA-B*07:02"), Is.EqualTo(100.0), "stored 100.00000000000001, clipped");
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.PositiveInfinity, "HLA-C*07:02"), Is.EqualTo(99.99999999999999), "stored below 100, not forced to 100");
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.PositiveInfinity, "HLA-C*07:02"), Is.LessThan(100.0));
+        });
+    }
+
+    [Test]
+    public void PredictPercentRank_NaNIsNaN_NonPositiveAndNegativeInfinityAreZero()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        Assert.Multiple(() =>
+        {
+            foreach (string allele in new[] { "HLA-A*02:01", "HLA-B*07:02", "HLA-C*07:02", "HLA-A*24:05" })
+            {
+                Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, double.NaN, allele), Is.NaN, allele);
+                foreach (double ic50 in new[] { 0.0, -0.0, -1e-300, -5.0, double.MinValue, double.NegativeInfinity, double.Epsilon })
+                {
+                    Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, ic50, allele), Is.EqualTo(0.0), $"{allele} {ic50}");
+                }
+            }
+        });
+    }
+
+    // The step function never decreases: cumsum of non-negative bin masses is non-decreasing and min(., 100) is monotone.
+    [Test]
+    public void PredictPercentRank_IsNonDecreasingInIc50_AcrossTheWholeRange()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        Assert.Multiple(() =>
+        {
+            foreach (string allele in new[] { "HLA-A*02:01", "HLA-B*07:02", "HLA-C*07:02", "HLA-A*24:116" })
+            {
+                double previous = double.NegativeInfinity;
+                for (int i = 0; i <= 4000; i++)
+                {
+                    double ic50 = Math.Exp(Math.Log(0.01) + (Math.Log(1e6) - Math.Log(0.01)) * i / 4000.0);
+                    double rank = MhcflurryAffinityPredictor.PredictPercentRank(table, ic50, allele);
+                    Assert.That(rank, Is.GreaterThanOrEqualTo(previous).And.InRange(0.0, 100.0), $"{allele} at {ic50}");
+                    previous = rank;
+                }
+            }
+        });
+    }
+
+    // percent_rank_calibrated_allele: own column first; otherwise the first allele (sorted) with the identical pseudosequence
+    // that has a column. HLA-A*24:02 has no column; A*24:05 and A*24:116 have one each (the sequences are identical in the
+    // bundled table), so A*24:05 sorts first and is the donor: 80 at the last edge, A*24:116 would give 50.
+    [Test]
+    public void PredictPercentRank_AlleleWithoutColumn_UsesTheFirstEqualPseudosequenceDonor()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+        string sequence = MhcflurryAffinityPredictor.GetPseudosequence("HLA-A*24:02");
+        Assert.That(MhcflurryAffinityPredictor.GetPseudosequence("HLA-A*24:05"), Is.EqualTo(sequence));
+        Assert.That(MhcflurryAffinityPredictor.GetPseudosequence("HLA-A*24:116"), Is.EqualTo(sequence));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, 50000.0, "HLA-A*24:02"), Is.EqualTo(80.0));
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, 5000.0, "HLA-A*24:02"), Is.EqualTo(60.0));
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, 50000.0, "HLA-A*24:05"), Is.EqualTo(80.0));
+            Assert.That(MhcflurryAffinityPredictor.PredictPercentRank(table, 50000.0, "HLA-A*24:116"), Is.EqualTo(50.0), "an own column wins over a donor");
+        });
+    }
+
+    // mhcflurry: no column and no equal-pseudosequence allele with one -> ValueError (throw=True) / NaN (throw=False).
+    [TestCase("HLA-A*01:01")]      // has a pseudosequence in the table, but no allele sharing it has a column here
+    [TestCase("Not-An-Allele")]    // not in the table at all
+    public void PredictPercentRank_AlleleWithoutAnyTransform_ThrowsAndTryIsFalseWithNaN(string allele)
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<KeyNotFoundException>(() => MhcflurryAffinityPredictor.PredictPercentRank(table, 50.0, allele));
+            Assert.That(MhcflurryAffinityPredictor.TryPredictPercentRank(table, 50.0, allele, out double rank), Is.False);
+            Assert.That(rank, Is.NaN);
+            Assert.That(MhcflurryAffinityPredictor.TryPredictPercentRank(table, 50.0, "HLA-A*02:01", out double own), Is.True);
+            Assert.That(own, Is.EqualTo(10.0));
+        });
+    }
+
+    [Test]
+    public void PercentRankApi_NullArguments_Throw()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+        var nets = LoadSingleNet();
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.LoadPercentRankTable(null!));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictPercentRank(null!, 1.0, "HLA-A*02:01"));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictPercentRank(table, 1.0, null!));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.TryPredictPercentRank(null!, 1.0, "HLA-A*02:01", out _));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.TryPredictPercentRank(table, 1.0, null!, out _));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(null!, table, "SIINFEKL", "HLA-A*02:01"));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(nets, null!, "SIINFEKL", "HLA-A*02:01"));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(nets, table, null!, "HLA-A*02:01"));
+            Assert.Throws<ArgumentNullException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(nets, table, "SIINFEKL", null!));
+        });
+    }
+
+    // predict_to_dataframe: prediction = geometric-mean ensemble IC50, prediction_percentile = percentile_ranks(prediction),
+    // i.e. the rank of the ENSEMBLE value (not of a member). Ensemble [single, skip] fixtures, the oracle `synthetic` block:
+    //   SIINFEKL/A*02:01  single 11483.195200734 -> 85,  skip 220.931890989 -> 30,  geometric 1592.797548432 -> 60
+    //   GILGFVFTL/A*02:01 single 19.123149839 -> 10,     skip 220.951030433 -> 30,  geometric 65.002151210 -> 10
+    //   NLVPMVATV/A*02:01 single 17.542640317 -> 10,     skip 220.829725388 -> 30,  geometric 62.240954714 -> 10
+    //   SIINFEKL/B*07:02  single 28830.796646260 -> 83.33333333333334, skip 220.855459997 -> 0, geometric 2523.378460593 -> 16.666666666666668
+    // (a member's rank differs from the ensemble's in two of the four cases: the percentile is not the mean of member ranks).
+    [TestCase("SIINFEKL", "HLA-A*02:01", 1592.797548432, 60.0)]
+    [TestCase("GILGFVFTL", "HLA-A*02:01", 65.002151210, 10.0)]
+    [TestCase("NLVPMVATV", "HLA-A*02:01", 62.240954714, 10.0)]
+    [TestCase("SIINFEKL", "HLA-B*07:02", 2523.378460593, 16.666666666666668)]
+    public void PredictIc50AndPercentRank_TwoDistinctNetworks_RanksTheGeometricMeanIc50(
+        string peptide, string allele, double geometricMeanIc50, double expectedPercentRank)
+    {
+        var nets = LoadSingleAndSkipEnsemble();
+        PercentRankTable table = LoadSyntheticPercentRanks();
+
+        var (ic50, percentRank) = MhcflurryAffinityPredictor.PredictIc50AndPercentRank(nets, table, peptide, allele);
+
+        Assert.Multiple(() =>
+        {
+            AssertRelClose(ic50, geometricMeanIc50, OracleRelTol, "geometric-mean ensemble IC50");
+            Assert.That(percentRank, Is.EqualTo(expectedPercentRank));
+            Assert.That(ic50, Is.EqualTo(MhcflurryAffinityPredictor.PredictIc50(nets, peptide, allele)), "same IC50 as PredictIc50");
+            Assert.That(percentRank, Is.EqualTo(MhcflurryAffinityPredictor.PredictPercentRank(table, ic50, allele)), "rank of the ensemble value");
+            Assert.DoesNotThrow(() => OncologyAnalyzer.ClassifyBindingRank(percentRank, OncologyAnalyzer.MhcClass.ClassI), "a rank is a percentile in [0, 100]");
+        });
+    }
+
+    [Test]
+    public void PredictIc50AndPercentRank_SingleNetworkAndDonorAllele_FollowThePredictIc50Contract()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+        var single = LoadSingleNet();
+
+        var (ic50, percentRank) = MhcflurryAffinityPredictor.PredictIc50AndPercentRank(single, table, "siinfekl", "HLA-A*24:02");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ic50, Is.EqualTo(MhcflurryAffinityPredictor.PredictIc50(single, "SIINFEKL", "HLA-A*24:02")), "lower case accepted as in PredictIc50");
+            Assert.That(percentRank, Is.EqualTo(MhcflurryAffinityPredictor.PredictPercentRank(table, ic50, "HLA-A*24:05")), "A*24:02 is ranked with its donor A*24:05");
+            // SIINFEKL/A*24:02 is above 10000 nM for this member -> idx 5 -> A*24:05 cdf 80
+            Assert.That(ic50, Is.GreaterThan(10000.0));
+            Assert.That(percentRank, Is.EqualTo(80.0));
+
+            Assert.Throws<ArgumentException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(single, table, "SIINFEKX", "HLA-A*02:01"), "non-standard residue, as PredictIc50");
+            Assert.Throws<ArgumentOutOfRangeException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(single, table, "SIIN", "HLA-A*02:01"), "length 4");
+            Assert.Throws<KeyNotFoundException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(single, table, "SIINFEKL", "HLA-Z*99:99"), "allele not in the pseudosequence table");
+            Assert.Throws<KeyNotFoundException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank(single, table, "SIINFEKL", "HLA-A*01:01"), "pseudosequence, but no transform (ValueError in mhcflurry)");
+            Assert.Throws<ArgumentException>(() => MhcflurryAffinityPredictor.PredictIc50AndPercentRank([], table, "SIINFEKL", "HLA-A*02:01"), "empty ensemble");
+        });
+    }
+
+    // ---- loader: the real file format, strict validation (every violation is an InvalidDataException) ----
+
+    private static IEnumerable<TestCaseData> MalformedPercentRankFiles()
+    {
+        string[] lines = SyntheticPercentRanksCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string Join(IEnumerable<string> l) => string.Join("\n", l) + "\n";
+        string[] Replace(int index, string value) { var copy = (string[])lines.Clone(); copy[index] = value; return copy; }
+
+        yield return new TestCaseData("").SetName("LoadPercentRankTable_Empty");
+        yield return new TestCaseData("bin,HLA-A*02:01\n").SetName("LoadPercentRankTable_HeaderOnly");
+        yield return new TestCaseData(Join(Replace(0, "allele,HLA-A*02:01,HLA-B*07:02,HLA-C*07:02,HLA-A*24:05,HLA-A*24:116"))).SetName("LoadPercentRankTable_WrongHeaderFirstCell");
+        yield return new TestCaseData(Join(Replace(0, "bin,HLA-A*02:01,HLA-A*02:01,HLA-C*07:02,HLA-A*24:05,HLA-A*24:116"))).SetName("LoadPercentRankTable_DuplicateAllele");
+        yield return new TestCaseData(Join(lines.Take(lines.Length - 1))).SetName("LoadPercentRankTable_TruncatedBeforeTheLastRow");
+        yield return new TestCaseData(Join(lines.Take(lines.Length - 3))).SetName("LoadPercentRankTable_TruncatedAfterAnEdgeRow");
+        yield return new TestCaseData(Join(lines.Where((_, i) => i != 1))).SetName("LoadPercentRankTable_FirstEmptyBinRowMissing");
+        yield return new TestCaseData(Join(Replace(4, "100.0,30.0,0.0,0.0"))).SetName("LoadPercentRankTable_RowWithMissingFields");
+        yield return new TestCaseData(Join(Replace(4, "100.0,30.0,0.0,0.0,40.0,50.0,7.0"))).SetName("LoadPercentRankTable_RowWithExtraField");
+        yield return new TestCaseData(Join(Replace(3, "100.0,10.0,0.0,0.0,20.0,50.0").Select((l, i) => i == 4 ? "10.0,30.0,0.0,0.0,40.0,50.0" : l))).SetName("LoadPercentRankTable_EdgesNotIncreasing");
+        yield return new TestCaseData(Join(Replace(3, "10.0,NaN,0.0,0.0,20.0,50.0"))).SetName("LoadPercentRankTable_NaNCdfValue");
+        yield return new TestCaseData(Join(Replace(3, "10.0,10.0,Infinity,0.0,20.0,50.0"))).SetName("LoadPercentRankTable_InfiniteCdfValue");
+        yield return new TestCaseData(Join(Replace(3, "10.0,10.0,0.0,abc,20.0,50.0"))).SetName("LoadPercentRankTable_NonNumericCdfValue");
+        yield return new TestCaseData(Join(Replace(3, "Infinity,10.0,0.0,0.0,20.0,50.0"))).SetName("LoadPercentRankTable_InfiniteEdge");
+        yield return new TestCaseData(Join(Replace(3, "\"10.0\",10.0,0.0,0.0,20.0,50.0"))).SetName("LoadPercentRankTable_QuotedField");
+    }
+
+    [TestCaseSource(nameof(MalformedPercentRankFiles))]
+    public void LoadPercentRankTable_MalformedFile_IsInvalidData(string csv)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv));
+
+        Assert.Throws<InvalidDataException>(() => MhcflurryAffinityPredictor.LoadPercentRankTable(stream));
+    }
+
+    // A header that names 300,000 alleles but is followed by no rows is plain truncation (the loader allocates from the
+    // bytes it has read, never from a count claimed by the file).
+    [Test]
+    public void LoadPercentRankTable_HugeHeaderWithoutRows_IsInvalidData()
+    {
+        string header = "bin," + string.Join(",", Enumerable.Range(0, 300_000).Select(i => "A" + i)) + "\n";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(header));
+
+        Assert.Throws<InvalidDataException>(() => MhcflurryAffinityPredictor.LoadPercentRankTable(stream));
+    }
+
+    // Short reads (network / gzip streams), a UTF-8 BOM and Windows line ends load the same table; the stream stays open.
+    [Test]
+    public void LoadPercentRankTable_ShortReadsGzipBomAndCrLf_LoadTheSameTable_StreamLeftOpen()
+    {
+        byte[] plain = System.Text.Encoding.UTF8.GetBytes(SyntheticPercentRanksCsv);
+        byte[] bom = [0xEF, 0xBB, 0xBF, .. plain];
+        byte[] crlf = System.Text.Encoding.UTF8.GetBytes(SyntheticPercentRanksCsv.Replace("\n", "\r\n"));
+        var gz = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(gz, System.IO.Compression.CompressionMode.Compress, leaveOpen: true))
+        {
+            zip.Write(plain);
+        }
+        gz.Position = 0;
+        var reference = LoadSyntheticPercentRanks();
+
+        var trickle = new TrickleStream(new MemoryStream(plain), 1);
+        var fromTrickle = MhcflurryAffinityPredictor.LoadPercentRankTable(trickle);
+        var fromGzip = MhcflurryAffinityPredictor.LoadPercentRankTable(new System.IO.Compression.GZipStream(gz, System.IO.Compression.CompressionMode.Decompress));
+        var fromBom = MhcflurryAffinityPredictor.LoadPercentRankTable(new MemoryStream(bom));
+        var fromCrLf = MhcflurryAffinityPredictor.LoadPercentRankTable(new MemoryStream(crlf));
+        var open = new MemoryStream(plain);
+        MhcflurryAffinityPredictor.LoadPercentRankTable(open);
+
+        Assert.Multiple(() =>
+        {
+            foreach (PercentRankTable candidate in new[] { fromTrickle, fromGzip, fromBom, fromCrLf })
+            {
+                Assert.That(candidate.Edges, Is.EqualTo(reference.Edges));
+                foreach ((string allele, double[] expected) in PercentRankExpected)
+                {
+                    for (int i = 0; i < PercentRankProbes.Length; i++)
+                    {
+                        double actual = MhcflurryAffinityPredictor.PredictPercentRank(candidate, PercentRankProbes[i], allele);
+                        Assert.That(actual, double.IsNaN(expected[i]) ? Is.NaN : Is.EqualTo(expected[i]), $"{allele} {PercentRankProbes[i]}");
+                    }
+                }
+            }
+            Assert.That(open.CanRead, Is.True, "the caller's stream stays open");
+        });
+    }
+
+    // Immutability and thread safety: the table is read-only after loading and concurrent calls (including the first,
+    // racing resolution of a donor) give the sequential answers.
+    [Test]
+    public void PercentRankTable_IsReadOnly_AndConcurrentCallsEqualTheSequentialResults()
+    {
+        PercentRankTable table = LoadSyntheticPercentRanks();
+        var edges = (IList<double>)table.Edges;
+        Assert.That(edges.IsReadOnly, Is.True);
+        Assert.Throws<NotSupportedException>(() => edges[0] = 99.0);
+        Assert.Throws<NotSupportedException>(() => edges.Add(1e9));
+        Assert.That(table.Edges[0], Is.EqualTo(1.0));
+
+        string[] alleles = ["HLA-A*02:01", "HLA-B*07:02", "HLA-C*07:02", "HLA-A*24:02", "HLA-A*24:05", "HLA-A*24:116"];
+        double[] sequential = alleles.SelectMany(a => PercentRankProbes.Select(x => MhcflurryAffinityPredictor.PredictPercentRank(table, x, a))).ToArray();
+        PercentRankTable fresh = LoadSyntheticPercentRanks();            // donors not yet resolved
+        var results = new double[sequential.Length * 4];
+        Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            int j = i % sequential.Length;
+            results[i] = MhcflurryAffinityPredictor.PredictPercentRank(fresh, PercentRankProbes[j % PercentRankProbes.Length], alleles[j / PercentRankProbes.Length]);
+        });
+
+        for (int i = 0; i < results.Length; i++)
+        {
+            Assert.That(results[i], double.IsNaN(sequential[i % sequential.Length]) ? Is.NaN : Is.EqualTo(sequential[i % sequential.Length]), $"call {i}");
+        }
     }
 
     #endregion

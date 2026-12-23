@@ -60,6 +60,11 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `compare_bedgraphs` | `EpigeneticsAnalyzer.CompareBedGraphs` | MACS3 `bdgcmp`: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max of two bedGraphs. | `compare_bedgraphs.md` |
 | `refine_peak_summits` | `EpigeneticsAnalyzer.RefinePeakSummits` | MACS3 `refinepeak`: strand-balance summit refinement (`_R` / `_F`). | `refine_peak_summits.md` |
 | `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | MACS3 `hmmratac` (HMMRATAC): fragment-length EM, 3-state Gaussian/Poisson HMM (hmmlearn parity), accessible regions + narrowPeak, model JSON, cutoff analysis; BEDPE and FRAG input. | `call_hmmratac.md` |
+| `binarize_chromatin_reads` | `EpigeneticsAnalyzer.BinarizeReads` | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. Byte-equal to ChromHMM.jar v1.28. | `binarize_chromatin_reads.md` |
+| `merge_chromatin_binary` | `EpigeneticsAnalyzer.MergeBinary` | ChromHMM MergeBinary. Byte-equal to ChromHMM.jar v1.28. | `merge_chromatin_binary.md` |
+| `convert_gene_table` | `EpigeneticsAnalyzer.ConvertGeneTable` | ChromHMM ConvertGeneTable. Byte-equal to ChromHMM.jar v1.28. | `convert_gene_table.md` |
+| `prune_chromatin_states` | `EpigeneticsAnalyzer.StatePruning` | ChromHMM StatePruning. Byte-equal to ChromHMM.jar v1.28. | `prune_chromatin_states.md` |
+| `eval_chromatin_subset` | `EpigeneticsAnalyzer.EvalSubset` | ChromHMM EvalSubset. Byte-equal to ChromHMM.jar v1.28. | `eval_chromatin_subset.md` |
 
 ## Chromatin state / accessibility
 

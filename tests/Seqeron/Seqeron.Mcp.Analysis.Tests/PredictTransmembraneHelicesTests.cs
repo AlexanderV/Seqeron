@@ -139,4 +139,24 @@ public class PredictTransmembraneHelicesTests
         Assert.That(kyteDoolittle.TopologyCount, Is.Null);
         Assert.That(kyteDoolittle.Items[0].IsCertain, Is.Null);
     }
+
+    // Residue 2 of bacteriorhodopsin is Leu: the prokaryotic rule gives no N-terminal charge and ranks the 7-helix topology
+    // (bias -5) first; toppred -e adds the charge and the 6-helix topology (bias 4) ranks first.
+    [Test]
+    public void PredictTransmembraneHelices_TopPred_ForwardsEukaryote()
+    {
+        var prokaryotic = AnalysisTools.PredictTransmembraneHelices(Bacteriorhodopsin, method: "toppred").Topologies![0];
+        var eukaryotic = AnalysisTools.PredictTransmembraneHelices(Bacteriorhodopsin, method: "toppred", eukaryote: true).Topologies![0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((prokaryotic.ChargeBias, prokaryotic.Segments.Length), Is.EqualTo((-5, 7)));
+            Assert.That((eukaryotic.ChargeBias, eukaryotic.Segments.Length), Is.EqualTo((4, 6)));
+        });
+    }
+
+    [Test]
+    public void PredictTransmembraneHelices_NaNThreshold_IsRejected() =>
+        Assert.That(() => AnalysisTools.PredictTransmembraneHelices(new string('L', 20), threshold: double.NaN),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("threshold"));
 }

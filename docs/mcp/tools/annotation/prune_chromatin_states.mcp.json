@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "prune_chromatin_states",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.StatePruning",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42",
+  "description": "ChromHMM StatePruning (v1.28): greedily prunes states of the highest-likelihood model, removing at each step the state that keeps the largest total agreement (minus Euclidean distance, or correlation) of all other models' states with their closest remaining state. Returns the nested initialization models elim_N_<model>. Model names must start with model_; list order decides ties.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "models": {
+        "type": "array",
+        "description": "Model files {name, text}"
+      },
+      "euclidean": {
+        "type": "boolean",
+        "description": "true (default) Euclidean distance; false = -correlation"
+      }
+    },
+    "required": [
+      "models"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "steps": {
+        "type": "array",
+        "description": "stateCount, eliminatedState (1-based), totalAgreement, retainedStates, fileName, model"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No model_ file, unparsable model, marks differ between models (FormatException / ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand-checkable example",
+      "input": {
+        "models": [
+          {
+            "name": "model_3.txt",
+            "text": "<model text>"
+          }
+        ]
+      },
+      "output": "steps[0].eliminatedState = 1, fileName = `elim_2_model_3.txt`"
+    }
+  ]
+}

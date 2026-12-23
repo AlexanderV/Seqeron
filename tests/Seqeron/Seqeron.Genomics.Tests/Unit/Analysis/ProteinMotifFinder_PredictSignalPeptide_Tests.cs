@@ -554,4 +554,19 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
     }
 
     #endregion
+
+    [Test]
+    public void SignalPeptide_NaNMinWeight_Throws()
+    {
+        var options = new ProteinMotifFinder.SignalPeptideScanOptions(MinWeight: double.NaN);
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ProteinMotifFinder.PredictSignalPeptide(OmpA, minWeight: double.NaN),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("minWeight"));
+            Assert.That(() => ProteinMotifFinder.PredictSignalPeptide(OmpA, options),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options"));
+            Assert.That(() => ProteinMotifFinder.FindSignalPeptideCleavageSites(OmpA, options),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options"));
+        });
+    }
 }

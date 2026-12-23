@@ -264,8 +264,26 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
   (`PETrackII` has no `filter_dup`); `fraglengths()` iterates a hash-ordered set (only the last float32 bit of the EM can depend on it); the 10 % EM sample
   size of PETrackII is `round(n x 0.1f)` with round-half-even.
 
+## Audit R2-A4 (B15): ChromHMM `BinarizeBed`, `BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`
+
+- ChromHMM v1.28 public Java source (`raw.githubusercontent.com/jernst98/ChromHMM/master/edu/mit/compbio/ChromHMM/`): `ChromHMM.java` (option parsing,
+  directory handling), `Preprocessing.java` (`makeBinaryDataFromSignal`/`makeBinaryData*`, read placement, Poisson thresholds, control smoothing, file writers),
+  `ConvertGeneTable.java`, `StateAnalysis.java` (`EvalSubset`), `NestedEliminateInitialize.java` (`StatePruning`), `Util.java` (`correlation`, formatting),
+  `BrowserOutput.java`. Paper: Ernst J, Kellis M. Nat Methods 2012;9:215; Ernst J, Kellis M. Nat Protoc 2017;12:2478.
+- Oracle: the unmodified `ChromHMM.jar` v1.28 (black-box runs, Java 21) on synthetic inputs (`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/ChromHmmPrep`,
+  generator `chromhmm_prep_simulate.py`, commands `jar_commands.txt`, jar outputs verbatim in `jar_oracle.txt`): 35 BinarizeBed/BinarizeBam scenarios (binary, `-t` signal
+  and `-o` control files), 5 MergeBinary runs, 6 ConvertGeneTable variants, StatePruning on five models (3-7 states, 8 marks; Euclidean, correlation, single model),
+  EvalSubset for 4 masks x 3 input modes. All compared byte for byte. During the work further scenarios (partial control, control on one chromosome only, first mark
+  missing, `-splitrows`, peak row splits, `-center -colfields`) were equal as well.
+- `java.text.NumberFormat` (4 fraction digits, HALF_EVEN on the exact binary value) was compared with the library's formatter on 23 001 values (`i * 5e-5`, `i / 3200`);
+  one value differs from the exact-value rule (the double 5e-5 prints `0`, `DigitList` treats the single shortest digit as a tie) and is reproduced. `Double.toString`
+  (JDK 19+ shortest representation) is reproduced for the values in the test.
+- Findings in the oracle (jar behaviour, not replicated): plain-text `MergeBinary -splitrows` keeps only the first row of each split; stale `bpresentcontrol` across cells;
+  `-splitcols -t` writes signal to the wrong directory; empty gene-table fields are misparsed by the tokenizer.
+
 ## Change History
 
+- **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
 - **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.
 - **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.

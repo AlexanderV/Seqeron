@@ -73,6 +73,53 @@ public static partial class ProteinMotifFinder
     }
 
     /// <summary>
+    /// Reads one generalized profile given as the text of its entry (a <c>.prf</c> file of the pftools, or a <c>MATRIX</c>
+    /// entry copied from <c>prosite.dat</c>), as the profile file of <c>pfsearch</c>.
+    /// </summary>
+    /// <remarks>
+    /// Only the <c>MA</c> lines are needed; <c>ID</c>, <c>AC</c>, <c>DE</c> and <c>PP</c> lines are read when present
+    /// (missing <c>ID</c>/<c>AC</c> give empty strings), as is the closing <c>//</c>. Comment blocks without <c>MA</c> lines
+    /// before the entry are skipped.
+    /// </remarks>
+    /// <param name="entryText">Text of one entry, line codes in columns 1-2 and content from column 6.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="entryText"/> is null.</exception>
+    /// <exception cref="FormatException">No profile entry, more than one, or a malformed profile.</exception>
+    public static PrositeProfileEntry ReadPrositeProfile(string entryText)
+    {
+        ArgumentNullException.ThrowIfNull(entryText);
+        PrositeEntry? entry = null;
+        var builder = new PrositeEntryBuilder();
+        using var reader = new StringReader(entryText);
+        string? line;
+        do
+        {
+            line = reader.ReadLine();
+            if (line is not null && !line.StartsWith("//", StringComparison.Ordinal))
+            {
+                builder.Add(line);
+                continue;
+            }
+
+            if (builder.BuildProfile() is { } built)
+                entry = entry is null ? built : throw new FormatException("More than one PROSITE profile entry; give one.");
+            builder = new PrositeEntryBuilder();
+        }
+        while (line is not null);
+
+        if (entry is null)
+            throw new FormatException("No PROSITE profile entry: no MA line (content from column 6).");
+
+        try
+        {
+            return new PrositeProfileEntry(entry, PrositeProfile.Parse(entry.Matrix));
+        }
+        catch (FormatException e) when (entry.Accession.Length > 0)
+        {
+            throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
     /// Scans a protein against the profiles of a PROSITE data file, as <c>ps_scan.pl -m -d prosite.dat</c> does: each
     /// profile with <see cref="PrositeProfile.FindMatches"/> (pfscan), then the post-processing of ps_scan.
     /// </summary>

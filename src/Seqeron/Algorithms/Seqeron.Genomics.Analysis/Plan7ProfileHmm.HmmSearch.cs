@@ -61,11 +61,18 @@ public sealed partial class Plan7ProfileHmm
     /// <param name="options">Thresholds and filters; null = the defaults of <c>hmmsearch</c>.</param>
     /// <param name="domainCache">Optional memo of the (threshold-independent) domain definition per target sequence, keyed by the sequence text: searches of the same profile with
     /// different options reuse it (only targets that pass the filter cascade are looked up or added).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A threshold, search-space size or filter limit of <paramref name="options"/> is NaN.</exception>
     /// <exception cref="InvalidOperationException">Profile not calibrated, or the requested cutoff line is absent (<c>GA bit thresholds unavailable</c>).</exception>
     public HmmSearchResult HmmSearch(IReadOnlyList<(string Name, string Sequence)> targets, HmmSearchOptions? options = null, IDictionary<string, SequenceHit>? domainCache = null)
     {
         ArgumentNullException.ThrowIfNull(targets);
         var o = options ?? new HmmSearchOptions();
+        foreach (double? value in new[] { o.E, o.T, o.DomE, o.DomT, o.IncE, o.IncT, o.IncDomE, o.IncDomT, o.Z, o.DomZ })
+        {
+            if (value is { } v && double.IsNaN(v))
+                throw new ArgumentOutOfRangeException(nameof(options), "Thresholds, Z and domZ must be numbers.");
+        }
+
         var st = RequireStatistics();
 
         double? t = o.T, domT = o.DomT, incT = o.IncT, incDomT = o.IncDomT;

@@ -1,10 +1,13 @@
 // IMMUNE-NUSVR-001 / ONCO-IMMUNE-001 (08_DIFFERENTIAL strategy REF) — differential killers for the
-// pure numeric kernels of the CIBERSORT/ABIS deconvolution pipeline. These kernels (Gaussian
-// elimination, Pearson correlation, R-style sample z-score standardization, RMSE) are private and only
-// observable through the robust NNLS/ν-SVR solvers, which RE-CONVERGE to the same fractions under an
+// pure numeric kernels of the CIBERSORT/ABIS deconvolution pipeline. These kernels (Pearson correlation,
+// R-style sample z-score standardization, RMSE) are private/internal and only observable through the robust
+// ν-SVR solver and the NNLS deconvolution, which RE-CONVERGE to the same fractions under an
 // internal arithmetic mutation — so their index/operator mutants survive at the public API. They are
 // exposed internal (Seqeron.Genomics.Tests via IVT) and asserted against CLOSED-FORM expected values
 // derived by hand (independent of the implementation), so a mutated index/operator diverges -> killed.
+// (The Gaussian-elimination kernel SolveLinearSystem and its three tests were removed on 2026-12-23: the NNLS
+// deconvolution now calls the canonical Householder-QR solver OncologyAnalyzer.SolveNonNegativeLeastSquares and
+// nothing called SolveLinearSystem any more; the NNLS itself is tested against scipy in ImmuneAnalyzer_NnlsReference_Tests.)
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -13,48 +16,6 @@ namespace Seqeron.Genomics.Tests.Unit.Oncology;
 public class ImmuneAnalyzer_NumericKernels_Tests
 {
     private const double Tol = 1e-10;
-
-    // ---- SolveLinearSystem: Gaussian elimination with partial pivoting ----
-
-    [Test]
-    public void SolveLinearSystem_2x2_ExactSolution()
-    {
-        // 2x + y = 3 ; x + 3y = 5  =>  x = 0.8, y = 1.4 (hand-solved).
-        var a = new double[,] { { 2, 1 }, { 1, 3 } };
-        var x = ImmuneAnalyzer.SolveLinearSystem(a, new double[] { 3, 5 }, 2);
-        Assert.That(x[0], Is.EqualTo(0.8).Within(Tol));
-        Assert.That(x[1], Is.EqualTo(1.4).Within(Tol));
-    }
-
-    [Test]
-    public void SolveLinearSystem_ZeroLeadingPivot_RequiresRowSwap()
-    {
-        // [[0,1],[1,0]] x = [2,3]. The first pivot a[0,0]=0 forces a partial-pivot row swap;
-        // solution is x0 = 3, x1 = 2. Kills the pivot-search / row-swap mutants.
-        var a = new double[,] { { 0, 1 }, { 1, 0 } };
-        var x = ImmuneAnalyzer.SolveLinearSystem(a, new double[] { 2, 3 }, 2);
-        Assert.That(x[0], Is.EqualTo(3.0).Within(Tol));
-        Assert.That(x[1], Is.EqualTo(2.0).Within(Tol));
-    }
-
-    [Test]
-    public void SolveLinearSystem_3x3_ExactSolution()
-    {
-        // Classic system with solution (2, 3, -1).
-        var a = new double[,] { { 2, 1, -1 }, { -3, -1, 2 }, { -2, 1, 2 } };
-        var b = new double[] { 8, -11, -3 };
-        var x = ImmuneAnalyzer.SolveLinearSystem(a, b, 3);
-        Assert.That(x[0], Is.EqualTo(2.0).Within(1e-9));
-        Assert.That(x[1], Is.EqualTo(3.0).Within(1e-9));
-        Assert.That(x[2], Is.EqualTo(-1.0).Within(1e-9));
-
-        // Reconstruction invariant A·x == b (kills back-substitution / elimination index mutants).
-        for (int i = 0; i < 3; i++)
-        {
-            double row = a[i, 0] * x[0] + a[i, 1] * x[1] + a[i, 2] * x[2];
-            Assert.That(row, Is.EqualTo(b[i]).Within(1e-9), $"row {i} reconstruction");
-        }
-    }
 
     // ---- ComputePearsonCorrelation ----
 

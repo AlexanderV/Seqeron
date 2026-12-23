@@ -309,3 +309,23 @@ Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2
 
 Not locked (declared in the Evidence and the algorithm doc): the get_amr coefficients (caller-supplied), the window/read assignment of
 `get_bin`, the shipped chr6/chr8/chr13 regions of `extended.bed` (boundary-bin rule of the reference package not stated in the paper).
+
+## 12. Audit R2-A4 (B15): ChromHMM BinarizeBed/Bam, MergeBinary, ConvertGeneTable, StatePruning, EvalSubset
+
+Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAnalysis.java`, `NestedEliminateInitialize.java`); oracle the unmodified jar on
+`TestData/Epigenetics/ChromHmmPrep` (`jar_oracle.txt`, `jar_commands.txt`). Tests: `EpigeneticsAnalyzer_ChromHmmPrep_Tests` (Unit/Annotation, 86 cases), `ChromHmmPreprocessingToolsTests` (MCP Annotation).
+
+| ID | Test case | Expected | Oracle |
+|----|-----------|----------|--------|
+| CP1 | `BinarizeReads` 23 BED scenarios (control none/single/matched/partial, `-b -n -s -e -p -f -g -strictthresh -w -u -center -peaks -addchr -stacked -colfields -splitcols -splitrows`, peak row splits) | binary, signal and control files byte-equal | jar |
+| CP2 | 12 SAM scenarios (single, paired, mixed, control, center, peaks, offsets) | byte-equal | jar `BinarizeBam` |
+| CP3 | hand-computed Poisson call, Java integer division of negative coordinates, last partial bin, CIGAR reference length | exact | Poisson tail (scipy), Java semantics |
+| CP4 | `MergeBinary` binary / signal / row split; hand-computed column order and missing set | byte-equal / exact | jar |
+| CP5 | `ConvertGeneTable` 6 variants; hand-computed strands, clipping, duplicates | byte-equal / exact | jar |
+| CP6 | `StatePruning` Euclidean, correlation, single model; probability sums; hand-computed removal | byte-equal / exact | jar |
+| CP7 | `EvalSubset` 4 masks x states / segments / posterior; hand-computed independent bins | byte-equal / exact | jar |
+| CP8 | `JavaDoubleString`, confusion rounding (`NumberFormat`) | exact | java |
+| CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
+| CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
+
+Not provided: gzip and directory handling (caller), `EvalSubset -many/-scalebeta/-lowmem` (numerical switches of the jar's engine), binary BAM (IO-BAM).

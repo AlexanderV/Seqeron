@@ -95,16 +95,17 @@ First 3 of 33 residues. `ncoils -win 28` prints 0.821, 1.758 and 1.758.
 ```json
 {
   "items": [
-    { "position": 0, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 1, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 2, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 3, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 4, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 5, "heptadPosition": "x", "score": 0, "probability": 0 },
-    { "position": 6, "heptadPosition": "x", "score": 0, "probability": 0 }
+    { "position": 0, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 1, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 2, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 3, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 4, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 5, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 },
+    { "position": 6, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933E-17 }
   ]
 }
 ```
+No residue has a score; the probability is P(0) of the score distributions (window 28). `ncoils -win 28` prints 0.000.
 
 ## Performance
 
