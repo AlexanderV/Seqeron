@@ -544,3 +544,13 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
   and the walk (`list_of_idx_over_thresh_hold[strating_idx - 1]`) raises IndexError after wrapping negative indices.
 - **A1-27 / A1-28:** numpy `corrcoef` and scipy `ranksums`/`rankdata`: `StatisticsHelper.PearsonCorrelation`, `AverageRanks`
   (new, additive). TranscriptomeAnalyzer.CalculatePearsonCorrelation (returns 0 on zero variance, other batch) was not changed.
+- **A1-16 deconstructSigs 1.9.0** (https://github.com/raerose01/deconstructSigs master, codeload tarball; the raw path of `getTriContextFraction.R`
+  is 404, the function lives in `R/normalize.data.R`): opened `R/whichSignatures.R`, `R/internal.scripts.R` (`getError`, `findSeed`,
+  `updateW_GR`), `R/golden_section_search.R`, `R/normalize.data.R`. The earlier "intentionally simplified / not reproduced" statement was
+  wrong in the sense that the source is obtainable; `FitSignaturesGreedy` is a statement-by-statement port. R 4.3 `Rscript` sourcing the
+  real files and loading `data/signatures.cosmic.rda`, `tri.counts.{exome,genome}.rda` produced 249 oracle fits (set.seed 20260723;
+  weights, unknown, tumor stored in `TestData/Oncology/deconstructsigs_whichsignatures_oracle.tsv`, signatures in
+  `deconstructsigs_signatures_cosmic_v2.tsv`). Reproduced to 1e-9 once R `sum()` (long double accumulation) was emulated: without it 99 of
+  252 test cases diverged by up to ~1e-6 (the golden-section search compares last-bit differences on a flat valley). R BLAS is netlib
+  reference 3.12 (sequential dot products), matching the plain-double product loop.
+

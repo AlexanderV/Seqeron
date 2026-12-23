@@ -111,6 +111,18 @@
 | R6 | Duplicate signature | cols [s0,s0,s1], d=[2,1,1] | x=[1.5,0,1] | LH independence test (FACTOR 0.01); scipy |
 | R7 | Full COSMIC v3.4 refit (+ ×1e6 regression F1) | 86 signatures, embedded TestData; 1345-mutation catalog | all 86 exposures = scipy (1e-9 rel), rnorm 21.901597834456467, cos 0.9953491259911486; terminates | scipy.optimize.nnls; MutationalPatterns fit_to_signatures |
 
+### 4.5 deconstructSigs `whichSignatures` port (`FitSignaturesGreedy`, campaign 2026-09, B23 WP7, F41)
+
+Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.0 R functions (`whichSignatures.R`, `internal.scripts.R`, `golden_section_search.R`, `normalize.data.R` sourced unchanged under R 4.3; data from the package `.rda`; COSMIC v3.4 from repo TestData). `FitSignatures` (NNLS) tests are untouched.
+
+| ID | Test Case | Description | Expected Outcome | Evidence |
+|----|-----------|-------------|------------------|----------|
+| G1 | Vector API vs R, 249 fits | 25 random COSMIC-v2 catalogs x 9 parameter sets (default, cutoff 0.02/0.1, exome/genome/exome2genome/genome2exome, limit 3, associated 9 sigs) + 8 COSMIC-v3.4 catalogs x 3 | weights, unknown, product, diff = R to 1e-9 given R's tumor vector | deconstructSigs R |
+| G2 | Counts API vs R | same 249 rows via raw counts + `NormalizeToTrinucleotideFrequencies` | tumor = R to 1e-15; weights to 1e-9 (default) / 1e-6 (tri rows: golden-section tolerance 1e-6 amplifies the 1-ulp F40 difference) | deconstructSigs R |
+| G3 | Catalog = one signature | seed error 0 -> loop break | weight 1, unknown 0 | `whichSignatures.R` trace |
+| G4 | Invalid input | not normalised, length mismatch, bad associated index, limit < 1, null, missing channel | Argument(Null)Exception | `stop()` in `whichSignatures` |
+| G5 | Strong-peak filter removes all | only signature peaks where tumor = 0 | InvalidOperationException (R: index error) | `whichSignatures.R` |
+
 ---
 
 ## 5. Audit of Existing Tests

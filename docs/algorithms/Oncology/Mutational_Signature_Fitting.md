@@ -69,7 +69,7 @@ S·x is the reconstruction-quality measure; ≥ 0.95 indicates a successful reco
 | Aspect | NNLS active-set (this) | deconstructSigs greedy heuristic |
 |--------|------------------------|----------------------------------|
 | Objective | exact convex minimiser of ‖Sx−d‖², x≥0 [1][3] | iterative SSE reduction with a contribution threshold [2] |
-| Determinism | deterministic, reproducible | heuristic forward-selection [2] |
+| Determinism | deterministic, reproducible | heuristic forward-selection [2]; implemented as `FitSignaturesGreedy` |
 
 ## 3. Contract
 
@@ -163,16 +163,25 @@ applicable** to this unit.
 - Reconstruction S·x and proportion normalisation of exposures [2].
 - Reconstruction-quality cosine between d and S·x [1].
 
-**Intentionally simplified:**
+**deconstructSigs `whichSignatures` (greedy forward selection) — implemented as `FitSignaturesGreedy` (B23 WP7, F41):**
 
-- deconstructSigs' greedy forward-selection heuristic and its contribution threshold are not reproduced;
-  the deterministic NNLS minimiser is used instead. **consequence:** exposures are the exact convex optimum
-  rather than the heuristic's thresholded subset, so very small contributions are not pruned to zero.
+- Statement-by-statement port of deconstructSigs 1.9.0 `R/whichSignatures.R`, `R/internal.scripts.R` (`getError`, `findSeed`,
+  `updateW_GR`) and `R/golden_section_search.R` [2]: strong-peak exclusion (signature >= 0.2 where tumor < 0.01), single-signature
+  seed (initial weight 10), repeated best single-signature golden-section increment (range [-w, 100], tolerance 1e-6) until the
+  relative error decrease is <= 1e-3, normalisation, `signature.cutoff` (default 0.06), `unknown = 1 - sum(weights)` (not
+  renormalised), `signatures.limit`, `associated`, and `contexts.needed` / `tri.counts.method` (via
+  `NormalizeToTrinucleotideFrequencies`). R's `sum()` long-double accumulation is emulated so the golden-section path is the reference's.
+- `FitSignatures` (NNLS refit) is a different, deliberately separate estimator and is unchanged; the two are not interchangeable
+  (the greedy heuristic prunes small contributions and reports an `unknown` remainder, NNLS returns the exact convex optimum).
+- Oracle: the real R sources run under R 4.3 on 225 COSMIC-v2 (30 signatures) and 24 COSMIC-v3.4 (86 signatures) fits, weights to 1e-9.
+- Deviations: input must be a fraction vector summing to 1 (R requires `round(sum, 1) == 1`, same rule) or raw counts via the counts
+  overload; an empty candidate set after filtering throws `InvalidOperationException` (R raises an index error); the 78-channel DBS
+  rule (`tri.counts.method` forced to default) is not needed because the library normalises SBS-96 only.
 
-**Not implemented:**
+**Not implemented here:**
 
-- de novo NMF signature *extraction*; bootstrap confidence intervals (ONCO-SIG-003) — **users should rely on:**
-  caller-supplied reference signatures for this unit; later ONCO-SIG units for exposure CIs.
+- Bootstrap confidence intervals and de novo NMF extraction are separate units (`BootstrapExposures` ONCO-SIG-003 and
+  `ExtractSignatures` ONCO-SIG-002 Appendix A, both implemented in this assembly); they are not part of `FitSignatures`.
 
 ## 6. Edge Cases and Limitations
 

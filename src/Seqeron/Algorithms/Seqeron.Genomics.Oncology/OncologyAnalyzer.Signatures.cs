@@ -2884,6 +2884,383 @@ public static partial class OncologyAnalyzer
 
     #endregion
 
+    #region deconstructSigs whichSignatures (greedy forward selection)
+
+    /// <summary>
+    /// Result of <see cref="FitSignaturesGreedy(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{int}?, int?, double)"/>,
+    /// the list returned by deconstructSigs <c>whichSignatures</c>.
+    /// </summary>
+    /// <param name="Weights">Weight of every input signature (in input order; signatures that were excluded, never selected
+    /// or fell below the cut-off are 0). They sum to <c>1 − Unknown</c>.</param>
+    /// <param name="Unknown">1 − Σ weights after the cut-off: the part of the sample not assigned to any signature.</param>
+    /// <param name="Product">Σ weightⱼ · signatureⱼ (R <c>weights %*% signatures</c>).</param>
+    /// <param name="Diff">tumor − product (R <c>diff</c>).</param>
+    /// <param name="Tumor">The sample fractions that were fitted (after optional trinucleotide normalisation).</param>
+    public readonly record struct GreedySignatureFitResult(
+        IReadOnlyList<double> Weights,
+        double Unknown,
+        IReadOnlyList<double> Product,
+        IReadOnlyList<double> Diff,
+        IReadOnlyList<double> Tumor);
+
+    /// <summary>Default <c>signature.cutoff</c> of deconstructSigs <c>whichSignatures</c> (weights below it are dropped).</summary>
+    public const double DefaultGreedySignatureCutoff = 0.06;
+
+    /// <summary>
+    /// deconstructSigs <c>whichSignatures</c> (Rosenthal et al. 2016, Genome Biol 17:31; https://github.com/raerose01/deconstructSigs,
+    /// R/whichSignatures.R, R/internal.scripts.R, R/golden_section_search.R, v1.9.0), ported statement by statement:
+    /// (1) signatures having a value ≥ 0.2 in a channel where the sample fraction is &lt; 0.01 are removed ("strong peak not seen in the
+    /// tumor"); (2) the seed is the single signature with the smallest squared error (first on ties) and starts with weight 10;
+    /// (3) repeatedly, for every signature a golden-section search (tolerance 1e-6, range [−wᵢ, 100]) finds the increment of wᵢ that
+    /// minimises the squared error of the normalised weights, and the best single increment is applied (only signatures already
+    /// present are tried once <paramref name="signaturesLimit"/> of them are non-zero), until the relative error decrease is ≤ 1e-3
+    /// or the error is 0; (4) weights are normalised to sum 1, those below <paramref name="signatureCutoff"/> are set to 0, and
+    /// <c>unknown = 1 − Σ weights</c> (the weights are not renormalised). This is a heuristic, not the NNLS optimum of
+    /// <see cref="FitSignatures"/>, which is unchanged.
+    /// </summary>
+    /// <param name="tumor">Sample fractions per channel, summing to 1 (R requires <c>round(sum, 1) == 1</c>).</param>
+    /// <param name="signatures">Reference signatures (rows) with the same channel order as <paramref name="tumor"/>.</param>
+    /// <param name="associated">Optional signature indices to restrict the search to (R <c>associated</c>, by name there).</param>
+    /// <param name="signaturesLimit">Maximum number of signatures that may be selected (R <c>signatures.limit</c>; default: all).</param>
+    /// <param name="signatureCutoff">R <c>signature.cutoff</c>, default 0.06.</param>
+    /// <returns>Weights, unknown fraction, product and difference.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">Shape mismatch, non-finite or negative values, <paramref name="tumor"/> not summing to ≈ 1,
+    /// an <paramref name="associated"/> index out of range, or a non-positive limit.</exception>
+    /// <exception cref="InvalidOperationException">No signature remains after the strong-peak and <paramref name="associated"/> filters
+    /// (R fails with an index error).</exception>
+    public static GreedySignatureFitResult FitSignaturesGreedy(
+        IReadOnlyList<double> tumor,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(tumor);
+        int channels = ValidateSignatures(signatures);
+        if (tumor.Count != channels)
+        {
+            throw new ArgumentException($"Tumor length ({tumor.Count}) must equal the signature channel count ({channels}).", nameof(tumor));
+        }
+
+        double tumorSum = 0.0;
+        for (int k = 0; k < channels; k++)
+        {
+            if (!double.IsFinite(tumor[k]) || tumor[k] < 0.0)
+            {
+                throw new ArgumentException($"Tumor value at channel {k} must be finite and non-negative.", nameof(tumor));
+            }
+
+            tumorSum += tumor[k];
+        }
+
+        // whichSignatures: round(rowSums(tumor), digits = 1) != 1 -> stop('... is not normalized')
+        if (Math.Round(tumorSum, 1, MidpointRounding.ToEven) != 1.0)
+        {
+            throw new ArgumentException($"Tumor fractions must sum to 1 (sum = {tumorSum}); normalise the counts first.", nameof(tumor));
+        }
+
+        for (int j = 0; j < signatures.Count; j++)
+        {
+            for (int k = 0; k < channels; k++)
+            {
+                if (!double.IsFinite(signatures[j][k]))
+                {
+                    throw new ArgumentException($"Signature {j} value at channel {k} is not finite.", nameof(signatures));
+                }
+            }
+        }
+
+        if (signaturesLimit is { } lim && lim < 1)
+        {
+            throw new ArgumentException("signaturesLimit must be at least 1.", nameof(signaturesLimit));
+        }
+
+        // signatures <- signatures[rownames(signatures) %in% associated,]
+        var candidates = new List<int>();
+        if (associated is null)
+        {
+            candidates.AddRange(Enumerable.Range(0, signatures.Count));
+        }
+        else
+        {
+            foreach (int a in associated)
+            {
+                if (a < 0 || a >= signatures.Count)
+                {
+                    throw new ArgumentException($"Associated signature index {a} is out of range.", nameof(associated));
+                }
+            }
+
+            var set = new HashSet<int>(associated);
+            candidates.AddRange(Enumerable.Range(0, signatures.Count).Where(set.Contains));
+        }
+
+        int limit = signaturesLimit ?? candidates.Count;
+
+        // Remove signatures with a "strong" (>= 0.2) peak in a channel that is < 0.01 in the tumor.
+        var kept = candidates
+            .Where(i =>
+            {
+                for (int k = 0; k < channels; k++)
+                {
+                    if (tumor[k] < 0.01 && signatures[i][k] >= 0.2)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            })
+            .ToList();
+        if (kept.Count == 0)
+        {
+            throw new InvalidOperationException("No reference signature remains after the strong-peak filter.");
+        }
+
+        int n = kept.Count;
+        var sig = new double[n][];
+        for (int i = 0; i < n; i++)
+        {
+            sig[i] = signatures[kept[i]].ToArray();
+        }
+
+        double[] t = tumor.ToArray();
+        double[] w = new double[n];
+
+        // findSeed: first signature with minimal error (which(w0 == min(w0))[1])
+        int seed = 0;
+        double best = double.PositiveInfinity;
+        var unit = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            Array.Clear(unit);
+            unit[i] = 1.0;
+            double e = GreedyError(t, sig, unit);
+            if (e < best)
+            {
+                best = e;
+                seed = i;
+            }
+        }
+
+        w[seed] = 10.0;
+
+        double errorDiff = double.PositiveInfinity;
+        while (errorDiff > 1e-3)
+        {
+            double errorPre = GreedyError(t, sig, w);
+            if (errorPre == 0.0)
+            {
+                break;
+            }
+
+            GreedyUpdateWeights(t, sig, w, limit);
+            double errorPost = GreedyError(t, sig, w);
+            errorDiff = (errorPre - errorPost) / errorPre;
+        }
+
+        var totalSum = new LongDoubleSum();
+        foreach (double wj in w)
+        {
+            totalSum.Add(wj);
+        }
+
+        double total = totalSum.Value;
+        var weights = new double[signatures.Count];
+        double assigned = 0.0;
+        double[] product = new double[channels];
+        for (int i = 0; i < n; i++)
+        {
+            double wi = w[i] / total;
+            if (wi < signatureCutoff)
+            {
+                wi = 0.0;
+            }
+
+            weights[kept[i]] = wi;
+            assigned += wi;
+            for (int k = 0; k < channels; k++)
+            {
+                product[k] += wi * sig[i][k];
+            }
+        }
+
+        double[] diff = new double[channels];
+        for (int k = 0; k < channels; k++)
+        {
+            diff[k] = t[k] - product[k];
+        }
+
+        return new GreedySignatureFitResult(weights, 1.0 - assigned, product, diff, t);
+    }
+
+    /// <summary>
+    /// As <see cref="FitSignaturesGreedy(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{int}?, int?, double)"/>
+    /// for raw SBS-96 mutation counts (<c>contexts.needed = TRUE</c>): the counts are normalised with
+    /// <see cref="NormalizeToTrinucleotideFrequencies(IReadOnlyDictionary{string, double}, TrinucleotideNormalization)"/> (<c>tri.counts.method</c>)
+    /// and fitted against signatures given in <see cref="EnumerateSbs96Channels"/> order.
+    /// </summary>
+    /// <param name="counts">Counts by SBS-96 channel label; all 96 channels must be present.</param>
+    /// <param name="signatures">Signatures with 96 channels in <see cref="EnumerateSbs96Channels"/> order.</param>
+    /// <param name="method">Trinucleotide normalisation (R <c>tri.counts.method</c>).</param>
+    /// <param name="associated">See the vector overload.</param>
+    /// <param name="signaturesLimit">See the vector overload.</param>
+    /// <param name="signatureCutoff">See the vector overload.</param>
+    public static GreedySignatureFitResult FitSignaturesGreedy(
+        IReadOnlyDictionary<string, double> counts,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        TrinucleotideNormalization method = TrinucleotideNormalization.Default,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        IReadOnlyList<string> order = EnumerateSbs96Channels();
+        foreach (string label in order)
+        {
+            if (!counts.ContainsKey(label))
+            {
+                throw new ArgumentException($"Channel '{label}' is missing from the counts.", nameof(counts));
+            }
+        }
+
+        IReadOnlyDictionary<string, double> fractions = NormalizeToTrinucleotideFrequencies(counts, method);
+        double[] tumor = order.Select(l => fractions[l]).ToArray();
+        return FitSignaturesGreedy(tumor, signatures, associated, signaturesLimit, signatureCutoff);
+    }
+
+    /// <summary>
+    /// R <c>sum()</c>: accumulates in <c>long double</c> (80-bit x87 on x86-64) and rounds once to double. Emulated here with a
+    /// double-double accumulator (error-free TwoSum), which yields the same correctly rounded double in all but pathological cases.
+    /// The golden-section search compares objective values that differ in the last bits, so this matters for reproducing
+    /// the reference path exactly.
+    /// </summary>
+    private struct LongDoubleSum
+    {
+        private double hi;
+        private double lo;
+
+        public void Add(double x)
+        {
+            double s = hi + x;
+            double bb = s - hi;
+            double err = (hi - (s - bb)) + (x - bb);
+            hi = s;
+            lo += err;
+        }
+
+        public readonly double Value => hi + lo;
+    }
+
+    /// <summary>R <c>getError</c>: Σ (tumor − (w/Σw)·S)² (the "penalised" error multiplies negative residuals by 1).</summary>
+    private static double GreedyError(double[] tumor, double[][] sig, double[] w)
+    {
+        var totalSum = new LongDoubleSum();
+        for (int j = 0; j < w.Length; j++)
+        {
+            totalSum.Add(w[j]);
+        }
+
+        double total = totalSum.Value;
+        var wNorm = new double[w.Length];
+        for (int j = 0; j < w.Length; j++)
+        {
+            wNorm[j] = w[j] / total;
+        }
+
+        var sum = new LongDoubleSum();
+        for (int k = 0; k < tumor.Length; k++)
+        {
+            double product = 0.0;
+            for (int j = 0; j < w.Length; j++)
+            {
+                product += wNorm[j] * sig[j][k];
+            }
+
+            double e = tumor[k] - product;
+            sum.Add(e * e);
+        }
+
+        return sum.Value;
+    }
+
+    /// <summary>R <c>updateW_GR</c> (bound = 100): applies the single best golden-section weight increment, in place.</summary>
+    private static void GreedyUpdateWeights(double[] tumor, double[][] sig, double[] w, int signaturesLimit)
+    {
+        int n = w.Length;
+        double errorOld = GreedyError(tumor, sig, w);
+        var boo = new double[n];
+        var v = new double[n];
+        Array.Fill(boo, double.PositiveInfinity);
+        bool addNew = w.Count(x => x != 0.0) < signaturesLimit;
+        var trial = new double[n];
+
+        for (int i = 0; i < n; i++)
+        {
+            if (!addNew && w[i] == 0.0)
+            {
+                continue;
+            }
+
+            int idx = i;
+            double F(double x)
+            {
+                Array.Copy(w, trial, n);
+                trial[idx] += x;
+                return GreedyError(tumor, sig, trial);
+            }
+
+            v[i] = GoldenSectionSearch(F, -w[i], 100.0, 1e-6);
+            Array.Copy(w, trial, n);
+            trial[i] += v[i];
+            boo[i] = GreedyError(tumor, sig, trial);
+        }
+
+        int ind = 0;
+        for (int i = 1; i < n; i++)
+        {
+            if (boo[i] < boo[ind])
+            {
+                ind = i;
+            }
+        }
+
+        if (boo[ind] < errorOld)
+        {
+            w[ind] += v[ind];
+        }
+    }
+
+    /// <summary>R <c>golden.section.search</c> (both interior points re-evaluated each pass, as in the reference).</summary>
+    private static double GoldenSectionSearch(Func<double, double> f, double lower, double upper, double tol)
+    {
+        double goldenRatio = (Math.Sqrt(5.0) - 1.0) / 2.0;
+        double c = upper - goldenRatio * (upper - lower);
+        double d = lower + goldenRatio * (upper - lower);
+        while (Math.Abs(upper - lower) > tol)
+        {
+            double fc = f(c);
+            double fd = f(d);
+            if (fc < fd)
+            {
+                upper = d;
+                d = c;
+                c = upper - goldenRatio * (upper - lower);
+            }
+            else
+            {
+                lower = c;
+                c = d;
+                d = lower + goldenRatio * (upper - lower);
+            }
+        }
+
+        return (lower + upper) / 2.0;
+    }
+
+    #endregion
+
     #region Signature Exposure Bootstrap Confidence Intervals (ONCO-SIG-003)
 
     /// <summary>
