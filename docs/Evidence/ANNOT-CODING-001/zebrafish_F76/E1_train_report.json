@@ -1,0 +1,15 @@
+{
+  "codingSamples": 1580,
+  "noncodingSamples": 1560,
+  "deviance": 1124.460541436718,
+  "iterations": 25,
+  "converged": false,
+  "trainSensitivity": 0.9531645569620253,
+  "trainSpecificity": 0.9532051282051283,
+  "cutoff": 0.39837882267665026,
+  "intercept": -3.9476030280060392,
+  "mrna": -3.8611537988726796E-05,
+  "orf": 0.005713992823524263,
+  "fickett": -0.26118011798847773,
+  "hexamer": 7.529435611476563
+}

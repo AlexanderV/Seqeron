@@ -203,4 +203,27 @@ public class PhylogeneticAnalyzer_Consensus_Tests
         Assert.Throws<ArgumentException>(() => TransferBootstrapStatistics(ParseNewick(TbeReference), Array.Empty<PhyloNode>()));
         Assert.Throws<ArgumentNullException>(() => TransferBootstrapStatistics(null!, Parse(TbeReplicates)));
     }
+
+    [Test]
+    public void ConsensusTree_POnlyJustAboveHalf_DropsSplitsFoundInExactlyHalfTheTrees()
+    {
+        // Two incompatible splits, each in 1 of 2 trees: neither is a majority for any p >= 0.5.
+        var trees = new[] { PhylogeneticAnalyzer.ParseNewick("((A,B),C,D);"), PhylogeneticAnalyzer.ParseNewick("((A,C),B,D);") };
+        var result = PhylogeneticAnalyzer.ConsensusTree(trees, PhylogeneticAnalyzer.ConsensusMethod.MajorityRule, 0.5000000001);
+        Assert.That(result.Support, Is.Empty);
+    }
+
+    [Test]
+    public void ConsensusTree_AndTransferSupport_RejectOutputsOverTheKeyBudget()
+    {
+        // Ladder with 6,000 leaves: the branch keys total about 1e8 characters.
+        const int n = 6000;
+        var newick = new System.Text.StringBuilder().Append('(', n - 1).Append("t0");
+        for (int i = 1; i < n; i++)
+            newick.Append(",t").Append(i).Append(')');
+        var tree = PhylogeneticAnalyzer.ParseNewick(newick.Append(';').ToString());
+
+        Assert.That(() => PhylogeneticAnalyzer.ConsensusTree(new[] { tree }, rooted: true), NUnit.Framework.Throws.ArgumentException);
+        Assert.That(() => PhylogeneticAnalyzer.TransferBootstrapSupport(tree, new[] { tree }), NUnit.Framework.Throws.ArgumentException);
+    }
 }

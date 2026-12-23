@@ -3983,7 +3983,13 @@ public static partial class PopulationGeneticsAnalyzer
         /// physical gap. Defined for iHS and scikit-allel XP-EHH only: iHH12 and the selscan variants reject it.
         /// null = off (default).
         /// </summary>
-        public IReadOnlyList<bool>? IsAccessible { get; init; }
+        public IReadOnlyList<bool>? IsAccessible
+        {
+            get => _isAccessible;
+            init => _isAccessible = AccessibilityMask.Snapshot(value);
+        }
+
+        private readonly IReadOnlyList<bool>? _isAccessible;
 
         /// <summary>How a missing allele in a haplotype enters EHH (default scikit-allel: sharing continues;
         /// rehh: the chromosome is removed). Without missing alleles the two agree.</summary>
@@ -4316,17 +4322,33 @@ public static partial class PopulationGeneticsAnalyzer
         return options.IncludeEdges ? area : double.NaN;
     }
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<bool>, int[]> AccessiblePrefix = new();
+    private static int[] AccessiblePrefixSums(IReadOnlyList<bool> mask) => ((AccessibilityMask)mask).Prefix;
 
-    /// <summary>prefix[i] = number of accessible bases among the first i (positions 1..i); cached per mask.</summary>
-    private static int[] AccessiblePrefixSums(IReadOnlyList<bool> mask) =>
-        AccessiblePrefix.GetValue(mask, m =>
+    /// <summary>
+    /// Immutable copy of an accessibility mask taken when the options are built, with
+    /// <c>Prefix[i]</c> = number of accessible bases among the first i (positions 1..i).
+    /// </summary>
+    private sealed class AccessibilityMask : IReadOnlyList<bool>
+    {
+        private readonly bool[] _mask;
+
+        private AccessibilityMask(IReadOnlyList<bool> source)
         {
-            var prefix = new int[m.Count + 1];
-            for (int i = 0; i < m.Count; i++)
-                prefix[i + 1] = prefix[i] + (m[i] ? 1 : 0);
-            return prefix;
-        });
+            _mask = source.ToArray();
+            Prefix = new int[_mask.Length + 1];
+            for (int i = 0; i < _mask.Length; i++)
+                Prefix[i + 1] = Prefix[i] + (_mask[i] ? 1 : 0);
+        }
+
+        public static IReadOnlyList<bool>? Snapshot(IReadOnlyList<bool>? source) =>
+            source is null or AccessibilityMask ? source : new AccessibilityMask(source);
+
+        public int[] Prefix { get; }
+        public bool this[int index] => _mask[index];
+        public int Count => _mask.Length;
+        public IEnumerator<bool> GetEnumerator() => ((IEnumerable<bool>)_mask).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _mask.GetEnumerator();
+    }
 
     /// <summary>Checks the accessibility mask against the marker positions (scikit-allel: 1-based, longer than the last position).</summary>
     private static void ValidateAccessibility(IReadOnlyList<bool>? isAccessible, IReadOnlyList<int> positions, string paramName)

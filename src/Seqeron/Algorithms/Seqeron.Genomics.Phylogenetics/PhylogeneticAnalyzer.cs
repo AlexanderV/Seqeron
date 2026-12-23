@@ -1991,6 +1991,7 @@ public static partial class PhylogeneticAnalyzer
 
             int n = _taxa.Count;
             var (nodes, _) = Flatten(reference);
+            long keyCharacters = 0;
             foreach (var node in nodes)
             {
                 var clade = GetLeaves(node).Select(l => l.Name).ToList();
@@ -2000,7 +2001,12 @@ public static partial class PhylogeneticAnalyzer
                 var members = new bool[n];
                 foreach (var name in clade)
                     members[_taxa[name]] = true;
-                _branches.Add((FormatCladeKey(clade), members, clade.Count));
+                var key = FormatCladeKey(clade);
+                AddToKeyBudget(ref keyCharacters, key.Length);
+                if ((long)n * (_branches.Count + 1) > MaxBranchMembershipCells)
+                    throw new ArgumentException(
+                        $"The reference tree is too large: taxa × branches is limited to {MaxBranchMembershipCells}.", nameof(reference));
+                _branches.Add((key, members, clade.Count));
             }
 
             _sums = new long[_branches.Count];
@@ -2200,6 +2206,22 @@ public static partial class PhylogeneticAnalyzer
         }
 
         return branches;
+    }
+
+    /// <summary>
+    /// Every branch is identified by the list of its leaves, so the output of the per-branch methods grows with the
+    /// square of the taxon count; this bounds the total length of those keys.
+    /// </summary>
+    public const long MaxCladeKeyCharacters = 50_000_000;
+
+    private const long MaxBranchMembershipCells = 200_000_000;
+
+    private static void AddToKeyBudget(ref long total, int keyLength)
+    {
+        total += keyLength;
+        if (total > MaxCladeKeyCharacters)
+            throw new ArgumentException(
+                $"The trees are too large: the branch keys would exceed {MaxCladeKeyCharacters} characters in total.");
     }
 
     /// <summary>Ordinally sorted, <c>|</c>-joined leaf names; names that would be ambiguous are quoted.</summary>
