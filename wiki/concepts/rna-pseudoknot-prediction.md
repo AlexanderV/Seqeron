@@ -8,9 +8,9 @@ sources:
   - docs/Evidence/RNA-PKPREDICT-001-Evidence.md
   - docs/Evidence/RNA-PKRECURSIVE-001-Evidence.md
   - docs/Evidence/RNA-PSEUDOKNOT-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -177,7 +177,7 @@ the free boundaries (k, l) and the ≤ 2 helix candidates of *a* and of *b* the 
 
 where `C` is the best loop *segment* (closed stems plus 0.3 per unpaired nt). Time **O(n⁴)** (four free boundaries × ≤ 4 helix-candidate
 pairs; ≈ 0.5 s at n = 200 in Debug), space O(n²). No suffix tree (thermodynamic DP, not exact-match search). Null / empty input →
-empty structure (ΔG 0); n < 11 → plain MFE; a knot is reported only when it lowers ΔG (ties prefer the pseudoknot-free option).
+empty structure (ΔG 0); more than 46340 nt → `ArgumentException`; an optional `CancellationToken` is honoured; n < 11 → plain MFE; a knot is reported only when it lowers ΔG (ties prefer the pseudoknot-free option).
 
 ## 6. Recursive extension — multiple / nested knots (RNA-PKRECURSIVE-001)
 
