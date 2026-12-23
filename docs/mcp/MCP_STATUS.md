@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 627 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 644 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 627 | 627 |
-| Schema+Binding tests | 627 | 627 |
-| Docs (.md + .mcp.json) | 627 | 627 |
+| Gold-standard binding | 644 | 644 |
+| Schema+Binding tests | 644 | 644 |
+| Docs (.md + .mcp.json) | 644 | 644 |
 
 ## Per-server summary
 
@@ -27,7 +27,7 @@
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
-| Population | Seqeron.Mcp.Population | 24 | 24/24 | 24/24 | 24/24 | ✅ done |
+| Population | Seqeron.Mcp.Population | 30 | 30/30 | 30/30 | 30/30 | ✅ done |
 
 ## Per-tool ledger
 
@@ -683,7 +683,7 @@
 | 12 | `tree_leaves` | ☑ | ☑ | ☑ |
 | 13 | `tree_length` | ☑ | ☑ | ☑ |
 
-### Population (Seqeron.Mcp.Population) — 24 tools
+### Population (Seqeron.Mcp.Population) — 30 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -698,19 +698,25 @@
 | 9 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
 | 10 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
 | 11 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
-| 12 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
-| 13 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
-| 14 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
-| 15 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
-| 16 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
-| 17 | `nei_gst` | ☑ | ☑ | ☑ |
-| 18 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
-| 19 | `pairwise_fst` | ☑ | ☑ | ☑ |
-| 20 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
-| 21 | `scan_selection_signals` | ☑ | ☑ | ☑ |
-| 22 | `tajimas_d` | ☑ | ☑ | ☑ |
-| 23 | `wattersons_theta` | ☑ | ☑ | ☑ |
-| 24 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
+| 12 | `ihh12_from_haplotypes` | ☑ | ☑ | ☑ |
+| 13 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
+| 14 | `ihs_unphased` | ☑ | ☑ | ☑ |
+| 15 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
+| 16 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
+| 17 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
+| 18 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 19 | `nei_gst` | ☑ | ☑ | ☑ |
+| 20 | `nsl_from_haplotypes` | ☑ | ☑ | ☑ |
+| 21 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
+| 22 | `pairwise_fst` | ☑ | ☑ | ☑ |
+| 23 | `rehh_cross_population` | ☑ | ☑ | ☑ |
+| 24 | `rehh_scan` | ☑ | ☑ | ☑ |
+| 25 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
+| 26 | `scan_selection_signals` | ☑ | ☑ | ☑ |
+| 27 | `tajimas_d` | ☑ | ☑ | ☑ |
+| 28 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 29 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
+| 30 | `xpehh_scan` | ☑ | ☑ | ☑ |
 
 ## Planned (not started, 2026-11-10) — oncology and the neoantigen vaccine pipeline
 

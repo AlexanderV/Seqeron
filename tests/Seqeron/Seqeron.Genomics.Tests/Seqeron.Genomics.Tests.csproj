@@ -453,6 +453,11 @@
     <EmbeddedResource Include="TestData\CNAqc\cnaqc_common_boot_R.txt" />
     <EmbeddedResource Include="TestData\CNAqc\cnaqc_general_boot_R.txt" />
     <EmbeddedResource Include="TestData\CNAqc\cnaqc_subclonal_boot_R.txt" />
+
+    <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
+         (tools/review/oracles/B29/data_resources_oracle.py). -->
+    <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

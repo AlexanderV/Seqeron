@@ -249,3 +249,20 @@ New tests in `PopulationGeneticsAnalyzer_MissingHaplotypeAlleles_Tests.cs` (14) 
 | `WithoutMissingAlleles_BothTreatmentsAgreeWithPlainEhh`, `ExcludeChromosome_ChromosomeAlone_IsNeverRemoved`, `MissingCoreAllele_ChromosomeIsLeftOutOfBothGroups`, `MissingAllelesOption_*`, `OtherCharactersAreStillAlleles` | rehh `update_hap` singleton rule; scikit-allel / rehh core handling; options |
 
 Known deviation from rehh (documented in Integrated_Haplotype_Score.md section 6.3): rehh loses the next haplotype group after a group that is entirely missing at a marker (816 of 681,554 EHH values); the documented removal rule is implemented.
+
+---
+
+## 9. Unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, B16 audit A18-A20)
+
+New tests in `PopulationGeneticsAnalyzer_SelectionScans_Tests.cs` (24) and MCP `SelectionScanTests` (6 new tools):
+
+| Test | Evidence |
+|------|----------|
+| `UnphasedIhs_MatchesSelscan`, `UnphasedIhs_ComponentsAreConsistentWithTheScore`, `_MafFilterAndMonomorphicCoreGiveNaN`, `_InvalidArguments_Throw` | selscan 3.2.0 `--ihs --unphased` on a 6-individual, 18-marker data set; 3698 values of 180 data sets agree to the printed digits |
+| `Ihh12_MatchesSelscan`, `Ihh12_ErrorsOnMissingAllelesAndBadCore` | selscan 3.2.0 `--ihh12`; 2661 values of 180 data sets agree to 5e-7 |
+| `Nsl_MatchesScikitAllel`, `Nsl_SharedLengthIsOnePlusTheSumOfTheEhhCurve`, `Nsl_MafFilterAndInvalidArguments` | scikit-allel 1.3.13 `nsl`; SL = 1 + sum of the canonical EHH curve |
+| `XpEhh_ScikitAllel_*`, `XpEhh_Selscan_*` | scikit-allel `xpehh` (1e-12) and selscan `--xpehh` (printed digits, pooled-monomorphic sites dropped) |
+| `RehhScan_Phased_/Unphased_/ScaledAndLimitedGaps_MatchRehh`, `RehhScan_UnphasedInesEqualsIes`, `Rsb_*`, `XpEhhFromIes_*`, `RehhCross_*` | rehh 3.2.3 `scan_hh`, `ihh2ihs`, `ines2rsb`, `ies2xpehh`, phased and unphased (1e-9) |
+| `*_InvalidArguments_Throw` | argument validation (null, odd unphased chromosome count, non-digit allele, option ranges, no shared marker) |
+
+Known deviations: rehh's whole-haplogroup-missing quirk (section 8); selscan nSL convention not implemented; selscan XP-EHH and iHH12 reject missing alleles.

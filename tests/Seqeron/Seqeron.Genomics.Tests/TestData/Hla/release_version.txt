@@ -1,0 +1,6 @@
+# file: release_version.txt
+# date: 2099-01-01
+# version: IPD-IMGT/HLA 3.99.0
+# origin: https://example.invalid/synthetic/release_version.txt
+# repository: https://example.invalid/synthetic/release_version.txt
+# author: Seqeron test fixture (SYNTHETIC, not IPD-IMGT/HLA data)
