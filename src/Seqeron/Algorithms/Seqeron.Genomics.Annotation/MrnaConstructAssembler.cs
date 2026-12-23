@@ -51,6 +51,12 @@ public sealed record MrnaConstructOptions
     public string? SuppliedCds { get; init; }
     /// <summary>Host codon-usage table of the designed modes; null = <see cref="CodonOptimizer.Human"/>.</summary>
     public CodonOptimizer.CodonUsageTable? CodonTable { get; init; }
+    /// <summary>
+    /// Fill <see cref="MrnaConstruct.Stability"/> by <see cref="MrnaStability.AssessStability"/> (default false: it adds a second cubic-time fold
+    /// of the whole transcript, minutes for a 4 000 nt construct). The CDS is the whole coding sequence with its stops, the 5'UTR side is
+    /// leader + 5'UTR, the 3'UTR side is 3'UTR + poly(A); the codon table is <see cref="CodonTable"/> (default Human).
+    /// </summary>
+    public bool AssessStability { get; init; }
     /// <summary>Weight of the codon-adaptation term of <see cref="CodonMode.JointStructure"/>.</summary>
     public double JointLambda { get; init; }
     /// <summary>Cloning enzymes whose sites must not occur in the insert (transcript).</summary>
@@ -110,6 +116,9 @@ public sealed record MrnaConstruct(
 {
     /// <summary>Screened enzyme sites of the transcript (empty when none was found).</summary>
     public IReadOnlyList<ConstructSite> Sites { get; init; } = Array.Empty<ConstructSite>();
+
+    /// <summary>Stability report of MRNA-STABILITY-001 (null unless <see cref="MrnaConstructOptions.AssessStability"/> was set).</summary>
+    public StabilityReport? Stability { get; init; }
 
     /// <summary>True when no issue has severity Error.</summary>
     public bool IsValid => Issues.All(i => i.Severity != IssueSeverity.Error);
@@ -204,10 +213,15 @@ public static class MrnaConstructAssembler
 
         IReadOnlyList<JunctionKmer> junctions = ScreenCore(joined, o.JunctionK, plan.Offset);
 
+        StabilityReport? stability = o.AssessStability
+            ? MrnaStability.AssessStability(cds, leader + utr5, utr3 + tailDna, o.CodonTable ?? CodonOptimizer.Human)
+            : null;
+
         return new MrnaConstruct(plan.Protein, order, plan.EpitopeSpans, plan.LinkerSpans, plan.StartMethionineAdded, cds, leader, transcriptRna, transcript, layout,
             tpl.Sequence, tpl.PolyAEnd, roundTrip, cap, tail, tpl.Assessment, utr, immunostim, gc, junctions, o.ModifiedUridineFraction, modifications, issues)
         {
             Sites = sites,
+            Stability = stability,
         };
     }
 

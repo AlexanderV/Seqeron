@@ -38,7 +38,8 @@ substitution model (`NeutralModel.Hky85` or six exchangeabilities), normalised t
 | PhastCons | posterior of the conserved state of the two-state phylo-HMM (Siepel et al. 2005), columns with fewer than 2 non-N characters cannot be conserved | phastCons |
 
 `PredictConservedElements` returns the Viterbi conserved segments. `FindConservedElements` is a plain threshold
-segmentation of already computed scores (`maxGap`, `minLength`).
+segmentation of already computed scores: a value filter (`threshold`, chosen by the caller) followed by
+`bedtools merge -d (maxGap - 1)` and a minimum length (`minLength`, default 1; `maxGap`, default 1).
 
 ## 3. Classification and other methods
 
