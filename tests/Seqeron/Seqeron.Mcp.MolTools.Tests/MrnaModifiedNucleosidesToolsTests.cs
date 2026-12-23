@@ -62,6 +62,28 @@ public class MrnaModifiedNucleosidesToolsTests
         Assert.That(MolToolsTools.mrna_modified_free_energy(Hairpin).DotBracket, Is.Not.Empty);
     }
 
+    // U8 - malformed input is refused by the library contract the tool delegates to (no logic of its own in the tool)
+    [Test]
+    public void MrnaModifiedFreeEnergy_MalformedInput_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => MolToolsTools.mrna_modified_free_energy(Hairpin, new[] { 3 }, "((("));
+        Assert.Throws<ArgumentException>(() => MolToolsTools.mrna_modified_free_energy(Hairpin, new[] { 3 }, "(((((((....))))))]"));
+        Assert.Throws<ArgumentException>(() => MolToolsTools.mrna_modified_free_energy(Hairpin, new[] { 3, 3 }, HairpinDb));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MolToolsTools.mrna_modified_free_energy(Hairpin, new[] { -1 }, HairpinDb));
+    }
+
+    // U8 - lower-case DNA is read as RNA (A6) also on the MFE path (dot_bracket omitted)
+    [Test]
+    public void MrnaModifiedFreeEnergy_LowerCaseDnaWithoutStructure_SameAsRna()
+    {
+        var rna = MolToolsTools.mrna_modified_free_energy("GCAUACGGAAACGUAUGC", new[] { 3 });
+        var dna = MolToolsTools.mrna_modified_free_energy("gcatacggaaacgtatgc", new[] { 3 });
+
+        Assert.That(dna.DotBracket, Is.EqualTo(rna.DotBracket));
+        Assert.That(dna.Delta, Is.EqualTo(rna.Delta).Within(1e-12));
+        Assert.That(dna.Unmodified, Is.EqualTo(rna.Unmodified).Within(1e-12));
+    }
+
     [Test]
     public void MrnaModifiedDuplexFreeEnergy_Schema_ValidatesCorrectly()
     {

@@ -49,7 +49,13 @@ public static class MrnaModifiedNucleosides
         _ => throw new ArgumentOutOfRangeException(nameof(nucleoside)),
     };
 
-    private static string Normalize(string rna) => rna.ToUpperInvariant().Replace('T', 'U');
+    private static string Normalize(string rna)
+    {
+        string s = rna.ToUpperInvariant().Replace('T', 'U');
+        if (s.Contains('P'))
+            throw new ArgumentException("'P' is the ViennaRNA notation of pseudouridine, not a nucleotide: pass U and list the modification.", nameof(rna));
+        return s;
+    }
 
     /// <summary>
     /// Marks a fraction of the parent bases (all for 1.0, none for 0) with <paramref name="nucleoside"/>; count =
@@ -134,6 +140,8 @@ public static class MrnaModifiedNucleosides
                 case 'P': sb.Append('U'); mods.Add(new(i, ModifiedNucleoside.Pseudouridine)); break;
                 case '1': sb.Append('U'); mods.Add(new(i, ModifiedNucleoside.N1MethylPseudouridine)); break;
                 case '?': sb.Append('C'); mods.Add(new(i, ModifiedNucleoside.FiveMethylcytidine)); break;
+                case 'p':
+                    throw new ArgumentException("Lower-case 'p' is not a modified-base code; the ViennaRNA codes are P, 1 and ?.", nameof(text));
                 default: sb.Append(char.ToUpperInvariant(ch) == 'T' ? 'U' : char.ToUpperInvariant(ch)); break;
             }
         }
@@ -227,7 +235,7 @@ public static class MrnaModifiedNucleosides
         ArgumentNullException.ThrowIfNull(rna);
         ArgumentNullException.ThrowIfNull(dotBracket);
         ArgumentNullException.ThrowIfNull(mods);
-        if (Math.Abs(temperature - BodyKelvin) > 1e-9)
+        if (double.IsNaN(temperature) || Math.Abs(temperature - BodyKelvin) > 1e-9)
             throw new ArgumentOutOfRangeException(nameof(temperature), "Hudson et al. 2013 Table 3 is a 37 C (310.15 K) table.");
         ValidateModifications(rna, mods);
         RequirePseudouridineOnly(mods);
