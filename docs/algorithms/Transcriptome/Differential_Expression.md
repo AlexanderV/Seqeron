@@ -70,7 +70,9 @@ were found from its output: 4 degrees of freedom from 30 genes on, 3 from 6, 2 (
 The design matrix `X` (`ln q = Xβ`, `p` coefficients, `m` samples) can hold an intercept with one condition (the two-group method),
 factors with any number of levels, numeric covariates, or any other full-rank matrix.
 
-1. Size factors `s_j`: median over genes of count / geometric mean, over genes counted in every sample.
+1. Size factors `s_j`: median over genes of count / geometric mean, over genes counted in every sample. Instead: `poscounts` for sparse
+   data ([Expression_Quantification](./Expression_Quantification.md)), known factors, or a factor `s_ij` for every gene and sample [1],
+   which can hold gene length or GC content.
 2. Gene-wise dispersion: maximum of the Cox-Reid adjusted profile likelihood, uphill from a moment estimate. The means are those of
    the groups when the design has as many different rows as coefficients, otherwise those of the model fitted with that estimate.
 3. Trend `α(μ) = a0 + a1/μ` by gamma regression, without the genes whose dispersion is below 1e-6 (100 times the lower bound). Every round uses the genes whose dispersion is within `[1e-4, 15)` times the
@@ -89,6 +91,15 @@ factors with any number of levels, numeric covariates, or any other full-rank ma
 6. Count outliers: Cook's distance above the 99 % quantile of `F(p, m − p)`. With ≥ 7 replicates (equal rows of the design) the count
    is replaced by the trimmed mean and the gene is fitted again, with 3–6 the gene gets no p-value.
 7. Independent filtering on the mean count, then Benjamini-Hochberg.
+
+**Observation weights** `w_ij` (opt-in) [18], for example the probability that a zero of a single-cell experiment is no dropout. They are
+divided by the largest one of the gene.
+
+- The log-likelihood is `Σ w·ln NB`, the matrix of the fit `XᵀWX` with `W = w·μ/(1 + αμ)`, the mean of a gene `Σ w·k/s` over the number
+  of samples. The means of step 2 always come from the fitted model.
+- The determinant of the Cox-Reid adjustment has no factor `w`; samples with `w ≤ 0.01` are left out of it.
+- Size factors, residual degrees of freedom and the F quantile of step 6 stay the same. A sample with `w ≤ 0.01` is no replicate there.
+- A gene whose counts of positive weight do not determine all coefficients has no result.
 
 **Tests against a fold-change threshold θ** (opt-in, `FoldChangeAlternative`) [1]. With `b = c'β`, its standard error `s` and `Q = 1 − Φ`:
 
@@ -114,6 +125,12 @@ deviation comes from the curvature there.
 - Cauchy prior [16]: `β ~ Cauchy(0, S)` for the shrunken coefficient and `N(0, 15²)` for the others, on the natural log scale.
   `S = min(√A, 1)`, where `A` solves `Σ (β² − SE² − A)/(A + SE²)² = 0` over the genes. The posterior can have two modes; the higher
   one is taken. Large, well supported fold changes stay almost unchanged.
+- A contrast that is no coefficient, for example two levels neither of which is the reference:
+  - Normal prior: the model has a coefficient for every level of every factor, and all levels of a factor share the variance that is the
+    mean over all pairs of levels. The result does not depend on the reference levels. A design given as a matrix has no levels, so
+    there only single coefficients can be shrunk.
+  - Cauchy prior: the design is written in other coefficients, one of which is the contrast (for two levels: with the denominator as
+    reference).
 - Local false sign rate `Φ(−|mode|/deviation)`; the s-value of a gene is the mean rate of all genes whose rate is not larger [16].
 
 ### 2.4 Properties and Invariants
@@ -211,8 +228,9 @@ deviation comes from the curvature there.
 - `TranscriptomeAnalyzer.AnalyzeDifferentialExpression(expressionData, ...)`: calls `FindDifferentiallyExpressed`, sorts by p-value and leaves out genes that lack a group.
 - `TranscriptomeAnalyzer.FindDifferentiallyExpressedModerated(genes, ...)`: moderated t-test on log2 values; `meanVarianceTrend: true` for limma-trend, `testAgainstThreshold: true` for TREAT.
 - `TranscriptomeAnalyzer.FindDifferentiallyExpressedFromCounts(genes, ...)`: negative binomial model, in [TranscriptomeAnalyzer.CountModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountModel.cs). Its size factors (`CalculateSizeFactors`) are described in [Expression_Quantification](./Expression_Quantification.md).
-  `foldChangePrior` shrinks the fold changes; `alternative` tests against the threshold.
-- `TranscriptomeAnalyzer.FitCountModel(genes, design)`: the same model with a `CountModelDesign`, in [TranscriptomeAnalyzer.CountDesigns.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs). The result has `WaldTest(contrast, ..., alternative)`, `LikelihoodRatioTest(reducedDesign)` and `ShrinkFoldChanges(coefficient, prior)` (priors in [TranscriptomeAnalyzer.FoldChangeShrinkage.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.FoldChangeShrinkage.cs)).
+  `foldChangePrior` shrinks the fold changes; `alternative` tests against the threshold; `normalization` replaces the size factors.
+- `TranscriptomeAnalyzer.FitCountModel(genes, design, handleOutliers, normalization, observationWeights)`: the same model with a `CountModelDesign`, in [TranscriptomeAnalyzer.CountDesigns.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs). The result has `WaldTest(contrast, ..., alternative)`, `LikelihoodRatioTest(reducedDesign)` and `ShrinkFoldChanges(coefficient or contrast, prior)` (priors in [TranscriptomeAnalyzer.FoldChangeShrinkage.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.FoldChangeShrinkage.cs)).
+- `TranscriptomeAnalyzer.CountNormalization`: `MedianOfRatios` (default), `PositiveCounts`, `FromSizeFactors`, `FromGeneFactors`, in [TranscriptomeAnalyzer.Normalization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs).
 - Shared helpers in `Seqeron.Genomics.Infrastructure`: `StatisticsHelper` (Welch p-value, F quantile, Cholesky factor, trigamma, hypergeometric tail, BH, Pearson, LOWESS), `LocalRegression`, `NaturalCubicSpline`, `HierarchicalClustering`, `PrincipalComponents`.
 
 ### 5.2 Current Behavior
@@ -235,8 +253,7 @@ The t-test methods take already-normalized values; only the count model normaliz
 
 **Not implemented:**
 
-- For the count model: shrinkage of a contrast that is not a coefficient (choose another reference level), and
-  sample or gene weights.
+- None known for the count model. The weights themselves (for example of a zero-inflated model) and the factors per gene are input.
 
 ### 5.4 Deviations and Assumptions
 
@@ -257,6 +274,14 @@ The t-test methods take already-normalized values; only the count model normaliz
 | 13 | Many genes without overdispersion at high counts | Consequence of item 5 | 13 designs, half of the genes Poisson, means 1e3–1e6, 9500 genes. With the maxima of the gene-wise likelihood (computed in R) DESeq2 gives the values here: trend, prior and tests agree, every p-value within 0.002, median ratio of the dispersions 0.9999–1.0001, the same number of p < 0.05. With its own line search, which stops at a likelihood lower by up to 0.21 and leaves 8 to 17 % more of the genes at the lower bound, DESeq2 gets a prior variance of 0.25 to 0.5 instead of 0.3 to 1.7 and differs in single p-values by up to 0.5. PyDESeq2 fits the trend to all genes and is no reference here | accepted | `diff_near_poisson_oracle.R` |
 | 14 | Cauchy prior compared with apeglm 1.24.0 | Deviation of the optimiser | 120 designs, 11640 genes: median difference of the fold change 2.5e-4 (log2), of the posterior deviation 1.7e-4, of the s-value 2.0e-4; 99 % within 0.009, 0.007 and 0.011. For equal dispersions (relative difference below 1e-3; 4679 genes) at most 0.012, 0.013 and 0.06: the search of apeglm stops near the mode. One gene with two modes and a prior of almost no width (cross01, gene 0) is −5.7 in apeglm and 0 here, where the posterior density is e¹⁰ times higher | accepted | `diff_apeglm_oracle.R` |
 | 15 | Tests against a threshold | Deviation of the optimiser (item 5) | The formulas give the p-values of DESeq2 and limma exactly from their own estimates. 120 designs with θ = 0.7: median difference of a p-value from DESeq2 at most 1.1e-4, above 0.05 for 9 of 46316; moderated test within 1e-9 of limma `treat` | accepted | `diff_threshold_oracle.R` |
+| 16 | Observation weights | Deviation of the optimiser (item 5) | 120 designs with random weights, a tenth of them below 0.01, 11541 genes: median difference of a p-value from DESeq2 1.4e-4, above 0.05 for 13. The gene-wise likelihood is higher here by more than 1e-3 for 195 of 9661 genes and lower for 3, in which two of three groups have no reads (DESeq2 takes the upper bound). Given the gene-wise dispersions found here DESeq2 agrees within 0.003 for every gene of the designs with more than 3 residual degrees of freedom, within 0.039 for six of them with genes as in item 18, which inform the trend and prior only here, and within 0.052 for fewer degrees of freedom (item 4) | accepted | `diff_weights_oracle.R` |
+| 17 | Observation weights, mean of a gene | Deviation | Uses the weights divided by their largest, so only their ratios matter. `baseMean` of DESeq2 uses them as given; equal when the largest weight of every gene is 1 | accepted | `diff_weights_oracle.R` |
+| 18 | A level whose counts all have weights ≤ 0.01 | Deviation | DESeq2 gives no result if it is a reference level (21 of 21 genes) and an estimate otherwise (41 of 41). Here always the estimate, with its large standard error; no result only for weights of 0 | accepted | `diff_weights_oracle.R` |
+| 19 | Outliers and weights | Deviation | Three replicates with a weight above 0.01 are needed. DESeq2 counts all replicates, so that a count which alone determines its group (leverage near 1) gets an arbitrarily large Cook's distance: 20 of 11620 genes lose their p-value there | accepted | `diff_weights_oracle.R` |
+| 20 | `results(contrast = )` of DESeq2 with weights | Error of the reference program | After every gene without a result the standard error of a contrast is computed with the weights of another gene. Such genes are left out of the comparison | accepted | `diff_weights_oracle.R` |
+| 21 | Shrinkage of contrasts | Deviation of the optimiser (item 5) | 100 designs, 9700 genes, median and 99 % quantile of the difference (log2): normal prior 3.1e-5 and 4.0e-3, for one level against the mean of two others 2.7e-5 and 3.4e-3; Cauchy prior against apeglm after a change of the reference 2.4e-4 and 9.5e-3 | accepted | `diff_weights_oracle.R` |
+| 22 | Cauchy prior and the reference level | Consequence of the prior | `N(0, 15²)` refers to other quantities for another reference, which moves the mode by less than 1 % of its deviation (data set of the tests); as in apeglm | accepted | `TranscriptomeAnalyzer_CountWeights_Tests` |
+| 23 | `poscounts` and factors per gene | Deviation of the optimiser (item 5) | 120 designs, 11640 genes: size factors within 5e-13; median difference of a p-value 1.4e-4 and 4.6e-5, 99 % within 7.3e-3 and 1.4e-2 | accepted | `diff_weights_oracle.R` |
 
 ## 6. Edge Cases and Limitations
 
@@ -307,13 +332,16 @@ var stronglyChanged = model.WaldTest(design.Contrast("condition", "high", "low")
 var any = model.LikelihoodRatioTest(TranscriptomeAnalyzer.CountModelDesign.Create(
     TranscriptomeAnalyzer.CountModelVariable.Factor("batch", batches)));
 var ranked = model.ShrinkFoldChanges("condition_high_vs_control");
+var rankedContrast = model.ShrinkFoldChanges(design.Contrast("condition", "high", "low"));
+var sparse = TranscriptomeAnalyzer.FitCountModel(counts, design,
+    normalization: TranscriptomeAnalyzer.CountNormalization.PositiveCounts, observationWeights: weights); // genes × samples
 ```
 
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [TranscriptomeAnalyzer_DifferentialExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs) — covers `INV-01`–`INV-05`
-- Tests: [TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs), [TranscriptomeAnalyzer_CountModel_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs), [TranscriptomeAnalyzer_CountDesigns_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountDesigns_Tests.cs)
-- Reference values: `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_deseq2_oracle.R`, `diff_trend_oracle.R`, `diff_design_oracle.py`, `diff_design_oracle.R`, `diff_near_poisson_oracle.R`, `diff_threshold_oracle.R`, `diff_apeglm_oracle.R`, `diff_gsea_oracle.py`
+- Tests: [TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs), [TranscriptomeAnalyzer_CountModel_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs), [TranscriptomeAnalyzer_CountDesigns_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountDesigns_Tests.cs), [TranscriptomeAnalyzer_CountWeights_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountWeights_Tests.cs)
+- Reference values: `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_deseq2_oracle.R`, `diff_trend_oracle.R`, `diff_design_oracle.py`, `diff_design_oracle.R`, `diff_near_poisson_oracle.R`, `diff_threshold_oracle.R`, `diff_apeglm_oracle.R`, `diff_weights_oracle.R`, `diff_gsea_oracle.py`
 - Evidence: [TRANS-DIFF-001-Evidence.md](../../../docs/Evidence/TRANS-DIFF-001-Evidence.md)
 - Related algorithms: [Expression_Quantification](./Expression_Quantification.md)
 
@@ -336,3 +364,4 @@ var ranked = model.ShrinkFoldChanges("condition_high_vs_control");
 15. Loader C. 1999. Local Regression and Likelihood. Springer. Cleveland WS. 1979. Robust locally weighted regression and smoothing scatterplots. J Am Stat Assoc 74:829–836.
 16. Zhu A, Ibrahim JG, Love MI. 2019. Heavy-tailed prior distributions for sequence count data: removing the noise and preserving large differences. Bioinformatics 35:2084–2092. https://doi.org/10.1093/bioinformatics/bty895 (preprint read: https://www.biorxiv.org/content/10.1101/303255v1.full; equation for A as in PyDESeq2 0.7.0)
 17. McCarthy DJ, Smyth GK. 2009. Testing significance relative to a fold-change threshold is a TREAT. Bioinformatics 25:765–771. https://pmc.ncbi.nlm.nih.gov/articles/PMC2654802/
+18. Van den Berge K et al. 2018. Observation weights unlock bulk RNA-seq tools for zero inflation and single-cell applications. Genome Biology 19:24. https://doi.org/10.1186/s13059-018-1406-4 (use of the weights: output of DESeq2 1.42.0)

@@ -55,13 +55,14 @@ a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` 
 |---|---|
 | Counts + gene lengths → TPM & FPKM | `calculate_tpm` / `TranscriptomeAnalyzer.CalculateTPM` |
 | Make sample columns comparable (rank-based) | `quantile_normalize` / `TranscriptomeAnalyzer.QuantileNormalize` |
-| Normalisation factors from raw counts: median of ratios · TMM | `calculate_size_factors` · `calculate_tmm_factors` / `…CalculateSizeFactors` · `…CalculateTmmFactors` |
+| Normalisation factors from raw counts: median of ratios (sparse data: `method="poscounts"`) · TMM | `calculate_size_factors` · `calculate_tmm_factors` / `…CalculateSizeFactors` · `…CalculateTmmFactors` |
 | Variance-stabilize expression values | `log2_transform` / `TranscriptomeAnalyzer.Log2Transform` |
 | Two-group differential expression (log2FC + Welch t / moderated t (± trend) / count model + BH FDR) | `differential_expression` / `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` |
 | Counts with batches, covariates or > 2 groups: one contrast | `count_model_wald_test` / `…FitCountModel` → `CountModel.WaldTest` |
 | Counts: any difference between groups or over time | `count_model_likelihood_ratio_test` / `CountModel.LikelihoodRatioTest` |
 | Genes that change by **more than** a threshold (not only "changed, and estimate above it") | `alternative="greaterAbs"` in `count_model_wald_test` or `differential_expression` (`negative-binomial`, `moderated-t*`) / `FoldChangeAlternative`, `testAgainstThreshold` |
-| Shrunken fold changes for ranking and plots | `count_model_shrink_fold_changes` / `CountModel.ShrinkFoldChanges` |
+| Count model with zero-inflated or sparse data, known size factors, or factors per gene | `weights`, `normalizationFactors` of the genes; `sizeFactorMethod`, `sizeFactors` in the `count_model_*` tools / `observationWeights`, `CountNormalization` in `FitCountModel` |
+| Shrunken fold changes for ranking and plots (one coefficient or any contrast) | `count_model_shrink_fold_changes` / `CountModel.ShrinkFoldChanges` |
 | PCA of samples (PC1/PC2 + variance explained) | `perform_pca` / `TranscriptomeAnalyzer.PerformPCA` |
 | Average-linkage clustering of gene profiles | `cluster_genes_by_expression` / `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | Pearson r between two expression vectors | `pearson_correlation` / `TranscriptomeAnalyzer.CalculatePearsonCorrelation` |

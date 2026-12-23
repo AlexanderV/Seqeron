@@ -181,11 +181,29 @@ of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale 
 (`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
 zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
 text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
-cutoff_analysis files) and 6 parser runs. Not provided: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
+cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
 
 *Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
 against the macs3 3.1.0 output files.
+
+*HMMRATAC (R2-A3.6).* `CallHmmRatac` is `macs3 hmmratac` (Tarbell & Liu 2019, NAR 47:e91) on BEDPE fragments (`ReadInterval` / `ParsedReads`) or fragment-file
+records (`ParseFragFragments`, count-weighted `PETrackII`, `Barcodes`, `MaxCount`). Steps, each equal to MACS3 3.1.0: `--remove-dup` and blacklist
+(`-e`) filters; EM of the mono-/di-/tri-nucleosomal fragment-length means and stddevs on a seeded 10 % sample (`HMMR_EM`, float32, one-decimal rounding);
+fragment-length weights (`pnorm2`, `--min-frag-p`) and the four digested signals (short, mono, di, tri); fold-change track (`pileup / mean`, or the short
+signal with `PileupShort`); training regions between `-l` and `-u` (`call_peaks`, Python-`random` pick of `--maxTrain`, flanking and merging) or `-t`;
+a three-state hmmlearn `GaussianHMM` (full covariance, k-means++ start from `RandomState(MT19937(SeedSequence(seed)))`, Baum-Welch 10 iterations,
+tol 1e-2) or `PoissonHMM` on the 10 bp bins; labels by the sum of the state means (open = largest, background = smallest); posteriors of the candidate regions
+(pre-scan at `-c`, flanking, merging, chunks of `--decoding-steps`) through the six-decimal text round trip; state path; nucleosome-open-nucleosome runs
+longer than `--minlen`, refined on the fold-change signal into the narrowPeak regions (`HmmRatacResult.ToNarrowPeak()`); model JSON
+(`HmmRatacModel.ToJson/FromJson`, `Model` skips training); `HmmRatacCutoffAnalysis` (`--cutoff-analysis-only`). The numeric engines are in
+`Seqeron.Genomics.Infrastructure`: `KMeansClustering` (scikit-learn), `GaussianHmm` / `PoissonHmm` over `BaumWelchHmm` (hmmlearn), `PythonRandom`,
+and `NumPyRandom.Dirichlet/Gamma/Shuffle(Generator)`. Verified against 14 `macs3 hmmratac` runs (every output file) plus 2 cutoff-analysis runs
+and against hmmlearn / scikit-learn / numpy / CPython values. MACS3 behaviours that are kept (and locked by the oracle): the blacklist walk never tests
+the last fragment of a chromosome, decoding chunks list chromosomes in reverse order, the last accessible region is not reported, and with `PileupShort`
+the digested short signal is divided by the mean in place before the HMM reads it. `--remove-dup` with FRAG is rejected (MACS3 raises `AttributeError`). Not
+provided: binary BAM input (`-f BAMPE`, B27 IO-BAM). The EM reads chromosomes in name order where MACS3 iterates a hash-ordered set; this can change the last
+float32 bit of an EM mean only.
 
 **Imprinting.** `PredictImprintedGenesByCriterion` applies a published allelic-DMR criterion to maternal/paternal
 methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions
@@ -311,7 +329,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 
 ## MCP exposure
 
-MCP (peak calling): `find_accessible_regions`, `call_peaks`.
+MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`.
 
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
 

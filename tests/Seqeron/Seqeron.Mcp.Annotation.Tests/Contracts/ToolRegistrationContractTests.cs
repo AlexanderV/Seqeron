@@ -172,6 +172,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "parse_alignment_reads",
         "compare_bedgraphs",
         "refine_peak_summits",
+        "call_hmmratac",
         "site_accessibility",
         "titv_ratio",
         "to_gff3",

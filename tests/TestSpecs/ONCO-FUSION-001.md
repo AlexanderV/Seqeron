@@ -338,4 +338,17 @@ New class `OncologyAnalyzer_ArribaPipeline_Tests` with the reader `ArribaPipelin
 Sensitivity (temporary copies of the source files, one changed operator, constant or call each): 102 variants of the reader and of the run.
 The stored cases detect 95 of them (93 in one run with 29 cases; the other two by case 982, seen in an earlier run and added for them). Unit tests detect 4, which was run as well: two of the contig patterns, the end of a record without aligned bases, the CIGAR string `*`.
 Three remain: a discordant mate passed to `AddFragment` as not chimeric (equivalent, `AddFragment` sets it for every pair that is not proper); the strand rule of a tandem duplication without the exception for single-end reads (equivalent, the single-end conversion decides again which segment is the supplementary one);
-viral reads counted when only the other mate of a proper pair lies on a viral contig (no such input: the mates of a proper pair lie on one contig).
+viral reads counted when only the other mate of a proper pair lies on a viral contig (no such input: the mates of a proper pair lie on one contig; see WP19).
+
+## Audit round 2, WP19 additions (F93-F96)
+
+New class `OncologyAnalyzer_ArribaOutput_Tests` (oracle = the output files of the whole program Arriba v2.5.1, unmodified; data `TestData/Oncology/arriba_output_oracle.txt.gz`, made by `run18.sh ... rows`, `harness18.cpp`, `select19.py`, read by `ArribaPipelineOracle`):
+- `OutputFiles_EqualArriba` (F93, F96): 18 generated inputs, 983 comparisons of lines and line counts (81 `fusions.tsv`, 902 `fusions.discarded.tsv`), and the numbers of mapped, viral and remaining reads and events; one input ends with an exception in both programs.
+- `OutputOracle_CoversTheColumns`: every site, type (without two that need breakpoints 400 kb apart), reading frame, confidence, strand combination, tag and control character of the transcript occurs in the stored lines.
+- `GetArribaFusionType_EveryCombination_EqualsArriba`: 3 072 combinations of contigs, directions, strands, intergenic partner, same gene, distance and splice sites; numbers and checksum printed by `from18 types`.
+- `GetArribaOutputRows_WorkedExample`: the typed row of the example in the algorithm document. `WriteArribaOutput_WritesHeaderAndLines`: line ends, discarded events with `-X`. `WriteArribaOutput_InvalidArguments`, `GetArribaOutputRows_GenesWithoutModel_Throws`.
+- `ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba` (F94, F95): seven breakpoints, values printed by `harness13.cpp`.
+- `FromSamRecordsToTheLastFilter_EqualsArriba` now also compares the output files of 28 of its 30 cases.
+
+Sensitivity: 37 single changes in the new code (one round). 30 are found by the stored cases (one of them, the exclusion of tandem duplications when a gap is filled, by a case that was added for it). One concerned a condition that another one implies; it was removed. Six are not found: "a gap behind an open intron"
+(cannot occur when aligned bases follow the intron), coding exons with a non-coding one between them (no valid gene model), the check of `Exonic` before the site, `stop-codon` in a peptide without junction, the weight 10 of a splice site, and "without a 3' isoform only one 5' isoform is tried"; the last one was confirmed with an input of an earlier version of the generator, which the final version does not produce.

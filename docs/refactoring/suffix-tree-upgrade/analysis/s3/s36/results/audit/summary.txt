@@ -1,0 +1,3 @@
+S3.6 row R9: 118 hand-made single-site mutants judged (run_s36_mutants.py, 2 workers, --blame-hang-timeout 120 s per run of the package tests): killed 117, equivalent 1 (argued in the table), survived 0, not judged 0
+BUILD-FAIL (rejected by the analyzers, repaired and judged: never counted): 15 mutants at the first attempt
+survivors of an attempt that were killed after a test was added: C17, D14, D21

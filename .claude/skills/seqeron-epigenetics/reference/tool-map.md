@@ -59,6 +59,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `parse_alignment_reads` | `EpigeneticsAnalyzer.ParseBedReads` / `ParseBedpeFragments` / `ParseSamReads` | MACS3 BED / BEDPE / SAM text parsers -> `call_peaks` intervals + tag size. | `parse_alignment_reads.md` |
 | `compare_bedgraphs` | `EpigeneticsAnalyzer.CompareBedGraphs` | MACS3 `bdgcmp`: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max of two bedGraphs. | `compare_bedgraphs.md` |
 | `refine_peak_summits` | `EpigeneticsAnalyzer.RefinePeakSummits` | MACS3 `refinepeak`: strand-balance summit refinement (`_R` / `_F`). | `refine_peak_summits.md` |
+| `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | MACS3 `hmmratac` (HMMRATAC): fragment-length EM, 3-state Gaussian/Poisson HMM (hmmlearn parity), accessible regions + narrowPeak, model JSON, cutoff analysis; BEDPE and FRAG input. | `call_hmmratac.md` |
 
 ## Chromatin state / accessibility
 

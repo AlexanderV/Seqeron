@@ -84,7 +84,7 @@ public static partial class OncologyAnalyzer
                 && annotation.HasContig(NormalizeContig(record.Seqid))
                 && annotation.FindGene(geneId, geneName) is { } gene)
             {
-                domains.Add(new FusionProteinDomain(ToArribaDomainName(name), gene, record.Seqid, record.Start, record.End));
+                domains.Add(new FusionProteinDomain(ToArribaLabel(name, ",|"), gene, record.Seqid, record.Start, record.End));
             }
             else
             {
@@ -123,7 +123,13 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(domains);
         ArgumentNullException.ThrowIfNull(gene);
         RequireSameContig(gene, breakpoint, nameof(breakpoint));
-        if (!gene.IsProteinCoding || !IsSenseOrientation(gene, breakpoint, isFivePrimePartner))
+        return IsSenseOrientation(gene, breakpoint, isFivePrimePartner) ? RetainedProteinDomainsOf(domains, gene, breakpoint) : [];
+    }
+
+    // for a partner that is transcribed in sense orientation
+    private static IReadOnlyList<RetainedProteinDomain> RetainedProteinDomainsOf(FusionProteinDomainAnnotation domains, FusionGene gene, FusionGenomicBreakpoint breakpoint)
+    {
+        if (!gene.IsProteinCoding)
         {
             return [];
         }
@@ -172,19 +178,9 @@ public static partial class OncologyAnalyzer
         return fivePrime.Length == 0 && threePrime.Length == 0 ? "." : $"{fivePrime}|{threePrime}";
     }
 
-    /// <summary>Arriba replaces every byte outside <c>'!'..'~'</c> and the output separators <c>,</c> and <c>|</c> by <c>_</c>.</summary>
-    private static string ToArribaDomainName(string decodedName)
-    {
-        byte[] bytes = Encoding.UTF8.GetBytes(decodedName);
-        return string.Create(bytes.Length, bytes, static (name, source) =>
-        {
-            for (int i = 0; i < source.Length; i++)
-            {
-                char c = (char)source[i];
-                name[i] = c is < '!' or > '~' or ',' or '|' ? '_' : c;
-            }
-        });
-    }
+    /// <summary>Arriba replaces every byte outside <c>'!'..'~'</c> and the characters that separate values in the output by <c>_</c>.</summary>
+    private static string ToArribaLabel(string text, string separators) =>
+        string.Concat(Encoding.UTF8.GetBytes(text).Select(b => (char)b).Select(c => c is < '!' or > '~' || separators.Contains(c, StringComparison.Ordinal) ? '_' : c));
 
     #endregion
 }

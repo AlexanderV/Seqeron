@@ -1,0 +1,8 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C17	a payload with more documents than the entry is the only one refused	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	73
+D02	a collection is given no separator	DocumentMap.cs	BUILD-FAIL	-	-	S3358	20
+D14	a position before the first start is the first document	DocumentMap.cs	killed	1	no	ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt	72
+R01	a member of the map does not register with the reader gate (occurrence 1)	DocumentMap.cs	killed	1	no	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	69
+R03	a member of the map does not register with the reader gate (occurrence 3)	DocumentMap.cs	killed	1	no	hang	44
+R05	a member of the map does not register with the reader gate (occurrence 5)	DocumentMap.cs	killed	1	no	ADisposedTree_IsObjectDisposed_AndTheMappingIsNeverRead	69
+R07	a member of the map does not register with the reader gate (occurrence 7)	DocumentMap.cs	killed	1	no	hang	44

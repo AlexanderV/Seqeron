@@ -113,8 +113,8 @@ m('C32', 'the scan counts the wrong symbol', CS, 'found += block.AsSpan(0, take)
 m('C33', 'the scan skips the first block', CS, 'for (long at = 0; at < n; at += block.Length)', 'for (long at = block.Length; at < n; at += block.Length)')
 
 # ---- DocumentMap.cs
-m('D01', 'a legacy container is given a separator', DM, 'new DocumentMap(tree, docs, collection?.Separator)', 'new DocumentMap(tree, docs, collection is null ? \'#\' : collection.Separator)')
-m('D02', 'a collection is given no separator', DM, 'new DocumentMap(tree, docs, collection?.Separator)', 'new DocumentMap(tree, docs, collection is null ? null : (char?)null)')
+m('D01', 'a legacy container is given the separator #', DM, 'new DocumentMap(tree, docs, collection?.Separator)', 'new DocumentMap(tree, docs, collection?.Separator ?? \'#\')')
+m('D02', 'Of does not read the COLLECTION section', DM, 'CollectionSection? collection = CollectionSection.Open(file);', 'CollectionSection? collection = null;')
 m('D03', 'the document index equal to the count is accepted', DM, 'if ((ulong)document >= (ulong)_docs.Count)', 'if ((ulong)document > (ulong)_docs.Count)')
 m('D04', 'the last document runs to the end of the text plus its start', DM, 'return _docs.TextLength - start;', 'return _docs.TextLength + start;')
 m('D05', 'the last document is taken for an inner one', DM, 'if (document + 1 >= _docs.Count) return', 'if (document + 1 > _docs.Count) return')
