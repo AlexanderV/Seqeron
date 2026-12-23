@@ -5,7 +5,7 @@
 **Algorithm:** Tumor Mutational Burden (mutations/Mb) and TMB-high classification
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -45,6 +45,8 @@
 | `CalculateTMB(int mutationCount, double targetRegionMb)` | OncologyAnalyzer | Canonical | TMB = mutationCount / targetRegionMb (Chalmers 2017) |
 | `CalculateTMB(IEnumerable<SomaticCall>, double targetRegionMb)` | OncologyAnalyzer | Delegate | counts Somatic-status calls, then delegates to the scalar overload |
 | `ClassifyTMB(double tmb)` | OncologyAnalyzer | Canonical | High when tmb ≥ 10 mut/Mb (FDA), else Low |
+| `ClassifyTmbTier(double tmb)` | OncologyAnalyzer | Canonical | Low <6, Intermediate <20, High ≥20 |
+| `CalculateTMB(IEnumerable<TmbVariant>, double, TmbCountingRules)` | OncologyAnalyzer | Canonical | published counting filters, then delegate |
 
 ---
 
@@ -80,6 +82,11 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
+| S0a | Tier boundaries | 0, 5, 5.99, 6, 10, 19, 19.99, 20, 45.2; invalid values | Low / Intermediate / High at 6 and 20; invalid throws | Goodman 2017 |
+| S0b | F1CDx rules | 12 annotated variants / 0.793 Mb | 5 / 0.793 | FDA SSED P170019/S016 |
+| S0c | Chalmers rules | same set / 1.1 Mb | 7 / 1.1 | Chalmers 2017 Methods |
+| S0d | Non-synonymous exome rules | same set / 30 Mb | 6 / 30 | Marcus 2021 |
+| S0e | Annotated-overload validation | null, bad VAF, bad effect, bad threshold, 0 Mb | throws | input contract |
 | S1 | Small panel < 0.5 Mb | 2 / 0.3 Mb | ≈ 6.6667 mut/Mb (defined, no throw) | Chalmers 2017: value defined; instability documented, not an error |
 | S2 | Negative mutation count | -1 / 1.0 | throws ArgumentOutOfRangeException | counts are non-negative |
 | S3 | Negative / NaN region | 5 / -1.0; 5 / NaN | throws ArgumentOutOfRangeException | region must be > 0 and finite |
@@ -115,7 +122,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_CalculateTMB_Tests.cs` | Canonical | 16 |
+| `OncologyAnalyzer_CalculateTMB_Tests.cs` | Canonical | 16 (2026-06-14) + S0a–S0e (2026-12-23) |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -170,10 +177,10 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Two-tier classification (High ⇔ tmb ≥ 10) using the only source-backed cutoff; the Registry's unsourced 6/20 Low/Intermediate/High boundaries are NOT implemented (would be fabricated). | INV-04, M6–M9, C2 |
+| 1 | Published tiers are whole numbers (1–5, 6–19, ≥20); a fractional value joins the group whose lower bound it has reached, 0 is Low. | S0a |
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. **Threshold conflict (resolved by evidence).** The Registry by-area note lists "Low (<6/Mb), Intermediate (6–20/Mb), High (>20/Mb)". No authoritative source was retrieved defining the 6 or 20 boundaries; the only harmonized, FDA-approved cutoff retrieved is **TMB-High = TMB ≥ 10 mut/Mb** (Marcus 2021; F1CDx companion diagnostic). Per the evidence-first policy, `ClassifyTMB` implements the source-backed ≥10 cutoff (Low/High), and the unsourced 6/20 boundaries are not implemented. Checklist entry updated to reflect the FDA cutoff.
+1. **Two threshold schemes.** `ClassifyTMB` implements the FDA / F1CDx qualitative cutoff (≥ 10 mut/Mb, Marcus 2021). `ClassifyTmbTier` implements the Foundation Medicine report groups (Goodman et al. 2017, Mol Cancer Ther 16:2598: low 1–5, intermediate 6–19, high ≥20). The 2026-06-14 statement that the 6/20 boundaries had no authoritative source was wrong.
