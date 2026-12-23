@@ -241,9 +241,14 @@ public static partial class ChromosomeAnalyzer
         return reverse ? DnaSequence.GetReverseComplementString(piece) : piece;
     }
 
-    /// <summary>Identical columns / all columns of the global alignment, in percent.</summary>
+    /// <summary>Identical columns / all columns of the global alignment, in percent. Symbols that are no nucleotide code
+    /// are read as N, so that the aligner cannot fold one onto a nucleotide (U+017F 'ſ' to S).</summary>
     private static double PercentIdentity(string a, string b) =>
-        SequenceAligner.CalculateStatistics(SequenceAligner.GlobalAlign(a, b)).Identity;
+        SequenceAligner.CalculateStatistics(SequenceAligner.GlobalAlign(NucleotidesOnly(a), NucleotidesOnly(b))).Identity;
+
+    private static string NucleotidesOnly(string upperSequence) => upperSequence.All(IupacHelper.IsNucleotideCode)
+        ? upperSequence
+        : string.Concat(upperSequence.Select(c => IupacHelper.IsNucleotideCode(c) ? c : 'N'));
 
     /// <summary>
     /// Tests whether a sequence is alpha satellite: at least half of it must decompose into monomers homologous to a

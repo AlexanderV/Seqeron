@@ -733,10 +733,10 @@ chr1	100	.	A	G	99	PASS	.";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = VcfParser.ParseFile("nonexistent.vcf").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => VcfParser.ParseFile("nonexistent.vcf").ToList());
     }
 
     [Test]

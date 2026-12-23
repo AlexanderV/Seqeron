@@ -85,6 +85,23 @@ public static partial class RnaSecondaryStructure
     // factor, exp(−MFE/RT), is divided out by sfact·MFE spread evenly over the nucleotides.
     private const double PfScaleFactor = 1.07;
 
+    // Range of the double pass. A value lost to underflow is < 2.3e-308 and reaches a result only multiplied by an
+    // outside weight (an inside value lost) or by an inside value (an outside weight lost); while both stay ≤ 1e285 such a
+    // term is below 1e-22 and cannot show in a probability. Overflow gives ∞/NaN, which the same test rejects.
+    private const double PfDoubleLimit = 1e285;
+
+    // Below RT of ≈ 200 K single-loop weights themselves become large enough to weaken that bound.
+    private const double PfDoubleMinRt = TurnerModel.GasConstantCalPerMolK * 200.0 / 1000.0;
+
+    private const double PfMinTemperature = 1e-3; // K, floor of the T → 0 limit (see EnsembleModel)
+
+    private static bool InPfDoubleRange(PfDouble[] values, double limit)
+    {
+        foreach (var x in values)
+            if (!(Math.Abs(x.Value) <= limit)) return false;
+        return true;
+    }
+
     // "No such column" for the first-column bounds: far above every index, and small enough that adding 1 cannot overflow.
     private const int NoCol = int.MaxValue / 2;
 
@@ -126,8 +143,10 @@ public static partial class RnaSecondaryStructure
     /// probabilities use McCaskill's inside/outside recursion on the same grammar (O(n³) time, O(n²) memory).
     /// </para>
     /// <para>
-    /// Numerical stability: all matrices are scaled per nucleotide (ViennaRNA <c>pf_scale</c> from the MFE,
-    /// <c>sfact</c> = 1.07), so n = 2000 and beyond neither overflows nor underflows; Z itself is reported as a double
+    /// Numerical range: the matrices are filled in doubles, scaled per nucleotide (ViennaRNA <c>pf_scale</c> from the MFE,
+    /// <c>sfact</c> = 1.07), and accepted only if every table stays in a range where neither underflow nor overflow can
+    /// change a result; otherwise (e.g. an A-only run next to a long GC helix, or below 200 K) the same recursions run in
+    /// extended-exponent arithmetic. Below 0.001 K the ground-state ensemble of 0.001 K is used. Z is reported as a double
     /// (+∞ beyond ≈ e^709) next to its logarithm. The partition function agrees with ViennaRNA <c>fc.pf()</c> up to the
     /// documented parameter rounding of ViennaRNA's default file (NNDB values are used here).
     /// </para>
@@ -170,18 +189,14 @@ public static partial class RnaSecondaryStructure
                 mfe.DotBracket, mfe.FreeEnergy, 1.0, 0.0, new string('.', n), temperature);
         }
 
-        double rt = model.RT;
+        // The ensemble (and the MFE that scales it) at the floor temperature when T is below it (T → 0).
+        var (ensembleModel, ensembleMfe) = EnsembleModel(temperature, model, s, n, minLoopSize, mfe.FreeEnergy, cancellationToken);
+        var ensemble = FillGlobalEnsemble(ensembleModel, s, n, minLoopSize, ensembleMfe, cancellationToken);
 
-        if (FillScaledInside(model, s, n, minLoopSize, mfe.FreeEnergy, ct: cancellationToken) is not var (inside, logUs))
-            return GroundStateEnsemble(mfe, n, rt, temperature);
-
-        double zScaled = inside.ZScaled.Value, usN = inside.Usp[n].Value;
-        double logZ = Math.Log(zScaled) - n * logUs;
-        double z = usN > 1e-290 && double.IsFinite(zScaled / usN) ? zScaled / usN : Math.Exp(logZ);
-        double g = -rt * logZ + 0.0; // + 0.0 turns −0 into +0 for Z = 1
-
-        PfDouble[] prob = ComputeOutside(model, s, n, minLoopSize, inside,
-            GlobalExteriorOutside(model, s, n, minLoopSize, inside), inside.ZScaled, ct: cancellationToken).Prob;
+        double g = -ensembleModel.RT * ensemble.LogZ + 0.0; // + 0.0 turns −0 into +0 for Z = 1
+        // Below the floor G is that of the floor (the ground state), ln Z = −G/RT at the requested temperature.
+        double logZ = temperature < PfMinTemperature ? -g / model.RT : ensemble.LogZ;
+        double z = temperature < PfMinTemperature ? Math.Exp(logZ) : ensemble.Z;
 
         var bpp = new Dictionary<(int I, int J), double>();
         var paired = new double[n];
@@ -191,7 +206,7 @@ public static partial class RnaSecondaryStructure
         for (int i = 0; i < n; i++)
             for (int j = i + minLoopSize + 1; j < n; j++)
             {
-                double p = prob[inside.Ix(i, j)].Value;
+                double p = ensemble.PairProbability(i * n + (j - i));
                 if (!(p > 0)) continue;
                 if (p > 1) p = 1; // round-off guard
                 bpp[(i, j)] = p;
@@ -204,47 +219,68 @@ public static partial class RnaSecondaryStructure
         var unpaired = new double[n];
         for (int i = 0; i < n; i++) unpaired[i] = Math.Clamp(1.0 - paired[i], 0.0, 1.0);
 
-        double mfeProbability = Math.Min(1.0, Math.Exp((g - mfe.FreeEnergy) / rt));
+        double mfeProbability = Math.Min(1.0, Math.Exp((g - ensembleMfe) / ensembleModel.RT));
 
         return new PartitionFunctionResult(z, bpp, g, logZ, unpaired, mfe.DotBracket, mfe.FreeEnergy,
             mfeProbability, 2.0 * diversity, new string(centroid), temperature);
     }
 
-    // The one scaled inside fill for a known MFE: pf_scale from that MFE; a pathological ensemble that still leaves the
-    // double range is retried with other sfact values. Null when every scale fails (T → 0): the caller takes the ground
-    // state, never a silent NaN or 0.
-    private static (PfInside<PfDouble> Inside, double LogUs)? FillScaledInside(
-        TurnerModel m, byte[] s, int n, int minLoopSize, double mfeEnergy,
-        int forbiddenStart = -1, int forbiddenEnd = -1, CancellationToken ct = default)
+    // T → 0: below PfMinTemperature every ensemble already is its ground state, while ΔG/RT would soon lose all
+    // precision, so the recursions run on the floor model (with its own MFE).
+    private static (TurnerModel Model, double Mfe) EnsembleModel(
+        double temperature, TurnerModel model, byte[] s, int n, int minLoopSize, double mfe, CancellationToken ct)
     {
-        foreach (double sfact in new[] { PfScaleFactor, 1.0, 0.9, 1.2 })
-        {
-            double logUs = sfact * mfeEnergy / (m.RT * n);
-            var inside = FillPartitionInside(m, s, n, minLoopSize, new PfDouble(Math.Exp(logUs)), forbiddenStart, forbiddenEnd, ct: ct);
-            if (double.IsFinite(inside.ZScaled.Value) && inside.ZScaled.Value > 0) return (inside, logUs);
-        }
-        return null;
+        if (temperature >= PfMinTemperature) return (model, mfe);
+        var floor = TurnerModel.ForTemperature(PfMinTemperature);
+        return (floor, MinimumEnergy(floor, s, n, minLoopSize, ct: ct));
     }
 
-    // T → 0 limit: when a single loop's Boltzmann weight already exceeds the double range (RT below ≈ 0.01 kcal/mol,
-    // i.e. a few Kelvin) the ensemble is the ground state — G = MFE, ln Z = −MFE/RT, the MFE structure has probability 1
-    // (ties between degenerate ground states are not resolved).
-    private static PartitionFunctionResult GroundStateEnsemble(MfeStructure mfe, int n, double rt, double temperature)
+    // Whole-sequence inside + outside ensemble: ln Z, Z (+∞ beyond a double) and P(i,j) at i·n + (j − i).
+    private readonly record struct GlobalEnsemble(double LogZ, double Z, Func<int, double> PairProbability);
+
+    // Doubles with the MFE-based pf_scale (us^n = e^{sfact·MFE/RT}) when every table stays in range (see
+    // PfDoubleLimit), else the same recursions in extended-exponent arithmetic, which needs no scale.
+    private static GlobalEnsemble FillGlobalEnsemble(
+        TurnerModel m, byte[] s, int n, int minLoopSize, double mfeEnergy, CancellationToken ct)
     {
-        double logZ = -mfe.FreeEnergy / rt;
-        double z = logZ < 709.0 ? Math.Exp(logZ) : double.PositiveInfinity;
-        var bpp = new Dictionary<(int I, int J), double>();
-        var unpaired = new double[n];
-        Array.Fill(unpaired, 1.0);
-        foreach (var (a, b) in mfe.BasePairs)
+        if (m.RT >= PfDoubleMinRt)
         {
-            bpp[(a, b)] = 1.0;
-            unpaired[a] = 0.0;
-            unpaired[b] = 0.0;
+            double logUs = PfScaleFactor * mfeEnergy / (m.RT * n);
+            if (TryFillGlobal(m, s, n, minLoopSize, new PfDouble(Math.Exp(logUs)), logUs, InPfDoubleRange, ct) is { } fast)
+                return fast;
         }
-        return new PartitionFunctionResult(z, bpp, mfe.FreeEnergy, logZ, unpaired, mfe.DotBracket,
-            mfe.FreeEnergy, 1.0, 0.0, mfe.DotBracket, temperature);
+        return TryFillGlobal(m, s, n, minLoopSize, PfExtended.One, 0.0, null, ct)!.Value;
     }
+
+    // One inside/outside pass in the arithmetic T; null when a range test is given and a table leaves the range.
+    private static GlobalEnsemble? TryFillGlobal<T>(
+        TurnerModel m, byte[] s, int n, int minLoopSize, T us, double logUs, Func<T[], double, bool>? inRange,
+        CancellationToken ct)
+        where T : struct, IPfNumber<T>
+    {
+        var inside = FillPartitionInside(m, s, n, minLoopSize, us, ct: ct);
+        double zScaled = inside.ZScaled.ToDouble(), usN = inside.Usp[n].ToDouble();
+        // Results are ratios to Z, so for Z < 1 the limit tightens by that factor.
+        double limit = PfDoubleLimit * Math.Min(1.0, zScaled);
+        if (inRange is not null
+            && !(zScaled >= 1.0 / PfDoubleLimit && zScaled <= PfDoubleLimit
+                 && inRange(inside.V, limit) && inRange(inside.Wm, limit) && inRange(inside.Wm1, limit) && inRange(inside.Wl, limit)))
+            return null;
+
+        var outside = ComputeOutside(m, s, n, minLoopSize, inside,
+            GlobalExteriorOutside(m, s, n, minLoopSize, inside), inside.ZScaled, ct: ct);
+        if (inRange is not null && !OutsideInRange(outside, limit, inRange))
+            return null;
+
+        double logZ = inside.ZScaled.Log() - n * logUs;
+        double z = usN > 1e-290 && double.IsFinite(zScaled / usN) ? zScaled / usN : Math.Exp(logZ);
+        var prob = outside.Prob;
+        return new GlobalEnsemble(logZ, z, ij => prob[ij].ToDouble());
+    }
+
+    private static bool OutsideInRange<T>(PfOutside<T> o, double limit, Func<T[], double, bool> inRange)
+        where T : struct, IPfNumber<T>
+        => inRange(o.Vo, limit) && inRange(o.Wmo, limit) && inRange(o.Wm1o, limit) && inRange(o.Go, limit);
 
     /// <summary>
     /// Calculates the Boltzmann probability of a single structure within the ensemble:
@@ -323,8 +359,8 @@ public static partial class RnaSecondaryStructure
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
     /// <param name="cancellationToken">Observed once per DP span of the two inside fills; see <see cref="CalculatePartitionFunction"/>.</param>
-    /// <returns>P(window entirely unpaired) ∈ [0,1]; 1.0 when no pair can form at all. In the T → 0 limit, where no
-    /// Boltzmann weight fits a double, exp(−(MFE_unpaired − MFE)/RT) (ties between ground states are not resolved).</returns>
+    /// <returns>P(window entirely unpaired) ∈ [0,1]; 1.0 when no pair can form at all. Below 0.001 K the ground-state
+    /// ensemble of 0.001 K is used (T → 0).</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> ≤ 0, or the window does not fit in the sequence.</exception>
     /// <exception cref="ArgumentException">The sequence is longer than 46340 nt (the O(n²) tables would exceed the largest array).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
@@ -334,15 +370,12 @@ public static partial class RnaSecondaryStructure
         CancellationToken cancellationToken = default)
     {
         return Math.Exp(LogRegionUnpairedProbability(
-            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken));
+            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken).LogP);
     }
 
-    // A scaled partition function below this is too close to the subnormal range to be trusted (terms get lost, or the
-    // value sticks at the smallest subnormal): it is refilled at another scale.
-    private const double PfUnderflowGuard = 1e-250;
-
-    // ln P(region unpaired) ≤ 0, kept in the log domain so that ΔG_open stays finite where P underflows a double.
-    private static double LogRegionUnpairedProbability(
+    // ln P(region unpaired) ≤ 0, kept in the log domain so that ΔG_open stays finite where P underflows a double, with
+    // the RT of the ensemble it belongs to (the floor's when T → 0).
+    private static (double LogP, double Rt) LogRegionUnpairedProbability(
         string rnaSequence, int windowEnd, int windowLength, int minLoopSize, double temperature, CancellationToken ct)
     {
         var model = ModelFor(temperature);
@@ -361,26 +394,82 @@ public static partial class RnaSecondaryStructure
 
         byte[] s = TurnerModel.Encode(seq);
         if (!HasPairablePositions(s, minLoopSize))
-            return 0.0; // no pair can form anywhere → the region is unpaired with probability 1.
+            return (0.0, model.RT); // no pair can form anywhere → the region is unpaired with probability 1.
 
-        double mfe = MinimumEnergy(model, s, n, minLoopSize, ct: ct);
-        double ConstrainedMfe() => MinimumEnergy(model, s, n, minLoopSize, windowStart, windowEnd, ct);
+        if (temperature < PfMinTemperature) model = TurnerModel.ForTemperature(PfMinTemperature);
+        double logP = model.RT >= PfDoubleMinRt
+            && TryLogRegionRatioDouble(model, s, n, minLoopSize, windowStart, windowEnd, ct) is { } fast
+                ? fast
+                : LogRegionRatio(model, s, n, minLoopSize, windowStart, windowEnd, PfExtended.One, ct);
+        return (Math.Min(0.0, logP), model.RT); // round-off guard
+    }
 
-        if (FillScaledInside(model, s, n, minLoopSize, mfe, ct: ct) is var (all, logUs))
+    // ln(Z_open / Z), Z_open the same partition function with EVERY base of the window forbidden from pairing; both at
+    // one scale, which cancels in the ratio.
+    private static double LogRegionRatio<T>(
+        TurnerModel m, byte[] s, int n, int minLoopSize, int windowStart, int windowEnd, T us, CancellationToken ct)
+        where T : struct, IPfNumber<T>
+    {
+        double logZ = FillPartitionInside(m, s, n, minLoopSize, us, ct: ct).ZScaled.Log();
+        return FillPartitionInside(m, s, n, minLoopSize, us, windowStart, windowEnd, ct: ct).ZScaled.Log() - logZ;
+    }
+
+    // LogRegionRatio in doubles with the MFE-based pf_scale; null when its accuracy is not guaranteed. Only inside fills
+    // are run here, so there are no outside weights to bound a lost term with: instead each fill must be accurate in
+    // itself (HasFullRelativeAccuracy).
+    private static double? TryLogRegionRatioDouble(
+        TurnerModel m, byte[] s, int n, int minLoopSize, int windowStart, int windowEnd, CancellationToken ct)
+    {
+        double logUs = PfScaleFactor * MinimumEnergy(m, s, n, minLoopSize, ct: ct) / (m.RT * n);
+        var us = new PfDouble(Math.Exp(logUs));
+
+        var all = FillPartitionInside(m, s, n, minLoopSize, us, ct: ct);
+        if (!HasFullRelativeAccuracy(all, s, minLoopSize, -1, -2)) return null;
+        double logZ = Math.Log(all.ZScaled.Value) - n * logUs;
+
+        var open = FillPartitionInside(m, s, n, minLoopSize, us, windowStart, windowEnd, ct: ct);
+        if (!HasFullRelativeAccuracy(open, s, minLoopSize, windowStart, windowEnd)) return null;
+        return Math.Log(open.ZScaled.Value) - n * logUs - logZ;
+    }
+
+    // Smallest and largest value of an accurate double inside fill. A value is a sum of products of earlier values and
+    // weights; a product lost to underflow is < 2.3e-308, and a scale power us^k lost that way is multiplied by at most
+    // PfAccurateMax, so while every value that must be positive is ≥ PfAccurateMin each lost term is < 1e-16 of the sum
+    // it belongs to — by induction over the fill every value, Z included, has full relative accuracy.
+    private const double PfAccurateMin = 1e-150;
+    private const double PfAccurateMax = 1e140;
+
+    private static bool HasFullRelativeAccuracy(
+        PfInside<PfDouble> f, byte[] s, int minLoopSize, int forbiddenStart, int forbiddenEnd)
+    {
+        static bool Accurate(double x) => x >= PfAccurateMin && x <= PfAccurateMax;
+        bool Forbidden(int p) => p >= forbiddenStart && p <= forbiddenEnd;
+        int n = f.N;
+        for (int j = 0; j <= n; j++)
+            if (!Accurate(f.Wl[j].Value)) return false;
+
+        // Structural positivity, rows from the 3' end: pairEnd = smallest j at which row i has an admissible pair (V, and
+        // hence ŴM1, positive from there on), segmentEnd = the smallest such j over the rows ≥ i (ŴM).
+        int segmentEnd = int.MaxValue;
+        for (int i = n - 1; i >= 0; i--)
         {
-            double logZ = Math.Log(all.ZScaled.Value) - n * logUs;
-
-            // Z_open: the same partition function with EVERY base in the window forbidden from pairing. At the same scale
-            // it cancels in the ratio and cannot overflow (Z_open ≤ Z).
-            double zOpen = FillPartitionInside(model, s, n, minLoopSize, all.Us, windowStart, windowEnd, ct: ct).ZScaled.Value;
-            if (zOpen > PfUnderflowGuard)
-                return Math.Min(0.0, Math.Log(zOpen) - n * logUs - logZ); // round-off guard
-            if (FillScaledInside(model, s, n, minLoopSize, ConstrainedMfe(), windowStart, windowEnd, ct) is var (open, logUsOpen))
-                return Math.Min(0.0, Math.Log(open.ZScaled.Value) - n * logUsOpen - logZ);
+            int pairEnd = int.MaxValue;
+            for (int j = i + minLoopSize + 1; j < n; j++)
+            {
+                bool pairs = TurnerModel.CanPair(s[i], s[j]) && !Forbidden(i) && !Forbidden(j);
+                if (pairs)
+                {
+                    pairEnd = Math.Min(pairEnd, j);
+                    segmentEnd = Math.Min(segmentEnd, j);
+                }
+                int ij = f.Ix(i, j);
+                if (pairs ? !Accurate(f.V[ij].Value) : !(f.V[ij].Value <= PfAccurateMax)) return false;
+                if (i == 0 || j == n - 1) continue;
+                if (j >= pairEnd && !Accurate(f.Wm1[ij].Value)) return false;
+                if (j >= segmentEnd && !Accurate(f.Wm[ij].Value)) return false;
+            }
         }
-
-        // T → 0 (no scale fits a double): both ensembles are their ground states, as in GroundStateEnsemble.
-        return Math.Min(0.0, -(ConstrainedMfe() - mfe) / model.RT);
+        return true;
     }
 
     /// <summary>
@@ -400,8 +489,8 @@ public static partial class RnaSecondaryStructure
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
     {
-        double logP = LogRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
-        double rt = TurnerModel.GasConstantCalPerMolK * temperature / 1000.0;
+        var (logP, rt) = LogRegionUnpairedProbability(
+            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
         return -rt * logP + 0.0; // + 0.0 turns −0 into +0
     }
 
@@ -587,26 +676,27 @@ public static partial class RnaSecondaryStructure
     }
 
     // Outside weight of the exterior loop of the whole-sequence ensemble: Ŵ(i)·e^{−Ext(i,j)/RT}·Ŵr(j+1) (Ŵr = suffix ensemble).
-    private static Func<int, int, PfDouble> GlobalExteriorOutside(
-        TurnerModel m, byte[] s, int n, int minLoopSize, PfInside<PfDouble> f)
+    private static Func<int, int, T> GlobalExteriorOutside<T>(
+        TurnerModel m, byte[] s, int n, int minLoopSize, PfInside<T> f)
+        where T : struct, IPfNumber<T>
     {
         double rt = m.RT;
-        double us = f.Us.Value;
-        var wr = new double[n + 2];
-        wr[n] = 1.0;
+        T us = f.Us;
+        var wr = new T[n + 2];
+        wr[n] = T.One;
         for (int i = n - 1; i >= 0; i--)
         {
-            double acc = wr[i + 1] * us;
+            T acc = wr[i + 1] * us;
             for (int j = i + minLoopSize + 1; j < n; j++)
             {
-                double vij = f.V[f.Ix(i, j)].Value;
-                if (vij <= 0) continue;
-                acc += vij * Math.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
+                var vij = f.V[f.Ix(i, j)];
+                if (vij.IsNotPositive) continue;
+                acc += vij * T.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
             }
             wr[i] = acc;
         }
-        PfDouble[] wl = f.Wl;
-        return (i, j) => new PfDouble(wl[i].Value * Math.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1]);
+        T[] wl = f.Wl;
+        return (i, j) => wl[i] * T.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
     }
 
     /// <summary>

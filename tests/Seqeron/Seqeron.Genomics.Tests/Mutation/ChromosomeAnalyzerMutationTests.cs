@@ -22,10 +22,9 @@ public class ChromosomeAnalyzerMutationTests
     }
 
     [Test]
-    [TestCase(0, 100)]     // non-positive centromere
-    [TestCase(30, 0)]      // non-positive length
+    [TestCase(0, 100)]     // p arm zero
     [TestCase(100, 100)]   // q arm zero
-    public void CalculateArmRatio_DegenerateInputs_ReturnZero(int centromere, int length)
+    public void CalculateArmRatio_OneArmAbsent_ReturnsZero(int centromere, int length)
     {
         ChromosomeAnalyzer.CalculateArmRatio(centromere, length).Should().Be(0);
     }
@@ -164,8 +163,8 @@ public class ChromosomeAnalyzerMutationTests
     {
         // (15000 − 10000) / 50 = 100.
         ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(10000).Should().BeApproximately(100.0, 1e-9);
-        // Non-positive loss → 0.
-        ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(10000, lossPerDivision: 0).Should().Be(0);
+        // One bp per division, one bp lost.
+        ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(14999, lossPerDivision: 1).Should().Be(1);
     }
 
     // ── Heterochromatin: repeat-content threshold + region accumulation ───────────────
@@ -566,11 +565,11 @@ public class ChromosomeAnalyzerMutationTests
     [Test]
     public void DetectRearrangements_GapExactlyTwiceSpecies2Gap_IsNotDeletion()
     {
-        // gap1 (300) == 2·gap2 (2·150) → NOT strictly greater → no deletion (pins `>` vs `>=`).
+        // 300 and 150 bases between the blocks: gap1 == 2·gap2 → NOT strictly greater → no deletion (pins `>` vs `>=`).
         var blocks = new[]
         {
             B2("chrA", 0, 100, "chrB", 0, 100, '+'),
-            B2("chrA", 400, 500, "chrB", 250, 350, '+'),
+            B2("chrA", 401, 501, "chrB", 251, 351, '+'),
         };
         var events = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
         events.Should().NotContain(e => e.Type == "Deletion");

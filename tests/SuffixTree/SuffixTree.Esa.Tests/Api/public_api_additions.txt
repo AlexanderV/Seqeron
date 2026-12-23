@@ -10,6 +10,7 @@
 [SuffixTree.Esa] C SuffixTree.Esa.FastaOptions()
 [SuffixTree.Esa] C SuffixTree.Esa.MatchingStatisticsAnchorSink`1[TSink](SuffixTree.Esa.EsaSuffixTree tree, System.Int64 minLength, TSink inner)
 [SuffixTree.Esa] C SuffixTree.Esa.Seed(SuffixTree.Esa.Strand Strand, System.Int64 QueryStart, System.Int64 Length, System.Int64 Count, System.Int64 Lo, System.Int64 Hi, System.Boolean IsReseed)
+[SuffixTree.Esa] C SuffixTree.Esa.SeedFinder(SuffixTree.Esa.EsaSuffixTree tree, SuffixTree.Esa.SeedOptions options)
 [SuffixTree.Esa] C SuffixTree.Esa.SeedOptions(System.Int64 minLength)
 [SuffixTree.Esa] C SuffixTree.Esa.StrandHit(SuffixTree.Esa.Strand Strand, System.Int64 TextStart, System.Int32 Length, System.Int64 StrandStart)
 [SuffixTree.Esa] C SuffixTree.Esa.StrandMatch(SuffixTree.Esa.Strand Strand, System.Int64 TextStart, System.Int64 QueryStart, System.Int32 Length, System.Int64 ForwardQueryStart)
@@ -182,8 +183,8 @@
 [SuffixTree.Esa] M SuffixTree.Esa.Seed.ForwardQueryStart(System.Int64 queryLength) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.Seed.GetHashCode() : System.Int32 virtual
 [SuffixTree.Esa] M SuffixTree.Esa.Seed.ToString() : System.String virtual
-[SuffixTree.Esa] M SuffixTree.Esa.SeedFinder.Find<TSink>(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] query, SuffixTree.Esa.SeedOptions options, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, ref TSink sink) : System.Void static
-[SuffixTree.Esa] M SuffixTree.Esa.SeedFinder.Find<TSink>(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] query, SuffixTree.Esa.SeedOptions options, ref TSink sink) : System.Void static
+[SuffixTree.Esa] M SuffixTree.Esa.SeedFinder.Find<TSink>(System.ReadOnlySpan`1[System.Char] query, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, ref TSink sink) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.SeedFinder.Find<TSink>(System.ReadOnlySpan`1[System.Char] query, ref TSink sink) : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.SeedOptions.<Clone>$() : SuffixTree.Esa.SeedOptions
 [SuffixTree.Esa] M SuffixTree.Esa.SeedOptions.Equals(SuffixTree.Esa.SeedOptions other) : System.Boolean
 [SuffixTree.Esa] M SuffixTree.Esa.SeedOptions.Equals(System.Object obj) : System.Boolean virtual
@@ -307,6 +308,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.Seed.Lo : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.Seed.QueryStart : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.Seed.Strand : SuffixTree.Esa.Strand { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.SeedFinder.Options : SuffixTree.Esa.SeedOptions { get }
 [SuffixTree.Esa] P SuffixTree.Esa.SeedOptions.MaxOccurrences : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.SeedOptions.MinLength : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.SeedOptions.MinOccurrences : System.Int64 { get init }
@@ -363,7 +365,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.MatchingStatisticsStream : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.PackedDnaText : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.Seed : struct readonly
-[SuffixTree.Esa] T SuffixTree.Esa.SeedFinder : class static
+[SuffixTree.Esa] T SuffixTree.Esa.SeedFinder : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.SeedOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.SeedStream : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.Strand : enum

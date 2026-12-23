@@ -10,16 +10,45 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "seq1": { "type": "string", "description": "First aligned sequence." },
-      "seq2": { "type": "string", "description": "Second aligned sequence (same length as seq1)." },
+      "seq1": {
+        "type": "string",
+        "description": "First aligned sequence."
+      },
+      "seq2": {
+        "type": "string",
+        "description": "Second aligned sequence (same length as seq1)."
+      },
       "method": {
         "type": "string",
         "description": "Distance method.",
-        "enum": ["PDistance", "JukesCantor", "Kimura2Parameter", "Hamming"],
+        "enum": [
+          "PDistance",
+          "JukesCantor",
+          "Kimura2Parameter",
+          "Hamming"
+        ],
         "default": "JukesCantor"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default: pairwise deletion.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Shape alpha of gamma-distributed rates among sites (JukesCantor / Kimura2Parameter only). Omit for equal rates."
+      },
+      "variance": {
+        "type": "boolean",
+        "description": "Also return the sampling variance (not for Hamming).",
+        "default": false
       }
     },
-    "required": ["seq1", "seq2"]
+    "required": [
+      "seq1",
+      "seq2"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -39,6 +68,16 @@
           "saturated"
         ],
         "description": "ok, undefined (no comparable site) or saturated."
+      },
+      "variance": {
+        "type": [
+          "number"
+        ],
+        "description": "Sampling variance; present only when requested and finite."
+      },
+      "comparableSites": {
+        "type": "integer",
+        "description": "Columns used; present only when variance is requested."
       }
     },
     "required": [
@@ -47,10 +86,26 @@
     ]
   },
   "errors": [
-    { "code": 1001, "message": "First sequence cannot be null" },
-    { "code": 1002, "message": "Second sequence cannot be null" },
-    { "code": 1003, "message": "Sequences must have the same length" },
-    { "code": 1004, "message": "Unknown distance method" }
+    {
+      "code": 1001,
+      "message": "First sequence cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Second sequence cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Sequences must have the same length"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown distance method"
+    },
+    {
+      "code": 1005,
+      "message": "Invalid gamma shape or method without a gamma correction / variance estimator"
+    }
   ],
   "examples": [
     {

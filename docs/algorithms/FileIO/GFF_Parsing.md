@@ -75,7 +75,7 @@ Reserved-character encodings from the current document are:[1]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | GFF or GTF text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Reader passed to `Parse(...)` | Parsed line by line |
 | `format` | `GffParser.GffFormat` | `Auto` | Selected annotation dialect | An explicit value is never overridden by the file; `Auto` see 5.2 |
@@ -152,7 +152,7 @@ The repository uses these attribute-parsing rules:
 
 `Auto`: `##gff-version 3*` selects GFF3, `##gff-version 2*` GFF2. Without the directive, the first feature line with a non-empty, non-`.` column 9 decides: a leading `tag=` is GFF3; otherwise `gene_id`/`transcript_id` means GTF, anything else GFF2. Until then lines are read as GFF3. GFF3 requires nine columns (`TryParseGff3Line`). `FilterBySeqid`/`FilterByRegion` compare sequence IDs exactly; an inverted region throws. `ExtractSequence` clips to the reference, reverse-complements `-` features with the IUPAC complement keeping case (`bedtools getfasta -s`), and has a `circular` overload.
 
-**Writing.** GFF3/`Auto`: `##gff-version 3`, spec encoding. GTF: `gene_id` and `transcript_id` first (`""` when absent), quoted values, repeated tag per value. GFF2: `##gff-version 2`, `tag "v1" "v2";`. GTF/GFF2 have no escaping, so a value containing a quote, tab or newline throws; strand `?` is written `.`.
+**Writing.** GFF3/`Auto`: `##gff-version 3`, spec encoding. GTF: `gene_id` and `transcript_id` first, quoted values, repeated tag per value; identifiers per section 5.2.2. GFF2: `##gff-version 2`, `tag "v1" "v2";`. GTF/GFF2 have no escaping, so a value containing a quote, tab or newline throws; strand `?` is written `.`.
 
 **Documents.** `ParseDocument` returns version, `##sequence-region`s, other directives, records and the `##FASTA` sequences (read by `FastaParser`, IUPAC nucleotide by default, `Protein` selectable); `WriteDocument` writes them back. `SequenceIO.ParseGff`/`ToGff` delegate to `GffParser`.
 
@@ -172,6 +172,14 @@ The repository uses these attribute-parsing rules:
 
 gt is more lenient than the spec in one place: it accepts a negative start (37 of 1,500 oracle lines); the parser follows the spec ("positive").
 
+### 5.2.2 GTF identifiers, Target / Gap, comments (B20 F91-F93)
+
+**GTF identifiers** (`WriteToStream(..., GffFormat.GTF)`). For records linked by `ID`/`Parent` they are derived as `gffread -T` (0.12.7) does: `transcript_id` = the transcript's `ID`; `gene_id` = the transcript's `geneID`/`gene_id`, else the gene-level ancestor's `ID`, else the `Parent` value, else the own `ID`; exons/CDS/UTRs/codons take both from their transcript; direct parts of a gene use the gene's `ID` (and, for a gene without transcripts, its explicit `gene_id`); several parents give one line per parent; `gene_name` comes from `gene_name`/`geneName`/`gene_sym`/`gene`, inherited. A gene line has no empty `transcript_id` (`gffread` rejects `transcript_id ""` on a gene line; Ensembl/GENCODE gene lines have none). A replaced source value is kept as `geneID`/`transcriptID`. Deliberate differences from `gffread`: no line is dropped or invented (gene lines kept, no synthesized exon/transcript lines), other attributes are kept, and a nested transcript (`miRNA` under `primary_transcript`) gets the gene's `ID`, not the direct parent, as GTF2.2 `gene_id` identifies the locus. Records outside any hierarchy keep their own attributes. Checked: 1,500 generated annotations, 0 differences on exon/CDS identifiers and transcript→gene pairs; `gffread` reads the written GTF back identically (1,500/1,500).
+
+**Target / Gap** (GFF3 v1.26). `TryParseTarget`/`GetTarget`: `target_id start end [+|-]`, 1 <= start <= end (the ID may contain spaces, `%20`). `TryParseGap`/`GetGap`: space-separated `M I D F R` with positive length. `GetGapSpan(ops, width)` gives reference bases and target residues (width 3 for a protein target); `GetGapResidueWidth(record)` returns the width (1 or 3) consistent with both the feature and Target lengths, else null.
+
+**Comments.** `ParseDocument` keeps `#` lines and `###` with their positions (`GffDocument.Comments`); `WriteDocument` writes them back.
+
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
@@ -180,7 +188,7 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 - GFF3 attribute escaping and GTF quoted-attribute parsing.[1][4]
 - Feature-level sequence extraction using the parsed interval and strand.
 
-**Not preserved:** the position of comments and `###` lines within a document is not kept by `WriteDocument`.
+**Not preserved:** the position of other `##` directives within a document (they are written in the header).
 
 ## 6. Edge Cases and Limitations
 
@@ -198,7 +206,7 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 
 ### 6.2 Limitations
 
-`Target`/`Gap` values are returned as text (not interpreted). `WriteDocument` writes GFF3 only.
+`Attributes` keeps the `Target`/`Gap` text; parsed forms come from the accessors (5.2.2). `Gap` columns are not mapped to coordinate blocks. `WriteDocument` writes GFF3 only.
 
 ## 7. Examples and Related Material
 

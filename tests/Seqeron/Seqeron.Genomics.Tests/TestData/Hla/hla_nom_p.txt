@@ -1,0 +1,16 @@
+# file: hla_nom_p.txt
+# date: 2099-01-01
+# version: IPD-IMGT/HLA 3.99.0
+# origin: https://example.invalid/synthetic/hla_nom_p.txt
+# repository: https://example.invalid/synthetic/hla_nom_p.txt
+# author: Seqeron test fixture (SYNTHETIC, not IPD-IMGT/HLA data)
+A*;90:01:01:01/90:01:02;90:01P
+A*;90:02:01:01/90:02:01:02L;90:02P
+A*;90:03;
+A*;90:04:01:01;
+A*;90:05:01:01;
+A*;90:06:01:01;
+B*;91:01:01:01/91:03:01;91:01P
+B*;91:02:01Q;
+MICA*;090:01;
+HFE*;902;

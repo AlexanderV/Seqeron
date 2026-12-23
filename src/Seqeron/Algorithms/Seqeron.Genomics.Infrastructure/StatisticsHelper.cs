@@ -213,6 +213,71 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// ln C(n, k) = <see cref="LogGamma"/>(n+1) − LogGamma(k+1) − LogGamma(n−k+1); −∞ when k &lt; 0 or k &gt; n.
+        /// </summary>
+        public static double LogChoose(long n, long k)
+            => k < 0 || k > n
+                ? double.NegativeInfinity
+                : LogGamma(n + 1.0) - LogGamma(k + 1.0) - LogGamma(n - k + 1.0);
+
+        /// <summary>
+        /// Two-sided Fisher exact test p-value of the 2×2 table <c>[[a, b], [c, d]]</c>: the sum of the hypergeometric
+        /// probabilities of all tables with the same margins whose probability does not exceed that of the observed
+        /// table. The default tie rule is that of R <c>fisher.test</c> / <c>scipy.stats.fisher_exact</c>
+        /// (P ≤ P<sub>obs</sub>·(1 + 1e-7)). An empty table, or margins that admit a single table, give 1.
+        /// </summary>
+        /// <param name="a">Cell (row 1, column 1), ≥ 0.</param>
+        /// <param name="b">Cell (row 1, column 2), ≥ 0.</param>
+        /// <param name="c">Cell (row 2, column 1), ≥ 0.</param>
+        /// <param name="d">Cell (row 2, column 2), ≥ 0.</param>
+        /// <param name="logTieThreshold">
+        /// Optional replacement of the tie rule: maps ln P<sub>obs</sub> to the largest ln P still summed (GATK's
+        /// <c>FisherExactTest</c> uses <c>lnP_obs * (1 − 10e-7)</c>).
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        public static double FisherExactTwoSided(long a, long b, long c, long d, Func<double, double>? logTieThreshold = null)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(a);
+            ArgumentOutOfRangeException.ThrowIfNegative(b);
+            ArgumentOutOfRangeException.ThrowIfNegative(c);
+            ArgumentOutOfRangeException.ThrowIfNegative(d);
+
+            long rowOne = a + b;
+            long rowTwo = c + d;
+            long colOne = a + c;
+            long minA = Math.Max(0, colOne - rowTwo);
+            long maxA = Math.Min(rowOne, colOne);
+            if (maxA <= minA)
+                return 1.0;
+
+            double logDenominator = LogChoose(rowOne + rowTwo, colOne);
+            double LogProbability(long x) => LogChoose(rowOne, x) + LogChoose(rowTwo, colOne - x) - logDenominator;
+
+            double observed = LogProbability(a);
+            double threshold = logTieThreshold?.Invoke(observed) ?? observed + 1e-7;
+
+            double pValue = 0.0;
+            for (long x = minA; x <= maxA; x++)
+            {
+                double logProbability = LogProbability(x);
+                if (logProbability <= threshold)
+                    pValue += Math.Exp(logProbability);
+            }
+
+            return Math.Min(1.0, pValue);
+        }
+
+        /// <summary>
+        /// ln P(X = k) of the beta-binomial distribution with n trials and shape parameters α, β:
+        /// ln C(n, k) + ln B(k+α, n−k+β) − ln B(α, β) (Apache Commons Math <c>BetaBinomialDistribution</c>);
+        /// −∞ outside 0..n.
+        /// </summary>
+        public static double BetaBinomialLogPmf(long k, long n, double alpha, double beta)
+            => k < 0 || k > n
+                ? double.NegativeInfinity
+                : LogChoose(n, k) + LogBeta(k + alpha, n - k + beta) - LogBeta(alpha, beta);
+
+        /// <summary>
         /// Gamma density with the given shape and scale (R <c>dgamma(x, shape, scale = scale)</c>,
         /// <c>scipy.stats.gamma.pdf(x, shape, scale=scale)</c>); 0 for x &lt; 0, and at x = 0 ∞ / 1/scale / 0 for
         /// shape &lt; 1 / = 1 / &gt; 1.
@@ -930,6 +995,169 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Two-sided exact binomial test p-value, as R <c>binom.test(successes, trials, probability)$p.value</c>: the total
+        /// probability of all outcomes at most as likely as the observed one (relative tolerance 1 + 1e-7).
+        /// Example: (7, 10, 0.2) → 8.643584e-04.
+        /// </summary>
+        /// <param name="successes">Observed successes, in [0, trials].</param>
+        /// <param name="trials">Number of trials (≥ 0).</param>
+        /// <param name="probability">Success probability under the null, in [0, 1].</param>
+        /// <exception cref="ArgumentOutOfRangeException">an argument is outside its range.</exception>
+        public static double BinomialTestTwoSidedPValue(long successes, long trials, double probability)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(trials);
+            if (successes < 0 || successes > trials)
+                throw new ArgumentOutOfRangeException(nameof(successes), successes, "Successes must be in [0, trials].");
+            if (!(probability >= 0.0 && probability <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "Probability must be in [0, 1].");
+            if (probability == 0.0) return successes == 0 ? 1.0 : 0.0;
+            if (probability == 1.0) return successes == trials ? 1.0 : 0.0;
+
+            double mean = trials * probability;
+            if (successes == mean) return 1.0;
+
+            double logLimit = BinomialLogDensity(successes, trials, probability) + Log1P(1e-7);
+            if (successes < mean)
+            {
+                long upperOutcomes = 0;
+                for (long i = trials; i >= (long)Math.Ceiling(mean) && BinomialLogDensity(i, trials, probability) <= logLimit; i--)
+                    upperOutcomes++;
+                return Math.Min(1.0, BinomialUpperTail(trials - successes, trials, 1.0 - probability)
+                    + BinomialUpperTail(trials - upperOutcomes + 1, trials, probability));
+            }
+
+            long lowerOutcomes = 0;
+            for (long i = 0; i <= (long)Math.Floor(mean) && BinomialLogDensity(i, trials, probability) <= logLimit; i++)
+                lowerOutcomes++;
+            return Math.Min(1.0, BinomialUpperTail(trials - lowerOutcomes + 1, trials, 1.0 - probability)
+                + BinomialUpperTail(successes, trials, probability));
+        }
+
+        /// <summary>
+        /// Pearson chi-square goodness-of-fit p-value of observed counts against equal category probabilities, as R
+        /// <c>chisq.test(counts)$p.value</c>: X² = Σ(O − n/k)²/(n/k), upper tail of χ² with k − 1 degrees of freedom.
+        /// </summary>
+        /// <param name="counts">Observed counts (at least two categories, non-negative, positive total).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="counts"/> is null.</exception>
+        /// <exception cref="ArgumentException">fewer than two categories, a negative count or a zero total.</exception>
+        public static double ChiSquareUniformPValue(IReadOnlyList<long> counts)
+        {
+            ArgumentNullException.ThrowIfNull(counts);
+            if (counts.Count < 2 || counts.Any(c => c < 0) || counts.All(c => c == 0))
+                throw new ArgumentException("At least two non-negative counts with a positive total are required.", nameof(counts));
+
+            double expected = counts.Sum(c => (double)c) / counts.Count;
+            double statistic = counts.Sum(c => (c - expected) * (c - expected)) / expected;
+            return RegularizedGammaQ((counts.Count - 1) / 2.0, statistic / 2.0);
+        }
+
+        /// <summary>
+        /// One-sample two-sided Kolmogorov–Smirnov p-value of non-negative values against the exponential distribution with
+        /// the given rate, as R 4.3 <c>ks.test(values, "pexp", rate)$p.value</c>: the exact distribution of D (Marsaglia, Tsang
+        /// &amp; Wang 2003, <i>J. Stat. Softw.</i> 8(18)) for fewer than 100 values without ties, otherwise the Kolmogorov limit.
+        /// </summary>
+        /// <param name="values">The sample (at least one finite value).</param>
+        /// <param name="rate">Rate of the exponential null distribution (&gt; 0, finite).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">no value, or a value is not finite.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="rate"/> is not a positive finite number.</exception>
+        public static double KolmogorovSmirnovExponentialPValue(IReadOnlyList<double> values, double rate)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            if (values.Count == 0 || values.Any(v => !double.IsFinite(v)))
+                throw new ArgumentException("At least one value is required and all values must be finite.", nameof(values));
+            if (!(rate > 0.0) || double.IsInfinity(rate))
+                throw new ArgumentOutOfRangeException(nameof(rate), rate, "The rate must be positive and finite.");
+
+            double[] sorted = values.ToArray();
+            Array.Sort(sorted);
+            int n = sorted.Length;
+            double statistic = 0.0;
+            bool ties = false;
+            for (int i = 0; i < n; i++)
+            {
+                double above = (sorted[i] <= 0.0 ? 0.0 : -ExpM1(-rate * sorted[i])) - ((double)i / n);
+                statistic = Math.Max(statistic, Math.Max(above, (1.0 / n) - above));
+                ties |= i > 0 && sorted[i] == sorted[i - 1];
+            }
+
+            double p = n < ExactKolmogorovSampleLimit && !ties
+                ? 1.0 - KolmogorovExactCdf(statistic, n)
+                : KolmogorovLimitUpperTail(Math.Sqrt(n) * statistic);
+            return Math.Clamp(p, 0.0, 1.0);
+        }
+
+        private const int ExactKolmogorovSampleLimit = 100;
+
+        /// <summary>P(D_n &lt; d), Marsaglia, Tsang &amp; Wang (2003): n!/n^n times the centre element of H^n.</summary>
+        private static double KolmogorovExactCdf(double d, int n)
+        {
+            int k = (int)(n * d) + 1;
+            int size = (2 * k) - 1;
+            double h = k - (n * d);
+            var matrix = new double[size, size];
+            for (int i = 0; i < size; i++)
+            {
+                for (int j = 0; j < size; j++)
+                    matrix[i, j] = i - j + 1 < 0 ? 0.0 : 1.0;
+            }
+
+            for (int i = 0; i < size; i++)
+            {
+                matrix[i, 0] -= Math.Pow(h, i + 1);
+                matrix[size - 1, i] -= Math.Pow(h, size - i);
+            }
+
+            matrix[size - 1, 0] += (2 * h) - 1 > 0 ? Math.Pow((2 * h) - 1, size) : 0.0;
+            for (int i = 0; i < size; i++)
+            {
+                for (int j = 0; j < size; j++)
+                {
+                    for (int g = 2; g <= i - j + 1; g++)
+                        matrix[i, j] /= g;
+                }
+            }
+
+            // The rows are advanced one step at a time together with n!/n^n, so neither overflows for n < 100.
+            var row = new double[size];
+            row[k - 1] = 1.0;
+            for (int step = 1; step <= n; step++)
+            {
+                var next = new double[size];
+                for (int j = 0; j < size; j++)
+                {
+                    double sum = 0.0;
+                    for (int i = 0; i < size; i++)
+                        sum += row[i] * matrix[i, j];
+                    next[j] = sum * step / n;
+                }
+
+                row = next;
+            }
+
+            return row[k - 1];
+        }
+
+        /// <summary>Upper tail of the Kolmogorov limit distribution, 2·Σ(−1)^(k−1)·exp(−2k²x²).</summary>
+        private static double KolmogorovLimitUpperTail(double x)
+        {
+            if (x <= 0.0) return 1.0;
+            if (x < 1.0)
+            {
+                // Jacobi-theta form of the CDF, which converges fast for small x.
+                double cdf = 0.0;
+                for (int k = 1; k <= 19; k += 2)
+                    cdf += Math.Exp(-k * k * Math.PI * Math.PI / (8.0 * x * x));
+                return 1.0 - (cdf * Math.Sqrt(2.0 * Math.PI) / x);
+            }
+
+            double tail = 0.0;
+            for (int k = 1; k <= 10; k++)
+                tail += (k % 2 == 1 ? 2.0 : -2.0) * Math.Exp(-2.0 * k * k * x * x);
+            return tail;
+        }
+
+        /// <summary>
         /// Benjamini–Hochberg FDR-adjusted p-values (the "BH step-up" adjustment of
         /// Benjamini &amp; Hochberg 1995; R <c>p.adjust(p, "BH")</c>,
         /// <c>scipy.stats.false_discovery_control(p, method="bh")</c>): with the m p-values sorted ascending,
@@ -937,23 +1165,28 @@ namespace Seqeron.Genomics.Infrastructure
         /// receive the same adjusted value. A hypothesis is rejected at false-discovery rate α iff q ≤ α.
         /// </summary>
         /// <param name="pValues">Raw p-values, each in [0, 1].</param>
+        /// <param name="ignoreNaN">When true, NaN marks a hypothesis that was not tested (R's <c>NA</c>): it stays NaN and is
+        /// not counted in m. By default NaN is rejected.</param>
         /// <returns>Adjusted p-values (same length and order as <paramref name="pValues"/>).</returns>
-        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1].</exception>
-        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues)
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is outside [0, 1], or NaN without
+        /// <paramref name="ignoreNaN"/>.</exception>
+        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues, bool ignoreNaN = false)
         {
             ArgumentNullException.ThrowIfNull(pValues);
-            int m = pValues.Count;
-            var adjusted = new double[m];
-            if (m == 0)
-                return adjusted;
-
-            for (int i = 0; i < m; i++)
+            var adjusted = new double[pValues.Count];
+            Array.Fill(adjusted, double.NaN);
+            var tested = new List<int>(pValues.Count);
+            for (int i = 0; i < pValues.Count; i++)
             {
+                if (ignoreNaN && double.IsNaN(pValues[i]))
+                    continue;
                 if (!(pValues[i] >= 0.0 && pValues[i] <= 1.0))
                     throw new ArgumentOutOfRangeException(nameof(pValues), pValues[i], "p-values must be in [0, 1].");
+                tested.Add(i);
             }
 
-            var order = Enumerable.Range(0, m).OrderBy(i => pValues[i]).ToArray();
+            int m = tested.Count;
+            var order = tested.OrderBy(i => pValues[i]).ToArray();
             double runningMin = 1.0;
             for (int rank = m; rank >= 1; rank--)
             {
@@ -1430,6 +1663,277 @@ namespace Seqeron.Genomics.Infrastructure
             double series = inv2 * (1.0 / 12 - inv2 * (1.0 / 120 - inv2 * (1.0 / 252 - inv2 * (1.0 / 240
                 - inv2 * (1.0 / 132 - inv2 * (691.0 / 32760 - inv2 / 12))))));
             return result + Math.Log(x) - 0.5 / x - series;
+        }
+
+        /// <summary>
+        /// ln[Γ(<paramref name="count"/> + <paramref name="size"/>)/(Γ(<paramref name="size"/>)·<paramref name="size"/>^count)], for
+        /// an integer count Σ ln(1 + i/size), i &lt; count: the count-dependent factor of the negative binomial likelihood. For a
+        /// large size (nearly Poisson data) Stirling's formula is arranged so that the terms of order size cancel exactly; the
+        /// difference of two log-gammas would lose the result.
+        /// </summary>
+        /// <param name="count">Non-negative count.</param>
+        /// <param name="size">Positive size (1/dispersion).</param>
+        public static double LogRisingFactorialRatio(double count, double size)
+        {
+            if (size < 10.0)
+                return LogGamma(count + size) - LogGamma(size) - count * Math.Log(size);
+
+            return (size + count - 0.5) * Log1P(count / size) - count + LogGammaCorrection(size + count) - LogGammaCorrection(size);
+        }
+
+        /// <summary>
+        /// Trigamma function ψ′(x) = d²/dx² ln Γ(x) for x &gt; 0: upward recurrence ψ′(x) = ψ′(x + 1) + 1/x² until x ≥ 10,
+        /// then the asymptotic expansion 1/x + 1/(2x²) + Σ B₂ₖ/x²ᵏ⁺¹ (Abramowitz &amp; Stegun 6.4.6, 6.4.12) through B₁₄.
+        /// Agrees with <c>scipy.special.polygamma(1, x)</c> to 1e−14 relative; ψ′(1) = π²/6.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> is not a finite positive number.</exception>
+        public static double Trigamma(double x)
+        {
+            ValidatePolygammaArgument(x);
+            double result = 0.0;
+            for (; x < 10.0; x += 1.0)
+                result += 1.0 / (x * x);
+
+            double inv = 1.0 / x, inv2 = inv * inv;
+            double series = inv2 * (1.0 / 6 - inv2 * (1.0 / 30 - inv2 * (1.0 / 42 - inv2 * (1.0 / 30
+                - inv2 * (5.0 / 66 - inv2 * (691.0 / 2730 - inv2 * 7.0 / 6))))));
+            return result + inv * (1.0 + 0.5 * inv + series);
+        }
+
+        /// <summary>
+        /// Tetragamma function ψ″(x) for x &gt; 0: recurrence ψ″(x) = ψ″(x + 1) − 2/x³ and the asymptotic expansion
+        /// (Abramowitz &amp; Stegun 6.4.6, 6.4.13). Agrees with <c>scipy.special.polygamma(2, x)</c> to 1e−13 relative.
+        /// </summary>
+        private static double Tetragamma(double x)
+        {
+            double result = 0.0;
+            for (; x < 10.0; x += 1.0)
+                result -= 2.0 / (x * x * x);
+
+            double inv = 1.0 / x, inv2 = inv * inv;
+            double series = inv2 * (1.0 / 2 - inv2 * (1.0 / 6 - inv2 * (1.0 / 6 - inv2 * (3.0 / 10
+                - inv2 * (5.0 / 6 - inv2 * (691.0 / 210 - inv2 * 35.0 / 2))))));
+            return result - inv2 * (1.0 + inv + series);
+        }
+
+        /// <summary>
+        /// Solves ψ′(y) = <paramref name="x"/> for y &gt; 0 by the monotonically convergent Newton iteration of Smyth (2004),
+        /// Stat Appl Genet Mol Biol 3:3, Appendix: y₀ = ½ + 1/x, δ = ψ′(y)·(1 − ψ′(y)/x)/ψ″(y); 1/√x for x &gt; 10⁷ and 1/x
+        /// for x &lt; 10⁻⁶.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> is not a finite positive number.</exception>
+        public static double TrigammaInverse(double x)
+        {
+            ValidatePolygammaArgument(x);
+            if (x > 1e7) return 1.0 / Math.Sqrt(x);
+            if (x < 1e-6) return 1.0 / x;
+
+            double y = 0.5 + 1.0 / x;
+            for (int i = 0; i < 50; i++)
+            {
+                double tri = Trigamma(y);
+                double step = tri * (1.0 - tri / x) / Tetragamma(y);
+                y += step;
+                if (-step / y < 1e-8) break;
+            }
+
+            return y;
+        }
+
+        private static void ValidatePolygammaArgument(double x)
+        {
+            if (!(x > 0) || double.IsPositiveInfinity(x))
+                throw new ArgumentOutOfRangeException(nameof(x), x, "The argument must be a finite positive number.");
+        }
+
+        /// <summary>
+        /// Upper tail P(X ≥ <paramref name="x"/>) of the hypergeometric distribution: X is the number of successes among
+        /// <paramref name="draws"/> items drawn without replacement from <paramref name="populationSize"/> items of which
+        /// <paramref name="populationSuccesses"/> are successes (one-sided Fisher exact test; R
+        /// <c>phyper(x − 1, M, N − M, n, lower.tail = FALSE)</c>, <c>scipy.stats.hypergeom.sf(x − 1, N, M, n)</c>).
+        /// </summary>
+        /// <remarks>
+        /// The largest term comes from Loader's (2000) saddle-point binomial pmf (as R's <c>dhyper</c>), the others from the
+        /// ratio of neighbouring terms, summed away from the mode, so small tails keep their relative accuracy. E.g. N = 100,
+        /// M = 20, n = 10, x = 5 ⇒ 0.025464546427043.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">A count is negative or exceeds the population size.</exception>
+        public static double HypergeometricUpperTail(long x, long populationSize, long populationSuccesses, long draws)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(populationSize);
+            ThrowIfOutside(populationSuccesses, populationSize, nameof(populationSuccesses));
+            ThrowIfOutside(draws, populationSize, nameof(draws));
+
+            long failures = populationSize - populationSuccesses;
+            long smallest = Math.Max(0, draws - failures);
+            if (x <= smallest) return 1.0;
+            if (x > Math.Min(draws, populationSuccesses)) return 0.0;
+
+            // With p = n/N, P(X = k) = b(k; M, p)·b(n − k; N − M, p)/b(n; N, p); 0 < p < 1 here because x > smallest.
+            double p = (double)draws / populationSize;
+            double logP = Math.Log(p), logQ = Math.Log((double)(populationSize - draws) / populationSize);
+            double logDenominator = LogBinomialPmf(draws, populationSize, logP, p, logQ);
+            long mode = (long)Math.Floor((draws + 1.0) * (populationSuccesses + 1.0) / (populationSize + 2.0));
+
+            double logTail = LogDiscreteRangeSum(x, long.MaxValue, mode,
+                k => LogBinomialPmf(k, populationSuccesses, logP, p, logQ)
+                     + LogBinomialPmf(draws - k, failures, logP, p, logQ) - logDenominator,
+                k => (double)(populationSuccesses - k) * (draws - k) / ((k + 1.0) * (failures - draws + k + 1.0)));
+            return Math.Min(1.0, Math.Exp(logTail));
+        }
+
+        private static void ThrowIfOutside(long value, long populationSize, string name)
+        {
+            if (value < 0 || value > populationSize)
+                throw new ArgumentOutOfRangeException(name, value, $"Must lie in [0, {populationSize}].");
+        }
+
+        /// <summary>
+        /// Pearson product-moment correlation r of two samples (two-pass, clamped to [−1, 1] as R <c>cor</c> and
+        /// <c>scipy.stats.pearsonr</c>). <see cref="double.NaN"/> when it is undefined: fewer than two values, a sample whose
+        /// values are all equal, or a NaN value.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">A sample is null.</exception>
+        /// <exception cref="ArgumentException">The samples differ in length.</exception>
+        public static double PearsonCorrelation(IReadOnlyList<double> x, IReadOnlyList<double> y)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (x.Count != y.Count)
+                throw new ArgumentException($"The samples must have the same length; got {x.Count} and {y.Count}.", nameof(y));
+            // Tested on the values: the rounded mean of a constant sample can differ from the constant.
+            if (x.Count < 2 || AllEqual(x) || AllEqual(y))
+                return double.NaN;
+
+            double meanX = RMean(x), meanY = RMean(y);
+            double sxy = 0, sxx = 0, syy = 0;
+            for (int i = 0; i < x.Count; i++)
+            {
+                double dx = x[i] - meanX, dy = y[i] - meanY;
+                sxy += dx * dy;
+                sxx += dx * dx;
+                syy += dy * dy;
+            }
+
+            double product = sxx * syy;
+            double r = double.IsNormal(product) ? sxy / Math.Sqrt(product) : sxy / Math.Sqrt(sxx) / Math.Sqrt(syy);
+            return Math.Clamp(r, -1.0, 1.0);
+        }
+
+        private static bool AllEqual(IReadOnlyList<double> values)
+        {
+            for (int i = 1; i < values.Count; i++)
+            {
+                if (values[i] != values[0]) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// LOWESS smoother of Cleveland (1979), J Am Stat Assoc 74:829: at every point a line is fitted by least squares with
+        /// tricube weights to its <paramref name="span"/>·n nearest neighbours, then refitted
+        /// <paramref name="robustIterations"/> times with bisquare weights of the residuals. Equals R
+        /// <c>lowess(x, y, f = span, iter = robustIterations, delta = 0)$y</c>.
+        /// </summary>
+        /// <param name="x">Abscissae in ascending order.</param>
+        /// <param name="y">Ordinates.</param>
+        /// <param name="span">Fraction of the points used in each local fit, in (0, 1].</param>
+        /// <param name="robustIterations">Number of robust refits (≥ 0).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="x"/> or <paramref name="y"/> is null.</exception>
+        /// <exception cref="ArgumentException">Different lengths, or <paramref name="x"/> is not ascending.</exception>
+        public static double[] Lowess(IReadOnlyList<double> x, IReadOnlyList<double> y, double span = 2.0 / 3, int robustIterations = 3)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (x.Count != y.Count)
+                throw new ArgumentException("x and y must have the same length.", nameof(y));
+            if (!(span > 0 && span <= 1))
+                throw new ArgumentOutOfRangeException(nameof(span), span, "The span must lie in (0, 1].");
+            ArgumentOutOfRangeException.ThrowIfNegative(robustIterations);
+            for (int i = 1; i < x.Count; i++)
+            {
+                if (!(x[i] >= x[i - 1]))
+                    throw new ArgumentException("x must be in ascending order.", nameof(x));
+            }
+
+            int n = x.Count;
+            if (n < 2) return y.ToArray();
+
+            int neighbours = Math.Clamp((int)(span * n + 1e-7), 2, n);
+            var fitted = new double[n];
+            var robustness = new double[n];
+            Array.Fill(robustness, 1.0);
+            for (int refitsLeft = robustIterations; refitsLeft >= 0; refitsLeft--)
+            {
+                for (int i = 0, left = 0; i < n; i++)
+                {
+                    while (left + neighbours < n && x[i] - x[left] > x[left + neighbours] - x[i])
+                        left++;
+                    fitted[i] = LocalLinearFit(x, y, robustness, i, left, left + neighbours - 1);
+                }
+
+                if (refitsLeft == 0 || !UpdateBisquareWeights(y, fitted, robustness))
+                    break;
+            }
+
+            return fitted;
+        }
+
+        // Tricube- and robustness-weighted straight line through the neighbours of x[i], evaluated at x[i].
+        private static double LocalLinearFit(
+            IReadOnlyList<double> x, IReadOnlyList<double> y, double[] robustness, int i, int left, int right)
+        {
+            double at = x[i], range = x[^1] - x[0];
+            double bandwidth = Math.Max(at - x[left], x[right] - at);
+            var weights = new List<double>(right - left + 1);
+            double total = 0;
+            // Points tied with the farthest neighbour lie outside 0.999·bandwidth, so the scan may stop at the first one.
+            for (int j = left; j < x.Count; j++)
+            {
+                double distance = Math.Abs(x[j] - at);
+                if (distance > 0.999 * bandwidth)
+                {
+                    if (x[j] > at) break;
+                    weights.Add(0);
+                    continue;
+                }
+
+                double tricube = distance > 0.001 * bandwidth ? Math.Pow(1 - Math.Pow(distance / bandwidth, 3), 3) : 1.0;
+                weights.Add(tricube * robustness[j]);
+                total += weights[^1];
+            }
+
+            if (total <= 0) return y[i];
+
+            double mean = 0;
+            for (int k = 0; k < weights.Count; k++) mean += weights[k] / total * x[left + k];
+            double spread = 0;
+            for (int k = 0; k < weights.Count; k++) spread += weights[k] / total * Math.Pow(x[left + k] - mean, 2);
+            double slope = bandwidth > 0 && Math.Sqrt(spread) > 0.001 * range ? (at - mean) / spread : 0;
+
+            double fit = 0;
+            for (int k = 0; k < weights.Count; k++)
+                fit += weights[k] / total * (1 + slope * (x[left + k] - mean)) * y[left + k];
+            return fit;
+        }
+
+        // Bisquare weights with scale 6·median|residual|; false when the fit is already exact.
+        private static bool UpdateBisquareWeights(IReadOnlyList<double> y, double[] fitted, double[] robustness)
+        {
+            int n = fitted.Length;
+            var residuals = new double[n];
+            for (int i = 0; i < n; i++) residuals[i] = Math.Abs(y[i] - fitted[i]);
+            double scale = 6 * Median(residuals);
+            if (scale < 1e-7 * residuals.Average()) return false;
+
+            for (int i = 0; i < n; i++)
+            {
+                double u = residuals[i] / scale;
+                robustness[i] = u switch { <= 0.001 => 1.0, <= 0.999 => Math.Pow(1 - u * u, 2), _ => 0.0 };
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -2274,6 +2778,33 @@ namespace Seqeron.Genomics.Infrastructure
             }
 
             return 0.9 * lo * Math.Pow(n, -0.2);
+        }
+
+        /// <summary>
+        /// 1-based ranks in ascending order; equal values share the mean of their ranks. Matches R <c>rank(x)</c> with the default
+        /// <c>ties.method = "average"</c>, e.g. {3, 1, 3, 2} → {3.5, 1, 3.5, 2}.
+        /// </summary>
+        /// <param name="values">The values, without NaN.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">A value is NaN.</exception>
+        public static double[] AverageRanks(IReadOnlyList<double> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            double[] sorted = values.ToArray();
+            if (sorted.Any(double.IsNaN))
+                throw new ArgumentException("NaN has no rank.", nameof(values));
+            int[] order = Enumerable.Range(0, sorted.Length).ToArray();
+            Array.Sort(sorted, order);
+
+            var ranks = new double[sorted.Length];
+            for (int first = 0, next; first < sorted.Length; first = next)
+            {
+                next = first + 1;
+                while (next < sorted.Length && sorted[next] == sorted[first]) next++;
+                for (int i = first; i < next; i++) ranks[order[i]] = (first + 1 + next) / 2.0;
+            }
+
+            return ranks;
         }
 
         /// <summary>

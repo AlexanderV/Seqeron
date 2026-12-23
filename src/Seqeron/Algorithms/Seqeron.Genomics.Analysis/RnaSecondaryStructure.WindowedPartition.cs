@@ -92,8 +92,7 @@ public static partial class RnaSecondaryStructure
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ValidateTemperature(temperature);
-        // T → 0: below the floor every window ensemble already is its ground state (0.01 kcal/mol is > 4000 RT), while
-        // ΔG/RT would soon lose all precision.
+        // T → 0: the floor model, as for the whole-sequence ensemble (see EnsembleModel).
         var model = TurnerModel.ForTemperature(Math.Max(temperature, PfMinTemperature));
         if (windowSize < 2)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 2.");
@@ -138,27 +137,10 @@ public static partial class RnaSecondaryStructure
         return new WindowedPartitionResult(w, l, maxU, temperature, unpaired, bpp);
     }
 
-    private const double PfMinTemperature = 1e-3; // K
-
-    // Range of the double fast path. A value lost to underflow is < 2.3e-308 and reaches a result only multiplied by an
-    // outside weight (an inside value lost) or by an inside value (an outside weight lost); while both stay ≤ 1e285 such a
-    // term is below 1e-22 and cannot show in a probability. Overflow gives ∞/NaN, which the same test rejects.
-    private const double PfDoubleLimit = 1e285;
-
-    // Below RT of ≈ 200 K single-loop weights themselves become large enough to weaken that bound.
-    private const double PfDoubleMinRt = TurnerModel.GasConstantCalPerMolK * 200.0 / 1000.0;
-
-    private static bool InPfDoubleRange(PfDouble[] values)
-    {
-        foreach (var x in values)
-            if (!(Math.Abs(x.Value) <= PfDoubleLimit)) return false;
-        return true;
-    }
-
     // One windowed inside / exterior / outside / read-out pass in the arithmetic T. With a range test (double pass) it
     // returns false, writing no result, as soon as a table leaves the range; unpaired / bpp are filled only on success.
     private static bool TryFillWindowed<T>(
-        TurnerModel model, byte[] s, int n, int minLoopSize, int w, int l, T us, Func<T[], bool>? inRange,
+        TurnerModel model, byte[] s, int n, int minLoopSize, int w, int l, T us, Func<T[], double, bool>? inRange,
         double[][] unpaired, Dictionary<(int I, int J), double> bpp, CancellationToken ct)
         where T : struct, IPfNumber<T>
     {
@@ -168,7 +150,8 @@ public static partial class RnaSecondaryStructure
         if (inRange is not null
             // 1/Q of a full window is the outside weight of its exterior loop, so it obeys the same limit.
             && !(Array.TrueForAll(zw, z => z.ToDouble() >= 1.0 / PfDoubleLimit)
-                 && inRange(q) && inRange(inside.V) && inRange(inside.Wm) && inRange(inside.Wm1)))
+                 && inRange(q, PfDoubleLimit) && inRange(inside.V, PfDoubleLimit)
+                 && inRange(inside.Wm, PfDoubleLimit) && inRange(inside.Wm1, PfDoubleLimit)))
             return false;
 
         int stride = inside.Stride;
@@ -190,8 +173,7 @@ public static partial class RnaSecondaryStructure
             ? new PfInteriorRuns<T> { Left = new T[TableSize(n, Dp_MAXLOOP + 1)], Right = new T[TableSize(n, Dp_MAXLOOP + 1)] }
             : null;
         var outside = ComputeOutside(model, s, n, minLoopSize, inside, ExteriorOutside, T.One, runs, ct);
-        if (inRange is not null
-            && !(inRange(outside.Vo) && inRange(outside.Wmo) && inRange(outside.Wm1o) && inRange(outside.Go)))
+        if (inRange is not null && !OutsideInRange(outside, PfDoubleLimit, inRange))
             return false;
 
         // Pair probabilities: window sum / number of windows containing the pair (probability_correction).

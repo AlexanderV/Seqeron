@@ -208,3 +208,9 @@ In-scope cases: 12 planned + 5 invariants. All ✅.
 ## 7. Open Questions / Decisions
 
 1. Decided: reimplement `PredictMoRFs` from the previous hydropathy-enrichment heuristic to the source-traceable dip-in-disorder definition. The previous heuristic had an untraceable criterion (hydropathy vs IDR context) and invented normalization constants (3.0, 0.01) — defects under the Implementation conformance policy. The new score normalizes by the 0.5-threshold dip depth, which is source-derived.
+
+---
+
+## Audit A14.3 note (B15, 2026-12-23)
+
+`PredictMoRFs` `Score` is documented as the **dip depth** (0.5 − mean TOP-IDP score over the dip) / 0.5, a monotone rescaling of the mean score in [0,1] (no probability, no calibration); `DisorderPredictor_PolicyValues_Tests.MoRFScore_IsDipDepth_RecomputedFromTheTopIdpProfile` recomputes it from the per-residue profile (0.275934 for 25P+30L+25P). Probabilities: `PredictMoRFsAnchor2`.

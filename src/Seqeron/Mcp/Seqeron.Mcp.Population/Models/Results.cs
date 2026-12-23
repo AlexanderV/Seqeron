@@ -54,7 +54,13 @@ public record DiversityStatisticsResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityObserved,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpected,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpectedUnbiased,
-    int AnalyzedSites);
+    int AnalyzedSites,
+    string MissingData,
+    double SumOfPairwiseDifferences,
+    long MutationCount,
+    long DifferingComparisons,
+    long TotalComparisons,
+    long MissingComparisons);
 
 // ================================
 // Hardy-Weinberg
@@ -75,6 +81,42 @@ public record HardyWeinbergTestResult(
     double ExpectedHomozygousMinor,
     double ChiSquare,
     double PValue,
+    bool InEquilibrium);
+
+/// <summary>Result of hardy_weinberg_x_test operation (biallelic X-chromosomal marker, alleles A and B).</summary>
+public record HardyWeinbergXTestResult(
+    string VariantId,
+    int MaleA,
+    int MaleB,
+    int FemaleAA,
+    int FemaleAB,
+    int FemaleBB,
+    double ExpectedMaleA,
+    double ExpectedMaleB,
+    double ExpectedFemaleAA,
+    double ExpectedFemaleAB,
+    double ExpectedFemaleBB,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? MaleAlleleFrequency,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FemaleAlleleFrequency,
+    double ChiSquare,
+    double PValue,
+    bool InEquilibrium);
+
+/// <summary>Result of hardy_weinberg_multiallelic_test operation.</summary>
+public record HardyWeinbergMultiallelicTestResult(
+    string VariantId,
+    IReadOnlyList<long> AlleleCounts,
+    long Females,
+    long Males,
+    double SampleProbability,
+    double PValue,
+    double MidPValue,
+    double ChiSquare,
+    int DegreesOfFreedom,
+    double ChiSquarePValue,
+    string Method,
+    long Evaluations,
+    double StandardError,
     bool InEquilibrium);
 
 // ================================
@@ -111,6 +153,67 @@ public record FStatisticsResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fit,
     string Population1,
     string Population2);
+
+/// <summary>One population's genotypes at a locus: each genotype is <c>[allele1, allele2]</c>, an allele &lt; 0 is missing.</summary>
+public record PopulationGenotypesItem(string PopulationId, int[][] Genotypes);
+
+/// <summary>One locus: the genotypes of every population.</summary>
+public record GenotypeLocusItem(string? LocusId, IReadOnlyList<PopulationGenotypesItem> Populations);
+
+/// <summary>Variance components of one allele (Weir &amp; Cockerham 1984).</summary>
+public record WeirCockerhamAlleleItem(int Allele, double? A, double? B, double? C);
+
+/// <summary>Weir &amp; Cockerham estimates of one locus.</summary>
+public record WeirCockerhamLocusItem(
+    int LocusIndex,
+    string? LocusId,
+    bool Analysed,
+    int PopulationsWithData,
+    int IndividualsGenotyped,
+    double? MeanSampleSize,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fis,
+    double? A,
+    double? B,
+    double? C,
+    IReadOnlyList<WeirCockerhamAlleleItem> Alleles);
+
+/// <summary>Result of weir_cockerham_fst operation.</summary>
+public record WeirCockerhamFstResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fis,
+    double? A,
+    double? B,
+    double? C,
+    int LociAnalysed,
+    IReadOnlyList<WeirCockerhamLocusItem> Loci);
+
+/// <summary>Gene diversities and differentiation statistics (all null when undefined).</summary>
+public record GeneDiversityItem(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ho,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Hs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ht,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Dst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Dstp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Htp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Gst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? GstPrime,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? GstHedrick,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? DJost,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fis);
+
+/// <summary>Per-locus gene diversities with the locus identifier.</summary>
+public record GeneDiversityLocusItem(int LocusIndex, string? LocusId, GeneDiversityItem Statistics);
+
+/// <summary>Result of nei_gst operation.</summary>
+public record NeiGstResultItem(
+    string Estimator,
+    int Populations,
+    int LociAnalysed,
+    GeneDiversityItem Overall,
+    IReadOnlyList<GeneDiversityLocusItem> Loci);
 
 // ================================
 // Linkage Disequilibrium
@@ -154,6 +257,68 @@ public record HaplotypeBlocksResult(IReadOnlyList<HaplotypeBlockItem> Items);
 
 /// <summary>Result of integrated_haplotype_score operation.</summary>
 public record IhsResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihs);
+
+/// <summary>Result of ihs_from_haplotypes operation (Voight sign: ln(iHH ancestral / iHH derived)).</summary>
+public record HaplotypeIhsResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? UnstandardizedIhs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhAncestral,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhDerived,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of ihs_unphased operation (selscan MLG; natural log).</summary>
+public record UnphasedIhsToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Score,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhDerived,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhAncestral,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CihhDerived,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CihhAncestral,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of nsl_from_haplotypes operation (ln(SL derived / SL ancestral)).</summary>
+public record NslToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? UnstandardizedNsl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? SlAncestral,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? SlDerived,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of ihh12_from_haplotypes operation.</summary>
+public record Ihh12ToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihh12,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of xpehh_scan operation: one score per marker.</summary>
+public record XpEhhScanResult(IReadOnlyList<double?> Scores);
+
+/// <summary>One marker of a rehh_scan result.</summary>
+public record RehhScanRowItem(
+    int Position,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FreqFirst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FreqSecond,
+    int NhaploFirst,
+    int NhaploSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhFirst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ies,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihs);
+
+/// <summary>Result of rehh_scan operation.</summary>
+public record RehhScanToolResult(IReadOnlyList<RehhScanRowItem> Markers);
+
+/// <summary>One merged marker of a rehh_cross_population result.</summary>
+public record RehhCrossPopulationItem(
+    int Position,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Unstandardized,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Score,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PValue);
+
+/// <summary>Result of rehh_cross_population operation.</summary>
+public record RehhCrossPopulationResult(IReadOnlyList<RehhCrossPopulationItem> Markers);
+
+/// <summary>Result of ehh_decay operation.</summary>
+public record EhhDecayResult(
+    int Carriers,
+    IReadOnlyList<double?> Ehh);
 
 /// <summary>Per-region input for scan_selection_signals.</summary>
 public record RegionItem(

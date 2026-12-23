@@ -110,7 +110,7 @@
 
 | ID | Test | Rationale |
 |----|------|-----------|
-| S01 | ParseFile_NonexistentFile_ReturnsEmpty | File error handling |
+| S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |
@@ -243,3 +243,11 @@ spec §1.1 example statistics (bcftools stats), htslib allele types, any-ALT typ
 transition/transversion pairs, htslib genotype classes, AC/AN, case sensitivity, VCF float forms, POS domain,
 symbolic lengths, missing AD, header without `#CHROM`, meta-line round trip and modification, sample-less record
 output, QUAL precision, gzip input, SequenceIO delegation.
+
+## Audit R1-WP4 (B20): region overlap, percent encoding, validation
+
+`Unit/IO/VcfParserRegionAndValidationTests.cs` and `VcfFilter_Region_*` (MCP) lock: `FilterByRegion` in the three
+`--regions-overlap` modes and `GetRecordEnd` (bcftools / pysam 1.24 values: REF, END, SVLEN, gVCF LEN), the VCF
+4.3 §1.2 percent table (single pass, split before decode, values stored encoded), and `Validate` (every
+diagnostic kind with its htslib accept/reject flag, conformant lines without diagnostics, leading phase by
+version).

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rehh_scan",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.ScanRehh",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "rehh scan_hh: iHH of both core alleles, iES, inES and standardised iHS at every marker. A port of rehh 3.2.3 `scan_hh` (Gautier & Vitalis 2012; Klassmann & Gautier 2022): for every marker the EHH of both core alleles, the EHHS (Sabeti 2007, iES) and the normalised EHHS (Tang 2007, inES) are integrated with rehh's `integrate` (area above the limit, interpolated last segment, `scaleGap` as a cap on dx, `maxGap`, border discard).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "phased": {
+        "type": "boolean"
+      },
+      "polarized": {
+        "type": "boolean"
+      },
+      "limEhh": {
+        "type": "number"
+      },
+      "limEhhs": {
+        "type": "number"
+      },
+      "limHaplo": {
+        "type": "integer"
+      },
+      "limHomoHaplo": {
+        "type": "integer"
+      },
+      "scaleGap": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "maxGap": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": 200000
+      },
+      "discardIntegrationAtBorder": {
+        "type": "boolean"
+      },
+      "interpolate": {
+        "type": "boolean"
+      },
+      "freqBin": {
+        "type": "number"
+      },
+      "minMaf": {
+        "type": "number"
+      },
+      "missingAlleles": {
+        "type": "string",
+        "default": ".?"
+      }
+    },
+    "required": [
+      "haplotypes",
+      "positions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "markers": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "markers"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Lengths differ; positions not strictly increasing; odd number of unphased chromosomes; allele not a digit or missing character; option out of range; freqBin not covering the MAF interval."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twelve haplotypes, discard off in the library; tool defaults",
+      "input": {
+        "haplotypes": [
+          "111111000001100111",
+          "111110000001110111",
+          "110110100000101010",
+          "111110100000101010",
+          "111111000001110111",
+          "100011000000011010",
+          "111100000001110101",
+          "111100110000111010",
+          "100011000000011010",
+          "111110100000001010",
+          "111111000001110111",
+          "100011100000011010"
+        ],
+        "positions": [
+          10000,
+          11862,
+          13967,
+          15352,
+          17632,
+          18202,
+          21103,
+          51103,
+          53410,
+          54529,
+          56570,
+          58034,
+          59554,
+          61754,
+          62852,
+          65299,
+          66855,
+          68128
+        ],
+        "discardIntegrationAtBorder": false,
+        "freqBin": 0.1
+      },
+      "expectedOutput": {
+        "summary": "{ \"markers\": [ { \"position\": 10000, \"ihhFirst\": 0, \"ihhSecond\": 4992.25833333333, \"ies\": 4992.25833333333, \"ines\": 4992.25833333333, ... } ] }"
+      }
+    }
+  ]
+}

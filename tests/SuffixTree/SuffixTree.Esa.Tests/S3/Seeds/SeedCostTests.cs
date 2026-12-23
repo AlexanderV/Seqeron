@@ -74,21 +74,21 @@ public class SeedCostTests
         return Stopwatch.GetElapsedTime(t).TotalSeconds;
     }
 
-    private static SeedSumSink Sweep(EsaSuffixTree tree, char[][] reads, SeedOptions options, int first, int step)
+    private static SeedSumSink Sweep(SeedFinder finder, char[][] reads, int first, int step)
     {
         var sink = new SeedSumSink();
-        for (int i = first; i < reads.Length; i += step) SeedFinder.Find(tree, reads[i], options, ref sink);
+        for (int i = first; i < reads.Length; i += step) finder.Find(reads[i], ref sink);
         return sink;
     }
 
-    private static SeedSumSink OnThreads(EsaSuffixTree tree, char[][] reads, SeedOptions options)
+    private static SeedSumSink OnThreads(SeedFinder finder, char[][] reads)
     {
         var sinks = new SeedSumSink[Threads];
         var threads = new Thread[Threads];
         for (int t = 0; t < Threads; t++)
         {
             int id = t;
-            threads[t] = new Thread(() => sinks[id] = Sweep(tree, reads, options, id, Threads));
+            threads[t] = new Thread(() => sinks[id] = Sweep(finder, reads, id, Threads));
             threads[t].Start();
         }
 
@@ -110,21 +110,21 @@ public class SeedCostTests
         (EsaSuffixTree tree, char[][] reads) = Setup();
         using (tree)
         {
-            var options = new SeedOptions(19);
+            var finder = new SeedFinder(tree, new SeedOptions(19));
             var page = new long[1024];
             SeedSumSink plain = default;
             SeedPositionsSink located = default;
-            void Seeds() => plain = Sweep(tree, reads, options, 0, 1);
+            void Seeds() => plain = Sweep(finder, reads, 0, 1);
             void Positions()
             {
                 var sink = new SeedPositionsSink(tree, page);
-                foreach (char[] read in reads) SeedFinder.Find(tree, read, options, ref sink);
+                foreach (char[] read in reads) finder.Find(read, ref sink);
                 located = sink;
             }
 
             // the positions alone: the Locate calls over the seeds that the reads have, collected once
             var kept = new SeedListSink([]);
-            foreach (char[] read in reads) SeedFinder.Find(tree, read, options, ref kept);
+            foreach (char[] read in reads) finder.Find(read, ref kept);
             long listed = 0;
             void Locate()
             {
@@ -167,10 +167,10 @@ public class SeedCostTests
         (EsaSuffixTree tree, char[][] reads) = Setup();
         using (tree)
         {
-            var options = new SeedOptions(19);
+            var finder = new SeedFinder(tree, new SeedOptions(19));
             SeedSumSink one = default, four = default;
-            void One() => one = Sweep(tree, reads, options, 0, 1);
-            void Four() => four = OnThreads(tree, reads, options);
+            void One() => one = Sweep(finder, reads, 0, 1);
+            void Four() => four = OnThreads(finder, reads);
             Four();
             var a = new List<double>();
             var a2 = new List<double>();

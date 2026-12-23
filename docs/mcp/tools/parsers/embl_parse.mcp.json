@@ -48,7 +48,9 @@
         "features": { "type": "array", "items": { "$ref": "#/definitions/Feature" } },
         "accessions": { "type": "array", "items": { "type": "string" } },
         "actualSequenceLength": { "type": "integer" },
-        "sequence": { "type": "string" }
+        "sequence": { "type": "string" },
+        "construct": { "type": ["string", "null"], "description": "CO join() of a CON record" },
+        "diagnostics": { "type": "array", "items": { "type": "string" }, "description": "Non-fatal inconsistencies; empty for a consistent record" }
       }
     },
     "Feature": {

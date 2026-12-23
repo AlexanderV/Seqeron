@@ -1321,16 +1321,19 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Compares two OncoKB levels by the combined actionability order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2.
     /// Returns a positive number when <paramref name="a"/> is more actionable than <paramref name="b"/>,
-    /// negative when less, zero when equal. <see cref="OncoKbLevel.None"/> ranks below every leveled value.
-    /// Source: oncokb-annotator README HIGHEST_LEVEL order.
+    /// negative when less, zero when equal. <see cref="OncoKbLevel.None"/> and values that are not a defined level
+    /// rank below every leveled value. Source: oncokb-annotator README HIGHEST_LEVEL order; oncokb/oncokb
+    /// <c>LevelUtils.compareLevel</c> (a level outside the list ranks last).
     /// </summary>
     /// <param name="a">First level.</param>
     /// <param name="b">Second level.</param>
     /// <returns>Sign indicates which level is higher in the combined order.</returns>
     public static int CompareLevels(OncoKbLevel a, OncoKbLevel b)
-        // The enum is declared in ascending actionability (None lowest, R1 highest), so the underlying
-        // integer value already encodes the combined order; comparing values is the documented precedence.
-        => ((int)a).CompareTo((int)b);
+        => LevelRank(a).CompareTo(LevelRank(b));
+
+    // The enum is declared in ascending actionability (None lowest, R1 highest), so the integer value of a
+    // defined level is its rank in the combined order.
+    private static int LevelRank(OncoKbLevel level) => Enum.IsDefined(level) ? (int)level : (int)OncoKbLevel.None;
 
     /// <summary>
     /// Returns the highest OncoKB level over a set of levels using the combined order R1 &gt; 1 &gt; 2 &gt;
@@ -1378,7 +1381,8 @@ public static partial class OncologyAnalyzer
     /// (R1 &gt; R2), and highest combined level (R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2) from the
     /// caller-supplied drug associations. Output preserves input order, one entry per variant. Source:
     /// Chakravarty D et al. (2017); oncokb-annotator README HIGHEST_LEVEL / HIGHEST_SENSITIVE_LEVEL /
-    /// HIGHEST_RESISTANCE_LEVEL.
+    /// HIGHEST_RESISTANCE_LEVEL. The associations must already carry the level in the patient's tumour type; use
+    /// <see cref="AssessTumorTypeActionability"/> to derive it from curated evidence rows.
     /// </summary>
     /// <param name="variants">Caller-supplied variant actionability evidence records.</param>
     /// <returns>One <see cref="ActionabilityAssessment"/> per input variant, in input order.</returns>
@@ -1405,8 +1409,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Returns the caller-supplied therapy associations for a variant ordered by descending OncoKB level
-    /// (most actionable first) under the combined order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2. Thin
-    /// presentation wrapper over the knowledgebase rows; returns an empty list (never null) when there are no
+    /// (most actionable first) under the combined order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2; rows of
+    /// the same level keep the order of the caller, unleveled rows come last. Returns an empty list (never null) when there are no
     /// associations. Source: oncokb-annotator README HIGHEST_LEVEL order.
     /// </summary>
     /// <param name="variant">Caller-supplied variant actionability evidence.</param>
@@ -1415,10 +1419,8 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(variant.Associations);
 
-        var ordered = new List<TherapyAssociation>(variant.Associations);
-        // Descending by combined order: higher enum value = more actionable, so negate the comparison.
-        ordered.Sort((x, y) => CompareLevels(y.Level, x.Level));
-        return ordered;
+        // LINQ ordering is stable, List<T>.Sort is not.
+        return variant.Associations.OrderByDescending(a => LevelRank(a.Level)).ToList();
     }
 
     /// <summary>
@@ -1471,6 +1473,9 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public const int LowConfidenceOscillatingSegments = 4;
 
+    /// <summary>Significance level of <see cref="TestBreakpointClustering"/>.</summary>
+    private const double BreakpointClusteringSignificance = 0.05;
+
     /// <summary>
     /// Coefficient of variation of inter-breakpoint distances expected under the random-breakpoint null.
     /// Source: Korbel &amp; Campbell (2013) — "the null hypothesis of random breakpoints predicts that the
@@ -1488,8 +1493,8 @@ public static partial class OncologyAnalyzer
         NotComplex,
 
         /// <summary>
-        /// Chromothripsis: clustered breakpoints with oscillation between ≤ 3 (canonically 2) copy-number
-        /// states and sufficient oscillation/SV burden (Korbel &amp; Campbell 2013; Cortés-Ciriano 2020).
+        /// Passes the first-pass chromothripsis screen: ≥ 10 copy-number changes over ≤ 3 (canonically 2)
+        /// states and ≥ 6 clustered SVs.
         /// </summary>
         Chromothripsis
     }
@@ -1525,7 +1530,7 @@ public static partial class OncologyAnalyzer
     /// <param name="Type">The classification (chromothripsis or not).</param>
     /// <param name="Confidence">The confidence tier derived from adjacent oscillating-segment count.</param>
     /// <param name="OscillationCount">Number of per-segment copy-number state transitions.</param>
-    /// <param name="OscillatingSegmentCount">Number of segments participating in the oscillation.</param>
+    /// <param name="OscillatingSegmentCount">Longest run of contiguous segments that alternate between two copy-number states.</param>
     /// <param name="DistinctStateCount">Number of distinct copy-number states in the profile.</param>
     /// <param name="StructuralVariantCount">Clustered intrachromosomal SV burden of the region.</param>
     public readonly record struct ComplexRearrangementResult(
@@ -1542,12 +1547,14 @@ public static partial class OncologyAnalyzer
     /// <param name="BreakpointCount">Number of breakpoints provided.</param>
     /// <param name="MeanGap">Mean inter-breakpoint distance.</param>
     /// <param name="CoefficientOfVariation">Standard deviation / mean of inter-breakpoint distances.</param>
-    /// <param name="IsClustered">True when CV &gt; 1 (over-dispersed relative to the exponential null).</param>
+    /// <param name="IsClustered">True when the distances differ from the exponential null (p &lt; 0.05) and CV &gt; 1.</param>
+    /// <param name="PValue">Kolmogorov–Smirnov p-value of the distances against the exponential null; NaN when not assessable.</param>
     public readonly record struct BreakpointClusteringResult(
         int BreakpointCount,
         double MeanGap,
         double CoefficientOfVariation,
-        bool IsClustered);
+        bool IsClustered,
+        double PValue = double.NaN);
 
     /// <summary>
     /// Counts the number of oscillating copy-number changes along a region: the number of adjacent segments
@@ -1578,9 +1585,10 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Tests a set of genomic breakpoint positions for clustering against the random-breakpoint null.
     /// Under the null of uniformly random breakpoints the inter-breakpoint distances are exponentially
-    /// distributed, which has a coefficient of variation (CV = sd/mean) of 1; over-dispersion toward many
-    /// short gaps with a few long gaps (a tight cluster plus outliers) gives CV &gt; 1, which flags
-    /// clustering. Source: Korbel &amp; Campbell (2013), Cell 152:1226–1236 (criterion A, exponential null).
+    /// distributed (Korbel &amp; Campbell 2013, criterion A). The distances are tested with the Kolmogorov–Smirnov
+    /// goodness-of-fit test against the exponential distribution with the same mean. A rejected null (p &lt; 0.05) means
+    /// clustering when the distances are over-dispersed (coefficient of variation sd/mean &gt; 1, many short and a few
+    /// long distances); a rejected null with CV ≤ 1 means regular spacing.
     /// </summary>
     /// <param name="breakpointPositions">Genomic breakpoint coordinates (any order); sorted internally.</param>
     /// <returns>The clustering summary; with fewer than three breakpoints clustering cannot be assessed
@@ -1596,14 +1604,7 @@ public static partial class OncologyAnalyzer
             return new BreakpointClusteringResult(breakpointPositions.Count, 0.0, 0.0, false);
         }
 
-        var sorted = breakpointPositions.OrderBy(p => p).ToArray();
-        int gapCount = sorted.Length - 1;
-        var gaps = new double[gapCount];
-        for (int i = 0; i < gapCount; i++)
-        {
-            gaps[i] = sorted[i + 1] - sorted[i];
-        }
-
+        double[] gaps = Gaps(breakpointPositions.Select(p => (double)p).Order().ToArray());
         double mean = gaps.Average();
         if (mean <= 0.0)
         {
@@ -1611,27 +1612,27 @@ public static partial class OncologyAnalyzer
             return new BreakpointClusteringResult(breakpointPositions.Count, 0.0, 0.0, false);
         }
 
-        double variance = gaps.Sum(g => (g - mean) * (g - mean)) / gapCount;
-        double cv = Math.Sqrt(variance) / mean;
-        bool clustered = cv > ExponentialNullCoefficientOfVariation;
+        double cv = Math.Sqrt(StatisticsHelper.PopulationVariance(gaps)) / mean;
+        double pValue = ExponentialGapPValue(gaps);
+        bool clustered = pValue < BreakpointClusteringSignificance && cv > ExponentialNullCoefficientOfVariation;
 
-        return new BreakpointClusteringResult(breakpointPositions.Count, mean, cv, clustered);
+        return new BreakpointClusteringResult(breakpointPositions.Count, mean, cv, clustered, pValue);
     }
 
     /// <summary>
-    /// Classifies a chromosomal region's somatic structural-rearrangement profile as chromothripsis or not,
-    /// applying the Korbel &amp; Campbell (2013) hallmark criteria together with the Cortés-Ciriano (2020)
-    /// operational thresholds. A region is called <see cref="ComplexRearrangementType.Chromothripsis"/> when
-    /// ALL of the following hold: (i) the copy-number profile oscillates between at most
-    /// <see cref="MaxChromothripsisCopyNumberStates"/> (canonically 2) distinct states — the two-state
-    /// hallmark, excluding progressive amplification; (ii) it has at least
-    /// <see cref="MinOscillatingCopyNumberChanges"/> oscillating copy-number changes (first-pass screen);
-    /// and (iii) the clustered intrachromosomal SV burden is at least <see cref="MinChromothripsisSvBurden"/>.
-    /// The confidence tier is derived independently from the number of adjacent oscillating segments
-    /// (≥ <see cref="HighConfidenceOscillatingSegments"/> → High; [<see cref="LowConfidenceOscillatingSegments"/>, 6] → Low; else None).
-    /// Source: Korbel &amp; Campbell (2013), Cell 152:1226–1236; Cortés-Ciriano et al. (2020), Nat. Genet. 52:331–341;
-    /// Magrangeas et al. (2011), Blood 118(3):675–678.
+    /// First-pass chromothripsis screen for a region of which only the copy-number profile and the number of clustered SVs are
+    /// known. The type is <see cref="ComplexRearrangementType.Chromothripsis"/> when the profile has at least
+    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Magrangeas et al. 2011) over 2 to
+    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013) and at least
+    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs (Cortés-Ciriano et al. 2020).
+    /// The confidence is reported separately: it is the Cortés-Ciriano tier of the longest run of contiguous segments that
+    /// alternate between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
+    /// ≥ <see cref="LowConfidenceOscillatingSegments"/> → Low; else None).
     /// </summary>
+    /// <remarks>
+    /// The published calls also need the statistical tests on the individual SVs, which this input cannot give; when SV calls are
+    /// available use <see cref="DetectChromothripsis"/>, whose criteria replace this older, stricter copy-number screen.
+    /// </remarks>
     /// <param name="input">Per-segment copy numbers and the clustered SV burden of the region.</param>
     /// <returns>The classification result.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/>.SegmentCopyNumbers is null.</exception>
@@ -1642,27 +1643,13 @@ public static partial class OncologyAnalyzer
         var states = input.SegmentCopyNumbers;
         int oscillations = CountCopyNumberStateOscillations(states);
 
-        // Segments participating in an oscillation: a run of k transitions spans k+1 segments.
-        int oscillatingSegments = oscillations > 0 ? oscillations + 1 : 0;
+        int oscillatingSegments = LongestOscillation(MergedCopyNumbers(states), 0).Length;
 
         int distinctStates = states.Count == 0 ? 0 : states.Distinct().Count();
 
-        // Confidence tier from adjacent oscillating-segment count (Cortés-Ciriano 2020).
-        ChromothripsisConfidence confidence;
-        if (oscillatingSegments >= HighConfidenceOscillatingSegments)
-        {
-            confidence = ChromothripsisConfidence.High;
-        }
-        else if (oscillatingSegments >= LowConfidenceOscillatingSegments)
-        {
-            confidence = ChromothripsisConfidence.Low;
-        }
-        else
-        {
-            confidence = ChromothripsisConfidence.None;
-        }
+        ChromothripsisConfidence confidence = OscillationConfidence(oscillatingSegments);
 
-        // Chromothripsis hallmark gate: two-state oscillation + ≥10 oscillations + ≥6 clustered SVs.
+        // First-pass screen: 2-3 states, ≥10 copy-number changes, ≥6 clustered SVs.
         bool isChromothripsis =
             distinctStates >= 2 &&
             distinctStates <= MaxChromothripsisCopyNumberStates &&

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_linker_join",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaLinkerLibrary.Join",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaLinker.cs#L130",
+  "description": "Assembles a polyepitope string-of-beads protein: N epitopes joined by N-1 linkers (Schubert & Kohlbacher 2016). Give either `linkers` (one per junction) or `uniform_linker` (same spacer everywhere); `None` (pVACvector) or an empty string is no spacer. Returns the sequence and 0-based end-exclusive spans. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "epitopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Epitope peptides in order (non-empty, 20 standard amino acids; lower case accepted)."
+      },
+      "linkers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "One linker per junction (N-1); `None` or `` = no spacer. Exactly one of `linkers` / `uniform_linker`."
+      },
+      "uniform_linker": {
+        "type": "string",
+        "description": "The same linker at every junction. Exactly one of `linkers` / `uniform_linker`."
+      }
+    },
+    "required": [
+      "epitopes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Joined protein."
+      },
+      "epitopeSpans": {
+        "type": "array",
+        "description": "{start, end} per epitope, 0-based, end-exclusive."
+      },
+      "linkerSpans": {
+        "type": "array",
+        "description": "{start, end} per junction; empty span for no spacer."
+      }
+    },
+    "required": [
+      "sequence",
+      "epitopeSpans",
+      "linkerSpans"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Epitopes cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Provide exactly one of linkers or uniform_linker."
+    },
+    {
+      "code": 1003,
+      "message": "N epitopes need N-1 linkers, or a residue outside the 20 standard amino acids."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Join epitopes with linkers into a string-of-beads protein",
+      "input": {
+        "epitopes": [
+          "KLLEEVLLL",
+          "ALADGVQKV",
+          "SVASTTTGV"
+        ],
+        "linkers": [
+          "HDH",
+          "HH"
+        ]
+      },
+      "output": {
+        "sequence": "KLLEEVLLLHDHALADGVQKVHHSVASTTTGV",
+        "epitopeSpans": [
+          {
+            "start": 0,
+            "end": 9
+          },
+          {
+            "start": 12,
+            "end": 21
+          },
+          {
+            "start": 23,
+            "end": 32
+          }
+        ],
+        "linkerSpans": [
+          {
+            "start": 9,
+            "end": 12
+          },
+          {
+            "start": 21,
+            "end": 23
+          }
+        ]
+      }
+    }
+  ]
+}
