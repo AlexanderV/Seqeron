@@ -82,7 +82,7 @@ public partial class MolToolsTools
 
     [McpServerTool(Name = "mrna_stability_assess", Title = "MolTools — mRNA Stability and Translation-Efficiency Assessment", ReadOnly = true), Description("Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore 2.1 of the whole construct summed over the CDS (est. in-solution half-life, mask_uridines = published pseudouridine mimic), the construct's unpaired profile (SUP, AUP, ensemble free energy, MFE structure) and the translation descriptors CAI (codon table), AUP_init,14 and GC fraction, reported separately (no composite score or threshold exists in the sources). The report lists its limitations: in-solution half-life of unmodified RNA, not in-cell; no 5'UTR ribosome-load model (no open parameter set); descriptors, not validated predictors; Turner-2004/NNDB engine, not EternaFold. O(N^3) in the construct length. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static MrnaStabilityAssessResult mrna_stability_assess(
-        [Description("Coding sequence (A, C, G, U/T; at least 14 nt together with the 5'UTR).")] string cds,
+        [Description("Coding sequence (A, C, G, U/T; at least 14 nt: the AUP_init,14 window is its first 14 nucleotides).")] string cds,
         [Description("Codon usage of the host for CAI: preset id (EColiK12 | Yeast | Human) or inline custom table.")] CodonUsageTableInput codon_usage,
         [Description("5'UTR (optional).")] string? utr5 = null,
         [Description("3'UTR (optional).")] string? utr3 = null,
