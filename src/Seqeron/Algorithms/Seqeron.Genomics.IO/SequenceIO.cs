@@ -567,20 +567,15 @@ public static class SequenceIO
     #region GFF Parser
 
     /// <summary>
-    /// Parses a GFF3/GTF format file.
+    /// Parses GFF3 / GTF / GFF2 text. Delegates to the canonical
+    /// <see cref="GffParser.Parse(TextReader, GffParser.GffFormat)"/> (dialect auto-detection).
     /// </summary>
     public static IEnumerable<GffEntry> ParseGff(TextReader reader)
     {
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        foreach (var r in GffParser.Parse(reader))
         {
-            line = line.Trim();
-            if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
-                continue;
-
-            var entry = ParseGffLine(line);
-            if (entry != null)
-                yield return entry.Value;
+            yield return new GffEntry(r.Seqid, r.Source, r.Type, r.Start, r.End, r.Score, r.Strand, r.Phase,
+                r.Attributes);
         }
     }
 
@@ -594,95 +589,19 @@ public static class SequenceIO
             yield return entry;
     }
 
-    private static GffEntry? ParseGffLine(string line)
-    {
-        var fields = line.Split('\t');
-        if (fields.Length < 9) return null;
-
-        if (!int.TryParse(fields[3], out int start)) return null;
-        if (!int.TryParse(fields[4], out int end)) return null;
-
-        double? score = fields[5] != "." && double.TryParse(fields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double s) ? s : null;
-        char strand = fields[6].Length > 0 ? fields[6][0] : '.';
-        int? phase = fields[7] != "." && int.TryParse(fields[7], out int p) ? p : null;
-
-        // Parse attributes
-        var attributes = new Dictionary<string, string>();
-        if (fields.Length > 8 && !string.IsNullOrEmpty(fields[8]))
-        {
-            // Handle both GFF3 (key=value;) and GTF (key "value";) formats
-            var attrParts = fields[8].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var attr in attrParts)
-            {
-                var trimmed = attr.Trim();
-
-                // GFF3 format: key=value
-                var eqPos = trimmed.IndexOf('=');
-                if (eqPos > 0)
-                {
-                    var key = trimmed.Substring(0, eqPos);
-                    var value = Uri.UnescapeDataString(trimmed.AsSpan(eqPos + 1));
-                    attributes[key] = value;
-                }
-                else
-                {
-                    // GTF format: key "value"
-                    var match = Regex.Match(trimmed, @"(\S+)\s+""?([^""]+)""?");
-                    if (match.Success)
-                    {
-                        attributes[match.Groups[1].Value] = match.Groups[2].Value;
-                    }
-                }
-            }
-        }
-
-        return new GffEntry(
-            SeqId: fields[0],
-            Source: fields[1],
-            Type: fields[2],
-            Start: start,
-            End: end,
-            Score: score,
-            Strand: strand,
-            Phase: phase,
-            Attributes: attributes);
-    }
-
     /// <summary>
-    /// Writes GFF entries to a string.
+    /// Writes GFF entries to a string as GFF3, or as GTF 2.2 when <paramref name="gff3"/> is false.
+    /// Delegates to <see cref="GffParser.WriteToStream"/>.
     /// </summary>
     public static string ToGff(IEnumerable<GffEntry> entries, bool gff3 = true)
     {
-        var sb = new StringBuilder();
-
-        if (gff3)
-            sb.AppendLine("##gff-version 3");
-
-        foreach (var entry in entries)
-        {
-            sb.Append($"{entry.SeqId}\t{entry.Source}\t{entry.Type}\t");
-            sb.Append($"{entry.Start}\t{entry.End}\t");
-            sb.Append(entry.Score?.ToString(CultureInfo.InvariantCulture) ?? ".");
-            sb.Append($"\t{entry.Strand}\t");
-            sb.Append(entry.Phase?.ToString() ?? ".");
-            sb.Append('\t');
-
-            // Attributes
-            if (gff3)
-            {
-                sb.Append(string.Join(";", entry.Attributes.Select(kv =>
-                    $"{kv.Key}={Uri.EscapeDataString(kv.Value)}")));
-            }
-            else
-            {
-                sb.Append(string.Join("; ", entry.Attributes.Select(kv =>
-                    $"{kv.Key} \"{kv.Value}\"")));
-            }
-
-            sb.AppendLine();
-        }
-
-        return sb.ToString();
+        using var writer = new StringWriter();
+        GffParser.WriteToStream(
+            writer,
+            entries.Select(e => new GffParser.GffRecord(
+                e.SeqId, e.Source, e.Type, e.Start, e.End, e.Score, e.Strand, e.Phase, e.Attributes)),
+            gff3 ? GffParser.GffFormat.GFF3 : GffParser.GffFormat.GTF);
+        return writer.ToString();
     }
 
     #endregion

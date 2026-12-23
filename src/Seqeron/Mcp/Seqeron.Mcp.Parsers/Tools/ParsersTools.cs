@@ -901,6 +901,9 @@ public class ParsersTools
             _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
         };
 
+        if (regionStart.HasValue != regionEnd.HasValue || (regionStart.HasValue && string.IsNullOrEmpty(seqid)))
+            throw new ArgumentException("A region filter needs seqid, regionStart and regionEnd together", nameof(regionStart));
+
         var records = GffParser.Parse(content, gffFormat).ToList();
         IEnumerable<GffParser.GffRecord> filtered = records;
 
@@ -916,10 +919,10 @@ public class ParsersTools
             filtered = GffParser.FilterBySeqid(filtered, seqid);
         }
 
-        // Filter by region (requires seqid and both start/end)
-        if (regionStart.HasValue && regionEnd.HasValue && !string.IsNullOrEmpty(seqid))
+        // Filter by region (seqid and both start/end, checked above)
+        if (regionStart.HasValue && regionEnd.HasValue)
         {
-            filtered = GffParser.FilterByRegion(filtered, seqid, regionStart.Value, regionEnd.Value);
+            filtered = GffParser.FilterByRegion(filtered, seqid!, regionStart.Value, regionEnd.Value);
         }
 
         var filteredList = filtered.ToList();
