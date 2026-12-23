@@ -628,7 +628,7 @@ seq score 188.442505, ndom = **7**. Per-domain (`env_from..env_to`, score, bias,
 
 `Plan7ProfileHmm.FindDomains` reproduces: GBB1 → **7** envelopes with **exactly** the env bounds
 above; per-domain scores 31.139483 / 19.004292 / 25.053932 / 35.552249 / 46→40.454279 / 23.443205 /
-27.824492 — matching hmmsearch to ≈1e-3 bits (HMMER computes in float32; this engine in float64);
+27.824492 — matching hmmsearch to ≈1e-3 bits;
 i-Evalues identical to ≥3 sig figs. SH3 → **1** envelope, env 3..50, score 68.540701, i-Evalue
 1.453e-23. Re-derived from scratch in a standalone Python port of the retrieved recurrences
 (parsing the `.hmm`) → identical, confirming the formulas independent of the C# code. All regions
@@ -741,15 +741,11 @@ the overlap at the shared residue), per-domain scores within ~0.06 bits (48.105 
 Well-separated tandem still → 1..48 / 49..96; single SH3 still → 3..50; GBB1/PF00400 still → the same
 7 envelopes. Determinism verified (identical across repeated calls).
 
-### Honest residual (exact-RNG-bit parity)
+### Exact parity of the trace ensemble
 
-The clustering is implemented faithfully and reproduces the domain **count** and the envelope
-**coordinates** of `hmmsearch` exactly for the captured cases, with a deterministic fixed-seed LCG
-ported verbatim from Easel. **Bit-for-bit** identity of the sampled trace ensemble would additionally
-require HMMER's single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose`
-float arithmetic; this engine computes the Forward matrix in `double`. Later measurement (F2193,
-`docs/Validation/review-2026-09/B10.md`): on 12,245 comparisons with repeat-rich targets, 8 sequences get another
-domain definition than `hmmsearch` 3.4. This difference is the suspected cause, not a proven one.
+The first version sampled a double-precision Forward matrix and got another domain definition than `hmmsearch` 3.4 on 8 of 12,245 repeat-rich
+comparisons (F2193). Since B14 WP9 the matrix is HMMER's single-precision one and every sampled trace is the same: see
+[PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md).
 
 ### Reference list additions
 

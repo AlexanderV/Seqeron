@@ -106,6 +106,6 @@ public sealed partial class PrositeProfile
     public static PrositeProfile Parse(string matrix)
     {
         ArgumentNullException.ThrowIfNull(matrix);
-        return new Parser(matrix).Parse();
+        return new ProfileReader(matrix).Parse();
     }
 }
