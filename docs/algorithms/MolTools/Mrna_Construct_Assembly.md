@@ -103,7 +103,7 @@ Issue codes: `NOT_MULTIPLE_OF_THREE`, `NO_START_ATG`, `INTERNAL_STOP`, `NO_TERMI
 
 ### 3.3 Preconditions and Validation
 
-Null arguments throw `ArgumentNullException`. An empty epitope list, a residue outside the 20, a linker count other than N-1, an unknown enzyme, an invalid stop codon, `CodonMode.Supplied` without a CDS or a supplied CDS that does not translate to the plan, an invalid orderer permutation, a coding sequence over `MrnaCodonStructure.MaxDesignLength` in the joint mode, or a span outside the planned protein throw `ArgumentException`. A modified fraction outside [0, 1] or NaN, a junction k below 1 and a non-positive GC window throw `ArgumentOutOfRangeException`. Input is upper-cased with U read as T for DNA fields. Coordinates are 0-based, end-exclusive.
+Null arguments throw `ArgumentNullException`. An empty epitope list, a residue outside the 20, a linker count other than N-1, an unknown enzyme, an invalid stop codon, `CodonMode.Supplied` without a CDS or a supplied CDS that does not translate to the plan, an invalid orderer permutation, a coding sequence over `MrnaCodonStructure.MaxDesignLength` in the joint mode, or a span outside the planned protein throw `ArgumentException`. A modified fraction outside [0, 1] or NaN, a junction k below 1, a non-positive GC window and `AssessStability` with a coding sequence shorter than 14 nt (checked before the immunostimulation fold) throw `ArgumentOutOfRangeException`. Input is upper-cased (ASCII only: U+017F is rejected, not read as S) with U read as T for DNA fields. Coordinates are 0-based, end-exclusive.
 
 ## 4. Algorithm
 
@@ -125,7 +125,7 @@ Linearisation placement: type IIS enzymes get the reverse-complement site after 
 |-----------|------|-------|-------|
 | Assembly | dominated by the dsRNA fold of the immunostimulation profile (cubic in the transcript) | O(n) | n = transcript length; the joint mode adds the quadratic lattice of `MrnaCodonStructure` |
 | Junction screen | O(N x k x (L + S + R)) | O(output) | |
-| GC report | O(n) | O(n) | prefix sums |
+| GC report | O(n w) | O(n) | `GcSkewCalculator.CalculateWindowedGcContent` (step 1) |
 
 ## 5. Implementation Notes
 
@@ -141,7 +141,7 @@ Linearisation placement: type IIS enzymes get the reverse-complement site after 
 
 ### 5.2 Current Behavior
 
-The class lives in the Annotation assembly and namespace `Seqeron.Genomics.Annotation` because it uses `MrnaUtrDesign` (Annotation) and Annotation references MolTools, not the reverse; no existing code is edited. It never repairs: a supplied CDS that does not translate to the plan is refused, a designed CDS is verified after the fact and a failure is an Error issue. The 17-nt T7 core of `MrnaTailCap` is used for the promoter geometry (the 18-nt core of `MrnaIvtTemplate.FindT7Promoters` requires +1 = G and does not find AG-initiated templates; observation recorded in the Evidence file). `Assemble(...).Junctions` carry protein coordinates (signal included), `ScreenJunctions` payload coordinates. `MrnaConstruct.Stability` holds the `StabilityReport` of MRNA-STABILITY-001 only when `MrnaConstructOptions.AssessStability` is set (it costs a second cubic fold of the transcript); the CDS side is the CDS with its stops, the 5' side leader + 5'UTR, the 3' side 3'UTR + poly(A).
+The class lives in the Annotation assembly and namespace `Seqeron.Genomics.Annotation` because it uses `MrnaUtrDesign` (Annotation) and Annotation references MolTools, not the reverse; no existing code is edited. It never repairs: a supplied CDS that does not translate to the plan is refused, a designed CDS is verified after the fact and a failure is an Error issue. The 17-nt T7 core of `MrnaTailCap` (equal to `MrnaIvtTemplate.T7PromoterUpstream`) is used for the single-promoter check of the template, as `MrnaTailCap.AnalyzeTranscriptionStart` does; the linearisation is assessed by `MrnaIvtTemplate.AssessLinearization` (which finds AG-initiated templates since the `FindT7PromoterCores` fix, U8g judgement: `FindT7PromoterCores` is not used for the count because it drops a +1 that is not a purine, which `AnalyzeTranscriptionStart` reports as a Warning and this unit must not turn into an Error). The 18-nt core of `FindT7Promoters` (+1 = G) is not used. `Assemble(...).Junctions` carry protein coordinates (signal included), `ScreenJunctions` payload coordinates. `MrnaConstruct.Stability` holds the `StabilityReport` of MRNA-STABILITY-001 only when `MrnaConstructOptions.AssessStability` is set (it costs a second cubic fold of the transcript); the CDS side is the CDS with its stops, the 5' side leader + 5'UTR, the 3' side 3'UTR + poly(A).
 
 ### 5.3 Conformance to Theory / Spec
 
