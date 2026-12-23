@@ -524,5 +524,5 @@
   </ItemGroup>
 
   <ItemGroup><Compile Remove="Unit\MolTools\MrnaIvtTemplate_*.cs;Unit\MolTools\MrnaCodon*.cs;Unit\MolTools\MrnaStab*.cs;Unit\MolTools\MrnaAssem*.cs" /></ItemGroup>
-  <ItemGroup><Compile Remove="Unit\MolTools\MrnaIvtTemplate_*.cs;Unit\MolTools\MrnaUtr*.cs;Unit\MolTools\MrnaImmuno*.cs;Unit\MolTools\MrnaCodon*.cs;Unit\MolTools\MrnaStab*.cs;Unit\MolTools\MrnaAssem*.cs;Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="Unit\MolTools\MrnaIvtTemplate_*.cs;Unit\MolTools\MrnaUtr*.cs;Unit\MolTools\MrnaImmuno*.cs;Unit\MolTools\MrnaCodon*.cs;Unit\MolTools\MrnaStab*.cs;Unit\MolTools\MrnaAssem*.cs;Unit\MolTools\MrnaModifiedNucleosides_*.cs;Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
 </Project>
