@@ -343,7 +343,9 @@ public class ProteinMotifMetamorphicTests
     //
     // API under test (ProteinMotifFinder.FindLowComplexityRegions):
     //   SEG (Wootton & Federhen 1993): a window triggers when its entropy ≤ K1 (triggerComplexity);
-    //   the segment extends over adjacent windows with entropy ≤ K2 (extensionComplexity).
+    //   the segment extends over adjacent windows with entropy ≤ K2 (extensionComplexity) and is then reduced to its
+    //   subsequence of lowest probability P0. MON is checked on isolated runs: with the second stage coverage is not
+    //   monotone in K1 for every sequence.
     //
     // Relations (derived from the SEG threshold model, NOT from output):
     //   • MON  (more permissive trigger ⇒ superset): a region is low-complexity when its entropy is
@@ -382,6 +384,9 @@ public class ProteinMotifMetamorphicTests
         var strict = CoveredPositions(ProteinMotifFinder.FindLowComplexityRegions(seq, window, triggerComplexity: 0.5, extensionComplexity: k2));
         var permissive = CoveredPositions(ProteinMotifFinder.FindLowComplexityRegions(seq, window, triggerComplexity: 1.8, extensionComplexity: k2));
 
+        // segmasker 2.12.0: 0-11 at K1 = 0.5; 0-11 and 24-35 at K1 = 1.8.
+        strict.Should().BeEquivalentTo(Enumerable.Range(0, 12));
+        permissive.Should().BeEquivalentTo(Enumerable.Range(0, 12).Concat(Enumerable.Range(24, 12)));
         strict.IsSubsetOf(permissive).Should().BeTrue(because: "every region triggered at K1=0.5 still triggers at K1=1.8");
         permissive.Count.Should().BeGreaterThan(strict.Count, because: "the ternary run (entropy ≈1.585) triggers only once K1 ≥ ~1.585");
     }

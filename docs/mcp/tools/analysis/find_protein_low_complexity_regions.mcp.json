@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1258",
-  "description": "Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy (bits/residue), two-pass K1 trigger / K2 extension.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1267",
+  "description": "Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): K1 trigger / K2 extension on window Shannon entropy, then each raw segment is reduced to its lowest-probability subsequence.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -43,7 +43,7 @@
     {
       "name": "Poly-Q low-complexity region",
       "input": { "proteinSequence": "ACDEFGHIKLMNQQQQQQQQQQQQQQQQQQQQNMLKIHGFEDCA" },
-      "output": { "items": [ { "start": 6, "end": 37, "complexity": 0.0 } ] }
+      "output": { "items": [ { "start": 12, "end": 31, "complexity": 0.0 } ] }
     },
     {
       "name": "All distinct residues (high complexity)",

@@ -280,7 +280,8 @@ public class ProteinMotifCombinatorialTests
     //
     // Model (Wootton & Federhen 1993, SEG): window complexity K = −Σ pᵢ·log₂(pᵢ) bits/residue, in
     // [0, log₂20]. A window with K ≤ K1 (trigger) starts a low-complexity segment, extended over
-    // adjacent windows with K ≤ K2 (extension, default 2.5). A homopolymer window has K = 0 exactly.
+    // adjacent windows with K ≤ K2 (extension, default 2.5); the raw segment is then reduced to its subsequence of
+    // lowest probability P0. A homopolymer has K = 0 exactly.
     //
     // Axis mapping (documented): threshold → the trigger cutoff K1 (extension kept at the SEG default
     // 2.5, so K1 ≤ K2). Engineered construct: a poly-A block (K=0) embedded in a high-complexity
@@ -302,29 +303,23 @@ public class ProteinMotifCombinatorialTests
 
         var regions = ProteinMotifFinder.FindLowComplexityRegions(protein, windowSize, trigger).ToList();
 
-        regions.Should().NotBeEmpty("a 30-residue poly-A block (K=0) triggers at any K1 ≥ 0");
-        regions.Should().OnlyContain(r => r.Start >= 0 && r.Start <= r.End && r.End < protein.Length, "INV-4");
-        regions.Should().OnlyContain(r => r.Complexity <= 2.5 + 1e-9, "reported region complexity ≤ K2 (INV-3)");
-
-        // A region covers the poly-A block, and its (minimum) complexity is exactly 0 (homopolymer, INV-2).
-        var blockRegion = regions.Where(r => r.Start <= LowComplexityBlockStart + windowSize && r.End >= blockEnd - windowSize)
-            .ToList();
-        blockRegion.Should().NotBeEmpty("the poly-A block is reported");
-        blockRegion.Should().Contain(r => Math.Abs(r.Complexity) < 1e-9, "a homopolymer window has complexity 0 (INV-2)");
+        // segmasker 2.12.0 at every cell: the block, plus the A that starts the second flank (residue blockEnd + 1).
+        regions.Should().Equal((LowComplexityBlockStart, blockEnd + 1, 0.0));
     }
 
     /// <summary>
-    /// Interaction witness — the trigger cutoff gates by complexity: a two-residue "AB" repeat
+    /// Interaction witness — the trigger cutoff gates by complexity: a two-residue "AC" repeat
     /// (K = 1 bit) is a low-complexity segment at K1 = 1.5 but not at K1 = 0.5; a fully diverse
     /// 20-residue cycle (K = log₂20 ≈ 4.32) is never low-complexity.
     /// </summary>
     [Test]
     public void ProtMotifLC_ComplexityThresholdGates()
     {
-        string ab = string.Concat(Enumerable.Repeat("AB", 20)); // K = 1 bit/residue
+        // B is an ambiguity code that SEG does not count, so the repeat uses two standard residues.
+        string ac = string.Concat(Enumerable.Repeat("AC", 20)); // K = 1 bit/residue
 
-        ProteinMotifFinder.FindLowComplexityRegions(ab, 12, 1.5, 1.5).Should().NotBeEmpty("K=1 ≤ 1.5");
-        ProteinMotifFinder.FindLowComplexityRegions(ab, 12, 0.5, 0.5).Should().BeEmpty("K=1 > 0.5");
+        ProteinMotifFinder.FindLowComplexityRegions(ac, 12, 1.5, 1.5).Should().NotBeEmpty("K=1 ≤ 1.5");
+        ProteinMotifFinder.FindLowComplexityRegions(ac, 12, 0.5, 0.5).Should().BeEmpty("K=1 > 0.5");
 
         ProteinMotifFinder.FindLowComplexityRegions(HighComplexityFlank, 12, 2.2)
             .Should().BeEmpty("a fully diverse window (K ≈ 4.32) is not low-complexity");

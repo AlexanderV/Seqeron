@@ -14,16 +14,21 @@ Low-complexity regions in a protein via the SEG algorithm.
 
 ## Description
 
-Finds **low-complexity regions** in a protein using the SEG algorithm (Wootton &
-Federhen 1993): a sliding-window Shannon entropy (bits/residue) with a two-pass
-trigger (`K1`) / extension (`K2`) scheme. Windows below `K1` seed a region that is
-then extended over neighbouring windows below `K2`. Each region reports start, end and
-its minimum complexity. Compositionally biased tracts (e.g. poly-Q) are the typical
-hits.
+Finds **low-complexity regions** in a protein with the two-stage SEG algorithm (Wootton &
+Federhen 1993, 1996). The regions are the ones NCBI `segmasker` masks.
+
+1. A window whose Shannon entropy (bits/residue) is at most `K1` triggers. It is extended over
+   the neighbouring windows with entropy at most `K2`.
+2. Each raw segment is reduced to its subsequence of lowest probability P0 (fewer than 50
+   residues are trimmed). Overlapping segments are merged.
+
+Each region reports its 0-based inclusive start and end, and the entropy of its whole
+composition (the `complexity=` value of `seg -l`). Only the 20 standard residues are counted; a
+window with more than two other symbols is not evaluated.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1258](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1258)
+- Source: [ProteinMotifFinder.cs#L1267](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1267)
 
 ## Input Schema
 
@@ -38,7 +43,7 @@ hits.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Low-complexity regions: `{ start, end, complexity }` |
+| `items` | array | Low-complexity regions: `{ start, end, complexity }` (0-based inclusive; bits/residue) |
 
 ## Errors
 
@@ -64,9 +69,9 @@ hits.
 
 **Response:**
 ```json
-{ "items": [ { "start": 6, "end": 37, "complexity": 0.0 } ] }
+{ "items": [ { "start": 12, "end": 31, "complexity": 0.0 } ] }
 ```
-The SEG two-pass extension grows the zero-entropy poly-Q core into residues 6–37.
+The raw segment (residues 6–37) is trimmed to the poly-Q tract.
 
 ### Example 2: All distinct residues (high complexity)
 
@@ -89,10 +94,10 @@ All 20 residues distinct ⇒ maximal complexity, no region.
 
 ## Performance
 
-- **Time Complexity:** O(n · windowSize).
+- **Time Complexity:** O(n) for the window scan, plus at most 50 passes over each raw segment.
 - **Space Complexity:** O(number of regions).
 
 ## See Also
 
-- [predict_low_complexity_seg](predict_low_complexity_seg.md) — DisorderPredictor SEG variant
+- [predict_low_complexity_seg](predict_low_complexity_seg.md) — DisorderPredictor approximation of SEG
 - [find_low_complexity_regions](find_low_complexity_regions.md) — DNA low-complexity regions

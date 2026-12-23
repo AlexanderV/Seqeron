@@ -516,53 +516,58 @@ public class ProteinMotifProperties
 
     #endregion
 
-    #region PROTMOTIF-LC-001: R: region start < end; M: higher complexity threshold → ≥ coverage; D: deterministic
+    #region PROTMOTIF-LC-001: R: regions inside the raw SEG segments; M: higher K1 → a hit stays a hit; D: deterministic
 
-    // FindLowComplexityRegions implements SEG (Wootton & Federhen 1993): a window with Shannon
-    // complexity ≤ K1 triggers a region, extended over adjacent windows with complexity ≤ K2. NOTE:
-    // because windows are flagged when complexity ≤ threshold, RAISING the threshold flags more, so
-    // coverage is monotone increasing in the threshold (the checklist's wording is in the inverse
-    // sense). The reported Complexity is the minimum window entropy in the region.
+    // FindLowComplexityRegions implements the two-stage SEG (Wootton & Federhen 1993): windows ≤ K1 trigger, windows
+    // ≤ K2 extend (raw segment), then every raw segment is reduced to its subsequence of lowest probability P0.
+    // The second stage makes the residue coverage NOT monotone in the cut-offs (a longer raw segment can have a
+    // different optimum), so the monotone statement is the one about triggers.
 
-    private static HashSet<int> CoveredResidues(IEnumerable<(int Start, int End, double Complexity)> regions)
-    {
-        var set = new HashSet<int>();
-        foreach (var (s, e, _) in regions)
-            for (int p = s; p <= e; p++) set.Add(p);
-        return set;
-    }
+    // Independent stage 1: window entropy −Σ p·log2 p, and the residues covered by windows ≤ cutoff.
+    private static double WindowEntropy(string window) =>
+        -window.GroupBy(c => c).Sum(g => g.Count() / (double)window.Length * Math.Log2(g.Count() / (double)window.Length));
+
+    private static HashSet<int> ResiduesInWindowsUpTo(string seq, int window, double cutoff) =>
+        Enumerable.Range(0, Math.Max(0, seq.Length - window + 1))
+            .Where(i => WindowEntropy(seq.Substring(i, window)) <= cutoff + 1e-12)
+            .SelectMany(i => Enumerable.Range(i, window))
+            .ToHashSet();
 
     /// <summary>
-    /// INV-1 (R + P): every region has Start &lt; End within bounds, spans at least one window, and its
-    /// reported complexity does not exceed the trigger threshold (it is genuinely low-complexity).
+    /// INV-1 (R + P): regions are ordered, do not overlap, lie inside the windows with K ≤ K2, carry the entropy of
+    /// their own composition, and exist exactly when some window triggers (K ≤ K1).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property LowComplexity_Regions_AreValidAndLowComplexity()
     {
         return Prop.ForAll(ProteinArbitrary(30), seq =>
         {
-            var regions = ProteinMotifFinder.FindLowComplexityRegions(seq).ToList();
-            bool ok = regions.All(r =>
-                r.Start >= 0 && r.Start < r.End && r.End < seq.Length &&
-                r.End - r.Start + 1 >= 12 &&
-                r.Complexity <= 2.2 + 1e-9);
-            return ok.Label("a low-complexity region was invalid or above the trigger complexity");
+            const double k1 = 2.8, k2 = 3.1; // higher than the defaults, so that random sequences do trigger
+            var regions = ProteinMotifFinder.FindLowComplexityRegions(seq, 12, k1, k2).ToList();
+            var raw = ResiduesInWindowsUpTo(seq, 12, k2);
+            bool inside = regions.All(r => r.Start <= r.End && Enumerable.Range(r.Start, r.End - r.Start + 1).All(raw.Contains));
+            bool ordered = regions.Zip(regions.Skip(1)).All(pair => pair.First.End < pair.Second.Start);
+            bool entropy = regions.All(r =>
+                Math.Abs(r.Complexity - WindowEntropy(seq.Substring(r.Start, r.End - r.Start + 1))) < 1e-9);
+            bool triggered = regions.Count > 0 == ResiduesInWindowsUpTo(seq, 12, k1).Count > 0;
+            return (inside && ordered && entropy && triggered)
+                .Label($"inside {inside}, ordered {ordered}, entropy {entropy}, triggered {triggered}");
         });
     }
 
     /// <summary>
-    /// INV-2 (M): Raising the complexity thresholds never reduces the residues flagged as
-    /// low-complexity — the low-threshold coverage is a subset of the high-threshold coverage.
+    /// INV-2 (M): a sequence with a region at low cut-offs still has one at higher cut-offs (each trigger window yields
+    /// a segment, and a window ≤ K1 is also ≤ any larger K1).
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property LowComplexity_HigherThreshold_CoversMore()
+    public Property LowComplexity_HigherThreshold_KeepsHits()
     {
         return Prop.ForAll(ProteinArbitrary(30), seq =>
         {
-            var low = CoveredResidues(ProteinMotifFinder.FindLowComplexityRegions(seq, 12, 1.0, 1.5));
-            var high = CoveredResidues(ProteinMotifFinder.FindLowComplexityRegions(seq, 12, 3.0, 3.5));
-            return low.IsSubsetOf(high)
-                .Label($"low-threshold coverage ({low.Count}) not ⊆ high-threshold coverage ({high.Count})");
+            var hits = new[] { 2.2, 2.6, 2.9, 3.2, Math.Log2(12) + 1e-9 }
+                .Select(k1 => ProteinMotifFinder.FindLowComplexityRegions(seq, 12, k1, k1 + 0.3).Any()).ToList();
+            bool monotone = hits.Zip(hits.Skip(1)).All(pair => !pair.First || pair.Second);
+            return (monotone && hits[^1] == seq.Length >= 12).Label($"hits {string.Join(",", hits)}");
         });
     }
 

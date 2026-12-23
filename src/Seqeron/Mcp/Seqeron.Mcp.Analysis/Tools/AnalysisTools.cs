@@ -2438,7 +2438,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_protein_low_complexity_regions", Title = "Protein — Low-Complexity Regions", ReadOnly = true)]
-    [Description("Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-pass trigger/extension.")]
+    [Description("Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): windows with Shannon entropy <= K1 trigger, windows <= K2 extend, then each raw segment is reduced to its lowest-probability subsequence. Coordinates are 0-based inclusive; complexity is the entropy (bits/residue) of the whole region.")]
     public static FindProteinLowComplexityRegionsResult FindProteinLowComplexityRegions(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Sliding window size W (default 12).")] int windowSize = 12,

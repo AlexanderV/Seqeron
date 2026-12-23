@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.PredictTransmembraneHelices",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1122",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1123",
   "description": "Transmembrane-helix prediction. Default: Kyte-Doolittle, a sliding-window mean hydropathy > threshold marks a TM segment. method=toppred: TopPred (von Heijne 1992) candidate segments and membrane topologies ranked by the positive-inside rule.",
   "inputSchema": {
     "type": "object",

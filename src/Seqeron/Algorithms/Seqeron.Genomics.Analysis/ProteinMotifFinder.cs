@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Analysis;
@@ -1216,45 +1217,53 @@ public static partial class ProteinMotifFinder
     #region Low Complexity Regions
 
     /// <summary>
-    /// Default SEG sliding-window length W. Source: NCBI SEG man page ("Trigger window length
-    /// [Default 12]") and NCBI blast_seg.c (<c>kSegWindow = 12</c>).
+    /// Default SEG trigger-window length W: <c>kSegWindow = 12</c> (blast_seg.c), "Trigger window length [Default 12]"
+    /// (seg.doc).
     /// </summary>
     private const int DefaultSegWindow = 12;
 
     /// <summary>
-    /// Default SEG trigger complexity K1 (locut), in bits/residue. A window with complexity ≤ K1
-    /// triggers a low-complexity segment. Source: NCBI SEG man page ("Trigger complexity [Default 2.2]")
-    /// and blast_seg.c (<c>kSegLocut = 2.2</c>).
+    /// Default SEG trigger complexity K1 (locut), bits/residue: <c>kSegLocut = 2.2</c> (blast_seg.c, seg.doc).
     /// </summary>
     private const double DefaultSegTriggerComplexity = 2.2;
 
     /// <summary>
-    /// Default SEG extension complexity K2 (hicut), in bits/residue. A triggered segment is extended
-    /// over neighbouring windows whose complexity is ≤ K2. Source: NCBI SEG man page
-    /// ("Extension complexity [Default 2.5]") and blast_seg.c (<c>kSegHicut = 2.5</c>).
+    /// Default SEG extension complexity K2 (hicut), bits/residue: <c>kSegHicut = 2.5</c> (blast_seg.c, seg.doc).
     /// </summary>
     private const double DefaultSegExtensionComplexity = 2.5;
 
     /// <summary>
-    /// Finds low-complexity regions in a protein sequence using the SEG algorithm of
-    /// Wootton &amp; Federhen (1993). Local complexity is the Shannon entropy of the residue
-    /// composition in a sliding window, measured in bits per residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), with maximum log₂(20) ≈ 4.322 for the 20 amino acids.
-    /// A window with complexity ≤ <paramref name="triggerComplexity"/> (K1) triggers a
-    /// low-complexity segment, which is then extended over adjacent windows whose complexity
-    /// is ≤ <paramref name="extensionComplexity"/> (K2).
-    /// References: Wootton &amp; Federhen (1993) Comput. Chem. 17:149–163, eq. (3);
-    /// NCBI SEG (ncbi-seg) man page; NCBI blast_seg.c (s_Entropy).
+    /// Finds low-complexity regions of a protein with the two-stage SEG algorithm of Wootton &amp; Federhen (1993, 1996),
+    /// as NCBI BLAST+ runs it (<c>blast_seg.c</c>; the regions are those <c>segmasker</c> masks).
     /// </summary>
+    /// <remarks>
+    /// <para><b>Stage 1, raw segments.</b> The complexity of a length-W window is the Shannon entropy of its residue
+    /// composition, K = −Σ pᵢ·log₂ pᵢ (bits/residue, at most log₂ 20 ≈ 4.322). A window with K ≤
+    /// <paramref name="triggerComplexity"/> (K1) triggers; it is extended in both directions over the neighbouring
+    /// windows with K ≤ <paramref name="extensionComplexity"/> (K2).</para>
+    /// <para><b>Stage 2, optimisation.</b> Each raw segment is reduced to its subsequence of lowest probability
+    /// P₀ = Ω·F / 20^L (Ω = L!/Πnᵢ! sequences per composition, F compositions per complexity state). Fewer than
+    /// 50 residues are trimmed (<c>maxtrim</c>). The part trimmed off the left is searched again when it holds the
+    /// trigger window. Overlapping segments are merged.</para>
+    /// <para>Only the 20 standard residues enter the composition. A window with more than two other symbols
+    /// (B, J, O, U, X, Z, *, -, anything else) is not evaluated (<c>maxbogus = 2</c>).</para>
+    /// <para>The stand-alone <c>seg</c> program differs in two settings: its trim limit is 100 residues and it has no limit on
+    /// non-standard residues, so raw segments longer than 50 residues, or rich in X, can end elsewhere.</para>
+    /// <para>The segmentation itself is <see cref="BlastSeg.FindSegments"/>.</para>
+    /// </remarks>
     /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
-    /// <param name="windowSize">Sliding-window length W (default 12).</param>
-    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2).</param>
-    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5).</param>
+    /// <param name="windowSize">Trigger-window length W (default 12).</param>
+    /// <param name="triggerComplexity">Trigger complexity K1 in bits/residue (default 2.2); a negative value acts as 0.</param>
+    /// <param name="extensionComplexity">Extension complexity K2 in bits/residue (default 2.5); a value below K1 is raised
+    /// to K1.</param>
     /// <returns>
-    /// 0-based, inclusive low-complexity regions as <c>(Start, End, Complexity)</c>, where
-    /// <c>Complexity</c> is the minimum window complexity (bits/residue) observed inside the region.
-    /// Empty if the sequence is null/empty or shorter than the window.
+    /// 0-based, inclusive, non-overlapping regions ordered by start. <c>Complexity</c> is the Shannon entropy
+    /// (bits/residue) of the composition of the whole region, the <c>complexity=</c> value of the <c>seg -l</c> header.
+    /// It can exceed K2 for a long region, because K2 limits each window and not the region. Empty if the sequence is
+    /// null, empty or shorter than the window.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive, or a complexity cut-off
+    /// is NaN.</exception>
     public static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegions(
         string proteinSequence,
         int windowSize = DefaultSegWindow,
@@ -1263,6 +1272,11 @@ public static partial class ProteinMotifFinder
     {
         if (windowSize <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be positive.");
+        if (double.IsNaN(triggerComplexity))
+            throw new ArgumentOutOfRangeException(nameof(triggerComplexity), "Trigger complexity must be a number.");
+        if (double.IsNaN(extensionComplexity))
+            throw new ArgumentOutOfRangeException(nameof(extensionComplexity), "Extension complexity must be a number.");
+
         return FindLowComplexityRegionsCore(proteinSequence, windowSize, triggerComplexity, extensionComplexity);
     }
 
@@ -1272,73 +1286,46 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-        int windowCount = upper.Length - windowSize + 1;
+        var segments = BlastSeg.FindSegments(
+            BlastCompositionAdjustment.Encode(proteinSequence), windowSize, triggerComplexity, extensionComplexity);
 
-        // Per-window SEG complexity (bits/residue) for every window start position.
-        var windowComplexity = new double[windowCount];
-        for (int i = 0; i < windowCount; i++)
-            windowComplexity[i] = CalculateSegComplexity(upper.AsSpan(i, windowSize));
-
-        // SEG pass 1: find trigger windows (complexity ≤ K1); pass 2: extend over adjacent
-        // windows with complexity ≤ K2. Windows form a contiguous run; the residue span of the
-        // run is [firstStart, lastStart + W - 1] (0-based inclusive).
-        int i2 = 0;
-        while (i2 < windowCount)
-        {
-            if (windowComplexity[i2] > extensionComplexity)
-            {
-                i2++;
-                continue;
-            }
-
-            // Start of a maximal run of windows with complexity ≤ K2.
-            int runStart = i2;
-            double minComplexity = windowComplexity[i2];
-            bool triggered = windowComplexity[i2] <= triggerComplexity;
-            int runEnd = i2;
-            while (runEnd + 1 < windowCount && windowComplexity[runEnd + 1] <= extensionComplexity)
-            {
-                runEnd++;
-                if (windowComplexity[runEnd] < minComplexity)
-                    minComplexity = windowComplexity[runEnd];
-                if (windowComplexity[runEnd] <= triggerComplexity)
-                    triggered = true;
-            }
-
-            // Only emit the run if at least one window actually triggered (complexity ≤ K1).
-            if (triggered)
-                yield return (runStart, runEnd + windowSize - 1, minComplexity);
-
-            i2 = runEnd + 1;
-        }
+        foreach (var (start, end) in MergeOverlappingSegments(segments))
+            yield return (start, end, CalculateSegComplexity(proteinSequence.AsSpan(start, end - start + 1)));
     }
 
     /// <summary>
-    /// Computes the SEG local complexity of a residue window as Shannon entropy in bits/residue:
-    /// K = −Σ pᵢ·log₂(pᵢ), where pᵢ is the fraction of the window occupied by residue type i.
-    /// A homopolymer window yields 0; a window of W distinct residues yields log₂(W).
-    /// Source: Wootton &amp; Federhen (1993) eq. (3); NCBI blast_seg.c s_Entropy; SeqComplex `ce`.
+    /// Merges segments that share a residue (blast_seg.c <c>s_MergeSegs</c> with its fixed <c>hilenmin = 0</c>); segments
+    /// that only touch stay separate, as in <c>seg</c> and <c>segmasker</c>.
     /// </summary>
-    private static double CalculateSegComplexity(ReadOnlySpan<char> window)
+    private static List<(int Start, int End)> MergeOverlappingSegments(List<(int Begin, int End)> segments)
     {
-        Span<int> counts = stackalloc int[char.MaxValue + 1];
-        foreach (char c in window)
-            counts[c]++;
-
-        double length = window.Length;
-        double entropy = 0.0;
-        foreach (char c in window)
+        var merged = new List<(int Start, int End)>(segments.Count);
+        foreach (var (begin, end) in segments.OrderBy(segment => segment.Begin))
         {
-            // Visit each distinct residue once: tally on the first occurrence only.
-            if (counts[c] == 0)
-                continue;
-            double p = counts[c] / length;
-            entropy -= p * Math.Log2(p);
-            counts[c] = 0; // mark consumed so duplicates are not double-counted
+            if (merged.Count > 0 && begin <= merged[^1].End)
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
+            else
+                merged.Add((begin, end));
         }
 
-        return entropy;
+        return merged;
+    }
+
+    /// <summary>
+    /// SEG complexity of a residue span: Shannon entropy (bits/residue) over its standard residues; other symbols are left
+    /// out, as in the SEG state vector. The entropy is the canonical <see cref="SequenceComplexity.ShannonEntropyBits"/>.
+    /// </summary>
+    private static double CalculateSegComplexity(ReadOnlySpan<char> residues)
+    {
+        var counts = new int[MatrixResidues.Length];
+        foreach (char residue in residues)
+        {
+            int index = MatrixResidues.IndexOf(SequenceCase.ToUpperAscii(residue));
+            if (index >= 0)
+                counts[index]++;
+        }
+
+        return SequenceComplexity.ShannonEntropyBits(counts);
     }
 
     #endregion
