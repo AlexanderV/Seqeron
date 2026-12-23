@@ -239,9 +239,10 @@ public class ChromosomeAnalyzerMutationTests
 
         events.Should().Contain(e => e.Type == "Inversion");
         var inv = events.First(e => e.Type == "Inversion");
-        inv.Position1.Should().Be(100);          // current.Species1End
-        inv.Position2.Should().Be(200);          // next.Species1Start
-        inv.Size.Should().Be(100);               // 200 − 100
+        // The inverted segment itself, as in SyRI; not the gap before it.
+        inv.Position1.Should().Be(200);
+        inv.Position2.Should().Be(300);
+        inv.Size.Should().Be(100);
     }
 
     [Test]
@@ -354,8 +355,10 @@ public class ChromosomeAnalyzerMutationTests
 
         events.Should().Contain(e => e.Type == "Duplication");
         var dup = events.First(e => e.Type == "Duplication");
-        dup.Position1.Should().Be(100);   // overlapStart = max(0, 100)
-        dup.Size.Should().Be(100);        // overlapEnd(200) − overlapStart(100)
+        // The copy on chrC is 100-300, of which only half is not in the block on chrB (SyRI: more than half is needed
+        // for a translocation).
+        dup.Position1.Should().Be(100);
+        dup.Size.Should().Be(200);
         dup.Chromosome2.Should().Be("chrC");
     }
 
@@ -619,43 +622,41 @@ public class ChromosomeAnalyzerMutationTests
     [Test]
     public void DetectRearrangements_MinusStrandDeletion_UsesMinusStrandGapFormula()
     {
-        // Both blocks on '-' strand, same target. Deletion gap2 = current.Start2 − next.End2 = 300−295 = 5;
-        // gap1 = 200 > 2·5 → deletion. Pins the '-'-branch subtraction (vs the '+' formula / addition mutant).
+        // Both blocks on '-' strand, same target. gap2 = current.Start2 − next.End2 = 3000−2950 = 50; gap1 = 2000 > 2·50
+        // → deletion. (Coordinates × 10: SyRI does not order blocks whose ends differ by at most 50 bp.)
         var blocks = new[]
         {
-            B2("chrA", 0, 100, "chrB", 300, 400, '-'),
-            B2("chrA", 300, 400, "chrB", 285, 295, '-'),
+            B2("chrA", 0, 1000, "chrB", 3000, 4000, '-'),
+            B2("chrA", 3000, 4000, "chrB", 2850, 2950, '-'),
         };
         var events = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
 
         events.Should().Contain(e => e.Type == "Deletion");
-        events.First(e => e.Type == "Deletion").Size.Should().Be(195); // gap1 − max(0, gap2) = 200 − 5
+        events.First(e => e.Type == "Deletion").Size.Should().Be(1950); // gap1 − gap2 = 2000 − 50
     }
 
     [Test]
-    public void DetectRearrangements_PartialTargetMatchOverlap_IsDuplication()
+    public void DetectRearrangements_BlockWithoutUniqueRegion_IsIgnored()
     {
-        // Overlapping species-1 regions; same target chr+start but DIFFERENT end → not "sameTarget"
-        // → duplication. Pins the 3-way `&&` sameTarget guard against the `||` mutant.
+        // The second block has 100 of 200 bp free in genome 1 and 50 of 250 in genome 2. SyRI drops alignments without
+        // more than half (or 1000 bp) free in at least one genome.
         var blocks = new[]
         {
             B2("chrA", 0, 200, "chrB", 0, 200, '+'),
             B2("chrA", 100, 300, "chrB", 0, 250, '+'),
         };
-        var events = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
-        events.Should().Contain(e => e.Type == "Duplication");
+        ChromosomeAnalyzer.DetectRearrangements(blocks).Should().BeEmpty();
     }
 
     [Test]
-    public void FindSyntenyBlocks_Species2StartEqualsPrevEnd_IsReverseStrand()
+    public void FindSyntenyBlocks_AbuttingSpecies2Genes_AreForward()
     {
-        // curr.Start2 == prev.End2 at every step → strictly-greater forward test is FALSE → '-' strand.
-        // Pins `curr.Start2 > prev.End2` against the `>=` mutant (which would flip the strand to '+').
+        // The gene order is the same in both genomes; that the genes touch in genome 2 does not reverse it.
         var pairs = new[] { Pair(0, 10, 0, 10), Pair(20, 30, 10, 20), Pair(40, 50, 20, 30) };
         var blocks = ChromosomeAnalyzer.FindSyntenyBlocks(pairs).ToList();
 
         blocks.Should().ContainSingle();
-        blocks[0].Strand.Should().Be('-');
+        blocks[0].Strand.Should().Be('+');
     }
 
     [Test]
@@ -740,7 +741,7 @@ public class ChromosomeAnalyzerMutationTests
 
         r.AtContent.Should().BeApproximately(0.0, 1e-9, "no A/T bases");
         r.IsAlphaSatellite.Should().BeFalse(
-            "periodicity alone is insufficient — alpha satellite must also be AT-rich (>50%)");
+            "a GC dinucleotide repeat has no homology to alpha satellite");
     }
 
     [Test]

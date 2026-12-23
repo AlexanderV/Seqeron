@@ -14,15 +14,21 @@ public class LinkageDisequilibriumTests
         Assert.DoesNotThrow(() => PopulationTools.LinkageDisequilibrium(
             "V1", "V2", new[] { G(0, 0), G(1, 1) }, 1000));
 
-        // Empty genotypes is valid input; returns zero LD.
-        Assert.DoesNotThrow(() => PopulationTools.LinkageDisequilibrium(
-            "V1", "V2", Array.Empty<GenotypePairItem>(), 1000));
+        // Empty genotypes is valid input; every statistic is undefined (null).
+        var empty = PopulationTools.LinkageDisequilibrium("V1", "V2", Array.Empty<GenotypePairItem>(), 1000);
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.D, Is.Null);
+            Assert.That(empty.DPrime, Is.Null);
+            Assert.That(empty.RSquared, Is.Null);
+            Assert.That(empty.HaplotypeRSquared, Is.Null);
+        });
     }
 
     [Test]
     public void LinkageDisequilibrium_Binding_PerfectLD()
     {
-        // Identical genotype vectors → r² = 1.0, D' = 1.0 (clamped, Lewontin 1964).
+        // Identical genotype vectors → haplotypes 00/11 only: D = 0.25, D' = 1, r² = 1 (PLINK --ld).
         var ld = PopulationTools.LinkageDisequilibrium(
             "V1", "V2",
             new[] { G(0, 0), G(0, 0), G(1, 1), G(1, 1), G(2, 2), G(2, 2) },
@@ -35,6 +41,8 @@ public class LinkageDisequilibriumTests
             Assert.That(ld.RSquared, Is.EqualTo(1.0).Within(1e-10));
             Assert.That(ld.DPrime, Is.EqualTo(1.0).Within(1e-10));
             Assert.That(ld.Distance, Is.EqualTo(1000));
+            Assert.That(ld.D, Is.EqualTo(0.25).Within(1e-12));
+            Assert.That(ld.HaplotypeRSquared, Is.EqualTo(1.0).Within(1e-12));
         });
     }
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.IsSNP",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L407",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L493",
   "description": "Check if a variant is a SNP (Single Nucleotide Polymorphism).",
   "inputSchema": {
     "type": "object",

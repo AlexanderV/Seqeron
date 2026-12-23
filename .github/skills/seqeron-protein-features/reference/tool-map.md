@@ -27,8 +27,8 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | N-terminal signal peptide + cleavage site (`prokaryote` matrix flag; `searchLength=40` to decide presence). | `predict_signal_peptide.md` |
-| `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | TM helices + membrane topology (`windowSize`, hydropathy `threshold`). | `predict_transmembrane_helices.md` |
-| `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | Coiled-coil regions + score (`windowSize`, `threshold`). | `predict_coiled_coils.md` |
+| `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | TM helices (`windowSize`, hydropathy `threshold`); membrane topology with `method="toppred"`. | `predict_transmembrane_helices.md` |
+| `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | COILS coiled-coil regions + probability (`windowSize` 14/21/28, `threshold`, `matrix`, `weightCorePositions`, `scoreAllRegisters`). | `predict_coiled_coils.md` |
 | `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Protein domain calls. | `find_protein_domains.md` |
 | `find_protein_motifs` | `ProteinMotifFinder.FindCommonMotifs` | Common protein sequence motifs. | `find_protein_motifs.md` |
 | `find_motif_by_prosite` | `ProteinMotifFinder.FindMotifByProsite` | Scan a PROSITE pattern in a protein (`prositePattern`, `motifName`). | `find_motif_by_prosite.md` |

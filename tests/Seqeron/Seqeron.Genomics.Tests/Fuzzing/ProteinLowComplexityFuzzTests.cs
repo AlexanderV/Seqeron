@@ -9,8 +9,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// the SEG algorithm of Wootton &amp; Federhen (1993): a fixed-length window is slid
 /// along the (upper-cased) sequence, each window's local complexity is measured as the
 /// Shannon entropy of its residue composition in bits per residue
-/// (K = −Σ pᵢ·log₂ pᵢ, max log₂(20) ≈ 4.322), and a two-pass trigger/extension rule
-/// marks low-complexity segments. Sibling ProteinMotif fuzz units are covered separately:
+/// (K = −Σ pᵢ·log₂ pᵢ, max log₂(20) ≈ 4.322), a trigger/extension rule marks raw
+/// segments, and each raw segment is reduced to its subsequence of lowest probability P0. Sibling ProteinMotif fuzz units are covered separately:
 /// PROTMOTIF-FIND-001 (motif finding), PROTMOTIF-COILEDCOIL-001, PROTMOTIF-COMMON-001;
 /// this file focuses exclusively on the SEG low-complexity contract.
 ///
@@ -22,7 +22,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// state corruption, no nonsense output, and no *unhandled* runtime exception
 /// (IndexOutOfRange / NullReference). Every input must resolve to EITHER a well-defined,
 /// theory-correct result OR a *documented, intentional* outcome (here the ONLY documented
-/// throw is <c>ArgumentOutOfRangeException</c> for windowSize ≤ 0). For a windowed Shannon-
+/// throw is <c>ArgumentOutOfRangeException</c> for windowSize ≤ 0 or a NaN cut-off). For a windowed Shannon-
 /// entropy scanner the headline hazards are:
 ///   • a NullReferenceException on a null sequence (must be guarded → empty result);
 ///   • an IndexOutOfRangeException when the sequence is SHORTER than the window, so no
@@ -57,10 +57,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Given a sequence S and parameters (W = windowSize, K1 = triggerComplexity,
 /// K2 = extensionComplexity), for every window-start position compute
 /// K = −Σᵢ pᵢ·log₂ pᵢ over the window's residue composition (pᵢ = countᵢ / W).
-/// Group maximal runs of consecutive windows with K ≤ K2; emit a run as a region only if
-/// at least one of its windows has K ≤ K1 (triggered). A region is reported as
-/// (Start, End, Complexity) where Start = firstWindowStart, End = lastWindowStart + W − 1
-/// (0-based inclusive), and Complexity = the MINIMUM window complexity inside the run.
+/// A window with K ≤ K1 triggers; the run of neighbouring windows with K ≤ K2 around it is a
+/// raw segment. The raw segment is reduced to its subsequence of lowest probability P0
+/// (blast_seg.c s_Trim). A region is reported as (Start, End, Complexity), 0-based inclusive,
+/// with Complexity = the Shannon entropy of the composition of the whole region.
 ///   — docs/algorithms/ProteinMotif/Low_Complexity_Region_Detection.md §2.2, §3, §4.
 ///
 /// Method under test (src/.../Seqeron.Genomics.Analysis/ProteinMotifFinder.cs):
@@ -72,21 +72,20 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Documented input handling (Low_Complexity_Region_Detection.md §3.3, §6.1):
 ///   • null / "" / length &lt; windowSize → EMPTY result (no complete window), no throw.
 ///   • windowSize ≤ 0 → ArgumentOutOfRangeException.
-///   • case-INSENSITIVE: the sequence is upper-cased before counting; residue identity is
-///     taken literally, so any non-standard char is simply an extra symbol in the alphabet.
+///   • case-INSENSITIVE; only the 20 standard residues are counted, and a window with more than two
+///     other symbols is not evaluated (blast_seg.c maxbogus = 2).
 ///
 /// Theory-correct invariants asserted (Low_Complexity_Region_Detection.md §2.4):
 ///   • INV-01 — 0 ≤ K ≤ log₂(20) for amino-acid windows (Shannon-entropy bound).
 ///   • INV-02 — a homopolymer window has K = 0.
-///   • INV-03 — a reported region contains ≥1 window with K ≤ K1 and every window K ≤ K2;
-///     therefore the reported Complexity (the run minimum) is ≤ K2.
+///   • INV-03 — a reported region lies inside a raw segment (windows with K ≤ K2 around a trigger).
 ///   • INV-04 — region boundaries are 0-based inclusive and lie within the sequence.
 ///   • INV-05 — output is deterministic, ordered by Start (single left-to-right scan).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Complexity / hang-safety
 /// ───────────────────────────────────────────────────────────────────────────
-/// The scan is O(n·W): n−W+1 windows, each O(W) to tally composition (§4.3). The
+/// The window scan is linear and the optimisation tries at most 50 lengths per raw segment (§4.3). The
 /// homopolymer and long-mosaic targets are kept modest and [CancelAfter]-guarded so a
 /// regression turning the linear scan into a hang would FAIL rather than wedge the suite.
 /// ───────────────────────────────────────────────────────────────────────────
@@ -133,15 +132,11 @@ public class ProteinLowComplexityFuzzTests
 
     /// <summary>
     /// Asserts the universal theory-correct contract every emitted region must satisfy against a
-    /// sequence of length <paramref name="n"/> with extension cutoff <paramref name="k2"/>
-    /// (Low_Complexity_Region_Detection.md §2.4, §3.2):
+    /// sequence of length <paramref name="n"/> (Low_Complexity_Region_Detection.md §2.4, §3.2):
     ///   • INV-04 — in-bounds, ordered span: 0 ≤ Start ≤ End ≤ n−1.
-    ///   • INV-01 — the reported Complexity (a window minimum) is finite and in [0, log₂20].
-    ///   • INV-03 — the reported Complexity is ≤ the extension cutoff K2 (every window in a reported
-    ///     run satisfies K ≤ K2, so the run minimum does too) — the headline "no NaN, no out-of-range,
-    ///     and the score reflects an actually-low-complexity run" property.
+    ///   • INV-01 — the reported Complexity (entropy of the region composition) is finite and in [0, log₂20].
     /// </summary>
-    private static void AssertWellFormedRegion((int Start, int End, double Complexity) region, int n, double k2)
+    private static void AssertWellFormedRegion((int Start, int End, double Complexity) region, int n)
     {
         region.Start.Should().BeInRange(0, n - 1, "INV-04: a region Start is a valid 0-based residue index");
         region.End.Should().BeInRange(region.Start, n - 1, "INV-04: a region End is in-bounds and not before its Start");
@@ -150,9 +145,7 @@ public class ProteinLowComplexityFuzzTests
         double.IsInfinity(region.Complexity).Should().BeFalse("INV-01: a region Complexity must never be infinite");
         region.Complexity.Should().BeGreaterThanOrEqualTo(0.0, "INV-01: Shannon entropy is non-negative");
         region.Complexity.Should().BeLessThanOrEqualTo(MaxAaComplexity + 1e-9,
-            "INV-01: amino-acid window entropy is bounded by log₂(20)");
-        region.Complexity.Should().BeLessThanOrEqualTo(k2 + 1e-9,
-            "INV-03: a reported region's minimum window complexity is ≤ the extension cutoff K2");
+            "INV-01: the entropy of a region composition is bounded by log₂(20); K2 bounds single windows, not the region");
     }
 
     #endregion
@@ -240,7 +233,7 @@ public class ProteinLowComplexityFuzzTests
     /// Target "homopolymer" — the headline positive outcome. A homopolymer "AAAA…" of length n ≥ W
     /// has K = 0 in EVERY window (a single symbol has p = 1, −1·log₂1 = 0; INV-02), so every window
     /// triggers (0 ≤ K1) and the entire run merges into ONE region spanning the whole tract
-    /// [0, n−1] with Complexity exactly 0 (the run minimum). We assert this for every standard
+    /// [0, n−1] with Complexity exactly 0. We assert this for every standard
     /// residue and several lengths, and pin the documented poly-Q worked example
     /// (Low_Complexity_Region_Detection.md §6.1, §7.1).
     /// </summary>
@@ -256,7 +249,7 @@ public class ProteinLowComplexityFuzzTests
 
                 regions.Should().ContainSingle($"a length-{n} homopolymer of '{aa}' is one merged low-complexity region");
                 var r = regions[0];
-                AssertWellFormedRegion(r, n, DefaultK2);
+                AssertWellFormedRegion(r, n);
                 r.Start.Should().Be(0, "the homopolymer region starts at residue 0");
                 r.End.Should().Be(n - 1, "the homopolymer region spans to the last residue (run = [0, lastStart + W − 1] = [0, n−1])");
                 r.Complexity.Should().BeApproximately(0.0, 1e-12, "INV-02: a homopolymer window has Shannon entropy 0");
@@ -283,16 +276,16 @@ public class ProteinLowComplexityFuzzTests
 
         regions.Should().NotBeEmpty("the poly-Q tract is a low-complexity region");
         foreach (var r in regions)
-            AssertWellFormedRegion(r, seq.Length, DefaultK2);
+            AssertWellFormedRegion(r, seq.Length);
 
-        // Exactly one region whose minimum complexity is the homopolymer core (≈ 0) and which
-        // covers the Q tract.
+        // Exactly one region, complexity 0, which
+        // is the Q tract itself: SEG trims the raw segment to its lowest-probability subsequence (segmasker: 8 - 27).
         regions.Should().ContainSingle("a single LCR spans the poly-Q tract amid diverse flanks");
         var region = regions[0];
         region.Complexity.Should().BeApproximately(0.0, 1e-12,
-            "the homopolymer core contributes the minimum window complexity 0");
-        region.Start.Should().BeLessThanOrEqualTo(qStart, "the region begins no later than the Q tract start");
-        region.End.Should().BeGreaterThanOrEqualTo(qEnd, "the region extends at least to the Q tract end");
+            "the trimmed region is a homopolymer");
+        region.Start.Should().Be(qStart, "the region begins at the Q tract");
+        region.End.Should().Be(qEnd, "the region ends with the Q tract");
     }
 
     #endregion
@@ -331,7 +324,7 @@ public class ProteinLowComplexityFuzzTests
         // region — proving the prior emptiness was due to the cutoffs, not a no-op scanner.
         var forced = FindLowComplexityRegions(diverse40, DefaultWindow, triggerComplexity: 4.0, extensionComplexity: 4.0).ToList();
         forced.Should().ContainSingle("with both cutoffs above log₂(12) the diverse sequence is one big 'low-complexity' run");
-        AssertWellFormedRegion(forced[0], diverse40.Length, 4.0);
+        AssertWellFormedRegion(forced[0], diverse40.Length);
         forced[0].Start.Should().Be(0);
         forced[0].End.Should().Be(diverse40.Length - 1, "the forced run spans the whole sequence");
     }
@@ -345,7 +338,7 @@ public class ProteinLowComplexityFuzzTests
     /// must NEVER be NaN (a count-0 residue must never enter the −p·log₂ p sum — the implementation
     /// visits each DISTINCT residue once). We feed random proteins, biased mixtures, and out-of-
     /// alphabet junk (digits, punctuation, X) across seeds/lengths; every emitted region must be
-    /// well-formed (finite Complexity in [0, log₂20], ≤ K2), the scan must terminate, and re-running
+    /// well-formed (finite Complexity in [0, log₂20]), the scan must terminate, and re-running
     /// must give the IDENTICAL ordered result (INV-05 determinism). Lowercase input must produce the
     /// SAME regions as its uppercase form (case-insensitive, §3.3).
     /// </summary>
@@ -372,7 +365,7 @@ public class ProteinLowComplexityFuzzTests
             token.ThrowIfCancellationRequested();
 
             foreach (var r in regions)
-                AssertWellFormedRegion(r, seq.Length, DefaultK2);
+                AssertWellFormedRegion(r, seq.Length);
 
             // INV-05 — deterministic, ordered by Start.
             regions.Select(r => r.Start).Should().BeInAscendingOrder("INV-05: regions are ordered by Start");
@@ -394,9 +387,9 @@ public class ProteinLowComplexityFuzzTests
     /// <summary>
     /// Positive sanity: the harness must assert against a scanner that actually FINDS low-complexity
     /// regions at the correct span, not a no-op. A long high-complexity sequence with an embedded
-    /// homopolymer run long enough to fill the window must yield exactly one region whose minimum
-    /// Complexity is ≈ 0 and whose span covers the run; and the documented 11-A/1-B numerical
-    /// walk-through (K ≈ 0.4138 &lt; K1 = 2.2) must trigger when that biased window is present.
+    /// homopolymer run long enough to fill the window must yield exactly one region with
+    /// Complexity 0 that spans the run; and an 11-A/1-C window (K ≈ 0.4138 &lt; K1 = 2.2) must trigger and be
+    /// trimmed to the A tract.
     /// (Low_Complexity_Region_Detection.md §2.4 INV-03/04, §7.1.)
     /// </summary>
     [Test]
@@ -413,10 +406,10 @@ public class ProteinLowComplexityFuzzTests
         var regions = FindLowComplexityRegions(seq).ToList();
         regions.Should().ContainSingle("exactly one homopolymer LCR sits amid diverse flanks");
         var region = regions[0];
-        AssertWellFormedRegion(region, seq.Length, DefaultK2);
-        region.Complexity.Should().BeApproximately(0.0, 1e-12, "the homopolymer core minimum complexity is 0");
-        region.Start.Should().BeLessThanOrEqualTo(runStart, "the region begins no later than the homopolymer run");
-        region.End.Should().BeGreaterThanOrEqualTo(runEnd, "the region extends at least to the homopolymer run end");
+        AssertWellFormedRegion(region, seq.Length);
+        region.Complexity.Should().BeApproximately(0.0, 1e-12, "the region is a homopolymer");
+        region.Start.Should().Be(runStart, "the region begins at the homopolymer run");
+        region.End.Should().Be(runEnd + 1, "the suffix starts with A, so the run is one residue longer (segmasker: 30 - 46)");
 
         // Documented numerical walk-through: an 11-A/1-B biased window has K ≈ 0.4138 < K1, so a
         // sequence whose only sub-window-complexity dip is such a biased composition still triggers.
@@ -424,10 +417,7 @@ public class ProteinLowComplexityFuzzTests
         string biasedWindow = new string('A', 11) + "C";   // length 12
         var biasedRegions = FindLowComplexityRegions(biasedWindow).ToList();
         biasedRegions.Should().ContainSingle("an 11:1 biased window (K ≈ 0.4138 < K1 = 2.2) triggers a low-complexity region");
-        biasedRegions[0].Complexity.Should().BeApproximately(0.4138168503, 1e-9,
-            "the documented worked-example complexity for an 11-A/1-other window");
-        biasedRegions[0].Start.Should().Be(0);
-        biasedRegions[0].End.Should().Be(biasedWindow.Length - 1, "the single window spans the whole 12-residue sequence");
+        biasedRegions[0].Should().Be((0, 10, 0.0), "the optimisation stage trims the lone C (segmasker: 0 - 10)");
     }
 
     #endregion

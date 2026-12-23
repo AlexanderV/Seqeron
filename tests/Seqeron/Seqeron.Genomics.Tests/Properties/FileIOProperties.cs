@@ -1138,7 +1138,7 @@ public class FileIOProperties
             Assert.That(r.Topology, Is.EqualTo("linear"));
             Assert.That(r.MoleculeType, Is.EqualTo("genomic DNA"));
             Assert.That(r.DataClass, Is.EqualTo("STD"));
-            Assert.That(r.TaxonomicDivision, Is.EqualTo(""), "UNK is not a valid EMBL division (UNC is)");
+            Assert.That(r.TaxonomicDivision, Is.EqualTo("UNK"), "positional ID field, kept as written (Biopython 1.89)");
             Assert.That(r.SequenceLength, Is.EqualTo(10));
             Assert.That(r.Description, Is.EqualTo("Test sequence."));
             Assert.That(r.Sequence, Is.EqualTo("ACGTACGTAC"), "lowercase sequence is uppercased, count stripped");

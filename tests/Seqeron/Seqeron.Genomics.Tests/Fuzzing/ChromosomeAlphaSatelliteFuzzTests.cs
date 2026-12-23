@@ -41,18 +41,15 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// docs/algorithms/Chromosome_Analysis/Centromere_Analysis.md §"Alpha-satellite
 /// DNA"; Higher_Order_Repeat_Detection.md §2). The monomer-level detector is
 ///   ChromosomeAnalyzer.DetectAlphaSatellite(string sequence)
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs
-///    lines 700–753). It returns an EAGER value — the AlphaSatelliteResult
-///    readonly record struct (IsAlphaSatellite, PeriodicityScore, BestPeriod,
-///    AtContent, CenpBBoxCount) — so any exception or hang surfaces at the call
-///    itself; no `.ToList()` forcing is needed.
+///   (ChromosomeAnalyzer.AlphaSatellite.cs). It returns an EAGER value, so any
+///   exception or hang surfaces at the call itself.
 ///
-/// How the scan works (ChromosomeAnalyzer.cs lines 700–752; the sourced
-/// thresholds are documented in the same file, lines 665–689):
-///   • AlphaSatelliteMonomerLength = 171 bp; the period search half-width
-///     (MonomerPeriodTolerance) is 5, so periods 166..176 are scanned. The
-///     MINIMUM input length is 171 + 5 + 1 = 177: anything shorter (incl. empty
-///     / null) short-circuits to the no-signal result (false, 0, 0, 0, 0).
+/// How it works:
+///   • The sequence is decomposed into copies of the reference consensus monomers
+///     (both strands). IsAlphaSatellite ⇔ monomers with ≥ 65 % identity cover at
+///     least half of the non-N bases.
+///   • Periods 166..176 are scanned (171 ± 5); below 177 bp periodicity and best
+///     period are 0. Null / empty input gives the no-signal result.
 ///   • AtContent = (#A + #T) / (#A+#C+#G+#T), in [0,1]; the A/C/G/T denominator
 ///     is guarded (`acgtCount > 0 ? … : 0`), so a sequence with NO A/C/G/T base
 ///     yields AtContent 0 with NO DivideByZero (the MC guarantee).
@@ -63,26 +60,23 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     `sequence[i]` / `sequence[i - period]` for `period <= i < length` with
 ///     `period < length`, so there is no past-the-end / partial-monomer index.
 ///   • BestPeriod is 0 (none searched) or one of 166..176.
-///   • IsAlphaSatellite ⇔ PeriodicityScore ≥ 0.50 (MinPeriodicityScore, the
-///     lower bound of the reported 50–70 % intra-array monomer identity) AND
-///     AtContent > 0.50 (the AT-rich signature). BOTH gates must fire.
-///   • CenpBBoxCount = #forward matches of the 17-bp IUPAC consensus
+///     Pairs with an N are not compared. Descriptive only.
+///   • CenpBBoxCount = #matches (both strands) of the 17-bp IUPAC consensus
 ///     YTTCGTTGGAARCGGGA (Y=C/T, R=A/G); ≥ 0 and ≤ len − 17 + 1.
 ///
 /// Theory-derived invariants pinned below (derived from the doc rule, NOT read
 /// back off the code):
-///   • POSITIVE control — a 171-bp AT-rich monomer repeated N times is an exact
-///     tandem array: PeriodicityScore = 1.0 at BestPeriod = 171, AtContent > 0.5,
-///     ⇒ IsAlphaSatellite TRUE, with CenpBBoxCount = (#CENP-B boxes the chosen
-///     monomer contains) × N. (BE/positive anchor.)
-///   • NEGATIVE control — random DNA scores ~0.25 periodicity (< 0.50) ⇒
-///     IsAlphaSatellite FALSE, no crash. (BE non-satellite.)
+///   • POSITIVE control — the 171-bp consensus monomer of Vissel & Choo (1987)
+///     repeated N times: PeriodicityScore = 1.0 at BestPeriod = 171, AtContent > 0.5,
+///     IsAlphaSatellite TRUE, CenpBBoxCount = N × boxes per monomer.
+///   • NEGATIVE control — random DNA scores ~0.25 periodicity and has no
+///     homologous monomer ⇒ IsAlphaSatellite FALSE, no crash.
 ///   • PERIOD MISMATCH — a tandem array whose monomer period is far from 171
 ///     (e.g. a 62-bp unit tiled) has high self-similarity only at period 62,
 ///     which is OUTSIDE the scanned [166,176] window, so the 171-window
 ///     PeriodicityScore stays low (< 0.50) ⇒ IsAlphaSatellite FALSE.
-///   • EMPTY / TOO-SHORT — any input shorter than 177 bp (incl. "" and null)
-///     ⇒ the exact no-signal result (false, 0, 0, 0, 0), no DivideByZero.
+///   • EMPTY — "" and null ⇒ the exact no-signal result, no DivideByZero.
+///   • TOO-SHORT — below 177 bp periodicity and best period are 0.
 ///   • Output bounds for EVERY input: PeriodicityScore ∈ [0,1] & finite,
 ///     AtContent ∈ [0,1] & finite, BestPeriod ∈ {0}∪[166,176], CenpBBoxCount ≥ 0.
 ///
@@ -91,9 +85,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// • Algorithm docs: docs/algorithms/Chromosome_Analysis/Centromere_Analysis.md;
 ///   docs/algorithms/Chromosome_Analysis/Higher_Order_Repeat_Detection.md.
-/// • Source: src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs
-///   (DetectAlphaSatellite + AlphaSatelliteResult + AlphaSatelliteConsensus +
-///    AlphaSatelliteMonomerLength + CountCenpBBoxes/FindCenpBBoxes).
+/// • Source: src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs.
 /// • Willard HF 1985; Masumoto et al. 1989 (CENP-B box); McNulty & Sullivan 2018
 ///   (PMC6121732).
 /// ───────────────────────────────────────────────────────────────────────────
@@ -112,17 +104,11 @@ public class ChromosomeAlphaSatelliteFuzzTests
     private const int LowPeriod = MonomerLength - 5;  // 166
     private const int HighPeriod = MonomerLength + 5; // 176
 
-    /// <summary>The published 62-bp AT-rich alpha-satellite consensus fragment
-    /// (ChromosomeAnalyzer.AlphaSatelliteConsensus). Tiling it to exactly 171 bp yields a
-    /// realistic AT-rich alphoid monomer for the positive control.</summary>
-    private static string Monomer171()
-    {
-        string c = ChromosomeAnalyzer.AlphaSatelliteConsensus;
-        var sb = new StringBuilder(MonomerLength);
-        while (sb.Length < MonomerLength)
-            sb.Append(c);
-        return sb.ToString(0, MonomerLength);
-    }
+    /// <summary>The published 171-bp consensus monomer (Vissel &amp; Choo 1987).</summary>
+    private static string Monomer171() => ChromosomeAnalyzer.AlphaSatelliteConsensus;
+
+    /// <summary>A 62-bp AT-rich unit, for arrays of the wrong period.</summary>
+    private const string Unit62 = "AATGAATATTTCTTTTATGTTCCTTAAAGTAGAAATGTCAAGAATATGTTAAGCCTTAAATG";
 
     /// <summary>An exact tandem array: <paramref name="copies"/> identical 171-bp monomers.</summary>
     private static string AlphaArray(int copies) => string.Concat(Enumerable.Repeat(Monomer171(), copies));
@@ -162,12 +148,8 @@ public class ChromosomeAlphaSatelliteFuzzTests
     #region Positive control — exact 171-bp tandem array IS alpha-satellite
 
     /// <summary>
-    /// Theory anchor: a 171-bp AT-rich monomer repeated N times is a PERFECT tandem
-    /// array. Self-similarity at the monomer period 171 is exact ⇒ PeriodicityScore
-    /// = 1.0 and BestPeriod = 171; the AT-rich consensus pushes AtContent > 0.5; both
-    /// gates fire ⇒ IsAlphaSatellite TRUE. CENP-B count must equal (boxes in one
-    /// monomer)×N (this consensus monomer carries none → 0). This guards against an
-    /// implementation that fails to detect a textbook positive.
+    /// Theory anchor: the 171-bp consensus monomer repeated N times is a PERFECT tandem array of alpha satellite:
+    /// PeriodicityScore = 1.0 at BestPeriod = 171, AtContent > 0.5, one CENP-B box per monomer.
     /// </summary>
     [TestCase(4)]
     [TestCase(8)]
@@ -182,11 +164,10 @@ public class ChromosomeAlphaSatelliteFuzzTests
         result.PeriodicityScore.Should().Be(1.0, "every base equals the base 171 positions upstream in an exact array");
         result.BestPeriod.Should().Be(MonomerLength, "the best self-similarity is at the true monomer period");
         result.AtContent.Should().BeGreaterThan(0.50, "the alphoid consensus monomer is AT-rich");
-        result.IsAlphaSatellite.Should().BeTrue("both signatures (periodicity ≥ 0.50 and AT > 0.50) are met");
+        result.IsAlphaSatellite.Should().BeTrue("every monomer is the published consensus");
 
-        // CENP-B count scales with copy number: (boxes in one monomer) × copies.
-        int boxesPerMonomer = ChromosomeAnalyzer.FindCenpBBoxes(Monomer171()).Count;
-        result.CenpBBoxCount.Should().Be(boxesPerMonomer * copies,
+        // The consensus has one CENP-B box.
+        result.CenpBBoxCount.Should().Be(copies,
             "an exact tandem array repeats each monomer's CENP-B boxes once per copy");
     }
 
@@ -227,7 +208,7 @@ public class ChromosomeAlphaSatelliteFuzzTests
 
         AssertInContract(result);
         result.PeriodicityScore.Should().BeLessThan(0.50,
-            "random four-letter DNA self-similarity (~0.25) is below the 0.50 periodicity bar");
+            "random four-letter DNA self-similarity (~0.25) is far below a tandem array");
         result.IsAlphaSatellite.Should().BeFalse("non-repetitive DNA lacks the ~171 bp tandem signature");
     }
 
@@ -258,10 +239,8 @@ public class ChromosomeAlphaSatelliteFuzzTests
     }
 
     /// <summary>
-    /// BE too-short boundary: any length below the minimum analysable length
-    /// (171 + 5 + 1 = 177) — including the exact length 176 just under the cliff —
-    /// returns the no-signal result with no crash; length 177 is the first analysable
-    /// length and merely must obey the output contract.
+    /// BE too-short boundary: below 171 + 5 + 1 = 177 bp the period cannot be measured (score and period 0);
+    /// length 177 is the first analysable length.
     /// </summary>
     [TestCase(0)]
     [TestCase(1)]
@@ -281,12 +260,11 @@ public class ChromosomeAlphaSatelliteFuzzTests
 
         if (length < MinAnalysableLength)
         {
-            result.IsAlphaSatellite.Should().BeFalse("below the {0}-bp minimum the no-signal result is returned", MinAnalysableLength);
             result.PeriodicityScore.Should().Be(0.0);
             result.BestPeriod.Should().Be(0);
-            result.AtContent.Should().Be(0.0);
-            result.CenpBBoxCount.Should().Be(0);
         }
+
+        result.IsAlphaSatellite.Should().BeFalse("random DNA is not homologous to alpha satellite");
     }
 
     #endregion
@@ -295,27 +273,26 @@ public class ChromosomeAlphaSatelliteFuzzTests
 
     /// <summary>
     /// BE period mismatch: a tandem array whose monomer period is far from 171 (the
-    /// 62-bp consensus tiled directly) has its perfect self-similarity only at period
+    /// 62-bp unit tiled) has its perfect self-similarity only at period
     /// 62, which lies OUTSIDE the scanned [166,176] window. The 171-window periodicity
-    /// therefore stays low (well under 0.50), so despite being AT-rich and highly
-    /// repetitive the sequence is NOT called alpha-satellite — the monomer-PERIOD
-    /// signature, not mere repetitiveness, is what the detector keys on.
+    /// therefore stays low (well under 0.50), so the sequence is AT-rich and highly
+    /// repetitive but neither ~171-bp periodic nor homologous to alpha satellite.
     /// </summary>
     [TestCase(40)]
     [TestCase(80)]
     public void DetectAlphaSatellite_WrongPeriodTandemArray_IsNotDetected(int unitCopies)
     {
-        // Tile the 62-bp consensus directly: period 62, not a multiple/near 171.
-        string seq = string.Concat(Enumerable.Repeat(ChromosomeAnalyzer.AlphaSatelliteConsensus, unitCopies));
+        // No multiple of 62 lies in 166..176.
+        string seq = string.Concat(Enumerable.Repeat(Unit62, unitCopies));
         seq.Length.Should().BeGreaterThan(MinAnalysableLength);
 
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
 
         AssertInContract(result);
-        result.AtContent.Should().BeGreaterThan(0.50, "the consensus fragment is AT-rich");
+        result.AtContent.Should().BeGreaterThan(0.50, "the unit is AT-rich");
         result.PeriodicityScore.Should().BeLessThan(0.50,
             "a 62-bp period has no strong self-similarity inside the 171±5 scan window");
-        result.IsAlphaSatellite.Should().BeFalse("the ~171 bp period gate is not met by a 62-bp-period array");
+        result.IsAlphaSatellite.Should().BeFalse("a 62-bp-period array is not alpha satellite");
     }
 
     /// <summary>
@@ -363,7 +340,7 @@ public class ChromosomeAlphaSatelliteFuzzTests
 
         AssertInContract(result);
         result.AtContent.Should().Be(0.0, "no A/C/G/T base ⇒ guarded denominator yields 0, not NaN/DivByZero");
-        result.IsAlphaSatellite.Should().BeFalse("the AT-rich gate cannot be met with zero AT bases");
+        result.IsAlphaSatellite.Should().BeFalse("no base matches a monomer");
     }
 
     /// <summary>
@@ -393,14 +370,11 @@ public class ChromosomeAlphaSatelliteFuzzTests
 
     #endregion
 
-    #region BE — degenerate homopolymers (period gate vs AT gate)
+    #region BE — degenerate homopolymers 
 
     /// <summary>
-    /// BE degenerate: an all-A homopolymer is trivially periodic at EVERY period
-    /// (PeriodicityScore 1.0) and AT content 1.0, so BOTH gates fire and the detector
-    /// reports IsAlphaSatellite TRUE. This is a documented heuristic limitation (a
-    /// pathological non-biological input), not a crash — the point is that the output
-    /// is well-defined and in-contract, never a runtime exception.
+    /// BE degenerate: an all-A homopolymer is periodic at EVERY period (1.0) and has AT content 1.0, but it is not
+    /// homologous to alpha satellite.
     /// </summary>
     [Test]
     public void DetectAlphaSatellite_HomopolymerA_IsWellDefinedAndInContract()
@@ -412,13 +386,11 @@ public class ChromosomeAlphaSatelliteFuzzTests
         AssertInContract(result);
         result.PeriodicityScore.Should().Be(1.0, "a homopolymer is identical at every offset");
         result.AtContent.Should().Be(1.0, "all bases are A");
-        result.IsAlphaSatellite.Should().BeTrue("both gates trivially fire for an all-AT homopolymer (heuristic limit)");
+        result.IsAlphaSatellite.Should().BeFalse("periodicity and AT-richness alone are not alpha satellite");
     }
 
     /// <summary>
-    /// BE degenerate: an all-G homopolymer is equally periodic (1.0) but has AT content
-    /// 0, so the AT-rich gate vetoes detection ⇒ IsAlphaSatellite FALSE. Confirms the
-    /// AT gate is a hard AND, not folded away.
+    /// BE degenerate: an all-G homopolymer is equally periodic (1.0) with AT content 0; not alpha satellite.
     /// </summary>
     [Test]
     public void DetectAlphaSatellite_HomopolymerG_PeriodicButNotAtRich_IsNotDetected()
@@ -430,7 +402,7 @@ public class ChromosomeAlphaSatelliteFuzzTests
         AssertInContract(result);
         result.PeriodicityScore.Should().Be(1.0, "a homopolymer is identical at every offset");
         result.AtContent.Should().Be(0.0, "no A/T bases");
-        result.IsAlphaSatellite.Should().BeFalse("the AT-rich gate vetoes a GC homopolymer");
+        result.IsAlphaSatellite.Should().BeFalse("a homopolymer is not alpha satellite");
     }
 
     #endregion
@@ -438,8 +410,8 @@ public class ChromosomeAlphaSatelliteFuzzTests
     #region BE — very long input terminates promptly
 
     /// <summary>
-    /// BE scale: a large exact tandem array (≈ 1.7 Mb) must terminate promptly — the
-    /// scan is O(window × length) with a fixed 11-period window — and remain in-contract
+    /// BE scale: a large exact tandem array (≈ 1.7 Mb) must terminate promptly — time is
+    /// linear in the length — and remain in-contract
     /// with the perfect-array verdict. Bounded by CancelAfter so a hang fails loudly.
     /// </summary>
     [Test]
