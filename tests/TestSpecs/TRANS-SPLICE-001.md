@@ -52,6 +52,11 @@
 | `DetectAlternativeSplicing(isoforms)` | TranscriptomeAnalyzer | Delegate | short record of the same events |
 | `CalculateEventPSI(event, expression)` | TranscriptomeAnalyzer | Canonical | SUPPA psiPerEvent |
 | `TestDifferentialSplicing(events, minimumDeltaPsi, window)` | TranscriptomeAnalyzer | Canonical | SUPPA2 diffSplice, empirical |
+| `FindAlternativeSplicingEvents(isoforms, Variable, tolerance)` | TranscriptomeAnalyzer | Canonical | SUPPA variable boundaries |
+| `TestDifferentialSplicingByRank` | TranscriptomeAnalyzer | Canonical | SUPPA2 diffSplice, classical |
+| `TestDifferentialSplicingByLikelihoodRatio` | TranscriptomeAnalyzer | Canonical | model of Shen et al. 2014 |
+| `TestIsoformSwitching` | TranscriptomeAnalyzer | Canonical | SUPPA2 transcript usage |
+| `StatisticsHelper.MannWhitneyUTest`, `.WilcoxonSignedRankTest` | StatisticsHelper | Canonical | scipy |
 | `FindSkippedExonEvents` (2 overloads) | TranscriptomeAnalyzer | Delegate | `CalculatePSI` per exon |
 | `DetectDifferentialSplicing`, `FindDominantIsoforms`, `DetectIsoformSwitching` | TranscriptomeAnalyzer | Canonical | effect-size filters |
 
@@ -104,6 +109,14 @@
 | M22 | invalid counts, Ψ, expression, thresholds, strand, exon | throw | contract |
 | M23 | equal or undefined Ψ at threshold 0 | not reported | contract |
 | M24 | isoform fractions of three isoforms | largest fall a, largest rise c, score 1.1 | definition of the isoform fraction |
+| M25 | 7-isoform locus, variable boundaries, tolerance 20 | the 15 SUPPA events | SUPPA `var_event.py` |
+| M26 | three neighbouring SE events, tolerance 5 and 10 | direct neighbours merged only | SUPPA `var_event.py`, documented difference |
+| M27 | rank test: unpaired, paired, median, missing values | ΔΨ, p, adjusted p of SUPPA2 | SUPPA `diff_tools.py`, scipy |
+| M28 | Mann-Whitney and Wilcoxon: exact, ties, zeros, large samples | scipy p-values | scipy 1.18.1 |
+| M29 | isoform switches of 7 genes, 3 + 3 replicates | SUPPA2 transcript usage p-values | SUPPA `diff_tools.py` |
+| M30 | likelihood-ratio test, unpaired and paired | means, deviations, statistic, p | `splice_lrt_oracle.py` (scipy), lme4 |
+| M31 | one replicate against one | binomial likelihood ratio | closed form |
+| M32 | likelihood-ratio test: threshold, swapped conditions or forms, empty and extreme counts | p rises to 1; same p; finite | model |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 

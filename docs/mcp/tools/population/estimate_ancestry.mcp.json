@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model, optionally with block-bootstrap standard errors. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -58,7 +58,8 @@
         "type": "integer",
         "description": "Maximum iterations per individual (default 100).",
         "minimum": 0,
-        "default": 100
+        "default": 100,
+        "maximum": 100000
       },
       "algorithm": {
         "type": "string",
@@ -79,7 +80,8 @@
         "type": "integer",
         "description": "Moving-block-bootstrap replicates (ADMIXTURE -B; 0 = none).",
         "minimum": 0,
-        "default": 0
+        "default": 0,
+        "maximum": 10000
       },
       "bootstrapBlockSize": {
         "type": "integer",
@@ -109,6 +111,19 @@
         "type": "integer",
         "description": "Seed (default 43).",
         "default": 43
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood; block algorithm only).",
+        "minimum": 0,
+        "default": 0
+      },
+      "epsilon": {
+        "type": "number",
+        "description": "Penalty shape epsilon (ADMIXTURE -e).",
+        "exclusiveMinimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.1
       }
     },
     "required": [

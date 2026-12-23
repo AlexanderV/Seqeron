@@ -230,6 +230,8 @@ The repository first computes a distance matrix unless one is supplied directly.
 |---|------|------|--------|--------|-------|
 | 1 | NJ centre returned as `Root` | Representation | `Root` has three children; it is not an inferred evolutionary root | accepted | N-ary `PhyloNode` |
 
+`BuildTree(sequences, distanceMethod, treeMethod, DistanceOptions)` builds the tree on complete-deletion and/or gamma distances (ape `nj(dist.dna(x, gamma = , pairwise.deletion = ))`); MCP `build_phylogenetic_tree` parameters `completeDeletion`, `gammaShape`.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases

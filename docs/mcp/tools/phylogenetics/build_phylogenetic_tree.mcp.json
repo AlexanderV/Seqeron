@@ -27,6 +27,15 @@
         "description": "Tree construction method.",
         "enum": ["UPGMA", "NeighborJoining"],
         "default": "UPGMA"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": ["number", "null"],
+        "description": "Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only."
       }
     },
     "required": ["sequences"]

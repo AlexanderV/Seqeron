@@ -221,7 +221,7 @@ public class PopulationGeneticsAnalyzer_UnsupervisedAncestry_Tests
         {
             Assert.That(() => PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised(null!, 2),
                 NUnit.Framework.Throws.ArgumentNullException);
-            Assert.That(() => PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised(data, 1),
+            Assert.That(() => PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised(data, 0),
                 NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised([], 2), NUnit.Framework.Throws.ArgumentException);
             Assert.That(() => PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised(Individuals(["012", "21"]), 2),

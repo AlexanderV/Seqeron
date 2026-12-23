@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs",
-  "description": "Unsupervised ADMIXTURE: joint maximum-likelihood estimation of the ancestry proportions of every individual and the allele frequencies of K ancestral populations (block relaxation with quasi-Newton acceleration), optionally with block-bootstrap standard errors. A local maximum that depends on the seed; population labels K1..Kk are arbitrary.",
+  "description": "ADMIXTURE with estimated allele frequencies: joint maximum-likelihood estimation of the ancestry proportions of every individual and the allele frequencies of K ancestral populations (block relaxation with quasi-Newton acceleration). Unsupervised by default; populationLabels gives the --supervised mode (labelled individuals keep 100% ancestry of their population). Optional sparsity penalty (-l/-e), v-fold cross-validation error to choose K (--cv) and block-bootstrap standard errors (-B). A local maximum that depends on the seed; unsupervised population labels K1..Kk are arbitrary.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -34,8 +34,9 @@
       },
       "populations": {
         "type": "integer",
-        "description": "K, number of ancestral populations.",
-        "minimum": 2
+        "description": "K, number of ancestral populations; with populationLabels the number of distinct labels.",
+        "minimum": 1,
+        "maximum": 100
       },
       "algorithm": {
         "type": "string",
@@ -50,13 +51,15 @@
         "type": "integer",
         "minimum": 0,
         "default": 3,
-        "description": "Quasi-Newton secant conditions q (0 = no acceleration)."
+        "description": "Quasi-Newton secant conditions q (0 = no acceleration).",
+        "maximum": 20
       },
       "maxIterations": {
         "type": "integer",
         "minimum": 0,
         "default": 1000,
-        "description": "Maximum iterations."
+        "description": "Maximum iterations.",
+        "maximum": 100000
       },
       "tolerance": {
         "type": "number",
@@ -68,7 +71,8 @@
         "type": "integer",
         "description": "Moving-block-bootstrap replicates (ADMIXTURE -B; 0 = none).",
         "minimum": 0,
-        "default": 0
+        "default": 0,
+        "maximum": 10000
       },
       "bootstrapBlockSize": {
         "type": "integer",
@@ -98,6 +102,43 @@
         "type": "integer",
         "description": "Seed (default 43).",
         "default": 43
+      },
+      "populationLabels": {
+        "type": "array",
+        "description": "Supervised mode (ADMIXTURE --supervised): one entry per individual as in the .pop file; a label starting with a letter or digit marks a reference of that population, null or \"-\" an individual to estimate.",
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood; block algorithm only).",
+        "minimum": 0,
+        "default": 0
+      },
+      "epsilon": {
+        "type": "number",
+        "description": "Penalty shape epsilon (ADMIXTURE -e).",
+        "exclusiveMinimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.1
+      },
+      "crossValidationFolds": {
+        "type": "integer",
+        "description": "Folds v of the cross-validation error (ADMIXTURE --cv; its default is 5); 0 = none.",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 0
+      },
+      "crossValidationIterations": {
+        "type": "integer",
+        "description": "Re-estimation iterations per fold (ADMIXTURE -c).",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 3
       }
     },
     "required": [
@@ -181,6 +222,21 @@
       "blockSize": {
         "type": "integer",
         "description": "Bootstrap block length (bootstrap only)."
+      },
+      "objective": {
+        "type": "number",
+        "description": "logLikelihood minus the sparsity penalty (equal to it for lambda = 0)."
+      },
+      "crossValidationError": {
+        "type": "number",
+        "description": "Mean binomial deviance residual of the held-out genotypes (crossValidationFolds only)."
+      },
+      "crossValidationFoldErrors": {
+        "type": "array",
+        "description": "The same mean within each fold (crossValidationFolds only).",
+        "items": {
+          "type": "number"
+        }
       }
     },
     "required": [
@@ -193,8 +249,12 @@
   },
   "errors": [
     "No individuals, unequal genotype lengths or an individual without any genotype",
-    "populations below 2, negative options or unknown algorithm",
-    "bootstrap without block size or positions, or a block size not smaller than the SNP count"
+    "populations below 1 or different from the number of labels, negative options or unknown algorithm",
+    "bootstrap without block size or positions, or a block size not smaller than the SNP count",
+    "lambda negative, epsilon outside (0, 1), or a penalty with the em algorithm",
+    "a label count different from the individual count, or no labelled individual",
+    "crossValidationFolds below 2 or above the number of observed genotypes, crossValidationIterations below 1",
+    "a documented limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000)"
   ],
   "examples": [
     {
@@ -305,7 +365,8 @@
         ],
         "logLikelihood": -0.00096,
         "iterations": 2,
-        "converged": true
+        "converged": true,
+        "objective": -0.00096
       }
     }
   ]

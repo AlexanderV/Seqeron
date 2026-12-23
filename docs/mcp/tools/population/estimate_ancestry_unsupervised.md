@@ -1,6 +1,6 @@
 # estimate_ancestry_unsupervised
 
-Joint maximum-likelihood estimation of ancestry proportions and ancestral allele frequencies.
+Joint maximum-likelihood estimation of ancestry proportions and ancestral allele frequencies (unsupervised or ADMIXTURE `--supervised`, optional penalty, cross-validation and bootstrap).
 
 ## Overview
 
@@ -8,13 +8,15 @@ Joint maximum-likelihood estimation of ancestry proportions and ancestral allele
 |----------|-------|
 | **Server** | Population |
 | **Tool Name** | `estimate_ancestry_unsupervised` |
-| **Method ID** | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` |
+| **Method ID** | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` (also `EstimateAncestrySupervised`, `CrossValidateAncestry`) |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
 
 Unsupervised ADMIXTURE (Alexander, Novembre & Lange 2009): random start, five FRAPPE EM steps, then block relaxation (one sequential-quadratic-programming update of every individual's q, then of every SNP's f) with quasi-Newton acceleration (Zhou, Alexander & Lange 2011), stopping when the log-likelihood changes by less than `tolerance`. q and f are kept in [1e-5, 1 − 1e-5] as ADMIXTURE 1.3.0 does. The result is a local maximum that depends on `seed` (run several seeds and keep the highest `logLikelihood`); the labels K1..Kk are arbitrary. Frequencies refer to the allele the genotypes count (ADMIXTURE's `.P` refers to the other allele of a `.bed` file). `bootstrapReplicates > 0` adds moving-block-bootstrap standard errors and bias of q (ADMIXTURE `-B`), 3 iterations per replicate.
+
+With `populationLabels` this is ADMIXTURE `--supervised` (Alexander & Lange 2011): a label starting with a letter or digit marks a reference individual, whose q stays at 100 % of that population (1 − (K−1)·1e-5 as in the `.Q` file); null, blank or `-` marks an individual to estimate; F is estimated from all individuals. `lambda` > 0 maximizes L − λ Σ ln(1+q/ε)/ln(1+1/ε) (`-l`/`-e`). `crossValidationFolds` = v partitions the observed genotypes into v folds, masks each in turn, re-estimates from the full estimate with `crossValidationIterations` iterations and reports the mean deviance residual n ln(n/μ) + (2−n) ln((2−n)/(2−μ)) (`--cv`); compare K by this error (ADMIXTURE draws its folds with another random stream, so errors agree only statistically).
 
 ## Core Documentation Reference
 
@@ -26,7 +28,7 @@ Unsupervised ADMIXTURE (Alexander, Novembre & Lange 2009): random start, five FR
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `individuals` | object[] | Yes | `individualId` and `genotypes` (0/1/2; other values missing), equal lengths |
-| `populations` | integer | Yes | K, at least 2 |
+| `populations` | integer | Yes | K, 1 to 100; with `populationLabels` the number of distinct labels |
 | `seed` | integer | No | Random start and bootstrap (default 43) |
 | `algorithm` | string | No | `block` (default) or `em` |
 | `secantConditions` | integer | No | Quasi-Newton q (default 3; 0 = none) |
@@ -35,6 +37,11 @@ Unsupervised ADMIXTURE (Alexander, Novembre & Lange 2009): random start, five FR
 | `bootstrapReplicates` | integer | No | 0 = none |
 | `bootstrapBlockSize` | integer | No | Block length in SNPs |
 | `snpPositions` | object[] | No | `{chromosome, position}` per SNP, used when no block size is given |
+| `populationLabels` | (string|null)[] | No | ADMIXTURE `--supervised`: `.pop` entry per individual; labelled individuals keep 100 % of their population, F is estimated from everyone |
+| `lambda` | number | No | Penalized estimation strength (ADMIXTURE `-l`, Alexander & Lange 2011): L - lambda * sum ln(1+q/epsilon)/ln(1+1/epsilon). Default 0 |
+| `epsilon` | number | No | Penalty shape in (0, 1) (ADMIXTURE `-e`). Default 0.1 |
+| `crossValidationFolds` | integer | No | ADMIXTURE `--cv` folds (2-100; its default is 5). Default 0 = none |
+| `crossValidationIterations` | integer | No | Iterations per fold (ADMIXTURE `-c`). Default 3, at most 1000 |
 
 ## Output Schema
 
@@ -44,11 +51,13 @@ Unsupervised ADMIXTURE (Alexander, Novembre & Lange 2009): random start, five FR
 | `populations[]` | object | `populationId`, `alleleFrequencies` (null for a SNP without genotypes) |
 | `logLikelihood` | number | Eq. 2 without binomial coefficients (as ADMIXTURE prints it) |
 | `iterations`, `converged` | integer, boolean | Main-algorithm iterations |
+| `objective` | number | `logLikelihood` minus the penalty |
+| `crossValidationError`, `crossValidationFoldErrors` | number, number[] | Cross-validation only |
 | `blockSize` | integer | Bootstrap only |
 
 ## Errors
 
-No individuals, unequal genotype lengths, an individual without any genotype, K below 2, negative options, an unknown `algorithm`, or a bootstrap without a usable block size.
+No individuals, unequal genotype lengths, an individual without any genotype, K below 1 or different from the number of labels, no labelled individual, negative options, `lambda` < 0 or `epsilon` outside (0, 1), a penalty with `em`, an unknown `algorithm`, a bootstrap without a usable block size, folds below 2 or above the number of genotypes, or a limit exceeded (populations 100, secantConditions 20, maxIterations 100000, bootstrapReplicates 10000, crossValidationFolds 100, crossValidationIterations 1000).
 
 ## Examples
 
@@ -64,7 +73,7 @@ No individuals, unequal genotype lengths, an individual without any genotype, K 
 
 **Response:**
 ```json
-{"items": [{"individualId": "a", "proportions": {"K1": 1e-05, "K2": 0.99999}}, {"individualId": "b", "proportions": {"K1": 1e-05, "K2": 0.99999}}, {"individualId": "c", "proportions": {"K1": 0.99999, "K2": 1e-05}}, {"individualId": "d", "proportions": {"K1": 0.99999, "K2": 1e-05}}], "populations": [{"populationId": "K1", "alleleFrequencies": [1e-05, 1e-05, 1e-05, 1e-05, 1e-05, 1e-05]}, {"populationId": "K2", "alleleFrequencies": [0.99999, 0.99999, 0.99999, 0.99999, 0.99999, 0.99999]}], "logLikelihood": -0.00096, "iterations": 2, "converged": true}
+{"items": [{"individualId": "a", "proportions": {"K1": 1e-05, "K2": 0.99999}}, {"individualId": "b", "proportions": {"K1": 1e-05, "K2": 0.99999}}, {"individualId": "c", "proportions": {"K1": 0.99999, "K2": 1e-05}}, {"individualId": "d", "proportions": {"K1": 0.99999, "K2": 1e-05}}], "populations": [{"populationId": "K1", "alleleFrequencies": [1e-05, 1e-05, 1e-05, 1e-05, 1e-05, 1e-05]}, {"populationId": "K2", "alleleFrequencies": [0.99999, 0.99999, 0.99999, 0.99999, 0.99999, 0.99999]}], "logLikelihood": -0.00096, "iterations": 2, "converged": true, "objective": -0.00096}
 ```
 
 ## Performance
@@ -75,6 +84,7 @@ No individuals, unequal genotype lengths, an individual without any genotype, K 
 ## References
 
 - Alexander, D. H., Novembre, J., Lange, K. (2009). Fast model-based estimation of ancestry in unrelated individuals. *Genome Research* 19(9):1655–1664.
+- Alexander, D. H., Lange, K. (2011). Enhancements to the ADMIXTURE algorithm for individual ancestry estimation. *BMC Bioinformatics* 12:246.
 - Zhou, H., Alexander, D., Lange, K. (2011). A quasi-Newton acceleration for high-dimensional optimization algorithms. *Statistics and Computing* 21:261–273.
 
 ## See Also
