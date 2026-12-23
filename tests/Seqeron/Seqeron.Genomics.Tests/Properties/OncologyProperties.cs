@@ -3067,16 +3067,15 @@ public class OncologyProperties
             : OncologyAnalyzer.MsiStatus.MSS;
 
     /// <summary>
-    /// INV-04 Bethesda oracle, transcribed literally from Boland et al. (1998): depends ONLY on the
-    /// absolute unstable-marker count — ≥2 ⇒ MSI-H, exactly 1 ⇒ MSI-L, 0 ⇒ MSS — irrespective of the
-    /// panel size (confirmed against <c>ClassifyBethesdaPanel</c>, which branches on the count alone).
+    /// INV-04 Bethesda oracle from the NCI workshop (Boland et al. 1998): 0 ⇒ MSS; reference panel (≤5
+    /// markers) ≥2 ⇒ MSI-H else MSI-L; larger panels MSI-H iff the unstable fraction is ≥30% (10·u ≥ 3·n).
     /// </summary>
-    private static OncologyAnalyzer.MsiStatus ExpectedBethesdaStatus(int unstableMarkers) =>
-        unstableMarkers >= 2
-            ? OncologyAnalyzer.MsiStatus.MSI_High
-            : unstableMarkers == 1
-                ? OncologyAnalyzer.MsiStatus.MSI_Low
-                : OncologyAnalyzer.MsiStatus.MSS;
+    private static OncologyAnalyzer.MsiStatus ExpectedBethesdaStatus(int unstableMarkers, int totalMarkers) =>
+        unstableMarkers == 0
+            ? OncologyAnalyzer.MsiStatus.MSS
+            : (totalMarkers > 5 ? 10 * unstableMarkers >= 3 * totalMarkers : unstableMarkers >= 2)
+                ? OncologyAnalyzer.MsiStatus.MSI_High
+                : OncologyAnalyzer.MsiStatus.MSI_Low;
 
     // -------------------------------------------------------------------------
     // Generators
@@ -3115,7 +3114,7 @@ public class OncologyProperties
 
     /// <summary>
     /// Generates a contract-valid Bethesda count pair (u, total) with total ≥ 1 and 0 ≤ u ≤ total,
-    /// over panel sizes both equal to and different from the classical 5 (so the count-only rule is probed).
+    /// over panel sizes both equal to and different from the classical 5 (so both the count rule and the large-panel rule are probed).
     /// </summary>
     private static Arbitrary<(int unstable, int total)> BethesdaArbitrary() =>
         (from total in Gen.Choose(1, 20)
@@ -3226,37 +3225,36 @@ public class OncologyProperties
     }
 
     // -------------------------------------------------------------------------
-    // INV-04: Bethesda categorical = f(count only): ≥2→MSI-H, 1→MSI-L, 0→MSS
+    // INV-04: Bethesda categorical: count rule on ≤5 markers, ≥30% fraction rule above
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-04: <c>ClassifyBethesdaPanel(u,total)</c> equals the independent count-only oracle
-    /// (≥2 ⇒ MSI-H, 1 ⇒ MSI-L, 0 ⇒ MSS) over random valid (u,total). Confirms the result depends on the
-    /// absolute unstable count alone, irrespective of the panel size.
+    /// INV-04: <c>ClassifyBethesdaPanel(u,total)</c> equals the independent oracle
+    /// over random valid (u,total), covering both the reference-panel and the large-panel rule.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Msi_Bethesda_MatchesCountOnlyOracle()
+    public Property Msi_Bethesda_MatchesPanelOracle()
     {
         return Prop.ForAll(BethesdaArbitrary(), p =>
         {
             var actual = OncologyAnalyzer.ClassifyBethesdaPanel(p.unstable, p.total);
-            var expected = ExpectedBethesdaStatus(p.unstable);
+            var expected = ExpectedBethesdaStatus(p.unstable, p.total);
             return (actual == expected)
                 .Label($"u={p.unstable}, total={p.total}: actual={actual}, oracle={expected}");
         });
     }
 
     /// <summary>
-    /// INV-04 (count independence): for the SAME unstable count, two different (valid) panel sizes give the
-    /// SAME Bethesda status — proving the classification ignores the total.
+    /// INV-04 (count rule): within the reference panel (≤5 markers) the same unstable count gives the same
+    /// status for any valid panel size.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Msi_Bethesda_IsIndependentOfPanelSize()
+    public Property Msi_Bethesda_ReferencePanel_DependsOnCountOnly()
     {
         var gen =
-            from u in Gen.Choose(0, 20)
-            from t1 in Gen.Choose(u <= 0 ? 1 : u, 25)
-            from t2 in Gen.Choose(u <= 0 ? 1 : u, 25)
+            from u in Gen.Choose(0, 5)
+            from t1 in Gen.Choose(u <= 0 ? 1 : u, 5)
+            from t2 in Gen.Choose(u <= 0 ? 1 : u, 5)
             select (u, t1, t2);
 
         return Prop.ForAll(gen.ToArbitrary(), t =>
