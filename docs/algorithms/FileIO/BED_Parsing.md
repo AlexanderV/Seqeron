@@ -158,6 +158,9 @@ exonEnd   = exonStart + blockSizes[i]
 - `BedParser.CalculateStatistics(...)`, `Sort(...)`, `CalculateCoverage(...)`, `WriteToStream(...)`: Statistics, ordering, coverage, and writing utilities.
 - [BigBedReader.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs): `BigBedReader.Open(path)` / `new BigBedReader(stream)`; `Chromosomes`, `AutoSql`, `FieldCount`, `DefinedFieldCount`, `ItemCount`; `ReadItems()` / `Query(chrom, start, end)` (raw columns) and `ReadRecords()` / `QueryRecords(...)` (`BedRecord`).
 
+Indexed region queries on BGZF-compressed BED files with a tabix or CSI index return the raw lines through
+`TabixReader` (see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
+
 ### 5.2 Current Behavior
 
 - Chromosome names are exact identifiers (ordinal, case-sensitive) in every filter, interval operation, statistic and in `Sort`, as in bedtools; `Sort` orders by chromosome in byte order, then chromStart, then chromEnd (BEDv1: `LC_ALL=C sort -k1,1 -k2,2n -k3,3n`).

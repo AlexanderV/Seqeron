@@ -148,6 +148,9 @@ The repository uses these attribute-parsing rules:
 - `GffParser.CalculateStatistics(...)`, `WriteToStream(...)`, `WriteToFile(...)`: Statistics and output helpers.
 - `GffParser.ExtractSequence(...)`, `MergeOverlapping(...)`: Sequence extraction and interval merge helpers.
 
+Indexed region queries on BGZF-compressed GFF files with a tabix or CSI index return the raw lines through
+`TabixReader` (see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
+
 ### 5.2 Current Behavior
 
 `Auto`: `##gff-version 3*` selects GFF3, `##gff-version 2*` GFF2. Without the directive, the first feature line with a non-empty, non-`.` column 9 decides: a leading `tag=` is GFF3; otherwise `gene_id`/`transcript_id` means GTF, anything else GFF2. Until then lines are read as GFF3. GFF3 requires nine columns (`TryParseGff3Line`). `FilterBySeqid`/`FilterByRegion` compare sequence IDs exactly; an inverted region throws. `ExtractSequence` clips to the reference, reverse-complements `-` features with the IUPAC complement keeping case (`bedtools getfasta -s`), and has a `circular` overload.
