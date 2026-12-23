@@ -5,7 +5,7 @@
 **Algorithm:** PROSITE Pattern Matching
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-02-12
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -49,6 +49,9 @@
 |--------|-------|------|-------|
 | `ConvertPrositeToRegex(prositePattern)` | ProteinMotifFinder | **Canonical** | Converts PROSITE notation to regex |
 | `FindMotifByProsite(sequence, pattern, name)` | ProteinMotifFinder | **Canonical** | End-to-end PROSITE matching |
+| `ReadPrositeEntries(reader)` | ProteinMotifFinder | **Canonical** | Entries of a `prosite.dat` text |
+| `SelectPrositePatterns(entries, options)` | ProteinMotifFinder | **Canonical** | Entry selection (`-s`, `-p`) |
+| `FindPrositeEntryMatches(sequence, entries, options)` | ProteinMotifFinder | **Canonical** | Scan against the entries (`ps_scan -r -d`) |
 
 ---
 
@@ -130,6 +133,22 @@ Reference: ps_scan.pl `prositeToRegexp` + `scanPattern` (user-pattern mode `pros
 | P7 | `FindMotifByProsite_AmbiguityAlternatives_DoNotChangeScore` | Score/EValue equal to plain-regex scan |
 | P8 | `ConvertPrositeToRegex_MalformedSyntax_Throws` | `?`, `+`, `(3)-A`, `A-(3)`, `x(2)(3)`, unterminated/empty brackets, bad ranges → FormatException |
 
+### 4.5 Scan against a PROSITE data file (2026-12 review)
+
+Reference: `ps_scan.pl` 1.91 run as a program on `TestData/Prosite/prosite_excerpt.dat` (four PROSITE 2026_04 entries with
+attribution and four synthetic ones); oracle `tools/review/oracles/B14/prosite_database_ps_scan_oracle.py`.
+
+| ID | Test | Expected |
+|----|------|----------|
+| D1 | `ReadPrositeEntries_Excerpt_ReturnsEntriesInFileOrder` | all fields of the 8 entries; header block skipped; multi-line `DE` / `PA` joined |
+| D2 | `ReadPrositeEntries_WindowsLineEndings_GiveTheSameEntries`, `_NoEntries_ReturnsNothing`, `_OtherEntryType_IsKeptButNotScanned` | as named |
+| D3 | `ReadPrositeEntries_Malformed_Throws` (6 cases) | `FormatException`: truncated, no `AC` / `ID` / `PA`, no entry type |
+| D4 | `FindPrositeEntryMatches_EqualsPsScan` (12 option sets × 7 sequences) | hit list of `ps_scan.pl` in its order |
+| D5 | `FindPrositeEntryMatches_Hit_CarriesEntryIdentityAndPatternStatistics` | name = ID, pattern = accession, score and E-value of the pattern |
+| D6 | `FindPrositeEntryMatches_UnknownAccession_ThrowsAtCallTime`, `_ProfileAccession_Throws` | `ArgumentException` (ps_scan stops with an error) |
+| D7 | `FindPrositeEntryMatches_NoSequence_ReturnsNothing`, `_MalformedPattern_NamesTheEntry` | empty; `FormatException` with the accession |
+| D8 | `SelectPrositePatterns_LeavesOutProfilesAndFlaggedEntries` | 7 patterns; 4 with `-s` |
+
 ---
 
 ## 5. Audit of Existing Tests
@@ -182,6 +201,7 @@ The former `*`-rejection tests were replaced by P1/P2 (ps_scan supports `*`); `?
 | File | Role | Test Count |
 |------|------|------------|
 | `ProteinMotifFinder_PrositePattern_Tests.cs` | Canonical PROSITE tests | 35 |
+| `ProteinMotifFinder_PrositeDatabase_Tests.cs` | PROSITE data file (§4.5) | 102 |
 
 ---
 

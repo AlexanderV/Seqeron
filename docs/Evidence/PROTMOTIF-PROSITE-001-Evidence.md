@@ -256,3 +256,8 @@
 - **2026-02-12**: Initial documentation.
 - **2026-02-13**: Implemented `[G>]` C-terminus inside brackets (PS00267, PS00539). Removed all assumptions.
 - **2026-09-28**: Review 2026-09 — converter rewritten as the ps_scan `prositeToRegexp` tokenizer: `*` Kleene star supported, `X` = any, B/Z ambiguity handling in `FindMotifByProsite`, stricter malformed-syntax rejection. Cross-check vs ps_scan.pl: 3388/3388 identical hits (28 patterns × 70 sequences with B/Z/X).
+- **2026-12-23**: Review 2026-09 (B14, WP7): scan against a caller-supplied `prosite.dat`.
+  - Sources opened: `prosite.dat` release 2026_04 (04-Nov-2026; 2763 entries: 1311 `PATTERN`, 1452 `MATRIX`; 34 with `SKIP-FLAG=TRUE`; no `TAXO-RANGE` or `MAX-REPEAT` line); `ps_scan.pl` 1.91 (`parseProsite`, `processMotif`, `main`, `scanPattern`; raw.githubusercontent.com/ebi-pf-team/interproscan). The User Manual page answered HTTP 503 on this date.
+  - Behaviour taken from `ps_scan.pl`: `-s` also removes flagged entries named with `-p`; an unknown accession stops the run; `PP` post-processing lines occur in profile entries only and do not affect patterns; without `-x` the residue sets accept X and hits with an X on them are dropped (`A-C(1,3)` on `ACX`: no hit, with `-x 0` `AC`).
+  - Cross-check, `ps_scan.pl` run as a program against `FindPrositeEntryMatches` on 1206 human sequences, same hits in the same order: `-r` 49 956; `-x 0` 49 971; `-s` 3377; `-s -x 2` 3512; `-s -x -1` 3512; `-s -g` 3389; `-s -g -v` 3376; `-s -i` 3421; `-s -p PS00016 -p PS00001 -p PS00028` 1955; `-i -p PS00022 -p PS01186 -p PS00539 -p PS00267` 18.
+  - Test data: `TestData/Prosite/prosite_excerpt.dat` quotes four entries with attribution; the database is not in the repository (CC BY-NC-ND 4.0).

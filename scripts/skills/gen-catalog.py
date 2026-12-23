@@ -72,7 +72,7 @@ EXPECTED_COUNTS = {
     "sequence": 35,
     "parsers": 41,
     "alignment": 79,
-    "analysis": 144,
+    "analysis": 145,
     "annotation": 131,
     "chromosome": 69,
     "metagenomics": 19,
@@ -80,7 +80,7 @@ EXPECTED_COUNTS = {
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 626
+EXPECTED_TOTAL = 627
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

@@ -2316,6 +2316,53 @@ public class AnalysisTools
         return new FindProteinMotifsResult(items);
     }
 
+    [McpServerTool(Name = "scan_prosite_database", Title = "Protein — Scan with a PROSITE Data File", ReadOnly = true)]
+    [Description("Scan a protein sequence against the patterns of a prosite.dat file on the server's disk, as ps_scan.pl -r -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0; download it from ftp.expasy.org/databases/prosite). Set skipFrequent=true for functional annotation: it leaves out motifs that match almost any protein. Profile entries are not scanned; profilesNotScanned counts them. Positions are 0-based inclusive.")]
+    public static ScanPrositeDatabaseResult ScanPrositeDatabase(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Path of the PROSITE data file (prosite.dat format); must exist.")] string databasePath,
+        [Description("ps_scan -s: leave out entries flagged SKIP-FLAG=TRUE (frequent, unspecific motifs), also when named in accessions (default false, as ps_scan).")] bool skipFrequent = false,
+        [Description("ps_scan -p: scan only these PROSITE accessions, e.g. [\"PS00028\"]. Default: all patterns.")] string[]? accessions = null,
+        [Description("ps_scan -g: ranges (n,m) take as few residues as possible (default false).")] bool nonGreedy = false,
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false,
+        [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found).")] int? maxUnknownResidues = null)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+        if (string.IsNullOrWhiteSpace(databasePath))
+            throw new ArgumentException("databasePath cannot be null or empty", nameof(databasePath));
+        if (!File.Exists(databasePath))
+            throw new ArgumentException($"PROSITE data file not found: '{databasePath}'", nameof(databasePath));
+
+        List<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntry> entries;
+        using (var reader = new StreamReader(databasePath))
+            entries = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.ReadPrositeEntries(reader).ToList();
+        if (entries.Count == 0)
+            throw new ArgumentException($"No PROSITE entries in '{databasePath}'", nameof(databasePath));
+
+        var options = new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeDatabaseScanOptions(
+            skipFrequent, accessions, nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues);
+        var candidates = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+            .SelectPrositePatterns(entries, options with { SkipFrequentMotifs = false });
+        var scanned = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SelectPrositePatterns(entries, options);
+        var byAccession = scanned.DistinctBy(e => e.Accession).ToDictionary(e => e.Accession);
+
+        var hits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+            .FindPrositeEntryMatches(proteinSequence, entries, options)
+            .Select(m =>
+            {
+                var entry = byAccession[m.Pattern];
+                return new PrositeDatabaseHitItem(m.Start, m.End, m.Sequence, m.Pattern, m.MotifName,
+                    entry.Description, entry.Documentation, entry.SkipFlag, m.Score, m.EValue);
+            })
+            .ToArray();
+        int profiles = accessions is { Length: > 0 }
+            ? 0
+            : entries.Count(e => e.Type == global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntryType.Profile);
+        return new ScanPrositeDatabaseResult(entries.Count, scanned.Count, candidates.Count - scanned.Count, profiles, hits);
+    }
+
     [McpServerTool(Name = "prosite_to_regex", Title = "Protein — PROSITE → Regex", ReadOnly = true)]
     [Description("Translate a PROSITE pattern string to a .NET regex string.")]
     public static PrositeRegexResult PrositeToRegex(

@@ -6,11 +6,11 @@
 | Test Unit ID | PROTMOTIF-PROSITE-001 |
 | Related Projects | Seqeron.Genomics |
 | Implementation Status | Complete (pattern syntax + ps_scan matching semantics) |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-PROSITE pattern matching in this repository converts PROSITE pattern syntax into .NET regular expressions and then searches protein sequences with the converted regex. The focus is the formal PROSITE pattern language itself, including anchors, exclusions, repetitions, and the rare `[G>]` C-terminal bracket form documented by PROSITE. Matching is deterministic and case-insensitive and reproduces the PROSITE reference scanner `ps_scan.pl` (ScanProsite): the tokenizing grammar of `prositeToRegexp` (including the extended-syntax Kleene star `*` and IUBMB `B`/`Z` ambiguity handling) and the default greedy / overlap / no-include scan of `scanPattern`. This document is limited to pattern syntax and matching behavior, not PROSITE profile or database services.
+PROSITE pattern matching in this repository converts PROSITE pattern syntax into .NET regular expressions and then searches protein sequences with the converted regex. The focus is the formal PROSITE pattern language itself, including anchors, exclusions, repetitions, and the rare `[G>]` C-terminal bracket form documented by PROSITE. Matching is deterministic and case-insensitive and reproduces the PROSITE reference scanner `ps_scan.pl` (ScanProsite): the tokenizing grammar of `prositeToRegexp` (including the extended-syntax Kleene star `*` and IUBMB `B`/`Z` ambiguity handling) and the default greedy / overlap / no-include scan of `scanPattern`. A caller-supplied `prosite.dat` can be scanned as a whole (§4.4). PROSITE profiles are outside this document.
 
 ## 2. Scientific / Formal Basis
 
@@ -93,15 +93,44 @@ The core model has two stages. First, parse the PROSITE pattern from left to rig
 | `ConvertPrositeToRegex(...)` | `O(p)` | `O(p)` | `p` = PROSITE pattern length; the parser is a single left-to-right pass |
 | `FindMotifByProsite(...)` | `O(p + scan)` | `O(k)` | `k` = number of matches; after `O(p)` conversion, matching is delegated to the regex search helper |
 
+### 4.4 Scan against a PROSITE data file
+
+`ReadPrositeEntries(reader)` reads the entries of a `prosite.dat` text and `FindPrositeEntryMatches(protein, entries, options)`
+scans the protein with each pattern entry in file order, as `ps_scan.pl -r -d prosite.dat` does.
+
+| Line | Field | Rule (ps_scan `parseProsite`) |
+|------|-------|-------------------------------|
+| `ID   name; TYPE.` | `Id`, `Type` | `PATTERN`, `MATRIX` (profile), other |
+| `AC   PSnnnnn;` | `Accession` | |
+| `DE` | `Description` | lines joined with a space |
+| `PA` | `Pattern` | lines joined, final period removed |
+| `CC   /SKIP-FLAG=TRUE;` | `SkipFlag` | frequent, unspecific motif |
+| `CC   /TAXO-RANGE=…;` | `TaxonomicRange` | information only: ps_scan does not filter by it, and release 2026_04 has no such line |
+| `DO   PDOCnnnnn;` | `Documentation` | |
+| `//` | end of entry | |
+
+| Option | ps_scan | Default |
+|--------|---------|---------|
+| `SkipFrequentMotifs` | `-s`; also removes a flagged entry that is named in `Accessions` | off |
+| `Accessions` | `-p PSnnnnn`; unknown accessions and profile accessions are errors | all patterns |
+| `NonGreedy`, `NoOverlaps`, `AllowIncludes` | `-g`, `-v`, `-i` | off |
+| `MaxUnknownResidues` | `-x`; `null` = option not given | `null` |
+
+`null` and 0 differ for `MaxUnknownResidues`. Without `-x`, ps_scan adds `X` to every accepted residue set and then drops the hits
+that used one; with `-x 0` it does not add it. `A-C(1,3)` on `ACX` gives no hit without `-x` and `AC` with `-x 0`.
+
+The PROSITE data file is not part of this repository (CC BY-NC-ND 4.0); it is at https://ftp.expasy.org/databases/prosite/prosite.dat.
+
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [ProteinMotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs)
+**Implementation location:** [ProteinMotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs), [ProteinMotifFinder.PrositeDatabase.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs)
 
 - `ProteinMotifFinder.ConvertPrositeToRegex(string)`: translates PROSITE notation into a .NET regex string (residue letters literal).
 - `ProteinMotifFinder.ConvertPrositeToRegex(string, bool matchAmbiguityCodes)`: same grammar; `true` adds the ps_scan B/Z ambiguity alternatives.
 - `ProteinMotifFinder.FindMotifByProsite(string, string, string)`: converts in ambiguity mode and scans with the ps_scan defaults; the overload with `PrositeScanOptions` sets `-g`, `-v`, `-i`, `-x`.
+- `ProteinMotifFinder.ReadPrositeEntries(TextReader)`, `.SelectPrositePatterns(...)`, `.FindPrositeEntryMatches(...)`: PROSITE data file (§4.4).
 - `ProteinMotifFinder.FindMotifByPattern(string, string, string, string)`: supplies the overlap-aware regex matcher used by the end-to-end PROSITE helper.
 
 ### 5.2 Current Behavior
@@ -127,14 +156,16 @@ Repository-specific behavior confirmed by source and tests:
 
 **Intentionally simplified:**
 
-- The helper covers PROSITE pattern syntax only; **consequence:** PROSITE profile or matrix entries are outside the scope of this implementation.
+- Only pattern entries are scanned; **consequence:** the profile (`MATRIX`) entries, 1452 of 2763 in release 2026_04, give no hits (ps_scan `-r`).
+- `ReadPrositeEntries` throws `FormatException` for an entry without `ID`, `AC` or `PA` line and for a truncated file; ps_scan drops such entries silently.
 - `Score` and `EValue` are not `ps_scan` output (it prints none for pattern hits); see Pattern_Matching_Methods.md §2.2.
 - Conversion targets .NET regex constructs directly; matching was cross-checked hit-for-hit against ps_scan.pl (28 patterns incl. PS00001/4/5/6/7/8/9/16/17/18/28/29/267/539, `*`, B/Z/X, × 70 sequences with B/Z/X: 3388/3388 identical hits).
 - ps_scan's `-g`, `-v`, `-i` and `-x` are options (`PrositeScanOptions`); 61 440 / 61 440 option/sequence/pattern combinations identical to `ps_scan.pl` 1.91.
+- Data file scan: `prosite.dat` 2026_04 (1311 patterns) on 1206 human sequences (half with B/Z/X substitutions) gives the 49 956 hits of `ps_scan.pl -r -d`, in the same order; also identical with `-s`, `-g`, `-v`, `-i`, `-x 0`, `-x 2`, `-x -1` and `-p` (10 runs).
 
 **Not implemented:**
 
-- PROSITE profile matching or database-backed annotation workflows; **users should rely on:** external ScanProsite or related PROSITE tooling.
+- PROSITE profile matching, and the profile-based evaluation of pattern hits (ps_scan `-b evaluator.dat`); **users should rely on:** ps_scan with pfscan, or Pfam profiles with `Plan7ProfileHmm.HmmSearch`.
 - Alternate output conventions such as 1-based coordinates; **users should rely on:** no current alternative in this repository.
 
 ## 6. Edge Cases and Limitations
@@ -151,7 +182,7 @@ Repository-specific behavior confirmed by source and tests:
 
 ### 6.2 Limitations
 
-This helper is a syntax converter plus regex search wrapper. It does not implement PROSITE profile scanning, does not fetch entries from an external catalog, and does not provide ScanProsite-specific result metadata. It should therefore be used when the task is explicit PROSITE pattern matching rather than full PROSITE annotation.
+PROSITE profiles are not scanned and nothing is downloaded: the caller supplies the data file. A protein without pattern hits can still contain a PROSITE domain that is described by a profile only.
 
 ## 8. References
 
@@ -161,3 +192,4 @@ This helper is a syntax converter plus regex search wrapper. It does not impleme
 4. De Castro E, Sigrist CJA, Gattiker A, et al. ScanProsite. Nucleic Acids Research. https://doi.org/10.1093/nar/gkl124
 5. PROSITE PS00267. Tachykinin family signature. https://prosite.expasy.org/PS00267
 6. PROSITE PS00539. Pyrokinins signature. https://prosite.expasy.org/PS00539
+7. ps_scan.pl 1.91 (`parseProsite`, `processMotif`, `scanPattern`). https://raw.githubusercontent.com/ebi-pf-team/interproscan/master/core/jms-implementation/support-mini-x86-32/bin/prosite/ps_scan.pl

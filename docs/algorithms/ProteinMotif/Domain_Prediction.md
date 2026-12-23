@@ -139,6 +139,7 @@ Repository-specific behavior confirmed by source and tests:
 **Not implemented:**
 
 - SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domain detection; these are weight-matrix **profiles** with no deterministic pattern and are intentionally not reproduced as a fabricated regex; **users should rely on:** `FindDomainsByHmm` (Pfam PF00018/PF00595).
+- The other PROSITE pattern entries; **users should rely on:** `FindPrositeEntryMatches` with a downloaded `prosite.dat` (PROSITE_Pattern_Matching.md §4.4).
 - Full Pfam or InterPro profile-HMM searches (trained models, not bundled); **users should rely on:** external domain annotation tools.
 - Domain-boundary refinement beyond the matched signature span; **users should rely on:** no current alternative in this repository.
 

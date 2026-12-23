@@ -92,7 +92,7 @@ The formal model for this document is exact pattern occurrence search: given a p
 | Score | Sum of per-position information content terms from the regex allowed-count model |
 | E-value | (N − L + 1)·Π P(position), P = summed Swiss-Prot frequency of the accepted residues; one position for a terminus-anchored hit (Pattern_Matching_Methods.md §2.2) |
 | Pattern library | `CommonMotifs` maps each accession or mnemonic ID to `Accession`, `Name`, `Pattern`, `RegexPattern`, and `Description` |
-| Current motif families | PROSITE entries `PS00001`, `PS00004`, `PS00005`, `PS00006`, `PS00007`, `PS60007`, `PS00008`, `PS00009`, `PS00016`, `PS00017`, `PS00018`, `PS00028`, `PS00029`, plus literature-based `NLS1`, `NES1`, `SIM1`, `WW1`, and `SH3_1` |
+| Current motif families | PROSITE entries `PS00001`, `PS00004`, `PS00005`, `PS00006`, `PS00007`, `PS60007`, `PS00008`, `PS00009`, `PS00016`, `PS00017`, `PS00018`, `PS00028`, `PS00029`, plus literature-based `NLS1`, `NES1`, `SIM1`, `SIM2`, `WW1`, `SH3_1`, and `SH3_2` |
 
 ### 4.3 Complexity
 
@@ -118,7 +118,7 @@ Repository-specific behavior confirmed by source and tests:
 - `FindMotifByPattern(...)` resumes one residue after each hit, so overlapping occurrences are returned when the pattern allows them; a hit lying entirely inside the previously reported hit (possible only for variable-length patterns such as `x(2,3)`) is suppressed, as in ScanProsite's default. Cross-checked (2026-09) hit-for-hit against the original `ps_scan.pl` `scanPattern` on 350 random proteins × the 17 catalog patterns of that time (5593 hits, identical with `-x 0`).
 - Returned coordinates are inclusive 0-based indexes, and `Sequence` is the exact uppercased substring at `[Start..End]`.
 - Invalid regex input is swallowed and yields no matches instead of throwing.
-- `FindCommonMotifs(...)` scans the repository's fixed in-source `CommonMotifs` dictionary, which includes both PROSITE entries and the non-PROSITE entries `NLS1`, `NES1`, `SIM1`, `WW1`, and `SH3_1`.
+- `FindCommonMotifs(...)` scans the repository's fixed in-source `CommonMotifs` dictionary, which includes both PROSITE entries and the non-PROSITE entries `NLS1`, `NES1`, `SIM1`, `SIM2`, `WW1`, `SH3_1`, and `SH3_2`.
 - `Score` is the information content of the hit; `EValue` uses the Swiss-Prot residue composition.
 - Current tests explicitly validate that the stored `PS00007` and `PS00018` definitions match the official PROSITE entries.
 
@@ -138,7 +138,7 @@ Repository-specific behavior confirmed by source and tests:
 
 **Not implemented:**
 
-- Live synchronization with the full PROSITE catalog; **users should rely on:** external PROSITE or ScanProsite resources.
+- Live synchronization with the full PROSITE catalog; **users should rely on:** `FindPrositeEntryMatches` with a downloaded `prosite.dat` (see PROSITE_Pattern_Matching.md §4.4).
 - Profile- or HMM-based motif scoring; **users should rely on:** no current alternative in this repository.
 
 ### 5.4 Deviations and Assumptions

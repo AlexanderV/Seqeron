@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "scan_prosite_database",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L162",
+  "description": "Scan a protein sequence against the patterns of a prosite.dat file on the server's disk, as ps_scan.pl -r -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Profile entries are not scanned; profilesNotScanned counts them. Positions are 0-based inclusive.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "proteinSequence": {
+        "type": "string",
+        "description": "Protein sequence",
+        "minLength": 1
+      },
+      "databasePath": {
+        "type": "string",
+        "description": "Path of the PROSITE data file (prosite.dat format); must exist",
+        "minLength": 1
+      },
+      "skipFrequent": {
+        "type": "boolean",
+        "description": "ps_scan -s: leave out entries flagged SKIP-FLAG=TRUE, also when named in accessions (default false).",
+        "default": false
+      },
+      "accessions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "ps_scan -p: scan only these PROSITE accessions. Default: all patterns."
+      },
+      "nonGreedy": {
+        "type": "boolean",
+        "description": "ps_scan -g: ranges (n,m) take as few residues as possible (default false).",
+        "default": false
+      },
+      "noOverlaps": {
+        "type": "boolean",
+        "description": "ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).",
+        "default": false
+      },
+      "allowIncludes": {
+        "type": "boolean",
+        "description": "ps_scan -i: also report hits that lie entirely inside the previous hit (default false).",
+        "default": false
+      },
+      "maxUnknownResidues": {
+        "type": "integer",
+        "description": "ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found)."
+      }
+    },
+    "required": [
+      "proteinSequence",
+      "databasePath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "entriesRead": {
+        "type": "integer",
+        "description": "Entries in the file"
+      },
+      "patternsScanned": {
+        "type": "integer",
+        "description": "Pattern entries scanned"
+      },
+      "frequentPatternsSkipped": {
+        "type": "integer",
+        "description": "Pattern entries left out by skipFrequent"
+      },
+      "profilesNotScanned": {
+        "type": "integer",
+        "description": "Profile entries in the file (0 when accessions is given)"
+      },
+      "hits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "accession": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "documentation": {
+              "type": "string"
+            },
+            "skipFlag": {
+              "type": "boolean"
+            },
+            "score": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "sequence",
+            "accession",
+            "id",
+            "description",
+            "documentation",
+            "skipFlag",
+            "score",
+            "eValue"
+          ]
+        }
+      }
+    },
+    "required": [
+      "entriesRead",
+      "patternsScanned",
+      "frequentPatternsSkipped",
+      "profilesNotScanned",
+      "hits"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "databasePath cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "PROSITE data file not found"
+    },
+    {
+      "code": 1004,
+      "message": "No PROSITE entries in the file"
+    },
+    {
+      "code": 1005,
+      "message": "PROSITE entries not found, or a requested entry is not a pattern"
+    },
+    {
+      "code": 1006,
+      "message": "Malformed entry, truncated file or invalid pattern syntax"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Specific patterns only",
+      "input": {
+        "proteinSequence": "YKCPECGKSFSQSSNLQKHQRTHTGEKP",
+        "databasePath": "/data/prosite.dat",
+        "skipFrequent": true
+      },
+      "output": {
+        "hits": [
+          {
+            "start": 2,
+            "end": 22,
+            "sequence": "CPECGKSFSQSSNLQKHQRTH",
+            "accession": "PS00028",
+            "id": "ZINC_FINGER_C2H2_1",
+            "skipFlag": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "One entry",
+      "input": {
+        "proteinSequence": "MKRGDNFTAACCCRGDPKPQQFFGLM",
+        "databasePath": "/data/prosite.dat",
+        "accessions": [
+          "PS00016"
+        ]
+      },
+      "output": {
+        "patternsScanned": 1,
+        "hits": [
+          {
+            "start": 2,
+            "end": 4,
+            "accession": "PS00016"
+          },
+          {
+            "start": 13,
+            "end": 15,
+            "accession": "PS00016"
+          }
+        ]
+      }
+    }
+  ]
+}

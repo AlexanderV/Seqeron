@@ -60,6 +60,7 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein domains — any other family, from a Pfam / HMMER3 profile you supply | `hmmsearch` (`cutoff="ga"`) / `Plan7ProfileHmm.HmmSearch` |
 | Protein domains — C2H2 zinc finger, kinase ATP site, P-loop, WD signature (PROSITE pattern) | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
+| All PROSITE patterns, from a `prosite.dat` file you supply | `scan_prosite_database` (`skipFrequent=true`) / `ProteinMotifFinder.ReadPrositeEntries` + `.FindPrositeEntryMatches` |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
 | Compile a PROSITE pattern → regex | `prosite_to_regex` / `ProteinMotifFinder.ConvertPrositeToRegex` |
 | How many random hits a PROSITE pattern has | `prosite_expected_matches` / `ProteinMotifFinder.ExpectedRandomMatches` |
@@ -89,7 +90,7 @@ tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER
 
 ### (c) Structural / functional motifs → coiled-coils + domains + PROSITE
 1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28 (14/21/28), threshold?=0.5, weightCorePositions?) → coiled-coil intervals + probability; confirm charged or Gln-rich hits with `weightCorePositions=true`.
-2. **[MCP]** `find_protein_domains_hmm`(proteinSequence) → SH3 / PDZ / WD40 domains with E-values; `find_protein_domains`(proteinSequence) → PROSITE-pattern domains; `hmmsearch`(hmmText, targets, cutoff="ga") → any Pfam family; `find_protein_motifs`(proteinSequence) → common motifs.
+2. **[MCP]** `find_protein_domains_hmm`(proteinSequence) → SH3 / PDZ / WD40 domains with E-values; `find_protein_domains`(proteinSequence) → PROSITE-pattern domains; `hmmsearch`(hmmText, targets, cutoff="ga") → any Pfam family; `find_protein_motifs`(proteinSequence) → common motifs; `scan_prosite_database`(proteinSequence, databasePath, skipFrequent=true) → every PROSITE pattern of a local `prosite.dat` (profiles are not scanned).
 3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first; `prosite_expected_matches`(prositePattern, residueCount=protein length) tells how many hits chance alone gives.
 - **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomainHitsByHmm(...)` · `.FindDomains(...)` · `Plan7ProfileHmm.ParseAll(...)` + `.HmmSearch(...)` · `ProteinMotifFinder.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.
 - **Cross-check:** confirm a PROSITE hit's residue span against `prosite_to_regex` before interpreting.
