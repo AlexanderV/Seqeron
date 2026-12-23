@@ -79,7 +79,9 @@
 4. **Same therapy** (`keepHighestLevelForSameTreatments`, `getOnlyHighestLevelEvidences`): exact tumor type and resistance rows first, then the highest level, R2 beside it (`INFO_LEVELS`); sensitivity for the exact alteration beats R1 for a broader one; 3B ties by curated level, then most frequent tumor type.
 5. **FDA** (`FdaAlterationUtils.convertToFdaLevel`): 1, 2, R1 → Fda2; 3A, 3B, 4, R2 → Fda3.
 6. **Dx / Px definitions** (`LevelOfEvidence`): quoted in the XML documentation of the enums.
-7. **Sample** (`oncokb-annotator` `process_clinical_data`): highest level per axis over all variants; therapy counts over distinct variants, other counts over rows.
+7. **Sample** (`oncokb-annotator` `process_clinical_data`): highest level per axis over all variants; therapy counts over distinct variants, other counts over rows. SOMATIC_ONCOGENIC, GERMLINE_PATHOGENIC and RESISTANCE_MUTATIONS hold one entry per row, without merging; a structural variant is named by its FUSION column, else "A-B fusion" / "A intragenic deletion". Checked by running the unmodified function (commit 77521cd2) with `tools/review/oracles/B25/action_annotator_sample_oracle.py`.
+8. **Alteration names** (`ProteinChangeParser`, `annotateAlteration`): a name is tried as delins/ins/del, splice, range (mis, trunc, mut, dup, fs), frameshift, residue event, extension, silent, substitution, in this order; anything else has no position and consequence "NA". A supplied consequence wins unless it is "any", "protein_altering_variant", or missense for a residue without a variant.
+9. **Matching to curated alterations** (`AlterationBoImpl.findRelevantAlterationsSub`, `IndicatorUtils`): rules in §4.2 of the algorithm document. `FindRelevantAlterationsTest` needs the licensed database, so its 67 distinct rows are run on catalogues rebuilt from the names in the rows; the oncogenic effects are those the rows state or imply.
 
 ---
 
@@ -179,3 +181,5 @@ transcription of the reference methods (0 differences).
 
 - **2026-06-15**: Initial documentation.
 - **2026-12-23**: OncoKB server rules (tumor type, propagation, same therapy), Dx/Px, FDA, sample level, OncoTree.
+- **2026-12-23** (audit A10): sample variant lists and structural-variant names.
+- **2026-12-23** (audit A11): alteration names, matching to curated alterations.

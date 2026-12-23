@@ -516,6 +516,7 @@ public static partial class ComparativeGenomics
     /// <param name="minCoverage">Minimum coverage fraction for a qualifying hit (default 0.5).</param>
     /// <returns>The reciprocal best-hit ortholog pairs (an unordered matching: each gene appears at most once).</returns>
     /// <exception cref="ArgumentNullException">Either gene list is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
     public static IEnumerable<OrthologPair> FindOrthologs(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -536,6 +537,7 @@ public static partial class ComparativeGenomics
     /// <param name="minCoverage">Minimum coverage fraction for a qualifying hit (default 0.5).</param>
     /// <returns>Within-genome reciprocal best-hit paralog pairs (each unordered pair reported once).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="genes"/> is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence have the same id.</exception>
     public static IEnumerable<OrthologPair> FindParalogs(
         IReadOnlyList<Gene> genes,
         double minIdentity = DefaultMinIdentity,
@@ -544,6 +546,7 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(genes);
 
         var seqGenes = genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+        ThrowIfRepeatedGeneId(seqGenes, nameof(genes));
         if (seqGenes.Count < 2)
             return Array.Empty<OrthologPair>();
 
@@ -588,7 +591,8 @@ public static partial class ComparativeGenomics
     /// Returns the single best qualifying hit of <paramref name="query"/> among <paramref name="targets"/>.
     /// "Best" = maximum similarity score; ties are broken by larger coverage, then by ordinal gene id, so
     /// the best hit is unique and deterministic (Moreno-Hagelsieb &amp; Latimer 2008: sort hits by score,
-    /// break ties deterministically). A hit qualifies only when identity ≥ minIdentity and coverage ≥ minCoverage.
+    /// break ties deterministically). A hit qualifies only when the two genes share at least one 5-mer (a pair with no
+    /// similarity is not a hit, whatever the thresholds) and identity ≥ minIdentity and coverage ≥ minCoverage.
     /// </summary>
     private static (Gene hit, double identity, double coverage, int alignLen)? FindBestHit(
         Gene query,
@@ -606,7 +610,7 @@ public static partial class ComparativeGenomics
             var (identity, coverage, alignLen) = CalculateSequenceSimilarity(
                 query.Sequence!, target.Sequence!);
 
-            if (identity < minIdentity || coverage < minCoverage)
+            if (identity <= 0 || identity < minIdentity || coverage < minCoverage)
                 continue;
 
             if (best == null ||
@@ -631,13 +635,21 @@ public static partial class ComparativeGenomics
     /// <i>Science</i> 278:631–637). A one-directional best hit is NOT an ortholog.
     /// </summary>
     /// <remarks>
-    /// A candidate hit qualifies only when it passes the significance gate (identity ≥ <paramref name="minIdentity"/>
+    /// <para>
+    /// Similarity here is alignment-free (Jaccard index of the distinct 5-mer sets, forward strand, case-insensitive), so
+    /// this method is for coding sequences of closely related genomes. The criterion of the cited paper (BLASTP bit score,
+    /// E-value ≤ 1×10⁻⁶, ≥ 50% coverage, Smith-Waterman) on protein sequences is <see cref="FindOrthologsByAlignment"/>.
+    /// </para>
+    /// <para>
+    /// A candidate hit qualifies only when it shares at least one 5-mer with the query and passes the significance gate (identity ≥ <paramref name="minIdentity"/>
     /// and coverage ≥ <paramref name="minCoverage"/>, mapping the 1×10⁻⁶ E-value and ≥50% coverage gates of
     /// Moreno-Hagelsieb &amp; Latimer 2008). The best hit is the qualifying candidate with the maximum similarity
     /// score; ties are broken deterministically (larger coverage, then ordinal gene id) so the returned matching
     /// is unique and order-independent. Each returned pair carries the actual identity, coverage, and alignment
     /// length of the hit. This is the dedicated RBH entry point; <see cref="FindOrthologs"/> applies the same
-    /// criterion under the "orthologs" name.
+    /// criterion under the "orthologs" name. Gene ids identify genes within a genome, so a repeated id in one genome is
+    /// rejected (the same id may occur in both genomes).
+    /// </para>
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 (each must carry a non-empty <see cref="Gene.Sequence"/>).</param>
     /// <param name="genome2Genes">Genes of genome 2.</param>
@@ -645,6 +657,7 @@ public static partial class ComparativeGenomics
     /// <param name="minCoverage">Minimum coverage fraction for a qualifying hit (default 0.5, per the ≥50% gate).</param>
     /// <returns>The reciprocal best-hit pairs (an unordered matching: each gene appears at most once).</returns>
     /// <exception cref="ArgumentNullException">Either gene list is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
     public static IEnumerable<OrthologPair> FindReciprocalBestHits(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -656,6 +669,8 @@ public static partial class ComparativeGenomics
 
         var seqGenes1 = genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         var seqGenes2 = genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+        ThrowIfRepeatedGeneId(seqGenes1, nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(seqGenes2, nameof(genome2Genes));
 
         if (seqGenes1.Count == 0 || seqGenes2.Count == 0)
             return Array.Empty<OrthologPair>();
@@ -696,6 +711,20 @@ public static partial class ComparativeGenomics
         }
 
         return rbh;
+    }
+
+    /// <summary>
+    /// Best hits are recorded per gene id, so an id repeated within one genome would merge two genes (a pair reported twice,
+    /// another lost). Reciprocal-BLAST tools reject repeated identifiers (Cock et al. 2015, <c>blast_rbh.py</c>).
+    /// </summary>
+    private static void ThrowIfRepeatedGeneId(IReadOnlyList<Gene> genes, string paramName)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var gene in genes)
+        {
+            if (!ids.Add(gene.Id))
+                throw new ArgumentException($"Gene id '{gene.Id}' occurs more than once in one genome.", paramName);
+        }
     }
 
     /// <summary>

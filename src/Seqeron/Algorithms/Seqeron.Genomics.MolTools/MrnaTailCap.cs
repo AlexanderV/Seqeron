@@ -57,7 +57,7 @@ public sealed record PolyATailReport(
     IReadOnlyList<MrnaIssue> Issues);
 
 /// <summary>Start and tail analysis of an IVT template.</summary>
-public sealed record IvtTemplateReport(CapStartAnalysis Start, PolyATailReport Tail);
+public sealed record TailCapTemplateReport(CapStartAnalysis Start, PolyATailReport Tail);
 
 /// <summary>
 /// 5' cap compatibility of an IVT template start and poly(A) tail design / diagnostics for mRNA constructs.
@@ -336,12 +336,12 @@ public static class MrnaTailCap
     /// </summary>
     /// <exception cref="ArgumentNullException">Null template.</exception>
     /// <exception cref="ArgumentOutOfRangeException">tailLength outside 1..template length.</exception>
-    public static IvtTemplateReport AnalyzeTemplate(string templateCodingStrand, CapAnalogue? analogue, int tailLength)
+    public static TailCapTemplateReport AnalyzeTemplate(string templateCodingStrand, CapAnalogue? analogue, int tailLength)
     {
         ArgumentNullException.ThrowIfNull(templateCodingStrand);
         ArgumentOutOfRangeException.ThrowIfLessThan(tailLength, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(tailLength, templateCodingStrand.Length);
-        return new IvtTemplateReport(
+        return new TailCapTemplateReport(
             AnalyzeTranscriptionStart(templateCodingStrand, analogue),
             AnalyzeTail(templateCodingStrand[^tailLength..]));
     }

@@ -230,3 +230,13 @@ bedtools 2.31.1 on `chr1 3000000000 5000000000` and `chr1 4000000000 92233720368
 
 Sources: kent `src/lib/bigBed.c` (`bigBedIntervalQuery`), `bbiRead.c`, `cirTree.c`, `bPlusTree.c`, `utils/bigBedToBed`. Oracles: UCSC `bedToBigBed` v2.10 / `bigBedToBed` / `bigBedInfo` binaries. Differential run: 81 files (71,630 items; BED3, BED3+2, BED6, BED6+4, BED9, BED12; 1-200 chromosomes; `-blockSize` 2/4/256, `-itemsPerSlot` 1/3/512, with and without `-unc`), whole-file output, autoSql, records and 3,240 region queries equal to `bigBedToBed`, 0 differences. A field-by-field byte-swapped (big-endian) copy gives identical `bigBedToBed` output and is read identically.
 
+## 11. Audit R2-WP3 (A2-12, A2-13)
+
+- Zero-length widening: bedtools 2.31.1 (run; source `Record.cpp` `adjustZeroLength`). `merge` of `10-20, 20-20, 30-40` gives `10 21 / 30 40`; of `0-0, 1-5, 50-50` gives `-1 5 / 50 50`; `intersect` of those A records with `15-25` gives `15 20 / 20 20`, swapped `15 20 / 19 21`; `subtract` gives `10 15 / 30 40`, swapped `21 25`. Differential: 250 random inputs each for merge (-d -1/0/1/3), merge -s, intersect, intersect -s, subtract, 0 differences.
+- Strict score: `bedToBigBed` v2.10 rejects `1001, -1, 1.5, ., abc, +5, 1e2`, empty, `2147483648`, ` 5`; accepts `0, 1000, 007, -0, -00, 0000000001000`.
+- bigBed summaries: kent `bigBedSummary`, `bigBedNamedItems`, `bigBedInfo` and pyBigWig 0.3.30; kent `bbiRead.c` (`bbiSummaryArray`), `rangeTree.c`. 8 seeds x 1,000 summaries (all types, zoom and item paths, compressed and not, up to 60,000 items) and 40 name queries per file, 0 differences; pyBigWig header summary equal.
+- autoSql: AutoSql grammar (kent `asParse.c`), `basicBed.c` `loadAndValidateBed`; `bedToBigBed -as` on 2,400 random rows, 0 differences in accept/reject.
+
+## 12. Audit R2-WP4 (A2-15): bigBed writing
+
+Sources: kent `bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c` (raw.githubusercontent.com). Oracle: `tools/review/oracles/B20/writers_crosscheck.py bigbed` (UCSC `bedToBigBed` v2.10, `bigBedToBed`, `bigBedInfo`, pyBigWig 0.3.30): 43 cases (BED3-BED15 and BED6+4 with autoSql, 1-300 chromosomes, 1-100,000 items, zero-length and nested items, `-blockSize` 2-256, `-itemsPerSlot` 1-512, `-extraIndex`), every `-unc` file byte-identical; compressed files equal in `bigBedInfo`, `bigBedToBed`, pyBigWig entries and zoom records. Kent defects found: BED15 `expScores` truncated to the first value; zoom reduction `int` wrap (1999999500 -> 3705030704).
