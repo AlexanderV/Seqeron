@@ -410,18 +410,38 @@ public record MethylationFromBisulfiteReadsResult(
 /// <summary>Aligned sequencing read or fragment (0-based, half-open) for call_peaks.</summary>
 public record ReadIntervalDto(string Chromosome, int Start, int End, bool ReverseStrand = false);
 
-/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position).</summary>
+/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position). PeakId is the narrowPeak name suffix ("4", or "4a", "4b" with callSummits).</summary>
 public record CalledPeakDto(
-    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore);
+    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore,
+    string? PeakId = null);
+
+/// <summary>A broad region of call_peaks with broad = true (MACS3 broadPeak / gappedPeak).</summary>
+public record BroadPeakDto(
+    string Chromosome, int Start, int End, int PeakNumber, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore,
+    int Score, int ThickStart, int ThickEnd, IReadOnlyList<int> BlockSizes, IReadOnlyList<int> BlockStarts);
+
+/// <summary>A row of the call_peaks cutoff analysis table (MACS3 --cutoff-analysis).</summary>
+public record CutoffAnalysisRowDto(double PValueScore, double QValueScore, long PeakCount, long TotalLength, double AverageLength);
 
 /// <summary>A segment of the call_peaks score tracks.</summary>
 public record PeakTrackSegmentDto(
     string Chromosome, int Start, int End, double Treatment, double Lambda, double PValueScore, double QValueScore);
 
-/// <summary>Result of call_peaks.</summary>
+/// <summary>Result of call_peaks. BroadPeaks / CutoffAnalysis are null unless requested; UsedTreatmentTotal / UsedControlTotal are the tag counts after any down-sampling.</summary>
 public record CallPeaksResult(
     IReadOnlyList<CalledPeakDto> Peaks, double FragmentSize, int TagSize, long TreatmentTotal, long ControlTotal,
-    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track);
+    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track,
+    IReadOnlyList<BroadPeakDto>? BroadPeaks = null, IReadOnlyList<CutoffAnalysisRowDto>? CutoffAnalysis = null,
+    long UsedTreatmentTotal = 0, long UsedControlTotal = 0);
+
+/// <summary>Result of parse_alignment_reads: the intervals ready for call_peaks, plus the tag size MACS3 derives from the file.</summary>
+public record ParsedAlignmentReadsResult(IReadOnlyList<ReadIntervalDto> Reads, int TagSize, bool PairedEnd, int Count);
+
+/// <summary>A bedGraph row of compare_bedgraphs.</summary>
+public record BedGraphRecordDto(string Chromosome, int Start, int End, double Value);
+
+/// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
+public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
