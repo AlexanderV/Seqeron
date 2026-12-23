@@ -311,7 +311,8 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true,
+            pvs1: new VariantAnnotator.Pvs1Assessment(VariantAnnotator.EvidenceStrength.VeryStrong, "predicted to undergo NMD"));
 
         Assert.That(prediction.Classification,
             Is.EqualTo(VariantAnnotator.PathogenicityClass.Pathogenic)
@@ -372,7 +373,7 @@ public class VariantAnnotatorTests
             null, null, null, null, null);
 
         var prediction = VariantAnnotator.PredictPathogenicity(
-            annotation, inClinvar: true, clinvarSignificance: "Pathogenic");
+            annotation, inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("ClinVar"));
     }
@@ -633,4 +634,34 @@ public class VariantAnnotatorTests
     }
 
     #endregion
+
+    // VEP overlap: variantEnd >= regionStart && variantStart <= regionEnd; "-" is an empty allele, so an
+    // insertion (start = end + 1) needs both flanking bases inside the region.
+    [TestCase(99, "-", "A", false)]   // between 98 and 99: left of the region
+    [TestCase(100, "-", "A", false)]  // between 99 and 100: left flank outside
+    [TestCase(101, "-", "A", true)]   // between 100 and 101: inside
+    [TestCase(200, "-", "A", true)]   // between 199 and 200
+    [TestCase(201, "-", "A", false)]  // between 200 and 201: right flank outside
+    [TestCase(99, "A", "-", false)]   // one-base deletion before the region
+    [TestCase(99, "AC", "-", true)]   // deletes 99-100
+    [TestCase(100, "A", "AT", true)]  // padded: trimmed to an insertion between 100 and 101
+    public void AnnotateRegulatoryElements_UsesVepAlleleCoordinates(int position, string reference, string alternate, bool overlaps)
+    {
+        var variant = new VariantAnnotator.Variant("chr1", position, reference, alternate,
+            VariantAnnotator.ClassifyVariant(reference, alternate));
+        var regions = new[] { ("chr1", 100, 200, "enhancer", (string?)null, (double?)null, (IReadOnlyList<string>)new List<string>()) };
+
+        Assert.That(VariantAnnotator.AnnotateRegulatoryElements(variant, regions).Any(), Is.EqualTo(overlaps));
+    }
+
+    [Test]
+    public void AnnotateRegulatoryElements_NullArguments_ThrowEagerly()
+    {
+        var variant = new VariantAnnotator.Variant("chr1", 1, "A", "G", VariantAnnotator.VariantType.SNV);
+
+        Assert.Throws<ArgumentNullException>(() => VariantAnnotator.AnnotateRegulatoryElements(variant, null!));
+        Assert.Throws<ArgumentNullException>(() => VariantAnnotator.AnnotateRegulatoryElements(
+            variant with { Reference = null! },
+            Array.Empty<(string, int, int, string, string?, double?, IReadOnlyList<string>)>()));
+    }
 }

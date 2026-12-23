@@ -153,6 +153,16 @@ public class VariantCallerTests
         Assert.That(type, Is.EqualTo(MutationType.Transversion));
     }
 
+    // bcftools stats counts a base replaced by itself as neither a transition nor a transversion.
+    [TestCase("A", "A")]
+    [TestCase("g", "G")]
+    public void ClassifyMutation_SameBase_ReturnsOther(string reference, string alternate)
+    {
+        var variant = new Variant(0, reference, alternate, VariantType.SNP, 0);
+
+        Assert.That(VariantCaller.ClassifyMutation(variant), Is.EqualTo(MutationType.Other));
+    }
+
     [Test]
     public void ClassifyMutation_NonSnp_ReturnsOther()
     {

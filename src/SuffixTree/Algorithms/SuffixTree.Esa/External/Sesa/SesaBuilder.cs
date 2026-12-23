@@ -476,10 +476,11 @@ internal static class SesaBuilder
         DocMapTable? table = ingest.Table; // the record table of a FASTA input (null for every other input and for a FASTA without a record)
         long docMapRecords = table?.Count ?? 0, docMapNames = table?.NamesBytes ?? 0, docMapLength = table?.PayloadLength ?? 0;
         uint docMapCrc = table?.Crc ?? 0;
+        CollectionInfo? collection = ingest.Collection; // a FASTA input with a separator (work package S3.6): the COLLECTION section behind DOCMAP
         Hook(SesaHooks.Scanned);
         options.BetweenPasses?.Invoke();
         ChildCodec childCodec = ChildCodecFor(n, options.ChildCodec);
-        SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength);
+        SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength, collection is null ? 0 : CollectionSection.PayloadBytes);
         SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc, ingest.Identity, input.Description) : null;
         bool resumed = run?.Accepted == true;
         string scratchVolume = workRoot ?? directory;
@@ -688,6 +689,7 @@ internal static class SesaBuilder
             byte[] infoBytes = Encoding.UTF8.GetBytes(buildInfo);
             CheckBuildInfoFits(infoBytes.Length, plan.BuildInfoCapacity);
             WriteSection(container, plan.BuildInfoOffset, infoBytes, options.TextWindowBytes, counters);
+            if (collection is { } collectionInfo) WriteSection(container, plan.CollectionOffset, CollectionSection.Encode(collectionInfo), options.TextWindowBytes, counters);
             Hook(SesaHooks.InfoWritten);
             container.Complete(fsync: false);
             text.Dispose();
@@ -703,7 +705,7 @@ internal static class SesaBuilder
 
             Begin(EsaBuildPhase.Seal);
             t = Stopwatch.GetTimestamp();
-            SesaSection[] sections = BuildSections(plan, placed, info, primaryRow, buildInfo, infoBytes.Length, sums.Select(s => s.Crc).ToArray(), ranges, childCodec, docMapRecords, docMapNames);
+            SesaSection[] sections = BuildSections(plan, placed, info, primaryRow, buildInfo, infoBytes.Length, sums.Select(s => s.Crc).ToArray(), ranges, childCodec, docMapRecords, docMapNames, collection);
             var header = new SesaHeader
             {
                 TextLength = n,
@@ -995,6 +997,7 @@ internal static class SesaBuilder
             (SesaFormat.KindCounts, plan.CountsOffset, plan.CountsLength),
         };
         if (plan.DocMapLength > 0) list.Add((SesaFormat.KindDocMap, plan.DocMapOffset, plan.DocMapLength));
+        if (plan.CollectionLength > 0) list.Add((SesaFormat.KindCollection, plan.CollectionOffset, plan.CollectionLength));
         list.Add((SesaFormat.KindSa, plan.SaOffset, plan.SaLength));
         list.Add((SesaFormat.KindChild, plan.ChildOffset, plan.ChildLength));
         if (plan.Psi) list.Add((SesaFormat.KindPsi, plan.PsiOffset, plan.PsiLength));
@@ -1005,7 +1008,7 @@ internal static class SesaBuilder
         return [.. list];
     }
 
-    private static SesaSection[] BuildSections(SesaPlan plan, SesaTail tail, PackedTextInfo info, long primaryRow, string buildInfo, int infoLength, uint[] crcs, (int Kind, long Offset, long Length)[] ranges, ChildCodec childCodec, long docMapRecords, long docMapNames)
+    private static SesaSection[] BuildSections(SesaPlan plan, SesaTail tail, PackedTextInfo info, long primaryRow, string buildInfo, int infoLength, uint[] crcs, (int Kind, long Offset, long Length)[] ranges, ChildCodec childCodec, long docMapRecords, long docMapNames, CollectionInfo? collection = null)
     {
         long rows = plan.N + 1;
         const int required = SesaFormat.FlagRequired | SesaFormat.FlagHasCrc;
@@ -1020,6 +1023,7 @@ internal static class SesaBuilder
                 SesaFormat.KindAlphabet => new SesaSection(kind, required, offset, length, info.Sigma, 2, 1, 0, 0, crcs[i]),
                 SesaFormat.KindCounts => new SesaSection(kind, optional, offset, length, info.Sigma, 8, 1, 0, 0, crcs[i]),
                 SesaFormat.KindDocMap => new SesaSection(kind, optional, offset, length, docMapRecords, 4, 1, docMapNames, 0, crcs[i]),
+                SesaFormat.KindCollection => new SesaSection(kind, optional, offset, length, collection!.Value.Documents, 0, CollectionSection.Version, collection.Value.Separator, 0, crcs[i]),
                 SesaFormat.KindSa => new SesaSection(kind, required, offset, length, rows, 4, 1, 0, 0, crcs[i]),
                 SesaFormat.KindChild => new SesaSection(kind, required, offset, length, rows, 4, childCodec == ChildCodec.Tagged ? SesaFormat.ChildCodecTagged : SesaFormat.ChildCodecPacked, 0, 0, crcs[i]),
                 SesaFormat.KindPsi => new SesaSection(kind, optional, offset, length, rows, 4, 1, primaryRow, 0, crcs[i]),

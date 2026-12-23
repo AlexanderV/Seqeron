@@ -21,7 +21,7 @@ allowed-tools: Read, Bash, Grep, Glob
 # seqeron-structural-variants — germline read-evidence SV/CNV workflow
 
 Routing + orchestration skill for the germline, **alignment-evidence** SV/CNV family on the
-**annotation** server (12 tools, one backing class: `StructuralVariantAnalyzer.*`). It picks the
+**annotation** server (13 tools, one backing class: `StructuralVariantAnalyzer.*`). It picks the
 right tool for a discordant-pair / split-read / breakpoint / copy-number / genotype-filter-merge
 question and gives a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics`
 C# `Method ID`).
@@ -75,7 +75,7 @@ Three boundaries to draw:
 
 ### (a) Paired-end SV calling: reads → discordant pairs → clustered SVs
 1. **[MCP]** `find_discordant_pairs`(readPairs, expectedInsertSize=400, insertSizeStdDev=50, maxInsertSize=10000) → discordant `pairs[]`.
-2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=3) → SV `variants[]` (type inferred from signature).
+2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=2) → SV `variants[]` (type inferred from signature).
 - **[C# API]** `StructuralVariantAnalyzer.FindDiscordantPairs(...)` → `.ClusterDiscordantPairs(...)`.
 
 ### (b) Split-read breakpoints → junction sequence + microhomology
@@ -87,14 +87,14 @@ Three boundaries to draw:
 
 ### (c) Read-depth CNV calling: probes → segments → CNVs
 1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]` (CBS as DNAcopy `segment()`; copyNumber = round(2·2^meanLogR)).
-2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=10000) → CNV `variants[]` (Deletion below / Duplication above baseline).
+2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=0) → CNV `variants[]` (Deletion below / Duplication above baseline).
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
 - Model floor: single (non-allelic) copy number per segment, no purity model — allele-specific/tumor CN → seqeron-oncology.
 
 ### (d) Post-processing: filter → merge → genotype → annotate
-1. **[MCP]** `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
+1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
 2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (same type/chromosomes, reciprocal overlap; translocations by breakend distance).
-3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
+3. **[MCP]** `genotype_sv`(sv, refReads, altReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons`, `functionalImpact`, `isPathogenic`.
 - **[C# API]** `.FilterSVs` → `.MergeOverlappingSVs` → `.GenotypeSV` → `.AnnotateSVs`.
 
@@ -103,10 +103,10 @@ Three boundaries to draw:
 **This family has NO guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** SV/CNV entry
 (the algorithm docs' Test-Unit IDs `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do **not**
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
-rule to fabricate**. Report the **model floors** instead: all three algorithms are
-Implementation-Status **Simplified** — signature-then-cluster heuristics, not exhaustive assembly
-or probabilistic segmentation; `segment_copy_number` is DNAcopy circular binary segmentation;
-split-read calls are not re-aligned against the reference; no purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
+rule to fabricate**. Report the **model floors** instead: paired-end calls are a BreakDancerMax port over the
+supplied pairs; split-read calls are not re-aligned against the reference (no DELLY consensus assembly);
+`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment and no
+purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
 ## End-to-end grounded example
@@ -115,24 +115,24 @@ rule re-engages if a downstream chain reaches a genuinely guarded unit.
 reads, then filter and genotype it.
 
 1. `find_discordant_pairs`(readPairs) → discordant pairs (large-span → deletion signature). (`.FindDiscordantPairs`)
-2. `cluster_discordant_pairs`(pairs, minSupport=3) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
+2. `cluster_discordant_pairs`(pairs, minSupport=2) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
 3. `find_split_reads`(alignments) → soft-clip split reads at the same locus; `cluster_split_reads` → single-base breakpoint that should sit inside the step-2 SV span (independent evidence). (`.FindSplitReads` → `.ClusterSplitReads`)
-4. `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50) → the SV passes. (`.FilterSVs`)
+4. `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50) → the SV passes. (`.FilterSVs`)
 5. `genotype_sv`(sv, refReads=10, altReads=10, totalReads=20) → `0/1`, quality 44. (`.GenotypeSV`)
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50) → discordant pairs
-2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=3) → Deletion SV (span,support)
+2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → Deletion SV (span,support)
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
-4) filter_svs(variants,minQuality=20,minSupport=2,minLength=50) → SV passes
+4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
-Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: Simplified signature-then-cluster heuristics.
+Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity model.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 
 ## Reference
 
-- **This family's tool map (all 12 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (all 13 — curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**

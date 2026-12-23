@@ -2536,18 +2536,18 @@ public static partial class PopulationGeneticsAnalyzer
         if (estimator == GeneDiversityEstimator.NeiChesser1983)
         {
             overall = new GeneDiversityStatistics(ho, hs, ht, dst, dstp, htp,
-                Gst: dst / ht, GstPrime: dstp / htp,
-                GstHedrick: s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs)),
-                DJost: dstp / (1 - hs), Fis: 1 - ho / hs);
+                Gst: NaNIfInfinite(dst / ht), GstPrime: NaNIfInfinite(dstp / htp),
+                GstHedrick: NaNIfInfinite(s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs))),
+                DJost: NaNIfInfinite(dstp / (1 - hs)), Fis: NaNIfInfinite(1 - ho / hs));
         }
         else
         {
             overall = new GeneDiversityStatistics(double.NaN, hs, ht, ht - hs,
                 Dstp: s2 / (s2 - 1) * (ht - hs), Htp: hs + s2 / (s2 - 1) * (ht - hs),
-                Gst: (ht - hs) / ht,
-                GstPrime: (s2 / (s2 - 1) * (ht - hs)) / (hs + s2 / (s2 - 1) * (ht - hs)),
-                GstHedrick: s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs)),
-                DJost: (ht - hs) / (1 - hs) * (s2 / (s2 - 1)), Fis: double.NaN);
+                Gst: NaNIfInfinite((ht - hs) / ht),
+                GstPrime: NaNIfInfinite((s2 / (s2 - 1) * (ht - hs)) / (hs + s2 / (s2 - 1) * (ht - hs))),
+                GstHedrick: NaNIfInfinite(s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs))),
+                DJost: NaNIfInfinite((ht - hs) / (1 - hs) * (s2 / (s2 - 1))), Fis: double.NaN);
         }
 
         return new NeiGstResult(estimator, populationCount, analysed, overall, locusStats);

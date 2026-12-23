@@ -1,13 +1,52 @@
 # Validation Report: ONCO-IMMUNE-001 — Tumour Immune-Infiltration Estimation
 
-- **Validated:** 2026-06-25 (fresh re-validation; supersedes 2026-06-24)   **Area:** Oncology / Tumour Immunology
+- **Validated:** 2026-12-23 (B26 full review; supersedes 2026-06-25)   **Area:** Oncology / Tumour Immunology
 - **Canonical surface (this unit):**
-  - `ImmuneAnalyzer.EstimateInfiltration(...)` — ssGSEA immune/stromal enrichment scoring + relative tumour-purity (Yoshihara/Barbie).
-  - `ImmuneAnalyzer.EstimateTumorPurity(double estimateScore)` — absolute Yoshihara (2013) ESTIMATE-purity closed form `cos(a + b·ESTIMATEScore)` with NaN out-of-domain handling.
-  - `ImmuneAnalyzer.DeconvoluteImmuneCells(...)` — NNLS/LLSR cell-type deconvolution (Lawson–Hanson / Abbas 2009) on the bundled representative signature matrix.
-- **Stage A verdict:** PASS-WITH-NOTES
-- **Stage B verdict:** PASS
-- **End state:** ✅ CLEAN (no defect; no code/test changed this session — re-validation only)
+  - `ImmuneAnalyzer.EstimateInfiltration(...)` (+ new `commonGenes` overload) — ESTIMATE ssGSEA immune/stromal scores + relative tumour purity.
+  - `ImmuneAnalyzer.EstimateTumorPurity(double estimateScore)` — Yoshihara (2013) purity `cos(a + b·score)`, NaN out of domain.
+  - `ImmuneAnalyzer.DeconvoluteImmuneCells(...)` — NNLS deconvolution (Lawson–Hanson / Abbas 2009) on the signature matrix; `DefaultSignatureMatrix`.
+- **Stage A verdict:** PASS-WITH-NOTES (formulas and constants correct; notes: `DefaultSignatureMatrix` is an illustrative toy, ESTIMATE common-gene list not embedded, purity coefficients are Affymetrix-calibrated)
+- **Stage B verdict:** FIXED (was PASS) — ssGSEA tie handling and stale HGNC symbols fixed; NaN expression semantics defined; NNLS: dependent entering candidates are rejected (Lawson–Hanson step 6, was an iteration-limit cycle) and the passive-set solve is refined; purity verified (no defect)
+- **End state:** ✅ FIXED
+
+> **Superseded in part (B26 review, 2026-12-23):** the 2026-06-25 claim "no defect; ssGSEA realises the validated formulas" is withdrawn for tied expression values (position ranks instead of average ranks; deviations of 7–20 % in the ESTIMATE score on tied data versus the ESTIMATE package algorithm). The text from "Scope note" on is the 2026-06-25 report, kept as history. Evidence: `docs/Evidence/ONCO-IMMUNE-001-Evidence.md` (section "B26 review").
+
+---
+
+## 2026-12-23 — B26 full review
+
+### Sources opened
+ESTIMATE R package `estimateScore()` (GPL, read only) and `tidyestimate` (`estimate_score.R`, gene sets, `common_genes`), Yoshihara 2013, Barbie 2009 / GSVA `ssgsea`, Lawson & Hanson 1995, `scipy.optimize.nnls` 1.18.1 (executed), CIBERSORT script and Newman 2015 (the Abbas/NNLS context).
+
+### Stage A
+- Purity coefficients 0.6049872018 / 0.0001467884, `ESTIMATE = immune + stromal`, NA below zero, ssGSEA τ = 0.25 with the integral of the running sum: **correct** (re-read from `estimateScore()` and tidyestimate).
+- Notes: the ESTIMATE package ranks only its 10,412 common genes (GPL data, not embedded; new `commonGenes` overload); the purity cosine was calibrated on Affymetrix data; `DefaultSignatureMatrix` is 22 LM22 cell-type names × 5 hand-assigned markers (illustrative, not LM22 — XML doc corrected); the 141+141 default lists were compared with the paper's Supplementary Data 1 (xlsx, `estimate_signature_check.py`): identical in content and order; six of the original symbols have been renamed in HGNC (handled by aliases).
+
+### Stage B — findings
+| # | Defect | Reference value | Fix |
+|---|--------|-----------------|-----|
+| F-G | Equal expression values got distinct position ranks in dictionary order; R uses `rank(ties.method = "average")` | S1/S2/S3 tied profiles (982 genes): ESTIMATE 254.443 / 299.033 / 120.346 (old code 273.43 / 319.42 / 144.41: +7.5 % / +6.8 % / +20 %) | average ranks; ties ordered by ordinal gene symbol (deterministic) |
+| F-H | Six signature symbols renamed since the original list (FYB→FYB1, WISP1→CCN4, GPR124→ADGRA2, LPPR4→PLPPR4, TXNDC3→NME8, ODZ4→TENM4) never matched current data | tidyestimate gene sets | `SignatureGeneSymbolAliases`; either symbol matches |
+| F-I | No way to rank only the ESTIMATE common genes | `filterCommonGenes` | new overload `EstimateInfiltration(profile, immune, stromal, commonGenes)` |
+| F-L | NaN expression produced an undefined ordering | — | NaN = not measured (not ranked, not counted in N); ±Infinity ordinary; documented |
+| F-K | Local Pearson implementation duplicated `StatisticsHelper` | — | `ComputePearsonCorrelation` delegates to `StatisticsHelper.PearsonCorrelation` (0 for undefined) |
+| F-M | `DefaultSignatureMatrix` documented as LM22-like | — | XML doc / algorithm doc state it is an illustrative toy |
+| F-N | `SolveNnls` had no Lawson–Hanson step 6: an entering variable with coefficient 0 in the passive-set fit was dropped and chosen again until `maxIterations` (blocking lower-dual candidates; `0/0` alpha ratio possible) | `scipy/optimize/src/nnls.c` (candidate rejected, `w = 0`); `scipy.optimize.nnls` on 60 harsh systems (columns equal to within 1e-6…1e-8): 8 worse than scipy, worst excess 1.2e-7 → 6 worse, 7.6e-8; harsh system 23 (25 × 4) 5.8e-8 → −3e-16 | rejection of the candidate (`w = 0`, next candidate) |
+| F-O | Passive-set normal equations lose accuracy (cond²·eps) | `scipy.optimize.nnls`: 280 random systems worst residual excess 2.2e-13 → 3.6e-15, solution within 1.3e-14 → 1.1e-14; 12 ABIS-sized systems 1.4e-13 → 5.7e-14; consistent 15 × 8 system 5.8e-14 → 4e-15 | guarded iterative refinement on the residual of the original system (accepted only if the residual norm decreases) |
+| — | NNLS remaining limit | columns equal to ~1e-7 (cond > 1e7): the normal equations cannot resolve a column that scipy's QR accepts; 6 of 60 harsh systems worse, worst excess 7.6e-8 (1.6e-5 relative); long-double check: the solve on the chosen support is exact | documented; QR passive-set solve not adopted (`SolveLinearSystem` kept by decision) |
+| — | `EstimateTumorPurity` | hacksig / tidyestimate formulas | no defect |
+
+Numbers: ESTIMATE ssGSEA vs the base-R re-expression ≤ 5e-12 (default lists and explicit current-symbol lists), with `commonGenes` ≤ 1e-9; hand-computed tie case exact.
+
+### Tests
+New `ImmuneAnalyzer_EstimateReference_Tests` (13), `ImmuneAnalyzer_NnlsReference_Tests` (13 attributes, 27 cases at run time; eight scipy systems incl. one random consistent and one harsh near-collinear); `StandardizeColumns` / population z-score tests replaced by R-sourced `Standardize` / `StandardizeMatrix` tests. See `tests/TestSpecs/ONCO-IMMUNE-001.md` §4.4 / §5.7.
+
+### Verdict
+Stage A PASS-WITH-NOTES; Stage B FIXED; `DeconvoluteImmuneCellsNuSvr` / `RunCibersort` / loaders belong to **IMMUNE-NUSVR-001** (see its report).
+
+---
+
+## 2026-06-25 — original report (superseded in part, kept as history)
 
 **Scope note.** The CIBERSORT ν-SVR deconvolution (`DeconvoluteImmuneCellsNuSvr`), the LM22-format loader (`LoadSignatureMatrix`), and the bundled ABIS matrix (`LoadBundledAbisSignatureMatrix`) live in the **same source file and test fixture** but constitute the separate, already-CLEAN unit **IMMUNE-NUSVR-001**. They are referenced here but **not re-litigated**; LM22 being caller-supplied (Stanford no-redistribution licence) is the documented, acceptable boundary of that unit. This report validates only ONCO-IMMUNE-001's own surface above.
 

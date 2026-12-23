@@ -1083,6 +1083,19 @@ public record DisorderFlavorSubregionsResult(DisorderSpanItem[] DisorderedRegion
 /// <summary>Per-residue scores (<c>predict_iupred2_long</c>, <c>predict_anchor2</c>).</summary>
 public record ResidueScoresResult(double[] Scores);
 
+/// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
+public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);
+
+/// <summary>Result of <c>predict_iupred3_redox</c>: redox (reduced-state) profile and redox-sensitive regions.</summary>
+public record IupredRedoxToolResult(double[] RedoxScores, DisorderSpanItem[] Regions);
+
+/// <summary>Result of <c>predict_disembl</c>.</summary>
+public record DisEmblToolResult(double[] HotLoops, double[] Remark465);
+
+/// <summary>Result of <c>predict_mobidb_lite_consensus</c>.</summary>
+public record MobiDbLiteConsensusToolResult(
+    double[] Agreement, int PredictorsUsed, string States, DisorderSpanItem[] Regions, DisorderFlavorSubregionItem[] Subregions);
+
 /// <summary>Result of <c>disorder_propensity</c>.</summary>
 public record DisorderPropensityResult(double Propensity);
 

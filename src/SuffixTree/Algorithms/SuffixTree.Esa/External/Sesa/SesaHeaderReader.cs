@@ -113,7 +113,7 @@ internal static unsafe class SesaHeaderReader
                 if (byKind[s.Kind] is not null) throw new InvalidDataException($"the section kind {s.Kind} occurs twice");
                 byKind[s.Kind] = s;
             }
-            else if ((s.Flags & SesaFormat.FlagRequired) != 0)
+            else if ((s.Flags & SesaFormat.FlagRequired) != 0 && s.Kind != SesaFormat.KindCollection) // COLLECTION is known: a REQUIRED flag on it is damage, named by the Sections level
             {
                 throw new NotSupportedException($"the section kind {s.Kind} is marked REQUIRED and this reader does not know it");
             }
@@ -264,6 +264,9 @@ internal static unsafe class SesaHeaderReader
     /// </summary>
     private static void CheckVersionWord(int major, int minor, int posWidth, int lcpCodec, IReadOnlyList<SesaSection> sections)
     {
+        bool has12 = SesaFormat.HasSectionOf12(sections);
+        if (has12 && minor < SesaFormat.VersionMinor12) throw new InvalidDataException($"the header says version {major}.{minor} but the container has a section of kind {SesaFormat.KindCollection} (COLLECTION), which is version 1.2: the file is damaged");
+        if (!has12 && minor == SesaFormat.VersionMinor12) throw new InvalidDataException($"the header says version {major}.{minor} but the container has no section of version 1.2 (kind {SesaFormat.KindCollection}, COLLECTION): a container that needs nothing of 1.2 carries version 1.0 or 1.1");
         string? feature = SesaFormat.FeatureOf11(posWidth, lcpCodec);
         if (feature is not null && minor == SesaFormat.VersionMinor) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses a feature of version 1.1 ({feature}): the file is damaged");
         if (feature is null && minor == SesaFormat.VersionMinor11 && !SesaFormat.HasSectionOf11(sections)) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses no feature of version 1.1 (4-byte positions, LCP codec 1 to 3, no section of kind {SesaFormat.KindDocMap} or {SesaFormat.KindChildEsc}): a container that needs nothing of 1.1 carries version 1.0");

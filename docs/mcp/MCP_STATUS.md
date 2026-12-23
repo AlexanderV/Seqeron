@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 734 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 773 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 734 | 734 |
-| Schema+Binding tests | 734 | 734 |
-| Docs (.md + .mcp.json) | 734 | 734 |
+| Gold-standard binding | 773 | 773 |
+| Schema+Binding tests | 773 | 773 |
+| Docs (.md + .mcp.json) | 773 | 773 |
 
 ## Per-server summary
 
@@ -21,9 +21,9 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 153 | 153/153 | 153/153 | 153/153 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 150 tools
+### Analysis (Seqeron.Mcp.Analysis) — 160 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -396,7 +396,18 @@
 | 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
 | 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
 | 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 153 tools
+| 150 | `scan_prosite_database` | ☑ | ☑ | ☑ |
+| 151 | `predict_iupred2_short` | ☑ | ☑ | ☑ |
+| 152 | `predict_iupred2_glob` | ☑ | ☑ | ☑ |
+| 153 | `predict_iupred3` | ☑ | ☑ | ☑ |
+| 154 | `predict_iupred3_glob` | ☑ | ☑ | ☑ |
+| 155 | `predict_iupred3_redox` | ☑ | ☑ | ☑ |
+| 156 | `predict_morfchibi` | ☑ | ☑ | ☑ |
+| 157 | `predict_globplot` | ☑ | ☑ | ☑ |
+| 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
+| 159 | `predict_disembl` | ☑ | ☑ | ☑ |
+| 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 167 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -553,8 +564,22 @@
 | 151 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
 | 152 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
 | 153 | `call_peaks` | ☑ | ☑ | ☑ |
+| 154 | `align_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 155 | `methylation_from_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 156 | `calculate_size_factors` | ☑ | ☑ | ☑ |
+| 157 | `calculate_tmm_factors` | ☑ | ☑ | ☑ |
+| 158 | `count_model_wald_test` | ☑ | ☑ | ☑ |
+| 159 | `count_model_likelihood_ratio_test` | ☑ | ☑ | ☑ |
+| 160 | `count_model_shrink_fold_changes` | ☑ | ☑ | ☑ |
+| 161 | `gene_set_enrichment_analysis` | ☑ | ☑ | ☑ |
+| 162 | `find_alternative_splicing_events` | ☑ | ☑ | ☑ |
+| 163 | `calculate_event_psi` | ☑ | ☑ | ☑ |
+| 164 | `test_differential_splicing` | ☑ | ☑ | ☑ |
+| 165 | `test_differential_splicing_by_rank` | ☑ | ☑ | ☑ |
+| 166 | `test_differential_splicing_by_likelihood_ratio` | ☑ | ☑ | ☑ |
+| 167 | `test_isoform_switching` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -627,6 +652,22 @@
 | 67 | `fit_genomescope_model` | ☑ | ☑ | ☑ |
 | 68 | `map_miniprot_protein` | ☑ | ☑ | ☑ |
 | 69 | `nucmer_align_assemblies` | ☑ | ☑ | ☑ |
+| 70 | `show_tiling` | ☑ | ☑ | ☑ |
+| 71 | `estimate_ploidy_from_segmented_depth` | ☑ | ☑ | ☑ |
+| 72 | `calculate_bin_gc_content` | ☑ | ☑ | ☑ |
+| 73 | `find_interstitial_telomeric_repeats` | ☑ | ☑ | ☑ |
+| 74 | `find_centromere_candidates` | ☑ | ☑ | ☑ |
+| 75 | `detect_alpha_satellite` | ☑ | ☑ | ☑ |
+| 76 | `find_cenp_b_boxes` | ☑ | ☑ | ☑ |
+| 77 | `decompose_alpha_satellite` | ☑ | ☑ | ☑ |
+| 78 | `detect_higher_order_repeat` | ☑ | ☑ | ☑ |
+| 79 | `annotate_higher_order_repeats` | ☑ | ☑ | ☑ |
+| 80 | `find_higher_order_repeat_copies` | ☑ | ☑ | ☑ |
+| 81 | `assign_suprachromosomal_family` | ☑ | ☑ | ☑ |
+| 82 | `find_collinear_blocks` | ☑ | ☑ | ☑ |
+| 83 | `find_collinear_blocks_within_genome` | ☑ | ☑ | ☑ |
+| 84 | `align_collinear_blocks` | ☑ | ☑ | ☑ |
+| 85 | `find_tandem_pairs` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

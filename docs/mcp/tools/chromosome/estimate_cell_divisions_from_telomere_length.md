@@ -21,7 +21,7 @@ birth. Pass measured values for a real estimate.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1237](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1237)
+- Source: [ChromosomeAnalyzer.cs#L1035](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1035)
 
 ## Input Schema
 
@@ -52,4 +52,4 @@ birth. Pass measured values for a real estimate.
 ## References
 
 - Levy MZ et al. (1992). Telomere end-replication problem and cell aging. *J Mol Biol* 225:951–960.
-- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1237)
+- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1035)

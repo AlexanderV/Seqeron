@@ -29,8 +29,6 @@ ignored; no segment is dropped. Each segment reports first/last probe position, 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `probes` | array | Yes | Probes `{ chromosome, position, logRatio, baf }` |
-| `changeThreshold` | number | No | Deprecated, ignored (old threshold heuristic) |
-| `minProbes` | integer | No | Deprecated, ignored (old threshold heuristic) |
 | `alpha` | number | No | Significance level for a change point (default 0.01) |
 | `permutations` | integer | No | Number of permutations (default 10000) |
 | `minWidth` | integer | No | Minimum probes of a changed segment, 2..5 (default 2) |

@@ -1,3 +1,4 @@
+"""Random read fragments for the low_entropy oracle.  usage: gen_le.py > cases.txt"""
 import random
 rng=random.Random(5); out=[]
 def seq(n,style):
@@ -22,4 +23,4 @@ for i in range(1500):
         if pre+post>=L: pre=post=0
         lines.append(f"M {s} {pre} {post} {rng.randint(0,1)}")
     out.append("\n".join(lines))
-open("data/le_in.txt","w").write("\n".join(out)+"\n")
+print("\n".join(out))

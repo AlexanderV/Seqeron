@@ -1,4 +1,4 @@
-# seqeron-structural-variants — tool map (all 12)
+# seqeron-structural-variants — tool map (all 13)
 
 Server: **annotation**. One backing class: `StructuralVariantAnalyzer.*`.
 This skill is **not** in `domain-map.json`, so it has **no** generated `_generated/tools.md` —
@@ -6,7 +6,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 > Coordinates: positions are genomic; SV `Start/End` and probe/breakpoint positions follow the tool
 > docs (confirm 0- vs 1-based per doc). Copy number is an integer per segment
-> (`round(2·2^meanLogR)`, clamped 0–10). Genotype qualities cap at 99. Always confirm exact I/O in
+> (`round(2·2^meanLogR)`, not capped). Genotype qualities (GQ) cap at 200. Always confirm exact I/O in
 > the tool doc.
 
 ## Paired-end (discordant) evidence
@@ -14,13 +14,13 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | Flag read pairs inconsistent with the library: interchromosomal (translocation), insert size outside `mean ± 3·sd` (del/ins), non-FR orientation (inv/dup), or above `maxInsertSize`. Concordant FR pairs excluded. O(n). | `find_discordant_pairs.md` |
-| `cluster_discordant_pairs` | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | Group discordant pairs sharing a chromosome pair within `clusterDistance`; emit one SV per cluster with ≥ `minSupport` pairs; SV type inferred from the paired-end signature. | `cluster_discordant_pairs.md` |
+| `cluster_discordant_pairs` | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | BreakDancerMax region linking over the discordant pairs (window `clusterDistance`, ≥ `minSupport` pairs); SV type = majority signature, `quality` = BreakDancer score. | `cluster_discordant_pairs.md` |
 
 ## Split-read evidence + breakpoint
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | Parse CIGAR soft-clips (`S`) ≥ `minClipLength`; emit primary + inferred supplementary position, clip length, clipped sequence. Single-base breakpoint evidence. | `find_split_reads.md` |
+| `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | Parse CIGAR soft-clips (`S`) ≥ `minClipLength`; emit alignment start, junction coordinate, clip side, clip length, clipped sequence. | `find_split_reads.md` |
 | `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | Group split reads by chromosome, clip side and junction (gap ≤ `clusterDistance`); breakpoint per cluster ≥ `minSupport`; position = mean junction, quality = supporting reads. | `cluster_split_reads.md` |
 | `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | DELLY split-read method: typed two-sided breakpoints (DEL/DUP/INV/INS/TRA) from primary + supplementary alignment records; quality = mean MAPQ. | `find_split_read_breakpoints.md` |
 | `assemble_breakpoint_sequence` | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | Overlap-layout-consensus of the clipped sequences (`minOverlap`); longest contig, `null` without sequences. | `assemble_breakpoint_sequence.md` |
@@ -30,25 +30,25 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | CBS-*like* segmentation of sorted probes: new segment on chr change or `|logR − segMean| > changeThreshold` once segment has ≥ `minProbes`. Reports span, meanLogR, `copyNumber = round(2·2^meanLogR)` (0–10), mean BAF, probeCount. Short segments dropped. | `segment_copy_number.md` |
-| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` and length ≥ `minLength` → **Deletion** (below) / **Duplication** (above). id `CNV1…`, quality = `|logRatio|·50`, supportingReads = probeCount. | `identify_cnvs.md` |
+| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)`, mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
+| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` → **Deletion** (below) / **Duplication** (above); optional `minLength` (default 0). id `CNV1…`, length `End − Start + 1`, quality = supportingReads = probeCount. | `identify_cnvs.md` |
 
 ## SV post-processing
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `genotype_sv` | `StructuralVariantAnalyzer.GenotypeSV` | Diploid genotype from altFraction = `altReads/totalReads`: `<0.1`→`0/0`, `>0.9`→`1/1`, `0.3–0.7`→`0/1`, else `0/1`; quality capped 99; `totalReads=0`→`./.` q0. Non-negative read counts required. | `genotype_sv.md` |
-| `filter_svs` | `StructuralVariantAnalyzer.FilterSVs` | Keep SVs with quality ≥ `minQuality`, support ≥ `minSupport`, and length in `[minLength, maxLength]` — **all four** must hold. | `filter_svs.md` |
-| `merge_overlapping_svs` | `StructuralVariantAnalyzer.MergeOverlappingSVs` | Sort by chr+start; merge consecutive same-chr, same-type SVs whose overlap ÷ smaller-length ≥ `overlapFraction`. Merged = union span, first id, summed support, max quality. Only adjacent-in-sort merges. | `merge_overlapping_svs.md` |
-| `annotate_svs` | `StructuralVariantAnalyzer.AnnotateSVs` | Overlapping genes (`sv.Start ≤ gene.End && sv.End ≥ gene.Start`) + hit exons (`GENE:exonN`). Impact: exon hit → HIGH (Del/Inv/Transloc) or MODERATE (Dup/other); gene-only → MODIFIER; none → LOW. `isPathogenic` = HIGH∪MODERATE; `populationFrequency` always 0. | `annotate_svs.md` |
+| `genotype_sv` | `StructuralVariantAnalyzer.GenotypeSV` | SVTyper `bayes_gt` genotype from `refReads` / `altReads`; GQ ≤ 200; `./.` only when both are 0 (`totalReads` is informational, optional). | `genotype_sv.md` |
+| `filter_svs` | `StructuralVariantAnalyzer.FilterSVs` | Keep SVs with quality ≥ `minQuality` and support ≥ `minSupport` (both 0 = off by default: scales differ between callers) and length in `[minLength, maxLength]` (translocations exempt). | `filter_svs.md` |
+| `merge_overlapping_svs` | `StructuralVariantAnalyzer.MergeOverlappingSVs` | Same type and chromosome(s), reciprocal overlap ≥ `overlapFraction` (0, 1]; translocations within `maxBreakendDistance`, breakend order ignored. Union span, first id, summed support, max quality; `length` as in the median-start member. | `merge_overlapping_svs.md` |
+| `annotate_svs` | `StructuralVariantAnalyzer.AnnotateSVs` | Overlapped genes and exons (`GENE:exonN`), VEP structural-variant consequence terms; `functionalImpact` = VEP IMPACT (HIGH / MODIFIER). `isPathogenic` is always false (not assessed), `populationFrequency` 0. | `annotate_svs.md` |
 
 ## Envelope
 
 - **No guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** SV/CNV row; Test-Unit IDs
   `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do not appear there. Nothing throws a
-  `SeqeronLimitationException` — do not fabricate a STOP rule. All three algorithms are
-  Implementation-Status **Simplified** (heuristic signature-then-cluster; CBS-*like*, not
-  statistical change-point; longest-clip assembly, not true OLC; no purity/GC model). See
+  `SeqeronLimitationException` — do not fabricate a STOP rule. Model floors: split-read calls are not
+  re-aligned against the reference (junction assembly is overlap-layout-consensus of the clipped sequences);
+  CNV calling is CBS with no purity model. See
   [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md) and the envelope
   note in [`../SKILL.md`](../SKILL.md).
 

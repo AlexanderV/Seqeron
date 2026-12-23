@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assign_suprachromosomal_family",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.AssignSuprachromosomalFamily",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L617",
+  "description": "Assign the suprachromosomal family of an alpha-satellite array: the family of the reference class that most monomers are closest to (SF1-SF17, SF01, SF02). Pass one array; neighbouring pericentromeric layers belong to different families.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "reference": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "boxType": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "family": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": "Unknown"
+            }
+          },
+          "required": [
+            "name",
+            "sequence",
+            "boxType"
+          ]
+        },
+        "default": null,
+        "description": "{ name, sequence, boxType, family }: reference monomers instead of the 37 bundled human ones. boxType is A, B or None; family (default Unknown) is Sf1 ... Sf17, Sf01, Sf02.",
+        "minItems": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isAlphaSatellite": {
+        "type": "boolean",
+        "description": "At least one monomer matched the reference with 65 % identity or more."
+      },
+      "family": {
+        "type": "string",
+        "description": "Sf1 ... Sf17, Sf01, Sf02, Sf1OrSf2Dimeric or Unknown."
+      },
+      "monomersPerUnit": {
+        "type": "integer",
+        "description": "Monomers per higher-order unit; 1 for a monomeric array, 0 when no monomer matched."
+      },
+      "boxTypePattern": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Box type (A, B, None) of the monomers of a unit."
+      },
+      "bestReferenceName": {
+        "type": "string",
+        "description": "Reference with the single best match. Absent when no monomer matched."
+      },
+      "meanReferenceIdentity": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Mean percent identity of all monomers to their closest references."
+      },
+      "familySupport": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Fraction (0-1) of the matched monomers that belong to the family; \"NaN\" when no monomer matched or the reference has no families."
+      }
+    },
+    "required": [
+      "isAlphaSatellite",
+      "family",
+      "monomersPerUnit",
+      "boxTypePattern",
+      "meanReferenceIdentity",
+      "familySupport"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Reference is empty, or a box type or family is unknown"
+    },
+    {
+      "code": 1003,
+      "message": "CHROM-CENT-001 is blocked in the current limitation mode"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two monomers of family 3",
+      "input": {
+        "sequence": "CATTCTCAGAAAATTCTTTGTGATGATTGAGTTTAACTCACAGAGCTGAACATTCCTTTAGATGGAGCAGTTTCCAAACACACTTTCTGTAGAATCTGCAAGTGGATATTTGGACCTCTCTGAGGATTTCGTTGGAAACGGGATAAACTTCCCAGAACTAAACGGAAGCATTCTGAGAAACTTCTTTGTGATGTTTGCATTCAACTCACAGAGTTGAACCTTGCTTTGATAGTTCAGGTTTCAAACACTCTTTTTGTAGAATCTGCAAGTGGATATTTGGACCACTTTGTGGCCTTCGTTCGAAACGGGTATATCTTCACATCAAACCTAGACAGAAG"
+      },
+      "output": {
+        "isAlphaSatellite": true,
+        "family": "Sf3",
+        "monomersPerUnit": 1,
+        "boxTypePattern": [
+          "B"
+        ],
+        "bestReferenceName": "W1",
+        "meanReferenceIdentity": 100,
+        "familySupport": 1
+      }
+    }
+  ]
+}

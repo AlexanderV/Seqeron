@@ -924,4 +924,104 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
     }
 
     #endregion
+
+    #region GC correction
+
+    // Input and expected values: tools/review/oracles/B19/aneu_gc_oracle.R (R stats::lowess). chr1 has 2 copies (200 bins),
+    // chr2 3 (60), chr3 1 (40); depth depends on GC as exp(-30 (gc - 0.43)^2).
+    private static readonly int[] TrueCopies =
+        [.. Enumerable.Repeat(2, 200), .. Enumerable.Repeat(3, 60), .. Enumerable.Repeat(1, 40)];
+
+    private static (List<(string, int, double)> Depth, Dictionary<string, IReadOnlyList<double>> Gc) GcBiasedGenome()
+    {
+        var depth = new List<(string, int, double)>();
+        var gc = new Dictionary<string, IReadOnlyList<double>>
+        {
+            ["chr1"] = new List<double>(), ["chr2"] = new List<double>(), ["chr3"] = new List<double>()
+        };
+        for (int i = 0; i < TrueCopies.Length; i++)
+        {
+            string chromosome = i < 200 ? "chr1" : i < 260 ? "chr2" : "chr3";
+            var fractions = (List<double>)gc[chromosome];
+            double fraction = 0.35 + 0.2 * (i * 37 % 101) / 100;
+            double value = i == 150
+                ? 0
+                : 15 * TrueCopies[i] * Math.Exp(-30 * Math.Pow(fraction - 0.43, 2)) * (1 + 0.04 * Math.Sin(i * 1.7));
+            depth.Add((chromosome, fractions.Count * 1000, value));
+            fractions.Add(fraction);
+        }
+
+        return (depth, gc);
+    }
+
+    [TestCase(0.3, new[] { -0.131993693504, -0.137216710669, -0.119258767292, 0.560134013665, 0.578506441274, -1.016960746245, -1.137117597154 })]
+    [TestCase(0.05, new[] { -0.112452673593, -0.145460157735, -0.109592119218, 0.569800661740, 0.587597246024, -1.020826530822, -1.146531647029 })]
+    public void DetectAneuploidy_GcCorrection_EqualsRLowess(double span, double[] expected)
+    {
+        var (depth, gc) = GcBiasedGenome();
+
+        var states = ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, binGcContent: gc, gcSpan: span).ToList();
+
+        Assert.Multiple(() =>
+        {
+            int[] bins = [0, 7, 99, 200, 230, 260, 299];
+            for (int k = 0; k < bins.Length; k++)
+                Assert.That(states[bins[k]].LogRatio, Is.EqualTo(expected[k]).Within(1e-9), $"bin {bins[k]}");
+            Assert.That(states[150].CopyNumber, Is.Zero, "a bin without reads stays empty");
+            Assert.That(states.Where((s, i) => s.CopyNumber == TrueCopies[i]).Count(), Is.EqualTo(299));
+        });
+    }
+
+    [Test]
+    public void DetectAneuploidy_WithoutGcContent_IsNotCorrected()
+    {
+        var (depth, _) = GcBiasedGenome();
+
+        var states = ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000).ToList();
+
+        Assert.That(states.Where((s, i) => s.CopyNumber == TrueCopies[i]).Count(), Is.EqualTo(260));
+    }
+
+    [Test]
+    public void DetectAneuploidy_BinWithoutGcContent_KeepsItsDepth()
+    {
+        var (depth, gc) = GcBiasedGenome();
+        ((List<double>)gc["chr3"])[5] = double.NaN;
+
+        var plain = ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000).ToList();
+        var corrected = ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, binGcContent: gc).ToList();
+
+        Assert.That(corrected[265], Is.EqualTo(plain[265]));
+        Assert.That(corrected[264].LogRatio, Is.Not.EqualTo(plain[264].LogRatio));
+    }
+
+    [Test]
+    public void DetectAneuploidy_InvalidGcInput_Throws()
+    {
+        var (depth, gc) = GcBiasedGenome();
+        var missing = new Dictionary<string, IReadOnlyList<double>>(gc) { ["chr3"] = new[] { 0.4 } };
+        var percent = new Dictionary<string, IReadOnlyList<double>>(gc) { ["chr3"] = Enumerable.Repeat(40.0, 40).ToArray() };
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, binGcContent: missing), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, binGcContent: percent), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, binGcContent: gc, gcSpan: 0.03), Throws.ArgumentException,
+                "9 bins per fit");
+            foreach (double span in new[] { 0, 1.1, double.NaN })
+                Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(depth, MedianDepth, 1000, gcSpan: span), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    [Test]
+    public void CalculateBinGcContent_CountsBasesOfEachBin()
+    {
+        var gc = ChromosomeAnalyzer.CalculateBinGcContent("GCATggccNNNNNGNNAC", 4);
+
+        Assert.That(gc, Is.EqualTo(new[] { 0.5, 1.0, double.NaN, 1.0, 0.5 }));
+        Assert.That(ChromosomeAnalyzer.CalculateBinGcContent(""), Is.Empty);
+        Assert.That(() => ChromosomeAnalyzer.CalculateBinGcContent(null!), Throws.ArgumentNullException);
+        Assert.That(() => ChromosomeAnalyzer.CalculateBinGcContent("A", 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    #endregion
 }

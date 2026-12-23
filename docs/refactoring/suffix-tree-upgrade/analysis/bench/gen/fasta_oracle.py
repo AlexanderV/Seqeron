@@ -4,7 +4,7 @@
 Written from the grammar of the package and from nothing else (it shares no line, no name and no data structure with the C# reader
 SuffixTree.Esa.External.FastaReader or with the line-based reference parser of the tests). Python 3 standard library only.
 
-  fasta_oracle.py INPUT --text OUT.txt --table OUT.tsv [--no-case-fold] [--n-policy keep|reject] [--records concatenate|first]
+  fasta_oracle.py INPUT --text OUT.txt --table OUT.tsv [--no-case-fold] [--n-policy keep|reject] [--records concatenate|first] [--separator CHAR]
 
 The grammar (the rulings of the package):
   1. A line ends with LF or with CR LF (the two may be mixed). A CR that is not the byte before a LF is an error. A UTF-8 byte order mark
@@ -16,6 +16,9 @@ The grammar (the rulings of the package):
      0x21 or 0x7F is an error. With --n-policy reject a letter (after the fold) that is not A, C, G or T is an error.
   5. concatenate: the text is the letters of all records, one after the other; every record has a start (the position in the text where its first
      letter is or would be) and a length. first: only the first record is read (the rest of the input is not looked at).
+  6. (work package S3.6, ADR-006 6.1) With --separator CHAR (one printable ASCII letter, 0x21 .. 0x7E) the text holds exactly one CHAR between two consecutive records (none before the first, none
+     after the last; --records first has one record and so none), the start of a record is the position of its first letter (after the separator), a record that holds CHAR after the fold is an error
+     ("separator-in-record", at the byte, judged from the left with the other errors of the line). Without --separator every output is what it was.
   Errors: the first one wins; a line is judged by its first byte (a CR that is not followed by LF at the start of a line is a lone CR); the bytes of a
   sequence line are judged from the left; of a header the CRs come first, then the length of the name, then its UTF-8.
 
@@ -49,7 +52,8 @@ def classify(byte):
     return "not-nucleotide"
 
 
-def parse(data, fold=True, reject=False, only_first=False):
+def parse(data, fold=True, reject=False, only_first=False, separator=None):
+    sep = None if separator is None else separator.encode("ascii")
     letters = []
     total = 0
     records = []  # (name, start)
@@ -84,6 +88,9 @@ def parse(data, fold=True, reject=False, only_first=False):
                 name.decode("utf-8", errors="strict")
             except UnicodeDecodeError as e:
                 raise Refused("name-not-utf8", line, first + 1 + e.start)
+            if sep is not None and records:
+                letters.append(sep)
+                total += 1
             records.append((bytes(name), total))
             continue
         if lead == 0x3B:  # ';'
@@ -94,6 +101,9 @@ def parse(data, fold=True, reject=False, only_first=False):
             raise Refused("sequence-before-header", line, first)
         cleaned = body.upper() if fold else body  # bytes.upper() folds the ASCII letters only
         m = bad.search(cleaned)
+        at = cleaned.find(sep) if sep is not None else -1
+        if at >= 0 and (m is None or at < m.start()):
+            raise Refused("separator-in-record", line, first + at)
         if m is not None:
             raise Refused(classify(body[m.start()]), line, first + m.start())
         letters.append(cleaned)
@@ -109,11 +119,14 @@ def main(argv):
     ap.add_argument("--no-case-fold", action="store_true")
     ap.add_argument("--n-policy", choices=["keep", "reject"], default="keep")
     ap.add_argument("--records", choices=["concatenate", "first"], default="concatenate")
+    ap.add_argument("--separator", default=None, help="one printable ASCII letter put between consecutive records (work package S3.6)")
     args = ap.parse_args(argv)
+    if args.separator is not None and not (len(args.separator) == 1 and 0x21 <= ord(args.separator) <= 0x7E):
+        ap.error("--separator must be one printable ASCII letter (0x21 .. 0x7E)")
     with open(args.input, "rb") as f:
         data = f.read()
     try:
-        text, records, total = parse(data, fold=not args.no_case_fold, reject=args.n_policy == "reject", only_first=args.records == "first")
+        text, records, total = parse(data, fold=not args.no_case_fold, reject=args.n_policy == "reject", only_first=args.records == "first", separator=args.separator)
     except Refused as e:
         print("ERROR\t%s\t%d\t%d" % (e.kind, e.line, e.offset))
         return 2
@@ -121,7 +134,7 @@ def main(argv):
         f.write(text)
     with open(args.table, "w", encoding="ascii", newline="\n") as f:
         for i, (name, start) in enumerate(records):
-            end = records[i + 1][1] if i + 1 < len(records) else total
+            end = records[i + 1][1] - (1 if args.separator is not None else 0) if i + 1 < len(records) else total  # the length counts letters of the record: the separator before the next start is not one
             f.write("%d\t%s\t%d\t%d\n" % (i, name.hex(), start, end - start))
     print("OK\t%d\t%d" % (total, len(records)))
     return 0

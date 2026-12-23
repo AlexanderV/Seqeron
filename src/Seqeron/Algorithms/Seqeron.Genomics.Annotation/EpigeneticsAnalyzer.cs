@@ -1362,7 +1362,9 @@ public static partial class EpigeneticsAnalyzer
     /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
     /// hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele. For a statistical
     /// allele-specific test on read counts use <see cref="PredictImprintedGenesFromAlleleCounts"/>. Sequence/epigenomic-feature
-    /// classifiers (Luedi et al. 2005/2007) are trained models whose parameters are not published, and are not implemented.
+    /// classifiers (Luedi et al. 2005/2007) are not implemented: their final models are RBF-kernel SVMs (Equbits Foresight) / SMLR
+    /// models whose support vectors, kernel width, intercept and feature scaling are not published (only feature-selection weights are,
+    /// Supplemental Tables 4–5) and whose inputs need a genome-scale RepeatMasker/RGSiteScan feature pipeline (see the EPIGEN-CHROM-001 Evidence).
     /// </remarks>
     /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
     /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>

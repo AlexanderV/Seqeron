@@ -85,6 +85,51 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 
 **Comparison:** 60 random matrices (12-59 genes, 8-23 samples, half of them rounded to one decimal so that ties occur), 26 085 values: COPA, singscore and CORG genes identical to at most 5e-16; combined z-score 9e-16; OS 4e-15; ORT and ssGSEA 1.4e-14 (largest absolute differences). OS, ORT and CORG were compared with R code written from the equations, because no original program was found.
 
+**Outlier pairs (added 2026-12-23):** Bioconductor `copa` 1.82.0 (`copa`, `copaPerm`, `do.copaFilter`) installed and run by `tools/review/oracles/B25/copa_pairs_oracle.R` on 60 random matrices (15-59 genes, half rounded to one decimal, some genes with a MAD of 0; cutoffs 3 and 5, overlaps 0-2, 25 permutations with `set.seed`): pairs, order, permuted counts, p and FDR identical, largest difference 5e-15. In one matrix a single pair is left and the package stops with an indexing error. `CreateClassPermutations` gives the labels of `set.seed` + `sample`.
+
+**Permutation significance (added 2026-12-23).** Opened: Tusher et al. 2001 (PMC33173: "The estimated number of falsely significant genes was the average of the number of genes called significant from all 36 permutations"), Storey & Tibshirani 2003 (PMC170937, remark C: p-values from permuted labels), Tibshirani & Hastie 2007 section 4 (OS within SAM), Lian 2008 (MOST with "the SAM approach"), source of Bioconductor `qvalue` 2.46.0 `empPvals`. `outlier_permutation_oracle.R` takes the labels from `copa:::perm.mat` and the p-values from `qvalue::empPvals`, counts the SAM FDR and checks that it equals `p.adjust(pooled p, "BH")`. 24 random matrices, all four statistics in both directions, 4840 rows: identical (at most 5e-13). `empPvals(pool = TRUE)` counts null values equal to the observed one as smaller although its documentation says "greater than or equal"; the oracle lowers the observed values by 1e-9 to get the documented result.
+
+**OUTRIDER, test without control for confounders (added 2026-12-23).** Opened: Brechtmann et al. 2018, Material and Methods (PMC6288422, full text; Eq. 1-12), and the source of Bioconductor `OUTRIDER` 1.32.0 (licence CC BY-NC 4.0; only run and read). The package was installed in R 4.3.3; its import `txdbmaker::makeTxDbFromGFF` (gene lengths from a GTF, not used here) was redirected to `GenomicFeatures`. `outrider_oracle.R` runs it on the two count tables shipped with it (770 genes x 119 samples and 89 x 50 after removing genes without reads; not stored here), with the package's likelihood functions and strict optimiser settings:
+
+| | 770 x 119 | same, 3 samples excluded | 89 x 50 |
+|---|---|---|---|
+| size factors, largest absolute difference | 8e-15 | 8e-15 | 6e-15 |
+| θ, largest relative difference | 2.1e-5 | 2.2e-5 | 6.2e-6 |
+| log10 p, largest difference | 1.2e-4 | 6.4e-5 | 6.2e-5 |
+| z-scores | 5.2e-9 | 3.1e-9 | 1.3e-8 |
+| events with FDR ≤ 0.05 | 108 = 108 | 116 = 116 | 3 = 3 |
+
+**OUTRIDER, control for confounders.**
+
+- `StatisticsHelper.MinimizeLbfgsb` against R `optim(method = "L-BFGS-B")`: 120 random problems with several minima (`lbfgsb_oracle.R`, 2 to 30 variables, bounds active at the solution in 84): 104 agree within 1e-8. Three deviate because the original program reuses an outdated matrix after an iteration that puts all variables at a bound (its trace prints "Nonpositive definiteness"; found in these three and in none of the agreeing cases). For the other 13: in 8 R itself changes by a similar amount when the data rows are reordered; in one (seed 84) repeated reordering moved both programs between the same end points; in 4 the difference is below 4e-7, larger than that of R after reordering, and was not studied further.
+- First decoder step of the 770 x 119 table, gene by gene: 768 of 770 fits agree to rounding, with the same number of evaluations. The other two also change in R when the start moves by 3e-16.
+- 16 x 12 table of the tests, q = 2: autoencoder θ within 2.8e-6 (relative), log10 p within 5.2e-6; principal components θ within 1.9e-6, log10 p within 2.2e-6. With 2 samples excluded: autoencoder θ within 0.5 %, principal components as before.
+- 89 x 50 table, q = 5, principal components: log10 p within 2.1e-5.
+- Autoencoder on the larger tables, compared with the reproducibility of the package (samples reordered, 4 times):
+
+| | median difference of log10 p | 99th percentile | events of the package found again |
+|---|---|---|---|
+| 770 x 119, q = 10: package, reordered | 0.014-0.025 | 0.17-0.32 | 25, 21, 22, 18 of 28 |
+| same: C#, reordered | 0.017-0.024 | 0.21-0.31 | 20, 23, 22, 22 of 28 |
+| 89 x 50, q = 5: package, reordered | 0.003-0.006 | 0.04-0.08 | 2 of 2 |
+| same: C#, reordered | 0.001-0.007 | 0.02-0.11 | 2 of 2 |
+
+**OUTRIDER, encoding dimension.** Opened: Gavish and Donoho 2014 (arXiv 1305.5870), Eq. 3-5, section III-E, Table IV. `outrider_dimension_oracle.R` runs the package.
+
+- ω(β): equal to a 25-digit evaluation (mpmath) at 6 values of β; the published table differs from it by up to 3.3e-4 (its script stops the search for the median at 0.001).
+- Hard threshold: same dimension on the 16 x 12, 30 x 15 (tests), 89 x 50 and 770 x 119 tables (2, 6, 4, 16); singular values within 1.7e-12.
+- Outliers added after `set.seed`: identical positions and counts, z-scores within 1.5e-14, in 6 runs (up to 882 outliers).
+- Area under the precision-recall curve: identical to `PRROC` for the same p-values (3 runs, within 2e-16).
+- Search: same best dimension in 6 of 6 runs (16 x 12, 89 x 50, 770 x 119; principal components and autoencoder). The areas themselves differ by up to 0.002 on the larger tables with principal components, 0.012 with the autoencoder, and 0.1 on the 16 x 12 table, because the package does not limit θ to 1000 for principal components (θ up to 88535 there); with θ limited in the package its p-values agree.
+
+**OUTRIDER, filter, genes of interest and events** (`outrider_results_oracle.R`; principal components, random gene lengths; 16 x 12, 770 x 119 twice, 89 x 50):
+
+- expressed genes: identical (16 of 16, 588 and 430 of 770, 29 of 89);
+- FDR within every third (or second, fifth) gene: same missing values, largest difference 2.5e-4 (the package's default fit stops a little early);
+- events with FDR ≤ 0.2 and |z| ≥ 2: identical sets (0, 109, 109, 14); z, log2 fold change and normalised count within 1e-13.
+
+With the default settings of the package 55 of 770 genes differ in θ by more than 1e-4 (θ above 1000, or fits that stopped early) and p by up to 0.024; the 108 events are the same.
+
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).
 
 ---
