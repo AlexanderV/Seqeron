@@ -98,7 +98,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (149 tools)
+## Analysis (159 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -210,9 +210,19 @@
 | `predict_anchor2` | `DisorderPredictor.PredictAnchor2` | [doc](../../mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
+| `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | `DisorderPredictor.PredictDisorderRegions` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
+| `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
+| `predict_iupred1` | `DisorderPredictor.PredictIupred1` | [doc](../../mcp/tools/analysis/predict_iupred1.md) |
+| `predict_iupred2_glob` | `DisorderPredictor.PredictIupred2Glob` | [doc](../../mcp/tools/analysis/predict_iupred2_glob.md) |
 | `predict_iupred2_long` | `DisorderPredictor.PredictIupred2Long` | [doc](../../mcp/tools/analysis/predict_iupred2_long.md) |
+| `predict_iupred2_short` | `DisorderPredictor.PredictIupred2Short` | [doc](../../mcp/tools/analysis/predict_iupred2_short.md) |
+| `predict_iupred3` | `DisorderPredictor.PredictIupred3` | [doc](../../mcp/tools/analysis/predict_iupred3.md) |
+| `predict_iupred3_glob` | `DisorderPredictor.PredictIupred3Glob` | [doc](../../mcp/tools/analysis/predict_iupred3_glob.md) |
+| `predict_iupred3_redox` | `DisorderPredictor.PredictIupred3Redox` | [doc](../../mcp/tools/analysis/predict_iupred3_redox.md) |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../mcp/tools/analysis/predict_low_complexity_seg.md) |
+| `predict_mobidb_lite_consensus` | `DisorderPredictor.PredictMobiDbLiteConsensus` | [doc](../../mcp/tools/analysis/predict_mobidb_lite_consensus.md) |
+| `predict_morfchibi` | `DisorderPredictor.PredictMoRFchibi` | [doc](../../mcp/tools/analysis/predict_morfchibi.md) |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | [doc](../../mcp/tools/analysis/predict_morfs.md) |
 | `predict_morfs_anchor2` | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../mcp/tools/analysis/predict_morfs_anchor2.md) |
 | `predict_replication_origin` | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../mcp/tools/analysis/predict_replication_origin.md) |

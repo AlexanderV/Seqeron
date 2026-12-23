@@ -21,6 +21,10 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\OracleData.cs" Link="Helpers\OracleData.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" Link="TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" />
     <EmbeddedResource Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Analysis\Resources\*.hmm" LinkBase="TestData\Profile" />
+    <!-- synthetic MoRFchibi 2.0 files (shared writer + torch pickle + oracle) -->
+    <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
   </ItemGroup>
 
   <ItemGroup>

@@ -49,7 +49,9 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Per-residue disorder + IDRs + disorder content (TOP-IDP) | `predict_disorder` / `DisorderPredictor.PredictDisorder` ⚠ confidence guarded |
 | Molecular-recognition features within disorder | `predict_morfs` / `DisorderPredictor.PredictMoRFs` |
 | Disorder flavor classes / sub-regions (MobiDB-lite) | `classify_disorder_flavor`, `disorder_flavor_subregions` / `DisorderPredictor` |
-| IUPred2 / ANCHOR2 profiles and binding regions (licensed tables) | `predict_iupred2_long`, `predict_anchor2`, `predict_morfs_anchor2` / `DisorderPredictor` |
+| IUPred2 / IUPred3 / ANCHOR2 profiles, globular domains, redox regions (licensed tables) | `predict_iupred2_long`, `predict_iupred2_short`, `predict_iupred2_glob`, `predict_iupred3`, `predict_iupred3_glob`, `predict_iupred3_redox`, `predict_anchor2`, `predict_morfs_anchor2` / `DisorderPredictor` |
+| MoRFchibi 2.0 MoRF propensity (caller's MC2 weights) | `predict_morfchibi` / `DisorderPredictor.PredictMoRFchibi` |
+| MobiDB-lite consensus (8 predictors) and its members | `predict_mobidb_lite_consensus`, `predict_globplot`, `predict_iupred1`, `predict_disembl` / `DisorderPredictor` |
 | Single amino-acid disorder propensity / is-promoting | `disorder_propensity` · `is_disorder_promoting` / `DisorderPredictor.GetDisorderPropensity` · `.IsDisorderPromoting` |
 | Protein low-complexity (SEG) — from the disorder engine | `predict_low_complexity_seg` / `DisorderPredictor.PredictLowComplexityRegions` |
 | Protein low-complexity (SEG) — from the motif engine | `find_protein_low_complexity_regions` / `ProteinMotifFinder.FindLowComplexityRegions` |
