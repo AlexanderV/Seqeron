@@ -203,3 +203,10 @@
 Reference-vector tests (`OncologyAnalyzer_DetectFusions_Reference_Tests.cs`): Arriba `is_in_frame` (69 vectors), `is_read_through` /
 `breakpoint_overlaps_both_genes` / `filter_marginal_read_through` / `filter_min_support` (60), `filter_proximal_read_through` (50), STAR-Fusion.filter +
 promiscuity_filter.pl Perl cascade (3 parameter sets over 60 candidates), FFPM rounding, non-reference splice, paralog predicate, locus re-count.
+
+
+## Audit round 1, WP1 additions (F22-F24)
+
+Reference tests (Perl originals incl. LDAS column and `AnnotFilterRule.pm`): `DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` (18 ordered outputs),
+`HasJunctionReadsException_MatchesCtatAnnotFilterRule` (8), `DetectFusions_BuiltInJunctionReadsException_ExemptsIghCrlf2_AndCallerPredicateOverrides`,
+`DetectFusions_RequireLdas_DropsSplitOnlyWithoutLargeAnchorSupport`, `DetectFusions_SingleFusionPerBreakpoint_KeepsBestScore_AndTieBreaksByBreakpointDescending`.

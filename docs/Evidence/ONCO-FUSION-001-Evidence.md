@@ -264,8 +264,8 @@ partner's coding-start phase so codons remain in phase.
 `STAR-Fusion/util/filter_by_min_FFPM.pl`, `util/incorporate_FFPM_into_final_report.pl`;
 `suhrig/arriba/master/source/{annotate_protein_domains.cpp, filter_proximal_read_through.cpp, filter_marginal_read_through.cpp,
 filter_min_support.cpp, filter_short_anchor.cpp, filter_homologs.cpp, common.hpp, output_fusions.cpp}` and the wiki pages
-`05-Output-files`, `07-Command-line-options`, `11-Internal-algorithm`. Not obtainable: `AnnotFilterRule.pm` (organism-specific
-file inside the CTAT genome lib, not in any public repo path tried).
+`05-Output-files`, `07-Command-line-options`, `11-Internal-algorithm`. `AnnotFilterRule.pm` was initially recorded as not obtainable; this was wrong: it is
+publicly served at `https://data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/AnnotFilterRule.pm` (unversioned, byte-identical to `AnnotFilterRule.Dec152026.pm`, md5 cdc56bb7237c33e40e3dd6a938d9bb80; see F22).
 
 **Findings.** (1) STAR-Fusion.filter applies, in order: `J+S < min_sum` drop; non-ref splice `J < 3` drop; `J < min_J` drop unless
 `fusion_has_junction_reads_exception`; `J < 0.5 && S < min_spanning_frags_only` drop. The driver passes `--min_junction_reads 1`, so at defaults
@@ -280,3 +280,10 @@ both orientations; genes with > 10 partners lose pairs below 20 % of the best pa
 `filter_min_support` / `filter_proximal_read_through` compiled likewise (60 + 50 vectors). The Perl subs of STAR-Fusion.filter / promiscuity_filter.pl
 were extracted and executed (perl 5.38) on 60 candidates with three parameter sets (38, 39, 1 survivors). FFPM: perl gives 0.6666 for J=1,S=1,N=3e6
 (rounded terms) and 2.5 for J=3,S=2,N=2e6. All vectors are embedded in `OncologyAnalyzer_DetectFusions_Reference_Tests.cs`.
+
+### Audit round 1, WP1 (A1-1, A1-2, A1-5) — F22-F24
+
+- **F22 (A1-2):** `fusion_has_junction_reads_exception` of the live CTAT `AnnotFilterRule.pm` (fetched with a neutral User-Agent) is `^IGH.*--CRLF2$` or `^CRLF2--IGH`. Now built in (`HasJunctionReadsException`); `FusionFilterOptions.JunctionReadsException` is an override (null = built-in).
+- **F23 (A1-1):** fifth rule of `remove_fusions_with_insufficient_support`: `$S < 0.5 && $REQUIRE_LDAS && $fusion->{ldas} !~ /YES/i` (driver default `--require_LDAS 1`; `--max_sensitivity` sets 0). Added `FusionCandidate.LargeAnchorSupport` (bool?) and `FusionFilterOptions.RequireLdas` (default true). An absent value is not `YES`, so J>0, S=0 candidates without LDAS are dropped, exactly as the tool; behaviour change for callers that supplied no LDAS.
+- **F24 (A1-5):** `select_highest_scoring_fusion_per_breakpoint` (key `brkptA^^^brkptB`) and `sort_fusions` tie-break (`reverse sort`: breakpoints descending, then fusion name, genes ascending; no total-support tie-break) implemented; `FusionCandidate.LeftBreakpoint/RightBreakpoint`, `FusionFilterOptions.SingleFusionPerBreakpoint` (default true).
+- **Oracle:** the Perl subs (verbatim from `STAR-Fusion.filter`, perl 5.38.2) with the real `AnnotFilterRule.pm`, including the LDAS column, on 3 x 40 random candidates x 6 parameter sets (18 ordered outputs with scores); C# identical. Locked in `OncologyAnalyzer_DetectFusions_Reference_Tests`.

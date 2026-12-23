@@ -79,7 +79,8 @@ public sealed class OncologyFusionDetectionFuzzTests
     private static FusionCandidate Cand(
         string g5, string g3, int split5, int split3, int discordant,
         int fivePrimeCodingBases = -1, int threePrimeStartPhase = -1) =>
-        new(g5, g3, split5, split3, discordant, fivePrimeCodingBases, threePrimeStartPhase);
+        new(g5, g3, split5, split3, discordant, fivePrimeCodingBases, threePrimeStartPhase,
+            LargeAnchorSupport: true); // isolates the min-support thresholds from the require_LDAS rule (S = 0 needs LDAS = YES)
 
     // ── Well-formed-result assertion helper ──────────────────────────────────
     // Pins the documented numeric contract on EVERY emitted call: TotalSupport is

@@ -120,6 +120,9 @@ public static partial class OncologyAnalyzer
     /// <param name="FusionPeptide">Optional Arriba <c>peptide_sequence</c> (junction marked <c>|</c>, in-frame residues upper case); when given the frame is classified with Arriba's <c>is_in_frame</c> (<see cref="ClassifyFusionPeptide"/>).</param>
     /// <param name="Geometry">Optional genomic geometry used by the Arriba read-through rules and the <see cref="FusionCall.IsReadThrough"/> flag.</param>
     /// <param name="NonReferenceSplice">The breakpoint is a non-reference splice (STAR-Fusion <c>SpliceType = INCL_NON_REF_SPLICE</c>): needs <c>min_novel_junction_support</c> junction reads and its score is halved.</param>
+    /// <param name="LargeAnchorSupport">STAR-Fusion <c>LargeAnchorSupport</c> column (<c>YES_LDAS</c> = true, <c>NO_LDAS</c> = false). <c>null</c> (not supplied) behaves as in the Perl tool, where an undefined value does not match <c>/YES/i</c>, i.e. as "no long double anchor support".</param>
+    /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string (e.g. <c>chr17:57161363:-</c>); with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
+    /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string.</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -132,7 +135,10 @@ public static partial class OncologyAnalyzer
         BreakpointSite? Site3Prime = null,
         string? FusionPeptide = null,
         FusionBreakpointGeometry? Geometry = null,
-        bool NonReferenceSplice = false);
+        bool NonReferenceSplice = false,
+        bool? LargeAnchorSupport = null,
+        string? LeftBreakpoint = null,
+        string? RightBreakpoint = null);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -172,12 +178,14 @@ public static partial class OncologyAnalyzer
     /// <param name="MinFfpm">STAR-Fusion <c>--min_FFPM</c> (default 0.1; 0 disables).</param>
     /// <param name="MaxPromiscuity">STAR-Fusion <c>--max_promiscuity</c> (default 10).</param>
     /// <param name="MinPctDominantPromiscuity">STAR-Fusion <c>--min_pct_dom_promiscuity</c> (default 20).</param>
-    /// <param name="JunctionReadsException">STAR-Fusion <c>AnnotFilterRule::fusion_has_junction_reads_exception</c> (organism-specific genome-lib list): called with <c>GeneA--GeneB</c>; true exempts the candidate from <c>min_junction_reads</c>.</param>
+    /// <param name="JunctionReadsException">Override of the junction-reads exception, called with <c>GeneA--GeneB</c>; true exempts the candidate from <c>min_junction_reads</c>. <c>null</c> (default) = the built-in CTAT human <c>AnnotFilterRule.pm</c> rule, <see cref="HasJunctionReadsException"/>; pass <c>_ =&gt; false</c> to disable it.</param>
     /// <param name="ArePartnersParalogs">Sequence-homology oracle (STAR-Fusion <c>blast_filter.pl</c> / Arriba <c>homologs</c>): true removes the fusion. Requires the reference genome, hence caller-supplied.</param>
     /// <param name="GeneSpanLookup">Gene spans for STAR-Fusion's chromosomal-locus re-count of genes with more than <see cref="MaxPromiscuity"/> partners (<c>reassess_loci_count</c>); when null the plain partner count is used.</param>
     /// <param name="MinNovelJunctionSupport">STAR-Fusion <c>$MIN_NOVEL_JUNCTION_SUPPORT = 3</c>: junction reads required for a non-reference splice.</param>
     /// <param name="ArribaMinSupport">Arriba <c>min_support</c> filter (<see cref="DefaultArribaMinSupport"/> in Arriba; 0 = disabled).</param>
     /// <param name="ApplyArribaMarginalReadThrough">Apply Arriba <c>marginal_read_through</c> to candidates that carry <see cref="FusionCandidate.Geometry"/>.</param>
+    /// <param name="RequireLdas">STAR-Fusion <c>--require_LDAS</c> (default 1): a candidate without spanning fragments (<c>S &lt; 0.5</c>) must have <see cref="FusionCandidate.LargeAnchorSupport"/> = true. <c>--max_sensitivity</c> sets it to 0.</param>
+    /// <param name="SingleFusionPerBreakpoint">STAR-Fusion default (<c>--no_single_fusion_per_breakpoint</c> turns it off): only the best-scoring fusion per (<see cref="FusionCandidate.LeftBreakpoint"/>, <see cref="FusionCandidate.RightBreakpoint"/>) is kept.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -188,12 +196,14 @@ public static partial class OncologyAnalyzer
         Func<string, GeneSpan?>? GeneSpanLookup = null,
         int ArribaMinSupport = 0,
         bool ApplyArribaMarginalReadThrough = false,
-        int MinNovelJunctionSupport = DefaultMinNovelJunctionSupport)
+        int MinNovelJunctionSupport = DefaultMinNovelJunctionSupport,
+        bool RequireLdas = true,
+        bool SingleFusionPerBreakpoint = true)
     {
         /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
         public FusionFilterOptions()
             : this(0, DefaultMinFfpm, DefaultMaxPromiscuity, DefaultMinPctDominantPromiscuity,
-                MinNovelJunctionSupport: DefaultMinNovelJunctionSupport)
+                MinNovelJunctionSupport: DefaultMinNovelJunctionSupport, RequireLdas: true, SingleFusionPerBreakpoint: true)
         {
         }
     }
@@ -225,6 +235,8 @@ public static partial class OncologyAnalyzer
     /// <param name="Score">STAR-Fusion ranking score <c>J*4 + S</c>, times 0.5 for a non-reference splice (<c>score_fusion</c> in <c>util/STAR-Fusion.filter</c>).</param>
     /// <param name="Ffpm">FFPM (<c>J/N*1e6 + S/N*1e6</c>, each term rounded to 4 decimals) or NaN when no fragment total was supplied.</param>
     /// <param name="IsReadThrough">Arriba read-through flag (<see cref="FusionBreakpointGeometry.IsReadThrough"/>); false without geometry.</param>
+    /// <param name="LeftBreakpoint">Echo of <see cref="FusionCandidate.LeftBreakpoint"/>.</param>
+    /// <param name="RightBreakpoint">Echo of <see cref="FusionCandidate.RightBreakpoint"/>.</param>
     public readonly record struct FusionCall(
         string Gene5Prime,
         string Gene3Prime,
@@ -234,7 +246,9 @@ public static partial class OncologyAnalyzer
         FusionReadingFrame ReadingFrame,
         double Score = 0,
         double Ffpm = double.NaN,
-        bool IsReadThrough = false);
+        bool IsReadThrough = false,
+        string? LeftBreakpoint = null,
+        string? RightBreakpoint = null);
 
     /// <summary>
     /// Total supporting reads for a candidate = split_reads1 + split_reads2 + discordant_mates.
@@ -485,10 +499,12 @@ public static partial class OncologyAnalyzer
     /// <item><description>gene5p ≠ gene3p (a gene is not fused with itself).</description></item>
     /// <item><description><c>J + S &lt; min_sum_frags</c> → filtered (all candidates).</description></item>
     /// <item><description>non-reference splice with <c>J &lt; min_novel_junction_support</c> (3) → filtered.</description></item>
-    /// <item><description><c>J &lt; min_junction_reads</c> → filtered, unless <see cref="FusionFilterOptions.JunctionReadsException"/> exempts <c>A--B</c>.
+    /// <item><description><c>J &lt; min_junction_reads</c> → filtered, unless the junction-reads exception (built-in <see cref="HasJunctionReadsException"/>, or the <see cref="FusionFilterOptions.JunctionReadsException"/> override) exempts <c>A--B</c>.
     /// With the defaults (min_junction_reads = 1) a spanning-only candidate is therefore removed, exactly as in STAR-Fusion;
     /// lower <c>MinJunctionReads</c> to 0 (as <c>--max_sensitivity</c> does) to enable the spanning-only rule.</description></item>
     /// <item><description><c>J = 0 &amp;&amp; S &lt; min_spanning_frags_only</c> → filtered.</description></item>
+    /// <item><description><c>S = 0 &amp;&amp; require_LDAS &amp;&amp; no long double anchor support</c> → filtered (<see cref="FusionFilterOptions.RequireLdas"/>, default on; a missing <see cref="FusionCandidate.LargeAnchorSupport"/> counts as "no support", as in the Perl tool).</description></item>
+    /// <item><description><c>select_highest_scoring_fusion_per_breakpoint</c>: among fusions sharing <see cref="FusionCandidate.LeftBreakpoint"/>/<see cref="FusionCandidate.RightBreakpoint"/> only the best-scoring survives (<see cref="FusionFilterOptions.SingleFusionPerBreakpoint"/>).</description></item>
     /// <item><description>Optional paralog oracle, then Arriba <c>min_support</c> / <c>marginal_read_through</c> when enabled.</description></item>
     /// <item><description>Promiscuity: a gene with more than <c>max_promiscuity</c> distinct partners (re-counted by 100 kb loci when
     /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
@@ -496,7 +512,7 @@ public static partial class OncologyAnalyzer
     /// <item><description>FFPM: with a fragment total, <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) must reach <c>min_FFPM</c>.</description></item>
     /// </list>
     /// J is junction reads (split reads of both partners), S the discordant (spanning) fragments. Results are ordered by the
-    /// STAR-Fusion score <c>J*4 + S</c> (descending), then total support, then gene pair (deterministic).
+    /// STAR-Fusion score <c>J*4 + S</c> (descending), then by <c>sort_fusions</c> tie-breaks (breakpoints descending, fusion name ascending).
     /// Reading frame: <see cref="FusionCandidate.FusionPeptide"/> via <see cref="ClassifyFusionPeptide"/> when given; else the
     /// breakpoint site (a 5' breakpoint in a 5'UTR, non-coding exon or intergenic region → <see cref="FusionReadingFrame.Unknown"/>,
     /// Arriba <c>.</c>; in the 5' gene's 3'UTR → <see cref="FusionReadingFrame.StopCodon"/>; a 3' breakpoint in the 3'UTR →
@@ -525,7 +541,7 @@ public static partial class OncologyAnalyzer
 
         FusionDetectionThresholds t = thresholds ?? new FusionDetectionThresholds();
         FusionFilterOptions o = options ?? new FusionFilterOptions();
-        var passing = new List<(FusionCandidate Candidate, int J, int S)>();
+        var scored = new List<(FusionCandidate Candidate, int J, int S, double Score)>();
 
         foreach (FusionCandidate candidate in candidates)
         {
@@ -548,6 +564,24 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
+            scored.Add((candidate, j, s, ScoreFusion(candidate, j, s)));
+        }
+
+        // STAR-Fusion: sort_fusions -> remove_fusions_with_insufficient_support -> select_highest_scoring_fusion_per_breakpoint.
+        var passing = new List<(FusionCandidate Candidate, int J, int S)>();
+        foreach (var (candidate, j, s, _) in SortFusions(scored, x => (x.Candidate, x.Score)))
+        {
+            passing.Add((candidate, j, s));
+        }
+
+        if (o.SingleFusionPerBreakpoint)
+        {
+            passing = SelectHighestScoringPerBreakpoint(passing);
+        }
+
+        var afterFilters = new List<(FusionCandidate Candidate, int J, int S)>();
+        foreach (var (candidate, j, s) in passing)
+        {
             if (o.ArePartnersParalogs is { } paralogs && paralogs(candidate.Gene5Prime, candidate.Gene3Prime))
             {
                 continue;
@@ -564,11 +598,11 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            passing.Add((candidate, j, s));
+            afterFilters.Add((candidate, j, s));
         }
 
-        var kept = RemovePromiscuousFusions(passing, o);
-        var calls = new List<FusionCall>(kept.Count);
+        var kept = RemovePromiscuousFusions(afterFilters, o);
+        var calls = new List<(FusionCandidate Candidate, FusionCall Call)>(kept.Count);
         bool computeFfpm = o.TotalRnaSeqFragments > 0;
         foreach (var (candidate, j, s) in kept)
         {
@@ -582,25 +616,87 @@ public static partial class OncologyAnalyzer
                 }
             }
 
-            calls.Add(new FusionCall(
+            calls.Add((candidate, new FusionCall(
                 candidate.Gene5Prime,
                 candidate.Gene3Prime,
                 j,
                 s,
                 ComputeTotalSupport(candidate),
                 ResolveReadingFrame(candidate),
-                (j * 4 + s) * (candidate.NonReferenceSplice ? NonReferenceSpliceScorePenalty : 1.0),
+                ScoreFusion(candidate, j, s),
                 ffpm,
-                candidate.Geometry is { IsReadThrough: true }));
+                candidate.Geometry is { IsReadThrough: true },
+                candidate.LeftBreakpoint,
+                candidate.RightBreakpoint)));
         }
 
-        // STAR-Fusion sort_fusions: descending score = J*4 + S; deterministic ties.
-        return calls
-            .OrderByDescending(c => c.Score)
-            .ThenByDescending(c => c.TotalSupport)
-            .ThenBy(c => c.Gene5Prime, StringComparer.Ordinal)
-            .ThenBy(c => c.Gene3Prime, StringComparer.Ordinal)
-            .ToArray();
+        return SortFusions(calls, x => (x.Candidate, x.Call.Score)).Select(x => x.Call).ToArray();
+    }
+
+    /// <summary>
+    /// STAR-Fusion <c>AnnotFilterRule::fusion_has_junction_reads_exception</c> of the CTAT human fusion annotation library
+    /// (<c>AnnotFilterRule.pm</c>, Dec152026 release, byte-identical to the unversioned file): fusions known to have complex
+    /// breakpoints, <c>^IGH.*--CRLF2$</c> or <c>^CRLF2--IGH</c>, are exempt from <c>min_junction_reads</c>.
+    /// </summary>
+    /// <param name="fusionName"><c>GeneA--GeneB</c>.</param>
+    public static bool HasJunctionReadsException(string fusionName)
+    {
+        ArgumentNullException.ThrowIfNull(fusionName);
+        return IghCrlf2Regex().IsMatch(fusionName) || fusionName.StartsWith("CRLF2--IGH", StringComparison.Ordinal);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^IGH.*--CRLF2$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex IghCrlf2Regex();
+
+    // score_fusion: J*4 + S, multiplied by NON_REF_SPLICE_SCORE_PENALTY_FACTOR when SpliceType ne ONLY_REF_SPLICE.
+    private static double ScoreFusion(FusionCandidate candidate, int j, int s)
+        => (j * 4 + s) * (candidate.NonReferenceSplice ? NonReferenceSpliceScorePenalty : 1.0);
+
+    // sort_fusions: `reverse sort { score <=> ; brkptA cmp ; brkptB cmp ; fusion_name (b cmp a) ; LeftGene (b cmp a) ; RightGene (b cmp a) }`
+    // i.e. score descending, then brkptA and brkptB DESCENDING, then fusion name, left gene, right gene ascending (byte order).
+    // Perl's sort is stable and reverse flips equal elements, which the ascending-sort + Reverse() below reproduces.
+    private static List<T> SortFusions<T>(IEnumerable<T> items, Func<T, (FusionCandidate Candidate, double Score)> key)
+    {
+        var comparer = Comparer<T>.Create((x, y) =>
+        {
+            var (a, sa) = key(x);
+            var (b, sb) = key(y);
+            int c = sa.CompareTo(sb);
+            if (c != 0) return c;
+            c = string.CompareOrdinal(a.LeftBreakpoint ?? string.Empty, b.LeftBreakpoint ?? string.Empty);
+            if (c != 0) return c;
+            c = string.CompareOrdinal(a.RightBreakpoint ?? string.Empty, b.RightBreakpoint ?? string.Empty);
+            if (c != 0) return c;
+            c = string.CompareOrdinal(b.Gene5Prime + "--" + b.Gene3Prime, a.Gene5Prime + "--" + a.Gene3Prime);
+            if (c != 0) return c;
+            c = string.CompareOrdinal(b.Gene5Prime, a.Gene5Prime);
+            return c != 0 ? c : string.CompareOrdinal(b.Gene3Prime, a.Gene3Prime);
+        });
+
+        var sorted = items.OrderBy(x => x, comparer).ToList();
+        sorted.Reverse();
+        return sorted;
+    }
+
+    // select_highest_scoring_fusion_per_breakpoint: input already sorted by score; first fusion per
+    // brkptA^^^brkptB wins. Candidates without breakpoint strings are never collapsed.
+    private static List<(FusionCandidate Candidate, int J, int S)> SelectHighestScoringPerBreakpoint(
+        List<(FusionCandidate Candidate, int J, int S)> sorted)
+    {
+        var seen = new HashSet<(string, string)>();
+        var result = new List<(FusionCandidate Candidate, int J, int S)>(sorted.Count);
+        foreach (var f in sorted)
+        {
+            if (f.Candidate.LeftBreakpoint is { } left && f.Candidate.RightBreakpoint is { } right
+                && !seen.Add((left, right)))
+            {
+                continue;
+            }
+
+            result.Add(f);
+        }
+
+        return result;
     }
 
     // util/STAR-Fusion.filter :: remove_fusions_with_insufficient_support (integer J/S: `$J < 0.5` ⇔ J == 0).
@@ -620,13 +716,19 @@ public static partial class OncologyAnalyzer
         if (j < t.MinJunctionReads)
         {
             string name = candidate.Gene5Prime + "--" + candidate.Gene3Prime;
-            if (o.JunctionReadsException is not { } exception || !exception(name))
+            if (!(o.JunctionReadsException?.Invoke(name) ?? HasJunctionReadsException(name)))
             {
                 return false;
             }
         }
 
-        return !(j == 0 && s < t.MinSpanningFragsOnly);
+        if (j == 0 && s < t.MinSpanningFragsOnly)
+        {
+            return false;
+        }
+
+        // `$S < 0.5 && $REQUIRE_LDAS && $fusion->{ldas} !~ /YES/i`: an undefined LDAS does not match /YES/i.
+        return !(s == 0 && o.RequireLdas && candidate.LargeAnchorSupport != true);
     }
 
     // incorporate_FFPM_into_final_report.pl :: compute_FFPM  (sprintf "%.4f").

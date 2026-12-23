@@ -1164,7 +1164,8 @@ public class OncologyCombinatorialTests
         [Values(0, 4, 5)] int discordantMates,
         [Values] FusionStringency stringency)
     {
-        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates);
+        // LargeAnchorSupport: true so that the require_LDAS rule (S = 0 without LDAS) does not mask the min-support rule under test.
+        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates, LargeAnchorSupport: true);
         // min_junction_reads=0 so that the spanning-only floor is reachable (default min_junction_reads=1 drops J=0).
         var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(
             MinJunctionReads: 0, MinSpanningFragsOnly: stringency == FusionStringency.Relaxed ? 3 : 5);

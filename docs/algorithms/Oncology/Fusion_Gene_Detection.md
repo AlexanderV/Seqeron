@@ -39,13 +39,15 @@ and discordant mate-pairs (`discordant_mates`):
   with J = junction reads, S = spanning fragments; a candidate is dropped when, in this order:
   1. `J + S < MIN_SUM_FRAGS`;
   2. non-reference splice and `J < MIN_NOVEL_JUNCTION_SUPPORT (3)`;
-  3. `J < MIN_JUNCTION_READS` (unless the genome-lib junction-reads exception lists `A--B`; caller predicate);
-  4. `J = 0` and `S < MIN_SPANNING_FRAGS_ONLY`.
+  3. `J < MIN_JUNCTION_READS` (unless `fusion_has_junction_reads_exception` lists `A--B`: built-in CTAT human `AnnotFilterRule.pm` rule `^IGH.*--CRLF2$` / `^CRLF2--IGH`, `OncologyAnalyzer.HasJunctionReadsException`; `FusionFilterOptions.JunctionReadsException` overrides it, `_ => false` disables it);
+  4. `J = 0` and `S < MIN_SPANNING_FRAGS_ONLY`;
+  5. `S = 0`, `--require_LDAS` (default 1, `FusionFilterOptions.RequireLdas`) and `LargeAnchorSupport` not `YES_LDAS` (`FusionCandidate.LargeAnchorSupport`; an absent value does not match `/YES/i` in Perl and is therefore dropped).
+  Then `select_highest_scoring_fusion_per_breakpoint` (default on, `SingleFusionPerBreakpoint`): per `LeftBreakpoint`/`RightBreakpoint` pair only the first fusion in score order survives (candidates without breakpoint strings are never collapsed).
   At the defaults a junction-free candidate is therefore always dropped; the spanning-only floor acts only with `MinJunctionReads = 0`.
   Then: paralog predicate, optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
   (max 10 partners, 20 % of dominant support, 100 kb locus re-count when gene spans are supplied) and FFPM >= 0.1 (only when the fragment total is known;
   FFPM = round4(J/N*1e6) + round4(S/N*1e6)).
-- **Score / order**: `4J + S` (x0.5 for a non-reference splice), descending.
+- **Score / order**: `4J + S` (x0.5 for a non-reference splice), descending; ties as `sort_fusions` (`reverse sort`): breakpoint A then B descending, then fusion name, left gene, right gene ascending (byte order). The earlier total-support tie-break was not in the tool and was removed.
 - **Reading frame** [5][6][7]: Arriba classifies the fusion peptide (`ClassifyFusionPeptide`, port of `is_in_frame`: `stop-codon`,
   `in-frame` iff an in-CDS-frame residue exists on both sides, else `out-of-frame`, `.` = unknown). Without a peptide the closed form is used:
   the junction is in-frame iff
@@ -154,7 +156,7 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 
 **Caller-supplied (cannot be computed from per-candidate counts):**
 
-- Genome-lib junction-reads exception (`AnnotFilterRule.pm`, organism specific, not publicly retrievable) — `FusionFilterOptions.JunctionReadsException`.
+- Genome-lib junction-reads exception for non-human libraries — override `FusionFilterOptions.JunctionReadsException` (the human CTAT rule is built in; `AnnotFilterRule.pm` is publicly retrievable at `data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/AnnotFilterRule.pm`).
 - Paralog / sequence-homology removal (STAR-Fusion `blast_filter.pl`, Arriba `homologs`: need the reference genome / BLAST) — `ArePartnersParalogs`.
 - Gene spans for the promiscuity locus re-count — `GeneSpanLookup`.
 - Arriba peptide (`FusionPeptide`) requires the assembled fusion transcript; the closed-form phase rule is the fallback.

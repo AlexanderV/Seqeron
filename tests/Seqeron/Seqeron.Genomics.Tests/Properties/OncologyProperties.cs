@@ -5799,7 +5799,8 @@ public class OncologyProperties
         from disc in Gen.Choose(0, 20)
         from coding in Gen.Choose(-1, 400)
         from phase in Gen.Choose(-1, 2)
-        select new OncologyAnalyzer.FusionCandidate(g5, g3, split5, split3, disc, coding, phase);
+        from ldas in Gen.Elements<bool?>(null, false, true)
+        select new OncologyAnalyzer.FusionCandidate(g5, g3, split5, split3, disc, coding, phase, LargeAnchorSupport: ldas);
 
     /// <summary>A list of 0..8 arbitrary fusion candidates.</summary>
     private static Arbitrary<OncologyAnalyzer.FusionCandidate[]> FusionCandidateListArbitrary() =>
@@ -5827,10 +5828,12 @@ public class OncologyProperties
         int junction = c.SplitReads5Prime + c.SplitReads3Prime;
         int total = c.SplitReads5Prime + c.SplitReads3Prime + c.DiscordantMates;
         // STAR-Fusion util/STAR-Fusion.filter remove_fusions_with_insufficient_support (J = junction, S = spanning):
-        //   J+S < min_sum → drop;  J < min_J → drop;  J < 0.5 && S < min_spanning_frags_only → drop.
+        //   J+S < min_sum → drop;  J < min_J → drop;  J < 0.5 && S < min_spanning_frags_only → drop;
+        //   S < 0.5 && require_LDAS (default 1) && ldas !~ /YES/i → drop (an undefined ldas never matches).
         return total >= t.MinSumFrags
             && junction >= t.MinJunctionReads
-            && (junction > 0 || c.DiscordantMates >= t.MinSpanningFragsOnly);
+            && (junction > 0 || c.DiscordantMates >= t.MinSpanningFragsOnly)
+            && !(c.DiscordantMates == 0 && c.LargeAnchorSupport != true);
     }
 
     /// <summary>

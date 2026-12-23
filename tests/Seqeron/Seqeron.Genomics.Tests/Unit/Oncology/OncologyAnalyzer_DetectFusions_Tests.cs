@@ -219,7 +219,8 @@ public class OncologyAnalyzer_DetectFusions_Tests
     [Test]
     public void DetectFusions_SumExactlyTwo_Detected()
     {
-        var candidates = new[] { new Candidate("TMPRSS2", "ERG", 2, 0, 0) };
+        // LargeAnchorSupport: S = 0 needs LDAS = YES under STAR-Fusion require_LDAS (default 1); this test isolates the min_sum_frags boundary.
+        var candidates = new[] { new Candidate("TMPRSS2", "ERG", 2, 0, 0, LargeAnchorSupport: true) };
 
         IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
 

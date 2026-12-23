@@ -120,16 +120,16 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
     public void DetectFusions_PeptideTakesPrecedenceOverPhase()
     {
         // Phase says in-frame (300-0 mod 3 = 0) but Arriba's peptide has a stop before the junction.
-        var c = new Candidate("A", "B", 2, 1, 0, 300, 0, FusionPeptide: "MKV*aaa|MKV");
+        var c = new Candidate("A", "B", 2, 1, 0, 300, 0, LargeAnchorSupport: true, FusionPeptide: "MKV*aaa|MKV");
         Assert.That(OncologyAnalyzer.DetectFusions(new[] { c })[0].ReadingFrame, Is.EqualTo(Frame.StopCodon));
     }
 
     [Test]
     public void DetectFusions_SiteRules_FollowArribaReadingFrameDefinition()
     {
-        var utr5 = new Candidate("A", "B", 2, 1, 0, 300, 0, Site5Prime: Site.FivePrimeUtr);
-        var utr3Of5 = new Candidate("C", "D", 2, 1, 0, 300, 0, Site5Prime: Site.ThreePrimeUtr);
-        var utr3 = new Candidate("E", "F", 2, 1, 0, 300, 0, Site3Prime: Site.ThreePrimeUtr);
+        var utr5 = new Candidate("A", "B", 2, 1, 0, 300, 0, LargeAnchorSupport: true, Site5Prime: Site.FivePrimeUtr);
+        var utr3Of5 = new Candidate("C", "D", 2, 1, 0, 300, 0, LargeAnchorSupport: true, Site5Prime: Site.ThreePrimeUtr);
+        var utr3 = new Candidate("E", "F", 2, 1, 0, 300, 0, LargeAnchorSupport: true, Site3Prime: Site.ThreePrimeUtr);
         var calls = OncologyAnalyzer.DetectFusions(new[] { utr5, utr3Of5, utr3 }).ToDictionary(x => x.Gene5Prime);
         Assert.Multiple(() =>
         {
@@ -304,8 +304,8 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         // 3 supporting reads vs coverage 500 (3 < 0.07 * 500) → marginal_read_through discards it.
         var g = new Geometry("chr1", 9_995, Dir.Downstream, 0, 10_000, true, "chr1", 20_005, Dir.Upstream, 20_000, 30_000, true, 500, 500);
         Assert.That(OncologyAnalyzer.IsMarginalReadThrough(g, 3), Is.True);
-        var marginal = new Candidate("G1", "G2", 2, 1, 0, Geometry: g);
-        var solid = new Candidate("X", "Y", 2, 1, 0);
+        var marginal = new Candidate("G1", "G2", 2, 1, 0, Geometry: g, LargeAnchorSupport: true);
+        var solid = new Candidate("X", "Y", 2, 1, 0, LargeAnchorSupport: true);
         var options = new OncologyAnalyzer.FusionFilterOptions(ApplyArribaMarginalReadThrough: true, ArribaMinSupport: 2);
         var calls = OncologyAnalyzer.DetectFusions(new[] { marginal, solid }, null, options);
         Assert.That(calls.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "X" }));
@@ -395,7 +395,8 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         var candidates = StarFusionPerlInput.Select(r =>
         {
             // split reads all on the 5' side (J = split5); discordant = S.
-            return new Candidate(r.A, r.B, r.J, 0, r.S, NonReferenceSplice: r.NonRef);
+            // The Perl run of this oracle predates the fifth rule (require_LDAS): all candidates carry LDAS = YES so it never fires.
+            return new Candidate(r.A, r.B, r.J, 0, r.S, NonReferenceSplice: r.NonRef, LargeAnchorSupport: true);
         }).ToArray();
 
         Assert.Multiple(() =>
@@ -422,7 +423,7 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         // has total 3 < 7 yet ranks first.
         var calls = OncologyAnalyzer.DetectFusions(new[]
         {
-            new Candidate("A", "B", 2, 0, 0), new Candidate("C", "D", 1, 0, 6), new Candidate("E", "F", 3, 0, 0),
+            new Candidate("A", "B", 2, 0, 0, LargeAnchorSupport: true), new Candidate("C", "D", 1, 0, 6), new Candidate("E", "F", 3, 0, 0, LargeAnchorSupport: true),
         });
         Assert.That(calls.Select(c => c.Gene5Prime + c.Gene3Prime), Is.EqualTo(new[] { "EF", "CD", "AB" }));
         Assert.That(calls.Select(c => c.Score), Is.EqualTo(new[] { 12.0, 10.0, 8.0 }));
@@ -449,10 +450,10 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
             new OncologyAnalyzer.FusionFilterOptions(TotalRnaSeqFragments: 2_000_000));
         Assert.That(c2[0].Ffpm, Is.EqualTo(2.5).Within(1e-12));
         // J=1,S=0 over 30M fragments gives FFPM 0.0333 < min_FFPM 0.1 → filtered (also needs sum>=2: use J=2).
-        var low = OncologyAnalyzer.DetectFusions(new[] { new Candidate("A", "B", 2, 0, 0) }, null,
+        var low = OncologyAnalyzer.DetectFusions(new[] { new Candidate("A", "B", 2, 0, 0, LargeAnchorSupport: true) }, null,
             new OncologyAnalyzer.FusionFilterOptions(TotalRnaSeqFragments: 30_000_000));
         Assert.That(low, Is.Empty, "FFPM 0.0667 < 0.1");
-        Assert.That(OncologyAnalyzer.DetectFusions(new[] { new Candidate("A", "B", 2, 0, 0) }).Count, Is.EqualTo(1),
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { new Candidate("A", "B", 2, 0, 0, LargeAnchorSupport: true) }).Count, Is.EqualTo(1),
             "FFPM is evaluated only when the fragment total is known");
     }
 
@@ -474,6 +475,247 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         var options = new OncologyAnalyzer.FusionFilterOptions(
             GeneSpanLookup: g => g == "HUB" ? new OncologyAnalyzer.GeneSpan("chr1", 1, 2) : new OncologyAnalyzer.GeneSpan("chr5", 10_000 + g.Length, 20_000));
         Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, options), Has.Count.EqualTo(12));
+    }
+
+    #endregion
+
+    #region STAR-Fusion LDAS rule, built-in junction exception, per-breakpoint selection and sort order (Perl originals, A1-1/A1-2/A1-5)
+
+    // Produced by executing the ORIGINAL Perl subs remove_fusions_with_insufficient_support, score_fusion,
+    // select_highest_scoring_fusion_per_breakpoint and sort_fusions (extracted verbatim from STAR-Fusion.filter, perl 5.38.2),
+    // with the real CTAT AnnotFilterRule.pm (md5 cdc56bb7237c33e40e3dd6a938d9bb80) providing fusion_has_junction_reads_exception.
+    // Pipeline: sort_fusions -> remove_fusions_with_insufficient_support -> [select_highest_scoring_fusion_per_breakpoint] -> sort_fusions.
+    // Row: fusion name, non-reference splice, J, S, LeftBreakpoint, RightBreakpoint, LargeAnchorSupport (null = column absent/undef).
+    private static readonly (string Name, bool NonRef, int J, int S, string Left, string Right, bool? Ldas)[][] PerlPipelineRows =
+    {
+        new (string, bool, int, int, string, string, bool?)[]
+        {
+            ("CRLF2--IGH", false, 0, 0, "chr1:100:-", "chr2:70:-", true),
+            ("CRLF2--E", true, 3, 0, "chr10:5:+", "chr2:70:-", null),
+            ("A--B", true, 0, 2, "chr1:100:+", "chrX:9:+", false),
+            ("P2RY8--C", false, 2, 0, "chrX:9:+", "chrX:9:+", true),
+            ("CRLF2--IGHV1", false, 0, 7, "chr2:70:-", "chr10:5:+", true),
+            ("CRLF2--G", true, 2, 0, "chr1:100:+", "chr1:100:+", null),
+            ("KMT2A--IGHV1", false, 0, 0, "chr2:70:-", "chr1:100:-", null),
+            ("CRLF2--H", true, 1, 5, "chr2:7:+", "chr1:100:-", false),
+            ("E--KMT2A", false, 1, 5, "chr2:70:-", "chr1:100:+", false),
+            ("CRLF2--E", false, 0, 7, "chrX:9:+", "chr1:100:+", true),
+            ("P2RY8--A", false, 6, 0, "chr1:100:-", "chr2:70:-", true),
+            ("CRLF2--P2RY8", false, 3, 5, "chr2:7:+", "chr2:70:-", true),
+            ("G--H", false, 0, 7, "chr1:100:-", "chr2:7:+", null),
+            ("KMT2A--IGH", true, 1, 0, "chrX:9:+", "chr2:7:+", null),
+            ("P2RY8--IGH", false, 2, 2, "chr2:70:-", "chr1:100:-", true),
+            ("IGH--CRLF2", false, 3, 0, "chr1:100:-", "chrX:9:+", null),
+            ("BCR--E", false, 0, 2, "chrX:9:+", "chr1:100:-", true),
+            ("F--D", false, 6, 5, "chr1:100:+", "chrX:9:+", false),
+            ("G--CRLF2", false, 4, 0, "chr10:5:+", "chrX:9:+", null),
+            ("C--D", false, 1, 1, "chr2:70:-", "chr2:70:-", false),
+            ("F--P2RY8", false, 1, 0, "chr2:70:-", "chr1:100:-", false),
+            ("IGH--CRLF2", false, 4, 5, "chr2:7:+", "chr1:100:-", true),
+            ("B--E", false, 2, 1, "chr2:70:-", "chr2:7:+", true),
+            ("E--IGHV1", true, 0, 1, "chr2:70:-", "chr1:100:-", false),
+            ("IGH--CRLF2X", false, 0, 0, "chr10:5:+", "chr10:5:+", null),
+            ("ABL1--A", false, 6, 0, "chr2:7:+", "chr1:100:+", true),
+            ("F--E", false, 0, 0, "chrX:9:+", "chr1:100:+", false),
+            ("IGHV1--ABL1", false, 1, 0, "chr2:70:-", "chr10:5:+", true),
+            ("D--C", false, 2, 0, "chrX:9:+", "chr1:100:+", null),
+            ("CRLF2--G", true, 6, 0, "chr2:7:+", "chr1:100:-", true),
+            ("IGH--F", false, 6, 0, "chr1:100:-", "chr10:5:+", false),
+            ("IGHV1--CRLF2", false, 1, 1, "chr10:5:+", "chr1:100:+", true),
+            ("D--H", false, 1, 0, "chr10:5:+", "chr1:100:+", false),
+            ("BCR--F", false, 3, 0, "chr10:5:+", "chrX:9:+", false),
+            ("A--F", false, 2, 0, "chr2:70:-", "chr1:100:+", null),
+            ("CRLF2--IGHV1", false, 4, 0, "chr10:5:+", "chrX:9:+", true),
+            ("A--H", false, 1, 0, "chrX:9:+", "chr2:7:+", true),
+            ("ABL1--C", false, 1, 0, "chr2:70:-", "chr2:70:-", true),
+            ("P2RY8--F", false, 0, 0, "chr1:100:-", "chr1:100:+", null),
+            ("E--IGHV1", true, 1, 1, "chr10:5:+", "chr2:70:-", null),
+        },
+        new (string, bool, int, int, string, string, bool?)[]
+        {
+            ("G--ABL1", false, 3, 1, "chr1:100:-", "chr1:100:-", false),
+            ("KMT2A--E", true, 0, 7, "chrX:9:+", "chr1:100:+", true),
+            ("XIGH--CRLF2", true, 2, 0, "chr2:70:-", "chrX:9:+", false),
+            ("D--C", false, 3, 0, "chr1:100:+", "chr2:7:+", false),
+            ("A--KMT2A", false, 1, 0, "chr1:100:+", "chr1:100:-", null),
+            ("A--D", true, 3, 5, "chrX:9:+", "chr2:7:+", true),
+            ("KMT2A--E", false, 6, 0, "chr1:100:-", "chr1:100:+", false),
+            ("BCR--H", true, 6, 0, "chr1:100:-", "chr2:70:-", false),
+            ("G--KMT2A", false, 1, 7, "chr1:100:-", "chr2:70:-", true),
+            ("CRLF2--IGHV1", true, 1, 2, "chr2:70:-", "chr1:100:+", null),
+            ("IGHV1--B", false, 0, 1, "chrX:9:+", "chr2:7:+", null),
+            ("IGH--CRLF2X", false, 0, 0, "chrX:9:+", "chr1:100:+", true),
+            ("XIGH--CRLF2", true, 1, 3, "chr2:70:-", "chr2:7:+", false),
+            ("CRLF2--IGH", false, 4, 2, "chr2:70:-", "chrX:9:+", true),
+            ("D--B", false, 0, 0, "chr1:100:-", "chrX:9:+", null),
+            ("G--A", false, 0, 0, "chr1:100:-", "chrX:9:+", true),
+            ("KMT2A--F", false, 6, 0, "chrX:9:+", "chrX:9:+", false),
+            ("IGHV1--ABL1", false, 6, 0, "chr10:5:+", "chr2:7:+", false),
+            ("CRLF2--IGHV1", true, 3, 0, "chrX:9:+", "chr1:100:-", null),
+            ("IGHV1--H", true, 6, 7, "chrX:9:+", "chr10:5:+", null),
+            ("ABL1--E", true, 2, 3, "chr10:5:+", "chr10:5:+", true),
+            ("H--G", false, 1, 0, "chr1:100:-", "chr2:70:-", null),
+            ("G--B", true, 1, 7, "chrX:9:+", "chr1:100:+", true),
+            ("IGH--CRLF2X", false, 4, 1, "chr2:70:-", "chr2:7:+", false),
+            ("C--BCR", false, 1, 3, "chrX:9:+", "chr2:70:-", null),
+            ("KMT2A--E", false, 1, 0, "chr10:5:+", "chr1:100:-", false),
+            ("P2RY8--A", false, 3, 0, "chrX:9:+", "chr2:7:+", null),
+            ("G--ABL1", false, 0, 3, "chr2:7:+", "chr2:70:-", false),
+            ("CRLF2--IGHV1", false, 1, 3, "chrX:9:+", "chr2:7:+", true),
+            ("D--BCR", false, 0, 0, "chr2:70:-", "chr2:7:+", false),
+            ("CRLF2--IGH", false, 0, 7, "chr1:100:-", "chr10:5:+", false),
+            ("B--ABL1", true, 0, 0, "chr1:100:+", "chr1:100:-", null),
+            ("CRLF2--IGH", false, 2, 0, "chr10:5:+", "chr10:5:+", null),
+            ("IGH--G", false, 4, 7, "chrX:9:+", "chrX:9:+", null),
+            ("F--C", false, 3, 2, "chr2:7:+", "chrX:9:+", null),
+            ("H--A", true, 2, 0, "chrX:9:+", "chr2:7:+", null),
+            ("IGH--KMT2A", false, 3, 0, "chr1:100:-", "chr10:5:+", null),
+            ("B--F", true, 1, 3, "chr1:100:+", "chr2:70:-", null),
+            ("A--IGHV1", false, 1, 0, "chrX:9:+", "chr10:5:+", false),
+            ("IGH--CRLF2X", false, 2, 1, "chr2:70:-", "chr10:5:+", false),
+        },
+        new (string, bool, int, int, string, string, bool?)[]
+        {
+            ("E--KMT2A", false, 6, 7, "chrX:9:+", "chr10:5:+", true),
+            ("IGHV1--A", false, 2, 1, "chr2:70:-", "chr2:7:+", true),
+            ("CRLF2--P2RY8", false, 3, 0, "chr1:100:+", "chr10:5:+", true),
+            ("ABL1--KMT2A", true, 6, 0, "chr1:100:+", "chr1:100:-", true),
+            ("H--D", false, 3, 2, "chr10:5:+", "chrX:9:+", true),
+            ("D--E", false, 2, 3, "chr2:70:-", "chr1:100:-", null),
+            ("IGHV1--KMT2A", false, 6, 5, "chr1:100:-", "chr1:100:+", true),
+            ("B--D", false, 6, 0, "chr2:7:+", "chr2:70:-", null),
+            ("IGHV1--H", false, 3, 3, "chr1:100:-", "chr10:5:+", null),
+            ("IGHV1--C", true, 6, 1, "chrX:9:+", "chr1:100:+", null),
+            ("KMT2A--BCR", false, 3, 3, "chr2:7:+", "chr1:100:-", null),
+            ("IGH--D", false, 1, 3, "chr10:5:+", "chr2:7:+", true),
+            ("A--H", false, 0, 0, "chr10:5:+", "chr2:70:-", null),
+            ("D--ABL1", false, 3, 7, "chr2:70:-", "chr2:7:+", false),
+            ("KMT2A--D", false, 1, 0, "chr2:70:-", "chr2:7:+", true),
+            ("D--IGHV1", false, 2, 1, "chr1:100:-", "chrX:9:+", null),
+            ("C--BCR", true, 0, 5, "chrX:9:+", "chr1:100:+", null),
+            ("KMT2A--F", false, 1, 3, "chr2:7:+", "chr10:5:+", true),
+            ("IGHV1--G", false, 0, 1, "chr1:100:+", "chr10:5:+", null),
+            ("F--A", false, 0, 7, "chr1:100:-", "chr1:100:+", null),
+            ("CRLF2--B", false, 1, 0, "chr1:100:+", "chr2:7:+", null),
+            ("A--IGHV1", false, 2, 5, "chr1:100:-", "chrX:9:+", true),
+            ("C--H", false, 1, 3, "chr1:100:-", "chrX:9:+", true),
+            ("E--C", true, 6, 5, "chr2:70:-", "chr1:100:-", null),
+            ("IGH--CRLF2", false, 3, 0, "chrX:9:+", "chr1:100:+", null),
+            ("IGH--CRLF2X", true, 1, 2, "chr2:7:+", "chr2:7:+", true),
+            ("ABL1--IGHV1", true, 2, 1, "chr10:5:+", "chr10:5:+", false),
+            ("H--F", false, 6, 0, "chr1:100:+", "chr1:100:+", false),
+            ("F--P2RY8", true, 0, 7, "chr10:5:+", "chr1:100:+", null),
+            ("E--P2RY8", false, 6, 0, "chr10:5:+", "chr2:7:+", null),
+            ("F--D", false, 0, 0, "chr1:100:+", "chr1:100:+", false),
+            ("E--B", true, 1, 0, "chr2:7:+", "chr2:7:+", null),
+            ("ABL1--B", false, 6, 0, "chr1:100:+", "chr10:5:+", true),
+            ("F--E", true, 3, 0, "chr10:5:+", "chr10:5:+", true),
+            ("IGH--CRLF2X", false, 0, 1, "chr1:100:-", "chr1:100:+", true),
+            ("IGHV1--KMT2A", false, 2, 7, "chr2:70:-", "chr2:70:-", null),
+            ("C--P2RY8", false, 2, 0, "chrX:9:+", "chr1:100:+", true),
+            ("C--P2RY8", true, 0, 0, "chr10:5:+", "chr1:100:-", true),
+            ("C--F", false, 0, 7, "chr2:7:+", "chr1:100:+", null),
+            ("H--BCR", false, 3, 3, "chr1:100:+", "chr10:5:+", true),
+        },
+    };
+
+    private static readonly (int Set, int MinJ, int MinSum, int MinSpan, bool RequireLdas, bool Single, string Expected)[] PerlPipelineExpected =
+    {
+        (0, 1, 2, 5, true, true, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;E--KMT2A|chr2:70:-|chr1:100:+=9;P2RY8--C|chrX:9:+|chrX:9:+=8;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7;C--D|chr2:70:-|chr2:70:-=5;IGHV1--CRLF2|chr10:5:+|chr1:100:+=5"),
+        (0, 0, 2, 5, true, true, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;E--KMT2A|chr2:70:-|chr1:100:+=9;P2RY8--C|chrX:9:+|chrX:9:+=8;CRLF2--E|chrX:9:+|chr1:100:+=7;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7;G--H|chr1:100:-|chr2:7:+=7;C--D|chr2:70:-|chr2:70:-=5;IGHV1--CRLF2|chr10:5:+|chr1:100:+=5"),
+        (0, 0, 1, 1, false, false, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--F|chr1:100:-|chr10:5:+=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;G--CRLF2|chr10:5:+|chrX:9:+=16;CRLF2--G|chr2:7:+|chr1:100:-=12;IGH--CRLF2|chr1:100:-|chrX:9:+=12;BCR--F|chr10:5:+|chrX:9:+=12;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;E--KMT2A|chr2:70:-|chr1:100:+=9;P2RY8--C|chrX:9:+|chrX:9:+=8;D--C|chrX:9:+|chr1:100:+=8;A--F|chr2:70:-|chr1:100:+=8;CRLF2--E|chrX:9:+|chr1:100:+=7;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7;G--H|chr1:100:-|chr2:7:+=7;CRLF2--E|chr10:5:+|chr2:70:-=6;C--D|chr2:70:-|chr2:70:-=5;IGHV1--CRLF2|chr10:5:+|chr1:100:+=5;A--H|chrX:9:+|chr2:7:+=4;ABL1--C|chr2:70:-|chr2:70:-=4;F--P2RY8|chr2:70:-|chr1:100:-=4;IGHV1--ABL1|chr2:70:-|chr10:5:+=4;D--H|chr10:5:+|chr1:100:+=4;BCR--E|chrX:9:+|chr1:100:-=2"),
+        (0, 1, 2, 5, false, true, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--F|chr1:100:-|chr10:5:+=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;IGH--CRLF2|chr1:100:-|chrX:9:+=12;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;E--KMT2A|chr2:70:-|chr1:100:+=9;P2RY8--C|chrX:9:+|chrX:9:+=8;D--C|chrX:9:+|chr1:100:+=8;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7;CRLF2--E|chr10:5:+|chr2:70:-=6;C--D|chr2:70:-|chr2:70:-=5;IGHV1--CRLF2|chr10:5:+|chr1:100:+=5"),
+        (0, 0, 1, 1, true, false, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;CRLF2--G|chr2:7:+|chr1:100:-=12;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;E--KMT2A|chr2:70:-|chr1:100:+=9;P2RY8--C|chrX:9:+|chrX:9:+=8;CRLF2--E|chrX:9:+|chr1:100:+=7;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7;G--H|chr1:100:-|chr2:7:+=7;C--D|chr2:70:-|chr2:70:-=5;IGHV1--CRLF2|chr10:5:+|chr1:100:+=5;A--H|chrX:9:+|chr2:7:+=4;ABL1--C|chr2:70:-|chr2:70:-=4;IGHV1--ABL1|chr2:70:-|chr10:5:+=4;BCR--E|chrX:9:+|chr1:100:-=2"),
+        (0, 2, 3, 2, true, true, "F--D|chr1:100:+|chrX:9:+=29;ABL1--A|chr2:7:+|chr1:100:+=24;P2RY8--A|chr1:100:-|chr2:70:-=24;IGH--CRLF2|chr2:7:+|chr1:100:-=21;CRLF2--P2RY8|chr2:7:+|chr2:70:-=17;CRLF2--IGHV1|chr10:5:+|chrX:9:+=16;P2RY8--IGH|chr2:70:-|chr1:100:-=10;B--E|chr2:70:-|chr2:7:+=9;CRLF2--IGHV1|chr2:70:-|chr10:5:+=7"),
+        (1, 1, 2, 5, true, true, "IGH--G|chrX:9:+|chrX:9:+=23;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;G--KMT2A|chr1:100:-|chr2:70:-=11;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;A--D|chrX:9:+|chr2:7:+=8.5;C--BCR|chrX:9:+|chr2:70:-=7;CRLF2--IGH|chr1:100:-|chr10:5:+=7"),
+        (1, 0, 2, 5, true, true, "IGH--G|chrX:9:+|chrX:9:+=23;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;G--KMT2A|chr1:100:-|chr2:70:-=11;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;A--D|chrX:9:+|chr2:7:+=8.5;C--BCR|chrX:9:+|chr2:70:-=7;CRLF2--IGH|chr1:100:-|chr10:5:+=7"),
+        (1, 0, 1, 1, false, false, "KMT2A--F|chrX:9:+|chrX:9:+=24;KMT2A--E|chr1:100:-|chr1:100:+=24;IGHV1--ABL1|chr10:5:+|chr2:7:+=24;IGH--G|chrX:9:+|chrX:9:+=23;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;P2RY8--A|chrX:9:+|chr2:7:+=12;BCR--H|chr1:100:-|chr2:70:-=12;IGH--KMT2A|chr1:100:-|chr10:5:+=12;D--C|chr1:100:+|chr2:7:+=12;G--KMT2A|chr1:100:-|chr2:70:-=11;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;A--D|chrX:9:+|chr2:7:+=8.5;CRLF2--IGH|chr10:5:+|chr10:5:+=8;CRLF2--IGHV1|chrX:9:+|chr2:7:+=7;C--BCR|chrX:9:+|chr2:70:-=7;CRLF2--IGH|chr1:100:-|chr10:5:+=7;CRLF2--IGHV1|chrX:9:+|chr1:100:-=6;A--IGHV1|chrX:9:+|chr10:5:+=4;H--G|chr1:100:-|chr2:70:-=4;A--KMT2A|chr1:100:+|chr1:100:-=4;KMT2A--E|chr10:5:+|chr1:100:-=4;G--ABL1|chr2:7:+|chr2:70:-=3;IGHV1--B|chrX:9:+|chr2:7:+=1"),
+        (1, 1, 2, 5, false, true, "KMT2A--F|chrX:9:+|chrX:9:+=24;KMT2A--E|chr1:100:-|chr1:100:+=24;IGHV1--ABL1|chr10:5:+|chr2:7:+=24;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;P2RY8--A|chrX:9:+|chr2:7:+=12;BCR--H|chr1:100:-|chr2:70:-=12;IGH--KMT2A|chr1:100:-|chr10:5:+=12;D--C|chr1:100:+|chr2:7:+=12;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;CRLF2--IGH|chr10:5:+|chr10:5:+=8;C--BCR|chrX:9:+|chr2:70:-=7;CRLF2--IGHV1|chrX:9:+|chr1:100:-=6"),
+        (1, 0, 1, 1, true, false, "IGH--G|chrX:9:+|chrX:9:+=23;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;G--KMT2A|chr1:100:-|chr2:70:-=11;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;A--D|chrX:9:+|chr2:7:+=8.5;CRLF2--IGHV1|chrX:9:+|chr2:7:+=7;C--BCR|chrX:9:+|chr2:70:-=7;CRLF2--IGH|chr1:100:-|chr10:5:+=7;G--ABL1|chr2:7:+|chr2:70:-=3;IGHV1--B|chrX:9:+|chr2:7:+=1"),
+        (1, 2, 3, 2, true, true, "IGH--G|chrX:9:+|chrX:9:+=23;CRLF2--IGH|chr2:70:-|chrX:9:+=18;IGH--CRLF2X|chr2:70:-|chr2:7:+=17;IGHV1--H|chrX:9:+|chr10:5:+=15.5;F--C|chr2:7:+|chrX:9:+=14;G--ABL1|chr1:100:-|chr1:100:-=13;IGH--CRLF2X|chr2:70:-|chr10:5:+=9;A--D|chrX:9:+|chr2:7:+=8.5;CRLF2--IGH|chr1:100:-|chr10:5:+=7"),
+        (2, 1, 2, 5, true, true, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;ABL1--B|chr1:100:+|chr10:5:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;KMT2A--F|chr2:7:+|chr10:5:+=7;IGH--D|chr10:5:+|chr2:7:+=7;F--E|chr10:5:+|chr10:5:+=6"),
+        (2, 0, 2, 5, true, true, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;ABL1--B|chr1:100:+|chr10:5:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;C--F|chr2:7:+|chr1:100:+=7;KMT2A--F|chr2:7:+|chr10:5:+=7;IGH--D|chr10:5:+|chr2:7:+=7;F--E|chr10:5:+|chr10:5:+=6"),
+        (2, 0, 1, 1, false, false, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;B--D|chr2:7:+|chr2:70:-=24;H--F|chr1:100:+|chr1:100:+=24;ABL1--B|chr1:100:+|chr10:5:+=24;E--P2RY8|chr10:5:+|chr2:7:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;H--BCR|chr1:100:+|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;IGH--CRLF2|chrX:9:+|chr1:100:+=12;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;CRLF2--P2RY8|chr1:100:+|chr10:5:+=12;D--E|chr2:70:-|chr1:100:-=11;IGHV1--A|chr2:70:-|chr2:7:+=9;D--IGHV1|chr1:100:-|chrX:9:+=9;C--P2RY8|chrX:9:+|chr1:100:+=8;C--F|chr2:7:+|chr1:100:+=7;KMT2A--F|chr2:7:+|chr10:5:+=7;C--H|chr1:100:-|chrX:9:+=7;F--A|chr1:100:-|chr1:100:+=7;IGH--D|chr10:5:+|chr2:7:+=7;F--E|chr10:5:+|chr10:5:+=6;KMT2A--D|chr2:70:-|chr2:7:+=4;CRLF2--B|chr1:100:+|chr2:7:+=4;IGH--CRLF2X|chr1:100:-|chr1:100:+=1;IGHV1--G|chr1:100:+|chr10:5:+=1"),
+        (2, 1, 2, 5, false, true, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;B--D|chr2:7:+|chr2:70:-=24;H--F|chr1:100:+|chr1:100:+=24;ABL1--B|chr1:100:+|chr10:5:+=24;E--P2RY8|chr10:5:+|chr2:7:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;KMT2A--F|chr2:7:+|chr10:5:+=7;F--E|chr10:5:+|chr10:5:+=6"),
+        (2, 0, 1, 1, true, false, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;ABL1--B|chr1:100:+|chr10:5:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;H--BCR|chr1:100:+|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;CRLF2--P2RY8|chr1:100:+|chr10:5:+=12;D--E|chr2:70:-|chr1:100:-=11;IGHV1--A|chr2:70:-|chr2:7:+=9;D--IGHV1|chr1:100:-|chrX:9:+=9;C--P2RY8|chrX:9:+|chr1:100:+=8;C--F|chr2:7:+|chr1:100:+=7;KMT2A--F|chr2:7:+|chr10:5:+=7;C--H|chr1:100:-|chrX:9:+=7;F--A|chr1:100:-|chr1:100:+=7;IGH--D|chr10:5:+|chr2:7:+=7;F--E|chr10:5:+|chr10:5:+=6;KMT2A--D|chr2:70:-|chr2:7:+=4;IGH--CRLF2X|chr1:100:-|chr1:100:+=1;IGHV1--G|chr1:100:+|chr10:5:+=1"),
+        (2, 2, 3, 2, true, true, "E--KMT2A|chrX:9:+|chr10:5:+=31;IGHV1--KMT2A|chr1:100:-|chr1:100:+=29;ABL1--B|chr1:100:+|chr10:5:+=24;D--ABL1|chr2:70:-|chr2:7:+=19;KMT2A--BCR|chr2:7:+|chr1:100:-=15;IGHV1--KMT2A|chr2:70:-|chr2:70:-=15;IGHV1--H|chr1:100:-|chr10:5:+=15;E--C|chr2:70:-|chr1:100:-=14.5;H--D|chr10:5:+|chrX:9:+=14;A--IGHV1|chr1:100:-|chrX:9:+=13;IGHV1--C|chrX:9:+|chr1:100:+=12.5;ABL1--KMT2A|chr1:100:+|chr1:100:-=12;F--E|chr10:5:+|chr10:5:+=6"),
+    };
+
+    [Test]
+    public void DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var e in PerlPipelineExpected)
+            {
+                var candidates = PerlPipelineRows[e.Set].Select(r =>
+                {
+                    string[] genes = r.Name.Split("--");
+                    return new Candidate(genes[0], genes[1], r.J, 0, r.S, NonReferenceSplice: r.NonRef,
+                        LargeAnchorSupport: r.Ldas, LeftBreakpoint: r.Left, RightBreakpoint: r.Right);
+                }).ToArray();
+                var options = new OncologyAnalyzer.FusionFilterOptions(
+                    MaxPromiscuity: int.MaxValue, RequireLdas: e.RequireLdas, SingleFusionPerBreakpoint: e.Single);
+                var calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(e.MinJ, e.MinSum, e.MinSpan), options);
+                string actual = string.Join(";", calls.Select(c =>
+                    $"{c.Gene5Prime}--{c.Gene3Prime}|{c.LeftBreakpoint}|{c.RightBreakpoint}=" + c.Score.ToString(CultureInfo.InvariantCulture)));
+                Assert.That(actual, Is.EqualTo(e.Expected),
+                    $"set={e.Set} min_J={e.MinJ} min_sum={e.MinSum} min_span={e.MinSpan} LDAS={e.RequireLdas} single={e.Single}");
+            }
+        });
+    }
+
+    [TestCase("IGH--CRLF2", true)]
+    [TestCase("IGHV1--CRLF2", true)]
+    [TestCase("CRLF2--IGH", true)]
+    [TestCase("CRLF2--IGHV1", true)]
+    [TestCase("XIGH--CRLF2", false)]
+    [TestCase("IGH--CRLF2X", false)]
+    [TestCase("P2RY8--CRLF2", false)]
+    [TestCase("ABL1--CRLF2", false)]
+    public void HasJunctionReadsException_MatchesCtatAnnotFilterRule(string name, bool expected)
+    {
+        // perl: AnnotFilterRule::fusion_has_junction_reads_exception($name) on the live unversioned AnnotFilterRule.pm.
+        Assert.That(OncologyAnalyzer.HasJunctionReadsException(name), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DetectFusions_BuiltInJunctionReadsException_ExemptsIghCrlf2_AndCallerPredicateOverrides()
+    {
+        // J = 0, S = 6 >= min_spanning_frags_only (5): dropped by min_junction_reads = 1 unless exempt.
+        var igh = new Candidate("IGH", "CRLF2", 0, 0, 6);
+        var other = new Candidate("ABL1", "BCR", 0, 0, 6);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { igh, other }).Select(c => c.Gene5Prime), Is.EqualTo(new[] { "IGH" }));
+        var off = new OncologyAnalyzer.FusionFilterOptions(JunctionReadsException: _ => false);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { igh, other }, null, off), Is.Empty, "override disables the built-in rule");
+        var custom = new OncologyAnalyzer.FusionFilterOptions(JunctionReadsException: n => n == "ABL1--BCR");
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { igh, other }, null, custom).Select(c => c.Gene5Prime), Is.EqualTo(new[] { "ABL1" }));
+    }
+
+    [Test]
+    public void DetectFusions_RequireLdas_DropsSplitOnlyWithoutLargeAnchorSupport()
+    {
+        // Perl: `$S < 0.5 && $REQUIRE_LDAS && $ldas !~ /YES/i` — an undefined ldas does not match, so it is dropped.
+        var noInfo = new Candidate("A", "B", 3, 0, 0);
+        var no = new Candidate("C", "D", 3, 0, 0, LargeAnchorSupport: false);
+        var yes = new Candidate("E", "F", 3, 0, 0, LargeAnchorSupport: true);
+        var spanning = new Candidate("G", "H", 3, 0, 1);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { noInfo, no, yes, spanning }).Select(c => c.Gene5Prime).OrderBy(x => x),
+            Is.EqualTo(new[] { "E", "G" }));
+        var off = new OncologyAnalyzer.FusionFilterOptions(RequireLdas: false);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { noInfo, no, yes, spanning }, null, off), Has.Count.EqualTo(4));
+    }
+
+    [Test]
+    public void DetectFusions_SingleFusionPerBreakpoint_KeepsBestScore_AndTieBreaksByBreakpointDescending()
+    {
+        var best = new Candidate("A", "B", 5, 0, 2, LeftBreakpoint: "chr1:1:+", RightBreakpoint: "chr2:2:+");
+        var worse = new Candidate("C", "D", 3, 0, 2, LeftBreakpoint: "chr1:1:+", RightBreakpoint: "chr2:2:+");
+        var noKey = new Candidate("E", "F", 1, 0, 2);
+        var calls = OncologyAnalyzer.DetectFusions(new[] { worse, best, noKey });
+        Assert.That(calls.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "A", "E" }));
+        var keep = new OncologyAnalyzer.FusionFilterOptions(SingleFusionPerBreakpoint: false);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { worse, best, noKey }, null, keep), Has.Count.EqualTo(3));
     }
 
     #endregion
