@@ -5,7 +5,7 @@
 **Algorithm:** MHC-Peptide Binding (length/affinity/%rank classification + matrix-based prediction)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-25
+**Last Updated:** 2026-12-23 (B26 review: SMM scale corrected to IEDB `10^score`)
 
 ---
 
@@ -23,7 +23,8 @@
 | 6 | Parker, Bednarek & Coligan (1994), *J Immunol* 152(1):163–175 (BIMAS product rule) | 1 | https://pubmed.ncbi.nlm.nih.gov/8254189/ | 2026-06-25 |
 | 7 | BIMAS HLA peptide-motif-search scoring docs (archived) | 5 | https://web.archive.org/web/20041016022153/http://www-bimas.cit.nih.gov/molbio/hla_bind/hla_motif_search_info.html | 2026-06-25 |
 | 8 | Peters & Sette (2005), *BMC Bioinformatics* 6:132 (SMM) | 1 | https://doi.org/10.1186/1471-2105-6-132 | 2026-06-25 |
-| 9 | IEDB log50k transform `log50k = 1 − log(IC50)/log(50000)` | 3 | https://dmnfarrell.github.io/bioinformatics/mhclearning | 2026-06-25 |
+| 9 | IEDB `mhc_i` SMM reference implementation (`seqpredictor.py` `SMMMatrix`: `IC50 = 10^(offset + Σ)`) + live IEDB API | 3 | https://downloads.iedb.org/tools/mhci/LATEST/ ; https://tools-cluster-interface.iedb.org/tools_api/mhci/ | 2026-12-23 |
+| 10 | DTU NetMHCpan-4.1 / NetMHCIIpan-4.0 service pages (defaults 0.5/2 and 2/10 %Rank; 8–14-mer options; class II any length) | 3 | https://services.healthtech.dtu.dk/services/NetMHCpan-4.1/ | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -34,7 +35,7 @@
 5. Class I peptide length: **8–14** (the full NetMHCpan-4.1 class I window; the service offers 8/9/10/11/12/13/14-mer options) — Reynisson 2020. Class II: 13–25 — IEDB (#5). (Within the MHCflurry encoding's 5–15 support, `max_length = 15`.)
 6. The PAN-ALLELE prediction (NetMHCpan neural model) is out of scope. An opt-in MATRIX-BASED predictor is now provided: the BIMAS product rule and the SMM IC50 transform (below). The trained coefficient MATRIX is caller-supplied (no redistributable matrix was obtainable).
 7. BIMAS scoring (verbatim): running score starts at 1.0, is multiplied by each position's coefficient, then by a final constant → estimated half-time of dissociation (HLA-A2); unlisted residue coefficient = 1.0 — source #7; Parker 1994 (#6) "calculated by multiplying together the corresponding coefficients".
-8. SMM/IEDB transform (verbatim): `log50k = 1 − log(IC50)/log(50000)` ⇒ `IC50 = 50000^(1 − score)`; the score is the sum of position-specific additive contributions plus an intercept — sources #8, #9.
+8. SMM/IEDB transform (IEDB code, verbatim logic): `score = offset + Σ mat[aa][pos]`, `IC50 = math.pow(10, score)` (nM) — the score is log10(IC50) because the additive model is fitted to log(IC50) (Peters & Sette 2005 #8); the NN-target transform `50000^(1 − x)` is NOT the SMM scale. Real HLA-A\*02:01 matrix: SLYNTVATL 1.70711 → 50.95 nM, SYFPEITHI 3.46711 → 2931.64, GILGFVFTL 1.68711 → 48.65 (IEDB API values) — source #9.
 
 ### 1.3 Documented Corner Cases
 
@@ -56,10 +57,11 @@
 | `ClassifyBindingRank(double percentRank, MhcClass mhcClass)` | OncologyAnalyzer | Canonical | %Rank → Strong/Weak/NonBinder (class I 0.5/2; class II 2/10) |
 | `IsValidPeptideLength(int length, MhcClass mhcClass)` | OncologyAnalyzer | Canonical | class I 8–14, class II 13–25 |
 | `ClassifyMhcBinding(int peptideLength, double ic50Nm, MhcClass mhcClass)` | OncologyAnalyzer | Delegate | length gate + `ClassifyBindingAffinity` |
-| `PredictIc50Smm(string peptide, PmhcScoringMatrix matrix)` | OncologyAnalyzer | Canonical | SMM sum → `IC50 = 50000^(1−score)` |
+| `PredictIc50Smm(string peptide, PmhcScoringMatrix matrix)` | OncologyAnalyzer | Canonical | SMM sum + offset → `IC50 = 10^score` (IEDB) |
 | `PredictBindingHalfLifeBimas(string peptide, PmhcScoringMatrix matrix)` | OncologyAnalyzer | Canonical | BIMAS product → finalConstant·∏ coefficients |
 | `PredictAndClassifySmm(string peptide, PmhcScoringMatrix matrix)` | OncologyAnalyzer | Delegate | `PredictIc50Smm` + `ClassifyBindingAffinity` |
-| `LoadScoringMatrix(IEnumerable<string> lines)` | OncologyAnalyzer | Canonical | caller-supplied matrix loader |
+| `LoadScoringMatrix(IEnumerable<string> lines[, PmhcScoringMethod])` | OncologyAnalyzer | Canonical | caller-supplied matrix loader; default constant = convention identity (BIMAS 1.0, SMM 0.0); only `CONST=VALUE` |
+| `LoadIedbSmmMatrix(IEnumerable<string> lines)` | OncologyAnalyzer | Canonical | IEDB SMM matrix file (`NumCols: L`, 20 rows, offset) loader |
 | `EncodePeptide(string)` | MhcflurryAffinityPredictor | Canonical | BLOSUM62 `left_pad_centered_right_pad` (945) |
 | `EncodePseudosequence(string)` / `GetPseudosequence(string)` | MhcflurryAffinityPredictor | Canonical | bundled 37-residue allele pseudosequence table |
 | `ToIc50(double)` | MhcflurryAffinityPredictor | Canonical | `IC50 = 50000^(1−x)` |
@@ -77,7 +79,7 @@
 | INV-2 | %Rank input must be in [0, 100]; else exception | Yes | Reynisson 2020 (%Rank is a percentile) |
 | INV-3 | Strong ⇒ Weak ⇒ NonBinder are mutually exclusive, monotone in the score (smaller IC50/%Rank ⇒ stronger or equal class) | Yes | Reynisson 2020; IEDB tiers |
 | INV-4 | Classification cutoffs are strict `<` (boundary value excluded from the stronger class) | Yes | Verbatim "<" in Reynisson 2020 and IEDB tiers |
-| INV-5 | SMM: `IC50 = 50000^(1−score)` — strictly decreasing in score; score 0→50000, 1→1, 0.5→√50000; IC50 always finite & > 0 | Yes | IEDB log50k (#9); Peters & Sette 2005 (#8) |
+| INV-5 | SMM: `IC50 = 10^score` — strictly increasing in score (score = log10 IC50 nM); score 0→1, 1→10, 2→100, 2.5→√10⁵, 3→1000; IC50 > 0 | Yes | IEDB `mhc_i` SMM (#9); Peters & Sette 2005 (#8) |
 | INV-6 | BIMAS: `T½ = finalConstant · ∏ coefficients`; an unlisted residue contributes the neutral coefficient 1.0 | Yes | BIMAS scoring docs (#7); Parker 1994 (#6) |
 | INV-7 | `Predict*` require `peptide.Length == matrix.Rows.Count` and a non-empty matrix; else `ArgumentException` (null peptide → `ArgumentNullException`) | Yes | implementation contract (one row per peptide position) |
 | INV-8 | MHCflurry peptide encoding: length ∈ [5, 15]; out-of-range → `ArgumentOutOfRangeException`; output length 3·15·21 = 945 | Yes | `encodable_sequences.py` (#11) |
@@ -114,16 +116,19 @@
 | M20 | Combined gate fails on length | len = 7, ic50 = 10, class I | NonBinder (invalid length ⇒ not a candidate) | Reynisson 2020 length gate + IEDB affinity |
 | M21 | Combined gate passes length, strong affinity | len = 9, ic50 = 10, class I | Strong | combined of M1 + M14 |
 | M21b | Combined gate, invalid IC50 on valid length | len = 9, ic50 = 0, class I | ArgumentOutOfRangeException (INV-1 propagates) | INV-1 |
-| P1 | SMM score 0 | 1-mer, score 0 | IC50 = 50000 nM | INV-5; IEDB log50k |
-| P2 | SMM score 1 | 1-mer, contribution 1 | IC50 = 1 nM | INV-5 |
-| P3 | SMM score 0.5 | 1-mer, contribution 0.5 | IC50 = √50000 = 223.6067977499790 nM | INV-5 |
-| P4 | SMM intercept summed | intercept 0.3 + contribution 0.2 = 0.5 | IC50 = √50000 | INV-5 (intercept is part of the sum) |
-| P5 | SMM unlisted residue | residue absent from row | contributes 0 ⇒ IC50 = 50000 | INV-6 analogue (additive identity) |
+| P1 | SMM score 0 | 1-mer, score 0 | IC50 = 1 nM | INV-5; IEDB `10^score` |
+| P2 | SMM score 1 | 1-mer, contribution 1 | IC50 = 10 nM (not the NN value 1 nM) | INV-5 |
+| P3 | SMM score 2.5 | 1-mer, contribution 2.5 | IC50 = 10^2.5 = 316.22776601683796 nM | INV-5 |
+| P4 | SMM intercept summed | intercept 0.3 + contribution 2.2 = 2.5 | IC50 = 316.2277… | INV-5 (intercept is part of the sum) |
+| P5 | SMM unlisted residue | residue absent from row (intercept 2.0) | contributes 0 ⇒ IC50 = 100 nM | INV-6 analogue (additive identity) |
+| P5a | Real IEDB matrix scores | scores 1.70711 / 3.46711 / 1.68711 (SLYNTVATL / SYFPEITHI / GILGFVFTL, HLA-A\*02:01 9-mer) | IC50 50.95 / 2931.64 / 48.65 nM within 0.005 (= IEDB web API) | IEDB API 2026-12-23 (#9) |
+| P5d | Score → power of ten | scores 1, 2, 3, −1 | 10, 100, 1000, 0.1 nM | INV-5 |
 | P6 | SMM null peptide | null | ArgumentNullException | INV-7 |
 | P7 | SMM length mismatch | len 2 vs 1 row | ArgumentException | INV-7 |
 | P8 | SMM empty matrix | 0 rows | ArgumentException | INV-7 |
-| P9 | Predict→classify strong | GILGFVFTL, score 1.0 | IC50 = 1 nM, Strong | INV-5 + classification |
-| P10 | Strong-vs-non-binder ranking | GILGFVFTL vs poly-W | binder IC50 (1) ≪ non-binder IC50 (50000); Strong vs NonBinder | INV-5 + classification |
+| P9 | Predict→classify strong | GILGFVFTL, intercept 3.0 − 2.0 = 1.0 | IC50 = 10 nM, Strong | INV-5 + classification |
+| P10 | Strong-vs-non-binder ranking | GILGFVFTL vs poly-W | binder IC50 (10) ≪ non-binder IC50 (1000); Strong vs NonBinder | INV-5 + classification |
+| P10b | Weak band of the chain | intercept 2.5 − 0.3 − 0.2 = 2.0 | IC50 = 100 nM, Weak | INV-5 + classification |
 | P11 | BIMAS product | const 10 · (2·3·1.5) | T½ = 90.0 | INV-6 |
 | P12 | BIMAS unlisted = 1.0 | AAA on same matrix | T½ = 10.0 | INV-6 |
 | P13 | BIMAS ranking | favorable vs unfavorable anchors | 20.0 > 0.02 | INV-6 |
@@ -132,6 +137,14 @@
 | P16 | Loader non-numeric | "L=abc" | FormatException | loader contract |
 | P17 | Loader multi-char residue | "LM=2.0" | FormatException | loader contract |
 | P18 | Loader null input | null | ArgumentNullException | loader contract |
+| P19 | Loader default constant per convention | `LoadScoringMatrix(["A=0.5"], SmmIc50)` / BimasHalfLife | FinalConstant 0.0 (⇒ IC50 = 10^0.5) / 1.0 | additive / multiplicative identity |
+| P19c–e | Loader `CONST` forms | `CONST=2.5 A=0.5` on one line; bare `CONST 10.0`; undefined method | constant 2.5 + 1 row; FormatException; ArgumentOutOfRangeException | loader contract (only `CONST=VALUE`) |
+| I1 | IEDB loader shape | synthetic `NumCols: 9` matrix, offset 2.5 | 9 rows × 20 residues, FinalConstant 2.5, cells A@0 −0.25, C@0 0.10, Y@8 −0.10, W@4 0.05 | IEDB `load_text_file` (#9) |
+| I2 | IEDB loader → IC50 parity | 5 peptides on the synthetic matrix | 100 / 316.22776601683796 / 501.18723362727246 / 223.87211385683401 / 251.18864315095797 nM (rel 1e-12) + categories | oracle `tools/review/oracles/B26/mhc_smm_oracle.py` (verbatim IEDB logic) |
+| I3 | IEDB loader offset shift | GILGFVFTL, offset 1.2 | 5.0118723362727193 nM, Strong | oracle |
+| I4 | IEDB loader tolerant forms | `Intercept <v>` row, blank lines, CRLF, space separators | accepted | IEDB `generate_cpickle.py` / R reader |
+| I5 | IEDB loader rejects | null; empty; no header; no intercept; 19/duplicate/non-standard residue rows; 8 or 10 values; non-numeric / NaN; two-token intercept | ArgumentNullException / FormatException | strict layout |
+| S6 | Strict `<` neighbours | BitDecrement/BitIncrement of 50, 500 nM and of every %Rank cutoff (class I & II); 0 and 100 %Rank; `double.Epsilon` IC50 | stronger class below the cutoff, weaker at/above | INV-4 |
 | MF1 | MHCflurry peptide encoding layout | EncodePeptide("SIINFEKL") | 945 values; positions match `left_pad_centered_right_pad` index layout; pos 0 = BLOSUM62 S-row, pad = X-row | INV-8; `encodable_sequences.py` (#11) |
 | MF2 | MHCflurry peptide length bounds | len 5 & 15 ok; 4 & 16 throw; null throws | encode / `ArgumentOutOfRangeException` / `ArgumentNullException` | INV-8 |
 | MF3 | Bundled pseudosequence lookup | GetPseudosequence("HLA-A\*02:01") / ("HLA-B\*07:02") | `YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWYA` / `YYSEYRNIYAQTDESNLYGLSYDDYYTWAERAYEWYA` (37 res) | `allele_sequences.csv` (#11) |
@@ -167,7 +180,7 @@
 
 ### 5.1 Discovery Summary
 
-- Classification half (M1–C1) implemented in the 2026-06-14 session (27 tests); the matrix-based predictor (P1–P18) in the 2026-06-25 session. The 2026-06-25 MHCflurry extension adds the ported pan-allele neural binding-affinity predictor (MF1–MF12) in a new canonical file; those cases start ❌ Missing.
+- Classification half (M1–C1) implemented in the 2026-06-14 session (27 tests); the matrix-based predictor (P1–P18) in the 2026-06-25 session; the 2026-12-23 B26 review re-sourced P1–P5/P9–P10b to the IEDB `10^score` scale and added P5a, P5d, P19–P19e, I1–I5, S6. The 2026-06-25 MHCflurry extension adds the ported pan-allele neural binding-affinity predictor (MF1–MF12) in a new canonical file; those cases start ❌ Missing.
 
 ### 5.2 Coverage Classification
 
@@ -176,7 +189,7 @@
 | M1–M21, M21b | ✅ Covered | classification half (prior session) |
 | S1–S5 | ✅ Covered | classification half (prior session) |
 | C1 | ✅ Covered | classification half (prior session) |
-| P1–P18 (matrix predictor) | ✅ Covered | matrix-based predictor (prior 2026-06-25 step) |
+| P1–P19e (matrix predictor), I1–I5 (IEDB loader), S6 | ✅ Covered | matrix-based predictor; re-sourced 2026-12-23 |
 | MF1–MF12 (MHCflurry neural) | ❌ Missing | ported pan-allele affinity predictor (this step) |
 
 ### 5.3 Consolidation Plan
@@ -188,7 +201,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| OncologyAnalyzer_ClassifyMhcBinding_Tests.cs | canonical (classification + matrix) | 43 (27 classification + 16 matrix prediction) |
+| OncologyAnalyzer_ClassifyMhcBinding_Tests.cs | canonical (classification + matrix + IEDB loader) | see fixture (B26 review 2026-12-23 added P5a×3, P5d×4, P19–P19e, I1–I5, S6) |
 | MhcflurryAffinityPredictor_PredictIc50_Tests.cs | canonical (MHCflurry neural) | 19 (encoders, table, transform, 8 oracle-parity cases, ensemble, chain, loader) |
 
 ### 5.5 Phase 7 Work Queue
@@ -213,11 +226,13 @@
 | M1–M21, M21b | ✅ Covered | exact expected values from Evidence |
 | S1–S5 | ✅ Covered | exception-type assertions |
 | C1 | ✅ Covered | monotonicity property |
-| P1–P5 (SMM transform) | ✅ Covered | exact IC50 = 50000^(1−score) anchors |
+| P1–P5, P5a, P5d (SMM transform) | ✅ Covered | exact IC50 = 10^score anchors (IEDB) incl. the real-matrix scores → IEDB API IC50s |
 | P6–P8 (SMM validation) | ✅ Covered | null / length-mismatch / empty-matrix exceptions |
-| P9–P10 (predict→classify) | ✅ Covered | strong→1 nM Strong; non-binder→50000 nM NonBinder; ranking |
+| P9–P10b (predict→classify) | ✅ Covered | strong→10 nM Strong; Weak band 100 nM; non-binder→1000 nM NonBinder; ranking |
 | P11–P13 (BIMAS) | ✅ Covered | exact product·constant; neutral 1.0; ranking |
-| P14–P18 (loader) | ✅ Covered | round-trip + malformed/non-numeric/multi-char/null |
+| P14–P19e (loader) | ✅ Covered | round-trip + malformed/non-numeric/multi-char/null; convention-aware default constant; only `CONST=VALUE` |
+| I1–I5 (IEDB matrix loader) | ✅ Covered | shape/cells, 5-peptide IEDB-oracle parity, offset shift, tolerant forms, strict rejections |
+| S6 (strict `<` neighbours) | ✅ Covered | BitDecrement/BitIncrement around every cutoff |
 | MF1–MF2 (peptide encoding) | ✅ Covered | exact 945-value layout vs `left_pad_centered_right_pad`; [5,15] bounds |
 | MF3–MF5 (pseudosequence table) | ✅ Covered | exact 37-residue strings; unknown/null exceptions; table scale |
 | MF6 (`to_ic50`) | ✅ Covered | exact 50000^(1−x) anchors |

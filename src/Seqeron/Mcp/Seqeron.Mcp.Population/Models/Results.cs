@@ -31,6 +31,12 @@ public record VariantItem(
 /// <summary>Result of filter_variants_by_maf operation.</summary>
 public record FilterVariantsByMafResult(IReadOnlyList<VariantItem> Items);
 
+/// <summary>Result of multiallelic_allele_frequencies operation; element i is the frequency of allele i.</summary>
+public record MultiallelicAlleleFrequenciesResult(IReadOnlyList<double> Frequencies);
+
+/// <summary>Result of observed_heterozygosity operation.</summary>
+public record ObservedHeterozygosityResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityObserved);
+
 // ================================
 // Diversity Statistics
 // ================================
@@ -348,13 +354,34 @@ public record IndividualItem(string IndividualId, IReadOnlyList<int> Genotypes);
 /// <summary>Reference population with per-SNP allele frequencies.</summary>
 public record RefPopItem(string PopulationId, IReadOnlyList<double> AlleleFrequencies);
 
-/// <summary>Ancestry proportion for one individual across reference populations.</summary>
+/// <summary>Ancestry proportion for one individual across reference populations; standard errors and bias
+/// only when bootstrap replicates were requested.</summary>
 public record AncestryProportionItem(
     string IndividualId,
-    IReadOnlyDictionary<string, double> Proportions);
+    IReadOnlyDictionary<string, double> Proportions,
+    IReadOnlyDictionary<string, double>? StandardErrors = null,
+    IReadOnlyDictionary<string, double>? Bias = null);
 
 /// <summary>Result of estimate_ancestry operation.</summary>
-public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items);
+public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items, int? BlockSize = null);
+
+/// <summary>Chromosome and base-pair position of one SNP (bootstrap block size).</summary>
+public record SnpPositionItem(string Chromosome, long Position);
+
+/// <summary>Estimated allele frequencies of one ancestral population (null for a SNP without genotypes).</summary>
+public record AncestralPopulationItem(string PopulationId, IReadOnlyList<double?> AlleleFrequencies);
+
+/// <summary>Result of estimate_ancestry_unsupervised operation.</summary>
+public record EstimateAncestryUnsupervisedResult(
+    IReadOnlyList<AncestryProportionItem> Items,
+    IReadOnlyList<AncestralPopulationItem> Populations,
+    double LogLikelihood,
+    int Iterations,
+    bool Converged,
+    int? BlockSize = null,
+    double Objective = 0,
+    double? CrossValidationError = null,
+    IReadOnlyList<double>? CrossValidationFoldErrors = null);
 
 // ================================
 // Inbreeding / ROH
@@ -374,3 +401,18 @@ public record RohRegionItem(int Start, int End, int SnpCount);
 
 /// <summary>Result of runs_of_homozygosity operation.</summary>
 public record RunsOfHomozygosityResult(IReadOnlyList<RohRegionItem> Items);
+
+/// <summary>Result of ehh operation.</summary>
+public record EhhResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ehh);
+
+/// <summary>One SNP of standardize_ihs input.</summary>
+public record IhsScoreItem(double? Unstandardized, double DerivedAlleleFrequency);
+
+/// <summary>Result of standardize_ihs operation, aligned with the input.</summary>
+public record StandardizeIhsResult(IReadOnlyList<double?> Standardized);
+
+/// <summary>One window of scan_ihs_windows.</summary>
+public record IhsWindowItem(int WindowIndex, int SnpCount, int ExtremeCount, double ProportionExtreme);
+
+/// <summary>Result of scan_ihs_windows operation.</summary>
+public record IhsWindowScanResult(IReadOnlyList<IhsWindowItem> Windows);

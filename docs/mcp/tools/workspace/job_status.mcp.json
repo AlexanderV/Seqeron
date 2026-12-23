@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "job_status",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "JobManager.Get",
+  "docRef": "Seqeron.Mcp.Workspace/Jobs.cs#L82",
+  "description": "State (Working, Completed, Failed, Cancelled), last progress, outputs and error of a long-running job.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "jobId": { "type": "string", "minLength": 1, "description": "Job id returned when the job was started." }
+    },
+    "required": ["jobId"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "jobId": { "type": "string", "description": "The job id" },
+      "tool": { "type": "string", "description": "Name of the tool that started the job" },
+      "state": { "type": "string", "enum": ["Working", "Completed", "Failed", "Cancelled"], "description": "Working is the only non-terminal state; a terminal state never changes" },
+      "progress": {
+        "type": "object",
+        "description": "Last accepted progress report; omitted when nothing was reported.",
+        "properties": {
+          "progress": { "type": "number", "description": "Monotonically increasing progress value" },
+          "total": { "type": "number", "description": "Optional total; omitted when unknown" },
+          "message": { "type": "string", "description": "Optional message; omitted when absent" }
+        },
+        "required": ["progress"]
+      },
+      "outputs": {
+        "type": "array",
+        "description": "Handles of the files the job produced; empty unless it completed.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" },
+            "size": { "type": "integer" },
+            "sha256": { "type": "string" }
+          },
+          "required": ["path", "size", "sha256"]
+        }
+      },
+      "error": { "type": "string", "description": "Message of the exception that failed the job; omitted otherwise" },
+      "createdAt": { "type": "string", "description": "ISO 8601 timestamp of the start" },
+      "finishedAt": { "type": "string", "description": "ISO 8601 timestamp of the terminal transition; omitted while working" }
+    },
+    "required": ["jobId", "tool", "state", "outputs", "createdAt"]
+  },
+  "errors": [
+    { "code": 1001, "message": "No job with that id (unknown, or finished and past its retention period)." }
+  ],
+  "examples": [
+    {
+      "name": "Job in progress",
+      "input": { "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071" },
+      "output": {
+        "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071",
+        "tool": "assemble_reads",
+        "state": "Working",
+        "progress": { "progress": 20, "total": 100, "message": "graph built" },
+        "outputs": [],
+        "createdAt": "2026-12-23T10:00:00+00:00"
+      }
+    },
+    {
+      "name": "Completed job with an output handle",
+      "input": { "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071" },
+      "output": {
+        "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071",
+        "tool": "assemble_reads",
+        "state": "Completed",
+        "progress": { "progress": 100, "total": 100, "message": "done" },
+        "outputs": [
+          { "path": "out/contigs.fa", "size": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }
+        ],
+        "createdAt": "2026-12-23T10:00:00+00:00",
+        "finishedAt": "2026-12-23T10:04:12+00:00"
+      }
+    }
+  ]
+}

@@ -14,8 +14,8 @@ Alternative splicing produces multiple mRNA isoforms from one gene by including 
 
 - `CalculatePSI` / `FindSkippedExonEvents`: the inclusion level (Percent Spliced In, Ψ) from inclusion and skipping read counts;
 - `FindAlternativeSplicingEvents` / `DetectAlternativeSplicing`: the local splicing events between the annotated isoforms of a gene, with Ψ from the isoform expression, by the definitions of SUPPA [6];
-- `TestDifferentialSplicing`: the replicate-based empirical test of SUPPA2 [5]; `DetectDifferentialSplicing`: a plain ΔΨ filter;
-- `FindDominantIsoforms` / `DetectIsoformSwitching`: isoform fractions within a gene and their change.
+- `TestDifferentialSplicing`: the replicate-based empirical test of SUPPA2 [5]; `TestDifferentialSplicingByRank`: its classical test; `TestDifferentialSplicingByLikelihoodRatio`: a test on read counts by the model of the rMATS paper [3]; `DetectDifferentialSplicing`: a plain ΔΨ filter;
+- `FindDominantIsoforms` / `DetectIsoformSwitching`: isoform fractions within a gene and their change; `TestIsoformSwitching`: the same with replicates and p-values.
 
 ## 2. Scientific / Formal Basis
 
@@ -43,9 +43,25 @@ A splicing event is defined relative to two isoforms of the same gene that diffe
 
 rMATS uses the same flanking-exon conditions for its five classes [4]. An event is defined once per gene; its forms are the sets of all transcripts that show them.
 
+**Variable boundaries (SUPPA `generateEvents -b V`) [6].** A5SS/A3SS need only two exon ends (or starts), one inside the other transcript's exon; RI needs an exon that contains the intron. Then an event also takes the transcripts of the events of its class that agree in the first group of coordinates and differ by at most the tolerance (default 10) in each of the second:
+
+| Class | Must be equal | May differ |
+|---|---|---|
+| A5SS, A3SS | splice site of the longer exon | the other splice site |
+| RI | – | both ends of the intron |
+| SE | skipped exon | flanking sites |
+| MXE | both exons | flanking sites |
+| AF, AL | inner end of both exons | outer ends, shared site |
+
 **Ψ from transcripts [6]:** summed expression of the inclusion transcripts over that of both forms.
 
 **Differential splicing with replicates [5]:** ΔΨ = mean Ψ₂ − mean Ψ₁. The null distribution holds the ΔΨ of all pairs of replicates within a condition, with their mean log10 expression, over all events. An event is compared with the 1000 differences of closest expression: p = (1 − ECDF(|ΔΨ|))/2, then Benjamini–Hochberg.
+
+**Rank test [5]:** Mann–Whitney U on the Ψ values of the replicates, or Wilcoxon signed-rank when they are paired, each event on its own; exact for small samples (rules of scipy).
+
+**Isoform switch [5][7]:** isoform fraction = isoform expression / gene expression. The empirical test above is applied to the fractions, with the gene expression as expression. A gene switches when the mean fraction of one isoform falls and that of another rises by more than the threshold.
+
+**Likelihood-ratio test on read counts [3]:** I_jk ~ Binomial(I_jk + S_jk, f(ψ_jk)) with f(ψ) = lᵢψ / (lᵢψ + lₛ(1 − ψ)), and logit ψ_jk ~ Normal(logit ψ_j, σ_j²) for replicate k of condition j; paired replicates are bivariate normal with correlation ρ. H₀: |ψ₁ − ψ₂| ≤ c. The statistic 2(ln L̂ − ln L̂₀) is compared with χ²₁. As logit f(ψ) = logit ψ + ln(lᵢ/lₛ), the model is a logistic mixed model with an offset.
 
 ### 2.4 Properties and Invariants
 
@@ -69,6 +85,9 @@ rMATS uses the same flanking-exon conditions for its five classes [4]. An event 
 | inclusionEffectiveLength | double | 0 | Effective length of inclusion isoform (lᵢ) | ≥ 0; >0 with lₛ>0 enables normalization |
 | exclusionEffectiveLength | double | 0 | Effective length of skipping isoform (lₛ) | ≥ 0 |
 | isoforms | IEnumerable&lt;TranscriptIsoform&gt; | required | Isoforms with gene id, exon coordinates, expression, optional `Strand` (default +) and `SequenceName` | Start ≤ End; expression ≥ 0 |
+| boundary, boundaryTolerance | enum, int | Strict, 10 | `FindAlternativeSplicingEvents`: see §2.2 | ≥ 0 |
+| paired, useMedian, maximumMissingFraction | bool, bool, double | false, false, 0 | `TestDifferentialSplicingByRank` | fraction in [0, 1] |
+| events, threshold, paired | SplicingReadCounts, double, bool | –, 0.05, false | `TestDifferentialSplicingByLikelihoodRatio`: counts, effective lengths, c | counts ≥ 0; lengths > 0; c in [0, 1) |
 | minimumDeltaPsi, window | double, int | 0, 1000 | `TestDifferentialSplicing`: ΔΨ below which p = 1; size of the local null distribution | ≥ 0; ≥ 1 |
 
 ### 3.2 Output / Return Value
@@ -78,6 +97,9 @@ rMATS uses the same flanking-exon conditions for its five classes [4]. An event 
 | (CalculatePSI) | double | Ψ in [0,1]; NaN when no supporting reads |
 | (FindAlternativeSplicingEvents) | IEnumerable&lt;AlternativeSplicingEvent&gt; | identifier, class, coordinates, transcripts of both forms, Ψ |
 | (DetectAlternativeSplicing) | IEnumerable&lt;SplicingEvent&gt; | the same events in the short record; `EventType` is the class name |
+| (TestDifferentialSplicingByRank) | IReadOnlyList&lt;SplicingRankTestResult&gt; | ΔΨ, p, adjusted p; NaN when not testable |
+| (TestDifferentialSplicingByLikelihoodRatio) | IReadOnlyList&lt;SplicingLikelihoodRatioResult&gt; | group means Ψ₁, Ψ₂, standard deviations and correlation on the logit scale, statistic, p, adjusted p |
+| (TestIsoformSwitching) | IReadOnlyList&lt;IsoformSwitch&gt; | the two isoforms of each switching gene, their change in fraction, p and adjusted p |
 | (TestDifferentialSplicing) | IReadOnlyList&lt;DifferentialSplicingResult&gt; | ΔΨ, mean log10 expression, p, adjusted p; NaN when not testable |
 
 ### 3.3 Preconditions and Validation
@@ -92,6 +114,7 @@ rMATS uses the same flanking-exon conditions for its five classes [4]. An event 
 2. **Detection:** group isoforms by gene, sequence and strand; index their exons, introns, middle exons and terminal exons.
 3. For every exon and intron, look up the partners of the definitions in §2.2 and collect the transcripts per event.
 4. **Differential test:** collect the replicate differences of all testable events, sort them by expression, compare each event with its window.
+5. **Likelihood-ratio test:** integrate the replicate values out by the trapezoidal rule around the peak (step below its width, terms down to e⁻³²), maximize by BFGS with exact gradients from several starting points, once freely and once on the boundary |ψ₁ − ψ₂| = c.
 
 ### 4.2 Decision Rules
 
@@ -104,6 +127,7 @@ The definitions of §2.2. One pair of isoforms can give several events. `Start`/
 | CalculatePSI | O(1) | O(1) | arithmetic |
 | DetectAlternativeSplicing | O(k·e·v) per gene | O(k·e) | k isoforms, e exons/isoform, v variants per splice site |
 | TestDifferentialSplicing | O(d log d + n·w) | O(d) | d replicate differences, n events, window w |
+| TestDifferentialSplicingByLikelihoodRatio | about 4 ms per unpaired and 30 ms per paired event | O(1) | release build, 2–6 replicates; events run in parallel |
 
 ## 5. Implementation Notes
 
@@ -118,6 +142,8 @@ The definitions of §2.2. One pair of isoforms can give several events. `Start`/
 
 - `TranscriptomeAnalyzer.FindAlternativeSplicingEvents(isoforms)` (short form `DetectAlternativeSplicing`), `.CalculateEventPSI`, `.TestDifferentialSplicing`.
 
+[TranscriptomeAnalyzer.SplicingRankTest.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingRankTest.cs), [TranscriptomeAnalyzer.SplicingLikelihoodRatio.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingLikelihoodRatio.cs): the two other tests. The rank statistics themselves are `StatisticsHelper.MannWhitneyUTest` and `.WilcoxonSignedRankTest`.
+
 ### 5.2 Current Behavior
 
 Classification compares exon coordinate sets rather than searching sequence text, so the repository suffix tree is **not** applicable (no substring/occurrence search is involved). PSI defaults to the unnormalized read-count ratio (the definition shared by [1][2] and SUPPA2 [5]); supplying both effective lengths switches to the rMATS length-normalized form [3]. Detected events carry the Ψ computed from the isoform expression. The classic read-count Ψ overestimates inclusion when the inclusion form has more read positions (two junctions against one); pass effective lengths to correct for it.
@@ -128,17 +154,22 @@ Classification compares exon coordinate sets rather than searching sequence text
 
 - Ψ = I/(I+S) [2]; rMATS ψ̂ = (I/lᵢ)/(I/lᵢ+S/lₛ) [3].
 - SUPPA strict event definitions, transcript-based Ψ, SUPPA2 empirical test [5][6]. Checked against the original code: 8426 of 8426 events of 3000 random loci with the same transcripts and Ψ; 4500 differential tests with ΔΨ, p and adjusted p within 1e-15.
+- SUPPA variable boundaries: 38,918 events of 3000 random loci, tolerance 0–25. Original code gives the same transcripts and Ψ for 37,809; the other 1,109 depend on its merging order (see below) and agree once that is removed.
+- SUPPA2 classical test: 6000 events in 12 designs, p within 5e-15. Transcript usage test: 655 switches of 3000 genes, p within 1e-15.
+- Likelihood-ratio test: 80 unpaired events against the scipy implementation (nested one-dimensional searches, `scipy.integrate.quad`): statistic within 2e-6, p within 4e-8; 30 paired events (Nelder-Mead on a grid): within 1e-6 for all but one, where the grid step of 0.1 is too coarse (4e-4, gone with step 0.04); group means and standard deviations of 200 unpaired events against `lme4::glmer` (offset, 60 quadrature points): within 4e-6.
 
 **Differences from the SUPPA code:**
 
 - MXE: SUPPA compares the *sum* of the two flanking splice sites, so it also pairs exons with different flanks, e.g. (100, 500) and (150, 450). Here both flanks must be equal (13 such SUPPA events in the 3000 loci).
 - When the null distribution is not much larger than the window, SUPPA's slice near the high-expression end keeps only part of the available differences (negative start index). Here the window always holds min(window, all) differences.
+- Variable boundaries: SUPPA merges events in place, so an event can also receive the transcripts of a neighbour's neighbour, depending on the order of the transcripts. Here only direct neighbours are merged.
+- Classical test: SUPPA counts events with too many missing values as p = 1 in the correction. Here they are left out.
 - The adjusted p-value is always given over all events; SUPPA applies it per gene, on request.
 
 **Not implemented:**
 
-- SUPPA's variable-boundary mode, its Mann-Whitney/Wilcoxon option, and the rMATS likelihood-ratio test on read counts.
-- `DetectDifferentialSplicing` and `DetectIsoformSwitching` are effect-size filters without a p-value.
+- The rMATS program. `TestDifferentialSplicingByLikelihoodRatio` implements the model and hypothesis of the paper [3]; its supplement with the fitting procedure could not be obtained, and the program's licence is non-commercial, so its code was neither read nor run. The p-values therefore differ from those rMATS prints.
+- `DetectDifferentialSplicing` and `DetectIsoformSwitching` are effect-size filters without a p-value; use the tests above when there are replicates.
 - Read-level isoform assignment from alignments; **users should rely on:** an upstream aligner/quantifier (rMATS, SUPPA2) to produce the read counts fed to `CalculatePSI`.
 
 ## 6. Edge Cases and Limitations
@@ -159,7 +190,7 @@ Classification compares exon coordinate sets rather than searching sequence text
 
 ### 6.2 Limitations
 
-Strict boundaries: forms whose flanking splice sites differ are not joined into one event. The empirical test needs many events and at least two replicates in a condition; its smallest p-value is 0 when no replicate difference in the window is larger. Strand is taken from the input, not inferred.
+Strict boundaries: forms whose flanking splice sites differ are not joined into one event; use variable boundaries for that. The rank test cannot reach p < 0.1 with 3 against 3 replicates. The likelihood-ratio test uses the large-sample χ² distribution: with equal means (2000 simulated events each, σ = 0.4, about 80 reads) p < 0.05 occurred in 7.9 % at 3 + 3 replicates, 8.1 % at 5 + 5, 6.2 % at 10 + 10 and 5.9 % at 20 + 20. The empirical test needs many events and at least two replicates in a condition; its smallest p-value is 0 when no replicate difference in the window is larger. Strand is taken from the input, not inferred.
 
 ## 7. Examples and Related Material
 
@@ -180,7 +211,7 @@ var events = TranscriptomeAnalyzer.DetectAlternativeSplicing(isoforms).ToList();
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs) — covers INV-01..INV-05; [TranscriptomeAnalyzer_SplicingEvents_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_SplicingEvents_Tests.cs) — SUPPA reference values
+- Tests: [TranscriptomeAnalyzer_SplicingLikelihoodRatio_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_SplicingLikelihoodRatio_Tests.cs), [TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs) — covers INV-01..INV-05; [TranscriptomeAnalyzer_SplicingEvents_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_SplicingEvents_Tests.cs) — SUPPA reference values
 - Evidence: [TRANS-SPLICE-001-Evidence.md](../../../docs/Evidence/TRANS-SPLICE-001-Evidence.md)
 - Related algorithms: [Expression_Quantification](Expression_Quantification.md)
 
@@ -192,3 +223,4 @@ var events = TranscriptomeAnalyzer.DetectAlternativeSplicing(isoforms).ToList();
 4. rMATS project documentation. https://rmats.sourceforge.io/
 5. Trincado JL, Entizne JC, Hysenaj G, Singh B, Skalic M, Elliott DJ, Eyras E. 2018. SUPPA2: fast, accurate, and uncertainty-aware differential splicing analysis across multiple conditions. Genome Biology 19:40. https://pubmed.ncbi.nlm.nih.gov/29571299/
 6. Alamancos GP, Pagès A, Trincado JL, Bellora N, Eyras E. 2015. Leveraging transcript quantification for fast computation of alternative splicing profiles. RNA 21(9):1521–1531. Code: https://github.com/comprna/SUPPA (MIT licence).
+7. Vitting-Seerup K, Sandelin A. 2017. The landscape of isoform switches in human cancers. Molecular Cancer Research 15(9):1206–1220. IsoformSwitchAnalyzeR vignette: https://bioconductor.org/packages/release/bioc/vignettes/IsoformSwitchAnalyzeR/inst/doc/IsoformSwitchAnalyzeR.html

@@ -26,6 +26,33 @@ public class StatisticsHelper_MultipleTesting_Tests
             }
     }
 
+    // R 4.3.3 qf(p, df1, df2)
+    [TestCase(0.99, 2, 4, 18)]
+    [TestCase(0.99, 3, 1, 5403.3520137385321505)]
+    [TestCase(0.99, 5, 30, 3.6990188114125719)]
+    [TestCase(0.95, 1, 1000, 3.8507746681386568)]
+    [TestCase(0.1, 4, 7, 0.2513215591007727)]
+    [TestCase(0.99, 12, 3, 27.0518192561424371)]
+    public void FQuantile_MatchesR(double p, double df1, double df2, double expected) =>
+        Assert.That(StatisticsHelper.FQuantile(p, df1, df2), Is.EqualTo(expected).Within(1e-13 * expected));
+
+    [Test]
+    public void FQuantile_InvalidArguments_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.FQuantile(1, 2, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.FQuantile(0.5, 0, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.FQuantile(0.5, 2, double.NaN));
+    }
+
+    [Test]
+    public void TryCholesky_ReturnsTheFactorOrReportsDependentColumns()
+    {
+        Assert.That(StatisticsHelper.TryCholesky(new double[,] { { 4, 0 }, { 6, 10 } }, 0, out double[,] lower), Is.True);
+        Assert.That(lower, Is.EqualTo(new double[,] { { 2, 0 }, { 3, 1 } }));
+        Assert.That(StatisticsHelper.TryCholesky(new double[,] { { 1, 2 }, { 2, 4 } }, 1e-12, out _), Is.False);
+        Assert.Throws<ArgumentException>(() => StatisticsHelper.TryCholesky(new double[1, 2], 0, out _));
+    }
+
     [Test]
     public void TrigammaInverse_InvertsTrigamma()
     {

@@ -91,6 +91,14 @@
 
 ---
 
+### B15 review (A7/A8) — replicate regime and one-sample options
+
+**Opened:** methylKit 1.40.0 source (`R/diffMeth.R`: `logReg`, `estimatePhi`, `estimateShrinkageMN`, `.calculateDiffMeth`, `.checksCalculateDiffMeth`, `p.adjusted`, `midPval`, `getMethylDiff`; `R/backbone.R`: `unite`, `.CpG.dinuc.unify`; `R/regionalize.R`: `tileMethylCounts`, `regionCounts`); limma 4.0.1 source (bioconductor.org: `squeezeVar.R`, `fitFDist.R`, `fitFDistUnequalDF1.R`); qvalue 2.46.0 source (`pi0est.R`, `qvalue.R`); R 4.3.3 source (cran.r-project.org: `smspline.R`, `sbart.c`, `sgram.f`, `stxwx.f`, `sslvrg.f`, `optimize.c`).
+
+**Oracle:** those functions executed unmodified in R 4.3.3 (tile/unite transcribed; destrand via `.CpG.dinuc.unifyOld`, the base-R form of `.CpG.dinuc.unify`) on five synthetic datasets (3v3, 2v2, 1v1, 2v1, CpG dyads) with all-unmethylated, all-methylated, completely separated and partly missing windows. Committed: `tests/.../TestData/Epigenetics/methylkit_dmr_sites.tsv`, `methylkit_dmr_expected.tsv`, `methylkit_padjust_oracle.tsv`.
+
+**Behaviours reproduced:** χ² uses 1 df; the F test only when φ > 1; `smooth.spline` returns the fit of the last evaluated (not the best) spar, which changes qvalue's π0 by ~1e-5. Where `logReg` itself errors (no residual degree of freedom, φ = NaN) p = 1.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From methylKit (tileMethylCounts / calculateDiffMeth)
@@ -98,7 +106,7 @@
 0. **Window covered in one sample only:** not tested (`unite` keeps windows present in both samples) — B15 review.
 1. **Empty input:** With no covered positions there are no tiles and no DMRs — the function yields an empty result set.
 2. **Sparse tile (low coverage):** `cov.bases` filters tiles with too few covered bases; default `cov.bases=0` keeps all tiles. A tile must contain at least one informative cytosine to be tested.
-3. **One sample per group:** Fisher's exact test is applied (the implemented regime here). With replicates, logistic regression is used instead (out of scope).
+3. **One sample per group:** Fisher's exact test is applied. With replicates, logistic regression is used (`FindDMRsWithReplicates`).
 
 ### From Fisher's exact test (Wikipedia / primary)
 

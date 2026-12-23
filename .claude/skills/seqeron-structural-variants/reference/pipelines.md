@@ -44,23 +44,24 @@ Caveat: alpha — validate before use.
 **Goal.** Localise a breakpoint to single-base resolution and characterise the junction.
 
 1. **[MCP]** `find_split_reads`(alignments, minClipLength=20) → split `reads[]` (primaryPosition,
-   supplementaryPosition, clipLength, clippedSequence). Only soft-clips (`S`) ≥ `minClipLength` count.
+   supplementaryPosition = junction, clipLength, clippedSequence, clipSide). Only soft-clips (`S`) ≥ `minClipLength` count.
 2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]`
-   (position = mean of primary+supplementary; quality = `min(support·15, 100)`).
+   (position = mean junction, per chromosome and clip side; quality = supporting reads). For typed two-sided calls
+   from all alignment records use `find_split_read_breakpoints` (DELLY split-read method).
 3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence`
-   (= clipped sequence of the largest-`clipLength` read; `null` if no reads). Heuristic, not true OLC.
+   (overlap-layout-consensus of the clipped sequences, longest contig; `null` without sequences).
 4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → longest shared suffix/prefix
    at the junction → `microhomologyLength` + upper-cased `sequence` (MMBIR/MMEJ signature; 0 if none).
 
-- **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`.
+- **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`; two-sided calls: `.FindSplitReadBreakpoints`.
 
 ```
 Provenance
 1) find_split_reads(alignments,minClipLength=20) → split reads
 2) cluster_split_reads(splitReads,clusterDistance=10,minSupport=2) → breakpoints (single-base)
-3) assemble_breakpoint_sequence(splitReads,minOverlap=10) → junction sequence (longest-clip heuristic)
+3) assemble_breakpoint_sequence(splitReads,minOverlap=10) → junction sequence (OLC)
 4) find_microhomology(leftFlank,rightFlank,maxLength=20) → microhomology length + sequence
-Envelope: NO guarded unit. Model floor: Simplified (SV-BREAKPOINT-001); assembly is longest-clip, not OLC.
+Envelope: NO guarded unit. Model floor: no consensus re-alignment against the reference (SV-BREAKPOINT-001).
 Caveat: alpha.
 ```
 

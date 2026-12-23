@@ -187,6 +187,9 @@
 | R5 (B15) | ✅ Covered | `FindDMRs_FixedGrid_SeparatesSitesAcrossGridBoundary` |
 | R6 (B15) | ✅ Covered | `FindDMRs_MinCoveredBasesAppliesToEachSample`, `FindDMRs_QValueGate_UsesStrictLessThan`, `FindDMRs_InvalidArguments_ThrowEagerly` |
 | R7 (B15) | ✅ Covered | `StatisticsHelper_FisherSlim_Tests` — canonical Fisher two-sided (14 R tables, symmetry, degenerate, huge counts), Fisher single table, `LogFactorial`, SLIM q/π0 vs R (150- and 100-p vectors, small inputs) |
+| R8 (A7) | ✅ Covered | `EpigeneticsAnalyzer_DmrReplicates_Tests.FindDMRsWithReplicates_EqualsMethylKit` (3v3, 2v2, 2v1: overdispersion none/MN/shrinkMN, F/χ², covariates, min.per.group, effect, step.size) |
+| R9 (A8) | ✅ Covered | same test: step.size, adjust holm/hochberg/hommel/bonferroni/BY/none/qvalue, midPval, hyper/hypo, destrand; `FindDMRs_Destrand_CountsDyadsAsOneCoveredBase`; `AdjustPValuesAndStoreyQValues_EqualR`; `Trigamma_EqualsR` |
+| R10 (A7) | ✅ Covered | `FindDMRsWithReplicates_InvalidArguments_ThrowEagerly`, `FitBinomialLogitIrls_AliasedColumn_EqualsRGlm`, `…_AllZeroGroupWithDeepCoverage_EqualsRGlm` |
 
 ---
 

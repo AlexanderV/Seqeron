@@ -4166,77 +4166,27 @@ public static partial class OncologyAnalyzer
     /// (https://docs.cbioportal.org/z-score-normalization-script/) — z = "(r - mu)/sigma where r is the raw
     /// expression value, and mu and sigma are the mean and standard deviation". The reference implementation
     /// <c>NormalizeExpressionLevels.java</c> (cbioportal-core) computes σ with divisor (n − 1)
-    /// (<c>std = std/(double)(v.length-1)</c>), i.e. the sample standard deviation, and aborts when σ = 0.
+    /// (<c>std = std/(double)(v.length-1)</c>), i.e. the sample standard deviation, skips missing reference values, and
+    /// reports NA when σ = 0. For z-scores over a cohort see <see cref="CalculateDiploidExpressionZScores"/> and
+    /// <see cref="CalculateAllSampleExpressionZScores"/>.
     /// </remarks>
     /// <param name="value">The sample expression value (raw <c>r</c>) on a normalization scale.</param>
-    /// <param name="referenceCohort">Reference expression values for this gene; at least two values required.</param>
+    /// <param name="referenceCohort">Reference expression values for this gene; NaN = missing (skipped), at least two values
+    /// required.</param>
     /// <returns>The z-score of <paramref name="value"/> relative to the cohort.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="referenceCohort"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The cohort has fewer than two values (sample standard deviation is undefined), or the cohort has a
-    /// standard deviation of 0 (no defined z-score; mirrors the reference implementation's fatal error).
+    /// The cohort has no defined z-score (NA in the reference implementation): fewer than two values, a standard deviation
+    /// of 0, or an infinite value.
     /// </exception>
     public static double CalculateExpressionZScore(double value, IReadOnlyList<double> referenceCohort)
     {
         ArgumentNullException.ThrowIfNull(referenceCohort);
 
-        int n = referenceCohort.Count;
-
-        // Sample standard deviation (divisor n − 1) is undefined for fewer than two observations.
-        if (n < 2)
+        if (!TryGetExpressionReference(referenceCohort, populationDeviation: false, out double mean, out double sd))
         {
             throw new ArgumentException(
-                "Reference cohort must contain at least two values to compute a sample standard deviation.",
-                nameof(referenceCohort));
-        }
-
-        // Zero-spread (all values identical) is the documented σ = 0 error case
-        // (NormalizeExpressionLevels.java fatal error). Detect it robustly by the
-        // cohort's RANGE rather than from the computed SD: with a constant cohort,
-        // accumulating the mean incurs a ≤1-ULP rounding error, which leaves a tiny
-        // non-zero Σ(rᵢ − μ)² and an SD on the order of 1e-17 — the `sd == 0` test
-        // alone would then be bypassed and emit a spurious ~1e20 z-score. The
-        // max == min check is exact for a no-spread cohort and immune to that drift.
-        double first = referenceCohort[0];
-        bool anyDifferent = false;
-        for (int i = 1; i < n; i++)
-        {
-            if (referenceCohort[i] != first)
-            {
-                anyDifferent = true;
-                break;
-            }
-        }
-
-        if (!anyDifferent)
-        {
-            throw new ArgumentException(
-                "Cannot compute a z-score relative to a reference cohort with a standard deviation of 0.",
-                nameof(referenceCohort));
-        }
-
-        double mean = 0.0;
-        for (int i = 0; i < n; i++)
-        {
-            mean += referenceCohort[i];
-        }
-
-        mean /= n;
-
-        double sumSquaredDeviations = 0.0;
-        for (int i = 0; i < n; i++)
-        {
-            double d = referenceCohort[i] - mean;
-            sumSquaredDeviations += d * d;
-        }
-
-        // Sample standard deviation: divisor (n − 1) per NormalizeExpressionLevels.java std().
-        double sd = Math.Sqrt(sumSquaredDeviations / (n - 1));
-
-        if (sd == 0.0)
-        {
-            throw new ArgumentException(
-                "Cannot compute a z-score relative to a reference cohort with a standard deviation of 0.",
+                "Reference cohort must contain at least two different finite values (standard deviation > 0).",
                 nameof(referenceCohort));
         }
 
@@ -4251,15 +4201,17 @@ public static partial class OncologyAnalyzer
     /// Source: cBioPortal FAQ (https://docs.cbioportal.org/user-guide/faq/) — "samples with expression
     /// z-scores &gt;2 or &lt;-2 in any queried genes are considered altered." The default threshold is 2.0
     /// (<see cref="DefaultExpressionOutlierThreshold"/>); the comparison is strict, so |z| = threshold is not
-    /// reported as an outlier.
+    /// reported as an outlier. A gene whose z-score is NA (missing sample value, or a cohort with fewer than two values or no
+    /// spread) is not an outlier and does not affect the other genes, as in cBioPortal's
+    /// <c>NormalizeExpressionLevels.java</c>.
     /// </remarks>
     /// <param name="sampleExpression">The sample's expression value per gene.</param>
     /// <param name="referenceCohorts">Per-gene reference cohort values; must contain every gene in the sample.</param>
     /// <param name="threshold">Absolute z-score threshold (must be positive). Default 2.0.</param>
     /// <returns>The outlier genes, in the iteration order of <paramref name="sampleExpression"/>.</returns>
     /// <exception cref="ArgumentNullException">Either dictionary is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is not positive.</exception>
-    /// <exception cref="ArgumentException">A sampled gene has no reference cohort, or a cohort is degenerate.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is not positive, or NaN.</exception>
+    /// <exception cref="ArgumentException">A sampled gene has no entry in <paramref name="referenceCohorts"/>.</exception>
     public static IReadOnlyList<ExpressionOutlier> IdentifyOutlierGenes(
         IReadOnlyDictionary<string, double> sampleExpression,
         IReadOnlyDictionary<string, IReadOnlyList<double>> referenceCohorts,
@@ -4268,7 +4220,7 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(sampleExpression);
         ArgumentNullException.ThrowIfNull(referenceCohorts);
 
-        if (threshold <= 0.0)
+        if (!(threshold > 0.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(threshold), threshold, "Outlier threshold must be positive.");
@@ -4284,7 +4236,12 @@ public static partial class OncologyAnalyzer
                     $"No reference cohort supplied for gene '{entry.Key}'.", nameof(referenceCohorts));
             }
 
-            double z = CalculateExpressionZScore(entry.Value, cohort);
+            if (!TryGetExpressionReference(cohort, populationDeviation: false, out double mean, out double sd))
+            {
+                continue; // z = NA
+            }
+
+            double z = (entry.Value - mean) / sd;
 
             // Strict thresholds: z > +t ⇒ over, z < −t ⇒ under; |z| = t is not an outlier (cBioPortal FAQ).
             if (z > threshold)

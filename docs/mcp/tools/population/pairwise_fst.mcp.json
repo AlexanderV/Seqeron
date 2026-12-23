@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculatePairwiseFst",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952",
-  "description": "Compute the symmetric pairwise Fst matrix (Wright or Hudson estimator) for a set of populations from their per-variant allele frequencies and sample sizes.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Compute pairwise Fst (wright or hudson, see the fst tool) for a set of populations; returns the population id list and the symmetric Fst matrix (diagonal 0; null when undefined).",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CompareRehhPopulations",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Rsb or XP-EHH from two rehh scans, standardised, with p-values. Scans both populations as `rehh_scan` and merges the markers by position (rehh `ines2rsb` / `ies2xpehh`).",
+  "description": "Rsb (inES; Tang et al. 2007) or XP-EHH (iES; Sabeti et al. 2007) of two populations as R rehh ines2rsb / ies2xpehh: each population is scanned as in rehh_scan, markers present in both are merged by position, and ln(integral1/integral2) is standardised by its median (rsb) or mean (xpehh) and its sample standard deviation, with the two-sided p-value 2*Phi(-|z|). Null where undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -58,8 +58,7 @@
         "type": [
           "integer",
           "null"
-        ],
-        "default": 200000
+        ]
       },
       "minNhaplo": {
         "type": [
@@ -74,6 +73,40 @@
       "missingAlleles": {
         "type": "string",
         "default": ".?"
+      },
+      "polarized": {
+        "type": "boolean",
+        "description": "true: ancestral '0' versus the most frequent derived allele; false: major versus second-most frequent allele.",
+        "default": true
+      },
+      "limEhhs": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "EHHS limit; null = limEhh."
+      },
+      "limHaplo": {
+        "type": "integer",
+        "description": "Stop when fewer chromosomes remain.",
+        "default": 2
+      },
+      "limHomoHaplo": {
+        "type": "integer",
+        "description": "Stop when fewer homozygous chromosomes remain (unphased).",
+        "default": 2
+      },
+      "interpolate": {
+        "type": "boolean",
+        "description": "Integrate the piecewise linear curve down to the limit.",
+        "default": true
+      },
+      "lowerEhhsYBound": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower y bound of the integrated EHHS area; null = the EHHS limit."
       }
     },
     "required": [

@@ -8,11 +8,13 @@ TOP-IDP intrinsic-disorder prediction for a protein.
 |----------|-------|
 | **Server** | Analysis |
 | **Tool Name** | `predict_disorder` |
-| **Method ID** | `DisorderPredictor.PredictDisorderRegions` (`DisorderPredictor.PredictDisorder` when `includeConfidence=true`) |
+| **Method ID** | `DisorderPredictor.PredictDisorderRegions` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
+
+With `includeConfidence=true` the tool calls `DisorderPredictor.PredictDisorder` instead.
 
 Predicts **intrinsic disorder** using the TOP-IDP scale (Campen et al. 2008): a
 sliding-window normalized disorder score per residue, plus contiguous disordered

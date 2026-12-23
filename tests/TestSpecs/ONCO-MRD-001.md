@@ -68,6 +68,7 @@
 | `IsInvarContaminationRisk(loci, afThreshold)` | OncologyAnalyzer | Canonical | Sample unusable as control |
 | `ScoreInvarControl(molecules, profile, …)` | OncologyAnalyzer | Canonical | Control scores (1 + bootstrap resamples) |
 | `CalibrateInvarDetectionThreshold(patients, controls, minReads)` | OncologyAnalyzer | Canonical | Detection cut-off |
+| `CallInvarSamples(patientScores, controlScores, …)` | OncologyAnalyzer | Canonical | Final call per sample (INVAR2 `getIFPatientData`) |
 | `SuppressOutlierLoci(loci, α, afThreshold, maxMutantReads)` | OncologyAnalyzer | Canonical | INVAR patient-specific outlier suppression (Bonferroni binomial test) |
 | `EstimateLocusBackground(controlObservations, controlProportion, maxBgAf)` | OncologyAnalyzer | Canonical | Control-derived per-locus background error + locus-noise verdict |
 | `PassesBothStrandsFilter(altF, altR)` | OncologyAnalyzer | Canonical | INVAR both-strands filter |
@@ -153,6 +154,7 @@ Added by review B25 (reference: original INVAR2 R code, `tools/review/oracles/B2
 | M38 | `CalibrateInvarDetectionThreshold_MatchesInvar2CutPoint`, `CalibrateInvarDetectionThreshold_ZeroControls_UsesTinyThreshold` | cut-off |
 | M39 | `ScoreInvarControl_FirstScoreIsTheSample_OthersAreResamples` | control scores |
 | K7–K12 | `FromKernelDensity_DefaultSmoothing_IsInvar2Default`, `FromKernelDensity_LengthOutsideWindow_LowersTotalMass`, `FromKernelDensity_NoMolecules_Throws`, `ExcludeSampleMutantMolecules_SubtractsMutantMoleculesOnly` | size profile |
+| M40 | `CallInvarSamples_Cohort_MatchesInvar2`, `CallInvarSamples_ContaminationLimitOne_KeepsAllControls`, `CallInvarSamples_DeepPatients_CalibratesOnDeepControlsOnly` | ADJUSTED_IMAF, DETECTED, SPECIFICITY, LOW_SENSITIVITY (`mrd_invar2_calls_oracle.R`; file `OncologyAnalyzer_InvarSampleCalls_Tests.cs`) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -164,6 +166,7 @@ Added by review B25 (reference: original INVAR2 R code, `tools/review/oracles/B2
 | S4 | all-negative timeline | det=[0,0,0] | all neg; FirstPositiveIndex=−1 | INV-5 |
 | S5 | detectionThreshold gates | LR 0.004055 vs thresholds 0 and 0.005 | detected at 0, not detected at 0.005 | specificity knob |
 | S6 | zero background | e=0, clear signal | LR finite, p̂>0, detected | INVAR2 replaces a zero rate |
+| S7 | no sized scores | `CallInvarSamples_NoSizedScores_UsesScoresWithoutSize` | unsized verdicts unchanged and decisive | library convention |
 | K5 | automatic bandwidth, sparse counts | adjust 0.3 and 1.5 | R values within 1e-6 | original INVAR2 R code |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -174,6 +177,8 @@ Added by review B25 (reference: original INVAR2 R code, `tools/review/oracles/B2
 | C2 | empty panel | DetectMRD(empty) | ArgumentException | validation |
 | C3 | invalid threshold | positivityThreshold < 1 | ArgumentOutOfRangeException | validation |
 | C4 | null timepoints | TrackVariantsOverTime(null) | ArgumentNullException | validation |
+| C5 | impossible read counts | alt < 0, total < 0, alt > total in markers and INVAR loci | ArgumentException | validation |
+| C6 | impossible strand counts | a strand < 0 or ALT_F + ALT_R > DP | ArgumentException | validation |
 | C7 | IMAFv2 no coverage | locus depth 0 | IMAFv2 = 0 | validation |
 | C8 | IMAFv2 null | IntegratedMutantAlleleFractionV2(null) | ArgumentNullException | validation |
 | C9 | EstimateInvarSignal null | EstimateInvarSignal(null) | ArgumentNullException | validation |

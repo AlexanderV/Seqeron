@@ -28,6 +28,22 @@ public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
         (95000, "011012112112110111221100111102201021101121220212101212111022"),
     ];
 
+    private static readonly (int Position, string Genotypes)[] Seed1155 =
+    [
+        (11179, "100002110000210111200110111010121101221100102"),
+        (21477, "222221122.22012121022122121222101222.11122121"),
+        (25084, "122221212222221212222212212212222122212222221"),
+        (34428, "122.212122222212122222122.2212222121212222221"),
+        (37993, "2212222221122112222222222222112.2222221222222"),
+        (48045, "12122011211200001102211221020110112.00012212."),
+        (61136, "000000000000000000000000000000000001000000000"),
+        (65708, "101001010110011010000010010021000101011000001"),
+        (67364, "221222222112.11222222222222211222222221222.22"),
+        (78332, ".00001110000001010.00010010010000101010010001"),
+        (85534, "211211122112011121022122121210101222010112121"),
+        (86520, "101000010110012000000010010021000101011010000"),
+    ];
+
     private static int[] Dosages(string genotypes) => genotypes.Select(c => c == '.' ? -1 : c - '0').ToArray();
 
     private static LdInput[] FixtureVariants() =>
@@ -199,6 +215,20 @@ public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
         });
     }
 
+    /// <summary>
+    /// 12 variants of 45 founders (simulation seed 1155 of the PLINK cross-check) in which the pair s2/s4 has the genotype table
+    /// [[0,0,0],[0,2,9],[0,6,27]]: its likelihood cubic has two roots, x = 0 (D' = 1) and the maximum x = h/2 (D = 0 to rounding).
+    /// PLINK 1.90b7.2 <c>--blocks no-pheno-req</c> calls the single block s2 s3 s4 s5 s7 s8 s9; the orientation of the D' grid
+    /// (and with it this pair's confidence bounds, (0, 42) against (3, 96)) depends on the rounding of D, which follows
+    /// <c>em_phase_hethet</c> of plink_ld.c.
+    /// </summary>
+    [Test]
+    public void FindHaplotypeBlocks_CubicWithTwoRoots_MatchesPlink()
+    {
+        var variants = Seed1155.Select((v, i) => new LdInput($"s{i}", v.Position, Dosages(v.Genotypes)));
+        Assert.That(Blocks(variants).Select(b => string.Join(" ", b.Variants)), Is.EqualTo(new[] { "s2 s3 s4 s5 s7 s8 s9" }));
+    }
+
     [Test]
     public void FindHaplotypeBlocks_FewerThanTwoVariants_ReturnsNoBlocks()
     {
@@ -295,6 +325,107 @@ public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
                 NUnit.Framework.Throws.ArgumentException);
             Assert.That(() => Blocks([new LdInput("a", 1, [0, 3])]), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => Blocks([], new() { MinMaf = 0.6 }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    #endregion
+
+    #region Haplotype blocks: founders and chromosome X (PLINK 1.90b7.2 --blocks no-pheno-req)
+
+    private static LdInput[] Dosages(int[] positions, params string[] rows) => rows
+        .Select((row, i) => new LdInput($"s{i}", positions[i], row.Select(c => c == '.' ? -1 : c - '0').ToArray()))
+        .ToArray();
+
+    private static bool[] Flags(string flags) => flags.Select(c => c == '1').ToArray();
+
+    private static string[] Members(IEnumerable<PopulationGeneticsAnalyzer.HaplotypeBlock> blocks) =>
+        blocks.Select(b => string.Join('|', b.Variants)).ToArray();
+
+    // Nine variants of chromosome 23 (rows), 37 individuals; PLINK .blocks.det with founders and male sexes.
+    private static readonly string[] ChromosomeXRows =
+    [
+        "0102202.01001002120110000.20001221011", "2120020221221220102112222202221001111",
+        "2120020221221220102212222202121001111", "0101202001001002120010000020101221112",
+        "00022020.110100212.110001020101221112", "0000000000000010000000.00000..000000.",
+        "0102.02001001002120.12000.20101201112", "0000000000100000001000000000000000000",
+        "2120220221201222222111222222121021120"
+    ];
+
+    private static readonly int[] ChromosomeXPositions =
+        [9950, 20909, 26096, 32747, 46142, 51797, 54116, 68729, 78435];
+
+    private const string ChromosomeXFounders = "1111111011101111111100111011111011111";
+    private const string ChromosomeXMales = "1000111000110111010001101110010110000";
+
+    [Test]
+    public void FindHaplotypeBlocks_ChromosomeXWithNonFounders_MatchesPlink()
+    {
+        var variants = Dosages(ChromosomeXPositions, ChromosomeXRows);
+        var founders = Flags(ChromosomeXFounders);
+        var males = Flags(ChromosomeXMales);
+
+        var x = Blocks(variants, new() { Founders = founders, ChromosomeX = true, Males = males });
+        var everyone = Blocks(variants, new() { ChromosomeX = true, Males = males });
+        var diploid = Blocks(variants, new() { Founders = founders });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Members(x), Is.EqualTo(new[] { "s0|s1" }), "founders, hemizygous males");
+            Assert.That(Members(everyone), Is.EqualTo(new[] { "s0|s1", "s2|s3|s4|s6" }), "PLINK with every sample a founder");
+            Assert.That(Members(diploid), Is.EqualTo(new[] { "s0|s1", "s2|s3|s4|s6" }), "PLINK with the same data on an autosome");
+        });
+    }
+
+    [Test]
+    public void FindHaplotypeBlocks_AutosomeNonFounders_AreIgnored_MatchesPlink()
+    {
+        var variants = Dosages(
+            [8117, 16056, 19610, 20778, 25760, 32039, 40087],
+            "122221121121221222122122212", "201011212112002020121111112", "12222112112122122212212.212",
+            "100001.01101001000100100010", "12212112112122122212212221.", "00000.000000000.000000.0000",
+            "112121111121111220021112112");
+
+        var founders = Blocks(variants, new() { Founders = Flags("101011110011001101001111101") });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Members(founders), Is.EqualTo(new[] { "s2|s3|s4" }));
+            Assert.That(Members(Blocks(variants)), Is.EqualTo(new[] { "s0|s1|s2|s3|s4" }));
+        });
+    }
+
+    // PLINK --ld s0 s1 on chrX: haplotypes "11" 0.5, "00" 0.473684, "10" 0.026316, "01" 0 (males counted once).
+    [Test]
+    public void FindHaplotypeBlocks_ChromosomeX_HemizygoteHaplotypesMatchPlinkLd()
+    {
+        static string Triple(string s) => s + s + s;
+        var variants = Dosages(
+            [100, 200], Triple("2222220000001111220022"), Triple("2222220000001111220020"));
+        var males = Flags(Triple("0000000000000000111111"));
+
+        var block = Blocks(variants, new() { ChromosomeX = true, Males = males }).Single();
+        var frequencies = block.Haplotypes.ToDictionary(h => h.Haplotype, h => h.Frequency);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.Variants, Is.EqualTo(new[] { "s0", "s1" }));
+            Assert.That(frequencies["11"], Is.EqualTo(0.5).Within(5e-7));
+            Assert.That(frequencies["00"], Is.EqualTo(0.473684).Within(5e-7));
+            Assert.That(frequencies["10"], Is.EqualTo(0.026316).Within(5e-7));
+        });
+    }
+
+    [Test]
+    public void FindHaplotypeBlocks_SampleFlagsOfWrongLength_Throw()
+    {
+        var variants = Dosages([100, 200], "0120", "0120");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => Blocks(variants, new() { Founders = [true] }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Blocks(variants, new() { ChromosomeX = true }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Blocks(variants, new() { ChromosomeX = true, Males = [true] }),
+                NUnit.Framework.Throws.ArgumentException);
         });
     }
 
