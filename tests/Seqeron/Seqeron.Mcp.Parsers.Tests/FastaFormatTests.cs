@@ -13,7 +13,7 @@ public class FastaFormatTests
         Assert.DoesNotThrow(() => ParsersTools.FastaFormat("seq1", "ATGCATGC", "description", 60));
         Assert.Throws<ArgumentException>(() => ParsersTools.FastaFormat("", "ATGC"));
         Assert.Throws<ArgumentException>(() => ParsersTools.FastaFormat(null!, "ATGC"));
-        Assert.Throws<ArgumentException>(() => ParsersTools.FastaFormat("seq1", ""));
+        Assert.That(ParsersTools.FastaFormat("seq1", "").Fasta, Is.EqualTo(">seq1")); // empty record (Biopython FastaWriter)
         Assert.Throws<ArgumentException>(() => ParsersTools.FastaFormat("seq1", null!));
         Assert.Throws<ArgumentException>(() => ParsersTools.FastaFormat("seq1", "ATGC", null, 0));
     }

@@ -2,7 +2,7 @@
 
 MCP server — **Population genetics: allele frequencies, diversity, Fst, LD, selection scans, ROH.**
 
-Exposes **18 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **20 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/population/`](../../../../docs/mcp/tools/population). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Population
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Population"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (18)
+## Tools (20)
 
 | Tool | Description |
 |------|-------------|
@@ -26,7 +26,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `filter_variants_by_maf` | Filter variants whose minor allele frequency lies within [minMAF, maxMAF]. |
 | `fst` | Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965). |
 | `haplotype_blocks` | Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview / PLINK --blocks. |
+| `hardy_weinberg_multiallelic_test` | Exact (or Monte Carlo) Hardy-Weinberg test for any number of alleles, autosomal or X-chromosomal. |
 | `hardy_weinberg_test` | Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p. |
+| `hardy_weinberg_x_test` | Test Hardy-Weinberg equilibrium of a biallelic X-chromosomal marker from male A/B and female AA/AB/BB counts: exact test of Graffelman & Weir (2016), mid-p or chi-square. |
 | `inbreeding_from_roh` | Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength. |
 | `integrated_haplotype_score` | Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) (derived over ancestral; selscan / scikit-allel sign) by trapezoidal integration of precomputed EHH curves over genomic positions. Null when an integrated area is zero; invalid curves are an error. |
 | `linkage_disequilibrium` | Pairwise linkage disequilibrium (D, D', r²) between two variants from unphased diploid genotypes (0/1/2). |

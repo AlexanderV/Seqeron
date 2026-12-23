@@ -245,3 +245,35 @@ The `TestHardyWeinberg` method in `PopulationGeneticsAnalyzer.cs`:
 
 Section 2.4's `1 - CDF` form loses the tail in double precision (0 for (0,100,0)); the upper tail `Q(1/2, x/2)` is now computed directly.
 
+## 10. X-chromosome exact test (WP9)
+
+Opened: Graffelman & Weir (2016), PMC4868269 (full text XML, Europe PMC): joint density of the male A count and
+female heterozygotes, chi-square with 2 df. CRAN HardyWeinberg 1.7.9 installed; `HWExact(x.linked=TRUE)` run
+(GPL, behaviour only, no code copied).
+
+| Comparison | Result |
+|------------|--------|
+| full enumeration with exact rationals, 1500 random data sets (n_m, n_f <= 30): exact and mid-p | max relative difference 1.8e-15 |
+| R `HWExact(x.linked=TRUE)` selome / midp, `HWChisq(x.linked=TRUE, cc=0)`, 561 data sets | max relative difference 5.4e-12 |
+| NumPy full-support log-space sum, n_m up to 10^4 | agrees to 7 digits or better (p down to 7e-104) |
+
+| A, B, AA, AB, BB | exact p | mid-p | chi-square p |
+|------------------|---------|-------|--------------|
+| 399, 205, 230, 314, 97 | 0.04912510254933879 | 0.04905842852647893 | 0.05036270505584301 |
+| 10, 0, 0, 0, 30 | 2.5207678232969033e-12 | 1.2603839116484517e-12 | 4.1565891464466607e-16 |
+
+## 11. Multi-allelic exact test (WP10)
+
+Sources: Louis & Dempster (1987) and Guo & Thompson (1992) were not opened; the density is Levene's conditional
+distribution and was verified numerically. CRAN HardyWeinberg 1.7.9 `HWTriExact` / `HWPerm.mult` (GPL,
+behaviour only, no code copied).
+
+| Comparison | Result |
+|------------|--------|
+| independent enumeration with exact rationals, 900 random data sets (1-5 alleles, 272 with males): p, mid-p, sample probability, number of tables | max relative difference 1.1e-14, table counts identical |
+| chi-square statistic and df, same data (independent Python) | max difference 7e-15 |
+| R `HWTriExact`, 151 three-allele data sets (half with males) | 149 agree (rel. diff <= 1e-8) |
+| Monte Carlo (R = 200000) vs exact, 40 data sets | max 2.2 standard errors |
+
+The two R disagreements are male data sets where R's own table probabilities sum to more than 1
+(1.000022 and 1.00129, returning p = 1.0000217 in one case); the exact-rational enumeration agrees with this library.

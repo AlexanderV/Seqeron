@@ -58,14 +58,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Documented, repository-specific behavior the tests pin (FASTA_Parsing.md §3.3,
 /// §5.2, §5.3, §6.1; FastaParser.cs; DnaSequence.cs):
 ///   • DEFLINE REQUIRED (INV-01): an entry is emitted only after a '>' defline has
-///     been seen AND at least one sequence character collected. A sequence block
+///     been seen. A sequence block
 ///     with NO leading '>' therefore produces ZERO entries — the parser drops it
 ///     silently rather than crashing (header stays null). The fuzz test pins the
 ///     empty result, NOT a throw. (FASTA_Parsing.md §6.1 row 1, §2.2.)
-///   • HEADER-ONLY DROPPED: a defline with no following sequence line is NOT
-///     yielded, because emission is gated on `sequenceBuilder.Length > 0`
-///     (FastaParser.cs lines 117 / 135). So "empty sequence" → record skipped, not
-///     an empty-sequence record and not a crash. (FASTA_Parsing.md §5.2, §6.1.)
+///   • HEADER-ONLY: a defline with no following sequence line is a record with an
+///     EMPTY sequence (Biopython SeqIO FASTA parsers). (FASTA_Parsing.md §5.2, §6.1.)
 ///   • DNA-ONLY MATERIALIZATION: each entry's payload is built with
 ///     `new DnaSequence(sequence)`, which upper-cases then REJECTS any character
 ///     outside A/C/G/T with an `ArgumentException` (DnaSequence.cs lines 112–124).
@@ -812,18 +810,14 @@ public class FileIoFuzzTests
 
     #endregion
 
-    #region TF — Empty sequence: a header with no sequence line is dropped (no crash)
+    #region TF — Empty sequence: a header with no sequence line is an empty record (no crash)
 
     /// <summary>
-    /// TF / MC: a defline immediately followed by another defline (and a final
-    /// defline with nothing after it) — i.e. headers with EMPTY sequence bodies.
-    /// Emission is gated on `sequenceBuilder.Length > 0` (FastaParser.cs line 117 /
-    /// 135), so header-only records are DROPPED (FASTA_Parsing.md §5.2, §6.1). The
-    /// only record with sequence content survives; no empty-sequence record is
-    /// emitted and nothing crashes. We verify the surviving record AND the dropping.
+    /// TF / MC: a defline immediately followed by another defline (and a final defline with nothing
+    /// after it). Both are records with empty sequences (Biopython SeqIO "fasta"), no crash.
     /// </summary>
     [Test]
-    public void Parse_HeaderWithEmptySequence_DropsEmptyRecords()
+    public void Parse_HeaderWithEmptySequence_YieldsEmptyRecords()
     {
         const string fasta =
             ">empty1\n" +     // header, then immediately another header → empty seq
@@ -834,10 +828,9 @@ public class FileIoFuzzTests
         List<FastaEntry> entries = new();
         var act = () => entries = FastaParser.Parse(fasta).ToList();
 
-        act.Should().NotThrow("empty-sequence records are dropped, not a crash");
-        entries.Should().ContainSingle("only the one record with sequence content survives")
-            .Which.Id.Should().Be("withSeq");
-        entries[0].Sequence.Sequence.Should().Be("ACGT");
+        act.Should().NotThrow("empty-sequence records are valid records");
+        entries.Select(e => e.Id).Should().Equal("empty1", "withSeq", "empty2");
+        entries.Select(e => e.Sequence.Sequence).Should().Equal("", "ACGT", "");
     }
 
     #endregion
@@ -959,8 +952,8 @@ public class FileIoFuzzTests
     /// OVF / TF: a single defline whose header is 1 MB long (a header-only record,
     /// no sequence). The parser strips the leading '>', trims, and splits on the
     /// first space/tab — all O(n) over the header length, no quadratic re-scan, no
-    /// unbounded allocation. Because the record has no sequence body it is dropped
-    /// (INV / header-only rule) → ZERO entries. The point of THIS test is that the
+    /// unbounded allocation. Because the record has no sequence body it is an
+    /// empty-sequence record. The point of THIS test is that the
     /// huge header is processed without OutOfMemory or a quadratic stall, guarded by
     /// `[CancelAfter]`. We add a sequence after the giant header to ALSO prove the
     /// parser recovers and still emits the following real record.
@@ -971,7 +964,7 @@ public class FileIoFuzzTests
     {
         const int headerLen = 1_000_000;                 // 1 MB defline
         string hugeHeader = new string('H', headerLen);
-        string fasta = ">" + hugeHeader + "\n" +         // header-only → dropped
+        string fasta = ">" + hugeHeader + "\n" +         // header-only → empty record
                        ">realId real desc\n" +
                        "ACGTACGT\n";
 
@@ -979,9 +972,10 @@ public class FileIoFuzzTests
         var act = () => entries = FastaParser.Parse(fasta).ToList();
 
         act.Should().NotThrow("a 1 MB header must be processed in linear time, no OOM/quadratic blow-up");
-        entries.Should().ContainSingle("the header-only giant record is dropped; the real record survives")
-            .Which.Id.Should().Be("realId");
-        entries[0].Sequence.Sequence.Should().Be("ACGTACGT");
+        entries.Should().HaveCount(2, "the header-only giant record is empty; the real record follows");
+        entries[0].Sequence.Length.Should().Be(0);
+        entries[1].Id.Should().Be("realId");
+        entries[1].Sequence.Sequence.Should().Be("ACGTACGT");
         token.IsCancellationRequested.Should().BeFalse("a huge header must not stall the parser");
     }
 

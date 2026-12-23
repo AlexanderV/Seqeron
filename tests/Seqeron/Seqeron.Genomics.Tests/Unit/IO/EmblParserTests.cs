@@ -529,12 +529,11 @@ SQ   Sequence 10 BP;
     }
 
     [Test]
-    public void ParseFile_InvalidPath_ReturnsEmpty()
+    public void ParseFile_InvalidPath_Throws()
     {
-        // ParseFile returns empty collection for non-existent files (doesn't throw)
-        var records = EmblParser.ParseFile(@"C:\nonexistent\path\file.embl").ToList();
-
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file or directory is an error (Biopython raises), not an empty result.
+        Assert.That(() => EmblParser.ParseFile(Path.Combine("no_such_dir", "file.embl")).ToList(),
+            NUnit.Framework.Throws.InstanceOf<IOException>());
     }
 
     #endregion

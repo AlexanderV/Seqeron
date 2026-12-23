@@ -128,3 +128,7 @@ Here S, S₀…S₄ are distinct ≥60-nt sequences each shared identically by b
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+> **2026-12-23 (B18, COMPGEN-SYNTENY-001):** blocks now also require the MCScanX E-value < 1e-5, so the
+> "5 collinear" positive cases use 7 shared genes (block of 7, `OverallSynteny` = 7/8); 5 pairs have
+> E = 0.0037 and are not reported by MCScanX.

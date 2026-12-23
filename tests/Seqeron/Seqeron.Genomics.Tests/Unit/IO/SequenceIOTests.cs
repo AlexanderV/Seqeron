@@ -532,6 +532,19 @@ Seq3      TTTTTTTTTT
         Assert.That(sequences.All(s => !s.Sequence.Contains('*')));
     }
 
+    [Test]
+    public void ParseGenBank_FinalRecordWithoutTerminator_IsKept()
+    {
+        // B20 F74: same framing as GenBankParser (Biopython yields it too, with a "Premature end of file" warning).
+        var text = SampleGenBank.TrimEnd();
+        Assert.That(text, Does.EndWith("//"));
+
+        var records = SequenceIO.ParseGenBankString(text + "\n" + text[..^2]).ToList();
+
+        Assert.That(records, Has.Count.EqualTo(2));
+        Assert.That(records[1].Sequence, Is.EqualTo(records[0].Sequence));
+    }
+
     #endregion
 
     #region Record Types Tests

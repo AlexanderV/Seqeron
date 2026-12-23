@@ -33,7 +33,49 @@ public static class PopulationGeneticsAnalyzer
         double HeterozygosityObserved,
         double HeterozygosityExpected,
         double HeterozygosityExpectedUnbiased,
-        int AnalyzedSites);
+        int AnalyzedSites)
+    {
+        /// <summary>How missing data was treated.</summary>
+        public MissingDataHandling MissingData { get; init; }
+
+        /// <summary>
+        /// Σ over analysed sites of the mean number of differences per pair (k̂, the π term of
+        /// Tajima's D; pixy <c>raw_pi</c>).
+        /// </summary>
+        public double SumOfPairwiseDifferences { get; init; }
+
+        /// <summary>Σ over analysed sites of (number of observed alleles − 1): the minimum number of mutations.</summary>
+        public long MutationCount { get; init; }
+
+        /// <summary>Number of pairwise allele comparisons that differ, over all analysed sites.</summary>
+        public long DifferingComparisons { get; init; }
+
+        /// <summary>Number of pairwise comparisons between determined alleles, over all analysed sites.</summary>
+        public long TotalComparisons { get; init; }
+
+        /// <summary>
+        /// Available case only: comparisons lost to missing data, n(n−1)/2 · (all alignment columns) −
+        /// <see cref="TotalComparisons"/> (pixy <c>total_missing</c>). Zero under complete deletion,
+        /// which drops whole columns instead.
+        /// </summary>
+        public long MissingComparisons { get; init; }
+    }
+
+    /// <summary>
+    /// Treatment of missing data (gap, N, IUPAC ambiguity code, '?') in the diversity statistics.
+    /// </summary>
+    public enum MissingDataHandling
+    {
+        /// <summary>A column is analysed only when every sequence has a determined state there.</summary>
+        CompleteDeletion = 0,
+
+        /// <summary>
+        /// Every column is analysed with the sequences that have a determined state there
+        /// (available case): pixy π (Korunes &amp; Samuk 2021), Watterson's θ and Tajima's D of
+        /// Bailey, Stevison &amp; Samuk (2025).
+        /// </summary>
+        AvailableCase = 1,
+    }
 
     /// <summary>
     /// Tajima's D with its standard-normal and beta-distribution P-values.
@@ -82,6 +124,87 @@ public static class PopulationGeneticsAnalyzer
         /// <summary>Exact test with the mid-p adjustment (Graffelman &amp; Moreno 2013).</summary>
         ExactMidP = 2,
     }
+
+    /// <summary>
+    /// Result of the Hardy-Weinberg test of a biallelic X-chromosomal marker
+    /// (<see cref="TestHardyWeinbergXLinked"/>).
+    /// </summary>
+    /// <param name="VariantId">Identifier echoed from the input.</param>
+    /// <param name="MaleA">Hemizygous males carrying allele A.</param>
+    /// <param name="MaleB">Hemizygous males carrying allele B.</param>
+    /// <param name="FemaleAA">Female AA homozygotes.</param>
+    /// <param name="FemaleAB">Female heterozygotes.</param>
+    /// <param name="FemaleBB">Female BB homozygotes.</param>
+    /// <param name="ExpectedMaleA">n_m · p_A.</param>
+    /// <param name="ExpectedMaleB">n_m · p_B.</param>
+    /// <param name="ExpectedFemaleAA">n_f · p_A².</param>
+    /// <param name="ExpectedFemaleAB">n_f · 2 p_A p_B.</param>
+    /// <param name="ExpectedFemaleBB">n_f · p_B².</param>
+    /// <param name="MaleAlleleFrequency">Frequency of A among males; NaN without males.</param>
+    /// <param name="FemaleAlleleFrequency">Frequency of A among females; NaN without females.</param>
+    /// <param name="ChiSquare">Pearson statistic over the five classes (no continuity correction).</param>
+    /// <param name="PValue">P-value of the requested method.</param>
+    /// <param name="InEquilibrium"><c>PValue ≥ α</c>.</param>
+    public readonly record struct XLinkedHardyWeinbergResult(
+        string VariantId,
+        int MaleA,
+        int MaleB,
+        int FemaleAA,
+        int FemaleAB,
+        int FemaleBB,
+        double ExpectedMaleA,
+        double ExpectedMaleB,
+        double ExpectedFemaleAA,
+        double ExpectedFemaleAB,
+        double ExpectedFemaleBB,
+        double MaleAlleleFrequency,
+        double FemaleAlleleFrequency,
+        double ChiSquare,
+        double PValue,
+        bool InEquilibrium);
+
+    /// <summary>How <see cref="TestHardyWeinbergMultiallelic"/> evaluates the permutation distribution.</summary>
+    public enum MultiallelicHweMethod
+    {
+        /// <summary>Full enumeration of the genotype tables with the observed allele counts (Louis &amp; Dempster 1987).</summary>
+        Exact = 0,
+
+        /// <summary>Monte Carlo sampling of allele permutations (Guo &amp; Thompson 1992).</summary>
+        MonteCarlo = 1,
+    }
+
+    /// <summary>
+    /// Result of <see cref="TestHardyWeinbergMultiallelic"/>.
+    /// </summary>
+    /// <param name="VariantId">Identifier echoed from the input.</param>
+    /// <param name="AlleleCounts">Allele counts (males once, females twice), in the input allele order.</param>
+    /// <param name="Females">Number of diploid genotypes (all individuals for an autosomal marker).</param>
+    /// <param name="Males">Number of hemizygous individuals (0 for an autosomal marker).</param>
+    /// <param name="SampleProbability">Probability of the observed table given the allele counts.</param>
+    /// <param name="PValue">Total probability of the tables no more probable than the observed one.</param>
+    /// <param name="MidPValue"><paramref name="PValue"/> minus half of <paramref name="SampleProbability"/>.</param>
+    /// <param name="ChiSquare">Pearson statistic over all genotype (and hemizygote) classes.</param>
+    /// <param name="DegreesOfFreedom">k(k−1)/2 for k observed alleles; k(k+1)/2 − 1 with males and females.</param>
+    /// <param name="ChiSquarePValue">χ² upper tail (asymptotic); 1 when there are no degrees of freedom.</param>
+    /// <param name="Method">How the P-values were computed.</param>
+    /// <param name="Evaluations">Tables enumerated (exact) or permutations drawn (Monte Carlo).</param>
+    /// <param name="StandardError">Monte Carlo standard error of <paramref name="PValue"/>; 0 for the exact test.</param>
+    /// <param name="InEquilibrium"><c>PValue ≥ α</c>.</param>
+    public readonly record struct MultiallelicHardyWeinbergResult(
+        string VariantId,
+        IReadOnlyList<long> AlleleCounts,
+        long Females,
+        long Males,
+        double SampleProbability,
+        double PValue,
+        double MidPValue,
+        double ChiSquare,
+        int DegreesOfFreedom,
+        double ChiSquarePValue,
+        MultiallelicHweMethod Method,
+        long Evaluations,
+        double StandardError,
+        bool InEquilibrium);
 
     /// <summary>
     /// Linkage disequilibrium between two biallelic variants, from unphased genotypes.
@@ -410,10 +533,11 @@ public static class PopulationGeneticsAnalyzer
 
     #region Diversity Statistics
 
-    // Missing data: all estimators use complete deletion (ape dist.dna pairwise.deletion = FALSE,
+    // Missing data. The default is complete deletion (ape dist.dna pairwise.deletion = FALSE,
     // the pegas nuc.div default): an alignment column is analysed only when every sequence has a
     // determined state there. Tajima (1989) assumes the same n at every site, so S, k-hat, a1 and
     // the variance constants all refer to the same columns and the same sample size.
+    // MissingDataHandling.AvailableCase keeps every column with the alleles observed there (pixy).
 
     /// <summary>
     /// Calculates nucleotide diversity π (Nei &amp; Li 1979): the average number of pairwise
@@ -430,11 +554,33 @@ public static class PopulationGeneticsAnalyzer
     /// </returns>
     /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
     public static double CalculateNucleotideDiversity(
-        IEnumerable<IReadOnlyList<char>> sequences)
+        IEnumerable<IReadOnlyList<char>> sequences) =>
+        CalculateNucleotideDiversity(sequences, MissingDataHandling.CompleteDeletion);
+
+    /// <summary>
+    /// Nucleotide diversity π with the chosen treatment of missing data.
+    /// </summary>
+    /// <param name="sequences">As in <see cref="CalculateNucleotideDiversity(IEnumerable{IReadOnlyList{char}})"/>.</param>
+    /// <param name="missingData">
+    /// <see cref="MissingDataHandling.CompleteDeletion"/> (mean per complete column) or
+    /// <see cref="MissingDataHandling.AvailableCase"/>: Σ_sites differing pairs / Σ_sites compared
+    /// pairs, where a site's pairs are formed among its determined alleles (pixy,
+    /// Korunes &amp; Samuk 2021, Mol Ecol Resour 21:1359). The latter is a ratio of sums, not the
+    /// mean of the per-site ratios.
+    /// </param>
+    /// <returns>π per site; <see cref="double.NaN"/> when there is no pair to compare.</returns>
+    /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An undefined <paramref name="missingData"/> value.</exception>
+    public static double CalculateNucleotideDiversity(
+        IEnumerable<IReadOnlyList<char>> sequences,
+        MissingDataHandling missingData)
     {
-        var sites = SummarizeSites(sequences);
-        return sites.SampleSize < 2 || sites.AnalyzedSites == 0
-            ? double.NaN
+        var sites = SummarizeSites(sequences, missingData);
+        if (sites.SampleSize < 2 || sites.TotalComparisons == 0)
+            return double.NaN;
+
+        return missingData == MissingDataHandling.AvailableCase
+            ? (double)sites.DifferingComparisons / sites.TotalComparisons
             : sites.PairwiseDifferences / sites.AnalyzedSites;
     }
 
@@ -563,7 +709,7 @@ public static class PopulationGeneticsAnalyzer
 
     /// <summary>
     /// Calculates π, θ_W, Tajima's D, S and gene diversity from one alignment (complete
-    /// deletion, see <see cref="CalculateNucleotideDiversity"/>).
+    /// deletion, see <see cref="CalculateNucleotideDiversity(IEnumerable{IReadOnlyList{char}})"/>).
     /// </summary>
     /// <remarks>
     /// <see cref="DiversityStatistics.HeterozygosityObserved"/> is always NaN: observed
@@ -576,30 +722,105 @@ public static class PopulationGeneticsAnalyzer
     /// </remarks>
     /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
     public static DiversityStatistics CalculateDiversityStatistics(
-        IEnumerable<IReadOnlyList<char>> sequences)
+        IEnumerable<IReadOnlyList<char>> sequences) =>
+        CalculateDiversityStatistics(sequences, MissingDataHandling.CompleteDeletion);
+
+    /// <summary>
+    /// π, θ_W, Tajima's D, S and gene diversity with the chosen treatment of missing data.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="MissingDataHandling.CompleteDeletion"/> is
+    /// <see cref="CalculateDiversityStatistics(IEnumerable{IReadOnlyList{char}})"/>.
+    /// </para>
+    /// <para>
+    /// <see cref="MissingDataHandling.AvailableCase"/> analyses every column with at least one
+    /// determined allele (<see cref="DiversityStatistics.AnalyzedSites"/> = L); with nᵢ determined
+    /// and kᵢ distinct alleles at site i (pixy 2.2 <c>calc.py</c>):
+    /// </para>
+    /// <list type="bullet">
+    /// <item>π = Σ differing pairs / Σ compared pairs (Korunes &amp; Samuk 2021).</item>
+    /// <item>θ_W = [Σ (kᵢ − 1)/a₁(nᵢ)] / L (Bailey, Stevison &amp; Samuk 2025). kᵢ − 1 is the minimum
+    /// number of mutations (Tajima 1996), equal to 1 at a biallelic site.</item>
+    /// <item>D = (k̂ − Σ (kᵢ − 1)/a₁(nᵢ)) / √(e₁·s + e₂·s·(s−1)), with k̂ = Σ per-site mean pairwise
+    /// differences, s = Σ (kᵢ − 1) and e₁, e₂ at n̄ = round(Σnᵢ / L) (Bailey et al. 2025). NaN when
+    /// s = 0 or n̄ &lt; 4 (e₁ = e₂ = 0 for n = 2, 3).</item>
+    /// <item>Gene diversity (1 − Σp², and its n/(n−1) form) is averaged over the sites with at least
+    /// two determined alleles.</item>
+    /// </list>
+    /// <para>No P-value is given: the null distributions of Tajima (1989) assume one n for all sites.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">A null sequence or unequal lengths.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An undefined <paramref name="missingData"/> value.</exception>
+    public static DiversityStatistics CalculateDiversityStatistics(
+        IEnumerable<IReadOnlyList<char>> sequences,
+        MissingDataHandling missingData)
     {
-        var sites = SummarizeSites(sequences);
+        var sites = SummarizeSites(sequences, missingData);
         int n = sites.SampleSize;
         int length = sites.AnalyzedSites;
+        bool availableCase = missingData == MissingDataHandling.AvailableCase;
 
-        if (n < 2 || length == 0)
+        if (n < 2 || sites.TotalComparisons == 0)
         {
             return new DiversityStatistics(double.NaN, double.NaN, double.NaN, 0, n,
-                double.NaN, double.NaN, double.NaN, length);
+                double.NaN, double.NaN, double.NaN, length) { MissingData = missingData };
         }
 
-        double pi = sites.PairwiseDifferences / length;
+        double pi, theta, tajimasD, expected, expectedUnbiased;
+
+        if (availableCase)
+        {
+            pi = (double)sites.DifferingComparisons / sites.TotalComparisons;
+            theta = sites.WattersonSum / length;
+            tajimasD = AvailableCaseTajimasD(sites);
+            expected = sites.GeneDiversitySum / sites.PairSites;
+            expectedUnbiased = sites.PairwiseDifferences / sites.PairSites;
+        }
+        else
+        {
+            pi = sites.PairwiseDifferences / length;
+            theta = CalculateWattersonTheta(sites.SegregatingSites, n, length);
+            tajimasD = CalculateTajimasD(sites.PairwiseDifferences, sites.SegregatingSites, n);
+            expected = sites.GeneDiversitySum / length;
+            expectedUnbiased = pi;
+        }
+
+        long possiblePerSite = (long)n * (n - 1) / 2;
 
         return new DiversityStatistics(
             NucleotideDiversity: pi,
-            WattersonTheta: CalculateWattersonTheta(sites.SegregatingSites, n, length),
-            TajimasD: CalculateTajimasD(sites.PairwiseDifferences, sites.SegregatingSites, n),
+            WattersonTheta: theta,
+            TajimasD: tajimasD,
             SegregratingSites: sites.SegregatingSites,
             SampleSize: n,
             HeterozygosityObserved: double.NaN,
-            HeterozygosityExpected: sites.GeneDiversitySum / length,
-            HeterozygosityExpectedUnbiased: pi,
-            AnalyzedSites: length);
+            HeterozygosityExpected: expected,
+            HeterozygosityExpectedUnbiased: expectedUnbiased,
+            AnalyzedSites: length)
+        {
+            MissingData = missingData,
+            SumOfPairwiseDifferences = sites.PairwiseDifferences,
+            MutationCount = sites.MutationCount,
+            DifferingComparisons = sites.DifferingComparisons,
+            TotalComparisons = sites.TotalComparisons,
+            MissingComparisons = availableCase ? possiblePerSite * sites.Columns - sites.TotalComparisons : 0,
+        };
+    }
+
+    // Bailey, Stevison & Samuk (2025); pixy calc_tajima_d / calc_tajima_d_stdev.
+    private static double AvailableCaseTajimasD(in SiteSummary sites)
+    {
+        long mutations = sites.MutationCount;
+        int meanSampleSize = (int)Math.Round((double)sites.ObservedAlleles / sites.AnalyzedSites);
+
+        if (mutations == 0 || meanSampleSize < 4)
+            return double.NaN;
+
+        var (_, e1, e2) = TajimaConstants(meanSampleSize);
+        double s = mutations;
+
+        return (sites.PairwiseDifferences - sites.WattersonSum) / Math.Sqrt(e1 * s + e2 * s * (s - 1));
     }
 
     private readonly record struct SiteSummary(
@@ -607,16 +828,29 @@ public static class PopulationGeneticsAnalyzer
         int AnalyzedSites,
         int SegregatingSites,
         double PairwiseDifferences,
-        double GeneDiversitySum);
+        double GeneDiversitySum,
+        int PairSites,
+        long ObservedAlleles,
+        long MutationCount,
+        long DifferingComparisons,
+        long TotalComparisons,
+        double WattersonSum,
+        int Columns);
 
     /// <summary>
-    /// Per-column allele counts over the complete-deletion sites: S, k̂ = Σ_sites
-    /// (differing pairs / all pairs) — equal to the mean over sequence pairs — and
-    /// Σ_sites (1 − Σpᵢ²).
+    /// Per-column allele counts over the analysed sites (complete columns, or every column with a
+    /// determined allele): S, k̂ = Σ_sites (differing pairs / compared pairs) — under complete
+    /// deletion equal to the mean over sequence pairs — Σ_sites (1 − Σpᵢ²), the comparison totals
+    /// and Σ (k − 1)/a₁(nᵢ).
     /// </summary>
-    private static SiteSummary SummarizeSites(IEnumerable<IReadOnlyList<char>> sequences)
+    private static SiteSummary SummarizeSites(
+        IEnumerable<IReadOnlyList<char>> sequences,
+        MissingDataHandling missingData)
     {
         ArgumentNullException.ThrowIfNull(sequences);
+        if (!Enum.IsDefined(missingData))
+            throw new ArgumentOutOfRangeException(nameof(missingData), missingData, "Unknown missing-data handling.");
+
         var seqList = sequences.ToList();
         int n = seqList.Count;
 
@@ -625,40 +859,62 @@ public static class PopulationGeneticsAnalyzer
         if (n > 0 && seqList.Any(sequence => sequence.Count != seqList[0].Count))
             throw new ArgumentException("Aligned sequences must have equal length.", nameof(sequences));
 
+        bool availableCase = missingData == MissingDataHandling.AvailableCase;
         int length = n == 0 ? 0 : seqList[0].Count;
-        int analyzed = 0, segregating = 0;
-        double differences = 0, geneDiversity = 0;
-        double pairs = n * (n - 1.0) / 2;
+        int analyzed = 0, segregating = 0, pairSites = 0;
+        long observedAlleles = 0, mutations = 0, differing = 0, compared = 0;
+        double differences = 0, geneDiversity = 0, wattersonSum = 0;
+        var harmonic = availableCase ? new double[n + 1] : [];
+        for (int i = 2; i < harmonic.Length; i++)
+            harmonic[i] = harmonic[i - 1] + 1.0 / (i - 1);
         var counts = new int[128];
         var observed = new List<char>(16);
 
         for (int position = 0; position < length; position++)
         {
+            int determined = 0;
             bool complete = true;
-            for (int i = 0; i < n && complete; i++)
+            for (int i = 0; i < n && (complete || availableCase); i++)
             {
                 char state = DeterminedState(seqList[i][position]);
                 if (state == '\0')
+                {
                     complete = false;
-                else if (counts[state]++ == 0)
+                    continue;
+                }
+
+                determined++;
+                if (counts[state]++ == 0)
                     observed.Add(state);
             }
 
-            if (complete)
+            if (availableCase ? determined > 0 : complete)
             {
                 analyzed++;
+                observedAlleles += determined;
+                long sitePairs = (long)determined * (determined - 1) / 2;
+                compared += sitePairs;
+                if (sitePairs > 0)
+                    pairSites++;
+
                 if (observed.Count > 1)
                 {
                     segregating++;
-                    double samePairs = 0, sumSquares = 0;
+                    mutations += observed.Count - 1;
+                    if (availableCase)
+                        wattersonSum += (observed.Count - 1) / harmonic[determined];
+
+                    long samePairs = 0;
+                    double sumSquares = 0;
                     foreach (char state in observed)
                     {
-                        double count = counts[state];
+                        long count = counts[state];
                         samePairs += count * (count - 1) / 2;
-                        sumSquares += count / n * (count / n);
+                        sumSquares += (double)count / determined * ((double)count / determined);
                     }
 
-                    differences += (pairs - samePairs) / pairs;
+                    differing += sitePairs - samePairs;
+                    differences += (double)(sitePairs - samePairs) / sitePairs;
                     geneDiversity += 1 - sumSquares;
                 }
             }
@@ -668,7 +924,8 @@ public static class PopulationGeneticsAnalyzer
             observed.Clear();
         }
 
-        return new SiteSummary(n, analyzed, segregating, differences, geneDiversity);
+        return new SiteSummary(n, analyzed, segregating, differences, geneDiversity, pairSites,
+            observedAlleles, mutations, differing, compared, wattersonSum, length);
     }
 
     /// <summary>Canonical state of an alignment character, or '\0' for missing data.</summary>
@@ -880,6 +1137,604 @@ public static class PopulationGeneticsAnalyzer
 
         double numerator = midP ? tail - 0.5 * tied : tail;
         return Math.Min(1.0, numerator / total);
+    }
+
+    /// <summary>
+    /// Tests Hardy-Weinberg equilibrium for a biallelic X-chromosomal marker using both sexes
+    /// (Graffelman &amp; Weir 2016, Heredity 116:558): males are hemizygous (counted A or B), females
+    /// carry AA, AB or BB. The null hypothesis is Hardy-Weinberg proportions in females AND equal
+    /// allele frequencies in the two sexes, so a sex difference in allele frequency also rejects it.
+    /// <para>
+    /// The exact test conditions on the total allele count n_A and on the numbers of males n_m and
+    /// females n_f:
+    /// P(m_A, f_AB) = n_A! n_B! n_m! n_f! 2^f_AB / (m_A! m_B! f_AA! f_AB! f_BB! (n_m + 2 n_f)!);
+    /// the p-value is the total probability of all (m_A, f_AB) no more probable than the observed one
+    /// (R <c>HardyWeinberg::HWExact(x.linked = TRUE)</c>). The mid-p variant subtracts half of the
+    /// probability of the observed sample. <see cref="HardyWeinbergMethod.ChiSquare"/> refers
+    /// <see cref="XLinkedHardyWeinbergResult.ChiSquare"/> to χ² with 2 degrees of freedom (1 when
+    /// there are no males, the autosomal test).
+    /// </para>
+    /// <para>With no observations the exact p-value is 1 (mid-p 0.5) and χ² = 0.</para>
+    /// </summary>
+    /// <param name="variantId">Identifier echoed in the result.</param>
+    /// <param name="maleA">Number of males carrying allele A (non-negative).</param>
+    /// <param name="maleB">Number of males carrying allele B (non-negative).</param>
+    /// <param name="femaleAA">Number of AA females (non-negative).</param>
+    /// <param name="femaleAB">Number of heterozygous females (non-negative).</param>
+    /// <param name="femaleBB">Number of BB females (non-negative).</param>
+    /// <param name="significanceLevel">α in [0, 1].</param>
+    /// <param name="method">How the p-value is computed; the default is the exact test.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A count is negative, <paramref name="significanceLevel"/> is NaN or outside [0, 1], or
+    /// <paramref name="method"/> is not defined.
+    /// </exception>
+    public static XLinkedHardyWeinbergResult TestHardyWeinbergXLinked(
+        string variantId,
+        int maleA,
+        int maleB,
+        int femaleAA,
+        int femaleAB,
+        int femaleBB,
+        double significanceLevel = 0.05,
+        HardyWeinbergMethod method = HardyWeinbergMethod.Exact)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maleA);
+        ArgumentOutOfRangeException.ThrowIfNegative(maleB);
+        ArgumentOutOfRangeException.ThrowIfNegative(femaleAA);
+        ArgumentOutOfRangeException.ThrowIfNegative(femaleAB);
+        ArgumentOutOfRangeException.ThrowIfNegative(femaleBB);
+        if (!(significanceLevel >= 0 && significanceLevel <= 1))
+            throw new ArgumentOutOfRangeException(nameof(significanceLevel), significanceLevel, "Must be in [0, 1].");
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown Hardy-Weinberg test method.");
+
+        long males = (long)maleA + maleB;
+        long females = (long)femaleAA + femaleAB + femaleBB;
+        long alleles = males + 2 * females;
+        long femaleACount = 2L * femaleAA + femaleAB;
+        long aCount = maleA + femaleACount;
+
+        double pA = alleles > 0 ? (double)aCount / alleles : 0;
+        double pB = alleles > 0 ? (double)(alleles - aCount) / alleles : 0;
+
+        double expectedMaleA = males * pA;
+        double expectedMaleB = males * pB;
+        double expectedAA = females * pA * pA;
+        double expectedAB = females * 2 * pA * pB;
+        double expectedBB = females * pB * pB;
+
+        double chiSquare = PearsonTerm(maleA, expectedMaleA)
+                           + PearsonTerm(maleB, expectedMaleB)
+                           + PearsonTerm(femaleAA, expectedAA)
+                           + PearsonTerm(femaleAB, expectedAB)
+                           + PearsonTerm(femaleBB, expectedBB);
+
+        double pValue = method switch
+        {
+            HardyWeinbergMethod.ChiSquare => StatisticsHelper.RegularizedGammaQ(males > 0 ? 1.0 : 0.5, chiSquare / 2.0),
+            _ => XLinkedExactPValue(maleA, males, females, aCount, femaleAB,
+                midP: method == HardyWeinbergMethod.ExactMidP),
+        };
+
+        return new XLinkedHardyWeinbergResult(
+            variantId, maleA, maleB, femaleAA, femaleAB, femaleBB,
+            expectedMaleA, expectedMaleB, expectedAA, expectedAB, expectedBB,
+            males > 0 ? (double)maleA / males : double.NaN,
+            females > 0 ? (double)femaleACount / (2 * females) : double.NaN,
+            chiSquare,
+            pValue,
+            pValue >= significanceLevel);
+    }
+
+    /// <summary>
+    /// Exact X-chromosome HWE p-value (Graffelman &amp; Weir 2016). The joint distribution of
+    /// (male A count m, female heterozygotes h) is walked with exact neighbour ratios from its mode,
+    /// column by column: h changes by 2 inside a column and by ±1 between columns (the parity of h is
+    /// that of the female A count n_A − m). A direction is abandoned once its weights are below
+    /// 1e-18 of the observed one, so large samples do not require the whole support.
+    /// </summary>
+    private static double XLinkedExactPValue(
+        long observedM, long males, long females, long aCount, long observedHets, bool midP)
+    {
+        long alleles = males + 2 * females;
+        if (alleles == 0)
+            return midP ? 0.5 : 1.0;
+
+        long minM = Math.Max(0, aCount - 2 * females);
+        long maxM = Math.Min(males, aCount);
+        // Mode of the hypergeometric distribution of the male A count.
+        long modeM = Math.Clamp((long)Math.Floor((males + 1.0) * (aCount + 1.0) / (alleles + 2.0)), minM, maxM);
+
+        const double modeWeight = 1e280;
+        const double tieTolerance = 1e-9;
+
+        // Female A count and the admissible heterozygote range of a column.
+        long FemaleA(long m) => aCount - m;
+        long MaxHets(long m) => Math.Min(FemaleA(m), 2 * females - FemaleA(m));
+        long ModeHets(long m)
+        {
+            long a = FemaleA(m);
+            long h = females > 0 ? (long)((double)a * (2 * females - a) / (2 * females)) : 0;
+            if (((h ^ a) & 1) != 0)
+                h++;
+            return h > MaxHets(m) ? h - 2 : h;
+        }
+
+        // Weight of (m, h+2) and (m, h-2) from the weight of (m, h).
+        double Up(double w, long m, long h)
+        {
+            long a = FemaleA(m);
+            double homA = (a - h) / 2.0, homB = females - (a + h) / 2.0;
+            return w * (4.0 * homA * homB / ((h + 2.0) * (h + 1.0)));
+        }
+
+        double Down(double w, long m, long h)
+        {
+            long a = FemaleA(m);
+            double homA = (a - h) / 2.0 + 1, homB = females - (a + h) / 2.0 + 1;
+            return w * (h * (h - 1.0) / (4.0 * homA * homB));
+        }
+
+        // Moves the anchor (h, w) of column m to the neighbouring column m ± 1, near that column's mode.
+        (long H, double W) Step(long m, long h, double w, int direction)
+        {
+            long next = m + direction;
+            long a = FemaleA(m);
+            double homA = (a - h) / 2.0, homB = females - (a + h) / 2.0;
+            long target = ModeHets(next);
+            long nextHets = target > h ? h + 1 : h - 1;
+            if (nextHets < 0 || nextHets > MaxHets(next))
+                nextHets = nextHets == h + 1 ? h - 1 : h + 1;
+
+            // Male part: P(m±1)/P(m) without the female factorials.
+            double ratio = direction > 0
+                ? (double)(males - m) / (m + 1)
+                : (double)m / (males - m + 1);
+
+            // Female part: 2^(h'-h) · fAA! h! fBB! / (fAA'! h'! fBB'!), one female A allele fewer (more).
+            if (direction > 0)
+                ratio *= nextHets < h ? h / (2.0 * (homB + 1)) : 2.0 * homA / (h + 1.0);
+            else
+                ratio *= nextHets < h ? h / (2.0 * (homA + 1)) : 2.0 * homB / (h + 1.0);
+
+            double weight = w * ratio;
+            while (nextHets + 2 <= target)
+            {
+                weight = Up(weight, next, nextHets);
+                nextHets += 2;
+            }
+
+            while (nextHets - 2 >= target)
+            {
+                weight = Down(weight, next, nextHets);
+                nextHets -= 2;
+            }
+
+            return (nextHets, weight);
+        }
+
+        long modeHets = ModeHets(modeM);
+
+        // Weight of the observed sample.
+        long columnHets = modeHets;
+        double observedWeight = modeWeight;
+        for (long m = modeM; m != observedM && observedWeight > 0;)
+        {
+            int direction = observedM > m ? 1 : -1;
+            (columnHets, observedWeight) = Step(m, columnHets, observedWeight, direction);
+            m += direction;
+        }
+
+        for (long h = columnHets; h < observedHets && observedWeight > 0; h += 2)
+            observedWeight = Up(observedWeight, observedM, h);
+        for (long h = columnHets; h > observedHets && observedWeight > 0; h -= 2)
+            observedWeight = Down(observedWeight, observedM, h);
+
+        // Below the range of double relative to the mode.
+        if (!(observedWeight > 0))
+            return 0;
+
+        double threshold = observedWeight * (1 + tieTolerance);
+        double cutoff = observedWeight * 1e-18;
+        double total = 0, tail = 0;
+
+        void Add(double weight)
+        {
+            total += weight;
+            if (weight <= threshold)
+                tail += weight;
+        }
+
+        void AddColumn(long m, long anchorHets, double anchorWeight)
+        {
+            Add(anchorWeight);
+            double w = anchorWeight;
+            for (long h = anchorHets; h + 2 <= MaxHets(m) && w > cutoff; h += 2)
+            {
+                w = Up(w, m, h);
+                Add(w);
+            }
+
+            w = anchorWeight;
+            for (long h = anchorHets; h - 2 >= 0 && w > cutoff; h -= 2)
+            {
+                w = Down(w, m, h);
+                Add(w);
+            }
+        }
+
+        AddColumn(modeM, modeHets, modeWeight);
+
+        foreach (int direction in new[] { 1, -1 })
+        {
+            long end = direction > 0 ? maxM : minM;
+            long hets = modeHets;
+            double weight = modeWeight;
+            for (long m = modeM; m != end && weight > cutoff * 1e-3; m += direction)
+            {
+                (hets, weight) = Step(m, hets, weight, direction);
+                AddColumn(m + direction, hets, weight);
+            }
+        }
+
+        double numerator = midP ? tail - 0.5 * observedWeight : tail;
+        return Math.Min(1.0, numerator / total);
+    }
+
+
+    /// <summary>Largest number of individuals <see cref="TestHardyWeinbergMultiallelic"/> accepts.</summary>
+    private const int MaxMultiallelicIndividuals = 5_000_000;
+
+    /// <summary>
+    /// Exact Hardy-Weinberg test for a marker with any number of alleles.
+    /// <para>
+    /// Conditional on the allele counts n_a of N diploid genotypes, a genotype table {n_ij} has
+    /// probability N! ∏ n_a! 2^H / (∏ n_ij! (2N)!), H the number of heterozygotes (Levene 1949;
+    /// Louis &amp; Dempster 1987, Biometrics 43:805). The p-value is the total probability of the tables
+    /// no more probable than the observed one. <see cref="MultiallelicHweMethod.Exact"/> enumerates
+    /// every table; their number grows quickly with N and the number of alleles, and the test refuses
+    /// to go beyond <paramref name="maxTables"/>. <see cref="MultiallelicHweMethod.MonteCarlo"/>
+    /// estimates the same p-value from <paramref name="permutations"/> random pairings of the alleles
+    /// (Guo &amp; Thompson 1992, Biometrics 48:361), as R <c>HardyWeinberg::HWPerm.mult</c>.
+    /// </para>
+    /// <para>
+    /// With <paramref name="maleAlleleCounts"/> the marker is X-chromosomal: males are hemizygous and
+    /// the null hypothesis is HW proportions in females with equal allele frequencies in both sexes
+    /// (Graffelman &amp; Weir 2016; R <c>HWTriExact</c> for three alleles). The density is then
+    /// n_m! n_f! ∏ n_a! 2^H / (∏ m_a! ∏ f_ij! (n_m + 2 n_f)!).
+    /// </para>
+    /// </summary>
+    /// <param name="variantId">Identifier echoed in the result.</param>
+    /// <param name="genotypeCounts">
+    /// Lower-triangular genotype counts: row i holds the counts of genotypes {j, i} for j = 0..i, so
+    /// row i has i + 1 entries; for alleles A, B, C: [[AA], [AB, BB], [AC, BC, CC]].
+    /// </param>
+    /// <param name="maleAlleleCounts">
+    /// X-chromosomal markers only: the number of males carrying each allele (one entry per row of
+    /// <paramref name="genotypeCounts"/>, which then holds the female genotypes). Null for autosomes.
+    /// </param>
+    /// <param name="significanceLevel">α in [0, 1].</param>
+    /// <param name="method">Exact enumeration (default) or Monte Carlo.</param>
+    /// <param name="permutations">Monte Carlo replicates (positive).</param>
+    /// <param name="seed">Seed of the Monte Carlo generator; equal inputs give equal results.</param>
+    /// <param name="maxTables">Largest number of tables the exact test may enumerate (positive).</param>
+    /// <returns>
+    /// The test result. With no observation, or a single observed allele, there is one possible table:
+    /// p = 1. A Monte Carlo p-value is the fraction of replicates, and can be 0.
+    /// </returns>
+    /// <exception cref="ArgumentException">A table that is not lower-triangular, or male counts of another length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A negative count, more than 5,000,000 individuals, or an invalid option.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The exact test would exceed <paramref name="maxTables"/>.</exception>
+    public static MultiallelicHardyWeinbergResult TestHardyWeinbergMultiallelic(
+        string variantId,
+        IReadOnlyList<IReadOnlyList<int>> genotypeCounts,
+        IReadOnlyList<int>? maleAlleleCounts = null,
+        double significanceLevel = 0.05,
+        MultiallelicHweMethod method = MultiallelicHweMethod.Exact,
+        int permutations = 100_000,
+        int seed = 1,
+        long maxTables = 20_000_000)
+    {
+        ArgumentNullException.ThrowIfNull(genotypeCounts);
+        if (!(significanceLevel >= 0 && significanceLevel <= 1))
+            throw new ArgumentOutOfRangeException(nameof(significanceLevel), significanceLevel, "Must be in [0, 1].");
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown multi-allelic HWE method.");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(permutations);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTables);
+
+        int k = genotypeCounts.Count;
+        for (int i = 0; i < k; i++)
+        {
+            if (genotypeCounts[i] is null || genotypeCounts[i].Count != i + 1)
+                throw new ArgumentException("Row i of the lower-triangular genotype table must have i + 1 counts.",
+                    nameof(genotypeCounts));
+            if (genotypeCounts[i].Any(count => count < 0))
+                throw new ArgumentOutOfRangeException(nameof(genotypeCounts), "Genotype counts cannot be negative.");
+        }
+
+        if (maleAlleleCounts is not null)
+        {
+            if (maleAlleleCounts.Count != k)
+                throw new ArgumentException("Male allele counts need one entry per allele.", nameof(maleAlleleCounts));
+            if (maleAlleleCounts.Any(count => count < 0))
+                throw new ArgumentOutOfRangeException(nameof(maleAlleleCounts), "Allele counts cannot be negative.");
+        }
+
+        var alleleCounts = new long[k];
+        long females = 0, males = 0;
+        for (int i = 0; i < k; i++)
+        {
+            for (int j = 0; j <= i; j++)
+            {
+                long count = genotypeCounts[i][j];
+                females += count;
+                alleleCounts[i] += count;
+                alleleCounts[j] += count;
+            }
+
+            if (maleAlleleCounts is not null)
+            {
+                males += maleAlleleCounts[i];
+                alleleCounts[i] += maleAlleleCounts[i];
+            }
+        }
+
+        if (females + males > MaxMultiallelicIndividuals)
+            throw new ArgumentOutOfRangeException(nameof(genotypeCounts), females + males,
+                $"At most {MaxMultiallelicIndividuals} individuals are supported.");
+
+        long totalAlleles = males + 2 * females;
+        // Compensated (Kahan) summation: the table is used for differences between nearby tables.
+        var logFactorial = new double[totalAlleles + 1];
+        double sum = 0, compensation = 0;
+        for (int i = 2; i < logFactorial.Length; i++)
+        {
+            double addend = Math.Log(i) - compensation;
+            double next = sum + addend;
+            compensation = next - sum - addend;
+            sum = next;
+            logFactorial[i] = sum;
+        }
+
+        // ln of the factor common to all tables: n_m! n_f! ∏ n_a! / n_t!.
+        double logConstant = logFactorial[males] + logFactorial[females] - logFactorial[totalAlleles];
+        foreach (long count in alleleCounts)
+            logConstant += logFactorial[count];
+
+        double observedTerm = 0;
+        for (int i = 0; i < k; i++)
+        {
+            for (int j = 0; j <= i; j++)
+                observedTerm += (i != j ? genotypeCounts[i][j] * Math.Log(2) : 0) - logFactorial[genotypeCounts[i][j]];
+            if (maleAlleleCounts is not null)
+                observedTerm -= logFactorial[maleAlleleCounts[i]];
+        }
+
+        var (chiSquare, degreesOfFreedom) = MultiallelicChiSquare(genotypeCounts, maleAlleleCounts, alleleCounts, females, males);
+        double chiSquarePValue = degreesOfFreedom > 0
+            ? StatisticsHelper.RegularizedGammaQ(degreesOfFreedom / 2.0, chiSquare / 2.0)
+            : 1.0;
+
+        // Only observed alleles take part in the tables.
+        var counts = alleleCounts.Where(count => count > 0).Select(count => (int)count).Order().ToArray();
+        double sampleProbability = Math.Exp(logConstant + observedTerm);
+
+        double pValue, standardError = 0;
+        long evaluations;
+
+        if (method == MultiallelicHweMethod.Exact)
+        {
+            (pValue, evaluations) = EnumerateHardyWeinbergTables(
+                counts, (int)males, logFactorial, logConstant, observedTerm, maxTables);
+        }
+        else
+        {
+            pValue = SampleHardyWeinbergTables(counts, (int)males, logFactorial, observedTerm, permutations, seed);
+            evaluations = permutations;
+            standardError = Math.Sqrt(pValue * (1 - pValue) / permutations);
+        }
+
+        return new MultiallelicHardyWeinbergResult(
+            variantId, alleleCounts, females, males, sampleProbability, pValue,
+            Math.Max(0, pValue - 0.5 * sampleProbability),
+            chiSquare, degreesOfFreedom, chiSquarePValue, method, evaluations, standardError,
+            pValue >= significanceLevel);
+    }
+
+    private static (double ChiSquare, int DegreesOfFreedom) MultiallelicChiSquare(
+        IReadOnlyList<IReadOnlyList<int>> genotypeCounts,
+        IReadOnlyList<int>? maleAlleleCounts,
+        long[] alleleCounts,
+        long females,
+        long males)
+    {
+        long total = males + 2 * females;
+        int observedAlleles = alleleCounts.Count(count => count > 0);
+        if (observedAlleles < 2)
+            return (0, 0);
+
+        double chiSquare = 0;
+        for (int i = 0; i < genotypeCounts.Count; i++)
+        {
+            double pi = (double)alleleCounts[i] / total;
+            for (int j = 0; j <= i; j++)
+            {
+                double pj = (double)alleleCounts[j] / total;
+                chiSquare += PearsonTerm(genotypeCounts[i][j], females * (i == j ? pi * pi : 2 * pi * pj));
+            }
+
+            if (maleAlleleCounts is not null)
+                chiSquare += PearsonTerm(maleAlleleCounts[i], males * pi);
+        }
+
+        int k = observedAlleles;
+        // Classes − 1 (−1 more with two fixed sex totals) − (k − 1) allele frequencies.
+        int degreesOfFreedom = k * (k - 1) / 2;
+        if (males > 0)
+            degreesOfFreedom = females == 0 ? 0 : k * (k + 1) / 2 - 1;
+        return (chiSquare, degreesOfFreedom);
+    }
+
+    // Relative tolerance on probabilities (as a difference of logarithms) under which two tables tie.
+    private const double TableTieTolerance = 1e-7;
+
+    /// <summary>
+    /// Sums the probabilities of all male allele vectors and female genotype tables with the given
+    /// allele counts that are no more probable than the observed table.
+    /// </summary>
+    private static (double PValue, long Tables) EnumerateHardyWeinbergTables(
+        int[] alleleCounts, int males, double[] logFactorial, double logConstant, double observedTerm, long maxTables)
+    {
+        int k = alleleCounts.Length;
+        var remaining = (int[])alleleCounts.Clone();
+        double log2 = Math.Log(2);
+        double total = 0, tail = 0;
+        long tables = 0;
+
+        // Terms are taken relative to the observed table, so a tail far below 1 keeps its precision.
+        void Leaf(double term)
+        {
+            if (++tables > maxTables)
+                throw new InvalidOperationException(
+                    $"The exact test needs more than {maxTables} genotype tables; raise maxTables or use the Monte Carlo method.");
+
+            double relative = term - observedTerm;
+            double weight = Math.Exp(logConstant + term);
+            total += weight;
+            if (relative <= TableTieTolerance)
+                tail += weight;
+        }
+
+        // Female genotypes of allele i with the alleles j >= i still to be paired.
+        void Homozygotes(int i, double term)
+        {
+            if (i == k - 1)
+            {
+                if (remaining[i] % 2 == 0)
+                    Leaf(term - logFactorial[remaining[i] / 2]);
+                return;
+            }
+
+            // Heterozygotes of allele i can absorb at most the later alleles.
+            int later = 0;
+            for (int j = i + 1; j < k; j++)
+                later += remaining[j];
+
+            int count = remaining[i];
+            for (int homozygotes = 0; homozygotes <= count / 2; homozygotes++)
+            {
+                int heterozygotes = count - 2 * homozygotes;
+                if (heterozygotes <= later)
+                    Heterozygotes(i, i + 1, heterozygotes, later, term - logFactorial[homozygotes]);
+            }
+        }
+
+        void Heterozygotes(int i, int j, int left, int available, double term)
+        {
+            if (left == 0)
+            {
+                Homozygotes(i + 1, term);
+                return;
+            }
+
+            available -= remaining[j];
+            int high = Math.Min(left, remaining[j]);
+            for (int n = Math.Max(0, left - available); n <= high; n++)
+            {
+                remaining[j] -= n;
+                Heterozygotes(i, j + 1, left - n, available, term + n * log2 - logFactorial[n]);
+                remaining[j] += n;
+            }
+        }
+
+        // Allele vector of the hemizygous males (a single empty vector for autosomes).
+        void Males(int i, int left, int available, double term)
+        {
+            if (i == k)
+            {
+                if (left == 0)
+                    Homozygotes(0, term);
+                return;
+            }
+
+            available -= alleleCounts[i];
+            int high = Math.Min(left, alleleCounts[i]);
+            for (int m = Math.Max(0, left - available); m <= high; m++)
+            {
+                remaining[i] = alleleCounts[i] - m;
+                Males(i + 1, left - m, available, term - logFactorial[m]);
+                remaining[i] = alleleCounts[i];
+            }
+        }
+
+        if (k == 0)
+            return (1.0, 1);
+
+        Males(0, males, alleleCounts.Sum(), 0);
+
+        return (Math.Min(1.0, tail / total), tables);
+    }
+
+    /// <summary>
+    /// Monte Carlo estimate (Guo &amp; Thompson 1992): shuffle all alleles, give the first n_m to the
+    /// males, pair the rest, and count the tables no more probable than the observed one.
+    /// </summary>
+    private static double SampleHardyWeinbergTables(
+        int[] alleleCounts, int males, double[] logFactorial, double observedTerm, int permutations, int seed)
+    {
+        int k = alleleCounts.Length;
+        if (k == 0)
+            return 1.0;
+
+        var alleles = new int[alleleCounts.Sum()];
+        for (int a = 0, next = 0; a < k; a++)
+        {
+            for (int c = 0; c < alleleCounts[a]; c++)
+                alleles[next++] = a;
+        }
+
+        var random = new Random(seed);
+        var maleCounts = new int[k];
+        var genotypes = new Dictionary<long, int>();
+        double log2 = Math.Log(2);
+        long extreme = 0;
+
+        for (int replicate = 0; replicate < permutations; replicate++)
+        {
+            for (int i = alleles.Length - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1);
+                (alleles[i], alleles[j]) = (alleles[j], alleles[i]);
+            }
+
+            Array.Clear(maleCounts);
+            genotypes.Clear();
+            for (int i = 0; i < males; i++)
+                maleCounts[alleles[i]]++;
+
+            double term = 0;
+            for (int i = males; i < alleles.Length; i += 2)
+            {
+                int low = Math.Min(alleles[i], alleles[i + 1]);
+                int high = Math.Max(alleles[i], alleles[i + 1]);
+                long key = (long)high * k + low;
+                genotypes.TryGetValue(key, out int seen);
+                genotypes[key] = seen + 1;
+                // ln 1/n! built up one genotype at a time.
+                term += (low != high ? log2 : 0) - Math.Log(seen + 1);
+            }
+
+            foreach (int m in maleCounts)
+                term -= logFactorial[m];
+
+            if (term - observedTerm <= TableTieTolerance)
+                extreme++;
+        }
+
+        return (double)extreme / permutations;
     }
 
     #endregion

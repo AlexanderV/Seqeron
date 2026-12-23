@@ -694,10 +694,10 @@ chr1	100	200";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = BedParser.ParseFile("nonexistent.bed").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => BedParser.ParseFile("nonexistent.bed").ToList());
     }
 
     [Test]

@@ -163,6 +163,17 @@ scikit-allel 1.3.13 `allel.stats.diversity` source; pegas 1.4 installed from CRA
 scikit-allel on complete columns: |Δ| ≤ 3.6e-15 for π, θ, D, expected and unbiased heterozygosity;
 pegas/ape: |Δ| ≤ 5.3e-15 (π, θ, D), ≤ 1e-14 (both P-values, 225 cases with D defined); S identical.
 
+## 5a. Available-case missing data (WP8)
+
+Opened: pixy 2.2.6 `pixy/calc.py`, `core.py`, `README.md` (github.com/ksamuk/pixy, MIT): `calc_pi`
+(total differences / total comparisons), `calc_watterson_theta` (per-class `s/a1(n)`, denominator = sites
+with an observed allele), `calc_tajima_d`/`calc_tajima_d_stdev` (e1, e2 at the rounded mean observed
+count). Papers cited by pixy (Korunes & Samuk 2021; Bailey et al. 2025) were not opened.
+Oracle run: 2000 seeded random alignments (n 2-25, L 1-40, 0-70 % missing, up to 4 alleles) with pixy's
+own functions and scikit-allel 1.3.13: max relative difference 5.6e-15 for π, θ, D, k̂ and gene diversity;
+difference/comparison/missing counts identical. Deviation: D is NaN when the rounded mean n is 2 or 3
+(313 of the cases), where Tajima's constants are zero and pixy evaluates rounding noise or returns NA.
+
 ## 6. References
 
 1. Nei, M.; Li, W.-H. (1979). PNAS 76(10):5269-73.

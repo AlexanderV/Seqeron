@@ -156,7 +156,7 @@ public static partial class FeatureLocationHelper
 | SHLD-19 | Parse_IdLine_ExtractsDataClass | Extract data class (STD, EST, etc.) | ✅ Covered |
 | SHLD-20 | Parse_IdLine_ExtractsTaxonomicDivision | Extract taxonomic division | ✅ Covered |
 | SHLD-21 | ParseFile_ValidFile_ParsesSuccessfully | Parse from file path | ✅ Covered |
-| SHLD-22 | ParseFile_InvalidPath_ReturnsEmpty | Handle missing file (returns empty) | ✅ Covered |
+| SHLD-22 | ParseFile_InvalidPath_Throws | Missing file throws (B20 F75) | ✅ Covered |
 | SHLD-23 | Parse_Reference_HasJournalLocation | Extract RL line journal location | ✅ Covered |
 | SHLD-24 | Parse_Reference_HasPubMed | Extract RX PUBMED cross-reference | ✅ Covered |
 | SHLD-25 | Parse_Reference_HasDOI | Extract RX DOI cross-reference | ✅ Covered |
@@ -371,3 +371,11 @@ lines; preamble/BOM/CRLF; `ToGenBank` mapping and round-trip; `SequenceIO` deleg
 - **Coverage Audit**: 17 weak tests strengthened (exact values, flag assertions). 12 missing tests implemented. 5 spec-level duplicates removed. Implementation fix: OG/DR/CC/DT content now stored in AdditionalFields (DEV-9). Total: 90 → 102 tests.
 - **Spec Compliance Audit**: Verified against EBI EMBL User Manual Release 143 and INSDC Feature Table v11.3. 9 deviations fixed, 5 known limitations documented, 0 assumptions remaining.
 - **2026-06-26 — Remote-aware assembly enhancement (LIM-2 fully resolved)**: Added opt-in `FeatureLocationHelper.ResolveLocationSequence` / `EmblParser.ResolveLocationSequence` with a caller-supplied `RemoteSequenceResolver`. INSDC §3.4/§3.5 re-retrieved this session (insdc.org + ddbj.nig.ac.jp). 17 RESV tests, all hand-derived. The library still performs no network I/O (by-design); the caller supplies the fetch, the library does the assembly.
+
+
+## B20 audit R1-WP3 additions (FlatFileConsistencyTests.cs)
+
+| Test | Source / reference value |
+|------|--------------------------|
+| Embl_ConformingEntry_HasNoDiagnostics, Embl_Inconsistency_IsReportedAndRecordKept | User Manual 3.3, 3.4.10, 3.4.17 |
+| Embl_ConEntry_AssemblesCoLines | User Manual 3.4.14 |

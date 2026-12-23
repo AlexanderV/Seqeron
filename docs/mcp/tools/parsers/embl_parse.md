@@ -55,7 +55,7 @@ Parses EMBL flat file format (.embl, .dat) into structured records. EMBL format 
 
 Each feature has `key`, `start`, `end`, `isComplement` (true only when every segment is complemented), `isJoin`, `rawLocation`, `qualifiers` (last value per name) and `qualifierValues` (all values).
 
-ID line fields are returned as written; current and pre-2006 / patent layouts are read. `dataClass`, `moleculeType` and `taxonomicDivision` are not filtered against a vocabulary.
+Records also carry `construct` (CO join of a CON record) and `diagnostics`: ID/SQ length or SQ base composition differing from the sequence, and line types occurring more or less often than the EMBL User Manual allows. ID line fields are returned as written; current and pre-2006 / patent layouts are read. `dataClass`, `moleculeType` and `taxonomicDivision` are not filtered against a vocabulary.
 
 ## Errors
 
