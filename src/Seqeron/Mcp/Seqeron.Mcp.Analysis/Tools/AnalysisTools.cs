@@ -2350,23 +2350,55 @@ public class AnalysisTools
         return new SignalPeptideResult(true, v.CleavagePosition, v.Score, v.SignalSequence, v.WindowSequence, v.IsLikelySignalPeptide);
     }
 
-    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle)", ReadOnly = true)]
-    [Description("Hydropathy-based transmembrane helix prediction (Kyte-Doolittle, ≥15 aa).")]
+    [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle / TopPred)", ReadOnly = true)]
+    [Description("Transmembrane helix prediction: Kyte-Doolittle hydropathy windows (default), or TopPred (von Heijne 1992), which also ranks membrane topologies by the positive-inside rule.")]
     public static PredictTransmembraneHelicesResult PredictTransmembraneHelices(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Sliding window size (default 19).")] int windowSize = 19,
-        [Description("Hydropathy threshold (default 1.6).")] double threshold = 1.6)
+        [Description("Kyte-Doolittle sliding window size (default 19).")] int windowSize = 19,
+        [Description("Kyte-Doolittle hydropathy threshold; a window mean must be greater (default 1.6).")] double threshold = 1.6,
+        [Description("'kyte-doolittle' (default) or 'toppred'; toppred uses its own parameters and ignores windowSize and threshold.")] string method = "kyte-doolittle",
+        [Description("TopPred only: true for a eukaryotic protein (the N-terminal charge always counts).")] bool eukaryote = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (string.Equals(method, "toppred", StringComparison.OrdinalIgnoreCase))
+            return PredictMembraneTopology(proteinSequence, eukaryote);
+        if (!string.Equals(method, "kyte-doolittle", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Method must be 'kyte-doolittle' or 'toppred'", nameof(method));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictTransmembraneHelices(proteinSequence, windowSize, threshold)
             .Select(t => new RegionScoreItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictTransmembraneHelicesResult(items);
+    }
+
+    // TopPred prints its 16 best topologies.
+    private const int MaxReportedTopologies = 16;
+
+    private static PredictTransmembraneHelicesResult PredictMembraneTopology(string proteinSequence, bool eukaryote)
+    {
+        var prediction = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PredictMembraneTopology(
+            proteinSequence,
+            new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions { Eukaryote = eukaryote });
+
+        var topologies = prediction.Topologies
+            .Take(MaxReportedTopologies)
+            .Select(t => new MembraneTopologyItem(
+                ToItems(t.Segments),
+                t.Loops.Select(l => new MembraneLoopItem(l.Start, l.End, l.LysArgCount, l.Side.ToString())).ToArray(),
+                t.ChargeBias,
+                t.NTerminus.ToString(),
+                t.CytExtDifference,
+                t.NTerminalChargeDifference,
+                t.Probability))
+            .ToArray();
+        return new PredictTransmembraneHelicesResult(ToItems(prediction.CandidateSegments), topologies);
+
+        static RegionScoreItem[] ToItems(IEnumerable<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneSegment> segments) =>
+            segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)).ToArray();
     }
 
     [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils", ReadOnly = true)]

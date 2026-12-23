@@ -1079,25 +1079,38 @@ public static partial class ProteinMotifFinder
     private const int DefaultTransmembraneWindow = 19;
 
     /// <summary>
-    /// Default hydropathy threshold: a window whose mean Kyte-Doolittle score exceeds 1.6 is
-    /// considered part of a transmembrane segment (Kyte &amp; Doolittle 1982; Davidson background page).
+    /// Default hydropathy threshold. Kyte &amp; Doolittle (1982), p. 119: a 19-residue segment whose hydropathy
+    /// "averages greater than +1.6" is probably a membrane-spanning sequence.
     /// </summary>
     private const double DefaultTransmembraneThreshold = 1.6;
+
+    /// <summary>
+    /// Scale values have one decimal, so window means often equal the threshold exactly (sum 30.4 over 19 residues).
+    /// Rounding error must not decide such a window; means of different sums are at least 0.1 / window apart.
+    /// </summary>
+    private const double TransmembraneTieTolerance = 1e-9;
 
     /// <summary>
     /// Minimum span (residues) a candidate region must cover to be reported as a transmembrane helix.
     /// A single α-helix needs ≈18–21 residues to cross the ≈30 Å lipid bilayer, matching the
     /// 19-residue scanning window (each residue rises ≈1.5 Å along the helix axis). Set to the
-    /// window width so that any region containing at least one above-threshold window qualifies.
+    /// default window width, so at that width or wider any above-threshold window qualifies; a narrower
+    /// window needs a run of adjacent windows covering 19 residues.
     /// </summary>
     private const int MinTransmembraneHelixLength = DefaultTransmembraneWindow;
 
     /// <summary>
     /// Predicts transmembrane α-helices with the Kyte &amp; Doolittle (1982) hydropathy method:
     /// the mean hydropathy is computed over a sliding window of <paramref name="windowSize"/>
-    /// residues, and each maximal run of windows whose mean exceeds <paramref name="threshold"/>
+    /// residues, and each maximal run of windows whose mean is greater than <paramref name="threshold"/>
     /// is reported as a candidate transmembrane segment.
     /// </summary>
+    /// <remarks>
+    /// The profile is <see cref="SequenceStatistics.CalculateHydrophobicityProfile(string, int, double)"/>: the divisor is
+    /// always <paramref name="windowSize"/>, and a letter without a Kyte-Doolittle value (B, Z, X, *) adds 0, as
+    /// Biopython <c>protein_scale</c> does at the window centre. Neighbouring helices whose windows all pass are
+    /// reported as one segment; <see cref="PredictMembraneTopology"/> separates them and predicts the orientation.
+    /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
     /// <param name="windowSize">Sliding-window width; defaults to 19 (Kyte &amp; Doolittle 1982).</param>
     /// <param name="threshold">Mean-hydropathy cutoff; defaults to 1.6 (Kyte &amp; Doolittle 1982).</param>
@@ -1114,10 +1127,8 @@ public static partial class ProteinMotifFinder
         if (string.IsNullOrEmpty(proteinSequence) || windowSize <= 0 || proteinSequence.Length < windowSize)
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Calculate hydropathy profile
-        var hydropathy = CalculateHydropathyProfile(upper, windowSize);
+        // Letters without a scale value (B, Z, X, *) add 0 and keep their place in the divisor.
+        List<double> hydropathy = SequenceStatistics.CalculateHydrophobicityProfile(proteinSequence, windowSize).ToList();
 
         // Find regions above threshold
         int? regionStart = null;
@@ -1125,7 +1136,7 @@ public static partial class ProteinMotifFinder
 
         for (int i = 0; i < hydropathy.Count; i++)
         {
-            if (hydropathy[i] >= threshold)
+            if (hydropathy[i] - threshold > TransmembraneTieTolerance)
             {
                 if (regionStart == null)
                 {
@@ -1147,7 +1158,7 @@ public static partial class ProteinMotifFinder
 
                 if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
                 {
-                    yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                    yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
                 }
 
                 regionStart = null;
@@ -1163,143 +1174,41 @@ public static partial class ProteinMotifFinder
 
             if (lastCoveredResidue - start + 1 >= MinTransmembraneHelixLength)
             {
-                yield return (start, Math.Min(lastCoveredResidue, upper.Length - 1), maxScore);
+                yield return (start, Math.Min(lastCoveredResidue, proteinSequence.Length - 1), maxScore);
             }
         }
-    }
-
-    /// <summary>
-    /// Kyte-Doolittle hydropathy scale (Kyte &amp; Doolittle 1982, J Mol Biol 157:105-132).
-    /// Values verified against QIAGEN CLC Genomics Workbench "Hydrophobicity scales" reference.
-    /// </summary>
-    private static readonly Dictionary<char, double> HydropathyScale = new()
-    {
-        {'A', 1.8}, {'R', -4.5}, {'N', -3.5}, {'D', -3.5}, {'C', 2.5},
-        {'Q', -3.5}, {'E', -3.5}, {'G', -0.4}, {'H', -3.2}, {'I', 4.5},
-        {'L', 3.8}, {'K', -3.9}, {'M', 1.9}, {'F', 2.8}, {'P', -1.6},
-        {'S', -0.8}, {'T', -0.7}, {'W', -0.9}, {'Y', -1.3}, {'V', 4.2}
-    };
-
-    /// <summary>
-    /// Computes the Kyte-Doolittle sliding-window hydropathy profile as the arithmetic mean of the
-    /// per-residue scores in each window (Biopython <c>protein_scale</c> with edge weight 1.0).
-    /// Non-standard residues (X, B, Z, *) carry no scale value and are excluded from the mean.
-    /// </summary>
-    private static List<double> CalculateHydropathyProfile(string sequence, int windowSize)
-    {
-        var profile = new List<double>();
-
-        for (int i = 0; i <= sequence.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (HydropathyScale.TryGetValue(sequence[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            profile.Add(count > 0 ? sum / count : 0);
-        }
-
-        return profile;
     }
 
     #endregion
 
     #region Disorder Prediction
 
+    // Maximum-likelihood cutoff of the normalized TOP-IDP scale: Campen et al. (2008) Protein Pept Lett 15:956-963.
+    private const double DefaultDisorderThreshold = 0.542;
+
     /// <summary>
-    /// Predicts intrinsically disordered regions.
+    /// Predicts intrinsically disordered regions with the TOP-IDP scale (Campen et al. 2008). Shorthand for
+    /// <see cref="DisorderPredictor.PredictDisorderRegions(string, int, double, int)"/>, which defines the score, the
+    /// windows at the chain ends and the minimum region length.
     /// </summary>
+    /// <param name="proteinSequence">One-letter amino-acid sequence (case-insensitive).</param>
+    /// <param name="windowSize">Window centred on each residue (default 21).</param>
+    /// <param name="threshold">Cutoff on the normalized TOP-IDP score (default 0.542).</param>
+    /// <returns>0-based inclusive <c>Start</c>/<c>End</c> and the highest per-residue score of each region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictDisorderedRegions(
         string proteinSequence,
         int windowSize = 21,
-        double threshold = 0.5)
+        double threshold = DefaultDisorderThreshold)
     {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        string upper = proteinSequence.ToUpperInvariant();
-
-        // Disorder-promoting amino acids
-        var disorderPropensity = new Dictionary<char, double>
-        {
-            {'A', 0.06}, {'R', 0.18}, {'N', 0.23}, {'D', 0.19}, {'C', -0.02},
-            {'Q', 0.23}, {'E', 0.24}, {'G', 0.17}, {'H', 0.10}, {'I', -0.49},
-            {'L', -0.34}, {'K', 0.26}, {'M', -0.23}, {'F', -0.42}, {'P', 0.41},
-            {'S', 0.14}, {'T', 0.04}, {'W', -0.49}, {'Y', -0.31}, {'V', -0.39}
-        };
-
-        var profile = new List<double>();
-
-        for (int i = 0; i <= upper.Length - windowSize; i++)
-        {
-            double sum = 0;
-            int count = 0;
-
-            for (int j = i; j < i + windowSize; j++)
-            {
-                if (disorderPropensity.TryGetValue(upper[j], out double value))
-                {
-                    sum += value;
-                    count++;
-                }
-            }
-
-            double avgPropensity = count > 0 ? sum / count : 0;
-            // Normalize to 0-1 range
-            double normalized = (avgPropensity + 0.5) / 1.0;
-            profile.Add(Math.Max(0, Math.Min(1, normalized)));
-        }
-
-        // Find regions above threshold
-        int? regionStart = null;
-        double maxScore = 0;
-
-        for (int i = 0; i < profile.Count; i++)
-        {
-            if (profile[i] >= threshold)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = i;
-                    maxScore = profile[i];
-                }
-                else
-                {
-                    maxScore = Math.Max(maxScore, profile[i]);
-                }
-            }
-            else if (regionStart != null)
-            {
-                int start = regionStart.Value;
-                int end = i - 1 + windowSize / 2;
-
-                if (end - start >= 10)
-                {
-                    yield return (start, end, maxScore);
-                }
-
-                regionStart = null;
-                maxScore = 0;
-            }
-        }
-
-        if (regionStart != null)
-        {
-            int start = regionStart.Value;
-            int end = profile.Count - 1 + windowSize / 2;
-
-            if (end - start >= 10)
-            {
-                yield return (start, Math.Min(end, upper.Length - 1), maxScore);
-            }
-        }
+        var prediction = DisorderPredictor.PredictDisorderRegions(proteinSequence, windowSize, threshold);
+        return prediction.DisorderedRegions.Select(region => (
+            region.Start,
+            region.End,
+            prediction.ResiduePredictions
+                .Skip(region.Start)
+                .Take(region.End - region.Start + 1)
+                .Max(residue => residue.DisorderScore)));
     }
 
     #endregion

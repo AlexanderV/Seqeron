@@ -21,7 +21,7 @@ so sequences below the window length yield no regions.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1346](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1346)
+- Source: [ProteinMotifFinder.cs#L1255](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1255)
 
 ## Input Schema
 

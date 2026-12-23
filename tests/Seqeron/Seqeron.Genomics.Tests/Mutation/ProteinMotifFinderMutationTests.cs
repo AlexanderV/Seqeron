@@ -72,21 +72,21 @@ public class ProteinMotifFinderMutationTests
 
     #endregion
 
-    #region PredictDisorderedRegions — region end coordinate (i-1 + window/2)
+    #region PredictDisorderedRegions — TOP-IDP region
 
     [Test]
-    public void PredictDisorderedRegions_ProlineThenOrdered_ExactRegionEnd()
+    public void PredictDisorderedRegions_ProlineThenOrdered_ExactRegion()
     {
-        // 40×P (disorder propensity 0.41 ⇒ normalized 0.91) then 30×I (ordered).
-        // window 21, threshold 0.5: disordered windows are i = 0..28; the region closes at
-        // i = 29 with End = (29-1) + 21/2 = 38, peak score = 0.91.
+        // TOP-IDP (Campen et al. 2008), normalized: P 1.0, I (-0.486 + 0.884) / 1.871 = 0.212720.
+        // Centred window of 21, cutoff 0.542: with k Ile the mean is 1 - 0.787280 k / 21, >= 0.542 for k <= 12.
+        // Residue i has i + 10 - 39 Ile, so the last disordered residue is 41.
         string seq = new string('P', 40) + new string('I', 30);
-        var regions = PredictDisorderedRegions(seq, windowSize: 21, threshold: 0.5).ToList();
+        var regions = PredictDisorderedRegions(seq).ToList();
 
-        Assert.That(regions, Is.Not.Empty);
+        Assert.That(regions, Has.Count.EqualTo(1));
         Assert.That(regions[0].Start, Is.EqualTo(0));
-        Assert.That(regions[0].End, Is.EqualTo(38));     // kills i+1 and window*2 mutants
-        Assert.That(regions[0].Score, Is.EqualTo(0.91).Within(1e-9));
+        Assert.That(regions[0].End, Is.EqualTo(41));
+        Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-12));
     }
 
     #endregion
@@ -108,15 +108,16 @@ public class ProteinMotifFinderMutationTests
 
     #endregion
 
-    #region PredictTransmembraneHelices — threshold inclusive & exact peak
+    #region PredictTransmembraneHelices — threshold exclusive & exact peak
 
     [Test]
-    public void PredictTransmembraneHelices_ThresholdEqualToWindowMean_IsDetected()
+    public void PredictTransmembraneHelices_ThresholdEqualToWindowMean_IsNotDetected()
     {
         // 25×I: every 19-residue window has mean hydropathy 4.5 (KD(I)=4.5). With threshold
-        // exactly 4.5 the inclusive '>=' detects it; a '>' mutant finds nothing.
+        // exactly 4.5 nothing passes: Kyte & Doolittle (1982), p. 119, require an average "greater than" the cutoff.
         var regions = PredictTransmembraneHelices(new string('I', 25), windowSize: 19, threshold: 4.5).ToList();
-        Assert.That(regions, Is.Not.Empty);
+        Assert.That(regions, Is.Empty);
+        Assert.That(PredictTransmembraneHelices(new string('I', 25), windowSize: 19, threshold: 4.499), Is.Not.Empty);
     }
 
     [Test]
