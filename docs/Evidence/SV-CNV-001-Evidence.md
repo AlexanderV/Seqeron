@@ -53,7 +53,7 @@
 
 ### From Yoon et al. (2009)
 
-1. **Zero / very low coverage windows:** RD is "counting the number of mapped reads" in a window; a window with zero mapped reads has RD = 0, for which log2(0/ref) is undefined (−∞). Such windows cannot be assigned a finite log2 ratio and are treated as an unobserved (no-call) window rather than producing −∞.
+1. **Zero / very low coverage windows:** RD is "counting the number of mapped reads" in a window; a window with zero mapped reads has RD = 0, for which log2(0/ref) is undefined (−∞). Such a window has no finite log2 ratio; it is evidence of copy number 0 (read depth ∝ copy number), not of missing data. CNVkit 0.9.14 writes `params.NULL_LOG2_COVERAGE = -20` for uncovered bins (`coverage.py`); `DetectCNV` does the same.
 
 ### From CNVkit `call.py`
 
@@ -74,7 +74,7 @@ Reference (diploid baseline) RD per window = 100 (= overall median of windows). 
 |------------------------------|----------------|--------------|----------------------|------|
 | 100,100,100,100 | 100 | log2(1.0) = 0.000 | 2 | Neutral |
 | 50,50,50,50 | 50 | log2(0.5) = −1.000 | 1 | Deletion (loss) |
-| 0,0,0,0 | 0 | log2(0) = −∞ (undefined) | — | No-call (homozygous-deletion candidate) |
+| 0,0,0,0 | 0 | −20 (sentinel) | 0 | Homozygous deletion |
 | 150,150,150,150 | 150 | log2(1.5) = 0.585 | 3 | Duplication (gain) |
 | 200,200,200,200 | 200 | log2(2.0) = 1.000 | 4 | Duplication (amplification) |
 
@@ -96,7 +96,7 @@ Worked check (CN formula): round(2·2^(−1.0)) = round(2·0.5) = round(1.0) = 1
 3. **MUST Test:** A window with 1.5× the reference RD has log2 ratio 0.585 and copy number 3 (Duplication/gain). — Evidence: CNVkit anchor "single-copy gain ... log2(3/2) = 0.585"; round(2·2^0.585)=3.
 4. **MUST Test:** A window with 2× the reference RD has log2 ratio 1.0 and copy number 4. — Evidence: CNVkit diploid conversion CN = 2·2^log2; round(2·2^1)=4.
 5. **MUST Test:** Windowing — depth data is summarised into non-overlapping windows of the given size; mean RD per window is computed. — Evidence: Yoon et al. 2009 ("counting the number of mapped reads in 100-bp windows").
-6. **MUST Test:** A zero-depth window produces a no-call (not a −∞ log2), because log2(0) is undefined. — Evidence: Yoon et al. RD = read count (0 ⇒ undefined ratio); CNVkit treats unusable signal as neutral/no-call.
+6. **MUST Test:** A zero-depth window gives copy number 0 with log2 = −20 (never −∞). — Evidence: Yoon et al. (RD ∝ CN); CNVkit `NULL_LOG2_COVERAGE`.
 7. **SHOULD Test:** Reference RD defaults to the overall median of window means when no baseline is given. — Rationale: Yoon overall-median baseline (ASSUMPTION 1).
 8. **SHOULD Test:** Copy number is non-negative and the log2/CN relationship is monotonic non-decreasing in RD. — Evidence: CNVkit `max(0.0, ncopies)`; CN = 2·2^log2 is strictly increasing in log2.
 9. **COULD Test:** Empty input yields empty output; null input throws ArgumentNullException. — Rationale: defined trivial / input-validation behaviour.
@@ -113,3 +113,12 @@ Worked check (CN formula): round(2·2^(−1.0)) = round(2·0.5) = round(1.0) = 1
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: Corrected the zero-depth statement (the earlier "CNVkit treats unusable signal as no-call" did not apply to uncovered bins). Added segmentation evidence (below).
+
+---
+
+## Segmentation evidence (2026-12-23)
+
+- **DNAcopy 1.88.0** source package (CRAN/Bioconductor tarball, md5 `8c19f2cf9d4d793353a9da8aa94b961b`; `segment.R`, `changepoints.f`, `tailprobs.f`, `getbdry.f`, `prune.f`, `trimvar.f`, `smooth.R`): the implemented algorithm. Cross-check with R 4.3.3: 8/8 `getbdry` boundary tables identical (including `default.DNAcopy.bdry`); identical segment lengths on 1,148 random cases (7,838 segments; hybrid and permutation, weights, min.width 2–5, undo, smoothing), with the `prune` single-change-point case excepted (see the algorithm document).
+- **CNVkit 0.9.14** (PyPI sdist): `set.seed(0xA5EED)` for CBS, `vary._mirrored_baf` (segment BAF), `export vcf` (DEL/DUP by copy number), `segfilters.squash_by_groups` (merging equal-CN runs).
+- Olshen et al. 2004 (doi:10.1093/biostatistics/kxh008); Venkatraman & Olshen 2007 (doi:10.1093/bioinformatics/btl646).

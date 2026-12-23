@@ -1,0 +1,487 @@
+// ONCO-FUSION-003 — isoform resolution of genomic fusion breakpoints (review campaign 2026-09, B23, WP13 / A1-14).
+// Expected values come from EXECUTED originals:
+//  * Arriba v2.5.1 (suhrig/arriba 02bfd7d, source/annotation.cpp, output_fusions.cpp, annotate_protein_domains.cpp; driver harness13.cpp) — sites, reported isoforms, reading_frame, peptide;
+//  * AGFusion 1.5.0 model.FusionTranscript with pyensembl 2.47.0 (driver agf13.py) — junction location, coding potential, CDS junctions, effect, protein.
+// Data: TestData/Oncology/fusion_transcripts_arriba_agfusion_oracle.tsv.gz (gen13.py, select13.py) and eml4_alk_ensembl116_arriba_oracle.tsv.gz (Ensembl 116 GFF3 + GRCh38).
+// TestSpec: tests/TestSpecs/ONCO-FUSION-003.md   Evidence: docs/Evidence/ONCO-FUSION-003-Evidence.md
+
+using System.IO.Compression;
+using Seqeron.Genomics.IO;
+using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
+
+namespace Seqeron.Genomics.Tests.Unit.Oncology;
+
+[TestFixture]
+public class OncologyAnalyzer_FusionTranscripts_Tests
+{
+    private static readonly string[] LocationNames =
+        ["CDS", "CDS (start)", "CDS (end)", "5UTR", "5UTR (end)", "3UTR", "3UTR (start)", "exon", "intron", "intron (cds)", "intron (before cds)", "intron (after cds)", "outside"];
+
+    private sealed record Oracle(FusionGeneAnnotation Annotation, FusionProteinDomainAnnotation Domains, Func<string, long, long, string?> Reference, Dictionary<string, FusionTranscriptResolution> Results,
+        Dictionary<string, string[]> Cases, List<string[]> Selected, List<string[]> Pairs, List<string[]> AgFusion);
+
+    private static readonly Lazy<Oracle> Synthetic = new(LoadSynthetic);
+    private static readonly Lazy<Dictionary<string, List<string>>> EmlAlk = new(() => ReadSections("eml4_alk_ensembl116_arriba_oracle.tsv.gz"));
+
+    internal static Dictionary<string, List<string>> ReadSections(string resource)
+    {
+        using Stream raw = typeof(OncologyAnalyzer_FusionTranscripts_Tests).Assembly.GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Oncology." + resource)!;
+        using var reader = new StreamReader(new GZipStream(raw, CompressionMode.Decompress));
+        var sections = new Dictionary<string, List<string>>();
+        List<string>? current = null;
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.StartsWith('@'))
+            {
+                sections[line[1..]] = current = new List<string>();
+            }
+            else
+            {
+                current?.Add(line);
+            }
+        }
+
+        return sections;
+    }
+
+    internal static IEnumerable<GffParser.GffRecord> ParseGtf(IEnumerable<string> lines) => GffParser.Parse(string.Join('\n', lines), GffParser.GffFormat.GTF);
+
+    private static Oracle LoadSynthetic()
+    {
+        Dictionary<string, List<string>> s = ReadSections("fusion_transcripts_arriba_agfusion_oracle.tsv.gz");
+        var genome = new Dictionary<string, string>();
+        for (int i = 0; i < s["genome"].Count; i += 2)
+        {
+            genome[s["genome"][i][1..]] = s["genome"][i + 1];
+        }
+
+        string? Reference(string contig, long start, long end) => genome.TryGetValue(contig, out string? g) ? g.Substring((int)start - 1, (int)(end - start + 1)) : null;
+        FusionGeneAnnotation annotation = BuildFusionGeneAnnotation(ParseGtf(s["gtf"]));
+        var results = new Dictionary<string, FusionTranscriptResolution>();
+        Dictionary<string, string[]> cases = s["cases"].Select(l => l.Split('\t')).ToDictionary(f => f[0]);
+        foreach ((string id, string[] f) in cases)
+        {
+            FusionGene gene5 = annotation.FindGene(f[1])!, gene3 = annotation.FindGene(f[2])!;
+            results[id] = ResolveFusionTranscripts(annotation, gene5, Breakpoint(gene5, f[3], f[5]), gene3, Breakpoint(gene3, f[4], f[6]),
+                new FusionTranscriptOptions(Reference, Segments(f[7]), Segments(f[8]), f[9] == "." ? "" : f[9]));
+        }
+
+        List<string[]> Rows(string name) => s[name].Select(l => l.Split('\t')).ToList();
+        return new Oracle(annotation, LoadProteinDomains(s["domains"], annotation), Reference, results, cases, Rows("S"), Rows("P"), Rows("A"));
+    }
+
+    // The oracle files hold Arriba's 0-based positions; 1 = DOWNSTREAM.
+    private static FusionGenomicBreakpoint Breakpoint(FusionGene gene, string position, string downstream) =>
+        new(gene.Chromosome, long.Parse(position) + 1, downstream == "1" ? BreakpointDirection.Downstream : BreakpointDirection.Upstream);
+
+    private static List<(long, long)>? Segments(string text) => text == "." ? null
+        : text.Split(',').Select(x => x.Split('-')).Select(q => (long.Parse(q[0]) + 1, long.Parse(q[1]) + 1)).ToList();
+
+    private static string Name(BreakpointSite site) => site switch
+    {
+        BreakpointSite.Cds => "CDS",
+        BreakpointSite.FivePrimeUtr => "5'UTR",
+        BreakpointSite.ThreePrimeUtr => "3'UTR",
+        BreakpointSite.Utr => "UTR",
+        BreakpointSite.Exon => "exon",
+        BreakpointSite.Intron => "intron",
+        _ => "intergenic",
+    };
+
+    private static string Name(BreakpointFrameStatus frame) => frame switch
+    {
+        BreakpointFrameStatus.InFrame => "in-frame",
+        BreakpointFrameStatus.OutOfFrame => "out-of-frame",
+        BreakpointFrameStatus.StopCodon => "stop-codon",
+        _ => ".",
+    };
+
+    #region Executed Arriba and AGFusion
+
+    [Test]
+    public void ResolveFusionTranscripts_ReportsIsoformsFrameAndDomainsOfExecutedArriba()
+    {
+        Oracle o = Synthetic.Value;
+        var mismatches = new List<string>();
+        foreach (string[] e in o.Selected)
+        {
+            string[] c = o.Cases[e[0]];
+            FusionTranscriptResolution r = o.Results[e[0]];
+            FusionGene gene5 = o.Annotation.FindGene(c[1])!, gene3 = o.Annotation.FindGene(c[2])!;
+            string[] actual = [e[0], Name(r.Site5Prime), Name(r.Site3Prime), r.Selected?.FivePrime.TranscriptId ?? ".", r.Selected?.ThreePrime?.TranscriptId ?? ".", Name(r.FrameStatus),
+                AnnotateRetainedProteinDomains(o.Domains, gene5, Breakpoint(gene5, c[3], c[5]), gene3, Breakpoint(gene3, c[4], c[6]))];
+            if (!actual.SequenceEqual(e))
+            {
+                mismatches.Add($"{string.Join(' ', e)} <> {string.Join(' ', actual)}");
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(o.Selected, Has.Count.EqualTo(523));
+            Assert.That(mismatches, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_EveryIsoformPairHasSiteFrameAndPeptideOfExecutedArriba()
+    {
+        Oracle o = Synthetic.Value;
+        var pairs = o.Results.SelectMany(r => r.Value.Pairs.Select(p => (Key: (r.Key, p.FivePrime.TranscriptId, p.ThreePrime!.TranscriptId), Pair: p))).ToDictionary(x => x.Key, x => x.Pair);
+        List<string> mismatches = o.Pairs.Where(e => pairs[(e[0], e[1], e[2])] is var p
+            && (Name(p.Breakpoint.Site5Prime), Name(p.Breakpoint.Site3Prime), Name(p.FrameStatus), p.FusionPeptide) != (e[3], e[4], e[5], e[6])).Select(e => string.Join(' ', e)).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(o.Pairs, Has.Count.EqualTo(3207));
+            Assert.That(mismatches, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_EveryIsoformPairHasLocationCdsAndProteinOfExecutedAgFusion()
+    {
+        Oracle o = Synthetic.Value;
+        var pairs = o.Results.SelectMany(r => r.Value.Pairs.Select(p => (Key: (r.Key, p.FivePrime.TranscriptId, p.ThreePrime!.TranscriptId), Pair: p))).ToDictionary(x => x.Key, x => x.Pair);
+        var mismatches = new List<string>();
+        int coding = 0, edges = 0, trimmed = 0;
+        var locationPairs = new HashSet<(string, string)>();
+        foreach (string[] e in o.AgFusion)
+        {
+            FusionTranscriptPair p = pairs[(e[0], e[1], e[2])];
+            string[] c = o.Cases[e[0]];
+            if (e[3] == "outside")
+            {
+                Check(p.FivePrimeLocation == FusionJunctionLocation.OutsideTranscript || p.ThreePrimeLocation == FusionJunctionLocation.OutsideTranscript);
+                continue;
+            }
+
+            if (p.FivePrime is { HasStartCodon: true, StopCodon.Count: 3 } && p.ThreePrime is { HasStartCodon: true, StopCodon.Count: 3 })
+            {
+                locationPairs.Add((e[3], e[4]));
+            }
+
+            Check((LocationNames[(int)p.FivePrimeLocation], LocationNames[(int)p.ThreePrimeLocation], p.HasCodingPotential ? "1" : "0") == (e[3], e[4], e[5]));
+            if (e[5] == "0")
+            {
+                Check(p.Protein is null);
+                continue;
+            }
+
+            // Documented deviation: AGFusion drops the junction base when it is the first base of a 5' segment or the last base of a 3' segment.
+            coding++;
+            int edge5 = IsSegmentEdge(p.FivePrime, long.Parse(c[3]) + 1, first: true) ? 1 : 0, edge3 = IsSegmentEdge(p.ThreePrime!, long.Parse(c[4]) + 1, first: false) ? 1 : 0;
+            Check((p.FivePrimeCdsLength, p.ThreePrimeCdsOffset) == (int.Parse(e[6]) + edge5, int.Parse(e[7]) - edge3));
+            if (edge5 + edge3 > 0)
+            {
+                edges++;
+                continue;
+            }
+
+            // Documented deviation (F21): AGFusion cuts the last residue of a protein without stop codon.
+            FusionProteinPrediction protein = p.Protein!.Value;
+            string effect = !IsInFrame(p.FivePrimeCdsLength, p.ThreePrimeCdsOffset % 3) ? "out-of-frame" : protein.InFrameWithMutation ? "in-frame (with mutation)" : "in-frame";
+            bool cut = protein.Peptide != e[9];
+            trimmed += cut ? 1 : 0;
+            Check(effect == e[8] && protein.ChimericCds == e[10] && (!cut || protein.Peptide[..^1] == e[9]));
+
+            void Check(bool ok)
+            {
+                if (!ok)
+                {
+                    mismatches.Add(string.Join(' ', e.Take(9)));
+                }
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(o.AgFusion, Has.Count.EqualTo(3240));
+            Assert.That(coding, Is.EqualTo(1254));
+            Assert.That(locationPairs, Has.Count.EqualTo(99), "of the 10 x 10 pairs AGFusion can assign to complete transcripts");
+            Assert.That(edges, Is.GreaterThan(0));
+            Assert.That(trimmed, Is.GreaterThan(0));
+            Assert.That(mismatches, Is.Empty);
+        });
+    }
+
+    private static bool IsSegmentEdge(FusionTranscript transcript, long position, bool first)
+    {
+        // Coding segments including the stop codon (pyensembl coding_sequence_position_ranges).
+        var bases = new HashSet<long>(transcript.StopCodon);
+        foreach (FusionExon exon in transcript.Exons.Where(x => x.IsCoding))
+        {
+            for (long p = exon.CodingStart; p <= exon.CodingEnd; p++)
+            {
+                bases.Add(p);
+            }
+        }
+
+        long outside = first == transcript.OnForwardStrand ? position - 1 : position + 1;
+        return bases.Contains(position) && !bases.Contains(outside);
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_BreakpointFeedsTheExistingFrameAndProteinApi()
+    {
+        Oracle o = Synthetic.Value;
+        int proteins = 0;
+        foreach (FusionTranscriptPair p in o.Results.Values.SelectMany(r => r.Pairs).Where(p => p.Protein is not null))
+        {
+            proteins++;
+            FusionProteinPrediction expected = PredictFusionProtein(p.CdsBreakpoint, (p.FivePrimeCds!, p.ThreePrimeCds!));
+            Assert.That((p.Protein!.Value.ChimericCds, p.Protein.Value.Peptide, p.Protein.Value.Effect), Is.EqualTo((expected.ChimericCds, expected.Peptide, expected.Effect)));
+        }
+
+        Assert.That(proteins, Is.GreaterThan(500));
+        foreach ((string id, string[] c) in o.Cases)
+        {
+            FusionGene gene5 = o.Annotation.FindGene(c[1])!, gene3 = o.Annotation.FindGene(c[2])!;
+            FusionTranscriptResolution r = ResolveFusionTranscripts(o.Annotation, gene5, Breakpoint(gene5, c[3], c[5]), gene3, Breakpoint(gene3, c[4], c[6]));
+            Assert.That(r.Pairs.Where(p => p.FivePrime.HasStartCodon == true && p.FrameStatus != AnalyzeBreakpoint(p.Breakpoint).FrameStatus
+                && p.FrameStatus != BreakpointFrameStatus.NotPredicted), Is.Empty, id);
+        }
+    }
+
+    #endregion
+
+    #region Real gene models (Ensembl 116, GRCh38): EML4-ALK
+
+    private static FusionTranscriptPair EmlAlkPair(string caseId, string transcript5, string transcript3, Func<string, long, long, string?>? loaderReference = null)
+    {
+        FusionGeneAnnotation annotation = BuildFusionGeneAnnotation(GffParser.ParseGff3(EmlAlk.Value["gff3"]), referenceSequence: loaderReference);
+        string[] c = EmlAlk.Value["cases"].Select(l => l.Split('\t')).Single(f => f[0] == caseId);
+        FusionGene eml4 = annotation.FindGene("ENSG00000143924.18")!, alk = annotation.FindGene("ALK")!;
+        return ResolveFusionTranscripts(annotation, eml4, Breakpoint(eml4, c[3], c[5]), alk, Breakpoint(alk, c[4], c[6]))
+            .Pairs.Single(p => p.FivePrime.TranscriptId == transcript5 && p.ThreePrime!.TranscriptId == transcript3);
+    }
+
+    // Frames: executed Arriba on the GRCh38 sequence. 5' coding bases = CDS length up to the end of the EML4 exon; ALK exon 20 starts after 3172 CDS bases.
+    [TestCase("E2;A20", 208, BreakpointFrameStatus.InFrame)]
+    [TestCase("E6;A20", 667, BreakpointFrameStatus.InFrame)]
+    [TestCase("E13;A20", 1489, BreakpointFrameStatus.InFrame)]
+    [TestCase("E14;A20", 1641, BreakpointFrameStatus.OutOfFrame)]
+    [TestCase("E15;A20", 1767, BreakpointFrameStatus.OutOfFrame)]
+    [TestCase("E17;A20", 1967, BreakpointFrameStatus.OutOfFrame)]
+    [TestCase("E18;A20", 2056, BreakpointFrameStatus.InFrame)]
+    [TestCase("E20;A20", 2242, BreakpointFrameStatus.InFrame)]
+    public void ResolveFusionTranscripts_Eml4AlkVariantsFromEnsemblGff3(string junction, int codingBases5, BreakpointFrameStatus frame)
+    {
+        FusionTranscriptPair p = EmlAlkPair(junction, "ENST00000318522", "ENST00000389048");
+        Assert.Multiple(() =>
+        {
+            Assert.That(p.FrameStatus, Is.EqualTo(frame));
+            Assert.That((p.Breakpoint.Site5Prime, p.Breakpoint.Site3Prime), Is.EqualTo((BreakpointSite.Cds, BreakpointSite.Cds)));
+            Assert.That((p.Breakpoint.FivePrimeCodingBases, p.Breakpoint.ThreePrimeStartPhase, p.Breakpoint.ThreePrimeCodingBases, p.Breakpoint.FivePrimeStopCodonRetained),
+                Is.EqualTo((codingBases5, 3172 % 3, 4863 - 3 - 3172, false)));
+            Assert.That((p.FivePrimeCdsLength, p.ThreePrimeCdsOffset), Is.EqualTo((codingBases5, 3172)));
+            Assert.That((p.FivePrime.IsCanonical, p.ThreePrime!.IsCanonical), Is.EqualTo((true, true)));
+        });
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_AnnotationOnlyFrameAgreesWithArribaForCompleteIsoformsAtTheClinicalJunctions()
+    {
+        // ENST00000453137 / ENST00000431873 are 5'-incomplete (see the next test); all other isoforms agree without sequence.
+        List<string[]> rows = EmlAlk.Value["P"].Select(l => l.Split('\t')).Where(f => f[0][0] == 'E' && f[2] is "ENST00000389048" or "ENST00000618119").ToList();
+        Assert.That(rows, Has.Count.EqualTo(8 * 3 * 2));
+        foreach (string[] e in rows)
+        {
+            Assert.That(Name(EmlAlkPair(e[0], e[1], e[2]).FrameStatus), Is.EqualTo(e[3]), string.Join(' ', e));
+        }
+    }
+
+    [Test]
+    public void BuildFusionGeneAnnotation_ReferenceRevealsIncompleteCdsThatEnsemblGff3DoesNotMark()
+    {
+        // ENST00000453137: phase 0, no tag in the GFF3, but the CDS starts with TCC (29223394..29223392 on the reverse strand) -> no reading frame, Arriba: out-of-frame at E13;A20.
+        string expected = EmlAlk.Value["P"].Select(l => l.Split('\t')).Single(f => f[0] == "E13;A20" && f[1] == "ENST00000318522" && f[2] == "ENST00000453137")[3];
+        string? FirstCodonOnly(string contig, long start, long end) => new(Enumerable.Range(0, (int)(end - start + 1)).Select(i => "GGA"[(int)((start + i - 29223392 + 3000000000) % 3)]).ToArray());
+        FusionTranscriptPair assumed = EmlAlkPair("E13;A20", "ENST00000318522", "ENST00000453137");
+        FusionTranscriptPair verified = EmlAlkPair("E13;A20", "ENST00000318522", "ENST00000453137", FirstCodonOnly);
+        Assert.Multiple(() =>
+        {
+            Assert.That(expected, Is.EqualTo("out-of-frame"));
+            Assert.That((assumed.ThreePrime!.HasStartCodon, verified.ThreePrime!.HasStartCodon), Is.EqualTo(((bool?)true, (bool?)false)));
+            Assert.That(verified.Breakpoint.ThreePrimeCodingBases, Is.Zero);
+            Assert.That(AnalyzeBreakpoint(verified.Breakpoint with { FivePrimeCodingBases = 1489 }).FrameStatus, Is.EqualTo(BreakpointFrameStatus.OutOfFrame));
+        });
+    }
+
+    #endregion
+
+    #region Loading GTF and GFF3
+
+    private const string GtfAttributes = "gene_id \"ENSG01.4\"; transcript_id \"ENST01.2\"; gene_name \"AAA\";";
+
+    private static string Row(string type, long start, long end, string attributes, char strand = '+', string phase = ".") => $"chr1\tsrc\t{type}\t{start}\t{end}\t.\t{strand}\t{phase}\t{attributes}";
+
+    private static FusionTranscript Single(FusionGeneAnnotation annotation) => annotation.Genes.Single().Transcripts.Single();
+
+    // Exons 101-130, 201-230; 24 coding bases (22 + 2) and the stop codon behind them: a GFF3 CDS of 9 codons.
+    [TestCase('+')]
+    [TestCase('-')]
+    public void BuildFusionGeneAnnotation_GtfAndGff3GiveTheSameCodingBounds(char strand)
+    {
+        bool plus = strand == '+';
+        string[] gtf =
+        [
+            Row("exon", 101, 130, GtfAttributes, strand), Row("exon", 201, 230, GtfAttributes, strand),
+            Row("CDS", plus ? 109 : 129, 130, GtfAttributes, strand, "0"), Row("CDS", 201, plus ? 202 : 222, GtfAttributes, strand, "0"),
+            Row("stop_codon", plus ? 203 : 126, plus ? 205 : 128, GtfAttributes, strand), Row("start_codon", plus ? 109 : 220, plus ? 111 : 222, GtfAttributes, strand),
+        ];
+        string[] gff3 =
+        [
+            "##gff-version 3", Row("gene", 101, 230, "ID=gene:ENSG01;Name=AAA;gene_id=ENSG01", strand), Row("mRNA", 101, 230, "ID=transcript:ENST01;Parent=gene:ENSG01;transcript_id=ENST01", strand),
+            Row("exon", 101, 130, "Parent=transcript:ENST01", strand), Row("exon", 201, 230, "Parent=transcript:ENST01", strand),
+            Row("CDS", plus ? 109 : 126, 130, "Parent=transcript:ENST01", strand, "0"), Row("CDS", 201, plus ? 205 : 222, "Parent=transcript:ENST01", strand, "0"),
+        ];
+        FusionTranscript a = Single(BuildFusionGeneAnnotation(ParseGtf(gtf))), b = Single(BuildFusionGeneAnnotation(GffParser.ParseGff3(gff3)));
+        FusionExon[] expected = plus ? [new(101, 130, 109, 130), new(201, 230, 201, 202)] : [new(101, 130, 129, 130), new(201, 230, 201, 222)];
+        long[] stop = plus ? [203, 204, 205] : [126, 127, 128];
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.Exons, Is.EqualTo(expected));
+            Assert.That(b.Exons, Is.EqualTo(expected));
+            Assert.That(a.StopCodon, Is.EqualTo(stop));
+            Assert.That(b.StopCodon, Is.EqualTo(stop));
+            Assert.That((a.HasStartCodon, b.HasStartCodon), Is.EqualTo(((bool?)true, (bool?)true)));
+            Assert.That((a.TranscriptId, b.TranscriptId, a.CodingLength), Is.EqualTo(("ENST01.2", "ENST01", 24L)));
+        });
+    }
+
+    [TestCase('+', new long[] { 130, 201, 202 }, 129L)]
+    [TestCase('-', new long[] { 129, 130, 201 }, 202L)]
+    public void BuildFusionGeneAnnotation_Gff3StopCodonSplitByAnIntronIsCutFromBothExons(char strand, long[] stop, long lastCodingBase)
+    {
+        bool plus = strand == '+';
+        FusionTranscript t = Single(BuildFusionGeneAnnotation(GffParser.ParseGff3(
+        [
+            "##gff-version 3", Row("mRNA", 101, 230, "ID=t1;Name=AAA", strand), Row("exon", 101, 130, "Parent=t1", strand), Row("exon", 201, 230, "Parent=t1", strand),
+            Row("CDS", plus ? 115 : 129, 130, "Parent=t1", strand, "0"), Row("CDS", 201, plus ? 202 : 216, "Parent=t1", strand, "0"),
+        ])));
+        Assert.Multiple(() =>
+        {
+            Assert.That(t.StopCodon, Is.EqualTo(stop));
+            Assert.That(plus ? t.Exons[0].CodingEnd : t.Exons[1].CodingStart, Is.EqualTo(lastCodingBase));
+            Assert.That(t.Exons[plus ? 1 : 0].IsCoding, Is.False);
+        });
+    }
+
+    [Test]
+    public void BuildFusionGeneAnnotation_IncompleteCdsHasNoStopCodon()
+    {
+        FusionTranscript Load(long cdsEnd, string extra, Func<string, long, long, string?>? reference = null, string transcriptTags = "") => Single(BuildFusionGeneAnnotation(GffParser.ParseGff3(
+            ["##gff-version 3", Row("mRNA", 101, 200, "ID=t1" + transcriptTags), Row("exon", 101, 200, "Parent=t1"), Row("CDS", 111, cdsEnd, "Parent=t1" + extra, phase: "0")]), referenceSequence: reference));
+
+        // Forward strand with the given codons at 111-113 (first) and 138-140 (last).
+        Func<string, long, long, string?> Codons(string first, string last) => (_, start, end) =>
+            string.Concat(Enumerable.Range((int)start, (int)(end - start + 1)).Select(p => p is >= 111 and <= 113 ? first[p - 111] : p is >= 138 and <= 140 ? last[p - 138] : 'C'));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Load(140, "").StopCodon, Is.EqualTo(new long[] { 138, 139, 140 }), "30 bases, no tag: GFF3 v1.26 convention");
+            Assert.That(Load(141, "").StopCodon, Is.Empty, "31 bases are no whole number of codons");
+            Assert.That(Load(140, ";tag=cds_end_NF").StopCodon, Is.Empty);
+            Assert.That(Load(140, ";tag=cds_start_NF").HasStartCodon, Is.False);
+            Assert.That(Load(140, "", transcriptTags: ";tag=basic,cds_end_NF,cds_start_NF") is { HasStartCodon: false, StopCodon.Count: 0 }, Is.True, "tags of the transcript record (Ensembl GFF3)");
+            Assert.That(Load(140, "", Codons("ATG", "TGA")) is { HasStartCodon: true, StopCodon.Count: 3 }, Is.True);
+            Assert.That(Load(140, "", Codons("CTG", "CAA")) is { HasStartCodon: false, StopCodon.Count: 0, CodingLength: 30 }, Is.True);
+            Assert.That(Load(140, "", (_, _, _) => null) is { HasStartCodon: true, StopCodon.Count: 3 }, Is.True, "unknown contig: annotation only");
+        });
+    }
+
+    [Test]
+    public void BuildFusionGeneAnnotation_CdsConventionCanBeOverridden()
+    {
+        string[] gtf = [Row("exon", 101, 200, GtfAttributes), Row("CDS", 111, 140, GtfAttributes, phase: "0")];
+        Assert.Multiple(() =>
+        {
+            Assert.That(Single(BuildFusionGeneAnnotation(ParseGtf(gtf))).CodingLength, Is.EqualTo(30));
+            Assert.That(Single(BuildFusionGeneAnnotation(ParseGtf(gtf), cdsIncludesStopCodon: true)).CodingLength, Is.EqualTo(27));
+            Assert.That(Single(BuildFusionGeneAnnotation(ParseGtf(gtf))).HasStartCodon, Is.Null, "no start_codon records: unknown");
+        });
+    }
+
+    [Test]
+    public void BuildFusionGeneAnnotation_Gff3ExonSharedByIsoforms()
+    {
+        FusionGene gene = BuildFusionGeneAnnotation(GffParser.ParseGff3(
+        [
+            "##gff-version 3", Row("gene", 101, 300, "ID=g1;Name=AAA"), Row("mRNA", 101, 300, "ID=t1;Parent=g1"), Row("mRNA", 101, 300, "ID=t2;Parent=g1"),
+            Row("exon", 101, 150, "Parent=t1,t2"), Row("exon", 201, 220, "Parent=t1"), Row("exon", 251, 300, "Parent=t1,t2"),
+        ])).Genes.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That((gene.GeneName, gene.GeneId, gene.Start, gene.End, gene.IsProteinCoding), Is.EqualTo(("AAA", "g1", 101L, 300L, false)));
+            Assert.That(gene.Transcripts.Select(t => (t.TranscriptId, t.Exons.Count)), Is.EqualTo(new[] { ("t1", 3), ("t2", 2) }));
+        });
+    }
+
+    [Test]
+    public void BuildFusionGeneAnnotation_DropsGiantGenesAndMalformedGencodeTranscriptsLikeArriba()
+    {
+        // read_annotation_gtf: genes > 3 Mb are non-unique identifiers; six erroneous GENCODE transcripts are removed.
+        FusionGeneAnnotation annotation = BuildFusionGeneAnnotation(ParseGtf(
+        [
+            Row("exon", 100, 200, "gene_id \"g1\"; transcript_id \"t1\"; gene_name \"BIG\";"), Row("exon", 3000101, 3000200, "gene_id \"g1\"; transcript_id \"t2\"; gene_name \"BIG\";"),
+            Row("exon", 100, 200, "gene_id \"g2\"; transcript_id \"t3\"; gene_name \"FITS\";"), Row("exon", 3000001, 3000100, "gene_id \"g2\"; transcript_id \"t4\"; gene_name \"FITS\";"),
+            "chr4\tsrc\texon\t100\t200\t.\t+\t.\tgene_id \"g3\"; transcript_id \"ENST00000507166.1\"; gene_name \"FIP1L1\";",
+            "chr4\tsrc\texon\t100\t200\t.\t+\t.\tgene_id \"g3\"; transcript_id \"ENST00000337488.11\"; gene_name \"FIP1L1\";",
+        ]));
+        Assert.Multiple(() =>
+        {
+            Assert.That(annotation.Genes.Select(g => g.GeneName), Is.EqualTo(new[] { "FITS", "FIP1L1" }));
+            Assert.That(annotation.FindGene("g3")!.Transcripts.Select(t => t.TranscriptId), Is.EqualTo(new[] { "ENST00000337488.11" }));
+            Assert.That(annotation.FindGene("BIG"), Is.Null);
+        });
+    }
+
+    #endregion
+
+    #region Orientation and validation
+
+    private static FusionGeneAnnotation TwoGenes() => BuildFusionGeneAnnotation(ParseGtf(
+    [
+        Row("exon", 101, 200, "gene_id \"a\"; transcript_id \"ta\"; gene_name \"A\";"), Row("CDS", 111, 190, "gene_id \"a\"; transcript_id \"ta\"; gene_name \"A\";", phase: "0"),
+        Row("exon", 501, 600, "gene_id \"b\"; transcript_id \"tb\"; gene_name \"B\";", '-'), Row("CDS", 511, 590, "gene_id \"b\"; transcript_id \"tb\"; gene_name \"B\";", '-', "0"),
+    ]));
+
+    // 5' gene on + keeps low coordinates (downstream); 3' gene on - keeps low coordinates (downstream).
+    [TestCase(BreakpointDirection.Downstream, BreakpointDirection.Downstream, true, true, 1)]
+    [TestCase(BreakpointDirection.Upstream, BreakpointDirection.Downstream, false, true, 0)]
+    [TestCase(BreakpointDirection.Downstream, BreakpointDirection.Upstream, true, false, 0)]
+    public void ResolveFusionTranscripts_AntisenseOrientationHasNoIsoformPairs(BreakpointDirection direction5, BreakpointDirection direction3, bool sense5, bool sense3, int pairs)
+    {
+        FusionGeneAnnotation annotation = TwoGenes();
+        FusionTranscriptResolution r = ResolveFusionTranscripts(annotation, annotation.FindGene("A")!, new("1", 150, direction5), annotation.FindGene("B")!, new("chr1", 550, direction3));
+        Assert.Multiple(() =>
+        {
+            Assert.That((r.FivePrimeSense, r.ThreePrimeSense, r.Pairs.Count), Is.EqualTo((sense5, sense3, pairs)));
+            Assert.That(r.Selected is null, Is.EqualTo(!sense5), "a sense 5' gene is always reported");
+            Assert.That(r.Selected?.ThreePrime is null, Is.EqualTo(!sense5 || !sense3));
+            Assert.That((r.Site5Prime, r.Site3Prime), Is.EqualTo((BreakpointSite.Cds, BreakpointSite.Cds)));
+            Assert.That(sense5 && sense3 || r.FrameStatus == BreakpointFrameStatus.NotPredicted, Is.True);
+        });
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_InvalidArguments()
+    {
+        FusionGeneAnnotation annotation = TwoGenes();
+        FusionGene a = annotation.FindGene("A")!, b = annotation.FindGene("B")!;
+        FusionGenomicBreakpoint p = new("chr1", 150, BreakpointDirection.Downstream), q = new("chr1", 550, BreakpointDirection.Downstream);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => BuildFusionGeneAnnotation(null!));
+            Assert.Throws<ArgumentNullException>(() => annotation.FindGene(null!));
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(null!, a, p, b, q));
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(annotation, null!, p, b, q));
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(annotation, a, p, null!, q));
+            Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p with { Chromosome = "chr2" }, b, q));
+            Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, b, q, new FusionTranscriptOptions(TranscribedSegments5Prime: [(140, 160)])));
+            Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, b, q, new FusionTranscriptOptions((_, _, _) => "A")));
+        });
+    }
+
+    #endregion
+}
