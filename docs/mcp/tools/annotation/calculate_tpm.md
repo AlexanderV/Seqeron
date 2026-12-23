@@ -18,19 +18,27 @@ Normalizes per-gene raw counts to length- and depth-adjusted expression:
 
 - **TPM** — for each gene compute a rate `rate_i = count_i / length_i`, then
   `TPM_i = rate_i / Σ rate * 1_000_000`. Across the gene set the TPM values sum to 1,000,000.
-- **FPKM** — `FPKM_i = count_i × 10^9 / (length_i × N)` where `N` is the total mapped reads.
+- **FPKM** — `FPKM_i = count_i × 10^9 / (length_i × N)` where `N` is `totalMappedReads`, or the sum of all
+  counts when it is not given.
+- **Effective length** — with `meanFragmentLength`, `length_i` is replaced by
+  `length_i − meanFragmentLength + 1` (0 when below 1, as in RSEM). A per-gene `effectiveLength` takes
+  precedence.
+
+A gene without a positive (effective) length gets TPM = FPKM = 0 and does not enter the TPM sum.
 
 When all counts are zero the denominator is undefined, so every TPM and FPKM is emitted as `0`.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L107](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L107)
+- Source: [TranscriptomeAnalyzer.cs#L142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L142)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `geneCounts` | array | Yes | Per-gene `{ geneId, rawCount, length }` |
+| `geneCounts` | array | Yes | Per-gene `{ geneId, rawCount, length, effectiveLength? }`; `rawCount` finite and ≥ 0 |
+| `meanFragmentLength` | number | No | Mean fragment length of the library (≥ 1) |
+| `totalMappedReads` | number | No | Total mapped reads `N` for FPKM |
 
 ## Output Schema
 
@@ -44,6 +52,8 @@ When all counts are zero the denominator is undefined, so every TPM and FPKM is 
 |------|---------|
 | 1001 | geneCounts cannot be null |
 | 1001 | geneCounts cannot be empty |
+| 1001 | Counts must be finite and non-negative |
+| 1001 | The mean fragment length must be finite and at least 1 |
 
 ## Examples
 

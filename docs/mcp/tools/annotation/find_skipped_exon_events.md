@@ -20,7 +20,7 @@ are skipped (undefined PSI). Delta-PSI is 0 because this is a single-sample meas
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L948](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L948)
+- Source: [TranscriptomeAnalyzer.cs#L1103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1103)
 
 ## Input Schema
 

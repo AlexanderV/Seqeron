@@ -21,7 +21,7 @@ an enrichment score (> 1 = enriched), a p-value, and the overlapping gene IDs.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L636](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L636)
+- Source: [TranscriptomeAnalyzer.cs#L791](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L791)
 
 ## Input Schema
 

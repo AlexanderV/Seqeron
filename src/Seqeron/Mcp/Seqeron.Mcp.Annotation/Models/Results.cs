@@ -964,8 +964,8 @@ public record FindMicrohomologyResult(int MicrohomologyLength, string Sequence);
 // TranscriptomeAnalyzer — shared / input DTOs
 // ================================
 
-/// <summary>Raw count input for TPM/FPKM quantification.</summary>
-public record GeneCountInputDto(string GeneId, double RawCount, int Length);
+/// <summary>Raw count input for TPM/FPKM quantification; <c>EffectiveLength</c> replaces <c>Length</c> in the formulas when given.</summary>
+public record GeneCountInputDto(string GeneId, double RawCount, int Length, double? EffectiveLength = null);
 
 /// <summary>Per-gene expression record (TPM, FPKM, raw count, length).</summary>
 public record GeneExpressionDto(
@@ -1098,7 +1098,8 @@ public record CalculateTpmResult(IReadOnlyList<GeneExpressionDto> Expressions);
 public record QuantileNormalizeResult(IReadOnlyList<IReadOnlyList<double>> Normalized);
 
 /// <summary>Result of log2_transform.</summary>
-public record Log2TransformResult(IReadOnlyList<double> Transformed);
+public record Log2TransformResult(
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] IReadOnlyList<double> Transformed);
 
 /// <summary>Result of differential_expression.</summary>
 public record DifferentialExpressionResult(IReadOnlyList<DifferentialExpressionDto> Results);

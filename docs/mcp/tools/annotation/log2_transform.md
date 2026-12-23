@@ -15,11 +15,12 @@ Apply log2(x + pseudocount) to each value.
 ## Description
 
 Applies `log2(value + pseudocount)` to each input value. The pseudocount (default 1) avoids `log(0)` and
-stabilizes the variance of count-like expression data.
+stabilizes the variance of count-like expression data. A sum of 0 is returned as `"-Infinity"` and a negative
+sum as `"NaN"` (strings, because JSON has no such numbers).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L232](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L232)
+- Source: [TranscriptomeAnalyzer.cs#L389](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L389)
 
 ## Input Schema
 
@@ -32,7 +33,7 @@ stabilizes the variance of count-like expression data.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `transformed` | number[] | `log2(value + pseudocount)` per input |
+| `transformed` | (number \| string)[] | `log2(value + pseudocount)` per input |
 
 ## Errors
 

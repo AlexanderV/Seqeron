@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.ClusterGenesByExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1138",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1293",
   "description": "Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation.",
   "inputSchema": {
     "type": "object",

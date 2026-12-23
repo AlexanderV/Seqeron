@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.FindSkippedExonEvents",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L948",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1103",
   "description": "Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events.",
   "inputSchema": {
     "type": "object",

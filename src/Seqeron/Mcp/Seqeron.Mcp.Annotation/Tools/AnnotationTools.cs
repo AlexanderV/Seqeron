@@ -2843,17 +2843,25 @@ public partial class AnnotationTools
 
     /// <summary>Compute Transcripts-Per-Million (and FPKM) from raw counts and gene lengths.</summary>
     [McpServerTool(Name = "calculate_tpm", Title = "Transcriptome — Calculate TPM", ReadOnly = true)]
-    [Description("Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths.")]
+    [Description("Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. Optionally corrects for the fragment length (effective length = length - meanFragmentLength + 1, or a per-gene effectiveLength). A gene without a positive (effective) length gets TPM = FPKM = 0 and does not enter the TPM sum.")]
     public static CalculateTpmResult CalculateTpm(
-        [Description("Per-gene raw counts and lengths")] IReadOnlyList<GeneCountInputDto> geneCounts)
+        [Description("Per-gene raw counts (finite, >= 0), lengths and optional effective lengths")] IReadOnlyList<GeneCountInputDto> geneCounts,
+        [Description("Optional mean fragment length of the library (>= 1); used for genes without an effectiveLength")] double? meanFragmentLength = null,
+        [Description("Optional total number of mapped reads N for FPKM; default is the sum of all counts")] double? totalMappedReads = null)
     {
         ArgumentNullException.ThrowIfNull(geneCounts);
         if (geneCounts.Count == 0)
             throw new ArgumentException("geneCounts cannot be empty.", nameof(geneCounts));
 
-        var input = geneCounts.Select(g => (g.GeneId, g.RawCount, g.Length));
+        double EffectiveLength(GeneCountInputDto gene) =>
+            gene.EffectiveLength
+            ?? (meanFragmentLength is { } mean
+                ? TranscriptomeAnalyzer.CalculateEffectiveLength(gene.Length, mean)
+                : gene.Length);
+
+        var input = geneCounts.Select(g => (g.GeneId, g.RawCount, g.Length, EffectiveLength(g)));
         var expressions = TranscriptomeAnalyzer
-            .CalculateTPM(input)
+            .CalculateTPM(input, totalMappedReads)
             .Select(e => new GeneExpressionDto(e.GeneId, e.RawCount, e.TPM, e.FPKM, e.Length))
             .ToList();
         return new CalculateTpmResult(expressions);
@@ -2861,13 +2869,19 @@ public partial class AnnotationTools
 
     /// <summary>Quantile-normalize multiple expression vectors of equal length.</summary>
     [McpServerTool(Name = "quantile_normalize", Title = "Transcriptome — Quantile Normalize", ReadOnly = true)]
-    [Description("Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution.")]
+    [Description("Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. Tied values get the mean of their reference quantiles (tieMethod MeanOfQuantiles, default) or the quantile at their mean rank (QuantileAtMeanRank, as R limma/preprocessCore). Missing values are supported through missingValue.")]
     public static QuantileNormalizeResult QuantileNormalize(
-        [Description("Expression vectors per sample (all of equal length)")] IReadOnlyList<IReadOnlyList<double>> samples)
+        [Description("Expression vectors per sample (all of equal length)")] IReadOnlyList<IReadOnlyList<double>> samples,
+        [Description("Value of tied entries: MeanOfQuantiles (default) or QuantileAtMeanRank (R limma/preprocessCore)")] string tieMethod = "MeanOfQuantiles",
+        [Description("Optional number that marks a missing entry (e.g. -1); missing entries are returned as this number")] double? missingValue = null)
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Count == 0)
             throw new ArgumentException("samples cannot be empty.", nameof(samples));
+
+        if (!TryParseEnum<TranscriptomeAnalyzer.QuantileTieMethod>(tieMethod, out var ties))
+            throw new ArgumentException(
+                $"Unknown tieMethod '{tieMethod}'. Valid values: {string.Join(", ", Enum.GetNames<TranscriptomeAnalyzer.QuantileTieMethod>())}", nameof(tieMethod));
 
         int expectedLength = samples[0]?.Count ?? 0;
         for (int i = 0; i < samples.Count; i++)
@@ -2881,15 +2895,17 @@ public partial class AnnotationTools
         }
 
         var normalized = TranscriptomeAnalyzer
-            .QuantileNormalize(samples.Select(s => (IEnumerable<double>)s))
-            .Select(v => (IReadOnlyList<double>)v.ToList())
+            .QuantileNormalize(samples.Select(s => s.Select(x => x == missingValue ? double.NaN : x)), ties)
+            .Select(v => (IReadOnlyList<double>)v
+                .Select(x => double.IsNaN(x) && missingValue is { } marker ? marker : x)
+                .ToList())
             .ToList();
         return new QuantileNormalizeResult(normalized);
     }
 
     /// <summary>Log2-transform values with a pseudocount.</summary>
     [McpServerTool(Name = "log2_transform", Title = "Transcriptome — Log2 Transform", ReadOnly = true)]
-    [Description("Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data).")]
+    [Description("Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data). A sum of 0 is returned as \"-Infinity\" and a negative sum as \"NaN\".")]
     public static Log2TransformResult Log2Transform(
         [Description("Values to transform")] IReadOnlyList<double> values,
         [Description("Pseudocount added before taking log2 (avoids log(0))")] double pseudocount = 1.0)

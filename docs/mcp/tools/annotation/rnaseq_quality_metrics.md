@@ -20,7 +20,7 @@ non-zero read count. Rates are 0 when their denominator is 0.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1222)
+- Source: [TranscriptomeAnalyzer.cs#L1377](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1377)
 
 ## Input Schema
 

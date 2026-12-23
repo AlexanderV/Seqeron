@@ -21,7 +21,7 @@ when the ranked list contains all or none of the set (no meaningful walk).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L695](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L695)
+- Source: [TranscriptomeAnalyzer.cs#L850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L850)
 
 ## Input Schema
 

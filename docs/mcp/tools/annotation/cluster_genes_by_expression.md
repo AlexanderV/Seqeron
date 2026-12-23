@@ -21,7 +21,7 @@ correlation, a representative gene, and (placeholder) enriched functions.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1138](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1138)
+- Source: [TranscriptomeAnalyzer.cs#L1293](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1293)
 
 ## Input Schema
 

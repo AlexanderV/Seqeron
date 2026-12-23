@@ -97,146 +97,301 @@ public static class TranscriptomeAnalyzer
     // FPKM_i = X_i * 10^9 / (l_i * N). Source: Zhao, Ye & Stanton (2020); Pimentel (2014).
     private const double FpkmScalingFactor = 1_000_000_000.0;
 
+    // An effective length below one position means that the transcript cannot produce a fragment.
+    // Source: RSEM manual page (rsem-calculate-expression, 'effective_length').
+    private const double MinEffectiveLength = 1.0;
+
+    // Observed values needed before a sample with gaps defines a quantile function (limma refuses fewer).
+    private const int MinObservedValuesWithGaps = 2;
+
     /// <summary>
-    /// Calculates TPM (Transcripts Per Million) from raw counts.
+    /// Value given to equal values of one sample by <see cref="QuantileNormalize"/>.
+    /// The two rules differ only for three or more tied values (or two when values are missing).
     /// </summary>
+    public enum QuantileTieMethod
+    {
+        /// <summary>
+        /// Mean of the reference quantiles of the tied ranks. This is the rule stated by Wikipedia
+        /// ("Quantile normalization") and used by the Python package <c>qnorm</c>.
+        /// </summary>
+        MeanOfQuantiles,
+
+        /// <summary>
+        /// Reference quantile at the mean of the tied ranks. This is what the R packages
+        /// <c>preprocessCore</c> (Bolstad) and <c>limma</c> (<c>ties=TRUE</c>) compute.
+        /// </summary>
+        QuantileAtMeanRank
+    }
+
+    /// <summary>
+    /// Calculates TPM (Transcripts Per Million) and FPKM from raw counts and annotated lengths.
+    /// </summary>
+    /// <param name="geneCounts">Gene id, read/fragment count (finite, ≥ 0) and transcript length in bases.</param>
+    /// <param name="totalMappedReads">
+    /// N of the FPKM formula. When omitted, the sum of all counts is used. It does not affect TPM.
+    /// </param>
     /// <remarks>
     /// TPM_i = (X_i / l_i) / Σ_j(X_j / l_j) × 10^6, so TPM values within a sample sum to 10^6.
+    /// A gene with a non-positive length has no defined rate: its TPM and FPKM are 0 and it does not enter
+    /// the sum. When no gene has a positive rate, every TPM and FPKM is 0.
+    /// The annotated length is used as is; to correct for the fragment length use the overload that takes
+    /// effective lengths, together with <see cref="CalculateEffectiveLength"/>.
     /// Source: Zhao, Ye &amp; Stanton (2020) RNA; Wagner, Kin &amp; Lynch (2012) Theory in Biosciences.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A count or the read total is negative, NaN or infinite.</exception>
     public static IEnumerable<GeneExpression> CalculateTPM(
-        IEnumerable<(string GeneId, double RawCount, int Length)> geneCounts)
+        IEnumerable<(string GeneId, double RawCount, int Length)> geneCounts,
+        double? totalMappedReads = null)
     {
-        var geneList = geneCounts.ToList();
+        ArgumentNullException.ThrowIfNull(geneCounts);
+        return CalculateTPM(
+            geneCounts.Select(g => (g.GeneId, g.RawCount, g.Length, EffectiveLength: (double)g.Length)),
+            totalMappedReads);
+    }
 
-        if (geneList.Count == 0)
-            yield break;
+    /// <summary>
+    /// Calculates TPM and FPKM from raw counts and effective transcript lengths.
+    /// </summary>
+    /// <param name="geneCounts">
+    /// Gene id, count, annotated length (reported back only) and effective length (used in both formulas),
+    /// for example from <see cref="CalculateEffectiveLength"/> or from a quantification tool.
+    /// </param>
+    /// <param name="totalMappedReads">N of the FPKM formula; the sum of all counts when omitted.</param>
+    /// <remarks>
+    /// Same formulas as the annotated-length overload with l_i replaced by the effective length. A gene whose
+    /// effective length is ≤ 0 gets TPM = FPKM = 0 and does not enter the sum (RSEM manual page).
+    /// Source: Pachter (2011) arXiv:1104.3889 eq. 13; Pimentel (2014) "What the FPKM?".
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A count or the read total is negative, NaN or infinite, or an effective length is NaN or infinite.
+    /// </exception>
+    public static IEnumerable<GeneExpression> CalculateTPM(
+        IEnumerable<(string GeneId, double RawCount, int Length, double EffectiveLength)> geneCounts,
+        double? totalMappedReads = null)
+    {
+        ArgumentNullException.ThrowIfNull(geneCounts);
+        if (totalMappedReads is { } total)
+            RequireNonNegativeFinite(total, nameof(totalMappedReads));
 
-        // Reads-per-kilobase-equivalent rate = count / length for each gene (X_i / l_i).
-        var rates = geneList
-            .Select(g => (g.GeneId, g.RawCount, g.Length, Rate: g.RawCount / Math.Max(g.Length, 1)))
+        var genes = geneCounts.ToList();
+        foreach (var gene in genes)
+        {
+            RequireNonNegativeFinite(gene.RawCount, nameof(geneCounts));
+            RequireFinite(gene.EffectiveLength, nameof(geneCounts));
+        }
+
+        // Count per base (X_i / l_i); undefined, and therefore left out, without a positive length.
+        var rates = genes.Select(g => g.EffectiveLength > 0 ? g.RawCount / g.EffectiveLength : 0.0).ToArray();
+        double sumRates = rates.Sum();
+        double n = totalMappedReads ?? genes.Sum(g => g.RawCount);
+
+        return genes
+            .Select((g, i) => new GeneExpression(
+                g.GeneId,
+                g.RawCount,
+                // All rates zero: TPM is 0/0 (undefined); emit 0.
+                TPM: sumRates > 0 ? rates[i] / sumRates * TpmScalingFactor : 0,
+                FPKM: CalculateFPKM(g.RawCount, g.EffectiveLength, n),
+                g.Length))
             .ToList();
+    }
 
-        double sumRates = rates.Sum(r => r.Rate);
-        double totalReads = geneList.Sum(g => g.RawCount);
+    /// <summary>
+    /// Effective length of a transcript: the mean number of positions at which a fragment can start,
+    /// l − μ + 1, or 0 when that is below 1.
+    /// </summary>
+    /// <param name="length">Transcript length in bases.</param>
+    /// <param name="meanFragmentLength">Mean fragment length μ of the library (finite, ≥ 1).</param>
+    /// <remarks>
+    /// Source: RSEM manual page (definition and the "less than 1 is set to 0" rule); Pimentel (2014).
+    /// Sequence and positional bias are not modelled; pass bias-corrected effective lengths of a
+    /// quantification tool to <c>CalculateTPM</c> directly if they are available.
+    /// </remarks>
+    public static double CalculateEffectiveLength(int length, double meanFragmentLength)
+    {
+        if (!double.IsFinite(meanFragmentLength) || meanFragmentLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(meanFragmentLength), meanFragmentLength,
+                "The mean fragment length must be finite and at least 1.");
 
-        // Degenerate denominator (all counts zero): TPM is 0/0 (undefined); emit 0 for every gene.
-        if (sumRates == 0)
-        {
-            foreach (var gene in geneList)
-            {
-                yield return new GeneExpression(gene.GeneId, gene.RawCount, 0, 0, gene.Length);
-            }
-            yield break;
-        }
-
-        foreach (var (geneId, rawCount, length, rate) in rates)
-        {
-            double tpm = (rate / sumRates) * TpmScalingFactor;
-            double fpkm = CalculateFPKM(rawCount, length, totalReads);
-
-            yield return new GeneExpression(geneId, rawCount, tpm, fpkm, length);
-        }
+        double effectiveLength = length - meanFragmentLength + 1;
+        return effectiveLength < MinEffectiveLength ? 0 : effectiveLength;
     }
 
     /// <summary>
     /// Calculates FPKM (Fragments Per Kilobase of transcript per Million mapped reads) for a single gene.
     /// </summary>
-    /// <param name="rawCount">Number of reads/fragments mapped to the transcript (X_i).</param>
-    /// <param name="length">Transcript length in bases (l_i); must be positive.</param>
-    /// <param name="totalReads">Total mapped reads/fragments in the sample (N); must be positive.</param>
+    /// <param name="rawCount">Number of reads/fragments mapped to the transcript (X_i); finite, ≥ 0.</param>
+    /// <param name="length">Transcript length in bases (l_i).</param>
+    /// <param name="totalReads">Total mapped reads/fragments in the sample (N).</param>
     /// <returns>FPKM_i = X_i × 10^9 / (l_i × N); 0 when length or totalReads is non-positive.</returns>
     /// <remarks>Source: Zhao, Ye &amp; Stanton (2020) RNA; Mortazavi et al. (2008) Nat Methods; Pimentel (2014).</remarks>
-    public static double CalculateFPKM(double rawCount, int length, double totalReads)
+    /// <exception cref="ArgumentOutOfRangeException">The count is negative, NaN or infinite, or N is NaN or infinite.</exception>
+    public static double CalculateFPKM(double rawCount, int length, double totalReads) =>
+        CalculateFPKM(rawCount, (double)length, totalReads);
+
+    /// <summary>
+    /// Calculates FPKM for a single gene from its effective length (see <see cref="CalculateEffectiveLength"/>).
+    /// </summary>
+    /// <inheritdoc cref="CalculateFPKM(double, int, double)"/>
+    /// <param name="rawCount">Number of reads/fragments mapped to the transcript (X_i); finite, ≥ 0.</param>
+    /// <param name="effectiveLength">Effective transcript length.</param>
+    /// <param name="totalReads">Total mapped reads/fragments in the sample (N).</param>
+    public static double CalculateFPKM(double rawCount, double effectiveLength, double totalReads)
     {
-        // Length and total mapped reads must be positive; otherwise FPKM is undefined → 0.
-        if (length <= 0 || totalReads <= 0)
+        RequireNonNegativeFinite(rawCount, nameof(rawCount));
+        RequireFinite(effectiveLength, nameof(effectiveLength));
+        RequireFinite(totalReads, nameof(totalReads));
+
+        // Without a positive length and read total FPKM is undefined → 0.
+        if (effectiveLength <= 0 || totalReads <= 0)
             return 0;
 
-        // FPKM = (reads * 10^9) / (length * total mapped reads).
-        return (rawCount * FpkmScalingFactor) / (length * totalReads);
+        return (rawCount * FpkmScalingFactor) / (effectiveLength * totalReads);
+    }
+
+    private static void RequireNonNegativeFinite(double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(parameterName, value, "Counts must be finite and non-negative.");
+    }
+
+    private static void RequireFinite(double value, string parameterName)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(parameterName, value, "The value must be finite.");
     }
 
     /// <summary>
     /// Normalizes expression values across samples using quantile normalization (Bolstad et al. 2003).
     /// </summary>
+    /// <param name="samples">One value vector per sample; all must have the same length. NaN marks a missing value.</param>
+    /// <param name="tieMethod">Value given to equal values of one sample.</param>
+    /// <returns>One vector per sample with the original positions kept. Missing values stay NaN.</returns>
     /// <remarks>
-    /// Each sample (column) is sorted; the mean across samples at each rank is computed; the rank means
-    /// are placed back at each value's original position. Values tied within a sample receive the mean of
-    /// the rank means they would otherwise span (tie-average rule).
-    /// Source: Wikipedia "Quantile normalization" (citing Bolstad, Irizarry, Astrand &amp; Speed, 2003).
-    /// All samples must share the same length; the first sample defines the length.
+    /// Each sample is sorted; the mean across samples at each rank gives the reference quantiles, which are
+    /// placed back at the positions of the values they replace.
+    /// A sample with missing values is treated as missing at random: its n observed values are spread evenly
+    /// over the N ranks by linear interpolation, both when the reference is built and when it is read back.
+    /// This gives the same numbers as R <c>limma::normalizeQuantiles</c> and
+    /// <c>preprocessCore::normalize.quantiles</c> (with <see cref="QuantileTieMethod.QuantileAtMeanRank"/>).
+    /// Sources: Bolstad, Irizarry, Åstrand &amp; Speed (2003); Wikipedia "Quantile normalization" (tie rule);
+    /// limma and preprocessCore reference manuals (missing values).
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The samples differ in length, or a sample with missing values has fewer than two observed values.
+    /// </exception>
     public static IEnumerable<IReadOnlyList<double>> QuantileNormalize(
-        IEnumerable<IEnumerable<double>> samples)
+        IEnumerable<IEnumerable<double>> samples,
+        QuantileTieMethod tieMethod = QuantileTieMethod.MeanOfQuantiles)
     {
-        var sampleList = samples.Select(s => s.ToList()).ToList();
+        ArgumentNullException.ThrowIfNull(samples);
+        if (!Enum.IsDefined(tieMethod))
+            throw new ArgumentOutOfRangeException(nameof(tieMethod), tieMethod, "Unknown tie method.");
 
-        if (sampleList.Count == 0)
-            yield break;
+        var values = samples.Select(s => s.ToArray()).ToList();
+        if (values.Count == 0 || values.All(v => v.Length == 0))
+            return Enumerable.Empty<IReadOnlyList<double>>();
 
-        int geneCount = sampleList[0].Count;
-        int sampleCount = sampleList.Count;
+        int geneCount = values[0].Length;
+        if (values.Any(v => v.Length != geneCount))
+            throw new ArgumentException("All samples must have the same length.", nameof(samples));
 
-        if (geneCount == 0)
-            yield break;
+        // A single sample is its own reference (limma returns it unchanged as well).
+        if (values.Count == 1)
+            return new IReadOnlyList<double>[] { values[0] };
 
-        // Mean of each sample's sorted values at each rank (lowest rank 0 .. highest).
-        var rankMeans = new double[geneCount];
+        // Observed positions of each sample in ascending order of their value.
+        var orders = values.Select(ObservedPositionsByValue).ToList();
+        if (orders.Any(o => o.Length < geneCount && o.Length < MinObservedValuesWithGaps))
+            throw new ArgumentException(
+                $"A sample with missing values needs at least {MinObservedValuesWithGaps} observed values.",
+                nameof(samples));
+
+        var reference = new double[geneCount];
+        for (int s = 0; s < values.Count; s++)
+        {
+            var sorted = Array.ConvertAll(orders[s], position => values[s][position]);
+            for (int rank = 0; rank < geneCount; rank++)
+                reference[rank] += InterpolateAt(sorted, RescaleRank(rank, geneCount, sorted.Length));
+        }
         for (int rank = 0; rank < geneCount; rank++)
+            reference[rank] /= values.Count;
+
+        return values
+            .Select((v, s) => (IReadOnlyList<double>)AssignReferenceQuantiles(v, orders[s], reference, tieMethod))
+            .ToList();
+    }
+
+    private static int[] ObservedPositionsByValue(double[] sample) =>
+        Enumerable.Range(0, sample.Length)
+            .Where(position => !double.IsNaN(sample[position]))
+            .OrderBy(position => sample[position])
+            .ToArray();
+
+    private static double[] AssignReferenceQuantiles(
+        double[] sample, int[] order, double[] reference, QuantileTieMethod tieMethod)
+    {
+        double QuantileAtRank(double rank) =>
+            InterpolateAt(reference, RescaleRank(rank, order.Length, reference.Length));
+
+        var normalized = new double[sample.Length];
+        Array.Fill(normalized, double.NaN);
+
+        int first = 0;
+        while (first < order.Length)
         {
-            double sum = 0;
-            foreach (var sample in sampleList)
+            int last = first;
+            while (last + 1 < order.Length && sample[order[last + 1]] == sample[order[first]])
+                last++;
+
+            double quantile;
+            if (tieMethod == QuantileTieMethod.QuantileAtMeanRank)
             {
-                sum += sample.OrderBy(x => x).ElementAt(rank);
+                quantile = QuantileAtRank((first + last) / 2.0);
             }
-            rankMeans[rank] = sum / sampleCount;
+            else
+            {
+                double sum = 0;
+                for (int rank = first; rank <= last; rank++)
+                    sum += QuantileAtRank(rank);
+                quantile = sum / (last - first + 1);
+            }
+
+            for (int rank = first; rank <= last; rank++)
+                normalized[order[rank]] = quantile;
+
+            first = last + 1;
         }
 
-        // Assign rank means back to original positions, averaging over tied runs (Bolstad tie rule).
-        foreach (var sample in sampleList)
-        {
-            // Positions ordered by value; equal values form contiguous tied runs.
-            var ordered = sample
-                .Select((val, idx) => (val, idx))
-                .OrderBy(x => x.val)
-                .ToList();
+        return normalized;
+    }
 
-            var normalized = new double[geneCount];
-            int run = 0;
-            while (run < geneCount)
-            {
-                int runEnd = run;
-                while (runEnd + 1 < geneCount && ordered[runEnd + 1].val == ordered[run].val)
-                    runEnd++;
+    /// <summary>Maps a 0-based rank among <paramref name="fromCount"/> values onto the ranks of <paramref name="toCount"/> values.</summary>
+    private static double RescaleRank(double rank, int fromCount, int toCount) =>
+        fromCount == toCount ? rank : rank * (toCount - 1) / (fromCount - 1);
 
-                // Average of the rank means spanning the tied run [run, runEnd].
-                double tieSum = 0;
-                for (int rank = run; rank <= runEnd; rank++)
-                    tieSum += rankMeans[rank];
-                double tieMean = tieSum / (runEnd - run + 1);
-
-                for (int rank = run; rank <= runEnd; rank++)
-                    normalized[ordered[rank].idx] = tieMean;
-
-                run = runEnd + 1;
-            }
-
-            yield return normalized;
-        }
+    /// <summary>Linear interpolation of <paramref name="values"/> at a fractional index.</summary>
+    private static double InterpolateAt(double[] values, double index)
+    {
+        int lower = (int)index;
+        double fraction = index - lower;
+        return fraction == 0
+            ? values[lower]
+            : (1 - fraction) * values[lower] + fraction * values[lower + 1];
     }
 
     /// <summary>
-    /// Performs log2 transformation with pseudocount.
+    /// Returns log2(value + pseudocount) for each value.
     /// </summary>
+    /// <remarks>
+    /// As in IEEE arithmetic (and R/numpy), a sum of 0 gives −∞ and a negative sum gives NaN.
+    /// </remarks>
     public static IEnumerable<double> Log2Transform(
         IEnumerable<double> values,
         double pseudocount = 1.0)
     {
-        foreach (var value in values)
-        {
-            yield return Math.Log2(value + pseudocount);
-        }
+        ArgumentNullException.ThrowIfNull(values);
+        return values.Select(value => Math.Log2(value + pseudocount));
     }
 
     #endregion

@@ -21,7 +21,7 @@ approximation, not a full SVD-based PCA.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1241](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1241)
+- Source: [TranscriptomeAnalyzer.cs#L1396](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1396)
 
 ## Input Schema
 
