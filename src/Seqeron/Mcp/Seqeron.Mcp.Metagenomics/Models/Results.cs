@@ -171,3 +171,16 @@ public record GenomeSpecificGenesResult(IReadOnlyList<GenomeSpecificGeneItem> It
 /// <summary>Result of select_phylogenetic_markers.</summary>
 public record SelectPhylogeneticMarkersResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.GeneCluster> Items);
+
+/// <summary>Beta diversity of two samples; a metric that is not defined or not computed is null.</summary>
+public record BetaDiversityResult(
+    string Sample1,
+    string Sample2,
+    double? BrayCurtis,
+    double JaccardDistance,
+    double? UniFracDistance,
+    int SharedSpecies,
+    int UniqueToSample1,
+    int UniqueToSample2,
+    double? WeightedUniFracDistance,
+    double? NormalizedWeightedUniFracDistance);

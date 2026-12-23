@@ -281,6 +281,35 @@ public class OncologyAnalyzer_AssessActionability_Tests
             "Combined order interleaves R1 above 1 and R2 below 4 (README HIGHEST_LEVEL: R1 > 1 > ... > 4 > R2).");
     }
 
+    // S7 — rows of one level keep the caller's order, as the oncokb-annotator columns do. More than 16 rows, where
+    // List<T>.Sort (introsort) used to shuffle equal levels.
+    [Test]
+    public void GetTherapyRecommendations_EqualLevels_KeepInputOrder()
+    {
+        var associations = Enumerable.Range(0, 60).Select(i => new Assoc($"D{i:00}", i % 2 == 0 ? Level.Level1 : Level.Level2)).ToArray();
+
+        var ordered = OncologyAnalyzer.GetTherapyRecommendations(new Input("GENE", "p.X1Y", associations));
+
+        Assert.That(ordered, Is.EqualTo(associations.Where(a => a.Level == Level.Level1).Concat(associations.Where(a => a.Level == Level.Level2))));
+    }
+
+    // S8 — oncokb-annotator ignores a level outside its list; LevelUtils.compareLevel ranks it last.
+    [Test]
+    public void UndefinedLevel_IsIgnored()
+    {
+        const Level undefined = (Level)99;
+        var variant = Variant(undefined, Level.Level4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CompareLevels(undefined, Level.R2), Is.LessThan(0));
+            Assert.That(OncologyAnalyzer.CompareLevels(undefined, Level.None), Is.Zero);
+            Assert.That(OncologyAnalyzer.ClassifyActionabilityLevel(variant), Is.EqualTo(Level.Level4));
+            Assert.That(OncologyAnalyzer.AssessActionability(new[] { Variant(undefined) })[0].IsActionable, Is.False);
+            Assert.That(OncologyAnalyzer.GetTherapyRecommendations(variant)[0].Level, Is.EqualTo(Level.Level4));
+        });
+    }
+
     // S6 — AssessActionability combined axis on {4, R2}: combined = Level 4 (4 > R2), resistance = R2,
     // sensitive = Level 4. Combined-order interleaving via the canonical batch method. README HIGHEST_LEVEL.
     [Test]
