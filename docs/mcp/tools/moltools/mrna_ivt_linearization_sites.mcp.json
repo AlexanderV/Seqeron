@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_linearization_sites",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.FindLinearizationSites",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L287",
+  "description": "Eligible enzymes (unique site, run-off at or after the poly(A) end), ordered: extra bases = 0 first, then blunt or 5' overhang before 3' overhang, then extra bases, then name. Default panel = all 754 REBASE enzymes. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "plasmid": {
+        "type": "string",
+        "description": "Plasmid DNA, top strand."
+      },
+      "poly_a_end": {
+        "type": "integer",
+        "description": "0-based exclusive poly(A) end."
+      },
+      "circular": {
+        "type": "boolean",
+        "description": "Circular plasmid (default true)."
+      },
+      "enzymes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Optional enzyme panel."
+      }
+    },
+    "required": [
+      "plasmid",
+      "poly_a_end"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "candidates": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Eligible assessments (fields as mrna_ivt_assess_linearization)."
+      }
+    },
+    "required": [
+      "candidates"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Plasmid cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown restriction enzyme 'X'."
+    },
+    {
+      "code": 1003,
+      "message": "poly_a_end outside 0..length."
+    }
+  ],
+  "examples": [
+    {
+      "name": "List eligible linearisation enzymes.",
+      "input": {
+        "plasmid": "(plasmid sequence)",
+        "poly_a_end": 376
+      },
+      "output": {
+        "candidates": [
+          {
+            "enzyme": "BspQI",
+            "status": "Eligible",
+            "siteCount": 1,
+            "runOffEnd": 376,
+            "extraBases": 0,
+            "overhang": "FivePrime",
+            "isTypeIIS": true,
+            "dsrna3PrimeOverhangRisk": false
+          }
+        ]
+      }
+    }
+  ]
+}
