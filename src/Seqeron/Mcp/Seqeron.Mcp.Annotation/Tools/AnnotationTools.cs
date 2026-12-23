@@ -784,12 +784,19 @@ public partial class AnnotationTools
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
         [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
-        [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("ClinVar germline classification, exact term (e.g. 'Likely pathogenic' or CLNSIG 'Pathogenic/Likely_pathogenic'); used only with useReputableSourceCriteria")] string? clinvarSignificance = null,
+        [Description("Removed: free-text labels are not interpreted. A non-empty list is rejected; use functionalStudyResult.")] IReadOnlyList<string>? functionalEvidence = null,
         [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
-        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null,
+        [Description("Result of a well-established functional study: Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive")] string? functionalStudyResult = null,
+        [Description("Strength of PS3/BS3: Supporting, Moderate, Strong (default) or VeryStrong (Brnich 2019)")] string? functionalStudyStrength = null,
+        [Description("Apply PP5/BP6 from the ClinVar classification (retired by ClinGen SVI; default false)")] bool useReputableSourceCriteria = false)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        if (functionalEvidence is { Count: > 0 })
+            throw new ArgumentException(
+                "Free-text functional evidence is not interpreted; supply functionalStudyResult (Damaging, NoDamagingEffect or Inconclusive).",
+                nameof(functionalEvidence));
 
         var pred = VariantAnnotator.PredictPathogenicity(
             FromDto(annotation),
@@ -797,9 +804,10 @@ public partial class AnnotationTools
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence,
+            ParseFunctionalEvidence(functionalStudyResult, functionalStudyStrength),
             lossOfFunctionIsKnownMechanism,
-            maxCredibleAlleleFrequency);
+            maxCredibleAlleleFrequency,
+            useReputableSourceCriteria);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -807,6 +815,23 @@ public partial class AnnotationTools
             pred.EvidenceCriteria.ToList(),
             pred.ClinicalSignificance,
             pred.IsActionable));
+    }
+
+    private static VariantAnnotator.FunctionalEvidence? ParseFunctionalEvidence(string? result, string? strength)
+    {
+        if (result is null)
+        {
+            return strength is null
+                ? null
+                : throw new ArgumentException("functionalStudyStrength needs functionalStudyResult.", nameof(strength));
+        }
+
+        if (!TryParseEnum<VariantAnnotator.FunctionalStudyOutcome>(result, out var outcome))
+            throw new ArgumentException($"Unknown functional study result '{result}'.", nameof(result));
+        var level = VariantAnnotator.EvidenceStrength.Strong;
+        if (strength is not null && !TryParseEnum(strength, out level))
+            throw new ArgumentException($"Unknown evidence strength '{strength}'.", nameof(strength));
+        return new VariantAnnotator.FunctionalEvidence(outcome, level);
     }
 
     /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>
@@ -3067,7 +3092,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");

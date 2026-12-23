@@ -172,7 +172,7 @@ public static partial class GenBankParser
     /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<GenBankRecord> ParseFile(string filePath)
     {
-        using var reader = new StreamReader(filePath);
+        using var reader = CompressedTextInput.OpenText(filePath);
         foreach (var record in ReadRecords(reader))
         {
             yield return record;

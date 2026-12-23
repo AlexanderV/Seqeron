@@ -152,6 +152,12 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 | O3 | two-sided p in both tails, down to 1e-84 | `pnbinom` of R, relative 1e-9 |
 | O4 | counts without overdispersion; caller's interval | θ at the limit |
 | O5 | invalid arguments | exceptions |
+| O6 | principal components, q = 2; same with two excluded samples | a, θ, c, p, z of the package |
+| O7 | autoencoder, q = 2 | loss of every step, θ, c, p, FDR, z of the package |
+| O8 | autoencoder with two excluded samples | loss of the first steps, θ within 1 % |
+| O9 | iteration limit and threshold; invalid control options | number of steps; exceptions |
+
+`StatisticsHelper.MinimizeLbfgsb` is tested in `StatisticsHelper_Lbfgsb_Tests` against R `optim` (no active bound, optimum at a bound, 24 of 25 variables at a bound, start outside the bounds, iteration limit, other settings).
 
 ---
 
