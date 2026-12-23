@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Seqeron.Genomics.IO;
@@ -191,5 +192,28 @@ public class BigBedReaderTests
             Assert.That(() => reader.Query("chr1", 5, 4), Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => reader.Query("chr1", -1, 4), Throws.TypeOf<ArgumentOutOfRangeException>());
         });
+    }
+
+    // A2-2: an inner B+ tree / R-tree node whose child is itself would be read 2^64 times or until memory ends.
+    [TestCase(8, TestName = "ChromosomeTreeNodeThatIsItsOwnChild_Throws")]
+    [TestCase(24, TestName = "RTreeNodeThatIsItsOwnChild_Throws")]
+    public void SelfReferencingIndexNode_Throws(int headerOffsetField)
+    {
+        var bytes = Bytes(Compressed); // little-endian
+        long tree = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(headerOffsetField));
+        bool chromosomeTree = headerOffsetField == 8;
+        long root = tree + (chromosomeTree ? 32 : 48);
+        Assert.That(bytes[root], Is.Zero, "the fixture's root is an inner node");
+        // Child offset of the first slot: after the key (chromosome tree) or the two (chrom, base) bounds (R-tree).
+        int keySize = chromosomeTree ? BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan((int)tree + 8)) : 16;
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan((int)root + 4 + keySize), root);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.That(() =>
+        {
+            using var reader = new BigBedReader(new MemoryStream(bytes));
+            _ = reader.ReadItems().ToList();
+        }, Throws.TypeOf<InvalidDataException>().With.Message.Contains("twice"));
+        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
     }
 }

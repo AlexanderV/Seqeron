@@ -961,7 +961,7 @@ public record RearrangementEventItem(
     string? TargetPosition);
 
 /// <summary>Result of <c>detect_rearrangements</c>.</summary>
-public record DetectRearrangementsResult(RearrangementEventItem[] Items);
+public record DetectRearrangementsResult(RearrangementEventItem[] Items, double BreakpointDistance = 0);
 
 /// <summary>Result of <c>compare_genomes</c>.</summary>
 public record CompareGenomesResult(

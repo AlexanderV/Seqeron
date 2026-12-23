@@ -5,7 +5,7 @@
 **Algorithm:** Breakpoint Detection from Split (soft-clipped) Reads
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -47,7 +47,10 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FindBreakpoints(splitReads, clusterTolerance, minSupport)` | StructuralVariantAnalyzer | Canonical | Clusters split-read junctions per chromosome within tolerance and reports breakpoints meeting minimum support. |
-| `RefineBreakpoint(chromosome, regionStart, regionEnd, splitReads)` | StructuralVariantAnalyzer | Refinement | Returns the consensus junction coordinate (mode, then mean tie-break) of split reads whose junction falls inside the region. |
+| `RefineBreakpoint(chromosome, regionStart, regionEnd, splitReads, clusterTolerance)` | StructuralVariantAnalyzer | Refinement | Modal junction of the best-supported junction cluster inside the region. |
+| `FindSplitReads` / `ClusterSplitReads` | StructuralVariantAnalyzer | Extraction / delegate | SAM CIGAR soft clips with clip side; clustering through `FindBreakpoints`. |
+| `FindSplitReadBreakpoints` | StructuralVariantAnalyzer | Two-sided | DELLY 2.8.5 split-read method. |
+| `AssembleBreakpointSequence` / `FindMicrohomology` | StructuralVariantAnalyzer | Junction | OLC assembly of clipped sequences; suffix/prefix overlap. |
 
 ---
 
@@ -180,3 +183,20 @@
 ## 7. Open Questions / Decisions
 
 1. Decision: minimum-support default is set to 2 (SoftSearch's documented configurable minimum) rather than its default 5, to match the sibling `ClusterSplitReads`/`DetectSVs` convention in the same class (BreakDancer -r = 2). Both are source-backed; the lower value is the established repository default and is overridable by the caller.
+2. Review 2026-12-23: left and right clips are never combined; quality is the number of supporting reads (the former `min(15n,100)` had no source); in M8-style refinement, junctions further apart than the tolerance are different breakpoints (not averaged).
+
+---
+
+## 8. Review 2026-12-23 additional cases
+
+File: `Unit/Annotation/StructuralVariantAnalyzer_SplitReads_Tests.cs`.
+
+| Area | Cases | Oracle |
+|------|-------|--------|
+| CIGAR | `=`/`X`, leading `H`, both ends clipped, SEQ `*`, invalid CIGAR, length mismatch | SAMv1; pysam 0.24.1 |
+| Clustering | opposite clip sides, delegation, best cluster in refine | SoftSearch, ClipCrop |
+| Two-sided | DEL, DUP, INV (both), TRA with chromosome order, CIGAR INS/DEL, mates counted once, averaging, filters | DELLY 2.8.5 C++ functions compiled unchanged |
+| Assembly | minOverlap boundary, majority vote, invalid input | exact strings |
+| Microhomology | longest suffix/prefix, maxLength, case | exact strings |
+
+MCP: `FindSplitReadBreakpointsTests.cs`.

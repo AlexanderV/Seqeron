@@ -566,15 +566,40 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "nsl_from_haplotypes", Title = "Population — nSL from phased haplotypes", ReadOnly = true)]
-    [Description("Number of segregating sites by length (nSL; Ferrer-Admetlla et al. 2014) at a focal SNP from phased haplotype strings, as scikit-allel nsl: SL = mean number of consecutive SNPs shared by pairs of chromosomes carrying a core allele (no EHH cutoff or gap handling; the core counts once per direction); score = ln(SL_derived / SL_ancestral), the opposite sign to iHS. Missing alleles ('.' and '?' by default) keep a pair sharing. Null when fewer than two chromosomes carry an allele or the MAF filter rejects the SNP.")]
+    [Description("Number of segregating sites by length (nSL; Ferrer-Admetlla et al. 2014) at a focal SNP from phased haplotype strings. convention scikit_allel (default, scikit-allel nsl): SL = mean number of consecutive SNPs shared by pairs of chromosomes carrying a core allele (no EHH cutoff or gap handling; the core counts once per direction); missing alleles ('.' and '?' by default) keep a pair sharing. convention selscan (selscan --nsl 3.2.0; needs positions): the trapezoid integral of the EHH curve against the SNP index (a step across a gap wider than gapScale counts gapScale/gap), at most maxExtend SNPs per side or until all chromosomes are unique, after SNPs below minMaf are removed from the panel (unless keepLowFreq); null when the core touches the chromosome end first (unless includeEdges) or a gap exceeds maxGap; haplotypes of 0/1 only. Score = ln(SL_derived / SL_ancestral), the opposite sign to iHS. Null when fewer than two chromosomes carry an allele or the MAF filter rejects the SNP.")]
     public static NslToolResult NslFromHaplotypes(
         [Description("Phased haplotypes, one string per chromosome; equal length ('0' ancestral, '1' derived at the core).")] string[] haplotypes,
         [Description("Index of the focal SNP.")] int coreIndex,
-        [Description("The score is null unless the minor allele frequency exceeds this (default 0.05; 0 reproduces scikit-allel).")] double minMaf = 0.05,
-        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("The score is null unless the minor allele frequency exceeds this (default 0.05; 0 reproduces scikit-allel). With convention selscan: selscan's --maf, a SNP is kept at equality.")] double minMaf = 0.05,
+        [Description("Characters read as missing (default \".?\"); the selscan convention accepts none.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Definition: scikit_allel (default) or selscan.")] string? convention = "scikit_allel",
+        [Description("Marker positions (strictly increasing), one per character; required for convention selscan, validated otherwise.")] int[]? positions = null,
+        [Description("selscan only: integrate to the chromosome edge when nothing stopped earlier (--trunc-ok; default false: null).")] bool includeEdges = false,
+        [Description("selscan only: keep SNPs below minMaf in the haplotype panel (--keep-low-freq; default false).")] bool keepLowFreq = false,
+        [Description("selscan only: a step across a gap wider than this counts gapScale/gap (default 20000); null disables.")] double? gapScale = 20000,
+        [Description("selscan only: null result when a gap wider than this is crossed (default 200000); null disables.")] double? maxGap = 200000,
+        [Description("selscan only: SNPs integrated on each side of the core (--max-extend-nsl, default 100); null disables.")] int? maxExtend = 100)
     {
-        var r = PopulationGeneticsAnalyzer.CalculateNsl(haplotypes, coreIndex,
-            new PopulationGeneticsAnalyzer.NslOptions { MinMaf = minMaf, MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles });
+        var parsed = NormalizeOption(convention) switch
+        {
+            "" or "scikitallel" => PopulationGeneticsAnalyzer.NslConvention.ScikitAllel,
+            "selscan" => PopulationGeneticsAnalyzer.NslConvention.Selscan,
+            _ => throw new ArgumentException($"Unknown convention '{convention}': expected scikit_allel or selscan.", nameof(convention)),
+        };
+        var options = new PopulationGeneticsAnalyzer.NslOptions
+        {
+            MinMaf = minMaf,
+            MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+            Convention = parsed,
+            IncludeEdges = includeEdges,
+            KeepLowFreq = keepLowFreq,
+            GapScale = gapScale,
+            MaxGap = maxGap,
+            MaxExtend = maxExtend,
+        };
+        var r = positions is null
+            ? PopulationGeneticsAnalyzer.CalculateNsl(haplotypes, coreIndex, options)
+            : PopulationGeneticsAnalyzer.CalculateNsl(haplotypes, positions, coreIndex, options);
         return new NslToolResult(NullIfNotFinite(r.UnstandardizedNsl), NullIfNotFinite(r.SlAncestral), NullIfNotFinite(r.SlDerived), r.DerivedAlleleFrequency);
     }
 

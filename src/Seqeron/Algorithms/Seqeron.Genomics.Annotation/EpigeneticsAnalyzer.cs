@@ -1619,8 +1619,8 @@ public static partial class EpigeneticsAnalyzer
     /// </para>
     /// <para>
     /// The reference web calculator may additionally BMIQ-normalise the whole 27K/450K array before
-    /// prediction; that step needs the complete array and is not performed here — supply already
-    /// normalised β-values.
+    /// prediction; for that path pass the complete array to the <c>normalizeBmiq</c> overload
+    /// (<see cref="CalculateEpigeneticAge(IReadOnlyDictionary{string,double},bool)"/>).
     /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
