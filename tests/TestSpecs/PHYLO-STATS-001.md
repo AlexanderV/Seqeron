@@ -87,6 +87,10 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | S1 | Default (zero) branch lengths | Length of a tree whose branch lengths are unset (0) | 0.0 | DendroPy: missing length → 0 |
+| S3 | Multifurcations, unary node, root edge | `(A:1,B:2,(C:3,D:4,E:5):6,(F:7):8):9` | 6 leaves, length 45, height 2 | Biopython 1.89, DendroPy 5.1.3 |
+| M11 | UPGMA ladder, 1100 taxa | build, write, read, measure | height n−1, length n(n−1)/2+n−1, identical round trip | UPGMA height rule |
+| M12 | 100000-level ladder | statistics without recursion | exact counts | hand computation |
+| M13 | `Right` before `Left` | no duplicated child | `InvalidOperationException` | model invariant (one node per child slot) |
 | S2 | Two-leaf tree height | `GetTreeDepth` of `(A,B)` | 1 | One edge root→leaf |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -130,7 +134,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `PhylogeneticAnalyzer_TreeStatistics_Tests.cs` | Canonical for PHYLO-STATS-001 | 13 |
+| `PhylogeneticAnalyzer_TreeStatistics_Tests.cs` | Canonical for PHYLO-STATS-001 | 17 |
 
 ### 5.5 Phase 7 Work Queue
 

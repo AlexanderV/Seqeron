@@ -33,11 +33,12 @@
     <Using Include="Seqeron.Genomics.Alignment" />
   </ItemGroup>
 
-  <!-- CC0 (public-domain) Dfam alpha-satellite consensus monomers used by
-       ChromosomeAnalyzer.AssignSuprachromosomalFamily (CHROM-CENT-001).
+  <!-- CC0 (public-domain) alpha-satellite consensus monomers used by the alpha-satellite methods of
+       ChromosomeAnalyzer: Dfam ALR/ALRa/ALRb and family-resolved monomers derived from T2T-CHM13v2.0.
        See Resources/README.md for provenance + CC0 licence. -->
   <ItemGroup>
     <EmbeddedResource Include="Resources\AlphaSatelliteReference.fasta" />
+    <EmbeddedResource Include="Resources\AlphaSatelliteFamilyReference.fasta" />
   </ItemGroup>
 
 </Project>

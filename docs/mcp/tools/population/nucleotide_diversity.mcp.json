@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNucleotideDiversity",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L205",
-  "description": "Compute nucleotide diversity π — the average pairwise per-site difference across an aligned set of equal-length sequences.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L369",
+  "description": "Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -22,7 +22,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "pi": { "type": "number", "description": "Nucleotide diversity π ∈ [0, 1]" }
+      "pi": { "type": ["number", "null"], "description": "Nucleotide diversity π ∈ [0, 1]; null when undefined" }
     },
     "required": ["pi"]
   },

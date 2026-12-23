@@ -1,3 +1,5 @@
+using Throws = NUnit.Framework.Throws;
+
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
 /// <summary>
@@ -549,7 +551,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
     }
 
     [Test]
-    [Description("High copy number (>5) formats as 'Copy number = N'")]
+    [Description("Copy numbers above 5 use the class-wide term 'Polysomy (N copies)'")]
     public void IdentifyWholeChromosomeAneuploidy_HighCopyNumber_FormatsCorrectly()
     {
         // Arrange
@@ -566,7 +568,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             Assert.That(results.Count, Is.EqualTo(1));
             Assert.That(results[0].CopyNumber, Is.EqualTo(7));
-            Assert.That(results[0].Type, Is.EqualTo("Copy number = 7"));
+            Assert.That(results[0].Type, Is.EqualTo("Polysomy (7 copies)"));
         });
     }
 
@@ -719,6 +721,206 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         // Assert
         Assert.That(results.Count, Is.EqualTo(1));
         Assert.That(results[0].Type, Is.EqualTo("Trisomy"));
+    }
+
+    #endregion
+
+    #region DetectAneuploidy - CNVkit reference values (tools/review/oracles/B19/aneu_cnvkit_oracle.py, CNVkit 0.9.14)
+
+    private static ChromosomeAnalyzer.CopyNumberState CallOne(
+        double depth, string chromosome = "chr1", int ploidy = 2, double purity = 1.0,
+        IReadOnlyDictionary<string, int>? expected = null, int maxCopyNumber = 10)
+        => ChromosomeAnalyzer.DetectAneuploidy(
+            [(chromosome, 0, depth)], MedianDepth, DefaultBinSize, ploidy, purity, expected, maxCopyNumber).Single();
+
+    private static readonly Dictionary<string, int> Male = new() { ["chrX"] = 1, ["chrY"] = 1 };
+
+    [TestCase(0, 0)]
+    [TestCase(0.3, 0)]
+    [TestCase(7.4, 0)]
+    [TestCase(7.5, 0)]      // n = 0.5: half to even
+    [TestCase(7.6, 1)]
+    [TestCase(22.5, 2)]     // n = 1.5
+    [TestCase(37.5, 2)]     // n = 2.5
+    [TestCase(37.6, 3)]
+    [TestCase(52.5, 4)]     // n = 3.5
+    [TestCase(67.5, 4)]     // n = 4.5
+    [TestCase(105, 7)]
+    [TestCase(150, 10)]
+    [TestCase(300, 20)]
+    public void DetectAneuploidy_PureSample_MatchesCnvkitClonalCall(double depth, int expectedCopyNumber)
+        => Assert.That(CallOne(depth, maxCopyNumber: 100).CopyNumber, Is.EqualTo(expectedCopyNumber));
+
+    [TestCase(10, 1)]
+    [TestCase(20, 2)]
+    [TestCase(30, 3)]
+    [TestCase(40, 4)]
+    [TestCase(50, 5)]
+    public void DetectAneuploidy_TriploidBaseline_MatchesCnvkit(double depth, int expectedCopyNumber)
+    {
+        var state = CallOne(depth, ploidy: 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.CopyNumber, Is.EqualTo(expectedCopyNumber));
+            Assert.That(state.Confidence, Is.EqualTo(1.0).Within(1e-12), "depth is exactly the called multiple of the baseline");
+        });
+    }
+
+    [TestCase("chr1", 30, 2)]
+    [TestCase("chr2", 33, 3)]     // n = 2.667
+    [TestCase("chr3", 27, 1)]     // n = 1.333
+    [TestCase("chr4", 36, 3)]     // n = 3.333
+    [TestCase("chr5", 10, 0)]     // below the normal-cell floor: clamped to 0
+    [TestCase("chrX", 15, 1)]
+    [TestCase("chrX", 19.5, 2)]
+    [TestCase("chrY", 15, 1)]
+    [TestCase("chrY", 10.5, 0)]
+    public void DetectAneuploidy_Purity30Male_MatchesCnvkit(string chromosome, double depth, int expectedCopyNumber)
+        => Assert.That(CallOne(depth, chromosome, purity: 0.3, expected: Male).CopyNumber, Is.EqualTo(expectedCopyNumber));
+
+    [Test]
+    [Description("30 % trisomic cells: ratio 0.7 + 0.3·1.5 = 1.15 reads as disomy unless the mosaic fraction is given")]
+    public void DetectAneuploidy_MosaicTrisomy_NeedsPurity()
+    {
+        var naive = CallOne(34.5);
+        var corrected = CallOne(34.5, purity: 0.3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(naive.CopyNumber, Is.EqualTo(2));
+            Assert.That(naive.Confidence, Is.EqualTo(0.85).Within(1e-12));
+            Assert.That(corrected.CopyNumber, Is.EqualTo(3));
+            Assert.That(corrected.Confidence, Is.EqualTo(1.0).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void DetectAneuploidy_MaxCopyNumber_CapsTheCall()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(CallOne(300).CopyNumber, Is.EqualTo(10), "default cap");
+            Assert.That(CallOne(300, maxCopyNumber: 4).CopyNumber, Is.EqualTo(4));
+            Assert.That(CallOne(300, maxCopyNumber: 20).CopyNumber, Is.EqualTo(20));
+        });
+    }
+
+    #endregion
+
+    #region DetectAneuploidy - Validation
+
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(-1.0)]
+    [Description("An impossible depth is rejected; it used to become a confident-looking nullisomy")]
+    public void DetectAneuploidy_InvalidDepth_Throws(double depth)
+        => Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy([("chr1", 0, 30.0), ("chr1", 1, depth)], MedianDepth),
+            Throws.ArgumentException.With.Property("ParamName").EqualTo("depthData"));
+
+    [Test]
+    [Description("Position -1 / binSize truncates to 0, so a negative position used to join the first bin")]
+    public void DetectAneuploidy_NegativePosition_Throws()
+        => Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy([("chr1", -1, 30.0)], MedianDepth),
+            Throws.ArgumentException.With.Property("ParamName").EqualTo("depthData"));
+
+    [Test]
+    public void DetectAneuploidy_InvalidParameters_ThrowEagerly()
+    {
+        (string, int, double)[] data = [("chr1", 0, 30.0)];
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(null!, MedianDepth), Throws.ArgumentNullException);
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, double.NaN), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, double.PositiveInfinity), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, binSize: 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, binSize: -5), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, ploidy: 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, purity: 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, purity: 1.1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth, maxCopyNumber: 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectAneuploidy(data, MedianDepth,
+                expectedCopyNumbers: new Dictionary<string, int> { ["chrX"] = -1 }), Throws.ArgumentException);
+        });
+    }
+
+    [Test]
+    [Description("The last bin of the int coordinate range ends at int.MaxValue; its end used to overflow to a negative number")]
+    public void DetectAneuploidy_LastBinOfIntRange_EndDoesNotOverflow()
+    {
+        var state = ChromosomeAnalyzer.DetectAneuploidy([("chr1", 2_147_000_001, 30.0)], MedianDepth).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.Start, Is.EqualTo(2_147_000_000));
+            Assert.That(state.End, Is.EqualTo(int.MaxValue));
+        });
+    }
+
+    #endregion
+
+    #region IdentifyWholeChromosomeAneuploidy - Expected copies, ties, validation
+
+    private static ChromosomeAnalyzer.CopyNumberState[] Bins(string chromosome, params int[] copyNumbers)
+        => copyNumbers.Select((cn, i) => new ChromosomeAnalyzer.CopyNumberState(
+            chromosome, i * DefaultBinSize, (i + 1) * DefaultBinSize - 1, cn, 0, 1)).ToArray();
+
+    [Test]
+    [Description("46,XY is euploid; 47,XXY gains an X; 45,X loses the Y")]
+    public void IdentifyWholeChromosomeAneuploidy_ExpectedCopyNumbers_JudgeSexChromosomes()
+    {
+        ChromosomeAnalyzer.CopyNumberState[] normalMale = [.. Bins("chr1", 2, 2), .. Bins("chrX", 1, 1), .. Bins("chrY", 1, 1)];
+        ChromosomeAnalyzer.CopyNumberState[] klinefelter = [.. Bins("chr1", 2, 2), .. Bins("chrX", 2, 2), .. Bins("chrY", 1, 1)];
+        ChromosomeAnalyzer.CopyNumberState[] normalFemale = [.. Bins("chrX", 2, 2), .. Bins("chrY", 0, 0)];
+        var female = new Dictionary<string, int> { ["chrY"] = 0 };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(normalMale, expectedCopyNumbers: Male), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(klinefelter, expectedCopyNumbers: Male),
+                Is.EqualTo(new[] { ("chrX", 2, "Disomy") }));
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(normalFemale, expectedCopyNumbers: female), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(Bins("chrX", 1, 1), expectedCopyNumbers: female),
+                Is.EqualTo(new[] { ("chrX", 1, "Monosomy") }));
+        });
+    }
+
+    [Test]
+    public void IdentifyWholeChromosomeAneuploidy_ExpectedPloidyLevel_IsTheNormalState()
+    {
+        ChromosomeAnalyzer.CopyNumberState[] states = [.. Bins("chr1", 3, 3), .. Bins("chr2", 2, 2), .. Bins("chr3", 4, 4)];
+
+        Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states, expectedPloidyLevel: 3),
+            Is.EqualTo(new[] { ("chr2", 2, "Disomy"), ("chr3", 4, "Tetrasomy") }));
+    }
+
+    [Test]
+    [Description("Half the bins at 2 and half at 3: no dominant state. The call used to depend on which came first")]
+    public void IdentifyWholeChromosomeAneuploidy_TiedCopyNumbers_ReportNothingInAnyOrder()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(Bins("chr1", 3, 3, 2, 2), 0.5), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(Bins("chr1", 2, 2, 3, 3), 0.5), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void IdentifyWholeChromosomeAneuploidy_InvalidArguments_ThrowEagerly()
+    {
+        var states = Bins("chr1", 3);
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(null!), Throws.ArgumentNullException);
+            foreach (double fraction in new[] { 0, -0.1, 1.01, double.NaN })
+                Assert.That(() => ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states, fraction),
+                    Throws.InstanceOf<ArgumentOutOfRangeException>(), $"minFraction {fraction}");
+            Assert.That(() => ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states, expectedPloidyLevel: 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(Bins("chr1", -1)), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states,
+                expectedCopyNumbers: new Dictionary<string, int> { ["chr1"] = -1 }), Throws.ArgumentException);
+        });
     }
 
     #endregion

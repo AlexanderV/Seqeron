@@ -57,27 +57,15 @@ public class VariantCaller_FindIndels_Tests
             "FindInsertions returns insertions only; SNPs and deletions are filtered out (insertion is a distinct VCF class, INV-02).");
     }
 
-    // M5 — multi-base insertion = consecutive per-base columns; INV-05. Unique alignment.
+    // M5 — a contiguous inserted block is one insertion (VCFv4.3 §1.1: one allele per k-base indel); INV-05.
     [Test]
-    public void FindInsertions_MultiBaseInsertion_ReturnsConsecutiveColumns()
+    public void FindInsertions_MultiBaseInsertion_ReturnsOneEvent()
     {
-        // ref "ATGCAT" vs query "ATGTTCAT": two T bases inserted after reference index 2.
-        // Optimal alignment ref "ATG--CAT" / qry "ATGTTCAT" (6 matches, 2 gaps) is unique.
-        var reference = new DnaSequence("ATGCAT");
-        var query = new DnaSequence("ATGTTCAT");
+        // ref "ATGCAT" vs query "ATGTTCAT": "TT" inserted before reference index 3.
+        var insertions = VariantCaller.FindInsertions(new DnaSequence("ATGCAT"), new DnaSequence("ATGTTCAT")).ToList();
 
-        var insertions = VariantCaller.FindInsertions(reference, query).ToList();
-
-        Assert.That(insertions, Has.Count.EqualTo(2),
-            "A contiguous block of 2 inserted bases yields exactly 2 insertion columns (each extra base is one event, INV-05).");
-        Assert.Multiple(() =>
-        {
-            Assert.That(insertions.All(v => v.Type == VariantType.Insertion), "Both reported variants are insertions.");
-            Assert.That(insertions.All(v => v.ReferenceAllele == Gap), "Both insertion columns have the gap sentinel as reference allele (ASM-01).");
-            Assert.That(insertions.Select(v => v.AlternateAllele), Is.EqualTo(new[] { "T", "T" }), "Both inserted bases are T.");
-            Assert.That(insertions.Select(v => v.Position), Is.EqualTo(new[] { 3, 3 }),
-                "Both inserted bases sit at the same reference junction (0-based reference position 3) since the reference is not consumed by an insertion column.");
-        });
+        Assert.That(insertions, Is.EqualTo(new[] { new Variant(3, Gap, "TT", VariantType.Insertion, 3) }),
+            "One inserted block of 2 bases is one insertion with a 2-base allele, not two records (INV-05).");
     }
 
     // M7 — identical sequences produce no insertions; INV-01.
@@ -170,27 +158,27 @@ public class VariantCaller_FindIndels_Tests
             "FindDeletions returns deletions only; SNPs and insertions are filtered out (deletion is a distinct VCF class, INV-02).");
     }
 
-    // M6 — multi-base deletion = consecutive per-base columns; INV-05. Unique alignment.
+    // M6 — a contiguous deleted block is one deletion (VCFv4.3 §1.1 "a deletion of 2 bases (TC)"); INV-05.
     [Test]
-    public void FindDeletions_MultiBaseDeletion_ReturnsConsecutiveColumns()
+    public void FindDeletions_MultiBaseDeletion_ReturnsOneEvent()
     {
-        // ref "ATGTTCAT" vs query "ATGCAT": two T bases deleted at reference indices 3 and 4.
-        // Optimal alignment ref "ATGTTCAT" / qry "ATG--CAT" (6 matches, 2 gaps) is unique.
-        var reference = new DnaSequence("ATGTTCAT");
-        var query = new DnaSequence("ATGCAT");
+        var deletions = VariantCaller.FindDeletions(new DnaSequence("ATGTTCAT"), new DnaSequence("ATGCAT")).ToList();
 
-        var deletions = VariantCaller.FindDeletions(reference, query).ToList();
+        Assert.That(deletions, Is.EqualTo(new[] { new Variant(3, "TT", Gap, VariantType.Deletion, 3) }),
+            "Two adjacent deleted reference bases are one deletion event.");
+    }
 
-        Assert.That(deletions, Has.Count.EqualTo(2),
-            "A contiguous block of 2 deleted bases yields exactly 2 deletion columns (each absent base is one event, INV-05).");
-        Assert.Multiple(() =>
-        {
-            Assert.That(deletions.All(v => v.Type == VariantType.Deletion), "Both reported variants are deletions.");
-            Assert.That(deletions.All(v => v.AlternateAllele == Gap), "Both deletion columns have the gap sentinel as alternate allele (ASM-01).");
-            Assert.That(deletions.Select(v => v.ReferenceAllele), Is.EqualTo(new[] { "T", "T" }), "Both deleted reference bases are T.");
-            Assert.That(deletions.Select(v => v.Position), Is.EqualTo(new[] { 3, 4 }),
-                "The two deleted reference bases occupy consecutive 0-based reference positions 3 and 4 (the reference is consumed by each deletion column).");
-        });
+    // M9 — linear gap = mismatch scoring scattered this 3-bp deletion into "--T-"; with affine gaps it is
+    // one event. Oracle: bcftools norm (pysam) keeps POS=14 REF=TGTC ALT=T, i.e. it is left-aligned.
+    [Test]
+    public void FindDeletions_ThreeBaseDeletion_IsNotScattered()
+    {
+        var reference = new DnaSequence("GTGACCGCGTCGATGTCAAACCCCGGGGGG");
+        var query = new DnaSequence("GTGACCGCGTCGATAAACCCCGGGGGG");
+
+        var variants = VariantCaller.CallVariants(reference, query).ToList();
+
+        Assert.That(variants, Is.EqualTo(new[] { new Variant(14, "GTC", Gap, VariantType.Deletion, 14) }));
     }
 
     // M8 — identical sequences produce no deletions; INV-01.
@@ -265,28 +253,135 @@ public class VariantCaller_FindIndels_Tests
 
     #region Property-based (O(n*m) invariant)
 
-    // C1 — property: a contiguous block of k inserted bases yields exactly k insertion columns,
-    //      all of type Insertion and all within reference bounds (INV-05, INV-06). Unique alignment.
+    // C1 — property: a contiguous block of k inserted bases is one insertion of length k (INV-05, INV-06).
     [Test]
-    public void FindInsertions_ContiguousBlock_CountEqualsBlockLengthAndPositionsInBounds()
+    public void FindInsertions_ContiguousBlock_AlleleLengthEqualsBlockLength()
     {
-        // ref "ATGCAT" vs query "ATGTTTCAT": a contiguous block of k=3 T bases inserted after index 2.
-        // Optimal alignment ref "ATG---CAT" / qry "ATGTTTCAT" (6 matches, 3 gaps) is unique.
-        const int k = 3;
         var reference = new DnaSequence("ATGCAT");
-        var query = new DnaSequence("ATGTTTCAT");
 
-        var insertions = VariantCaller.FindInsertions(reference, query).ToList();
+        var insertions = VariantCaller.FindInsertions(reference, new DnaSequence("ATGTTTCAT")).ToList();
 
+        Assert.That(insertions, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(insertions, Has.Count.EqualTo(k),
-                "A contiguous block of k inserted bases yields exactly k insertion columns (INV-05).");
-            Assert.That(insertions.All(v => v.Type == VariantType.Insertion), "Every reported variant is an insertion.");
-            Assert.That(insertions.All(v => v.Position >= 0 && v.Position <= reference.Length),
-                "Every reported indel position lies within [0, reference.Length] (INV-06).");
+            Assert.That(insertions[0].AlternateAllele, Is.EqualTo("TTT"), "The allele holds the whole inserted block.");
+            Assert.That(insertions[0].Position, Is.InRange(0, reference.Length), "INV-06.");
         });
     }
 
     #endregion
+    #region Events, effects and VCF output
+
+    // Events are counted per record, as bcftools stats does; 3-bp in-frame vs frameshift per
+    // Sequence Ontology SO:0001589 / SO:0001821 / SO:0001822.
+    [TestCase("ATGGCCGCCTAA", "ATGGCCTAA", VariantEffect.InframeDeletion)]
+    [TestCase("ATGGCCTAA", "ATGGCCGCCTAA", VariantEffect.InframeInsertion)]
+    [TestCase("ATGGCCGCCTAA", "ATGGCCGCTAA", VariantEffect.Frameshift)]
+    public void AnnotateVariants_CodingIndel_ClassifiedByNetLength(string reference, string query, VariantEffect expected)
+    {
+        var annotated = VariantCaller
+            .AnnotateVariants(new DnaSequence(reference), new DnaSequence(query), isCodingSequence: true)
+            .ToList();
+
+        Assert.That(annotated.Select(a => a.Effect), Is.EqualTo(new[] { expected }));
+    }
+
+    [Test]
+    public void CalculateStatistics_MultiBaseIndel_CountsOneRecord()
+    {
+        var stats = VariantCaller.CalculateStatistics(new DnaSequence("ATGCAT"), new DnaSequence("ATGTTTCAT"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Insertions, Is.EqualTo(1), "bcftools stats counts one indel record.");
+            Assert.That(stats.TotalVariants, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void CallVariants_CustomScoring_IsUsed()
+    {
+        // With gaps as cheap as a mismatch the adjacent swap AC->CA is an indel pair; the default
+        // (GATK NEW_SW_PARAMETERS) reports two substitutions.
+        var reference = new DnaSequence("GGTTACGGTT");
+        var query = new DnaSequence("GGTTCAGGTT");
+
+        var defaults = VariantCaller.CallVariants(reference, query).ToList();
+        var cheapGaps = VariantCaller.CallVariants(reference, query, new ScoringMatrix(1, -1, 0, -1)).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaults.Select(v => v.Type), Is.EqualTo(new[] { VariantType.SNP, VariantType.SNP }));
+            Assert.That(cheapGaps.Any(v => v.Type != VariantType.SNP), Is.True);
+        });
+    }
+
+    // VCF spec REF field: an indel carries the base before the event, or the base after it at position 1;
+    // records sharing a REF base are one allele (GATK EventMap.makeCompoundEvents). Each expected record
+    // was checked with `bcftools norm --check-ref e` (unchanged by it).
+    [TestCase("ATGCAT", 3, "-", "T", "3\t.\tG\tGT")]
+    [TestCase("ATGTCAT", 3, "T", "-", "3\t.\tGT\tG")]
+    [TestCase("ATGCAT", 0, "-", "GG", "1\t.\tA\tGGA")]
+    [TestCase("ATGCAT", 0, "AT", "-", "1\t.\tATG\tG")]
+    public void ToVcfLines_WithReference_PadsIndel(string reference, int position, string refAllele, string altAllele, string expected)
+    {
+        var type = refAllele == Gap ? VariantType.Insertion : VariantType.Deletion;
+
+        var record = VariantCaller
+            .ToVcfLines(new[] { new Variant(position, refAllele, altAllele, type, 0) }, new DnaSequence(reference))
+            .Last();
+
+        Assert.That(record, Is.EqualTo($"chr1\t{expected}\t.\t.\t.\tGT\t1"));
+    }
+
+    [Test]
+    public void ToVcfLines_SnpOnPaddingBase_IsCombinedWithIndel()
+    {
+        // ref ATGCAT: G(2)->A plus T inserted before index 3 => one record REF=G ALT=AT.
+        var variants = new[]
+        {
+            new Variant(2, "G", "A", VariantType.SNP, 2),
+            new Variant(3, Gap, "T", VariantType.Insertion, 3),
+        };
+
+        var records = VariantCaller.ToVcfLines(variants, new DnaSequence("ATGCAT")).Where(l => l[0] != '#').ToList();
+
+        Assert.That(records, Is.EqualTo(new[] { "chr1\t3\t.\tG\tAT\t.\t.\t.\tGT\t1" }));
+    }
+
+    // Tan et al. (2015) parsimony: deleting GT and inserting GAA at the same place is the allele T>AA.
+    [Test]
+    public void ToVcfLines_CombinedDeletionAndInsertion_IsParsimonious()
+    {
+        var variants = new[]
+        {
+            new Variant(2, "GT", Gap, VariantType.Deletion, 2),
+            new Variant(4, Gap, "GAA", VariantType.Insertion, 2),
+        };
+
+        var record = VariantCaller.ToVcfLines(variants, new DnaSequence("ACGTACGT")).Last();
+
+        Assert.That(record, Is.EqualTo("chr1\t4\t.\tT\tAA\t.\t.\t.\tGT\t1"));
+    }
+
+    [Test]
+    public void ToVcfLines_IndelWithoutReference_Throws()
+    {
+        var insertion = new[] { new Variant(3, Gap, "T", VariantType.Insertion, 3) };
+
+        Assert.Throws<ArgumentException>(() => VariantCaller.ToVcfLines(insertion).ToList(),
+            "REF '.' is not valid VCF (bcftools rejects it); the padding base needs the reference.");
+    }
+
+    [Test]
+    public void ToVcfLines_ReferenceMismatch_Throws()
+    {
+        var deletion = new[] { new Variant(3, "A", Gap, VariantType.Deletion, 3) };
+
+        Assert.Throws<ArgumentException>(
+            () => VariantCaller.ToVcfLines(deletion, new DnaSequence("ATGCAT")).ToList());
+    }
+
+    #endregion
+
 }

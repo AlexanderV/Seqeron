@@ -9,7 +9,7 @@
 namespace Seqeron.Genomics.Tests.Unit.Phylogenetics;
 
 /// <summary>
-/// Tests for PHYLO-STATS-001: tree statistics over a rooted binary phylogenetic tree.
+/// Tests for PHYLO-STATS-001: tree statistics over a rooted phylogenetic tree.
 /// Covers <see cref="PhylogeneticAnalyzer.GetLeaves"/>, <see cref="PhylogeneticAnalyzer.CalculateTreeLength"/>,
 /// and <see cref="PhylogeneticAnalyzer.GetTreeDepth"/>. All expected values are derived from the
 /// cited tree-statistics definitions (Evidence §Test Datasets), not from running the implementation.
@@ -205,6 +205,99 @@ public class PhylogeneticAnalyzer_TreeStatistics_Tests
 
         Assert.That(height, Is.EqualTo(1),
             "Root to either leaf is a single edge (INV-05).");
+    }
+
+    #endregion
+
+    #region Multifurcations and deep trees
+
+    // Biopython 1.89 (count_terminals, total_branch_length, longest get_path) and DendroPy 5.1.3
+    // (leaf_nodes, Tree.length) on the same string: 6 leaves, length 45, height 2.
+    [Test]
+    [Description("S3: polytomy, unary node and root edge — values of Biopython/DendroPy.")]
+    public void TreeStatistics_MultifurcatingTree_MatchesReferences()
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick("(A:1,B:2,(C:3,D:4,E:5):6,(F:7):8):9;");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.GetLeaves(root).Select(l => l.Name),
+                Is.EqualTo(new[] { "A", "B", "C", "D", "E", "F" }));
+            Assert.That(PhylogeneticAnalyzer.CalculateTreeLength(root), Is.EqualTo(45.0));
+            Assert.That(PhylogeneticAnalyzer.GetTreeDepth(root), Is.EqualTo(2));
+            Assert.That(root.Taxa, Is.EqualTo(new[] { "A", "B", "C", "D", "E", "F" }));
+        });
+    }
+
+    // UPGMA on d(i,j) = 2·max(i,j) is a ladder: taxon k joins at height k. Leaf edges are
+    // 1,1,2,...,n-1 and the n-2 internal edges are 1, so length = n(n-1)/2 + n - 1, height = n-1
+    // and the path t0..t(n-1) is 2(n-1). Such a legitimate tree must survive a Newick round trip.
+    [Test]
+    [Description("M11: a 1100-taxon UPGMA ladder is written, read back and measured.")]
+    public void TreeStatistics_UpgmaLadderOver1000Taxa_NewickRoundTrips()
+    {
+        const int n = 1100;
+        var taxa = Enumerable.Range(0, n).Select(i => $"t{i}").ToList();
+        var d = new double[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++)
+                d[i, j] = d[j, i] = 2.0 * j;
+
+        var built = PhylogeneticAnalyzer.BuildTreeFromMatrix(taxa, d).Root;
+        string newick = PhylogeneticAnalyzer.ToNewick(built);
+        var parsed = PhylogeneticAnalyzer.ParseNewick(newick);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.ToNewick(parsed), Is.EqualTo(newick));
+            Assert.That(PhylogeneticAnalyzer.GetLeaves(parsed).Count(), Is.EqualTo(n));
+            Assert.That(PhylogeneticAnalyzer.GetTreeDepth(parsed), Is.EqualTo(n - 1));
+            Assert.That(PhylogeneticAnalyzer.CalculateTreeLength(parsed), Is.EqualTo(n * (n - 1) / 2 + n - 1));
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(parsed, "t0", $"t{n - 1}"),
+                Is.EqualTo(2 * (n - 1)));
+            Assert.That(PhylogeneticAnalyzer.FindMRCA(parsed, "t0", "t2")!.Taxa,
+                Is.EqualTo(new[] { "t0", "t1", "t2" }));
+        });
+    }
+
+    // 100 000 levels: far beyond any recursive traversal (≈3000 frames on a 1 MB stack).
+    [Test]
+    [Description("M12: statistics of a hand-built 100000-level ladder do not use the call stack.")]
+    public void TreeStatistics_VeryDeepTree_NoRecursion()
+    {
+        const int depth = 100_000;
+        var root = new PhylogeneticAnalyzer.PhyloNode("leaf0") { BranchLength = 1 };
+        for (int i = 1; i <= depth; i++)
+        {
+            root = new PhylogeneticAnalyzer.PhyloNode
+            {
+                Left = root,
+                Right = new PhylogeneticAnalyzer.PhyloNode($"leaf{i}") { BranchLength = 1 },
+                BranchLength = i < depth ? 1 : 0
+            };
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.GetLeaves(root).Count(), Is.EqualTo(depth + 1));
+            Assert.That(PhylogeneticAnalyzer.GetTreeDepth(root), Is.EqualTo(depth));
+            Assert.That(PhylogeneticAnalyzer.CalculateTreeLength(root), Is.EqualTo(2 * depth));
+            Assert.That(PhylogeneticAnalyzer.PatristicDistance(root, "leaf0", $"leaf{depth}"),
+                Is.EqualTo(depth + 1));
+            Assert.That(root.Taxa, Has.Count.EqualTo(depth + 1));
+        });
+    }
+
+    // There is no second child without a first one: the former behaviour added the value twice,
+    // so the one leaf was counted (and its branch summed) twice.
+    [Test]
+    [Description("M13: assigning Right before Left is rejected instead of duplicating the child.")]
+    public void PhyloNode_RightWithoutLeft_Throws()
+    {
+        var node = new PhylogeneticAnalyzer.PhyloNode();
+
+        Assert.Throws<InvalidOperationException>(() => node.Right = new PhylogeneticAnalyzer.PhyloNode("A"));
+        Assert.That(node.Children, Is.Empty);
     }
 
     #endregion

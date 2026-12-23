@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindCpGSites",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L145",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L155",
   "description": "Return all CpG dinucleotide start positions in a sequence.",
   "inputSchema": {
     "type": "object",

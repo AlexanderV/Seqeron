@@ -5,7 +5,7 @@
 **Algorithm:** Gene Clustering (homolog grouping by global sequence identity, CD-HIT greedy incremental model)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -20,6 +20,7 @@
 | 3 | CD-HIT Algorithm wiki (greedy incremental) | 3 | https://github.com/weizhongli/cdhit/wiki/1.-Algorithm | 2026-06-13 |
 | 4 | Page AJ et al. (2015) Roary. Bioinformatics 31(22):3691 | 1 | https://doi.org/10.1093/bioinformatics/btv421 | 2026-06-13 |
 | 5 | EMBOSS needle manual (percent-identity convention) | 3 | https://galaxy-iuc.github.io/emboss-5.0-docs/needle.html | 2026-06-13 |
+| 6 | CD-HIT source `cdhit-common.c++` (band alignment, decision rule, word filter) | 3 | https://github.com/weizhongli/cdhit | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -38,7 +39,8 @@
 ### 1.4 Known Failure Modes / Pitfalls
 
 1. Using k-mer/Jaccard similarity in place of true sequence identity misclassifies near-identical genes (the prior implementation's defect) — corrected per Source 2.
-2. Internal indels: ungapped identity underestimates CD-HIT's gapped identity — documented ASSUMPTION.
+2. ~~Internal indels: ungapped identity underestimates CD-HIT's gapped identity~~ — fixed 2026-12-22 (B18 F3): CD-HIT's band alignment is ported.
+3. CD-HIT compares a single-precision identity: 9/10 does not reach 0.9 (Source 6).
 
 ---
 
@@ -47,7 +49,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `ClusterGenes(genomes, identityThreshold)` | PanGenomeAnalyzer | Canonical | Greedy CD-HIT clustering by global identity |
-| `CalculateSequenceIdentity(seq1, seq2)` | PanGenomeAnalyzer | Internal | Tested indirectly via `ClusterGenes` (private; identity values asserted through AverageIdentity and cluster membership) |
+| CD-HIT pairwise stage (`IsCdHitRedundant`, `CdHitAlign`, `CdHitLocalBandAlign`) | PanGenomeAnalyzer | Internal | Tested through `ClusterGenes` (private; identities asserted through AverageIdentity and membership; bit-exact vs CD-HIT in the B18 cross-check) |
 | `CreatePresenceAbsenceMatrix(genomes, clusters)` | PanGenomeAnalyzer | Delegate | Matrix derived from clusters; smoke verification only |
 
 ---
@@ -98,6 +100,17 @@
 |----|-----------|-------------|------------------|-------|
 | C1 | Determinism | call twice | identical cluster count and membership | greedy long→short stable order |
 | C2 | Property (INV-3) | varied sequence pairs via clusters | all AverageIdentity in [0,1] | O(g²·s) property test |
+
+### 4.4 B18 review additions (2026-12-22; values from CD-HIT itself, Source 6)
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| R1 | 60-nt gene + copy with 1 internal deletion, c 0.9 | 1 cluster, AverageIdentity 1.0 (cd-hit-est "+/100.00%") | Source 6 |
+| R2 | 60-aa protein + copy lacking 2 residues, c 0.9 (Auto and Protein) | 1 cluster, 58/58 (cd-hit "100.00%") | Source 6 |
+| R3 | 100-nt pair at 90/100, c 0.9 vs 0.89 | 2 clusters at 0.9, 1 at 0.89 (single precision) | Source 6 |
+| R4 | lower case + non-letters | read as CD-HIT (1 cluster at c 1.0) | Source 6 |
+| R5 | word-filter emulation, s1/s2/s3 | {s2,s3},{s1}; s3 40/41 (cd-hit-est .clstr) | Source 6 |
+| R6 | default mode, same input | {s2,s1,s3} (s1 37/41 passes the alignment test) | Source 6 |
 
 ---
 
@@ -196,7 +209,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Ungapped alignment (identity over shared prefix / shorter length; no internal indels) | CalculateSequenceIdentity; M5, M8 |
+| 1 | Forward strand only (cd-hit-est `-r 0`); default mode without CD-HIT's short-word filter (emulation optional) | ClusterGenes |
 | 2 | Homolog clustering only (no paralog/synteny splitting) | ClusterGenes scope |
 
 ---

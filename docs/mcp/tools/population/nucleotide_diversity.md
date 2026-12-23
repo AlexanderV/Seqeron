@@ -14,11 +14,11 @@ Compute nucleotide diversity π from aligned sequences.
 
 ## Description
 
-Averages the per-site number of differences over all `C(n, 2)` sequence pairs: `π = (Σ_{i<j} diffs(i, j)) / (C(n, 2) · L)`, where L is the alignment length. Identical sequences give π = 0; two sequences differing at every position give π = 1. Fewer than 2 sequences returns 0.
+Averages the per-site number of differences over all `C(n, 2)` sequence pairs: `π = (Σ_{i<j} diffs(i, j)) / (C(n, 2) · L)`, where L is the number of analysed columns. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Identical sequences give π = 0; two sequences differing at every position give π = 1. π is `null` with fewer than 2 sequences or no complete column; unequal lengths are an error.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L205](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L205)
+- Source: [PopulationGeneticsAnalyzer.cs#L369](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L369)
 - Algorithm doc: [Diversity_Statistics.md](../../../algorithms/Population_Genetics/Diversity_Statistics.md)
 
 ## Input Schema
@@ -31,11 +31,11 @@ Averages the per-site number of differences over all `C(n, 2)` sequence pairs: `
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `pi` | number | Nucleotide diversity π ∈ [0, 1] |
+| `pi` | number \| null | Nucleotide diversity π ∈ [0, 1] |
 
 ## Errors
 
-None (fewer than 2 sequences returns 0).
+Unequal sequence lengths raise an argument error.
 
 ## Examples
 
@@ -83,7 +83,7 @@ Total pairwise differences 20 over C(5,2)=10 pairs and 20 sites → k̂ = 2.0, �
 
 ## Performance
 
-- **Time Complexity:** O(n²·L)
+- **Time Complexity:** O(n·L)
 - **Space Complexity:** O(n·L)
 
 ## References

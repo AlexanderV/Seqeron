@@ -58,6 +58,22 @@ public class AnalyzeKaryotypeTests
     }
 
     [Test]
+    public void AnalyzeKaryotype_OptionalExpectations_AreForwarded()
+    {
+        // 45,X is a sex-chromosome monosomy; a single X is euploid under X0 sex determination.
+        var chromosomes = new List<ChromosomeInput> { C("chr1_1", 100, false), C("chr1_2", 100, false), C("chrX", 50, true) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.AnalyzeKaryotype(chromosomes).Abnormalities, Is.EqualTo(new[] { "Monosomy chrX" }));
+            Assert.That(ChromosomeTools.AnalyzeKaryotype(chromosomes, 2, 1).HasAneuploidy, Is.False);
+            Assert.That(ChromosomeTools.AnalyzeKaryotype(chromosomes, 2, 1, new[] { "chr1", "chr2" }).Abnormalities,
+                Is.EqualTo(new[] { "Nullisomy chr2" }));
+            Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeKaryotype(chromosomes, 2, -1));
+        });
+    }
+
+    [Test]
     public void AnalyzeKaryotype_Trisomy_IsDetected()
     {
         // Trisomy 21: three copies where diploid (2) is expected.

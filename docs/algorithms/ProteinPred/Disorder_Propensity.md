@@ -6,7 +6,7 @@
 | Test Unit ID | DISORDER-PROPENSITY-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -26,6 +26,8 @@ W = -0.884, F = -0.697, Y = -0.510, I = -0.486, M = -0.397, L = -0.326, V = -0.1
 
 Negative values are order-promoting, positive values disorder-promoting; W is the global minimum and P the global maximum [1].
 
+The paper's abstract ranking and the column order of its Table 2 print "…Q, K, S, E, P" although the Table 2 values give S (0.341) < K (0.586). Figure 2A of the same paper plots the min-max normalized scale in the order …Q, S, K, E, P with bar heights S ≈ 0.655 = (0.341 + 0.884)/1.871 and K ≈ 0.786 = (0.586 + 0.884)/1.871, so the values are right and the printed "K, S" order is transposed [1].
+
 **Dunker classification.** Dunker et al. (2001) partition the 20 standard residues into [2]:
 
 - disorder-promoting: {A, R, G, Q, S, P, E, K} (8);
@@ -40,7 +42,8 @@ Negative values are order-promoting, positive values disorder-promoting; W is th
 | INV-02 | -0.884 ≤ propensity ≤ 0.987 over the 20 residues; min at W, max at P | Scale extrema in Table 2 [1] |
 | INV-03 | `IsDisorderPromoting(c)` ⇔ c ∈ `DisorderPromotingAminoAcids` | Predicate and property read the same backing set [2] |
 | INV-04 | The disorder (8) / order (8) / ambiguous (4) sets are pairwise disjoint and cover all 20 standard residues | Direct partition from Dunker et al. (2001) [2] |
-| INV-05 | `GetDisorderPropensity` and `IsDisorderPromoting` are case-insensitive | Input is upper-cased before lookup |
+| INV-05 | `GetDisorderPropensity` and `IsDisorderPromoting` are case-insensitive | ASCII letters are upper-cased before lookup |
+| INV-06 | The three classification lists cannot be modified by a caller | Exposed as `ReadOnlyCollection<char>` |
 
 ### 2.5 Comparison with Related Methods
 
@@ -70,13 +73,13 @@ Negative values are order-promoting, positive values disorder-promoting; W is th
 
 ### 3.3 Preconditions and Validation
 
-Input is upper-cased (lowercase 'p' equals 'P'). Any character not among the 20 standard residues returns propensity 0.0 and `IsDisorderPromoting` false — see §6.1. No exceptions are thrown for unknown characters.
+ASCII letters are upper-cased (lowercase 'p' equals 'P'); non-ASCII characters are never folded onto a residue (U+017F is not serine). Any character not among the 20 standard residues returns propensity 0.0 and `IsDisorderPromoting` false — see §6.1. No exceptions are thrown for unknown characters.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Upper-case the input residue.
+1. Upper-case the input residue (ASCII letters only, `SequenceCase.ToUpperAscii`).
 2. For `GetDisorderPropensity`, look up the residue in the TOP-IDP table; return its value or 0.0 if absent.
 3. For `IsDisorderPromoting`, test membership in the disorder-promoting set.
 4. The properties return pre-sorted cached copies of the three Dunker sets.
@@ -127,7 +130,7 @@ The TOP-IDP scale is held in a `Dictionary<char,double>` and the three Dunker cl
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Unknown residue → 0.0 | Assumption | Out-of-scale chars score as neutral, not undefined | accepted | Implementation `GetValueOrDefault`; not source-defined |
-| 2 | S/K rank-string order | Assumption | None on the scope methods | accepted | Table 2 numeric values are authoritative over the rendered rank string |
+| 2 | S/K rank-string order | Source inconsistency | None | resolved | Figure 2A of [1] confirms the Table 2 numeric values (§2.2) |
 
 ## 6. Edge Cases and Limitations
 

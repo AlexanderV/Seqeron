@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Text;
 
 namespace Seqeron.Genomics.Annotation;
@@ -12,12 +13,21 @@ public static partial class EpigeneticsAnalyzer
     /// <summary>
     /// Represents a methylation site.
     /// </summary>
+    /// <param name="Position">0-based position on the supplied (forward) sequence; for a reverse-strand site the position of the
+    /// reference base opposite the cytosine (the <c>G</c> on the forward strand).</param>
+    /// <param name="Type">Sequence context of the cytosine.</param>
+    /// <param name="Context">The cytosine and up to two downstream bases, read 5'→3' on the strand that carries the cytosine.</param>
+    /// <param name="MethylationLevel">Fraction of methylated reads, methylated / (methylated + unmethylated), in [0, 1].</param>
+    /// <param name="Coverage">Number of informative (C or T) reads.</param>
+    /// <param name="ReverseStrand"><c>true</c> when the cytosine is on the reverse (bottom) strand — the Bismark
+    /// <c>GA</c>/OB orientation; <c>false</c> (default) for the supplied (top) strand.</param>
     public readonly record struct MethylationSite(
         int Position,
         MethylationType Type,
         string Context,
         double MethylationLevel,
-        int Coverage);
+        int Coverage,
+        bool ReverseStrand = false);
 
     /// <summary>
     /// Type of DNA methylation.
@@ -147,7 +157,7 @@ public static partial class EpigeneticsAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         for (int i = 0; i < sequence.Length - 1; i++)
         {
@@ -172,44 +182,52 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Context definitions: Krueger &amp; Andrews (2011) Bismark; Lister et al. (2009).
     /// H = A, C, or T per IUPAC nucleotide nomenclature (Cornish-Bowden 1985).
+    /// Equals the Bismark <c>methylation_call</c> classification (v0.24.2) for every cytosine whose two
+    /// downstream bases are available, on genomes over {A,C,G,T,N}: an <c>N</c> in a context position gives
+    /// Bismark's "unknown context" (<c>U</c>/<c>u</c>), reported here as <c>null</c>. Other IUPAC letters
+    /// (R, Y, …) are also left unclassified (Bismark's genome preparation maps them to N).
+    /// Only the supplied strand is examined; see <see cref="GetMethylationContext(string,int,bool)"/> for the
+    /// opposite strand.
     /// </remarks>
-    public static MethylationType? GetMethylationContext(string sequence, int index)
+    public static MethylationType? GetMethylationContext(string sequence, int index) =>
+        GetMethylationContext(sequence, index, reverseStrand: false);
+
+    /// <summary>
+    /// Classifies the cytosine at <paramref name="index"/> on the supplied strand
+    /// (<paramref name="reverseStrand"/> = <c>false</c>) or on the opposite strand
+    /// (<paramref name="reverseStrand"/> = <c>true</c>).
+    /// </summary>
+    /// <param name="sequence">DNA sequence of the forward strand (case-insensitive).</param>
+    /// <param name="index">
+    /// 0-based position on the forward strand. For the reverse strand it must be the position of the
+    /// <c>G</c> opposite the cytosine; the context is read from the complement of
+    /// <c>sequence[index]</c>, <c>sequence[index-1]</c>, <c>sequence[index-2]</c> (5'→3' on the reverse strand).
+    /// </param>
+    /// <param name="reverseStrand"><c>true</c> to classify the cytosine on the complementary strand.</param>
+    /// <returns>As <see cref="GetMethylationContext(string,int)"/>; <c>null</c> when not a cytosine / incomplete / non-ACGT.</returns>
+    /// <remarks>
+    /// Reverse-strand rule = Bismark <c>methylation_call</c>, <c>GA</c> branch (the cytosine of an OB/CTOB read is
+    /// identified by a <c>G</c> in the forward reference and its context by the one or two upstream bases):
+    /// upstream base <c>C</c> → CpG; else second upstream base <c>C</c> → CHG; else CHH.
+    /// Equivalent to classifying the same base in the reverse complement of the sequence.
+    /// </remarks>
+    public static MethylationType? GetMethylationContext(string sequence, int index, bool reverseStrand)
     {
         if (string.IsNullOrEmpty(sequence) || index < 0 || index >= sequence.Length)
             return null;
 
-        if (ToUpperBase(sequence[index]) != 'C')
-            return null;
+        if (!reverseStrand)
+        {
+            return ClassifyContext(
+                SequenceExtensions.ToUpperAscii(sequence[index]),
+                index + 1 < sequence.Length ? SequenceExtensions.ToUpperAscii(sequence[index + 1]) : NoBase,
+                index + 2 < sequence.Length ? SequenceExtensions.ToUpperAscii(sequence[index + 2]) : NoBase);
+        }
 
-        // Need at least one downstream base to classify any context.
-        if (index + 1 >= sequence.Length)
-            return null;
-
-        char next = ToUpperBase(sequence[index + 1]);
-
-        // CpG: cytosine immediately followed by guanine (Bismark; Lister 2009).
-        if (next == 'G')
-            return MethylationType.CpG;
-
-        // Non-CpG contexts require the second base to be H (A, C, or T).
-        if (!IsHBase(next))
-            return null;
-
-        // CHG / CHH require a third base in the window.
-        if (index + 2 >= sequence.Length)
-            return null;
-
-        char third = ToUpperBase(sequence[index + 2]);
-
-        // CHG: C, H, G (symmetric context). H already validated above.
-        if (third == 'G')
-            return MethylationType.CHG;
-
-        // CHH: C, H, H (asymmetric context); third base must also be H.
-        if (IsHBase(third))
-            return MethylationType.CHH;
-
-        return null;
+        return ClassifyContext(
+            ComplementOrOther(sequence[index]),
+            index - 1 >= 0 ? ComplementOrOther(sequence[index - 1]) : NoBase,
+            index - 2 >= 0 ? ComplementOrOther(sequence[index - 2]) : NoBase);
     }
 
     /// <summary>
@@ -222,133 +240,313 @@ public static partial class EpigeneticsAnalyzer
     /// <see cref="MethylationSite.Coverage"/> are 0 here because sequence-only input
     /// carries no bisulfite read evidence; measured levels come from
     /// <see cref="CalculateMethylationFromBisulfite"/> or caller-supplied sites.
+    /// Only the supplied strand is scanned; use <see cref="FindMethylationSites(string,bool)"/> to include
+    /// the cytosines of the complementary strand.
     /// </remarks>
-    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence)
+    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence) =>
+        FindMethylationSites(sequence, includeReverseStrand: false);
+
+    /// <summary>
+    /// Finds all potential cytosine methylation sites on the supplied strand and, optionally, on the
+    /// complementary strand (Lister et al. 2009 and Bismark report methylation on both strands).
+    /// </summary>
+    /// <param name="sequence">Forward-strand DNA sequence (case-insensitive).</param>
+    /// <param name="includeReverseStrand">
+    /// When <c>true</c>, every <c>G</c> of the forward strand whose complementary cytosine has a complete
+    /// CpG/CHG/CHH context is also reported with <see cref="MethylationSite.ReverseStrand"/> = <c>true</c>,
+    /// <see cref="MethylationSite.Position"/> = its forward coordinate and
+    /// <see cref="MethylationSite.Context"/> = the context read 5'→3' on the reverse strand.
+    /// </param>
+    /// <returns>Sites in ascending forward position (a position is either a forward C or a reverse-strand C, never both).</returns>
+    /// <remarks>
+    /// See <see cref="GetMethylationContext(string,int,bool)"/> for the per-strand rule. Level and coverage are 0
+    /// (sequence-only input).
+    /// </remarks>
+    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence, bool includeReverseStrand)
     {
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
         for (int i = 0; i < sequence.Length; i++)
         {
-            MethylationType? context = GetMethylationContext(sequence, i);
+            MethylationType? context = GetMethylationContext(sequence, i, reverseStrand: false);
+            if (context is not null)
+            {
+                // Context window: 3 bases when available, otherwise the terminal CpG pair.
+                int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
+                yield return new MethylationSite(
+                    Position: i,
+                    Type: context.Value,
+                    Context: SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize)),
+                    MethylationLevel: 0, // Unknown without bisulfite data
+                    Coverage: 0);
+                continue;
+            }
+
+            if (!includeReverseStrand)
+                continue;
+
+            context = GetMethylationContext(sequence, i, reverseStrand: true);
             if (context is null)
                 continue;
 
-            // Context window: 3 bases when available, otherwise the terminal CpG pair.
-            int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
-            string contextString = sequence.Substring(i, windowSize).ToUpperInvariant();
-
+            int start = Math.Max(0, i - (MethylationContextWindow - 1));
             yield return new MethylationSite(
                 Position: i,
                 Type: context.Value,
-                Context: contextString,
-                MethylationLevel: 0, // Unknown without bisulfite data
-                Coverage: 0);
+                Context: SequenceExtensions.ReverseComplementAcgt(
+                    sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true),
+                MethylationLevel: 0,
+                Coverage: 0,
+                ReverseStrand: true);
         }
     }
 
     // CpG/CHG/CHH context spans the cytosine plus up to two downstream bases.
     private const int MethylationContextWindow = 3;
 
+    // Marks a context position that lies beyond the end of the sequence.
+    private const char NoBase = '\0';
+
+    /// <summary>
+    /// Bismark <c>methylation_call</c> decision on the cytosine and its two downstream bases (already on the
+    /// strand that carries the cytosine, upper case; <see cref="NoBase"/> = past the end of the sequence):
+    /// next base G → CpG; next base H and third base G → CHG; next and third base H → CHH; anything else
+    /// (incomplete window, N, other IUPAC letter) → unclassified.
+    /// </summary>
+    private static MethylationType? ClassifyContext(char cytosine, char next, char third)
+    {
+        if (cytosine != 'C' || next == NoBase)
+            return null;
+
+        // CpG: cytosine immediately followed by guanine (Bismark; Lister 2009).
+        if (next == 'G')
+            return MethylationType.CpG;
+
+        // Non-CpG contexts require the second base to be H (A, C, or T).
+        if (!IsHBase(next) || third == NoBase)
+            return null;
+
+        // CHG: C, H, G (symmetric context).
+        if (third == 'G')
+            return MethylationType.CHG;
+
+        // CHH: C, H, H (asymmetric context); third base must also be H.
+        return IsHBase(third) ? MethylationType.CHH : null;
+    }
+
     // IUPAC code H = A, C, or T ("not G") — Cornish-Bowden (1985), Nucleic Acids Res. 13:3021–3030.
     private static bool IsHBase(char upperBase) =>
         upperBase is 'A' or 'C' or 'T';
 
-    private static char ToUpperBase(char c) =>
-        (char)(c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c);
+    // Strict A/C/G/T complement (canonical SequenceExtensions.ComplementAcgt); every other character maps to
+    // '?' so it can never be classified as C, G or H.
+    private static char ComplementOrOther(char c) =>
+        SequenceExtensions.ComplementAcgt(c, nonAcgt: '?', foldCase: true);
 
     #endregion
 
     #region CpG Island Analysis
 
     /// <summary>
-    /// Calculates CpG observed/expected ratio.
+    /// Calculates the CpG observed/expected ratio of a sequence (Gardiner-Garden &amp; Frommer 1987).
     /// </summary>
+    /// <remarks>
+    /// <b>Formula</b> (Gardiner-Garden &amp; Frommer 1987, J Mol Biol 196:261; Takai &amp; Jones 2002, PNAS 99:3740
+    /// "ObsCpG/ExpCpG"): <c>O/E = CpG · N / (C · G)</c>, where CpG is the number of <c>CG</c> dinucleotides,
+    /// C and G are the base counts and <b>N is the full sequence (window) length including N / gap /
+    /// ambiguity characters</b>. Case-insensitive. Returns 0 for null/empty/length &lt; 2 input and when
+    /// C = 0 or G = 0 (expected = 0). Same formula as pycoMeth CGI_Finder
+    /// <c>cg_count / (c_count * g_count / win_len)</c>.
+    /// <para>
+    /// This is the CpG-island criterion; it is <b>not</b> the dinucleotide relative abundance ρ_CG of
+    /// <see cref="SequenceStatistics"/> (Karlin/seqinr <c>rho</c>: dinucleotide frequency over the product of
+    /// base frequencies of the ACGT-only sequence, no N-length term). The two have different semantics and
+    /// are deliberately not merged.
+    /// </para>
+    /// </remarks>
     public static double CalculateCpGObservedExpected(string sequence)
     {
         if (string.IsNullOrEmpty(sequence) || sequence.Length < 2)
             return 0;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
-        int c = sequence.Count(ch => ch == 'C');
-        int g = sequence.Count(ch => ch == 'G');
-        int cpg = 0;
-
-        for (int i = 0; i < sequence.Length - 1; i++)
+        int c = 0, g = 0, cpg = 0;
+        for (int i = 0; i < sequence.Length; i++)
         {
-            if (sequence[i] == 'C' && sequence[i + 1] == 'G')
-                cpg++;
+            if (sequence[i] == 'C')
+            {
+                c++;
+                if (i + 1 < sequence.Length && sequence[i + 1] == 'G')
+                    cpg++;
+            }
+            else if (sequence[i] == 'G')
+                g++;
         }
 
-        // Compute C×G in double to avoid int overflow on long sequences:
-        // for c, g near 10^5 the product exceeds Int32.MaxValue and would wrap,
-        // corrupting the Gardiner-Garden & Frommer O/E ratio.
-        double expected = ((double)c * g) / sequence.Length;
+        return ObservedExpected(cpg, c, g, sequence.Length);
+    }
+
+    // C×G is computed in double to avoid int overflow on long sequences (c, g near 10^5).
+    private static double ObservedExpected(int cpg, int c, int g, int length)
+    {
+        double expected = ((double)c * g) / length;
         return expected > 0 ? cpg / expected : 0;
     }
 
+    /// <summary>Default gap (bp) below which two neighbouring islands are joined (Takai &amp; Jones 2002, Fig. 1I).</summary>
+    public const int TakaiJonesJoinGap = 100;
+
+    /// <summary>Default window (bp) of the Takai &amp; Jones (2002) search (Fig. 1A–E).</summary>
+    public const int TakaiJonesWindow = 200;
+
     /// <summary>
-    /// Identifies CpG islands using Gardiner-Garden and Frommer criteria.
+    /// Identifies CpG islands with the Takai &amp; Jones (2002) search algorithm (their Fig. 1) using the
+    /// Gardiner-Garden &amp; Frommer (1987) criteria (length ≥ 200 bp, GC ≥ 50 %, O/E ≥ 0.6 by default).
     /// </summary>
+    /// <remarks>
+    /// Takai &amp; Jones 2002, PNAS 99:3740, Fig. 1 legend (PMC122594): (A) a 200-bp window is shifted 1 bp at a
+    /// time until it meets the criteria; (B–D) a qualifying window is followed by the window 200 bp downstream,
+    /// repeated until a window fails; (E) the failed window is shifted 1 bp toward the 5′ end until it qualifies
+    /// again; (G) the total %GC and O/E of the resulting island are evaluated; (H) if it fails, 1 bp is trimmed
+    /// from <i>each side</i> until it meets the criteria (an island that cannot keep the window length is
+    /// dropped); (I) two islands separated by fewer than <paramref name="joinGap"/> (100) bp are connected;
+    /// (J) the values are recomputed and the connected island is trimmed again so that it remains within the
+    /// criteria (if it cannot, the two islands stay separate). The minimum island length
+    /// <paramref name="minLength"/> is applied last, after joining (so two 300-bp islands 50 bp apart can
+    /// form a 650-bp island that passes a 500-bp filter). The search resumes after the end of the
+    /// <i>untrimmed</i> extended region (the paper does not say; Takai &amp; Jones do not describe this detail).
+    /// <para>
+    /// <b>Presets.</b> Default arguments = Gardiner-Garden &amp; Frommer thresholds. The stricter Takai &amp; Jones
+    /// definition (&gt; 500 bp, GC ≥ 55 %, O/E ≥ 0.65) is <c>FindCpGIslands(seq, 500, 0.55, 0.65)</c> (thresholds
+    /// applied at every step, length filter last, as in the independent TaJoCGI implementation). The paper's
+    /// extra condition "at least seven CpGs in these 200 bp" (excluding "mathematical CpG islands") is available
+    /// as <paramref name="minWindowCpGCount"/> (default 0 = off; it applies to windows only, never to the
+    /// whole island).
+    /// </para>
+    /// GC fraction uses the canonical A/C/G/T/U denominator (<c>CalculateGcFractionFast</c>); O/E uses the full
+    /// length (<see cref="CalculateCpGObservedExpected"/>). Criteria are inclusive (≥). <c>End</c> is exclusive.
+    /// </remarks>
+    /// <param name="sequence">DNA sequence (case-insensitive).</param>
+    /// <param name="minLength">Minimum island length (default 200). Values &lt; 1 yield no islands.</param>
+    /// <param name="minGc">Minimum GC fraction (default 0.5).</param>
+    /// <param name="minCpGRatio">Minimum CpG O/E (default 0.6).</param>
+    /// <param name="joinGap">Islands separated by fewer than this many bp are joined (default 100; 0 disables).</param>
+    /// <param name="windowLength">
+    /// Window of steps A–E (and lower bound of trimming). Default <c>null</c> = <c>min(minLength, 200)</c>, i.e.
+    /// the paper's 200 bp (for <paramref name="minLength"/> &lt; 200 the window shrinks to it).
+    /// </param>
+    /// <param name="minWindowCpGCount">Minimum CpG count in every qualifying window (default 0 = off; Takai &amp; Jones: 7).</param>
     public static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)>
         FindCpGIslands(
             string sequence,
             int minLength = 200,
             double minGc = 0.5,
-            double minCpGRatio = 0.6)
+            double minCpGRatio = 0.6,
+            int joinGap = TakaiJonesJoinGap,
+            int? windowLength = null,
+            int minWindowCpGCount = 0)
     {
-        if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
+        int window = windowLength ?? Math.Min(minLength, TakaiJonesWindow);
+        if (string.IsNullOrEmpty(sequence) || minLength < 1 || window < 1
+            || sequence.Length < Math.Max(minLength, window))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
-        int? islandStart = null;
-        int islandEnd = 0;
-
-        for (int i = 0; i <= sequence.Length - minLength; i++)
+        foreach (var (start, end) in FindCpGIslandRegions(
+                     sequence, minLength, window, minGc, minCpGRatio, Math.Max(0, joinGap), minWindowCpGCount))
         {
-            int windowSize = Math.Min(minLength, sequence.Length - i);
-            string window = sequence.Substring(i, windowSize);
+            string island = sequence.Substring(start, end - start);
+            yield return (start, end, CalculateGcContent(island), CalculateCpGObservedExpected(island));
+        }
+    }
 
-            double gc = CalculateGcContent(window);
-            double cpgRatio = CalculateCpGObservedExpected(window);
+    private static List<(int Start, int End)> FindCpGIslandRegions(
+        string seq, int minLength, int window, double minGc, double minCpGRatio, int joinGap, int minWindowCpG)
+    {
+        int n = seq.Length;
+        // Prefix counts: C, G, valid (A/C/G/T/U = canonical GC denominator) and CG starts.
+        var pc = new int[n + 1];
+        var pg = new int[n + 1];
+        var pv = new int[n + 1];
+        var pcg = new int[n + 1];
+        for (int i = 0; i < n; i++)
+        {
+            char ch = seq[i];
+            pc[i + 1] = pc[i] + (ch == 'C' ? 1 : 0);
+            pg[i + 1] = pg[i] + (ch == 'G' ? 1 : 0);
+            pv[i + 1] = pv[i] + (ch is 'A' or 'C' or 'G' or 'T' or 'U' ? 1 : 0);
+            pcg[i + 1] = pcg[i] + (ch == 'C' && i + 1 < n && seq[i + 1] == 'G' ? 1 : 0);
+        }
 
-            bool isCpGIsland = gc >= minGc && cpgRatio >= minCpGRatio;
+        bool MeetsRegion(int s, int e)
+        {
+            int c = pc[e] - pc[s], g = pg[e] - pg[s], valid = pv[e] - pv[s];
+            double gc = valid == 0 ? 0 : (double)(c + g) / valid;
+            if (gc < minGc) return false;
+            return ObservedExpected(pcg[e - 1] - pcg[s], c, g, e - s) >= minCpGRatio;
+        }
 
-            if (isCpGIsland)
+        // A window additionally needs the minimum CpG count (Takai & Jones: >= 7 CpGs in the 200 bp).
+        bool MeetsWindow(int s) =>
+            pcg[s + window - 1] - pcg[s] >= minWindowCpG && MeetsRegion(s, s + window);
+
+        // Fig. 1 G/H/J: trim 1 bp from each side until the whole region meets the criteria.
+        bool TryTrim(ref int s, ref int e)
+        {
+            while (e - s >= window)
             {
-                if (islandStart == null)
-                    islandStart = i;
-                islandEnd = i + windowSize;
+                if (MeetsRegion(s, e)) return true;
+                s++;
+                e--;
             }
-            else if (islandStart != null)
+            return false;
+        }
+
+        var islands = new List<(int Start, int End)>();
+        int pos = 0;
+        while (pos + window <= n)
+        {
+            int s = pos;                                           // A
+            while (s + window <= n && !MeetsWindow(s)) s++;
+            if (s + window > n) break;
+
+            int last = s;
+            while (true)                                           // B-E
             {
-                if (islandEnd - islandStart.Value >= minLength)
+                int q = last + window;
+                if (q + window <= n && MeetsWindow(q)) { last = q; continue; }
+                q = Math.Min(q, n - window);
+                while (q > last && !MeetsWindow(q)) q--;
+                last = q;
+                break;
+            }
+
+            int start = s, end = last + window;
+            pos = end;
+            if (TryTrim(ref start, ref end))                       // G, H
+                islands.Add((start, end));
+        }
+
+        // I, J: connect islands closer than joinGap; keep them separate if the union cannot meet the criteria.
+        var joined = new List<(int Start, int End)>();
+        foreach (var island in islands)
+        {
+            if (joined.Count > 0 && island.Start - joined[^1].End < joinGap)
+            {
+                int ms = joined[^1].Start, me = island.End;
+                if (TryTrim(ref ms, ref me))
                 {
-                    string island = sequence.Substring(islandStart.Value, islandEnd - islandStart.Value);
-                    double islandGc = CalculateGcContent(island);
-                    double islandCpG = CalculateCpGObservedExpected(island);
-                    if (islandGc >= minGc && islandCpG >= minCpGRatio)
-                    {
-                        yield return (islandStart.Value, islandEnd, islandGc, islandCpG);
-                    }
+                    joined[^1] = (ms, me);
+                    continue;
                 }
-                islandStart = null;
             }
+            joined.Add(island);
         }
 
-        // Handle island at end
-        if (islandStart != null && islandEnd - islandStart.Value >= minLength)
-        {
-            string island = sequence.Substring(islandStart.Value, islandEnd - islandStart.Value);
-            double islandGc = CalculateGcContent(island);
-            double islandCpG = CalculateCpGObservedExpected(island);
-            if (islandGc >= minGc && islandCpG >= minCpGRatio)
-            {
-                yield return (islandStart.Value, islandEnd, islandGc, islandCpG);
-            }
-        }
+        return joined.Where(r => r.End - r.Start >= minLength).ToList();
     }
 
     private static double CalculateGcContent(string sequence) =>
@@ -498,12 +696,26 @@ public static partial class EpigeneticsAnalyzer
     /// of that context, i.e. Σ(level·coverage) / Σ(coverage). When every site has equal
     /// coverage this equals the unweighted mean of per-site fractions; under unequal
     /// coverage the weighted level is the correct aggregate. Sites with zero coverage
-    /// (e.g. sequence-only sites from <see cref="FindMethylationSites"/>) fall back to an
+    /// (e.g. sequence-only sites from <see cref="FindMethylationSites(string)"/>) fall back to an
     /// unweighted mean of per-site levels so they are not silently dropped.
+    /// Every supplied site enters <see cref="MethylationProfile.GlobalMethylation"/> regardless of its type.
+    /// <para>
+    /// This overload applies no significance test: every site counts as methylated reads in proportion to its
+    /// level (Schultz's formula with all indicator values M = 1), and <see cref="MethylationProfile.MethylatedCpGSites"/>
+    /// is the descriptive count of CpG sites with level ≥ 0.5. Schultz et al. (2012, Box 1) recommend gating each
+    /// site with a binomial test against the non-conversion/error rate; that is
+    /// <see cref="GenerateMethylationProfile(IEnumerable{MethylationSite},double,double)"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A site has a level that is NaN or outside [0, 1], or a negative coverage.
+    /// </exception>
     public static MethylationProfile GenerateMethylationProfile(IEnumerable<MethylationSite> sites)
     {
+        ArgumentNullException.ThrowIfNull(sites);
         var siteList = sites.ToList();
+        ValidateProfileSites(siteList);
 
         if (siteList.Count == 0)
         {
@@ -523,11 +735,6 @@ public static partial class EpigeneticsAnalyzer
         // Descriptive count of "methylated" CpG sites using a fractional cutoff.
         int methylatedCpG = cpgSites.Count(s => s.MethylationLevel >= MethylatedSiteThreshold);
 
-        var byPosition = siteList
-            .Select(s => (s.Position, s.MethylationLevel))
-            .OrderBy(x => x.Position)
-            .ToList();
-
         return new MethylationProfile(
             GlobalMethylation: globalMeth,
             CpGMethylation: cpgMeth,
@@ -535,12 +742,144 @@ public static partial class EpigeneticsAnalyzer
             CHHMethylation: chhMeth,
             TotalCpGSites: totalCpG,
             MethylatedCpGSites: methylatedCpG,
-            MethylationByPosition: byPosition);
+            MethylationByPosition: MethylationByPositionOf(siteList));
     }
 
-    // Fractional-methylation cutoff used only for the descriptive MethylatedCpGSites count.
-    // Schultz et al. (2012) recommend a binomial test; 0.5 is a convenience threshold and
-    // does not affect the continuous (weighted) methylation-level outputs.
+    /// <summary>
+    /// Generates a methylation profile whose weighted methylation levels count only the methylated reads of sites
+    /// that pass a binomial test against the background (non-conversion + sequencing error) rate, as recommended by
+    /// Schultz et al. (2012, Box 1) and used for methylated-cytosine calling by Lister et al. (2009).
+    /// </summary>
+    /// <param name="sites">Measured sites; methylated reads of a site = round(level · coverage).</param>
+    /// <param name="nonConversionRate">
+    /// Background probability that a read at an unmethylated cytosine still reads C (bisulfite non-conversion and
+    /// sequencing error; e.g. estimated from an unmethylated control such as chloroplast DNA), in [0, 1].
+    /// </param>
+    /// <param name="fdr">False-discovery-rate cutoff of the Benjamini–Hochberg correction, in (0, 1]; default 0.01 (Lister 2009).</param>
+    /// <remarks>
+    /// <para>
+    /// For every site with at least one methylated read, p = P(X ≥ m), X ~ Binomial(n, <paramref name="nonConversionRate"/>)
+    /// (m methylated reads of n). The p-values of each cytosine context (CpG, CHG, CHH, …) are corrected separately by the
+    /// Benjamini–Hochberg procedure (<see cref="StatisticsHelper.BenjaminiHochbergAdjust"/>); a site is methylated when its
+    /// adjusted p-value is ≤ <paramref name="fdr"/> (up to 1e-12 relative floating-point slack at the exact boundary). Sites without a methylated read, or without coverage, cannot be tested
+    /// and count as unmethylated.
+    /// </para>
+    /// <para>
+    /// Weighted methylation level of a context (Schultz 2012, Figure 1 / Box 1): Σ M<sub>i</sub>·m<sub>i</sub> / Σ n<sub>i</sub>, where
+    /// M<sub>i</sub> = 1 when site i passed the test and 0 otherwise — sites that fail the test stay in the denominator but
+    /// contribute no methylated reads. A context without any coverage has level 0 (there is no unweighted fallback here).
+    /// <see cref="MethylationProfile.MethylatedCpGSites"/> is the number of CpG sites that passed the test;
+    /// <see cref="MethylationProfile.MethylationByPosition"/> keeps the raw per-site level.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="nonConversionRate"/> outside [0, 1], <paramref name="fdr"/> outside (0, 1], or an invalid site (see the
+    /// single-argument overload).
+    /// </exception>
+    public static MethylationProfile GenerateMethylationProfile(
+        IEnumerable<MethylationSite> sites,
+        double nonConversionRate,
+        double fdr = DefaultMethylationFdr)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        if (!(nonConversionRate >= 0.0 && nonConversionRate <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(nonConversionRate), nonConversionRate, "Non-conversion rate must be in [0, 1].");
+        if (!(fdr > 0.0 && fdr <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(fdr), fdr, "FDR cutoff must be in (0, 1].");
+
+        var siteList = sites.ToList();
+        ValidateProfileSites(siteList);
+
+        if (siteList.Count == 0)
+        {
+            return new MethylationProfile(0, 0, 0, 0, 0, 0, new List<(int, double)>());
+        }
+
+        // Binomial test per testable site, BH-corrected within each context class.
+        var significant = new bool[siteList.Count];
+        foreach (var byType in Enumerable.Range(0, siteList.Count).GroupBy(i => siteList[i].Type))
+        {
+            var testable = byType
+                .Where(i => siteList[i].Coverage > 0 && MethylatedReads(siteList[i]) > 0)
+                .ToList();
+            if (testable.Count == 0)
+                continue;
+
+            double[] p = testable
+                .Select(i => StatisticsHelper.BinomialUpperTail(
+                    MethylatedReads(siteList[i]), siteList[i].Coverage, nonConversionRate))
+                .ToArray();
+            double[] q = StatisticsHelper.BenjaminiHochbergAdjust(p);
+            for (int k = 0; k < testable.Count; k++)
+                significant[testable[k]] = q[k] <= fdr * (1.0 + SignificanceRoundingTolerance);
+        }
+
+        double Weighted(Func<MethylationSite, bool> inContext)
+        {
+            long total = 0;
+            long methylated = 0;
+            for (int i = 0; i < siteList.Count; i++)
+            {
+                if (!inContext(siteList[i]))
+                    continue;
+                total += siteList[i].Coverage;
+                if (significant[i])
+                    methylated += MethylatedReads(siteList[i]);
+            }
+            return total == 0 ? 0 : (double)methylated / total;
+        }
+
+        int totalCpG = siteList.Count(s => s.Type == MethylationType.CpG);
+        int methylatedCpG = Enumerable.Range(0, siteList.Count)
+            .Count(i => significant[i] && siteList[i].Type == MethylationType.CpG);
+
+        return new MethylationProfile(
+            GlobalMethylation: Weighted(_ => true),
+            CpGMethylation: Weighted(s => s.Type == MethylationType.CpG),
+            CHGMethylation: Weighted(s => s.Type == MethylationType.CHG),
+            CHHMethylation: Weighted(s => s.Type == MethylationType.CHH),
+            TotalCpGSites: totalCpG,
+            MethylatedCpGSites: methylatedCpG,
+            MethylationByPosition: MethylationByPositionOf(siteList));
+    }
+
+    // Lister et al. (2009): methylated cytosines are called at FDR < 1 %.
+    private const double DefaultMethylationFdr = 0.01;
+
+    // A p-value that equals the cutoff exactly in real arithmetic (e.g. 1 methylated read of 1 at background rate
+    // 0.05 → p = 0.05 = FDR) can come out a few ulp above it; the 1e-12 relative slack keeps the exact-boundary
+    // decision of the reference (scipy returns exactly 0.05 there).
+    private const double SignificanceRoundingTolerance = 1e-12;
+
+    // Number of methylated reads of a site: level = methylated / coverage.
+    private static int MethylatedReads(MethylationSite s) =>
+        (int)Math.Round(s.MethylationLevel * s.Coverage);
+
+    private static List<(int Position, double Level)> MethylationByPositionOf(List<MethylationSite> siteList) =>
+        siteList
+            .Select(s => (s.Position, s.MethylationLevel))
+            .OrderBy(x => x.Position)
+            .ToList();
+
+    // INV-04 (level ∈ [0,1], Schultz 2012) and coverage ≥ 0: other values would silently yield levels outside [0,1] or NaN.
+    private static void ValidateProfileSites(List<MethylationSite> siteList)
+    {
+        foreach (var s in siteList)
+        {
+            if (!(s.MethylationLevel >= 0.0 && s.MethylationLevel <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(siteList), s.MethylationLevel,
+                    $"Methylation level of the site at position {s.Position} must be in [0, 1].");
+            if (s.Coverage < 0)
+                throw new ArgumentOutOfRangeException(nameof(siteList), s.Coverage,
+                    $"Coverage of the site at position {s.Position} must be non-negative.");
+        }
+    }
+
+    // Fractional-methylation cutoff used only for the descriptive MethylatedCpGSites count of the
+    // single-argument overload. 0.5 is a convenience threshold (not a statistical call; Schultz et al. 2012
+    // recommend the binomial test of the three-argument overload) and does not affect the continuous
+    // (weighted) methylation-level outputs.
     private const double MethylatedSiteThreshold = 0.5;
 
     /// <summary>

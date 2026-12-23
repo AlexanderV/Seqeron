@@ -74,6 +74,37 @@
    this session — see Assumptions. The qualitative criterion (short ordered run flanked by disorder, 0.5
    threshold, 10–70 residue total length) is fully retrievable and is what this unit implements.
 
+### Mohan et al. (2006) full text — Methods "Disorder prediction" (opened 2026-12-22)
+
+**URL:** https://www.ccs.neu.edu/home/radivojac/papers/mohan_jmolbiol_2006.pdf (author copy, pdftotext)
+
+1. "PONDR® VL-XT integrates three feed forward neural networks" (VL1 + XT), smoothed with "a sliding
+   window of nine amino acids" — the profile the dip definition was developed on.
+2. "MoRFs are often predicted to occur in ordered regions flanked by long predictions of disorder ... and
+   form the basis for the α-MoRF predictor"; "this heuristic is clearly not generally applicable".
+3. Consequence: the VL-XT networks / α-MoRF-Pred are proprietary (PONDR, Molecular Kinetics) and not
+   obtainable → the TOP-IDP dip is a declared substitute; the published, obtainable method is ANCHOR2.
+
+### IUPred2A / ANCHOR2 (Mészáros, Erdős & Dosztányi 2018, NAR 46:W329-W337) — opened 2026-12-22
+
+- Paper (academic.oup.com, WebFetch): S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0); four trained
+  parameters; "Datasets were evaluated using 0.5 cutoff to discriminate between disordered binding regions
+  and non-binding residues".
+- Reference code: raw.githubusercontent.com/doszilab/iupred2a/master/iupred2a/iupred2a_lib.py (+ `data/`
+  tables, `iupred2a/LICENSE` = ELTE academic licence: no redistribution, no commercial use). `anchor2()`:
+  w1 = 41, w2 = 30, energy smoothing ±5 twice, a = 0.0013, b = E_gain,0 = 0.26, c = I_0 = 0.43, logistic
+  1/(1+e^(−22.97968(S−0.0116))). Identical in IUPred3 `iupred3_lib.py`. The repo's stand-alone
+  `iupred2a/iupred2a.py` and `legacy/iupred2a.py` carry an older set (w1 = 25, a = 0.18, b = −0.19,
+  c = 0.26, logistic −10.64233 / 0.18).
+- Changelog (iupred2a.elte.hu/changelog_new): 2018-12-17 "ANCHOR2 now produces identical output to
+  original publication"; 2018-07-13 "Lowercase amino acid sequence input is now processed correctly".
+- **Live server oracle** (https://iupred2a.elte.hu/iupred2a/anchor/P04637, TP53, 393 aa): `iupred2a_lib`
+  parameters reproduce the server to its 4-decimal rounding (max |Δ| 5.0e-5 IUPred2, 5.0e-5 ANCHOR2); the
+  older stand-alone set differs by up to 0.279 → the lib set is the canonical one.
+- C# port vs `iupred2a_lib.py` on TP53 with the real tables: max |Δ| 0 (IUPred2 long), 5.6e-16 (ANCHOR2);
+  server values e.g. pos1 IUPred 0.9807 / ANCHOR2 0.8488 (C# 0.980739 / 0.8488478188110885);
+  ANCHOR2 > 0.5 regions (1-based) 1–94, 295–315, 318–392.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -166,3 +197,5 @@ score.)
 ## Change History
 
 - **2026-06-14**: Initial documentation. Sources retrieved live via WebSearch/WebFetch in this session.
+- **2026-12-22** (review campaign B15): added Mohan 2006 full-text Methods (PONDR VL-XT) and the
+  IUPred2A/ANCHOR2 sources, reference code and live-server cross-check.

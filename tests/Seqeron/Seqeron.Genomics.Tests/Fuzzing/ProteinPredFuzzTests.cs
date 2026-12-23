@@ -1123,25 +1123,25 @@ public class ProteinPredFuzzTests
 
     /// <summary>
     /// Positive sanity reproducing the documented numerical walk-through (§7.1): the window
-    /// <c>AAABBBCCCDDD</c> (L=12, four residue types × 3) has pᵢ = 0.25 each and
+    /// <c>AAACCCDDDEEE</c> (L=12, four residue types × 3) has pᵢ = 0.25 each and
     /// H = −4·(0.25·log₂0.25) = 2.0 bits, which is ≤ the default K1 = 2.2 ⇒ it TRIGGERS one
     /// segment; with a strict K1 = 0.5, 2.0 > 0.5 ⇒ NO trigger. Its dominant residue fraction is
-    /// 0.25 (≤ 0.5), so the Type is the two-residue "A/B-rich" label (§5.4). The 2.0-bit value is
+    /// 0.25 (≤ 0.5), so the Type is the two-residue "A/C-rich" label (§5.4). The 2.0-bit value is
     /// derived independently from the entropy formula, NOT echoed off the code.
     /// </summary>
     [Test]
     public void PredictLcr_FourTypesWindow_TriggersAtDefaultK1NotAtStrictK1()
     {
-        const string fourTypes = "AAABBBCCCDDD"; // H = −4·(0.25·log₂0.25) = 2.0 bits, length 12
+        const string fourTypes = "AAACCCDDDEEE"; // H = −4·(0.25·log₂0.25) = 2.0 bits, length 12
 
-        // Default K1 = 2.2: 2.0 ≤ 2.2 ⇒ exactly one full-window segment [0, 11], "A/B-rich".
+        // Default K1 = 2.2: 2.0 ≤ 2.2 ⇒ exactly one full-window segment [0, 11], "A/C-rich".
         var triggered = DisorderPredictor.PredictLowComplexityRegions(fourTypes).ToList();
         triggered.Should().ContainSingle("H = 2.0 ≤ K1 = 2.2 ⇒ the four-types window triggers one segment");
         AssertWellFormedSegment(triggered[0], fourTypes.Length);
         triggered[0].Start.Should().Be(0, "the single trigger window spans the whole 12-residue sequence");
         triggered[0].End.Should().Be(fourTypes.Length - 1);
-        triggered[0].Type.Should().Be("A/B-rich",
-            "no residue exceeds 0.5 (each is 0.25) ⇒ the top-two label A/B-rich (§5.4)");
+        triggered[0].Type.Should().Be("A/C-rich",
+            "no residue exceeds 0.5 (each is 0.25) ⇒ the top-two label A/C-rich (§5.4)");
 
         // Strict K1 = 0.5: 2.0 > 0.5 ⇒ nothing triggers ⇒ empty.
         DisorderPredictor.PredictLowComplexityRegions(fourTypes, triggerThreshold: 0.5)

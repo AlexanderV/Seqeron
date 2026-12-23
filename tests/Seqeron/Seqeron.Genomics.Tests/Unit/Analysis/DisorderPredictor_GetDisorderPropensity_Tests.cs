@@ -253,5 +253,70 @@ public class DisorderPredictor_GetDisorderPropensity_Tests
         });
     }
 
+    // S4 — Only ASCII letters are case-folded. U+017F (long s) and U+0131 (dotless i) are not
+    // residues, although invariant Unicode upper-casing maps U+017F to 'S' (serine).
+    [Test]
+    public void NonAsciiCaseFoldingCharacters_AreNotResidues()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (char c in new[] { '\u017F', '\u0131', '\u212A' })
+            {
+                Assert.That(DisorderPredictor.GetDisorderPropensity(c), Is.EqualTo(0.0), $"U+{(int)c:X4}");
+                Assert.That(DisorderPredictor.IsDisorderPromoting(c), Is.False, $"U+{(int)c:X4}");
+            }
+        });
+    }
+
+    // S5 — The per-residue predictor shares the same residue set: U+017F is skipped like any
+    // other unknown character, not scored as serine.
+    [Test]
+    public void PredictDisorderRegions_LongS_IsNotScoredAsSerine()
+    {
+        var result = DisorderPredictor.PredictDisorderRegions("\u017F");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ResiduePredictions[0].Residue, Is.EqualTo('\u017F'));
+            Assert.That(result.ResiduePredictions[0].DisorderScore, Is.EqualTo(0.0));
+        });
+    }
+
+    // C2 — INV-6: the shared classification lists cannot be mutated by a caller.
+    [Test]
+    public void Properties_AreReadOnly()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var list in new[]
+                     {
+                         DisorderPredictor.DisorderPromotingAminoAcids,
+                         DisorderPredictor.OrderPromotingAminoAcids,
+                         DisorderPredictor.AmbiguousAminoAcids
+                     })
+            {
+                Assert.That(list, Is.Not.InstanceOf<System.Collections.Generic.List<char>>());
+                Assert.Throws<NotSupportedException>(
+                    () => ((System.Collections.Generic.IList<char>)list)[0] = 'X');
+            }
+        });
+    }
+
+    // M11 — Campen et al. (2008) Figure 2A plots the scale min-max normalized to [0, 1]; its x-axis
+    // order is ...H, Q, S, K, E, P. Bar heights read from the figure (axis 0–1.0 = 410.5 px,
+    // tolerance = 1 px) confirm S < K, i.e. the abstract / Table 2 column order "K, S" is transposed.
+    [Test]
+    [TestCase('S', 0.655)]
+    [TestCase('K', 0.787)]
+    [TestCase('E', 0.867)]
+    [TestCase('H', 0.636)]
+    [TestCase('Q', 0.643)]
+    public void GetDisorderPropensity_Normalized_MatchesPaperFigure2A(char aa, double barHeight)
+    {
+        double normalized = (DisorderPredictor.GetDisorderPropensity(aa) - (-0.884)) / (0.987 - (-0.884));
+
+        Assert.That(normalized, Is.EqualTo(barHeight).Within(0.0025));
+    }
+
     #endregion
 }

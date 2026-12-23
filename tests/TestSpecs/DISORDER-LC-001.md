@@ -5,7 +5,7 @@
 **Algorithm:** Low-Complexity Region Detection in Protein Sequences (SEG; Wootton & Federhen)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -18,6 +18,7 @@
 | 1 | Wootton & Federhen (1993), Comput. Chem. 17(2):149–163 | 1 | https://doi.org/10.1016/0097-8485(93)85006-X | 2026-06-14 |
 | 2 | Wootton & Federhen (1996), Methods Enzymol 266:554–571 | 1 | https://doi.org/10.1016/S0076-6879(96)66035-2 | 2026-06-14 |
 | 3 | NCBI BLAST `blast_seg.c` (reference impl) | 3 | https://www.ncbi.nlm.nih.gov/IEB/ToolBox/CPP_DOC/doxyhtml/blast__seg_8c.html | 2026-06-14 |
+| 5 | `seg.c`/`genwin.c` (Debian `ncbi-seg` 0.0.20000620) and its binary | 3 | http://archive.ubuntu.com/ubuntu/pool/universe/n/ncbi-seg/ | 2026-12-23 |
 | 4 | SEG program help (GCG mirror) + `ncbi-seg` manpage | 3 | https://bip.weizmann.ac.il/education/materials/gcg/seg.html | 2026-06-14 |
 
 ### 1.2 Key Evidence Points
@@ -25,7 +26,7 @@
 1. Default parameters: trigger window W = 12, trigger complexity K1 = 2.2 bits, extension complexity K2 = 2.5 bits — Sources 3 (`kSegWindow=12`, `kSegLocut=2.2`, `kSegHicut=2.5`), 4 (`-WINdow=12`, `-LOWcut=2.2`, `-HIGhcut=2.5`).
 2. Complexity = Shannon entropy of the window residue composition, in bits/residue: H = −Σ pᵢ·log₂(pᵢ) — Source 3 (`s_Entropy`, normalized by window length, base-2 via `NCBIMATH_LN2`); Source 1/2 ("Shannon's Entropy").
 3. Maximum complexity for a 20-letter amino-acid alphabet = log₂(20) ≈ 4.322 bits/residue — Source 4.
-4. Two-stage scan: stage 1 marks windows with complexity ≤ K1 (trigger); stage 2 extends triggered segments while complexity ≤ K2 — Source 4.
+4. Window trigger (≤ K1) and extension (≤ K2), then trim of the raw segment to the minimal-P0 sub-segment (maxtrim 100), re-segmentation of the left remainder and merging of overlapping segments — Source 5 (`seg.c`, numeric oracle `ncbi-seg` 0.0.20000620).
 
 ### 1.3 Documented Corner Cases
 
@@ -53,7 +54,7 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | Every returned segment has 0 ≤ Start ≤ End < sequence length | Yes | Coordinate contract (0-based inclusive) |
-| INV-2 | Returned segments are non-overlapping and non-adjacent (merged) | Yes | Source 4 (overlapping segments merged into contigs) |
+| INV-2 | Returned segments are non-overlapping (adjacent ones stay separate) | Yes | Source 5 (`mergesegs`) |
 | INV-3 | A window of L identical residues has complexity 0 ≤ K1 (always triggers) | Yes | Source 3 (`s_Entropy`); H=0 for single residue |
 | INV-4 | A window of W distinct residues has complexity log₂(W) > K2 (never low-complexity) | Yes | Source 4 (max complexity log₂20) |
 | INV-5 | Every segment length ≥ `minLength` | Yes | minimum-length post-filter |
@@ -68,11 +69,19 @@
 |----|-----------|-------------|------------------|----------|
 | M1 | Homopolymer ≥ W | 26×Q; every window H=0 ≤ K1 | exactly 1 segment (0, 25), Type "Q-rich" | Source 3 (`s_Entropy`=0), Source 4 |
 | M2 | Max-complexity sequence | all-20 AA ×2 (40 AA); every 12-window has ≥12 distinct, H ≥ log₂12 ≈ 3.585 > K2 | empty | Source 4 max-complexity; H=3.585 |
-| M3 | Four-types window triggers at default | `AAABBBCCCDDD`, H=2.0 ≤ K1=2.2 | exactly 1 segment (0,11) | hand-derived H=2.0 vs K1 |
+| M3 | Four-types window triggers at default | `AAACCCDDDEEE`, H=2.0 ≤ K1=2.2 | exactly 1 segment (0,11) | hand-derived H=2.0 vs K1 |
 | M4 | Four-types window does NOT trigger at strict K1 | same input, K1=0.5; H=2.0 > 0.5 | empty | hand-derived H=2.0 vs strict cutoff |
 | M5 | Two-residue block | 12×A + 12×L; each window H ≤ 1.0 ≤ K1 | 1 merged segment (0, 23) | hand-derived H=1.0 |
-| M6 | Two separated runs | 20×Q + 60-AA high-complexity spacer + 20×A | exactly 2 segments (0,34) Q-rich and (67,99) A-rich, separated by a high-complexity gap | stage1+2 semantics; spacer H > K2; boundaries hand-derived from trigger spans (0,24)/(75,99) extended while seg H ≤ K2 |
+| M6 | Two separated runs | 20×Q + 60-AA diverse spacer + 20×A | (0,19) Q-rich and (80,99) A-rich | `seg -l` |
 | M7 | Dominant-residue label > 50 % | 20×A | Type "A-rich" | dominant-fraction label rule |
+| M8 | X/Y-rich label | 12×A + 12×L | "A/L-rich" | label rule |
+| M9 | Trigger window 4 | `AAACCCDDDEEE` | (0,11) | `seg 4` |
+| M10 | Extension threshold | `PTPPPMPMPQEDEDDDDDEDDE`, K2 2.5 vs 2.2 | (10,21) vs (0,8),(10,21) | `seg -l` |
+| M11 | Trim on real protein | human p53 P04637 | (62,88) | `seg -l` |
+| M12 | Adjacent segments | 44-AA fixture | (0,13),(14,43) | `seg -l` |
+| M13 | Non-standard residues / gap | X runs, `-` | per `seg -l` | Source 5 |
+| M14 | Invalid window | W ≤ 0, maxTrim < 0 | ArgumentOutOfRangeException | contract |
+| M15 | Differential corpus | 300 seeded cases, varied W/K1/K2/maxTrim | equal to `ncbi-seg` | Source 5 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -171,15 +180,18 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 1
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Region-type label (`"X-rich"`/`"X/Y-rich"`) is a presentation extension (> 50 % dominant-residue rule) | M1, M7 (Type assertions) |
-| 2 | Greedy single-residue extension equals merged-window contig growth for the test inputs | M5, M6 boundaries |
+| 1 | Region-type label (`"X-rich"`/`"X/Y-rich"`) is a presentation extension (> 50 % dominant-residue rule) | M1, M7, M8 |
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. None — the core SEG parameters and complexity measure are fully source-backed; the only non-source items (textual label, extension granularity) are documented assumptions and do not affect segment boundaries for the tested inputs.
+1. None. The former assumption that per-residue greedy extension equals SEG was disproved on 2026-12-23 and the full algorithm implemented.
+
+## 8. 2026-12-23 review
+
+The fixture was re-grounded on the original program: M6 and the former M10 expected values reproduced the approximation and were replaced. Sections 5.1-5.6 above describe the 2026-06-14 consolidation.

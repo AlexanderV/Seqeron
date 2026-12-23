@@ -2146,27 +2146,38 @@ public static partial class MiRnaAnalyzer
     }
 
     // Post-order walk returning the number of species-with-site leaves in the subtree of
-    // <paramref name="node"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
+    // <paramref name="root"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
     // and totalPresent − 1 such leaves lies on a path between two of them and is added to total.
-    // The root has no parent edge, so its BranchLength is never counted.
+    // The root has no parent edge, so its BranchLength is never counted. Explicit stack: ParseNewick
+    // reads trees of any depth, so the walk must not recurse.
     private static int CountAndSumConnectingEdges(
-        PhylogeneticAnalyzer.PhyloNode node,
+        PhylogeneticAnalyzer.PhyloNode root,
         HashSet<string> present,
         ref double total,
         int totalPresent)
     {
-        if (node.IsLeaf)
-            return present.Contains(node.Name) ? 1 : 0;
-
-        int count = 0;
-        foreach (var child in node.Children)
+        var path = new Stack<(PhylogeneticAnalyzer.PhyloNode Node, int NextChild, int Count)>();
+        path.Push((root, 0, 0));
+        while (true)
         {
-            int inChild = CountAndSumConnectingEdges(child, present, ref total, totalPresent);
-            if (inChild > 0 && inChild < totalPresent)
-                total += child.BranchLength;
-            count += inChild;
+            var (node, next, count) = path.Pop();
+            if (next < node.Children.Count)
+            {
+                path.Push((node, next + 1, count));
+                path.Push((node.Children[next], 0, 0));
+                continue;
+            }
+
+            if (node.IsLeaf)
+                count = present.Contains(node.Name) ? 1 : 0;
+            if (path.Count == 0)
+                return count;
+
+            if (count > 0 && count < totalPresent)
+                total += node.BranchLength;
+            var parent = path.Pop();
+            path.Push((parent.Node, parent.NextChild, parent.Count + count));
         }
-        return count;
     }
 
     /// <summary>
@@ -2760,7 +2771,7 @@ public static partial class MiRnaAnalyzer
         // structure is). Those tracebacks are independent folds: they run in parallel and are emitted in the sequential
         // order (start ascending, length ascending).
         var screened = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe(
-                upper, minHairpinLength, maxHairpinLength, 1, minLoopSize)
+                upper, minHairpinLength, maxHairpinLength, 1, FolderMinLoop(minLoopSize, upper))
             .Where(w => MfeIndexOrZero(w.FreeEnergy, w.Length, w.Sequence.CalculateGcContentFast()) >= minMfei)
             .ToList();
 
@@ -2785,6 +2796,10 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // A hairpin loop cannot exceed the sequence, so capping at its length changes no fold (no pair is possible either way);
+    // it keeps the folder's minLoopSize + 1 / + 2 bounds from overflowing for huge caller values.
+    private static int FolderMinLoop(int minLoopSize, string sequence) => Math.Min(minLoopSize, sequence.Length);
+
     /// <summary>
     /// Folds a single candidate with the MFE engine and, if its MFE structure is a single dominant
     /// hairpin meeting the pre-miRNA structural thresholds, returns the derived features; otherwise
@@ -2802,7 +2817,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         return AssessFoldedHairpin(
-            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, minLoopSize), minMfei);
+            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, FolderMinLoop(minLoopSize, candidate)), minMfei);
     }
 
     // Shared core of AssessHairpinByMfe and the window scan: the structural (single hairpin, ≥ 16 bp, loop 3–25 nt)
@@ -3471,7 +3486,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return null;
 
-        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize);
+        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, FolderMinLoop(minLoopSize, sequence));
         string seq = mfe.Sequence;
         int n = seq.Length;
         if (n == 0)
@@ -3579,6 +3594,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         const double Epsilon = 0.0000001; // randfold.c: epsilon for comparing doubles
+        minLoopSize = FolderMinLoop(minLoopSize, sequence);
         double mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize).FreeEnergy;
         int lowerOrEqual = 0;
         for (int i = 0; i < iterations; i++)

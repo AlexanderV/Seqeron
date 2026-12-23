@@ -494,4 +494,55 @@ public class B13HeavyFuzzTests
             Assert.That(double.IsFinite(fit.Deviance) && fit.Deviance >= 0);
         }
     }
+    // ── Branch lengths (F56) ───────────────────────────────────────────────────────────────
+    [Test]
+    public void ParseNewick_NonNumericBranchLength_AlwaysThrowsFormatException()
+    {
+        var r = new Random(1803);
+        string[] bad = { "", "1.2.3", "e", "1e", "1e+", "-", "+", ".", "+-1", "--2", "abc", "x1", ":1" };
+        int cases = 0;
+        for (int k = 0; k < 800; k++)
+        {
+            var tokens = B13HeavyData.NewickTokens(r);
+            var numbers = Enumerable.Range(1, tokens.Count - 1).Where(i => tokens[i - 1] == ":").ToList();
+            if (numbers.Count == 0) continue;
+            tokens[numbers[r.Next(numbers.Count)]] = bad[r.Next(bad.Length)];
+            string broken = B13HeavyData.SpaceTokens(r, tokens);
+            var ex = Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(broken), broken);
+            Assert.That(ex!.Message, Does.Contain("branch length"), broken);
+            cases++;
+        }
+        Assert.That(cases, Is.GreaterThan(400));
+    }
+
+    // ── PredictDroshaDicerCleavage: any junction (F54) ─────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void Cleavage_RandomBasalJunction_NullOrPairedJunctionResult_NeverThrows()
+    {
+        var r = new Random(1804);
+        int predicted = 0;
+        for (int k = 0; k < 120; k++)
+        {
+            string s = k % 4 == 0 ? B13HeavyData.Rna(r, 0, 90, Junk) : B13HeavyData.HairpinWithFlanks(r);
+            var dicer = (DicerCountingRule)r.Next(2);
+            var drosha = (DroshaCountingRule)r.Next(2);
+            string fold = RnaSecondaryStructure.CalculateMfeStructure(s).DotBracket;
+            var pairs = RnaSecondaryStructure.ParseDotBracket(fold).ToDictionary(p => p.Item1, p => p.Item2);
+            int[] junctions = { int.MinValue, -1, 0, r.Next(12), r.Next(Math.Max(1, s.Length)), s.Length - 1, s.Length, int.MaxValue };
+            foreach (int j in junctions)
+            {
+                DroshaDicerCleavage? cut = null;
+                Assert.DoesNotThrow(() => cut = PredictDroshaDicerCleavage(s, j, fold, dicer, drosha), $"{s} @{j}");
+                if (cut is not { } c) continue;
+                predicted++;
+                Assert.That(pairs.ContainsKey(j), Is.True, "the junction is the 5' base of a pair");
+                Assert.That(c.BasalJunction, Is.EqualTo(j));
+                Assert.That(0 <= c.MatureStart && c.MatureStart <= c.MatureEnd && c.MatureEnd < c.StarStart
+                    && c.StarStart <= c.StarEnd && c.StarEnd < s.Length, Is.True, $"{s} @{j}");
+                Assert.That(c.MatureSequence, Is.EqualTo(c.Sequence.Substring(c.MatureStart, c.MatureEnd - c.MatureStart + 1)));
+                Assert.That(c.StarSequence, Is.EqualTo(c.Sequence.Substring(c.StarStart, c.StarEnd - c.StarStart + 1)));
+            }
+        }
+        Assert.That(predicted, Is.GreaterThan(30));
+    }
 }
