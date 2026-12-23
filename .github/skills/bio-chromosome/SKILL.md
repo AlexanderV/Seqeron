@@ -53,7 +53,7 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 | **Whole-chromosome** aneuploidy from read depth | `identify_whole_chromosome_aneuploidy` / `…IdentifyWholeChromosomeAneuploidy` |
 | Per-bin copy number / aneuploidy from depth | `detect_aneuploidy` / `ChromosomeAnalyzer.DetectAneuploidy` |
 | Overall ploidy from normalized depth | `detect_ploidy` / `ChromosomeAnalyzer.DetectPloidy` |
-| Locate centromere (alpha-satellite scan) | `analyze_centromere` / `ChromosomeAnalyzer.AnalyzeCentromere` |
+| Locate centromere (most abundant 100-200 bp tandem repeat) | `analyze_centromere` / `ChromosomeAnalyzer.AnalyzeCentromere` |
 | Arm ratio from centromere position | `arm_ratio` / `ChromosomeAnalyzer.CalculateArmRatio` |
 | Classify centromere position (meta/acro…) | `classify_chromosome_by_arm_ratio` / `…ClassifyChromosomeByArmRatio` |
 | Telomere tract presence / critical shortening | `analyze_telomeres` / `ChromosomeAnalyzer.AnalyzeTelomeres` |
@@ -131,7 +131,7 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 - **CHROM-CENT-001** (`AssignSuprachromosomalFamily`, output `Sf1OrSf2Dimeric`) is **Permissive-only**
   (blocked in Strict & Moderate; default is Moderate). It is reached only with a caller-supplied reference
   whose monomers carry no `Family` (e.g. the Dfam set). Without a reference the bundled family-resolved
-  monomers separate SF1-SF5; SF6 and older layers are reported together (`Sf6OrOlder`). The
+  monomers separate SF1-SF17 and the archaic SF01/SF02 (SF18 has no reference monomer). The
   general centromere tools above (`analyze_centromere`, etc.) are **not** guarded.
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)

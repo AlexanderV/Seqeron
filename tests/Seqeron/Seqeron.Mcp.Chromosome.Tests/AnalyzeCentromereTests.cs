@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Chromosome;
 using NUnit.Framework;
 using Seqeron.Mcp.Chromosome.Tools;
 
@@ -17,7 +18,7 @@ public class AnalyzeCentromereTests
     {
         // Valid call must not throw.
         Assert.DoesNotThrow(() =>
-            ChromosomeTools.AnalyzeCentromere("chr1", new string('A', 300000), 10000, 0.3));
+            ChromosomeTools.AnalyzeCentromere("chr1", new string('A', 3000), 1000, 0.3));
 
         // Guards.
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeCentromere("chr1", ""));
@@ -32,24 +33,22 @@ public class AnalyzeCentromereTests
     [Test]
     public void AnalyzeCentromere_Binding_InvokesSuccessfully()
     {
-        // Uniform 300 kb 'A' run is maximally repetitive: the algorithm anchors the first
-        // window (start=0) and extends right by full half-windows (5000 bp) up to the sequence
-        // end, since every adjacent half-window — including the last one ending at 300000 — is
-        // repetitive. Independent Python reference of the documented heuristic (review 2026-09,
-        // CHROM-CENT-001): (Start 0, End 300000, score 1.0, Metacentric). The earlier 295000 was
-        // an off-by-one that never tested the final half-window.
+        // An array of 100 copies of the 171-bp alpha-satellite consensus (17100 bp) between runs of N, which end the
+        // array exactly: arms 2000 + 8550 and 8550 + 30000, r = 3.65.
+        string array = string.Concat(Enumerable.Repeat(ChromosomeAnalyzer.AlphaSatelliteConsensus, 100));
         var result = ChromosomeTools.AnalyzeCentromere(
-            "chr1", new string('A', 300000), windowSize: 10000, minAlphaSatelliteContent: 0.3);
+            "chr1", new string('N', 2000) + array + new string('N', 30000), windowSize: 10000, minAlphaSatelliteContent: 0.3);
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Chromosome, Is.EqualTo("chr1"));
-            Assert.That(result.Start, Is.EqualTo(0));
-            Assert.That(result.End, Is.EqualTo(300000));
-            Assert.That(result.Length, Is.EqualTo(300000));
-            Assert.That(result.Length, Is.EqualTo(result.End!.Value - result.Start!.Value));
-            Assert.That(result.CentromereType, Is.EqualTo("Metacentric"));
-            Assert.That(result.AlphaSatelliteContent, Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(result.Start, Is.EqualTo(2000));
+            Assert.That(result.End, Is.EqualTo(19100));
+            Assert.That(result.Length, Is.EqualTo(17100));
+            Assert.That(result.CentromereType, Is.EqualTo("Subtelocentric"));
+            Assert.That(result.AlphaSatelliteContent, Is.EqualTo(1));
+            Assert.That(result.TandemRepeatContent, Is.EqualTo(1));
+            Assert.That(result.MonomerLength, Is.EqualTo(171));
             Assert.That(result.IsAcrocentric, Is.False);
         });
     }
@@ -58,10 +57,10 @@ public class AnalyzeCentromereTests
     public void AnalyzeCentromere_NonRepetitiveSequence_ReturnsUnknown()
     {
         // Random, non-repetitive input: no centromere detected (mirrors
-        // AnalyzeCentromere_WithNoRepetitiveRegions_ReturnsUnknown).
+        // AnalyzeCentromere_RandomSequence_ReturnsUnknown).
         var random = new Random(12345);
         var bases = new[] { 'A', 'C', 'G', 'T' };
-        var buf = new char[500000];
+        var buf = new char[200000];
         for (int i = 0; i < buf.Length; i++) buf[i] = bases[random.Next(4)];
         var sequence = new string(buf);
 
@@ -74,7 +73,7 @@ public class AnalyzeCentromereTests
             Assert.That(result.Start, Is.Null);
             Assert.That(result.End, Is.Null);
             Assert.That(result.Length, Is.EqualTo(0));
-            Assert.That(result.AlphaSatelliteContent, Is.LessThan(0.3));
+            Assert.That(result.AlphaSatelliteContent, Is.Zero);
         });
     }
 }

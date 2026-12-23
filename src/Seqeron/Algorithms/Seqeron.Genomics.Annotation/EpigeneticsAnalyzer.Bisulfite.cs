@@ -20,7 +20,19 @@ public static partial class EpigeneticsAnalyzer
     /// <c>true</c>: read of the original bottom strand shown in forward-reference orientation (Bismark <c>GA</c> read conversion; the
     /// cytosine of the bottom strand is the forward <c>G</c>: unconverted reads G, converted reads A).
     /// </param>
-    public readonly record struct BisulfiteRead(string Sequence, int StartPosition, bool ReverseStrand = false);
+    public readonly record struct BisulfiteRead(string Sequence, int StartPosition, bool ReverseStrand = false)
+    {
+        /// <summary>
+        /// <c>true</c> when the sequenced strand is the complement of the original strand (non-directional libraries: Bismark CTOT/CTOB;
+        /// for a pair this describes read 1). It only fixes the sequencing direction, used by 5'/3' trimming, M-bias positions and the
+        /// paired-end overlap rule: the read's 5' end is its rightmost base when <see cref="ReverseStrand"/> XOR this flag
+        /// (<c>false</c>, the default, is a directional library: OT reads run left to right, OB reads right to left).
+        /// </summary>
+        public bool ComplementaryStrand { get; init; }
+
+        /// <summary>Base qualities (Phred+33), in the orientation of <see cref="Sequence"/>; needed only for <see cref="BisulfiteCallingOptions.MinBaseQuality"/>.</summary>
+        public string? Qualities { get; init; }
+    }
 
     #endregion
 
@@ -65,78 +77,17 @@ public static partial class EpigeneticsAnalyzer
         if (string.IsNullOrEmpty(referenceSequence))
             return Array.Empty<MethylationSite>();
 
-        var counts = CountBisulfiteCalls(referenceSequence, bisulfiteReads, contexts ?? AllCytosineContexts);
-        var result = new List<MethylationSite>(counts.Count);
-        foreach (var c in counts)
-        {
-            result.Add(new MethylationSite(
-                Position: c.Position,
-                Type: c.Type,
-                Context: ContextString(referenceSequence, c.Position, c.Reverse),
-                MethylationLevel: (double)c.Methylated / c.Total,
-                Coverage: c.Total,
-                ReverseStrand: c.Reverse));
-        }
-        return result;
+        return ToSites(referenceSequence, CountBisulfiteCalls(referenceSequence, bisulfiteReads, contexts ?? AllCytosineContexts));
     }
 
     private readonly record struct CallCount(int Position, bool Reverse, MethylationType Type, int Methylated, int Total);
 
-    /// <summary>Tallies the C/T (top) and G/A (bottom) calls of the reads per cytosine; covered cytosines only, ascending by position.</summary>
+    /// <summary>Tallies the C/T (top) and G/A (bottom) calls of the whole reads per cytosine; covered cytosines only, ascending by position.</summary>
     private static List<CallCount> CountBisulfiteCalls(
         string reference,
         IEnumerable<BisulfiteRead> reads,
-        IReadOnlySet<MethylationType> contexts)
-    {
-        int n = reference.Length;
-        var topContext = new MethylationType?[n];
-        var bottomContext = new MethylationType?[n];
-        for (int i = 0; i < n; i++)
-        {
-            topContext[i] = GetMethylationContext(reference, i, reverseStrand: false);
-            bottomContext[i] = GetMethylationContext(reference, i, reverseStrand: true);
-        }
-
-        var tally = new Dictionary<(int Position, bool Reverse), (int Methylated, int Total)>();
-        foreach (var read in reads)
-        {
-            if (read.Sequence is null)
-                throw new ArgumentException("A bisulfite read has a null sequence.", nameof(reads));
-
-            for (int i = 0; i < read.Sequence.Length; i++)
-            {
-                long p = (long)read.StartPosition + i;
-                if (p < 0)
-                    continue;
-                if (p >= n)
-                    break;
-
-                var context = read.ReverseStrand ? bottomContext[p] : topContext[p];
-                if (context is null || !contexts.Contains(context.Value))
-                    continue;
-
-                char b = SequenceCase.ToUpperAscii(read.Sequence[i]);
-                char methylatedBase = read.ReverseStrand ? 'G' : 'C';
-                char convertedBase = read.ReverseStrand ? 'A' : 'T';
-                if (b != methylatedBase && b != convertedBase)
-                    continue;
-
-                var key = ((int)p, read.ReverseStrand);
-                tally.TryGetValue(key, out var t);
-                tally[key] = (t.Methylated + (b == methylatedBase ? 1 : 0), t.Total + 1);
-            }
-        }
-
-        return tally
-            .OrderBy(kv => kv.Key.Position)
-            .Select(kv => new CallCount(
-                kv.Key.Position,
-                kv.Key.Reverse,
-                (kv.Key.Reverse ? bottomContext : topContext)[kv.Key.Position]!.Value,
-                kv.Value.Methylated,
-                kv.Value.Total))
-            .ToList();
-    }
+        IReadOnlySet<MethylationType> contexts) =>
+        Tally(SingleEndCalls(reference, reads, new BisulfiteCallingOptions()), contexts);
 
     #endregion
 
@@ -364,7 +315,7 @@ public static partial class EpigeneticsAnalyzer
         string sequence,
         IReadOnlySet<int>? methylatedPositions,
         bool reverseStrand) =>
-        ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate: 0.0, random: null);
+        ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate: 0.0, methylatedConversionRate: 0.0, random: null);
 
     /// <summary>
     /// Seeded simulation of bisulfite conversion with <b>incomplete conversion</b>: every unprotected cytosine escapes conversion with
@@ -388,7 +339,7 @@ public static partial class EpigeneticsAnalyzer
     /// <para>
     /// Chemistry: Frommer et al. (1992) — unmethylated C → U (read T), 5mC stays C; incomplete conversion of unmethylated
     /// cytosines is the background that lambda/chloroplast controls estimate (methylpy, Schultz 2012 Box 1). Over-conversion of
-    /// 5-methylcytosine is not modelled (no rate is available in the cited protocol).
+    /// 5-methylcytosine is modelled by the overload with <c>methylatedConversionRate</c>.
     /// </para>
     /// </remarks>
     public static string SimulateBisulfiteConversion(
@@ -397,7 +348,7 @@ public static partial class EpigeneticsAnalyzer
         double nonConversionRate,
         int seed,
         bool reverseStrand = false) =>
-        ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, new Random(seed));
+        ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, 0.0, new Random(seed));
 
     /// <inheritdoc cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},double,int,bool)"/>
     /// <param name="sequence">Forward-strand DNA.</param>
@@ -413,7 +364,54 @@ public static partial class EpigeneticsAnalyzer
         bool reverseStrand = false)
     {
         ArgumentNullException.ThrowIfNull(random);
-        return ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, random);
+        return ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, 0.0, random);
+    }
+
+    /// <summary>
+    /// Seeded simulation with both conversion errors: unprotected cytosines escape conversion with probability
+    /// <paramref name="nonConversionRate"/>, and protected (5-methyl)cytosines are over-converted — deaminated to read as T/A — with
+    /// probability <paramref name="methylatedConversionRate"/>.
+    /// </summary>
+    /// <param name="sequence">Forward-strand DNA.</param>
+    /// <param name="methylatedPositions">Protected cytosines (see the strand overload).</param>
+    /// <param name="nonConversionRate">Probability in [0, 1] that an unprotected cytosine stays a cytosine.</param>
+    /// <param name="methylatedConversionRate">Probability in [0, 1] that a methylated cytosine is converted. 5mC deamination by bisulfite is
+    /// slow but not zero (Frommer et al. 1992; Clark et al. 1994); the rate depends on the protocol, so it is caller-supplied (no default).</param>
+    /// <param name="seed">Seed of the <see cref="Random"/> stream.</param>
+    /// <param name="reverseStrand"><c>true</c> to convert the bottom strand (G→A).</param>
+    /// <remarks>
+    /// <b>Determinism contract.</b> With <paramref name="methylatedConversionRate"/> = 0 the result is that of the overload without it.
+    /// With a positive rate, scanning from index 0, <i>every</i> target cytosine (protected or not) consumes exactly one
+    /// <see cref="Random.NextDouble"/> <c>u</c>: an unprotected one stays iff <c>u &lt; nonConversionRate</c>, a protected one converts iff
+    /// <c>u &lt; methylatedConversionRate</c>. So for a fixed seed both sets grow monotonically with their rate, and changing one
+    /// (positive) rate does not move the other set.
+    /// </remarks>
+    public static string SimulateBisulfiteConversion(
+        string sequence,
+        IReadOnlySet<int>? methylatedPositions,
+        double nonConversionRate,
+        double methylatedConversionRate,
+        int seed,
+        bool reverseStrand = false) =>
+        ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, methylatedConversionRate, new Random(seed));
+
+    /// <inheritdoc cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},double,double,int,bool)"/>
+    /// <param name="sequence">Forward-strand DNA.</param>
+    /// <param name="methylatedPositions">Protected cytosines.</param>
+    /// <param name="nonConversionRate">Probability in [0, 1] that an unprotected cytosine stays a cytosine.</param>
+    /// <param name="methylatedConversionRate">Probability in [0, 1] that a methylated cytosine is converted.</param>
+    /// <param name="random">Caller-owned random stream.</param>
+    /// <param name="reverseStrand"><c>true</c> to convert the bottom strand (G→A).</param>
+    public static string SimulateBisulfiteConversion(
+        string sequence,
+        IReadOnlySet<int>? methylatedPositions,
+        double nonConversionRate,
+        double methylatedConversionRate,
+        Random random,
+        bool reverseStrand = false)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return ConvertStrand(sequence, methylatedPositions, reverseStrand, nonConversionRate, methylatedConversionRate, random);
     }
 
     private static string ConvertStrand(
@@ -421,9 +419,12 @@ public static partial class EpigeneticsAnalyzer
         IReadOnlySet<int>? methylatedPositions,
         bool reverseStrand,
         double nonConversionRate,
+        double methylatedConversionRate,
         Random? random)
     {
         ValidateRate(nonConversionRate);
+        if (!(methylatedConversionRate >= 0.0 && methylatedConversionRate <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(methylatedConversionRate), methylatedConversionRate, "The 5mC conversion rate must be in [0, 1].");
         if (string.IsNullOrEmpty(sequence))
             return "";
 
@@ -440,10 +441,20 @@ public static partial class EpigeneticsAnalyzer
                 span[i] = c;
                 if (c != upperTarget && c != lowerTarget)
                     continue;
-                if (methylatedPositions is not null && methylatedPositions.Contains(i))
-                    continue; // 5mC is non-reactive (Frommer 1992)
-                if (nonConversionRate > 0.0 && random!.NextDouble() < nonConversionRate)
-                    continue; // escaped conversion
+                bool isMethylated = methylatedPositions is not null && methylatedPositions.Contains(i);
+                if (methylatedConversionRate > 0.0)
+                {
+                    double u = random!.NextDouble();
+                    if (isMethylated ? !(u < methylatedConversionRate) : u < nonConversionRate)
+                        continue; // 5mC kept, or unmethylated C escaped conversion
+                }
+                else
+                {
+                    if (isMethylated)
+                        continue; // 5mC is non-reactive (Frommer 1992)
+                    if (nonConversionRate > 0.0 && random!.NextDouble() < nonConversionRate)
+                        continue; // escaped conversion
+                }
                 span[i] = c == upperTarget ? upperConverted : lowerConverted;
             }
         });

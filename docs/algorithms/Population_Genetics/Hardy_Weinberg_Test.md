@@ -174,7 +174,7 @@ The repository exposes the more general p-value form of the same decision rule b
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `TestHardyWeinberg` (chi-square) | `O(1)` | `O(1)` | |
-| `TestHardyWeinbergMultiallelic` | exact: number of tables; Monte Carlo: `O(R n)` | `O(n)` | |
+| `TestHardyWeinbergMultiallelic` | exact: number of tables (≤ 2·10⁹ enumeration steps); Monte Carlo: `O(R (n + k))` ≤ 10⁹ | exact `O(k²)`, Monte Carlo `O(n + k²)` | k observed alleles; the enumeration uses an explicit stack (depth about k²/2). |
 | `TestHardyWeinbergXLinked` | proportional to the tables with non-negligible probability | `O(1)` | |
 | `TestHardyWeinberg` (exact / mid-p) | at most `O(min(n_A, n_B))`, about `O(sqrt(n))` for large samples | `O(1)` | Terms are followed from the mode until they underflow. |
 

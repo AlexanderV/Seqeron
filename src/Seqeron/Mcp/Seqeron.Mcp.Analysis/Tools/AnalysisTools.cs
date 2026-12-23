@@ -3446,8 +3446,16 @@ public class AnalysisTools
     private static BasePairItem ToItem(RnaSecondaryStructure.BasePair bp) =>
         new(bp.Position1, bp.Position2, bp.Base1, bp.Base2, bp.Type.ToString());
 
+    // A JSON array may carry null elements; reject them as an argument error rather than a NullReferenceException.
+    private static void RequirePairElement(object? pair)
+    {
+        if (pair is null)
+            throw new ArgumentException("Base pairs cannot contain a null element");
+    }
+
     private static RnaSecondaryStructure.BasePair FromItem(BasePairItem b)
     {
+        RequirePairElement(b);
         var t = b.Type switch
         {
             "WatsonCrick" => RnaSecondaryStructure.BasePairType.WatsonCrick,
@@ -3918,7 +3926,8 @@ public class AnalysisTools
         [Description("Base pairs as 0-based positions (either orientation).")] BasePairCoord[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
-        var pairs = (basePairs ?? Array.Empty<BasePairCoord>()).Select(b => (b.Position1, b.Position2));
+        var pairs = (basePairs ?? Array.Empty<BasePairCoord>())
+            .Select(b => { RequirePairElement(b); return (b.Position1, b.Position2); });
         return new RnaToDotBracketResult(RnaSecondaryStructure.ToDotBracket(length, pairs));
     }
 

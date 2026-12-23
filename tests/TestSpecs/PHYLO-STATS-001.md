@@ -190,3 +190,7 @@
 ## 7. Open Questions / Decisions
 
 1. Decision: `GetTreeDepth` reports topological height in **edges** (not branch-length distance), per the graph-theory/ADT definition (Sources 1, 2). Biopython's branch-length `depths()` is a distinct metric and out of scope for this unit.
+
+## 8. Node depths (2026-12-23, R3-WP-D)
+
+`GetNodeDepths_MatchesBiopython` (ape-independent): Biopython 1.89 `Tree.depths()` and `depths(unit_branch_lengths=True)` on `((A:1,B:2.5)X:0.5,(C:3,(D:1.25,E:0.75)Y:2)Z:1.5):0.25;`; 2,000 random trees agree (78,308 nodes). `GetNodeDepths_VeryDeepLadder_IsIterative`: 200,000 levels. MCP `NodeDepths_Binding`. `GetTreeDepth` (edge-count height) is unchanged.
