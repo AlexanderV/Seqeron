@@ -447,7 +447,7 @@ intra-cluster distance and b(i) the lowest mean distance to any other cluster; s
    clustered to that consensus signature.** SigProfiler states "silhouette value of the cluster corresponding
    to that signature"; the silhouette is the standard Rousseeuw (1987) definition; cosine distance = 1 − cosine
    similarity is the signature-space metric used throughout this class.
-3. **ASSUMPTION: matching = greedy best-cosine per extracted signature** (label each with its single closest
+3. **ASSUMPTION (superseded for the opt-in mode, see "Review 2026-12 WP6"): matching = greedy best-cosine per extracted signature** (label each with its single closest
    reference + the cosine), the per-signature reduction of SigProfiler's global Hungarian assignment, which is
    exactly the "label each extracted signature with its closest reference and the cosine" contract requested.
 
@@ -525,3 +525,22 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - **2026-09-28 (campaign 2026-09, B23)**: NNLS solver replaced by a faithful port of the Lawson-Hanson reference
   Fortran (sign test, independence + ztest safeguards, Householder/Givens QR, ITMAX = 3k); non-finite input
   rejected. Cross-checked against scipy.optimize.nnls (docstring examples, full COSMIC v3.4 refit, 500 random refits).
+
+
+---
+
+## Review 2026-12 (B23, WP6) - sources opened and reference numbers
+
+- **A1-17 deconstructSigs 1.9.0** (`codeload.github.com/raerose01/deconstructSigs/tar.gz/master`, `DESCRIPTION` Version 1.9.0,
+  GPL >= 2): `R/normalize.data.R` (`getTriContextFraction`, `norm.it`), `R/whichSignatures.R` (`tri.counts.method`
+  passed to `getTriContextFraction`; DBS references forced to `default`), `data/tri.counts.exome.rda`,
+  `data/tri.counts.genome.rda` (32 pyrimidine-centred trinucleotides; sums 51 117 131 and 2 861 326 455). The
+  package itself does not install (BSgenome dependency), so R 4.3 `source()`d the real `normalize.data.R` and `load()`ed the real `.rda`.
+  Oracle: Poisson catalogs (`set.seed(11)`), five methods and a custom data-frame ratio; C# agrees to 1e-15.
+- **A1-22 SigProfilerExtractor 1.6.1** `subroutines.py::evaluation` (smaller set as rows, `cdist(..., "cosine")`,
+  `linear_sum_assignment`) and `pairwise_cluster_raw`; oracle: scipy on 12 random e x r cases (1..5 x 1..6), identical pairing, cosine <= 1e-12.
+- **A1-20 SigProfilerExtractor 1.6.1** `subroutines.py::stabVsRError` lines 1804-1899 executed verbatim: the no-stable
+  branch (`except:` sets `highest_stable_idx = index[0]`, keeps all rows) can return a rank below the candidate range,
+  and the walk (`list_of_idx_over_thresh_hold[strating_idx - 1]`) raises IndexError after wrapping negative indices.
+- **A1-27 / A1-28:** numpy `corrcoef` and scipy `ranksums`/`rankdata`: `StatisticsHelper.PearsonCorrelation`, `AverageRanks`
+  (new, additive). TranscriptomeAnalyzer.CalculatePearsonCorrelation (returns 0 on zero variance, other batch) was not changed.

@@ -92,8 +92,25 @@ diagnostic; they do not enter the SigProfiler rank rule [6][5].
 
 **Reference matching.** Each extracted signature is labelled with the caller-supplied reference signature of
 maximal cosine similarity (first reference on ties), as MutationalPatterns `rename_nmf_signatures` does before it
-applies its 0.85 cutoff; the caller applies any cutoff to the returned cosine. It is not a one-to-one assignment
-and not SigProfilerExtractor's decomposition into several references.
+applies its 0.85 cutoff; the caller applies any cutoff to the returned cosine. By default it is not a one-to-one
+assignment and not SigProfilerExtractor's decomposition into several references. With `oneToOne: true` the pairing is
+SigProfilerExtractor's `subroutines.evaluation` (cosine-distance matrix, `scipy.optimize.linear_sum_assignment`,
+Hungarian method, smaller set as rows): no reference is used twice, surplus extracted signatures get
+`ReferenceIndex = -1` and cosine NaN; ties between equal-cost assignments are solver-specific. Locked against scipy on
+12 random rectangular cases.
+
+**Shared statistics.** The cophenetic correlation calls the canonical `StatisticsHelper.PearsonCorrelation`
+(two-pass; zero variance gives NaN, the perfect-consensus 1.0 convention is applied by the caller), and the
+`ranksums` p-value takes its midranks from `StatisticsHelper.AverageRanks` (O(n log n), equals
+`scipy.stats.rankdata("average")`), replacing the former O(n²) count per value.
+
+**Trinucleotide-frequency normalisation (`tri.counts.method`).** `NormalizeToTrinucleotideFrequencies` ports
+deconstructSigs 1.9.0 `getTriContextFraction` (`R/normalize.data.R`): channel × factor of its trinucleotide, rows
+rescaled to sum 1; `Default` (1), `Exome` (1/exome count), `Genome` (1/genome count), `ExomeToGenome`
+(genome/exome), `GenomeToExome` (exome/genome) or a caller-supplied factor table. The count tables
+`ExomeTrinucleotideCounts` / `GenomeTrinucleotideCounts` are the 32 values of `data/tri.counts.{exome,genome}.rda`
+dumped with R. Verified against R running the real function (5 Poisson catalogs × 5 methods + a custom table,
+≤ 1e-15). A zero weighted total throws (R returns NaN).
 
 ### 2.3 Modeling Assumptions
 
@@ -252,9 +269,16 @@ the repository suffix tree is not applicable.
   draws differ from a SigProfilerExtractor run; every deterministic component is locked to the reference separately.
 - The GMM normalisation cutoff uses the optimal one-dimensional two-means split as EM start (scikit-learn uses
   k-means++ restarts); cutoffs agree within 1 on the test data (truncation).
-- `stabVsRError` indexes past the start of its candidate list (IndexError) when the smallest candidate is not the
-  first rank and no worsening is found, and returns a rank below the candidate range when no rank is stable; here
-  the smallest candidate / smallest rank is returned in those cases.
+- `stabVsRError` has two branches that do not return a valid rank; both are deviations locked by tests
+  (`OncologyAnalyzer_SignatureLeftovers_Tests`), found by executing the reference selection block on random
+  stability / error tables (3000 tables: 646 of 1643 no-stable-rank tables returned a rank below the candidate range,
+  287 of 1357 tables with a stable rank raised IndexError):
+  (a) no rank passes the thresholds: the reference prints "We are selecting the lowest possible number of
+  signatures" but then walks all ranks and can return a rank below the candidate range (example: ranks 2..4, average
+  stability 0.47/0.75/0.74, minimum 0.35/0.68/0.06 gives 1); here the smallest candidate rank (2) is returned;
+  (b) the walk finds no significantly worse smaller solution and runs past the first candidate (negative list
+  indices wrap, then IndexError; example: ranks 2..4, average 0.54/0.89/0.80, minimum 0.52/0.80/0.73); here the
+  smallest candidate (3) is returned.
 - Cophenetic correlation of a perfect consensus is 1.0 (Brunet); R `cor` gives NA.
 
 **Not implemented:**
@@ -269,7 +293,7 @@ the repository suffix tree is not applicable.
 |---|------|------|--------|--------|-------|
 | 1 | Caller chooses Frobenius vs KL/Poisson objective | Assumption | KL matches SigProfiler; Frobenius differs on low counts | accepted | ASM-NMF-02; both are Lee & Seung Theorems 1/2 |
 | 2 | Local-optimum / init dependence | Deviation | Output depends on seed | accepted | NMF is non-convex [2]; fixed seed for reproducibility |
-| 3 | `MatchToReferenceSignatures` labels each signature with its nearest reference (not one-to-one, no cutoff) | Assumption | Two extracted signatures can share a reference | accepted | MutationalPatterns `rename_nmf_signatures` semantics; the cosine is returned for caller cutoffs |
+| 3 | `MatchToReferenceSignatures` labels each signature with its nearest reference by default (not one-to-one, no cutoff); `oneToOne: true` gives the SigProfilerExtractor Hungarian pairing | Assumption | Two extracted signatures can share a reference unless `oneToOne` | accepted | MutationalPatterns `rename_nmf_signatures` semantics; the cosine is returned for caller cutoffs |
 
 ## 6. Edge Cases and Limitations
 
@@ -290,7 +314,7 @@ the repository suffix tree is not applicable.
 
 - Local optimum only (non-convex); a poor seed can yield a worse factorisation.
 - Rank selection cost is O(runs × ranks) full NMF fits plus 50 partition restarts per rank; raise `runs` (SigProfilerExtractor: 100) for production-grade stability estimates.
-- Reference matching is nearest-reference per signature (no cutoff, not one-to-one) and the reference set must be
+- Reference matching is nearest-reference per signature by default (no cutoff; one-to-one is opt-in) and the reference set must be
   caller-supplied — COSMIC profiles are not embedded.
 
 ## 7. Examples and Related Material

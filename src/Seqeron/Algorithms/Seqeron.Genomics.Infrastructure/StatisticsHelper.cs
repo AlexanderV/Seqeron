@@ -373,6 +373,104 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Pearson product-moment correlation of two equally long samples (two-pass, mean-centred):
+        /// <c>Σ(x−x̄)(y−ȳ) / √(Σ(x−x̄)² · Σ(y−ȳ)²)</c>. Matches <c>numpy.corrcoef</c> / R <c>cor</c> up to rounding.
+        /// Returns <see cref="double.NaN"/> when either sample has zero variance (the 0/0 case; R <c>cor</c> gives NA
+        /// with a warning, <c>numpy.corrcoef</c> NaN) — callers that prefer another convention for constant data
+        /// handle it themselves. The result is clamped to [−1, 1].
+        /// </summary>
+        /// <param name="x">First sample (at least two values).</param>
+        /// <param name="y">Second sample, same length as <paramref name="x"/>.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException">The samples differ in length or hold fewer than two values.</exception>
+        public static double PearsonCorrelation(IReadOnlyList<double> x, IReadOnlyList<double> y)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (x.Count != y.Count)
+            {
+                throw new ArgumentException("The samples must have the same length.", nameof(y));
+            }
+
+            int n = x.Count;
+            if (n < 2)
+            {
+                throw new ArgumentException("A correlation needs at least two observations.", nameof(x));
+            }
+
+            double sumX = 0, sumY = 0;
+            for (int i = 0; i < n; i++)
+            {
+                sumX += x[i];
+                sumY += y[i];
+            }
+
+            double meanX = sumX / n, meanY = sumY / n;
+            double sxy = 0, sxx = 0, syy = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double dx = x[i] - meanX, dy = y[i] - meanY;
+                sxy += dx * dy;
+                sxx += dx * dx;
+                syy += dy * dy;
+            }
+
+            if (sxx == 0 || syy == 0)
+            {
+                return double.NaN;
+            }
+
+            return Math.Clamp(sxy / Math.Sqrt(sxx * syy), -1.0, 1.0);
+        }
+
+        /// <summary>
+        /// Average ("mid") ranks, 1-based, of the values in O(n log n): tied values share the mean of the ranks
+        /// they span. Equals <c>scipy.stats.rankdata(method="average")</c> and R <c>rank(ties.method="average")</c>.
+        /// NaN is not supported (undefined order).
+        /// </summary>
+        /// <param name="values">The values.</param>
+        /// <returns>The ranks, in the order of <paramref name="values"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">A value is NaN.</exception>
+        public static double[] AverageRanks(IReadOnlyList<double> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            int n = values.Count;
+            var order = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (double.IsNaN(values[i]))
+                {
+                    throw new ArgumentException("Ranks are undefined for NaN.", nameof(values));
+                }
+
+                order[i] = i;
+            }
+
+            Array.Sort(order, (a, b) => values[a].CompareTo(values[b]));
+            var ranks = new double[n];
+            int start = 0;
+            while (start < n)
+            {
+                int end = start + 1;
+                while (end < n && values[order[end]] == values[order[start]])
+                {
+                    end++;
+                }
+
+                double midRank = (start + 1 + end) / 2.0; // mean of 1-based ranks start+1 .. end
+                for (int k = start; k < end; k++)
+                {
+                    ranks[order[k]] = midRank;
+                }
+
+                start = end;
+            }
+
+            return ranks;
+        }
+
+        /// <summary>
         /// Logistic (sigmoid) link <c>1 / (1 + e^−z)</c> (Hastie, Tibshirani &amp; Friedman, <i>The Elements of
         /// Statistical Learning</i> §4.4.1). Equals <c>scipy.special.expit</c> for moderate |z|; saturates to 0 / 1 for
         /// very negative / positive z.

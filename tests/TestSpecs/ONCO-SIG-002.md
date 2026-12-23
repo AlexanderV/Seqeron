@@ -366,3 +366,13 @@ tool: scikit-learn 1.10 `non_negative_factorization(solver="mu")` for both Lee &
 `linear_sum_assignment`, sklearn `silhouette_samples(metric="cosine")`, R 4.3 `hclust`/`cophenetic`/`cor`, scipy
 `ranksums`, SigProfilerExtractor `get_normalization_cutoff` / `normalize_samples`, SigProfilerAssignment
 `fit_signatures_pool` + `calculate_similarities`, the `stabVsRError` selection block, scipy `cdist(cosine)`.
+
+
+## Review 2026-12 (B23, WP6) - leftovers
+
+New class `OncologyAnalyzer_SignatureLeftovers_Tests` (tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology). Each expected value comes from the
+cited tool (never from this code): numpy `corrcoef` (`StatisticsHelper.PearsonCorrelation`), scipy `rankdata`/`ranksums`
+(`AverageRanks`, `RankSumPValue` up to 500 x 700 with ties), scipy `linear_sum_assignment` on `cdist(cosine)`
+(`MatchToReferenceSignatures(oneToOne: true)`, 12 rectangular cases), the executed `stabVsRError` block (the two `ChooseRank`
+deviation branches), and R running deconstructSigs 1.9.0 `getTriContextFraction` (`NormalizeToTrinucleotideFrequencies`, 5 catalogs x 5 methods + custom table).
+Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shared Pearson helper.

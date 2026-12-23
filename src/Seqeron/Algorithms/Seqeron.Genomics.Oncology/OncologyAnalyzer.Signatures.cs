@@ -1845,38 +1845,30 @@ public static partial class OncologyAnalyzer
 
         double[][] cophenetic = AverageLinkageCopheneticDistances(distance, samples);
 
-        // Pearson correlation over the strictly-upper-triangular pairs (i < j).
-        double sumX = 0.0, sumY = 0.0, sumXY = 0.0, sumXX = 0.0, sumYY = 0.0;
+        // Strictly-upper-triangular pairs (i < j).
+        var x = new double[samples * (samples - 1) / 2];
+        var y = new double[x.Length];
         int n = 0;
         for (int i = 0; i < samples; i++)
         {
             for (int j = i + 1; j < samples; j++)
             {
-                double x = distance[i][j];
-                double y = cophenetic[i][j];
-                sumX += x;
-                sumY += y;
-                sumXY += x * y;
-                sumXX += x * x;
-                sumYY += y * y;
+                x[n] = distance[i][j];
+                y[n] = cophenetic[i][j];
                 n++;
             }
         }
 
-        double meanX = sumX / n;
-        double meanY = sumY / n;
-        double covXY = sumXY / n - meanX * meanY;
-        double varX = sumXX / n - meanX * meanX;
-        double varY = sumYY / n - meanY * meanY;
-
-        // Degenerate: a constant distance vector has zero variance.
-        if (varX <= NmfEpsilon || varY <= NmfEpsilon)
+        // Degenerate: a constant distance vector has zero variance (0/0). The canonical Pearson returns NaN there;
+        // the perfect-consensus convention (Brunet 2004: 1.0) is applied here, outside the helper.
+        if (StatisticsHelper.PopulationVariance(x) <= NmfEpsilon || StatisticsHelper.PopulationVariance(y) <= NmfEpsilon)
         {
+            double meanX = x.Average();
             bool binary = meanX <= NmfEpsilon || meanX >= 1.0 - NmfEpsilon;
             return binary ? 1.0 : double.NaN;
         }
 
-        return covXY / Math.Sqrt(varX * varY);
+        return StatisticsHelper.PearsonCorrelation(x, y);
     }
 
     /// <summary>
@@ -2490,12 +2482,12 @@ public static partial class OncologyAnalyzer
     /// </summary>
     internal static double RankSumPValue(double[] x, double[] y)
     {
+        // Midranks of the pooled sample in O(n log n); the rank sum is that of the first sample.
+        double[] ranks = StatisticsHelper.AverageRanks(x.Concat(y).ToArray());
         double rankSum = 0.0;
-        foreach (double value in x)
+        for (int i = 0; i < x.Length; i++)
         {
-            int below = x.Count(o => o < value) + y.Count(o => o < value);
-            int equal = x.Count(o => o == value) + y.Count(o => o == value);
-            rankSum += below + ((equal + 1) / 2.0); // midrank
+            rankSum += ranks[i];
         }
 
         double n1 = x.Length, n2 = y.Length;
@@ -2578,7 +2570,16 @@ public static partial class OncologyAnalyzer
     /// SBS profiles) — no profiles are hardcoded. Each extracted signature is labelled with its single nearest
     /// reference (the first on ties), as MutationalPatterns <c>rename_nmf_signatures</c> does; that function
     /// renames only when the cosine exceeds 0.85, so apply a cutoff to the returned value as needed. It is not a
-    /// one-to-one assignment and not SigProfilerExtractor's decomposition into several references.
+    /// one-to-one assignment (unless <paramref name="oneToOne"/> is set) and not SigProfilerExtractor's
+    /// decomposition into several references.
+    /// <para>
+    /// With <paramref name="oneToOne"/> the matching is the SigProfilerExtractor <c>subroutines.evaluation</c>
+    /// pairing: the cosine-distance matrix (<c>scipy.spatial.distance.cdist(…, "cosine")</c>) is solved by
+    /// <c>scipy.optimize.linear_sum_assignment</c> (Hungarian method) so that no reference is used twice and the
+    /// total cosine distance is minimal; when there are more extracted than reference signatures the surplus
+    /// extracted signatures stay unmatched (<see cref="SignatureMatch.ReferenceIndex"/> = −1, cosine NaN).
+    /// Among equal-cost assignments the one returned is solver-specific.
+    /// </para>
     /// </summary>
     /// <param name="extractedSignatures">
     /// The de-novo signatures to label (e.g. <see cref="SignatureExtractionResult.Signatures"/>); one channel
@@ -2588,6 +2589,10 @@ public static partial class OncologyAnalyzer
     /// The reference signatures to match against (e.g. COSMIC SBS); one channel vector per reference, each of the
     /// same channel count as the extracted signatures.
     /// </param>
+    /// <param name="oneToOne">
+    /// False (default): each extracted signature takes its nearest reference independently. True: minimum-total-
+    /// distance one-to-one assignment (see above).
+    /// </param>
     /// <returns>One <see cref="SignatureMatch"/> per extracted signature, in extracted order.</returns>
     /// <exception cref="ArgumentNullException">Any argument or signature vector is null.</exception>
     /// <exception cref="ArgumentException">
@@ -2595,7 +2600,8 @@ public static partial class OncologyAnalyzer
     /// </exception>
     public static IReadOnlyList<SignatureMatch> MatchToReferenceSignatures(
         IReadOnlyList<IReadOnlyList<double>> extractedSignatures,
-        IReadOnlyList<IReadOnlyList<double>> referenceSignatures)
+        IReadOnlyList<IReadOnlyList<double>> referenceSignatures,
+        bool oneToOne = false)
     {
         int extractedChannels = ValidateSignatures(extractedSignatures);
         int referenceChannels = ValidateSignatures(referenceSignatures);
@@ -2610,6 +2616,11 @@ public static partial class OncologyAnalyzer
         if (extractedSignatures.Concat(referenceSignatures).Any(sig => sig.Any(x => !double.IsFinite(x))))
         {
             throw new ArgumentException("Signature values must be finite.", nameof(extractedSignatures));
+        }
+
+        if (oneToOne)
+        {
+            return MatchOneToOne(extractedSignatures, referenceSignatures);
         }
 
         var matches = new List<SignatureMatch>(extractedSignatures.Count);
@@ -2634,8 +2645,244 @@ public static partial class OncologyAnalyzer
         return matches;
     }
 
+    /// <summary>
+    /// Rectangular linear sum assignment on the cosine-distance matrix (1 − cosine), by padding to a square matrix
+    /// with a constant: the padded rows/columns add the same cost to every assignment, so the optimum of the
+    /// rectangular problem is preserved.
+    /// </summary>
+    private static List<SignatureMatch> MatchOneToOne(
+        IReadOnlyList<IReadOnlyList<double>> extracted, IReadOnlyList<IReadOnlyList<double>> reference)
+    {
+        int rows = extracted.Count, columns = reference.Count, size = Math.Max(rows, columns);
+        var cost = new double[size][];
+        for (int e = 0; e < size; e++)
+        {
+            cost[e] = new double[size];
+            for (int r = 0; r < size; r++)
+            {
+                cost[e][r] = e < rows && r < columns ? 1.0 - CosineSimilarity(extracted[e], reference[r]) : 0.0;
+            }
+        }
+
+        int[] assignment = SolveAssignment(cost);
+        var matches = new List<SignatureMatch>(rows);
+        for (int e = 0; e < rows; e++)
+        {
+            int r = assignment[e];
+            matches.Add(r < columns
+                ? new SignatureMatch(e, r, CosineSimilarity(extracted[e], reference[r]))
+                : new SignatureMatch(e, -1, double.NaN));
+        }
+
+        return matches;
+    }
+
     #endregion
 
+
+    #region Trinucleotide-frequency normalisation (deconstructSigs tri.counts.method)
+
+    /// <summary>
+    /// Trinucleotide-frequency normalisation of a mutation catalog before signature fitting, the
+    /// <c>tri.counts.method</c> argument of deconstructSigs <c>whichSignatures</c> / <c>getTriContextFraction</c>
+    /// (Rosenthal et al. 2016, Genome Biol 17:31; https://github.com/raerose01/deconstructSigs, R/normalize.data.R,
+    /// v1.9.0).
+    /// </summary>
+    public enum TrinucleotideNormalization
+    {
+        /// <summary><c>"default"</c>: the counts are only scaled to sum to 1.</summary>
+        Default = 0,
+
+        /// <summary><c>"exome"</c>: each channel is divided by the frequency of its trinucleotide in the exome
+        /// (<see cref="ExomeTrinucleotideCounts"/>), then scaled to sum to 1.</summary>
+        Exome = 1,
+
+        /// <summary><c>"genome"</c>: as <see cref="Exome"/> with the whole-genome frequencies
+        /// (<see cref="GenomeTrinucleotideCounts"/>).</summary>
+        Genome = 2,
+
+        /// <summary><c>"exome2genome"</c>: each channel is multiplied by genome/exome trinucleotide frequency.</summary>
+        ExomeToGenome = 3,
+
+        /// <summary><c>"genome2exome"</c>: each channel is multiplied by exome/genome trinucleotide frequency.</summary>
+        GenomeToExome = 4,
+    }
+
+    /// <summary>
+    /// Number of times each of the 32 pyrimidine-centred trinucleotides (5' base, reference base, 3' base) occurs in
+    /// the human exome as distributed with deconstructSigs 1.9.0 (<c>data/tri.counts.exome.rda</c>, object
+    /// <c>tri.counts.exome</c>, dumped with R; GPL ≥ 2 data table of sequence counts).
+    /// </summary>
+    public static IReadOnlyDictionary<string, long> ExomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    {
+            ["ACA"] = 1749730,
+            ["ACC"] = 1508395,
+            ["ACG"] = 547913,
+            ["ACT"] = 1401248,
+            ["ATA"] = 1037577,
+            ["ATC"] = 1274399,
+            ["ATG"] = 1642698,
+            ["ATT"] = 1433335,
+            ["CCA"] = 2322895,
+            ["CCC"] = 2085562,
+            ["CCG"] = 913559,
+            ["CCT"] = 2286274,
+            ["CTA"] = 846297,
+            ["CTC"] = 2067220,
+            ["CTG"] = 2788113,
+            ["CTT"] = 2003232,
+            ["GCA"] = 1835237,
+            ["GCC"] = 1986135,
+            ["GCG"] = 772325,
+            ["GCT"] = 1890595,
+            ["GTA"] = 961770,
+            ["GTC"] = 1255047,
+            ["GTG"] = 1762519,
+            ["GTT"] = 1226199,
+            ["TCA"] = 1877510,
+            ["TCC"] = 2021715,
+            ["TCG"] = 542569,
+            ["TCT"] = 2119281,
+            ["TTA"] = 1120093,
+            ["TTC"] = 1958262,
+            ["TTG"] = 1593181,
+            ["TTT"] = 2286246,
+    };
+
+    /// <summary>
+    /// Number of times each of the 32 pyrimidine-centred trinucleotides occurs in the human genome as distributed
+    /// with deconstructSigs 1.9.0 (<c>data/tri.counts.genome.rda</c>, object <c>tri.counts.genome</c>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, long> GenomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    {
+            ["ACA"] = 115415924,
+            ["ACC"] = 66550070,
+            ["ACG"] = 14381094,
+            ["ACT"] = 92058521,
+            ["ATA"] = 117976329,
+            ["ATC"] = 76401029,
+            ["ATG"] = 105094288,
+            ["ATT"] = 142651503,
+            ["CCA"] = 105547494,
+            ["CCC"] = 75238490,
+            ["CCG"] = 15801067,
+            ["CCT"] = 101628641,
+            ["CTA"] = 73791042,
+            ["CTC"] = 96335416,
+            ["CTG"] = 115950255,
+            ["CTT"] = 114180747,
+            ["GCA"] = 82414099,
+            ["GCC"] = 68090507,
+            ["GCG"] = 13621251,
+            ["GCT"] = 80004082,
+            ["GTA"] = 64915540,
+            ["GTC"] = 54055728,
+            ["GTG"] = 86012414,
+            ["GTT"] = 83421918,
+            ["TCA"] = 112085858,
+            ["TCC"] = 88336615,
+            ["TCG"] = 12630597,
+            ["TCT"] = 126566213,
+            ["TTA"] = 119020255,
+            ["TTC"] = 112827451,
+            ["TTG"] = 108406418,
+            ["TTT"] = 219915599,
+    };
+
+    /// <summary>
+    /// Normalises a SBS-96 mutation catalog by trinucleotide frequency, as deconstructSigs
+    /// <c>getTriContextFraction</c> does for <c>tri.counts.method</c>: every channel <c>A[C&gt;A]G</c> is multiplied by
+    /// a per-trinucleotide factor (key = 5' base, reference base, 3' base, here <c>ACG</c>) and the row is divided
+    /// by its sum. Factors: Default 1; Exome 1/exome; Genome 1/genome; ExomeToGenome genome/exome; GenomeToExome
+    /// exome/genome. The result sums to 1 and is the fraction vector <c>whichSignatures</c> expects.
+    /// </summary>
+    /// <param name="catalog">Counts by SBS-96 channel label (e.g. from <see cref="Build96ContextCatalog"/>); every key must be a valid label.</param>
+    /// <param name="method">The normalisation.</param>
+    /// <returns>Fractions keyed by the input labels, summing to 1.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A key is not an SBS-96 label (<c>N[C&gt;A]N</c>), a count is negative or non-finite, or the weighted total is
+    /// zero (deconstructSigs returns NaN there).
+    /// </exception>
+    public static IReadOnlyDictionary<string, double> NormalizeToTrinucleotideFrequencies(
+        IReadOnlyDictionary<string, double> catalog, TrinucleotideNormalization method = TrinucleotideNormalization.Default)
+    {
+        Func<string, double> factor = method switch
+        {
+            TrinucleotideNormalization.Default => _ => 1.0,
+            TrinucleotideNormalization.Exome => t => 1.0 / ExomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.Genome => t => 1.0 / GenomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.ExomeToGenome => t => (double)GenomeTrinucleotideCounts[t] / ExomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.GenomeToExome => t => (double)ExomeTrinucleotideCounts[t] / GenomeTrinucleotideCounts[t],
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+        return NormalizeByTrinucleotideFactor(catalog, factor);
+    }
+
+    /// <summary>
+    /// As <see cref="NormalizeToTrinucleotideFrequencies(IReadOnlyDictionary{string, double}, TrinucleotideNormalization)"/>
+    /// with a caller-supplied multiplicative factor per trinucleotide (deconstructSigs: <c>tri.counts.method</c> given as a data
+    /// frame, e.g. 1/counts of a custom target panel). Keys are the 32 pyrimidine-centred trinucleotides (<c>ACA</c> …).
+    /// </summary>
+    /// <param name="catalog">Counts by SBS-96 channel label.</param>
+    /// <param name="trinucleotideFactors">Positive finite factor for each trinucleotide occurring in the catalog.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">As above; or a factor is missing, non-positive or non-finite.</exception>
+    public static IReadOnlyDictionary<string, double> NormalizeToTrinucleotideFrequencies(
+        IReadOnlyDictionary<string, double> catalog, IReadOnlyDictionary<string, double> trinucleotideFactors)
+    {
+        ArgumentNullException.ThrowIfNull(trinucleotideFactors);
+        return NormalizeByTrinucleotideFactor(catalog, t =>
+        {
+            if (!trinucleotideFactors.TryGetValue(t, out double f) || !double.IsFinite(f) || f <= 0.0)
+            {
+                throw new ArgumentException($"No positive finite factor for trinucleotide '{t}'.");
+            }
+
+            return f;
+        });
+    }
+
+    private static Dictionary<string, double> NormalizeByTrinucleotideFactor(
+        IReadOnlyDictionary<string, double> catalog, Func<string, double> factor)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        var weighted = new Dictionary<string, double>(catalog.Count);
+        double total = 0.0;
+        foreach (var (label, count) in catalog)
+        {
+            // deconstructSigs norm.it: trimer = chars 1, 3 and 7 of "A[C>A]G".
+            if (label is not { Length: 7 } || label[1] != '[' || label[3] != '>' || label[5] != ']'
+                || !"ACGT".Contains(label[0]) || !"CT".Contains(label[2]) || !"ACGT".Contains(label[4]) || !"ACGT".Contains(label[6])
+                || label[2] == label[4])
+            {
+                throw new ArgumentException($"'{label}' is not an SBS-96 channel label.", nameof(catalog));
+            }
+
+            if (!double.IsFinite(count) || count < 0.0)
+            {
+                throw new ArgumentException($"Count of '{label}' must be finite and non-negative.", nameof(catalog));
+            }
+
+            double w = count * factor(string.Concat(label[0], label[2], label[6]));
+            weighted[label] = w;
+            total += w;
+        }
+
+        if (!(total > 0.0))
+        {
+            throw new ArgumentException("The weighted catalog total is zero; the fractions are undefined.", nameof(catalog));
+        }
+
+        foreach (string label in weighted.Keys.ToList())
+        {
+            weighted[label] /= total;
+        }
+
+        return weighted;
+    }
+
+    #endregion
 
     #region Signature Exposure Bootstrap Confidence Intervals (ONCO-SIG-003)
 
