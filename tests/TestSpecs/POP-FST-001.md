@@ -37,7 +37,7 @@
 | M4 | Different populations | Fst > 0 | Mathematical definition |
 | M5 | Empty populations | NaN (0/0) | scikit-allel / hierfstat |
 | M9 | Hudson and Weir & Cockerham estimators | scikit-allel / hierfstat values | Bhatia 2013 eq. 10; Weir & Cockerham 1984 |
-| M10 | Impossible input (negative n, p outside [0,1], hetObs > allele copies) | ArgumentOutOfRangeException | Genotype-count arithmetic |
+| M10 | Impossible input (negative n, p outside [0,1], hetObs with no integer genotype counts for p, i.e. p = (2·n_hom + H)/2n within ±0.0005; H > 0 at p = 0/1) | ArgumentOutOfRangeException | Genotype-count arithmetic |
 | M6 | Pairwise matrix diagonal | All diagonal = 0 | Mathematical property |
 | M7 | Pairwise matrix symmetry | Fst[i,j] = Fst[j,i] | Mathematical property |
 | M8 | F-statistics components returned | Fis, Fit, Fst present | API contract |

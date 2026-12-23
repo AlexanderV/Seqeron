@@ -23,7 +23,8 @@ public class PredictPathogenicityTests
     public void PredictPathogenicity_HighImpactRare_IsPathogenicAndActionable()
     {
         // Mirrors VariantAnnotatorTests.PredictPathogenicity_HighImpact_LikelyPathogenic.
-        var result = AnnotationTools.PredictPathogenicity(Annotation("StopGained", "High"), populationFrequency: 0.00001);
+        var result = AnnotationTools.PredictPathogenicity(Annotation("StopGained", "High"), populationFrequency: 0,
+            lossOfFunctionIsKnownMechanism: true);
 
         Assert.Multiple(() =>
         {

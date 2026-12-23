@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.FindSkippedExonEvents",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L948",
-  "description": "Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L959",
+  "description": "Compute Percent Spliced In (PSI) of skipped-exon events from inclusion and skipping read counts: I/(I+S), or the rMATS length-normalized (I/lI)/(I/lI+S/lS) for exons that carry both effective lengths. Exons without reads are left out.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,7 +20,9 @@
             "exonStart": { "type": "integer" },
             "exonEnd": { "type": "integer" },
             "inclusionReads": { "type": "number" },
-            "skippingReads": { "type": "number" }
+            "skippingReads": { "type": "number" },
+            "inclusionEffectiveLength": { "type": "number", "default": 0, "description": "Effective length of the inclusion form (rMATS IncFormLen)" },
+            "skippingEffectiveLength": { "type": "number", "default": 0, "description": "Effective length of the skipping form (rMATS SkipFormLen)" }
           },
           "required": ["geneId", "exonStart", "exonEnd", "inclusionReads", "skippingReads"]
         }
@@ -39,7 +41,7 @@
             "geneId": { "type": "string" },
             "eventType": { "type": "string", "description": "SkippedExon" },
             "start": { "type": "integer" }, "end": { "type": "integer" },
-            "inclusionLevel": { "type": "number", "description": "PSI = inclusion / (inclusion + skipping)" },
+            "inclusionLevel": { "type": "number", "description": "PSI, length-normalized when both effective lengths are given" },
             "deltaPsi": { "type": "number", "description": "0 (single-sample)" }
           },
           "required": ["geneId", "eventType", "start", "end", "inclusionLevel", "deltaPsi"]
@@ -49,7 +51,8 @@
     "required": ["events"]
   },
   "errors": [
-    { "code": 1001, "message": "exonData cannot be null" }
+    { "code": 1001, "message": "exonData cannot be null" },
+    { "code": 1002, "message": "A read count or length is negative or not finite" }
   ],
   "examples": [
     {

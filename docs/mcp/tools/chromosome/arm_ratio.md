@@ -19,7 +19,7 @@ long arm is `q = chromosomeLength - centromerePosition`; the ratio returned is `
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1805](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1805)
+- Source: [ChromosomeAnalyzer.cs#L1179](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1179)
 
 ## Input Schema
 
@@ -48,5 +48,5 @@ long arm is `q = chromosomeLength - centromerePosition`; the ratio returned is `
 
 ## References
 
-- [ChromosomeAnalyzer.CalculateArmRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1805)
+- [ChromosomeAnalyzer.CalculateArmRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1179)
 - [classify_chromosome_by_arm_ratio](classify_chromosome_by_arm_ratio.md)

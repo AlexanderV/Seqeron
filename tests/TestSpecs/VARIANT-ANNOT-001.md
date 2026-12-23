@@ -9,6 +9,21 @@
 
 ---
 
+## Review 2026-12-23 (supersedes sections 5-7 where they differ)
+
+Canonical methods: every public method of `VariantAnnotator` and `VariantCaller.PredictEffect` / `AnnotateVariants`.
+
+| Area | Test file | Oracle |
+|------|-----------|--------|
+| Consequences, minus strand, splice terms | `VariantAnnotator_Reference_Tests.cs` | Ensembl VEP 115 |
+| Normalisation | `VariantAnnotator_Reference_Tests.cs` | bcftools norm |
+| phyloP / GERP / phastCons / elements | `VariantAnnotator_Conservation_Tests.cs` | PHAST 1.6, SciPy |
+| ACMG points, thresholds, posterior | `VariantAnnotator_MutationKillers6_Tests.cs` | Richards 2015, Tavtigian 2020 |
+| Coding-mode effects | `VariantCallerTests.cs`, `VariantProperties.cs` | VEP rules, SO |
+
+Removed expectations: values produced by invented formulas (conservation from the match fraction, SIFT/PolyPhen
+from a hand-written similarity table, placeholder `X`/`Y` amino acids, additive pathogenicity weights).
+
 ## 1. Evidence Summary
 
 ### 1.1 Authoritative Sources

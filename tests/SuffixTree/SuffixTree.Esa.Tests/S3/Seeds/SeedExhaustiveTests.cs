@@ -69,10 +69,10 @@ public class SeedExhaustiveTests
             foreach (StrandCase c in StrandSupport.Cases(rna, S3Seeds.Exhaustive, Cases))
             {
                 var options = new SeedOptions(c.MinLength);
-                using (EsaSuffixTree tree = MsRun.Memory(c.Text)) SeedChecks.Strand(memory, c, tree, options, ref reseeds);
+                using (EsaSuffixTree tree = MsRun.Memory(c.Text)) SeedChecks.OnStrands(memory, c, tree, options, ref reseeds);
                 if (index++ % ContainerEvery != 0) continue;
                 using EsaSuffixTree? mapped = MsRun.Container(c.Text);
-                if (mapped is not null) SeedChecks.Strand(container, c, mapped, options, ref reseeds);
+                if (mapped is not null) SeedChecks.OnStrands(container, c, mapped, options, ref reseeds);
             }
         }
 
@@ -86,7 +86,7 @@ public class SeedExhaustiveTests
     {
         long[] occurrences = [2, 3, 4, 6, 11];
         long[] maxima = [0, 1, 2, 3, 5];
-        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0];
+        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0, 1.6, 1.9];
         var memory = new Tally();
         var container = new Tally();
         long reseeds = 0;
@@ -107,7 +107,7 @@ public class SeedExhaustiveTests
             {
                 using EsaSuffixTree tree = MsRun.Memory(c.Text);
                 var probe = new QueryCase("strand", k, c.Text, c.Query, c.MinLength);
-                SeedChecks.Strand(memory, c, tree, Options(k++, probe), ref reseeds);
+                SeedChecks.OnStrands(memory, c, tree, Options(k++, probe), ref reseeds);
             }
         }
 

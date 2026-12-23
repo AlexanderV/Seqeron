@@ -6,7 +6,7 @@
 **Method:** `CalculateBetaDiversity(string, IReadOnlyDictionary<string, double>, string, IReadOnlyDictionary<string, double>)`  
 **Status:** ☑ Complete  
 **Created:** 2026-02-04  
-**Last Updated:** 2026-03-09
+**Last Updated:** 2026-12-22
 
 ## Test Categories
 
@@ -42,7 +42,7 @@
 **Source:** Mathematical analysis of formulas; Wikipedia Jaccard index (domain: non-empty sets)
 
 5. **Empty Sample Handling**
-   - Both samples empty → returns 0 (convention: identical inputs, see Design Decisions in Evidence)
+   - Both samples empty → Bray-Curtis NaN (0/0), Jaccard 0 (SciPy / scikit-bio)
    - One sample empty → maximum distance = 1
    - No runtime exceptions
 
@@ -113,10 +113,21 @@
 
 **M4.8 (Range Constraints):** Verified implicitly by all 12 exact-value tests that assert specific values within [0, 1]. Dedicated range-only test removed as redundant.
 
+## Added 2026-12-22 (review B17)
+
+| Test | Spec | Source |
+|------|------|--------|
+| InvalidAbundance_Throws (3 cases) | negative / NaN / infinity rejected | scikit-bio count validation |
+| NullSample_Throws | contract | - |
+| CaseInsensitiveDictionary_TaxaAreOrdinal | union of keys is ordinal | scikit-bio unique taxa |
+| WithoutTree_UniFracIsNotComputed | NaN, not 0 | UniFrac needs a tree |
+| WithTree_MatchesScikitBioUniFrac (4 cases) | unweighted, weighted, normalized | scikit-bio 0.7.4 (oracle) |
+| InvalidTree_Throws (4 cases) | unrooted, duplicate tip, missing taxon, no lengths | scikit-bio `_validate_taxa_and_tree` |
+
 ## Deviations and Assumptions
 
-**None.** All test expected values are derived directly from:
+Two documented deviations from scikit-bio (missing branch lengths, fractional abundances in UniFrac; see the algorithm doc §5.4). Expected values of the original tests are derived from:
 - The published Wikipedia Bray-Curtis worked example (Tank 1/Tank 2)
 - Hand computation from the source formulas (Bray-Curtis: `1 - 2*C/(S_j+S_k)`; Jaccard: `1 - |A∩B|/|A∪B|`)
 
-Empty sample handling is a documented design decision (see Evidence), not an assumption.
+Empty sample values are those of SciPy / scikit-bio (see Evidence).

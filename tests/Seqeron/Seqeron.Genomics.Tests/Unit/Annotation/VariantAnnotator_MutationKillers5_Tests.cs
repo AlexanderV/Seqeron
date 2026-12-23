@@ -141,7 +141,7 @@ public class VariantAnnotator_MutationKillers5_Tests
         var a = AnnotateVariant(new Variant("chr1", 135, "A", "G", VariantType.SNV), new[] { PlusTwoExon() }, RefSeq).Single();
         Assert.That(a.CdsPosition, Is.EqualTo(16));
         Assert.That(a.ProteinPosition, Is.EqualTo(6));
-        Assert.That(a.AminoAcidChange, Is.EqualTo("p.X6Y"));
+        Assert.That(a.AminoAcidChange, Is.EqualTo("p.K6E"));   // all-A reference: AAA -> GAA
     }
 
     [Test]
@@ -151,11 +151,9 @@ public class VariantAnnotator_MutationKillers5_Tests
         var a = AnnotateVariant(new Variant("chr1", 210, "A", "G", VariantType.SNV), new[] { PlusTwoExon() }, RefSeq).Single();
         Assert.That(a.CdsPosition, Is.EqualTo(42));
         Assert.That(a.ProteinPosition, Is.EqualTo(14));
-        Assert.That(a.AminoAcidChange, Is.EqualTo("p.X14Y"));
-        // Missense ⇒ SIFT/PolyPhen from the simplified biochemical model on the (X→Y) placeholder pair:
-        // 'X' is in no biochemical group and 'Y' is aromatic ⇒ dissimilar ⇒ similarity 0.3.
-        Assert.That(a.SiftScore!.Value, Is.EqualTo(0.3).Within(Tol));
-        Assert.That(a.PolyphenScore!.Value, Is.EqualTo(0.7).Within(Tol));
+        Assert.That(a.AminoAcidChange, Is.EqualTo("p.K14="));  // third codon base: AAA -> AAG
+        Assert.That(a.SiftScore, Is.Null);
+        Assert.That(a.PolyphenScore, Is.Null);
     }
 
     [Test]
@@ -165,7 +163,7 @@ public class VariantAnnotator_MutationKillers5_Tests
         var a = AnnotateVariant(new Variant("chr1", 210, "A", "G", VariantType.SNV), new[] { MinusTwoExon() }, RefSeq).Single();
         Assert.That(a.CdsPosition, Is.EqualTo(31));
         Assert.That(a.ProteinPosition, Is.EqualTo(11));
-        Assert.That(a.AminoAcidChange, Is.EqualTo("p.X11Y"));
+        Assert.That(a.AminoAcidChange, Is.EqualTo("p.F11L"));
     }
 
     [Test]

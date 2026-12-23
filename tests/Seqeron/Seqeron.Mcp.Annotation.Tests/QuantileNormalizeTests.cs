@@ -42,4 +42,23 @@ public class QuantileNormalizeTests
             Assert.That(result.Normalized[1], Is.EqualTo(new[] { 6.0, 4.5, 3.5 }).Within(1e-9));
         });
     }
+
+    // Values from R limma::normalizeQuantiles; -1 marks the missing entries.
+    [Test]
+    public void QuantileNormalize_MissingValueAndTieMethod_MatchLimma()
+    {
+        var samples = new List<IReadOnlyList<double>>
+        {
+            new double[] { 3, 3, 3, -1, 8, 8 }, new double[] { 1, 2, 4, 8, 16, 32 }, new double[] { -1, 5, 5, 5, 0, 1 },
+        };
+
+        var result = AnnotationTools.QuantileNormalize(samples, tieMethod: "QuantileAtMeanRank", missingValue: -1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Normalized[0], Is.EqualTo(new[] { 2.3166666666666664, 2.3166666666666664, 2.3166666666666664, -1, 11.666666666666666, 11.666666666666666 }).Within(1e-9));
+            Assert.That(result.Normalized[2], Is.EqualTo(new[] { -1, 8.75, 8.75, 8.75, 1.3333333333333333, 2.3166666666666664 }).Within(1e-9));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.QuantileNormalize(samples, tieMethod: "other"));
+        });
+    }
 }

@@ -279,9 +279,9 @@ public class ChromosomeProperties
 
     /// <summary>
     /// IsCriticallyShort rule: independently recomputed as
-    /// <c>(Has5 &amp;&amp; len5 &lt; criticalLength) || (Has3 &amp;&amp; len3 &lt; criticalLength)</c>
-    /// over random thresholds on a 3' tract. A detected-but-short telomere is critical; a long or
-    /// absent one is not.
+    /// <c>0 &lt; len5 &lt; criticalLength || 0 &lt; len3 &lt; criticalLength</c>
+    /// over random thresholds on a 3' tract. The presence threshold does not matter: a tract too short to be
+    /// called a telomere is critical too (the shortest telomere decides, Hemann et al. 2001).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeTelomeres_IsCriticallyShort_MatchesRule()
@@ -295,20 +295,20 @@ public class ChromosomeProperties
             var (k, minLen, critical) = t;
             string seq = string.Concat(Enumerable.Repeat(Vertebrate3Prime, k));
             var r = ChromosomeAnalyzer.AnalyzeTelomeres("chr", seq, minTelomereLength: minLen, criticalLength: critical);
-            bool expected = (r.Has5PrimeTelomere && r.TelomereLength5Prime < critical)
-                         || (r.Has3PrimeTelomere && r.TelomereLength3Prime < critical);
+            bool expected = (r.TelomereLength5Prime > 0 && r.TelomereLength5Prime < critical)
+                         || (r.TelomereLength3Prime > 0 && r.TelomereLength3Prime < critical);
             return (r.IsCriticallyShort == expected)
                 .Label($"k={k}, min={minLen}, crit={critical}: critical={r.IsCriticallyShort}, expected={expected}");
         });
     }
 
     /// <summary>
-    /// Edge case (M4 / §6.1): empty or null sequence returns an all-zero result with
-    /// IsCriticallyShort = true (special case).
+    /// Edge case (M4 / §6.1): empty or null sequence returns an all-zero result; without a
+    /// tract IsCriticallyShort = false, as for any other sequence.
     /// </summary>
     [Test]
     [Category("Property")]
-    public void AnalyzeTelomeres_EmptyOrNull_AllZeroAndCriticallyShort()
+    public void AnalyzeTelomeres_EmptyOrNull_AllZero()
     {
         Assert.Multiple(() =>
         {
@@ -321,7 +321,7 @@ public class ChromosomeProperties
                 Assert.That(r.Has3PrimeTelomere, Is.False);
                 Assert.That(r.RepeatPurity5Prime, Is.Zero);
                 Assert.That(r.RepeatPurity3Prime, Is.Zero);
-                Assert.That(r.IsCriticallyShort, Is.True, "empty input is a special-case critically-short result");
+                Assert.That(r.IsCriticallyShort, Is.False, "no tract is measured");
             }
         });
     }

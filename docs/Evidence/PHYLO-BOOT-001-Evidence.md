@@ -146,3 +146,8 @@
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: ape `boot.phylo` cross-check; splits for NJ, jumble, unambiguous ordinal keys.
+
+## B16 WP6/WP7: block resampling and TBE
+
+- ape 5.7.1 `boot.phylo` (R source printed in session): `block > 1` samples whole blocks `1:block, ...` with replacement. Oracle values (B = 100000, `set.seed(1)`) locked in `Bootstrap_BlockSize_MatchesApeBootPhylo`.
+- Lemoine et al. 2018, Nature 556:452; reference implementation `evolbioinfo/booster` (`src/booster.c`, raw.githubusercontent.com): `bootstrap_val = 1 - avg_dist/(topo_depth - 1)`, `topo_depth` = smaller side. Built with gcc and run as an oracle only (no code copied): 300 random cases, 5497 branches, max |Δ| = 5e-7.

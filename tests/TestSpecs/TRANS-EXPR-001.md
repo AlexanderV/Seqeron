@@ -3,9 +3,9 @@
 **Test Unit ID:** TRANS-EXPR-001
 **Area:** Transcriptome
 **Algorithm:** Expression Quantification (TPM, FPKM/RPKM, Quantile Normalization)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -48,7 +48,9 @@
 |--------|-------|------|-------|
 | `CalculateTPM(geneCounts)` | TranscriptomeAnalyzer | **Canonical** | TPM per Source 2 formula |
 | `CalculateFPKM(rawCount, length, totalReads)` | TranscriptomeAnalyzer | **Canonical** | FPKM per Source 2; promoted to public per Registry signature |
-| `QuantileNormalize(samples)` | TranscriptomeAnalyzer | **Canonical** | Bolstad 2003 with tie-average rule |
+| `QuantileNormalize(samples, tieMethod)` | TranscriptomeAnalyzer | **Canonical** | Bolstad 2003; two tie rules; missing values |
+| `CalculateEffectiveLength(length, mean)` | TranscriptomeAnalyzer | **Canonical** | l − μ + 1 (RSEM manual) |
+| `Log2Transform(values, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log2(x + c) |
 
 ---
 
@@ -186,7 +188,7 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | ASSUMPTION-01 | All-zero TPM denominator → TPM = 0 for every gene (0/0 undefined; degenerate convention) | C1 |
-| ASSUMPTION-02 | Effective length = annotated length (no fragment-length correction) | TPM/FPKM formulas |
+| ASSUMPTION-02 | Annotated-length overloads only: effective length = annotated length | TPM/FPKM formulas |
 
 ---
 
@@ -194,3 +196,24 @@
 
 1. **Decision:** `CalculateFPKM` was private in the existing class but the Registry lists it as a canonical method `CalculateFPKM(count, length, total)`. It is promoted to a public static method (in-scope API correction) so it can be tested directly.
 2. **Decision (defect fixed):** the existing `QuantileNormalize` assigned distinct ranks to tied values, violating the Bolstad tie-average rule (Source 4). The implementation is corrected to average rank means over tied positions.
+
+---
+
+## 8. Additions of 2026-12-23 (campaign review B19)
+
+Reference values: `tools/review/oracles/B19/expr_quantile_oracle.R` (see the Evidence document).
+
+| ID | Test | Expected values from |
+|----|------|----------------------|
+| R1 | `CalculateTPM_EffectiveLengths_MatchPimentelExample` | Pimentel (2014) R code, edgeR `rpkm` |
+| R2 | `CalculateTPM_AnnotatedLengths_FpkmMatchesEdgeR` | edgeR `rpkm` |
+| R3 | `CalculateTPM_NonPositiveLength_IsZeroAndLeavesOtherGenesUnchanged` | RSEM manual rule |
+| R4 | `Quantification_InvalidCount_Throws` | edgeR `DGEList` refuses the input |
+| R5 | `CalculateTPM_TotalMappedReads_ChangesOnlyFpkm` | FPKM formula |
+| R6 | `CalculateEffectiveLength_FollowsRsemDefinition`, `…_InvalidMean_Throws` | RSEM manual |
+| R7 | `QuantileNormalize_LongTies_DefaultMatchesQnorm` | qnorm |
+| R8 | `QuantileNormalize_LongTies_QuantileAtMeanRank_MatchesLimma` | limma, preprocessCore |
+| R9 | `QuantileNormalize_MissingValues_MatchLimma`, `…_MissingAndTied_…` | limma, preprocessCore |
+| R10 | `QuantileNormalize_SingleSampleWithMissingValue_IsUnchanged`, `…_InvalidShape_Throws` | limma |
+| R11 | `QuantileNormalize_GenomeSizedSamples_FinishesQuickly` | O(s·n log n) contract |
+| R12 | `Log2Transform_ZeroAndNegativeSums_FollowIeee` | R `log2` |

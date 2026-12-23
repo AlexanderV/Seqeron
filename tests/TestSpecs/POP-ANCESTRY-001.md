@@ -2,10 +2,14 @@
 
 **Test Unit ID:** POP-ANCESTRY-001
 **Area:** PopGen
-**Algorithm:** Ancestry Estimation (supervised / projection ADMIXTURE — EM with fixed reference allele frequencies)
+**Algorithm:** Ancestry Estimation (supervised / projection ADMIXTURE — maximum likelihood with fixed reference allele frequencies)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
+
+> 2026-12-23 revision: default optimizer is ADMIXTURE block relaxation; M1-M3, M7, S1, S6 exercise `FrappeEm` (Eq. 4).
+> S7 now expects `ArgumentException` (ADMIXTURE rejects all-missing individuals). Added: ADMIXTURE 1.3.0 / scipy reference
+> values (missing data, 0/1 frequencies), uninformative SNP, input validation. Sections 5.x record the 2026-06-13 work.
 
 ---
 
@@ -44,7 +48,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `EstimateAncestry(individuals, referencePops, maxIterations)` | PopulationGeneticsAnalyzer | Canonical | Supervised/projection EM (Eq. 4), F fixed |
+| `EstimateAncestry(individuals, referencePops, maxIterations, algorithm, tolerance)` | PopulationGeneticsAnalyzer | Canonical | Block relaxation (default) or FRAPPE EM (Eq. 4), F fixed |
 
 ---
 

@@ -98,6 +98,14 @@
 
 ---
 
+### 4.4 Reference-parity tests (B20 review, 2026-12-23)
+
+File: `Unit/IO/QualityStats_ReferenceParity_Tests.cs`. Locks: Trimmomatic SLIDINGWINDOW semantics and N = Q0,
+length-mismatch rejection, empty-read filtering, union of low-quality windows, one Auto encoding per read set,
+lossless Solexa consensus, GC content without N, FastQC 0.12.1 per-position percentiles.
+
+---
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary

@@ -58,8 +58,8 @@ It picks the right tool for a tree-building or popgen question and gives a **dua
 
 Rule of thumb: **UPGMA** → rooted, ultrametric (assumes a molecular clock); **Neighbor-Joining** → unrooted,
 no clock assumption (prefer for real divergence data). Distance model: `Hamming`/`PDistance` for closely
-related seqs; `JukesCantor`/`Kimura2Parameter` correct for multiple hits but return `+Infinity` at
-saturation (`p ≥ 0.75`). Default distance model is `JukesCantor`, default tree method is `UPGMA`.
+related seqs; `JukesCantor`/`Kimura2Parameter` correct for multiple hits but are saturated at
+`p ≥ 0.75` (MCP: `distance: null`, `status: "saturated"`; no comparable site: `"undefined"`; C#: +∞ / NaN). Default distance model is `JukesCantor`, default tree method is `UPGMA`.
 
 ## Canonical dual-mode pipelines
 
@@ -81,7 +81,7 @@ Envelope: none guarded. Caveat: alpha — validate before any decision use.
 
 ### (b) Genotype counts → allele/genotype frequencies → Hardy-Weinberg test
 1. **[MCP]** `allele_frequencies`(homozygousMajor, heterozygous, homozygousMinor) → `majorFreq p`, `minorFreq q`.
-2. **[MCP]** `hardy_weinberg_test`(variantId, observedAA, observedAa, observedaa, significanceLevel=0.05) → `expectedAA/Aa/aa`, `chiSquare`, `pValue`, `inEquilibrium`.
+2. **[MCP]** `hardy_weinberg_test`(variantId, observedHomozygousMajor, observedHeterozygous, observedHomozygousMinor, significanceLevel=0.05) → `expectedHomozygousMajor/expectedHeterozygous/expectedHomozygousMinor`, `chiSquare`, `pValue`, `inEquilibrium`.
 - **[C# API]** `.CalculateAlleleFrequencies(nAA,nAa,naa)` → `.TestHardyWeinberg(id,AA,Aa,aa,alpha)`.
 - **Cross-check:** HWE-expected `2pqn` should use the same `p` from step 1; `inEquilibrium` ⇔ `pValue ≥ α` (1 df χ²).
 

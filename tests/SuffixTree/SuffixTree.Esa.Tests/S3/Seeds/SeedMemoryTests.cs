@@ -37,14 +37,14 @@ public class SeedMemoryTests
         EsaText text = tree.Index.TextView;
         SeedReads.CopyFrom copy = (position, destination) => text.CopyTo(position, destination);
         var rng = new SplitMix64(SeedReads.Seed);
-        var options = new SeedOptions(19) { ReseedFactor = reseed };
+        var finder = new SeedFinder(tree, new SeedOptions(19) { ReseedFactor = reseed });
         Span<char> read = stackalloc char[SeedReads.Length];
         var sink = new SeedSumSink();
         sampler.Start();
         for (int i = 0; i < Reads; i++)
         {
             SeedReads.Next(rng, n, read, copy);
-            SeedFinder.Find(tree, read, options, ref sink);
+            finder.Find(read, ref sink);
         }
 
         (double peak, long samples) = sampler.Stop();
