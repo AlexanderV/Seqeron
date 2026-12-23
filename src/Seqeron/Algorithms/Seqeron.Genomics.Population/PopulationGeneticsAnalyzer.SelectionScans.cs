@@ -621,7 +621,13 @@ public static partial class PopulationGeneticsAnalyzer
 
         /// <summary>Genome accessibility mask as <see cref="IhsOptions.IsAccessible"/> (scikit-allel <c>xpehh</c>
         /// <c>is_accessible</c>); <see cref="XpEhhMethod.ScikitAllel"/> only. null = off.</summary>
-        public IReadOnlyList<bool>? IsAccessible { get; init; }
+        public IReadOnlyList<bool>? IsAccessible
+        {
+            get => _isAccessible;
+            init => _isAccessible = AccessibilityMask.Snapshot(value);
+        }
+
+        private readonly IReadOnlyList<bool>? _isAccessible;
 
         /// <summary>Missing alleles in the haplotypes (<see cref="XpEhhMethod.ScikitAllel"/> only; default: sharing continues as in scikit-allel).</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
