@@ -2685,7 +2685,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_orthologs", Title = "Comparative — Orthologs (Best-Hit)", ReadOnly = true)]
-    [Description("Best-hit ortholog pairs between two genomes by k-mer similarity (one-directional). Requires Gene.sequence populated.")]
+    [Description("Ortholog pairs between two genomes as reciprocal best hits ranked by 5-mer Jaccard similarity (alignment-free; suited to closely related sequences, not diverged proteins). Requires Gene.sequence populated.")]
     public static FindOrthologsResult FindOrthologs(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
