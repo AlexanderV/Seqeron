@@ -114,6 +114,7 @@ public static partial class ComparativeGenomics
     /// <returns>Reciprocal pairs. Identity = identities / alignment columns, AlignmentLength = columns,
     /// Coverage = the larger of the two aligned fractions.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
     public static IEnumerable<OrthologPair> FindOrthologsByAlignment(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -122,6 +123,8 @@ public static partial class ComparativeGenomics
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
+        ThrowIfRepeatedGeneId(genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome2Genes));
 
         return FindOrthologsFromHits(
             SearchProteinHits(genome1Genes, genome2Genes, maxEValue),
