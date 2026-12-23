@@ -161,9 +161,9 @@ Per UCSC: "chromStart=0, chromEnd=0 to represent an insertion before the first n
 
 ## 7. Deviations and Assumptions
 
-**None.** All parsing rules are directly derived from UCSC FAQ and Wikipedia.
-
----
+See section 9 (B20 review, 2026-12-22). The earlier "None" was not accurate: the parser accepted negative coordinates,
+ignored an explicit `BedFormat`, did not validate strand/thick/itemRgb/block lists, compared chromosome names
+case-insensitively, and the interval operations differed from bedtools (F12-F20 below).
 
 ## 8. References
 
@@ -172,3 +172,51 @@ Per UCSC: "chromStart=0, chromEnd=0 to represent an insertion before the first n
 3. Quinlan AR, Hall IM (2010). BEDTools: a flexible suite of utilities for comparing genomic features. Bioinformatics. 26(6): 841-842.
 4. GA4GH BED v1.0 Specification (2021). https://samtools.github.io/hts-specs/BEDv1.pdf
 5. Wikipedia - BED (file format). https://en.wikipedia.org/wiki/BED_(file_format)
+6. GA4GH BEDv1, `BEDv1.tex`, https://raw.githubusercontent.com/samtools/hts-specs/master/BEDv1.tex (opened 2026-12-22).
+7. UCSC kent `src/lib/basicBed.c` (`loadAndValidateBedOpts`), https://raw.githubusercontent.com/ucscGenomeBrowser/kent/master/src/lib/basicBed.c (opened 2026-12-22); `bedToBigBed` binary, hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64 (run 2026-12-22).
+8. bedtools 2.31.1 (Debian/Ubuntu package), run 2026-12-22.
+
+---
+
+## 9. B20 review addendum (2026-12-22) — oracle runs
+
+Sources opened: BEDv1.tex (full text: field table, coordinates, display attributes, blocks, sorting, whitespace, track
+files); UCSC FAQ `FAQformat.html#format1` (fetched); kent `basicBed.c` `loadAndValidateBedOpts` (read); `bedToBigBed`
+(run as a black-box validator: `bedToBigBed -type=bedN in.bed chrom.sizes out.bb`, chr1 size 100000); bedtools
+2.31.1 (run); Biopython 1.89 `Seq.reverse_complement`.
+
+### 9.1 bedToBigBed accept/reject (type, line → result)
+
+| type | line (tabs shown as →) | result |
+|---|---|---|
+| bed3 | `chr1→-5→10` | REJECT "Unsigned integer may not begin with minus sign" |
+| bed3 | `chr1→+5→10` | REJECT "Expecting number field 2" |
+| bed3 | `chr1→→0→10` | ACCEPT (`[ \t]+` separator) |
+| bed6 | `chr1→0→10 n 0 +` | ACCEPT (mixed separators) |
+| bed6 | `chr1→0→10` | REJECT "Expecting 6 words … got 3" |
+| bed6 | score 5000 / -1 / `.` / 5.5 | REJECT (score range / not an integer) |
+| bed6 | strand `x`, `++` | REJECT "Expecting + or - or . in strand" |
+| bed8 | thick 150/120 | REJECT "thickStart after thickEnd" |
+| bed8 | thick 50/150, 100/250 (feature 100-200) | REJECT "out of range" |
+| bed8 | thick 0/0 | ACCEPT |
+| bed9 | itemRgb `256,0,0` / `255,0` / `red` | REJECT |
+| bed9 | itemRgb `0`, `255,0,0,` | ACCEPT |
+| bed12 | itemRgb `1,2,3,4`, `16711680` | ACCEPT |
+| bed12 | blockSizes `-5,90` / `10,,90` / `10,abc`; blockCount 0 / `x`; blockStarts `+0`; `10,0` + `0,100` | REJECT |
+| bed12 | `10,90,` + `0,10,`; `50,50` + `0,50`; `10,0,90` + `0,10,10`; space-separated UCSC example | ACCEPT |
+| bed6+4 | narrowPeak `chr1 9356 9456 . 0 . 182 5.0945 -1 50` | ACCEPT (bed10 / bed8 REJECT) |
+| bed3+3 | `chr1 10 20 x 5000 q` | ACCEPT (fields 4-6 custom) |
+
+### 9.2 bedtools 2.31.1
+
+- `merge` on `0-10, 10-20, 25-30`: default `0 20 / 25 30`; `-d -1` `0 10 / 10 20 / 25 30`; `-d 4` `0 20 / 25 30`; `-d 5` `0 30`.
+- `merge -s -c 6 -o distinct` on `0-10 +, 5-20 -, 8-30 +, 25-40 -, 31-35 +`: `0 30 + / 5 20 - / 25 40 - / 31 35 +`; with `-d 2`: `0 35 + / 5 20 - / 25 40 -`. `.`-strand records are dropped by `-s`; BED3 input with `-s` gives no output.
+- `merge` of two BED12 records `chr1 100 200 …` and `chr1 150 300 …`: `chr1 100 300` (BED3).
+- `sort | merge` of `chr1 0 10, Chr1 5 20, chr1 15 30`: `Chr1 5 20 / chr1 0 10 / chr1 15 30`; `intersect chr1:0-10 × CHR1:5-8`: nothing.
+- `intersect -a A -b B` with A = `0-10 a 5 +, 20-30 b 6 -, 40-50 c 7 .`, B = `5-25 x -, 28-29 w +, 45-48 z .`: `5 10 a 5 + / 20 25 b 6 - / 28 29 b 6 - / 45 48 c 7 .`; `-s`: `20 25 b 6 -`; `subtract`: `0 5 a / 25 28 b / 29 30 b / 40 45 c / 48 50 c`.
+- `intersect -a "chr1 10 30" -b "chr1 20 40 B2 9 -"`: `chr1 20 30` (A's fields only).
+- `slop -s -l 50 -r 5`: `100-200 +` → `50 205`; `100-200 -` → `95 250`; `10-20 +` → `0 25`.
+- `getfasta -s` on `ACGTacgtNNRYacgT`, [2,14): `-` → `gtRYNNacgtAC` (= Biopython reverse_complement), `+` → `GTacgtNNRYac`.
+- Zero-length convention (kept as a documented difference): `merge` of `25-30` and `30-30` → `25 31`; `intersect` of `0-10` with `10-10` → `10 10`.
+- `sort` order equals `LC_ALL=C sort -k1,1 -k2,2n -k3,3n` for chromosomes `chra, chr_, chrA, chr10, chr2, chr1`: `chr1, chr10, chr2, chrA, chr_, chra`.
+

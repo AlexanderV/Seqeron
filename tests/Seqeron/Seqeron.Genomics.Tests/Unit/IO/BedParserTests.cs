@@ -176,13 +176,17 @@ chr1	100	200";
         Assert.That(chr1.All(r => r.Chrom == "chr1"), Is.True);
     }
 
+    /// <summary>
+    /// Chromosome names are exact identifiers: bedtools 2.31.1 `intersect -a chr1:0-10 -b CHR1:5-8` reports nothing,
+    /// and the BEDv1 sort order is `LC_ALL=C sort -k1,1` (B20 F15).
+    /// </summary>
     [Test]
-    public void FilterByChrom_CaseInsensitive()
+    public void FilterByChrom_IsCaseSensitive()
     {
         var records = BedParser.Parse(SimpleBed3).ToList();
-        var chr1 = BedParser.FilterByChrom(records, "CHR1").ToList();
 
-        Assert.That(chr1, Has.Count.EqualTo(2));
+        Assert.That(BedParser.FilterByChrom(records, "CHR1").ToList(), Is.Empty);
+        Assert.That(BedParser.FilterByChrom(records, "chr1").ToList(), Has.Count.EqualTo(2));
     }
 
     [Test]

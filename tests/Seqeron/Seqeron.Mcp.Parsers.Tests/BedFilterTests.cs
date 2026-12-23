@@ -76,4 +76,11 @@ public class BedFilterTests
     {
         Assert.Throws<ArgumentException>(() => ParsersTools.BedFilter(TestBed, strand: "x"));
     }
+
+    [Test]
+    public void BedFilter_Binding_ChromIsCaseSensitive()
+    {
+        var result = ParsersTools.BedFilter("chr1\t0\t10\nChr1\t0\t10", chrom: "chr1");
+        Assert.That(result.PassedCount, Is.EqualTo(1));
+    }
 }
