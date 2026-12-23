@@ -155,7 +155,7 @@ exonEnd   = exonStart + blockSizes[i]
 - `BedParser.FilterByChrom(...)`, `FilterByRegion(...)`, `FilterByStrand(...)`, `FilterByLength(...)`, `FilterByScore(...)`: Record-level filtering helpers.
 - `BedParser.MergeOverlapping(...)`, `Intersect(...)`, `Subtract(...)`, `ExpandIntervals(...)`: Interval operations over parsed records.
 - `BedParser.ExpandBlocks(...)`, `GetTotalBlockLength(...)`, `GetIntrons(...)`: BED12 block helpers.
-- `BedParser.CalculateStatistics(...)`, `Sort(...)`, `CalculateCoverage(...)`, `WriteToStream(...)`: Statistics, ordering, coverage, and writing utilities.
+- `BedParser.CalculateStatistics(...)`, `Sort(...)`, `CalculateCoverage(...)`, `WriteToStream(...)`: Statistics, ordering, coverage, and writing utilities. A sum of 64-bit lengths beyond 2^63-1 is reported as `long.MaxValue` (`TotalBases`, `GetTotalBlockLength`); the mean uses the exact sum (F103).
 - [BigBedReader.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs): `BigBedReader.Open(path)` / `new BigBedReader(stream)`; `Chromosomes`, `AutoSql`, `FieldCount`, `DefinedFieldCount`, `ItemCount`; `ReadItems()` / `Query(chrom, start, end)` (raw columns) and `ReadRecords()` / `QueryRecords(...)` (`BedRecord`).
 
 Indexed region queries on BGZF-compressed BED files with a tabix or CSI index return the raw lines through

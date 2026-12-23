@@ -188,8 +188,9 @@ public static partial class VcfParser
     [GeneratedRegex(@"^[A-Za-z_][0-9A-Za-z_.]*$")]
     private static partial Regex FormatKeyRegex();
 
-    // VCF 4.3 §1.3.
-    [GeneratedRegex(@"^([-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?|[-+]?([Ii][Nn][Ff]([Ii][Nn][Ii][Tt][Yy])?|[Nn][Aa][Nn]))$")]
+    // VCF 4.3 §1.3. The specification writes the number as [0-9]*\.?[0-9]+, whose two adjacent digit runs make a
+    // long malformed value take quadratic time; ([0-9]+(\.[0-9]+)?|\.[0-9]+) is the same set, matched in one pass.
+    [GeneratedRegex(@"^([-+]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?|[-+]?([Ii][Nn][Ff]([Ii][Nn][Ii][Tt][Yy])?|[Nn][Aa][Nn]))$")]
     private static partial Regex FloatRegex();
 
     [GeneratedRegex(@"^[-+]?[0-9]+$")]
