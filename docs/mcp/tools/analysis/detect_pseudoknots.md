@@ -27,7 +27,7 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2021](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2021)
+- Source: [RnaSecondaryStructure.cs#L2109](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2109)
 
 ## Input Schema
 
@@ -53,7 +53,7 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 ### Example 1: Crossing pairs
 
 **Input:** `{ "basePairs": [ {"position1":0,"position2":5,...}, {"position1":3,"position2":8,...} ] }`
-→ 0 < 3 < 5 < 8 crosses → **Response:** `{ "items": [ { "start1":0, "end1":5, "start2":3, "end2":8 } ] }`
+→ 0 < 3 < 5 < 8 crosses → **Response:** `{ "items": [ { "start1":0, "end1":5, "start2":3, "end2":8, "crossingPairs":[ {"position1":0,"position2":5,...}, {"position1":3,"position2":8,...} ] } ] }`
 
 ### Example 2: Nested pairs (no pseudoknot)
 

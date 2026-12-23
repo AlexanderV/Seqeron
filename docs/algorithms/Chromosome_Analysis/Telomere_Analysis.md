@@ -5,7 +5,7 @@
 | Algorithm Group | Chromosome Analysis |
 | Test Unit ID | CHROM-TELO-001 |
 | Related Projects | N/A |
-| Implementation Status | N/A |
+| Implementation Status | Port of `seqtk telo`, with extensions (5.2) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -104,8 +104,8 @@ Interstitial telomeric repeats are arrays of the unit away from the chromosome e
 | `TelomereResult.TelomereLength5Prime` | `int` | Measured 5' tract length in bases. |
 | `TelomereResult.Has3PrimeTelomere` | `bool` | Whether the measured 3' repeat tract reaches `minTelomereLength`. |
 | `TelomereResult.TelomereLength3Prime` | `int` | Measured 3' tract length in bases. |
-| `TelomereResult.RepeatPurity5Prime` | `double` | Fraction of matching repeat bases in the counted 5' tract. |
-| `TelomereResult.RepeatPurity3Prime` | `double` | Fraction of matching repeat bases in the counted 3' tract. |
+| `TelomereResult.RepeatPurity5Prime` | `double` | Hits / scored positions of the 5' tract. |
+| `TelomereResult.RepeatPurity3Prime` | `double` | Hits / scored positions of the 3' tract. |
 | `TelomereResult.IsCriticallyShort` | `bool` | Whether a measured tract (length > 0) at either end is shorter than `criticalLength`. |
 | `EstimatedLength` | `double` | Base-pair estimate returned by the two T/S methods. |
 | `InterstitialTelomericRepeat` | record | `Start`, `End` (exclusive), `Strand` ('+' for the unit as given), `RepeatCount` (exact units), `Purity` (hits / k-mers). |
@@ -188,7 +188,7 @@ The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), includ
 | Empty sequence | Returns no telomeres, not critically short. | No tract is measured. |
 | Tract below `minTelomereLength` | `Has*Telomere = false`, length reported, `IsCriticallyShort = true` if below `criticalLength`. | See 5.2. |
 | Sequence shorter than the repeat unit | Returns zero-length telomeres. | The internal repeat matcher exits immediately when the region is shorter than the repeat. |
-| No telomeric repeats | Returns zero lengths and `Has*Telomere = false`. | No scanned window meets the similarity threshold. |
+| No telomeric repeats | Returns zero lengths and `Has*Telomere = false`. | No position reaches a positive score. |
 | Divergent repeats | Sporadic non-motif units lower purity (e.g. every 10th unit TTAGGA over 200 units: length 1194, purity 1075/1189); a tract made only of a non-motif hexamer (TTAGGA×200) is not detected. | Values from `seqtk telo`. |
 | Terminal partial repeat | Detected with base-resolution length (A×1000+(TTAGGG)×200+`TTAG` → 1204). | Motif rotations are phase-independent. |
 | Custom repeat motif | Uses the supplied motif and its reverse complement. | The repeat string is a public parameter. |

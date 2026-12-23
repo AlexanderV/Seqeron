@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_centromere_candidates",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.FindCentromereCandidates",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201",
+  "description": "Candidate centromeric regions of one or more chromosomes, best first: the arrays of the most abundant tandem repeats (Melters et al. 2013; limits of quarTeT CentroMiner). Give all chromosomes of a genome together, since repeats are ranked by their abundance in the whole input. Takes minutes for tens of megabases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "{ id, sequence } of every chromosome."
+      },
+      "minPeriod": {
+        "type": "integer",
+        "default": 100,
+        "description": "Shortest monomer in bp (default 100).",
+        "minimum": 1
+      },
+      "maxPeriod": {
+        "type": "integer",
+        "default": 200,
+        "description": "Longest monomer in bp (default 200).",
+        "maximum": 2000
+      },
+      "minMonomerIdentity": {
+        "type": "number",
+        "default": 0.8,
+        "description": "Minimum identity of two monomers of a family (default 0.8).",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "maxPeriodDifference": {
+        "type": "integer",
+        "default": 10,
+        "description": "Largest length difference of two monomers of a family in bp (default 10).",
+        "minimum": 0
+      },
+      "maxGap": {
+        "type": "integer",
+        "default": 50000,
+        "description": "Largest gap between two arrays of a region in bp (default 50,000).",
+        "minimum": 0
+      },
+      "minRegionLength": {
+        "type": "integer",
+        "default": 100000,
+        "description": "Shortest region in bp (default 100,000).",
+        "minimum": 1
+      }
+    },
+    "required": [
+      "chromosomes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "monomer": {
+              "type": "string"
+            },
+            "repeatLength": {
+              "type": "integer"
+            },
+            "familyLength": {
+              "type": "integer"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "repeatCoverage": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "monomer",
+            "repeatLength",
+            "familyLength",
+            "length",
+            "repeatCoverage"
+          ]
+        },
+        "description": "{ chromosome, start, end, monomer, repeatLength, familyLength, length, repeatCoverage }: 0-based, end exclusive; repeatLength bases of the region inside arrays, familyLength bases of the family in the whole input."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "chromosomes is null"
+    },
+    {
+      "code": 1002,
+      "message": "A limit is out of range"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Small limits",
+      "input": {
+        "chromosomes": [
+          {
+            "id": "1",
+            "sequence": "GATTACATTGCCAGTCCATGACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCACGTTGCAGGTCTTCAGGACTTAGCATCGGAT"
+          }
+        ],
+        "minPeriod": 10,
+        "maxPeriod": 20,
+        "maxPeriodDifference": 1,
+        "maxGap": 50,
+        "minRegionLength": 100
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "1",
+            "start": 20,
+            "end": 260,
+            "monomer": "ACGTTGCAGGTC",
+            "repeatLength": 240,
+            "familyLength": 240,
+            "length": 240,
+            "repeatCoverage": 1
+          }
+        ]
+      }
+    }
+  ]
+}

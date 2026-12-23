@@ -18,7 +18,7 @@ Length of the mate-edge of one mate pair (Huson, Reinert & Myers 2002, section 2
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2228](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2228)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2251](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2251)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

@@ -54,14 +54,16 @@ public class MrnaIvtTemplate_FindLinearizationSites_Tests
         foreach (JsonElement t in Rows.Templates)
         {
             string name = t.GetProperty("name").GetString()!;
-            foreach (var (enzyme, runOff, extra) in Rows.UniqueCutters(t))
+            foreach (var (enzyme, runOff, extra, extraFromPlusOne) in Rows.UniqueCutters(t))
             {
                 var a = MrnaIvtTemplate.AssessLinearization(Rows.Seq(t), Rows.PolyAEnd(t), enzyme);
 
                 Assert.That(a.SiteCount, Is.EqualTo(1), $"{name} {enzyme}");
                 Assert.That(a.RunOffEnd, Is.EqualTo(runOff), $"{name} {enzyme}: run-off end = top cut - ovhg");
-                Assert.That(a.ExtraBases, Is.EqualTo(extra), $"{name} {enzyme}: extra = run-off end - poly(A) end");
-                Assert.That(a.Status == LinearizationStatus.Eligible, Is.EqualTo(extra >= 0),
+                Assert.That(a.ExtraBases, Is.EqualTo(extraFromPlusOne), $"{name} {enzyme}: extra = run-off end - poly(A) end, both measured from +1 around the circle (U8 F-IVT-1)");
+                Assert.That(extraFromPlusOne, Is.EqualTo(extra).Or.EqualTo(extra + Rows.Seq(t).Length),
+                    $"{name} {enzyme}: the supplied numbering differs only by one turn of the circle (site upstream of +1)");
+                Assert.That(a.Status == LinearizationStatus.Eligible, Is.EqualTo(extraFromPlusOne >= 0),
                     $"{name} {enzyme}: Eligible iff unique site, outside the transcript, extra >= 0 (INV-4)");
             }
         }
@@ -176,8 +178,8 @@ public class MrnaIvtTemplate_FindLinearizationSites_Tests
     {
         JsonElement t = Rows.Template("T1");
         var oracle = Rows.UniqueCutters(t);
-        var expectedEligible = oracle.Where(u => u.Extra >= 0).Select(u => u.Enzyme).ToHashSet(StringComparer.Ordinal);
-        var expectedZero = oracle.Where(u => u.Extra == 0).Select(u => u.Enzyme).ToHashSet(StringComparer.Ordinal);
+        var expectedEligible = oracle.Where(u => u.ExtraFromPlusOne >= 0).Select(u => u.Enzyme).ToHashSet(StringComparer.Ordinal);
+        var expectedZero = oracle.Where(u => u.ExtraFromPlusOne == 0).Select(u => u.Enzyme).ToHashSet(StringComparer.Ordinal);
 
         var result = MrnaIvtTemplate.FindLinearizationSites(Rows.Seq(t), Rows.PolyAEnd(t));
 
@@ -288,6 +290,167 @@ public class MrnaIvtTemplate_FindLinearizationSites_Tests
         string seq = MrnaIvtTemplate.T7PromoterConsensus + new string(Enumerable.Range(0, 20000).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
 
         Assert.DoesNotThrow(() => MrnaIvtTemplate.AnalyzeTemplate(seq, 15000));
+    }
+
+    #endregion
+
+    #region Circular geometry (U8 F-IVT-1): the transcript runs from +1 around the origin to the poly(A) end
+
+    // Fillers contain only C and T, so the only BsaI (GGTCTC / GAGACC) site of each template is the one written in.
+    // Expected values are hand computations, confirmed with Biopython 1.89 BsaI.search(linear=False) and BsaI.ovhg = -4:
+    // run-off = (Biopython cut position - 1) - ovhg = site start + 11 (REBASE BsaI GGTCTC(1/5): top cut 7, bottom cut 11 from the site start).
+    private static string Filler(int n) => string.Concat(Enumerable.Repeat("CT", n)).Substring(0, n);
+
+    private const string Core = "TAATACGACTCACTATAG";
+
+    // The transcript starts at the promoter (+1 = 107) and wraps over the origin to the poly(A) end 60: 92 + 60 = 152 nt.
+    // The BsaI site (148..153) lies after +1, inside the transcript: the run-off ends 52 nt after +1, i.e. 100 nt short of the poly(A) end.
+    [Test]
+    public void AssessLinearization_Circular_TranscriptWrapsOrigin_SiteInsideTranscript_IsNotEligible()
+    {
+        string plasmid = Filler(20) + new string('A', 40) + Filler(30) + Core + Filler(40) + "GGTCTC" + Filler(5) + Filler(40);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 60, "BsaI");
+        var panel = MrnaIvtTemplate.FindLinearizationSites(plasmid, 60, true, new[] { "BsaI" });
+
+        Assert.That(plasmid.Length, Is.EqualTo(199));
+        Assert.That(a.SiteCount, Is.EqualTo(1), "Biopython BsaI.search(circular): one site");
+        Assert.That(a.RunOffEnd, Is.EqualTo(159), "site start 148 + 11 (BsaI cuts 7 / 11 from the site start; Biopython 156 - 1 + 4)");
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.SiteInsideTranscript), "the site is between +1 and the wrapped poly(A): it truncates the transcript (NEB; Grier 2016)");
+        Assert.That(a.ExtraBases, Is.EqualTo(-100), "run-off 52 nt after +1 against a poly(A) end 152 nt after +1");
+        Assert.That(panel, Is.Empty, "not an eligible candidate");
+    }
+
+    // A forward BsaI site straddling the origin directly after the poly(A) end (166): GGT at 166..168 + CTC at 0..2.
+    // Run-off = site start + 11 = 177 = 8 (mod 169): 11 non-poly(A) bases (the oracle T3 geometry of BspQI, here for BsaI) across the origin.
+    [Test]
+    public void AssessLinearization_Circular_SiteAcrossOrigin_ExtraBasesCountedAcrossOrigin()
+    {
+        string plasmid = "CTC" + Filler(5) + Core + Filler(100) + new string('A', 40) + "GGT";
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 166, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(169));
+        Assert.That(a.SiteCount, Is.EqualTo(1), "Biopython BsaI.search(circular): one site (position 5, 1-based)");
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.Eligible), "the site is after the poly(A) end and before +1");
+        Assert.That(a.ExtraBases, Is.EqualTo(11), "5 (Biopython cut) -1 +4 = 8 = 177 - 169: eleven bases after the poly(A) end");
+        Assert.That(a.RunOffEnd, Is.EqualTo(8), "wrapped coordinate of the run-off end");
+    }
+
+    // A site upstream of the promoter is reached after the polymerase has passed the end of the numbering: 30 + 31 bases after the poly(A).
+    [Test]
+    public void AssessLinearization_Circular_SiteUpstreamOfPromoter_ReachedAfterWrap()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + Core + Filler(100) + new string('A', 40) + Filler(30);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 204, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(234));
+        Assert.That(a.SiteCount, Is.EqualTo(1));
+        Assert.That(a.RunOffEnd, Is.EqualTo(31), "Biopython cut 28 - 1 + 4");
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.Eligible), "outside the transcript (INV-4)");
+        Assert.That(a.ExtraBases, Is.EqualTo(61), "(234 - 204) bases to the end of the numbering + 31");
+    }
+
+    #region AG-initiated templates (CleanCap AG, BNT162b2): +1 = A, +2 = G
+    // Sources: TriLink CleanCap AG insert (promoter TAATACGACTCACTATA, then +1 = A, +2 = G; MRNA-TAIL-CAP-001 Evidence S1) and RefSeq NC_001604.1
+    // (+1 is the first RNA nucleotide; phiOL and phi2.5 carry A at +1). The geometry equals the GG-initiated plasmids above with the
+    // 19-nt promoter + AG written for the 18-nt core + filler base, so every expected number is the one of the GG sibling test.
+
+    private const string CoreAg = "TAATACGACTCACTATAAG";
+
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_SiteUpstreamOfPromoter_PlusOneIsTheAdenine()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 204, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(234));
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.Eligible), "outside the transcript (INV-4); +1 is the A at index 63, so the site at 20 is upstream");
+        Assert.That(a.RunOffEnd, Is.EqualTo(31), "Biopython cut 28 - 1 + 4");
+        Assert.That(a.ExtraBases, Is.EqualTo(61), "(234 - 204) bases to the end of the numbering + 31: the AG promoter is recognised, so the run is measured around the circle");
+    }
+
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_TranscriptWrapsOrigin_SiteInsideTranscript()
+    {
+        string plasmid = Filler(20) + new string('A', 40) + Filler(30) + CoreAg + Filler(39) + "GGTCTC" + Filler(5) + Filler(40);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 60, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(199));
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.SiteInsideTranscript), "+1 = 107 (the A); the site at 148 lies between +1 and the wrapped poly(A) end");
+        Assert.That(a.ExtraBases, Is.EqualTo(-100), "same geometry as the GG-initiated test: 52 nt after +1 against 152");
+    }
+
+    // Strand symmetry: the reverse complement of an AG plasmid, with the poly(T) start mirrored, gives the same extra bases.
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_ReverseComplement_SameExtraBases()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+        string rc = string.Concat(plasmid.Reverse().Select(c => c switch { 'A' => 'T', 'T' => 'A', 'C' => 'G', _ => 'C' }));
+
+        var fwd = MrnaIvtTemplate.AssessLinearization(plasmid, 204, "BsaI");
+        var rev = MrnaIvtTemplate.AssessLinearization(rc, plasmid.Length - 204, "BsaI");
+
+        Assert.That(rev.Status, Is.EqualTo(fwd.Status));
+        Assert.That(rev.ExtraBases, Is.EqualTo(fwd.ExtraBases));
+    }
+
+    [Test]
+    public void AnalyzeTemplate_AgInitiated_ReportsThePromoterAndNoMissingPromoterWarning()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+
+        var report = MrnaIvtTemplate.AnalyzeTemplate(plasmid, 204);
+
+        Assert.That(report.Promoters, Has.Count.EqualTo(1));
+        Assert.That(report.Promoters[0].Mismatches, Is.EqualTo(0));
+        Assert.That(report.Promoters[0].TranscriptionStart, Is.EqualTo(63));
+        Assert.That(report.Promoters[0].PlusOneBase, Is.EqualTo('A'));
+        Assert.That(report.Warnings, Has.None.Contains("No T7 promoter"));
+    }
+
+    #endregion
+
+    // The report follows the transcript across the origin: a PTH motif TTTTCTTG (Macdonald 1994) written at 10..17 lies in the transcript.
+    [Test]
+    public void AnalyzeTemplate_Circular_TranscriptWrapsOrigin_ChecksTheWholeTranscript()
+    {
+        string plasmid = Filler(10) + "TTTTCTTG" + Filler(2) + new string('A', 40) + Filler(30) + Core + Filler(40);
+        // Promoter at 90, so +1 = 107; the transcript is 107..147 (41 nt) followed by 0..59, so the motif at 10 has transcript offset 41 + 10.
+        int expectedStart = plasmid.Length - 107 + 10;
+
+        var report = MrnaIvtTemplate.AnalyzeTemplate(plasmid, 60);
+
+        Assert.That(report.TerminationSignals.Select(x => (x.Kind, x.Start)),
+            Does.Contain((IvtTerminationKind.InterruptedUTract, expectedStart)));
+    }
+
+    // Linear molecule whose poly(A) end precedes +1: no transcript can be read; the report says so.
+    [Test]
+    public void AnalyzeTemplate_PolyAEndBeforePromoter_Linear_ReportsWarning()
+    {
+        string plasmid = Filler(20) + new string('A', 40) + Filler(30) + Core + Filler(40);
+
+        var report = MrnaIvtTemplate.AnalyzeTemplate(plasmid, 60, circular: false);
+
+        Assert.That(report.Warnings, Has.Some.Contains("poly(A) end"));
+    }
+
+    // TestSpec section 7 (4): findings that depend on the unpublished stem / U-run / gap thresholds are labelled as assumptions in the report.
+    [Test]
+    public void AnalyzeTemplate_TerminationSignalWarning_LabelsThresholdsAsAssumptions()
+    {
+        string plasmid = Core + Filler(10) + "TTTTCTTG" + Filler(10) + new string('A', 40) + "T";
+
+        var report = MrnaIvtTemplate.AnalyzeTemplate(plasmid, plasmid.Length - 1);
+
+        Assert.That(report.TerminationSignals, Has.Some.Matches<IvtTerminationSignal>(x => x.Kind == IvtTerminationKind.InterruptedUTract),
+            "Macdonald 1994: the UUUUCUUG PTH motif");
+        Assert.That(report.Warnings, Has.Some.Contains("premature-termination").And.Contains("ASSUMPTION"),
+            "ASSUMPTIONS A1-A3 (TestSpec section 6) must be named in the warning");
     }
 
     #endregion

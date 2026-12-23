@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_collinear_blocks",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.AlignCollinearBlocks",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.MultipleCollinearity.cs#L39",
+  "description": "Lay all collinear blocks beside every gene as reference (progressive multiple alignment of MCScanX). depth is the number of blocks that contain the gene, i.e. its duplication depth.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "blocks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "block": {
+              "type": "object",
+              "properties": {
+                "species1Chromosome": {
+                  "type": "string"
+                },
+                "species1Start": {
+                  "type": "integer"
+                },
+                "species1End": {
+                  "type": "integer"
+                },
+                "species2Chromosome": {
+                  "type": "string"
+                },
+                "species2Start": {
+                  "type": "integer"
+                },
+                "species2End": {
+                  "type": "integer"
+                },
+                "strand": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1
+                },
+                "geneCount": {
+                  "type": "integer"
+                },
+                "sequenceIdentity": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "NaN",
+                        "Infinity",
+                        "-Infinity"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "score": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "genePairs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "gene1": {
+                    "type": "string"
+                  },
+                  "gene2": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "gene1",
+                  "gene2"
+                ]
+              }
+            }
+          },
+          "required": [
+            "block",
+            "score",
+            "eValue",
+            "genePairs"
+          ]
+        },
+        "description": "{ block, score, eValue, genePairs }: items of find_collinear_blocks or find_collinear_blocks_within_genome, or of both."
+      },
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "gene": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "gene"
+          ]
+        },
+        "description": "{ chromosome, start, gene } of all genes of the genomes. Names must be unique."
+      }
+    },
+    "required": [
+      "blocks",
+      "genes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "gene": {
+              "type": "string"
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "block": {
+                    "type": "integer"
+                  },
+                  "partner": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "block"
+                ]
+              }
+            },
+            "depth": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "gene",
+            "columns",
+            "depth"
+          ]
+        },
+        "description": "{ chromosome, start, gene, columns, depth }, one row per gene. columns: { block, partner } or null for an empty column; block is the index of the block, partner the gene of the other segment, absent when the block has no pair for the gene."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "blocks or genes is null"
+    },
+    {
+      "code": 1002,
+      "message": "A gene name occurs twice, or a gene of the blocks is missing"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One block of two pairs around another gene",
+      "input": {
+        "blocks": [
+          {
+            "block": {
+              "species1Chromosome": "1",
+              "species1Start": 0,
+              "species1End": 2500,
+              "species2Chromosome": "2",
+              "species2Start": 0,
+              "species2End": 1500,
+              "strand": "+",
+              "geneCount": 2,
+              "sequenceIdentity": "NaN"
+            },
+            "score": 99,
+            "eValue": 0,
+            "genePairs": [
+              {
+                "gene1": "a0",
+                "gene2": "b0"
+              },
+              {
+                "gene1": "a2",
+                "gene2": "b1"
+              }
+            ]
+          }
+        ],
+        "genes": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "gene": "a0"
+          },
+          {
+            "chromosome": "1",
+            "start": 1000,
+            "gene": "a1"
+          },
+          {
+            "chromosome": "1",
+            "start": 2000,
+            "gene": "a2"
+          },
+          {
+            "chromosome": "2",
+            "start": 0,
+            "gene": "b0"
+          },
+          {
+            "chromosome": "2",
+            "start": 1000,
+            "gene": "b1"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "gene": "a0",
+            "columns": [
+              {
+                "block": 0,
+                "partner": "b0"
+              }
+            ],
+            "depth": 1
+          },
+          {
+            "chromosome": "1",
+            "start": 1000,
+            "gene": "a1",
+            "columns": [
+              {
+                "block": 0
+              }
+            ],
+            "depth": 1
+          },
+          {
+            "chromosome": "1",
+            "start": 2000,
+            "gene": "a2",
+            "columns": [
+              {
+                "block": 0,
+                "partner": "b1"
+              }
+            ],
+            "depth": 1
+          },
+          {
+            "chromosome": "2",
+            "start": 0,
+            "gene": "b0",
+            "columns": [
+              {
+                "block": 0,
+                "partner": "a0"
+              }
+            ],
+            "depth": 1
+          },
+          {
+            "chromosome": "2",
+            "start": 1000,
+            "gene": "b1",
+            "columns": [
+              {
+                "block": 0,
+                "partner": "a2"
+              }
+            ],
+            "depth": 1
+          }
+        ]
+      }
+    }
+  ]
+}

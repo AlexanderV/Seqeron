@@ -2316,6 +2316,125 @@ public class AnalysisTools
         return new FindProteinMotifsResult(items);
     }
 
+    [McpServerTool(Name = "scan_prosite_database", Title = "Protein — Scan with a PROSITE Data File", ReadOnly = true)]
+    [Description("Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0; download it from ftp.expasy.org/databases/prosite). Set skipFrequent=true for functional annotation: it leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Set evaluatorPath to rate pattern hits with the mini-profiles of evaluator.dat (ps_scan -b). Positions are 0-based inclusive.")]
+    public static ScanPrositeDatabaseResult ScanPrositeDatabase(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Path of the PROSITE data file (prosite.dat format); must exist.")] string databasePath,
+        [Description("ps_scan -s: leave out entries flagged SKIP-FLAG=TRUE (frequent, unspecific motifs), also when named in accessions (default false, as ps_scan).")] bool skipFrequent = false,
+        [Description("ps_scan -p: scan only these PROSITE accessions, e.g. [\"PS00028\", \"PS50002\"]. Default: all entries.")] string[]? accessions = null,
+        [Description("ps_scan -g: ranges (n,m) take as few residues as possible (default false).")] bool nonGreedy = false,
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false,
+        [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found).")] int? maxUnknownResidues = null,
+        [Description("Scan the profile entries too (default true; false = ps_scan -r). All profiles of PROSITE take a few seconds per protein.")] bool scanProfiles = true,
+        [Description("ps_scan -l: lowest cut-off level of the profile hits. 0 = the hits PROSITE counts (default), -1 = also weak ones.")] int profileLevel = 0,
+        [Description("Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).")] bool postProcessProfiles = true,
+        [Description("ps_scan -b: path of the PROSITE file evaluator.dat. Each pattern hit of a specific pattern that has a mini-profile gets levelTag \"(0)\" (confirmed by the mini-profile) or \"(-1)\" (not confirmed). Default: hits are not evaluated.")] string? evaluatorPath = null,
+        [Description("ps_scan -f: scan these accessions together with every entry that post-processing (PP) lines link to them, and report only these (and accessions).")] string[]? postProcessingAccessions = null,
+        [Description("ps_scan -a: apply the repeat rules also to profiles with cut-off text '!' (weak hits count beside a strong one, or when all scores add up to the cut-off); default false.")] bool repeatRulesForAllProfiles = false)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+        if (string.IsNullOrWhiteSpace(databasePath))
+            throw new ArgumentException("databasePath cannot be null or empty", nameof(databasePath));
+        if (!File.Exists(databasePath))
+            throw new ArgumentException($"PROSITE data file not found: '{databasePath}'", nameof(databasePath));
+
+        List<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntry> entries;
+        using (var reader = new StreamReader(databasePath))
+            entries = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.ReadPrositeEntries(reader).ToList();
+        if (entries.Count == 0)
+            throw new ArgumentException($"No PROSITE entries in '{databasePath}'", nameof(databasePath));
+
+        global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEvaluator? evaluator = null;
+        if (evaluatorPath is not null)
+        {
+            if (!File.Exists(evaluatorPath))
+                throw new ArgumentException($"PROSITE evaluator file not found: '{evaluatorPath}'", nameof(evaluatorPath));
+            using var evaluatorReader = new StreamReader(evaluatorPath);
+            evaluator = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEvaluator.Load(evaluatorReader);
+        }
+
+        // Requested accessions may name both kinds of entries; each scan accepts only its own.
+        var profileAccessions = entries
+            .Where(e => e.Type == global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntryType.Profile)
+            .Select(e => e.Accession)
+            .ToHashSet();
+        string[] followed = postProcessingAccessions ?? [];
+        IReadOnlyList<string> group = followed.Length > 0
+            ? global::Seqeron.Genomics.Analysis.ProteinMotifFinder.FindPrositePostProcessingGroup(entries, followed)
+            : [];
+        var unknown = group.Except(entries.Select(e => e.Accession)).ToArray();
+        if (unknown.Length > 0)
+            throw new ArgumentException($"PROSITE entries not found: {string.Join(", ", unknown)}", nameof(postProcessingAccessions));
+
+        bool selected = accessions is { Length: > 0 } || followed.Length > 0;
+        string[] requestedProfiles = (accessions ?? []).Concat(group).Where(profileAccessions.Contains).Distinct().ToArray();
+        string[] requestedPatterns = (accessions ?? []).Concat(followed).Where(a => !profileAccessions.Contains(a)).Distinct().ToArray();
+        if (!scanProfiles && requestedProfiles.Length > 0)
+            throw new ArgumentException($"PROSITE profiles requested with scanProfiles=false: {string.Join(", ", requestedProfiles)}", nameof(accessions));
+
+        PrositeDatabaseHitItem[] hits = [];
+        int patternsScanned = 0, patternsSkipped = 0;
+        if (!selected || requestedPatterns.Length > 0)
+        {
+            var options = new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeDatabaseScanOptions(
+                skipFrequent, requestedPatterns, nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues)
+            {
+                Evaluator = evaluator,
+                EvaluatorLevel = profileLevel,
+            };
+            var candidates = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .SelectPrositePatterns(entries, options with { SkipFrequentMotifs = false });
+            var scanned = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SelectPrositePatterns(entries, options);
+            var byAccession = scanned.DistinctBy(e => e.Accession).ToDictionary(e => e.Accession);
+            patternsScanned = scanned.Count;
+            patternsSkipped = candidates.Count - scanned.Count;
+            hits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .FindPrositeEntryMatches(proteinSequence, entries, options)
+                .Select(m =>
+                {
+                    var entry = byAccession[m.Pattern];
+                    return new PrositeDatabaseHitItem(m.Start, m.End, m.Sequence, m.Pattern, m.MotifName,
+                        entry.Description, entry.Documentation, entry.SkipFlag, m.Score, m.EValue)
+                    {
+                        LevelTag = m.LevelTag,
+                    };
+                })
+                .ToArray();
+        }
+
+        PrositeProfileHitItem[] profileHits = [];
+        int profilesScanned = 0;
+        if (scanProfiles && (!selected || requestedProfiles.Length > 0))
+        {
+            var profiles = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.LoadPrositeProfiles(entries, requestedProfiles, skipFrequent);
+            var byAccession = profiles.DistinctBy(p => p.Entry.Accession).ToDictionary(p => p.Entry.Accession, p => p.Entry);
+            profilesScanned = profiles.Count;
+            profileHits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .FindPrositeProfileMatches(proteinSequence, profiles,
+                    new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeProfileDatabaseScanOptions(profileLevel, postProcessProfiles, skipFrequent, accessions)
+                    {
+                        RepeatRulesForAllProfiles = repeatRulesForAllProfiles,
+                        PostProcessingAccessions = followed,
+                    })
+                .Select(h =>
+                {
+                    var entry = byAccession[h.Accession];
+                    var m = h.Match;
+                    return new PrositeProfileHitItem(m.Start, m.End, proteinSequence[m.Start..(m.End + 1)], h.Accession, h.Id,
+                        entry.Description, entry.Documentation, entry.SkipFlag, m.RawScore, m.NormalizedScore, h.Level, h.LevelTag,
+                        m.ProfileStart, m.ProfileEnd, m.Alignment);
+                })
+                .ToArray();
+        }
+
+        int profilesNotScanned = (selected ? requestedProfiles.Length : profileAccessions.Count) - profilesScanned;
+        return new ScanPrositeDatabaseResult(
+            entries.Count, patternsScanned, patternsSkipped, profilesNotScanned, hits, profilesScanned, profileHits);
+    }
+
     [McpServerTool(Name = "prosite_to_regex", Title = "Protein — PROSITE → Regex", ReadOnly = true)]
     [Description("Translate a PROSITE pattern string to a .NET regex string.")]
     public static PrositeRegexResult PrositeToRegex(
@@ -2350,7 +2469,8 @@ public class AnalysisTools
         [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
         [Description("Acceptance threshold for isLikelySignalPeptide (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
         [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
-        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false,
+        [Description("Also score sites with fewer than 13 upstream residues exactly as EMBOSS sigcleave 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position -13, so the values do not measure a cleavage site.")] bool truncatedWindows = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2358,7 +2478,7 @@ public class AnalysisTools
         var sp = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictSignalPeptide(proteinSequence,
                 new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
-                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts));
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts, truncatedWindows));
         if (sp is null)
             return new SignalPeptideResult(false, 0, 0.0, "", "", false);
         var v = sp.Value;
@@ -2372,7 +2492,8 @@ public class AnalysisTools
         [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
         [Description("Lowest score of a reported site (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
         [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
-        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false,
+        [Description("Also score sites with fewer than 13 upstream residues exactly as EMBOSS sigcleave 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position -13, so the values do not measure a cleavage site.")] bool truncatedWindows = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2380,7 +2501,7 @@ public class AnalysisTools
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .FindSignalPeptideCleavageSites(proteinSequence,
                 new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
-                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts))
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts, truncatedWindows))
             .Select(s => new SignalPeptideCleavageSiteItem(s.CleavagePosition, s.Score, s.SignalSequence, s.WindowSequence))
             .ToArray();
         return new FindSignalPeptideCleavageSitesResult(items);
@@ -2976,20 +3097,34 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats.")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
+        [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
             throw new ArgumentException("Genome 2 must contain at least one gene", nameof(genome2Genes));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        IEnumerable<global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair> orthologs = orthologMethod switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity),
+            "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2),
+            _ => throw new ArgumentException(
+                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+        };
+
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CompareGenomes(ToGenes(genome1Genes), ToGenes(genome2Genes), minOrthologIdentity, minSyntenicBlockSize);
+            .CompareGenomes(genes1, genes2, orthologs, minSyntenicBlockSize, circularChromosomes);
         return new CompareGenomesResult(
             r.SyntenicBlocks.Select(MapBlock).ToArray(),
             r.Orthologs.Select(MapOrtholog).ToArray(),
@@ -3001,10 +3136,11 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "reversal_distance", Title = "Comparative — Reversal Distance", ReadOnly = true)]
-    [Description("Lower-bound reversal distance via breakpoint count for two equal-length permutations.")]
+    [Description("Exact reversal (inversion) distance between two linear gene orders. Unsigned (default): NP-hard, solved by branch and bound, fails with bounds when too large. signed=true: Hannenhalli-Pevzner distance for strand-signed gene ids.")]
     public static ReversalDistanceResult ReversalDistance(
-        [Description("Permutation 1.")] int[] permutation1,
-        [Description("Permutation 2 (same length as permutation1).")] int[] permutation2)
+        [Description("Permutation 1 (gene ids in order).")] int[] permutation1,
+        [Description("Permutation 2 (same genes as permutation1).")] int[] permutation2,
+        [Description("Treat the sign of each non-zero id as the gene's strand (default false).")] bool signed = false)
     {
         if (permutation1 is null)
             throw new ArgumentException("Permutation cannot be null", nameof(permutation1));
@@ -3013,18 +3149,21 @@ public class AnalysisTools
         if (permutation1.Length != permutation2.Length)
             throw new ArgumentException("Permutations must have the same length", nameof(permutation2));
 
-        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CalculateReversalDistance(permutation1, permutation2);
+        var distance = signed
+            ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .CalculateSignedReversalDistance(permutation1, permutation2)
+            : global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .CalculateReversalDistance(permutation1, permutation2);
         return new ReversalDistanceResult(distance);
     }
 
     [McpServerTool(Name = "find_conserved_clusters", Title = "Comparative — Conserved Gene Clusters", ReadOnly = true)]
-    [Description("Gene clusters preserved across multiple genomes. Returns lists of ortholog-group IDs per cluster.")]
+    [Description("Gene clusters conserved in all genomes, as lists of ortholog-group IDs. maxGap=0 (default): all common intervals (contiguous in every genome). maxGap>0: gene teams, i.e. maximal sets whose members are at most maxGap other genes apart in every genome. genomeId names the chromosome.")]
     public static FindConservedClustersResult FindConservedClusters(
         [Description("Genes per genome (one array per genome).")] GeneInput[][] genomes,
         [Description("Mapping from gene id to ortholog-group id.")] Dictionary<string, string> orthologGroups,
         [Description("Minimum cluster size (default 3).")] int minClusterSize = 3,
-        [Description("Maximum gap between cluster members (default 2).")] int maxGap = 2)
+        [Description("Maximum number of other genes between neighbouring cluster members (default 0 = contiguous).")] int maxGap = 0)
     {
         if (genomes is null || genomes.Length == 0)
             throw new ArgumentException("At least one genome is required", nameof(genomes));
@@ -3157,12 +3296,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
-    [Description("MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (MobiDB-lite's own 8-predictor consensus is not available); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
     public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
         [Description("Protein sequence.")] string sequence,
         [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
         [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
-        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false)
+        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
+        [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3175,7 +3315,7 @@ public class AnalysisTools
                 .Select(r => new DisorderSpanItem(r.Start, r.End))
                 .ToArray();
         var items = DisorderPredictor
-            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask)
+            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask, ParseMobiDbLiteRelease(release))
             .Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString()))
             .ToArray();
         return new DisorderFlavorSubregionsResult(regions, items);
@@ -3184,7 +3324,7 @@ public class AnalysisTools
     private const string Iupred2aDataVariable = "SEQERON_IUPRED2A_DATA";
 
     private const string Iupred2aDirectoryDescription =
-        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable " + Iupred2aDataVariable + ".";
+        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable " + Iupred2aDataVariable + ".";
 
     private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory)
     {
@@ -3209,12 +3349,221 @@ public class AnalysisTools
     [Description("IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.")]
     public static ResidueScoresResult PredictIupred2Long(
         [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null,
+        [Description("IUPred2A new_smoothing: an extra +-15 residue moving average of the energy profile (default false).")] bool newSmoothing = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory), newSmoothing));
+    }
+
+    [McpServerTool(Name = "predict_iupred2_short", Title = "Disorder — IUPred2 Short", ReadOnly = true)]
+    [Description("IUPred2 (short) per-residue disorder probability for short disordered segments (IUPred2A iupred2a_lib mode 'short': neighbourhood 1-25, padded smoothing). Needs the caller's licensed IUPred2A tables including iupred2_short_energy_matrix and short_histogram.")]
+    public static ResidueScoresResult PredictIupred2Short(
+        [Description("Protein sequence.")] string sequence,
         [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory)));
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Short(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_iupred2_glob", Title = "Disorder — IUPred2 Globular Domains", ReadOnly = true)]
+    [Description("IUPred2 'glob' mode: per-residue disorder probability plus the globular domains (smoothed energy > 0.3, merged across gaps < 45, length >= 35; 0-based inclusive). Needs the caller's licensed IUPred2A tables.")]
+    public static IupredGlobToolResult PredictIupred2Glob(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return ToGlobResult(DisorderPredictor.PredictIupred2Glob(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    private static IupredGlobToolResult ToGlobResult(DisorderPredictor.IupredGlobResult r) =>
+        new(r.Scores, r.Domains.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
+
+    private static DisorderPredictor.Iupred3Smoothing ParseIupred3Smoothing(string smoothing) =>
+        Enum.TryParse<DisorderPredictor.Iupred3Smoothing>(smoothing, ignoreCase: true, out var value) && Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentException("smoothing must be None, Medium or Strong.", nameof(smoothing));
+
+    [McpServerTool(Name = "predict_iupred3", Title = "Disorder — IUPred3", ReadOnly = true)]
+    [Description("IUPred3 (Erdos & Dosztanyi 2021) per-residue disorder probability: mode Long, Short or Glob, post-smoothing None, Medium (Savitzky-Golay window 19, order 5; the server default) or Strong (moving average 11). Needs the caller's licensed IUPred2A/IUPred3 tables.")]
+    public static ResidueScoresResult PredictIupred3(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Mode: Long (default), Short or Glob.")] string mode = "Long",
+        [Description("Smoothing: None, Medium (default) or Strong.")] string smoothing = "Medium",
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.Iupred3Mode>(mode, ignoreCase: true, out var m) || !Enum.IsDefined(m))
+            throw new ArgumentException("mode must be Long, Short or Glob.", nameof(mode));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred3(
+            sequence, LoadIupred2a(parametersDirectory), m, ParseIupred3Smoothing(smoothing)));
+    }
+
+    [McpServerTool(Name = "predict_iupred3_glob", Title = "Disorder — IUPred3 Globular Domains", ReadOnly = true)]
+    [Description("IUPred3 glob mode: smoothed per-residue scores plus the globular domains of the unsmoothed glob profile (0-based inclusive). Needs the caller's licensed tables.")]
+    public static IupredGlobToolResult PredictIupred3Glob(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Smoothing: None, Medium (default) or Strong.")] string smoothing = "Medium",
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return ToGlobResult(DisorderPredictor.PredictIupred3Glob(sequence, LoadIupred2a(parametersDirectory), ParseIupred3Smoothing(smoothing)));
+    }
+
+    [McpServerTool(Name = "predict_iupred3_redox", Title = "Disorder — IUPred3 Redox-Sensitive Regions", ReadOnly = true)]
+    [Description("IUPred3 redox mode: the long-disorder profile with cysteines read as serine (reduced state) and the redox-sensitive regions where that profile exceeds the oxidised profile (0-based inclusive). Needs the caller's licensed tables.")]
+    public static IupredRedoxToolResult PredictIupred3Redox(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadIupred2a(parametersDirectory);
+        var regions = DisorderPredictor.PredictIupred3RedoxRegions(sequence, parameters)
+            .Select(r => new DisorderSpanItem(r.Start, r.End)).ToArray();
+        return new IupredRedoxToolResult(DisorderPredictor.PredictIupred3Redox(sequence, parameters), regions);
+    }
+
+    private const string Mc2DataVariable = "SEQERON_MC2_DATA";
+    private const string Iupred1DataVariable = "SEQERON_IUPRED1_DATA";
+    private const string DisEmblDataVariable = "SEQERON_DISEMBL_DATA";
+
+    private static string? ResolveDirectory(string? given, string variable) =>
+        string.IsNullOrWhiteSpace(given) ? Environment.GetEnvironmentVariable(variable) : given;
+
+    private static T LoadWithDirectory<T>(string? given, string variable, string what, string parameterName, Func<string, T> load)
+    {
+        string? directory = ResolveDirectory(given, variable);
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException($"{what} is third-party licensed and not bundled: give {parameterName} or set {variable} on the server.", parameterName);
+        try
+        {
+            return load(directory);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or FormatException)
+        {
+            throw new ArgumentException($"{what} not usable under '{directory}': {e.Message}", parameterName, e);
+        }
+    }
+
+    [McpServerTool(Name = "predict_morfchibi", Title = "Disorder — MoRFchibi 2.0", ReadOnly = true)]
+    [Description("MoRFchibi 2.0 (MC2, Malhis & Gsponer) per-residue MoRF propensity: ensemble of four convolutional networks with prior correction and 5-point smoothing, evaluated in single precision as the PyTorch reference. Needs the caller's clone of github.com/NawarMalhis/MC2 (Models/MM0-3.cnn, Stuff/P.tsv, LNPPI.tsv, priors.tsv; no licence, not bundled).")]
+    public static ResidueScoresResult PredictMoRFchibi(
+        [Description("Protein sequence; the first residue must be a standard amino acid.")] string sequence,
+        [Description("Server-side MC2 directory; default: environment variable " + Mc2DataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, Mc2DataVariable, "MoRFchibi 2.0 parameters", nameof(parametersDirectory),
+            DisorderPredictor.MoRFchibiParameters.LoadFromDirectory);
+        return new ResidueScoresResult(DisorderPredictor.PredictMoRFchibi(sequence, parameters));
+    }
+
+    [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]
+    [Description("GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence.")]
+    public static ResidueScoresResult PredictGlobPlot(
+        [Description("Protein sequence.")] string sequence)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictGlobPlot(sequence) ?? Array.Empty<double>());
+    }
+
+    [McpServerTool(Name = "predict_iupred1", Title = "Disorder — IUPred 1.0 (MobiDB-lite member)", ReadOnly = true)]
+    [Description("IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores. Needs the caller's IUPred 1.0 files ss, histo, ss_casp, histo_casp (e.g. MobiDB-lite bin/IUPred; academic licence, not bundled).")]
+    public static ResidueScoresResult PredictIupred1(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Use the short variant (default false = long).")] bool shortMode = false,
+        [Description("Server-side IUPred 1.0 directory; default: environment variable " + Iupred1DataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, Iupred1DataVariable, "IUPred 1.0 files", nameof(parametersDirectory),
+            DisorderPredictor.Iupred1Parameters.LoadFromDirectory);
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred1(sequence, parameters, shortMode));
+    }
+
+    [McpServerTool(Name = "predict_disembl", Title = "Disorder — DisEMBL (MobiDB-lite members)", ReadOnly = true)]
+    [Description("DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled).")]
+    public static DisEmblToolResult PredictDisEmbl(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Server-side DisEMBL source directory; default: environment variable " + DisEmblDataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, DisEmblDataVariable, "DisEMBL headers", nameof(parametersDirectory),
+            DisorderPredictor.DisEmblParameters.LoadFromDirectory);
+        var (hotLoops, remark465) = DisorderPredictor.PredictDisEmbl(sequence, parameters);
+        return new DisEmblToolResult(hotLoops ?? Array.Empty<double>(), remark465 ?? Array.Empty<double>());
+    }
+
+    private static DisorderPredictor.MobiDbLiteRelease ParseMobiDbLiteRelease(string release) =>
+        Enum.TryParse<DisorderPredictor.MobiDbLiteRelease>(release, ignoreCase: true, out var value) && Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentException("release must be V3 or V4.", nameof(release));
+
+    [McpServerTool(Name = "predict_mobidb_lite_consensus", Title = "Disorder — MobiDB-lite Consensus", ReadOnly = true)]
+    [Description("MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.")]
+    public static MobiDbLiteConsensusToolResult PredictMobiDbLiteConsensus(
+        [Description("Protein sequence.")] string sequence,
+        [Description("ESpritz-D per-residue scores (threshold 0.5072).")] double[]? espritzD = null,
+        [Description("ESpritz-N per-residue scores (threshold 0.3089).")] double[]? espritzN = null,
+        [Description("ESpritz-X per-residue scores (threshold 0.1434).")] double[]? espritzX = null,
+        [Description("Override the DisEMBL hot-loops scores (threshold 0.086).")] double[]? disemblHotLoops = null,
+        [Description("Override the DisEMBL REM465 scores (threshold 0.5).")] double[]? disemblRem465 = null,
+        [Description("Override the IUPred 1.0 long scores (threshold 0.5).")] double[]? iupredLong = null,
+        [Description("Override the IUPred 1.0 short scores (threshold 0.5).")] double[]? iupredShort = null,
+        [Description("Override the GlobPlot scores (threshold 0).")] double[]? globplot = null,
+        [Description("Server-side IUPred 1.0 directory; default: environment variable " + Iupred1DataVariable + " (optional).")] string? iupred1Directory = null,
+        [Description("Server-side DisEMBL source directory; default: environment variable " + DisEmblDataVariable + " (optional).")] string? disEmblDirectory = null,
+        [Description("Use the available subset of predictors (MobiDB-lite --force).")] bool force = false,
+        [Description("Agreement threshold (default 0.625 = 5/8).")] double threshold = DisorderPredictor.MobiDbLiteConsensusThreshold,
+        [Description("Round scores to 3 decimals before thresholding (MobiDB-lite --round).")] bool roundScores = false,
+        [Description("Per-residue low-complexity mask for the sub-regions; default: SEG.")] bool[]? lowComplexityMask = null,
+        [Description("MobiDB-lite release for the sub-regions: V4 (default) or V3.")] string release = "V4")
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var scores = new Dictionary<DisorderPredictor.MobiDbLitePredictor, IReadOnlyList<double>?>();
+        string? iuDir = ResolveDirectory(iupred1Directory, Iupred1DataVariable);
+        string? deDir = ResolveDirectory(disEmblDirectory, DisEmblDataVariable);
+        var computed = DisorderPredictor.ComputeMobiDbLiteMemberScores(
+            sequence,
+            string.IsNullOrWhiteSpace(iuDir) ? null : LoadWithDirectory(iuDir, Iupred1DataVariable, "IUPred 1.0 files", nameof(iupred1Directory), DisorderPredictor.Iupred1Parameters.LoadFromDirectory),
+            string.IsNullOrWhiteSpace(deDir) ? null : LoadWithDirectory(deDir, DisEmblDataVariable, "DisEMBL headers", nameof(disEmblDirectory), DisorderPredictor.DisEmblParameters.LoadFromDirectory));
+        foreach (var kv in computed) scores[kv.Key] = kv.Value;
+        void Override(DisorderPredictor.MobiDbLitePredictor p, double[]? given) { if (given is not null) scores[p] = given; }
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzD, espritzD);
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzN, espritzN);
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzX, espritzX);
+        Override(DisorderPredictor.MobiDbLitePredictor.DisEmblHotLoops, disemblHotLoops);
+        Override(DisorderPredictor.MobiDbLitePredictor.DisEmblRem465, disemblRem465);
+        Override(DisorderPredictor.MobiDbLitePredictor.IupredLong, iupredLong);
+        Override(DisorderPredictor.MobiDbLitePredictor.IupredShort, iupredShort);
+        Override(DisorderPredictor.MobiDbLitePredictor.GlobPlot, globplot);
+
+        var result = DisorderPredictor.PredictMobiDbLiteConsensus(
+            sequence, scores, force, threshold, roundScores, lowComplexityMask, ParseMobiDbLiteRelease(release));
+        return new MobiDbLiteConsensusToolResult(
+            result.Agreement, result.PredictorsUsed, result.States,
+            result.Regions.Select(r => new DisorderSpanItem(r.Start, r.End)).ToArray(),
+            result.Subregions.Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString())).ToArray());
     }
 
     [McpServerTool(Name = "predict_anchor2", Title = "Disorder — ANCHOR2 Binding Profile", ReadOnly = true)]
@@ -3689,42 +4038,52 @@ public class AnalysisTools
             temperature));
     }
 
+    private static RnaEnergyParameters ParseEnergyModel(string model) => model?.ToLowerInvariant() switch
+    {
+        "turner2004" => RnaEnergyParameters.Turner2004,
+        "turner1999" => RnaEnergyParameters.Turner1999,
+        _ => throw new ArgumentException($"Unknown energy model '{model}'; expected turner2004 or turner1999.", nameof(model)),
+    };
+
     [McpServerTool(Name = "minimum_free_energy", Title = "RNA — Minimum Free Energy (Zuker)", ReadOnly = true)]
-    [Description("Zuker-style minimum free energy with Turner 2004 parameters (O(n³)). Returns kcal/mol.")]
+    [Description("Zuker-style minimum free energy (Turner 2004 by default, see model; O(n³)). Returns kcal/mol.")]
     public static MinimumFreeEnergyResult MinimumFreeEnergy(
         [Description("RNA sequence.")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C). Every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C). Every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
-        return new MinimumFreeEnergyResult(RnaSecondaryStructure.CalculateMinimumFreeEnergy(rnaSequence, minLoopSize, temperature));
+        return new MinimumFreeEnergyResult(RnaSecondaryStructure.CalculateMinimumFreeEnergy(rnaSequence, ParseEnergyModel(model), minLoopSize, temperature));
     }
 
     [McpServerTool(Name = "rna_structure_energy", Title = "RNA — Structure Free Energy (eval)", ReadOnly = true)]
-    [Description("Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, loop by loop with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).")]
+    [Description("Nearest-neighbour free energy (kcal/mol, Turner 2004 by default, see model) of a given pseudoknot-free dot-bracket structure, loop by loop with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).")]
     public static RnaStructureEnergyResult RnaStructureEnergy(
         [Description("RNA sequence (T read as U, case-insensitive).")] string rnaSequence,
         [Description("Dot-bracket structure of the same length using only '(', ')' and '.'.")] string dotBracket,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); parameters of the selected set rescaled with their enthalpies.")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (dotBracket is null)
             throw new ArgumentException("Structure cannot be null", nameof(dotBracket));
 
-        return new RnaStructureEnergyResult(RnaSecondaryStructure.CalculateFreeEnergy(rnaSequence, dotBracket, temperature));
+        return new RnaStructureEnergyResult(RnaSecondaryStructure.CalculateFreeEnergy(rnaSequence, dotBracket, ParseEnergyModel(model), temperature));
     }
 
     [McpServerTool(Name = "rna_mfe_structure", Title = "RNA — MFE Secondary Structure (fold)", ReadOnly = true)]
-    [Description("Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy). T read as U, case-insensitive.")]
+    [Description("Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004 by default (see model), dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy). T read as U, case-insensitive.")]
     public static RnaMfeStructureResult RnaMfeStructure(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); parameters of the selected set rescaled with their enthalpies.")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
-        var s = RnaSecondaryStructure.PredictStructureMfe(rnaSequence, minLoopSize, temperature);
+        var s = RnaSecondaryStructure.PredictStructureMfe(rnaSequence, ParseEnergyModel(model), minLoopSize, temperature);
         return new RnaMfeStructureResult(s.Sequence, s.DotBracket, s.BasePairs.Select(ToItem).ToArray(), s.MinimumFreeEnergy);
     }
 
@@ -3869,11 +4228,13 @@ public class AnalysisTools
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
+        // Rendered first: it validates every position against length, so an error names [0, length).
+        var viennaRna = RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2)));
         var orders = RnaSecondaryStructure.AssignPseudoknotOrders(bps).ToArray();
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            viennaRna,
             RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
             RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
@@ -3924,12 +4285,14 @@ public class AnalysisTools
         [Description("Ensemble free energy -RT ln Z (kcal/mol).")] double ensembleEnergy,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
     {
-        return new RnaStructureProbabilityResult(
-            RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature));
+        double p = RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature);
+        if (!double.IsFinite(p)) // JSON has no infinity or NaN
+            throw new ArgumentException("The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number.");
+        return new RnaStructureProbabilityResult(p);
     }
 
     [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]
-    [Description("Minimum free energy (kcal/mol, Turner 2004, dangles d2) of every window of a sequence in one pass: windows (start, length) with start = 0, step, 2*step, ... and minWindow <= length <= maxWindow inside the sequence; each energy equals rna_mfe_structure of that window (ViennaRNA RNAfold of the window). Ordered by start then length. At most maxWindows windows are returned (truncated = true when more exist). T read as U, case-insensitive.")]
+    [Description("Minimum free energy (kcal/mol, Turner 2004 by default (see model), dangles d2) of every window of a sequence in one pass: windows (start, length) with start = 0, step, 2*step, ... and minWindow <= length <= maxWindow inside the sequence; each energy equals rna_mfe_structure of that window (ViennaRNA RNAfold of the window). Ordered by start then length. At most maxWindows windows are returned (truncated = true when more exist). T read as U, case-insensitive.")]
     public static RnaWindowMfeResult RnaWindowMfe(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Shortest window length (>= 1).")] int minWindow,
@@ -3937,13 +4300,14 @@ public class AnalysisTools
         [Description("Distance between consecutive window starts (>= 1; default 1).")] int step = 1,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
-        [Description("Maximum number of windows returned (>= 1; default 1000).")] int maxWindows = 1000)
+        [Description("Maximum number of windows returned (>= 1; default 1000).")] int maxWindows = 1000,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         ArgumentOutOfRangeException.ThrowIfLessThan(maxWindows, 1);
 
         var windows = RnaSecondaryStructure
-            .CalculateWindowMfe(rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature)
+            .CalculateWindowMfe(rnaSequence, ParseEnergyModel(model), minWindow, maxWindow, step, minLoopSize, temperature)
             .Take((int)Math.Min(maxWindows + 1L, int.MaxValue))
             .Select(w => new RnaWindowMfeItem(w.Start, w.Length, w.FreeEnergy))
             .ToArray();
@@ -3951,17 +4315,18 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_loop_energy", Title = "RNA — Loop Free Energy by Positions", ReadOnly = true)]
-    [Description("Free energy (kcal/mol, Turner 2004) of the single degree-2 loop closed by the base pair (i, j): the hairpin loop when p = q = -1, otherwise the stack, bulge or interior loop between (i, j) and the inner pair (p, q) with i < p < q < j (0-based). Same term as the MFE evaluator (ViennaRNA eval_hp_loop / eval_int_loop), including the closing pair's terminal AU/GU penalty for a hairpin; a hairpin of fewer than 3 nucleotides returns the sentinel 100. Both pairs must be canonical (A-U, G-C, G-U). T read as U, case-insensitive.")]
+    [Description("Free energy (kcal/mol, Turner 2004 by default (see model)) of the single degree-2 loop closed by the base pair (i, j): the hairpin loop when p = q = -1, otherwise the stack, bulge or interior loop between (i, j) and the inner pair (p, q) with i < p < q < j (0-based). Same term as the MFE evaluator (ViennaRNA eval_hp_loop / eval_int_loop), including the closing pair's terminal AU/GU penalty for a hairpin; a hairpin of fewer than 3 nucleotides returns the sentinel 100. Both pairs must be canonical (A-U, G-C, G-U). T read as U, case-insensitive.")]
     public static RnaLoopEnergyResult RnaLoopEnergy(
         [Description("RNA sequence (the loop and its neighbouring bases are read from it).")] string rnaSequence,
         [Description("0-based 5' position of the closing pair.")] int i,
         [Description("0-based 3' position of the closing pair (> i).")] int j,
         [Description("0-based 5' position of the inner pair, or -1 (with q = -1) for a hairpin loop.")] int p = -1,
         [Description("0-based 3' position of the inner pair, or -1 (with p = -1) for a hairpin loop.")] int q = -1,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
-        return new RnaLoopEnergyResult(RnaSecondaryStructure.CalculateLoopEnergy(rnaSequence, i, j, p, q, temperature));
+        return new RnaLoopEnergyResult(RnaSecondaryStructure.CalculateLoopEnergy(rnaSequence, ParseEnergyModel(model), i, j, p, q, temperature));
     }
 
     [McpServerTool(Name = "generate_random_rna", Title = "RNA — Generate Random Sequence", ReadOnly = true)]

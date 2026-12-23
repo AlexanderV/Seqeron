@@ -11,9 +11,9 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 | Tool | Key params (default) |
 |---|---|
 | `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (shortest region in bp; minimum fraction of it covered by the repeat) |
-| `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`; per-window similarity ≥ 0.7 |
-| `find_heterochromatin_regions` | `windowSize=100000` (step = windowSize/2), `minRepeatContent=0.5`; class by midpoint: <5%/>95% Telomeric, 45–55% Centromeric, else Constitutive |
-| `predict_g_bands` | `bandSize`, `darkBandGcThreshold`, `lightBandGcThreshold` — GC below dark→gpos100, below light→gpos50, else gneg |
+| `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`, `penalty=1`, `maxDrop=2000` (scan of `seqtk telo`), `variantRepeats` (none) |
+| `find_heterochromatin_regions` | `minRepeatLength=3000`, `maxGap=5000`, `minUnclassifiedLength` (off; set for non-human satellites); class by repeat consensus, not by position |
+| `predict_g_bands` | `centromereStart`/`centromereEnd` (none), `localWindow=2500000`, `regionalWindow=9300000`, `step=10000` — dark where local GC < regional GC |
 | `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes listed separately and assessed by total number (45,X = monosomy, 47,XXY = trisomy; `expectedSexChromosomeCount` overrides) |
 | `detect_aneuploidy` | `binSize=1000000`; `logRatio=log2(meanDepth/medianDepth)`, `copyNumber=round(ploidy×2^logRatio)`, `ploidy=2`, capped at `maxCopyNumber=10`; `purity` < 1 corrects for normal cells (mosaic/tumour); leave out assembly gaps (zero depth = CN 0) |
 | `detect_ploidy` | `ploidy=round(median/expectedDiploidDepth × 2)` clamped [1,`maxPloidy`=8]; depths must keep the diploid scale (mean-normalized depths always give 2) |
@@ -29,8 +29,8 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 
 ## Coordinate & unit notes
 
-- **Gaps / bands / heterochromatin regions**: 1-based **inclusive** `[start,end]`; gap length =
-  `end - start + 1`. Confirm per tool doc — do not assume 0-based here.
+- **Gaps**: 0-based, `end` **inclusive**; gap length = `end - start + 1`.
+- **Bands / heterochromatin / centromere / interstitial telomeric repeats**: 0-based, `end` **exclusive**. Confirm per tool doc.
 - **Synteny**: positions come from the ortholog-pair inputs you supply; `maxGap` is in **Mb**, not bp.
 - **Depth binning**: bin index = `position / binSize`; copy number is depth-relative — pass a
   **genome-wide median** (`detect_aneuploidy`) or `expectedDiploidDepth` (`detect_ploidy`), never a
@@ -43,8 +43,8 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 ## Cross-check pairings (independent paths)
 
 - **Centromere location**: `analyze_centromere.type` (arm-ratio / Levan) vs
-  `classify_chromosome_by_arm_ratio(arm_ratio(...))` — should agree; and the Centromeric region
-  from `find_heterochromatin_regions` (repeat-content path) should overlap the centromere span.
+  `classify_chromosome_by_arm_ratio(arm_ratio(...))` — should agree; and, on human chromosomes, an AlphaSatellite
+  region from `find_heterochromatin_regions` (consensus path) should overlap the centromere span.
 - **Contiguity**: `assembly_statistics.n50` vs `au_n` (threshold-free) vs `nx_curve` — same
   assembly should trend consistently; auN ≥ N50 typically for skewed length distributions.
 - **Aneuploidy**: descriptor path `analyze_karyotype` vs depth path

@@ -174,6 +174,50 @@ length minWindow..maxWindow that lies inside the sequence, ordered by start then
 - **Exact skip.** The multiloop split loops of `FillVCell` / `FillWmCell` visit only splits k whose both halves WM(i,k), WM(k+1,j) are finite: the first finite column of every row and the last finite start of every column of WM are recorded in span order (`WmBounds`), a skipped split had an infinite half and was never selected, so every result is bit-identical. A sequence in which no two bases can pair at j − i ≥ minLoopSize + 1 (all-N, homopolymers, G-only, …) returns the open chain (ΔG 0, all dots) before any table is allocated: all-N n = 5000 17.9 s / 512 MB → 0.03 s, poly-A n = 5000 26 s → 0.03 s. Dense inputs are unchanged (± run-to-run noise); a long sequence with a few pairable bases still pays O(n) per cell once any V is finite (24 G/C in 3000 A: 8.0 s → 5.5 s).
 - **Cancellation.** `CalculateMinimumFreeEnergy`, `CalculateMfeStructure`, `PredictStructureMfe` and `CalculateWindowMfe` take an optional trailing `CancellationToken cancellationToken = default`, observed once per DP span (a row of cells; far below 1 % of the cost) and per window start; a cancelled token throws `OperationCanceledException` within milliseconds. The default token changes no result. MCP tools keep their signatures.
 
+### 5.6 Energy-model selector (Turner 2004 / Turner 1999 / parameter file)
+
+`RnaEnergyParameters` selects the nearest-neighbour set. The overloads of `CalculateMinimumFreeEnergy`,
+`CalculateMfeStructure`, `PredictStructureMfe`, `CalculateWindowMfe`, `CalculateFreeEnergy`, `CalculateLoopEnergy` and
+`LoopEvaluator` that take it are additive; every signature without it uses Turner 2004 and is unchanged.
+MCP: the `model` argument (`turner2004` default, `turner1999`) of `minimum_free_energy`, `rna_mfe_structure`,
+`rna_window_mfe`, `rna_structure_energy`, `rna_loop_energy`.
+
+- `Turner2004` — the default described above.
+- `Turner1999` — `Resources/turner1999_nndb.par`, written by `tools/review/oracles/B12/gen_turner1999_par.py` from the
+  NNDB Turner 1999 free-energy tables, the multiloop constants of Mathews et al. 1999 (a = 3.4, b = 0, c = 0.4) and the
+  NNDB Watson-Crick / mismatch / dangle enthalpies. It approximates the set of
+  ViennaRNA 1.x (measured differences below); exact reproduction needs the parameter file.
+- `ParseViennaRnaParameterFile(content)` — a caller-supplied ViennaRNA 2.x "parameter file v2.0"
+  (for example `rna_turner1999.par` from a ViennaRNA installation; it is not redistributed with this library).
+
+**Loop rules of the 1999 / file models** are those of ViennaRNA 2.x `-d2`: special hairpins are total energies; no
+all-C hairpin term, no special GU closure, no special-C bulge, no bulge degeneracy, no GGUC/CUGG three-pair stack, no
+coaxial stacking; loops longer than 30 use `X(30) + lxc·ln(n/30)`; multiloop `a + b·unpaired + c·branches`. The NNDB
+1999 pages also describe the all-C, GU-closure and GGUC terms and coaxial stacking; ViennaRNA 2.x does not apply them
+and neither do these models.
+
+**Temperature.** A file model rescales ΔG(T) = ΔH − (ΔH − ΔG37)·T/310.15 per parameter without truncation. ViennaRNA
+truncates each rescaled parameter to whole dcal/mol, so at T ≠ 37 °C `RNAeval` differs from this library by up to
+about 0.4 kcal/mol (measured on 10–200-nt structures at 0–60 °C; with truncation all of them agreed). At
+37 °C there is no difference.
+
+**Agreement with ViennaRNA 2.8.0** (`-d2`, `noLP` off, 37 °C):
+
+| Library model | ViennaRNA parameters | Result |
+|---|---|---|
+| parsed `rna_turner1999.par` | `params_load_RNA_Turner1999()` | energy equal 3 000 / 3 000 (10–300 nt); structure identical 2 933, the other 67 equal-energy alternatives |
+| `Turner1999` | the same built-in file | energies equal (committed corpus, 2 400 sequences) |
+| `Turner1999` | `params_load_RNA_Turner1999()` | **not** equal: energy equal 1 077 / 3 000, structure identical 2 091; energy difference mean abs 0.34, 95th percentile 1.42, maximum 4.8 kcal/mol |
+
+The built-in set differs from ViennaRNA's `rna_turner1999.par` in parameters the NNDB does not publish or states
+differently: 35 of 96 hairpin mismatches (and with them 3 of 30 tetraloop totals), 18 of 96 1×(n−1) mismatches,
+loop-initiation extrapolation beyond 9 nucleotides (≤ 0.1 kcal/mol) and most mismatch / int21 / int22 / tetraloop and
+some dangle enthalpies.
+Use the parsed file when bit-level parity with ViennaRNA's 1999 model is required.
+
+The partition function, the pseudoknot predictor, `FindStemLoops`, `PredictStructure` and the single-term public
+functions remain Turner 2004 only.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases

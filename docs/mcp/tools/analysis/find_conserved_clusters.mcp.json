@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindConservedClusters",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L915",
-  "description": "Finds conserved gene clusters as common intervals: sets of ortholog-group labels contiguous in every genome (Uno & Yagiura 2000). Requires >= 2 genomes.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs",
+  "description": "Gene clusters conserved in every genome: all common intervals (maxGap 0, default) or gene teams (maxGap > 0, maximal max-gap clusters). genomeId names the chromosome. Requires >= 2 genomes.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,7 +18,7 @@
       },
       "orthologGroups": { "type": "object", "additionalProperties": { "type": "string" } },
       "minClusterSize": { "type": "integer", "description": "Minimum distinct groups per cluster", "minimum": 2, "default": 3 },
-      "maxGap": { "type": "integer", "description": "Retained for compatibility", "default": 2 }
+      "maxGap": { "type": "integer", "description": "Other genes allowed between neighbouring members (0: common intervals; > 0: gene teams)", "minimum": 0, "default": 0 }
     },
     "required": ["genomes", "orthologGroups"]
   },

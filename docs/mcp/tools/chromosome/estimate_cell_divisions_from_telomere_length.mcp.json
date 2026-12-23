@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1237",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1035",
   "description": "Estimate the number of cell divisions from current telomere length given a birth length and per-division loss rate.",
   "inputSchema": {
     "type": "object",

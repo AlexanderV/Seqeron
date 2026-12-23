@@ -21,6 +21,12 @@ release/115 predicates (`VariationEffect.pm`, `BaseTranscriptVariationAllele::_i
 - `referenceSequence[0]` is genomic position `sequenceStart`; bases outside it read as N. Without a reference,
   coding substitutions are `coding_sequence_variant` and indels are classified by length.
 - Genetic code is a parameter (default NCBI table 1).
+- A REF allele that disagrees with the supplied reference throws (VEP `--check_ref`, `bcftools norm -c e`). One
+  `referenceSequence` serves one chromosome; `AnnotateByChromosome` / `AnnotateVariantsByChromosome` take a
+  `ReferenceWindow` per chromosome.
+- Incomplete CDS: `Transcript.CdsPhase` (GFF3 phase of the first CDS segment) pads the CDS with N as
+  `translateable_seq` does; `CdsStartNotFound` / `CdsEndNotFound` (`cds_start_NF` / `cds_end_NF`) switch off the
+  start / stop codon predicates. CDS bounds outside the exons throw.
 - Upstream / downstream distance 5000 bp; otherwise `intergenic_variant`.
 
 `PredictEffect` treats the input as a CDS starting at its initiation codon (a change of that codon is
@@ -38,26 +44,37 @@ substitution model (`NeutralModel.Hky85` or six exchangeabilities), normalised t
 | PhastCons | posterior of the conserved state of the two-state phylo-HMM (Siepel et al. 2005), columns with fewer than 2 non-N characters cannot be conserved | phastCons |
 
 `PredictConservedElements` returns the Viterbi conserved segments. `FindConservedElements` is a plain threshold
-segmentation of already computed scores (`maxGap`, `minLength`).
+segmentation of already computed scores: a value filter (`threshold`, chosen by the caller) followed by
+`bedtools merge -d (maxGap - 1)` and a minimum length (`minLength`, default 1; `maxGap`, default 1).
 
 ## 3. Classification and other methods
 
 - `PredictPathogenicity`: ACMG/AMP 2015 criteria decidable from the inputs, in the Tavtigian et al. 2020 point
   system (Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5, Likely benign -1 to -6, Benign <= -7; BA1 stand-alone).
-  PVS1 requires `lossOfFunctionIsKnownMechanism`; PM2 is supporting and only for absent alleles; BS1 requires
+  PVS1 requires `lossOfFunctionIsKnownMechanism` and takes its strength from `AssessPvs1`, the ClinGen SVI
+  decision tree (Abou Tayoun et al. 2018): predicted messenger (nearest qualifying MaxEntScan cryptic site as in
+  AutoPVS1, else exon skipping, intron retention for a terminal exon), NMD outside the last exon and the 3'-most
+  50 nt of the penultimate one, critical regions, LoF frequency, >10 % of the protein, initiation codon; PM2 is supporting and only for absent alleles; BS1 requires
   `maxCredibleAlleleFrequency`; PP3/BP4 need two or more agreeing lines (SIFT, PolyPhen-2, GERP++ > 2);
-  PP5/BP6 are supporting. `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
-- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`).
+  PS3 / BS3 come from a typed `FunctionalEvidence` (damaging / no damaging effect; Strong by default, other
+  strengths as in Brnich et al. 2019); PP5 / BP6 are opt-in (`useReputableSourceCriteria`) and match exact ClinVar
+  germline terms: ClinGen SVI recommends not using them (Biesecker & Harrison 2018) while InterVar still does.
+  `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
+- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`). A window
+  starting above position 1 throws when the alignment reaches its first base.
 - `ClassifyVariant`, `ParseVcfVariant`, `FormatAsVcfInfo` (VCF 4.3 percent-encoding).
-- `PredictTfBindingChange`: best IUPAC consensus match fraction over both strands, reference vs alternate.
-- `AnnotateRegulatoryElements`: interval overlap.
+- `PredictTfBindingChange`: best PWM log-odds score (bits) over the windows of both strands covering the SNV,
+  reference vs alternate, scored by `MotifFinder.CalculatePwmScores` (motifbreakR `method="log"`; checked against
+  Biopython).
+- `AnnotateRegulatoryElements`: interval overlap; VEP `regulatory_region_*` / `TFBS_*` / `TF_binding_site_variant` terms.
+- `Transcript.Biotype` / `MatureMirnaRegions`: `NMD_transcript_variant`, `mature_miRNA_variant` (tier 2: replaces the other transcript terms), and the protein_coding restrictions of the non_coding / coding_transcript terms.
 
 ## 4. Deviations and limitations
 
 | Item | Detail |
 |------|--------|
 | SIFT, PolyPhen-2, CADD | Not computed (null): they need homology search and trained models. Supply them on the annotation. |
-| Biotype-dependent VEP terms | NMD transcript, mature miRNA, regulatory feature terms are not emitted: `Transcript` has no biotype. |
+| Regulatory features | `AnnotateRegulatoryElements` reports the ensembl-variation terms; which regions are motif features is taken from the region type (`motif_feature`, `MotifFeature`, `TFBS`). Because alleles are fully minimised, an unanchored duplication representation (`X` > `XX`) is read as an insertion for overlap (VEP keeps the `X` span). |
 | splice_region | Reported whenever any intron of the transcript satisfies SO:0001630; VEP's flag is overwritten by the last intron visited, so VEP omits it in some multi-intron cases. |
 | Overlap with no predicate | `sequence_variant` (VEP prints `intergenic_variant`). |
 | VEP GFF mode | Its minus-strand UTR sequence is wrong, so minus-strand start/stop retained/lost calls can differ from a GFF run. |

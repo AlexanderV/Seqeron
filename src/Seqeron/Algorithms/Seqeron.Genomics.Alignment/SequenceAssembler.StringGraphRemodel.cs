@@ -20,30 +20,38 @@ public sealed record SgaVertexInput(string Id, string Sequence, bool SubstringCo
 public sealed record SgaOverlapInput(
     string Id1, string Id2, int Start1, int End1, int Length1, int Start2, int End2, int Length2, bool IsReverse, int NumDiffs = -1);
 
-/// <summary>Graph parameters of <c>SGUtil::loadASQG</c> and <c>sga assemble</c>.</summary>
+/// <summary>
+/// Graph parameters of <c>SGUtil::loadASQG</c> and <c>sga assemble</c>. Since F2265 the defaults are those of <c>sga assemble</c> 0.10.15 (exact mode, the whole
+/// <c>assemble()</c> step sequence: containment rounds, <c>simplify</c>, ten trim rounds below 300 bp, <c>simplify</c>, three smoothing rounds, <c>simplify</c>, <c>renameVertices</c>);
+/// <see cref="GraphPrimitives"/> selects the bare loading + containment model used before.
+/// </summary>
 /// <param name="ErrorRate">ASQG header <c>ER</c> (SGA stores it as <c>float</c>, so it is rounded to single precision, as <c>SQG::FloatTag</c> does).</param>
 /// <param name="MinOverlap">ASQG header <c>OL</c> (<c>pGraph-&gt;setMinOverlap</c>): the minimum overlap of the overlap set; used by <c>remodelVertexForExcision</c>.</param>
 /// <param name="HasTransitive">ASQG header <c>HT</c>: the overlap set still contains transitive edges (a complete graph). SGA's <c>SGContainRemoveVisitor</c> remodels the neighbours of a deleted vertex only when this is false and <paramref name="ExactMode"/> is false.</param>
-/// <param name="ExactMode"><c>sga assemble --exact</c> (<c>setExactMode(true)</c>): no remodelling.</param>
+/// <param name="ExactMode"><c>setExactMode(true)</c>: no remodelling (default true: <c>sga assemble</c> 0.10.15; false = remodel the neighbours of a removed contained vertex).</param>
 /// <param name="LoadMinOverlap">The <c>-m</c> argument of <c>loadASQG</c> (default 0): overlaps whose smaller match is shorter are not loaded.</param>
 /// <param name="MaxEdges"><c>--max-edges</c> (default 128): a vertex with more edges is marked a super repeat and has all edges deleted after loading.</param>
 /// <param name="ResolveSmallRepeatLength"><c>sga assemble --resolve-small</c> (<c>opt::resolveSmallRepeatLen</c>, default off = 0): when positive, <c>SGSmallRepeatResolveVisitor(minDiff)</c> runs repeatedly (<c>while (visit)</c>) after the containment rounds, on adjacency lists sorted by length as the preceding transitive-reduction visitor leaves them.</param>
 /// <param name="HasContainmentHeader">ASQG header <c>CN</c> (<c>setContainmentFlag</c>): null = no tag, SGA conservatively assumes containments are present; the flag is raised again by every contained vertex or containment edge.</param>
-/// <param name="SmoothingRounds"><c>sga assemble --bubble</c> (default off = 0 here; SGA default 3): rounds of <c>SGSmoothingVisitor</c> after the first <c>simplify()</c>, followed by a second <c>simplify()</c> (implies <paramref name="Simplify"/>).</param>
+/// <param name="SmoothingRounds"><c>sga assemble --bubble</c> (SGA default 3; 0 = off): rounds of <c>SGSmoothingVisitor</c> after the first <c>simplify()</c>, followed by a second <c>simplify()</c> (implies <paramref name="Simplify"/>).</param>
 /// <param name="MaxBubbleDivergence"><c>-d</c> (<c>maxBubbleDivergence = 0.05f</c>, the double of the float literal).</param>
 /// <param name="MaxBubbleGapDivergence"><c>-g</c> (<c>maxBubbleGapDivergence = 0.01f</c>).</param>
 /// <param name="MaxBubbleIndelLength"><c>--max-indel</c> (default 20; compared with the cumulative gap length as <c>SGSmoothingVisitor::visit</c> does).</param>
 /// <param name="HashOrder">Vertices are kept in the bucket order of SGA's <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<see cref="SequenceAssembler"/> <c>SgaHashVertexTable</c>) instead of ascending id order: every visitor, <c>simplify</c>, <c>sweepVertices</c>, <c>renameVertices</c> and the written ASQG/FASTA then follow the order of the real <c>sga assemble</c> (default true; false = ascending id order, the earlier convention).</param>
-/// <param name="FullAssemble">Run the steps in the order of <c>assemble.cpp</c> (<c>assemble()</c>): containment rounds, <c>simplify</c>, <c>-x</c> trim rounds of <c>SGTrimVisitor(-l)</c>, small-repeat resolution, <c>simplify</c>, smoothing rounds, <c>simplify</c>, <c>renameVertices</c> (default false: the earlier order, small repeats before the first simplify and no trimming).</param>
+/// <param name="FullAssemble">Run the steps in the order of <c>assemble.cpp</c> (<c>assemble()</c>): containment rounds, <c>simplify</c>, <c>-x</c> trim rounds of <c>SGTrimVisitor(-l)</c>, small-repeat resolution, <c>simplify</c>, smoothing rounds, <c>simplify</c>, <c>renameVertices</c> (default true, as the real program always does; false: small repeats before the first simplify, no trimming, no renaming).</param>
 /// <param name="TrimRounds">With <paramref name="FullAssemble"/>: <c>-x</c> (default 10).</param>
 /// <param name="TrimLength">With <paramref name="FullAssemble"/>: <c>-l</c> (default 300): a vertex with no edge in a direction (or no edge at all) shorter than this is removed.</param>
 /// <param name="RenamePrefix">With <paramref name="FullAssemble"/>: the prefix of <c>renameVertices</c> (SGA <c>contig-</c>); null keeps the read ids.</param>
-/// <param name="Simplify"><c>sga assemble</c> step <c>pGraph-&gt;simplify()</c> (<c>Bigraph::simplify</c>, after the small-repeat resolution): every chain of vertices joined by single edges is merged into one vertex (<c>Bigraph::merge</c>, <c>Vertex::merge</c>, <c>Edge::join/extend</c>); the sequences and coverages of the result are then the contigs (default off).</param>
+/// <param name="Simplify"><c>sga assemble</c> step <c>pGraph-&gt;simplify()</c> (<c>Bigraph::simplify</c>, after the small-repeat resolution): every chain of vertices joined by single edges is merged into one vertex (<c>Bigraph::merge</c>, <c>Vertex::merge</c>, <c>Edge::join/extend</c>); the sequences and coverages of the result are then the contigs (default true; with <paramref name="FullAssemble"/> the step always runs).</param>
 public sealed record SgaGraphOptions(
-    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128,
-    bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = false,
-    int SmoothingRounds = 0, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20,
-    bool HashOrder = true, bool FullAssemble = false, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-");
+    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = true, int LoadMinOverlap = 0, int MaxEdges = 128,
+    bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = true,
+    int SmoothingRounds = 3, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20,
+    bool HashOrder = true, bool FullAssemble = true, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-")
+{
+    /// <summary>The graph primitives only (the default before F2265): remodelling containment removal, no <c>simplify</c>, trimming, smoothing or renaming. Refine with <c>with</c>.</summary>
+    public static SgaGraphOptions GraphPrimitives { get; } = new(ExactMode: false, Simplify: false, SmoothingRounds: 0, FullAssemble: false);
+}
 
 /// <summary>An edge as seen from its start vertex (<c>Edge</c> in SGA's <c>Bigraph</c>).</summary>
 /// <param name="To">End vertex id.</param>
@@ -84,7 +92,7 @@ public static partial class SequenceAssembler
     #region SGA string-graph containment removal with remodelling (SGContainRemoveVisitor, SGIdenticalRemoveVisitor)
 
     /// <summary>
-    /// Loads an SGA string graph from ASQG-style records and runs SGA's containment visitors on it. Sources (jts/sga master, opened as text):
+    /// Loads an SGA string graph from ASQG-style records and runs <c>sga assemble</c> on it (the defaults of <see cref="SgaGraphOptions"/>; <see cref="SgaGraphOptions.GraphPrimitives"/> stops after the containment visitors). Sources (jts/sga master, opened as text):
     /// <c>StringGraph/SGUtil.cpp</c> (<c>loadASQG</c>), <c>SGAlgorithms.cpp</c> (<c>createEdgesFromOverlap</c>, <c>remodelVertexForExcision</c>, <c>inferTransitiveOverlap</c>, <c>isOverlapTransitive</c>,
     /// <c>partitionTransitiveOverlaps</c>, <c>removeSubmaximalOverlaps</c>, <c>calcErrorRate</c>), <c>StringGraph/RemovalAlgorithm.cpp</c> (<c>computeRequiredOverlaps</c>, <c>findPotentialOverlaps</c>,
     /// <c>eliminateReachableEdges</c>, <c>enqueueEdges</c>), <c>SGVisitors.cpp</c> (<c>SGSuperRepeatVisitor</c>, <c>SGDuplicateVisitor</c>, <c>SGIdenticalRemoveVisitor</c>, <c>SGContainRemoveVisitor</c>),

@@ -100,7 +100,7 @@ reference `iupred2a_lib.py`.
 
 | Aspect | This dip heuristic | ANCHOR2 (`PredictAnchor2`) / MoRFchibi |
 |--------|--------------------|------------------------------------------|
-| Input features | Single composition scale (TOP-IDP) | Pairwise-energy model (ANCHOR2) / ML (MoRFchibi, not implemented) |
+| Input features | Single composition scale (TOP-IDP) | Pairwise-energy model (ANCHOR2) / CNN ensemble (MoRFchibi 2.0, `PredictMoRFchibi`, caller-supplied MC2 weights) |
 | Output | Dip coordinates + depth score | Per-residue MoRF propensity |
 | Accuracy | Coarse first-pass | Substantially higher [1] |
 
@@ -191,10 +191,10 @@ repository suffix tree is **not applicable** to this unit.
 
 **Not implemented:**
 
-- MoRF subtype classification (α/β/ι); **users should rely on:** structural data or dedicated predictors
-  (MoRFchibi, ANCHOR2).
-- Trained machine-learning MoRF propensity (MoRFchibi); ANCHOR2 is implemented (`PredictAnchor2`) given
-  the user's licensed IUPred2A tables.
+- MoRF subtype classification (α/β/ι); **users should rely on:** structural data.
+- Bundled trained weights: MoRFchibi 2.0 is implemented (`PredictMoRFchibi`, equal to the MC2 PyTorch reference to
+  4.8e-7) but reads the four `MM*.cnn` files and the `Stuff/*.tsv` tables of the caller's clone of NawarMalhis/MC2
+  (the repository has no licence); ANCHOR2 is implemented (`PredictAnchor2`) given the user's licensed IUPred2A tables.
 
 ### 5.4 Deviations and Assumptions (Optional)
 

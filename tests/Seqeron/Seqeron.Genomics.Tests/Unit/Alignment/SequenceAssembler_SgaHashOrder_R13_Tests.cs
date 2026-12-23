@@ -85,6 +85,31 @@ public class SequenceAssembler_SgaHashOrder_R13_Tests
         Assert.That(empty, Is.GreaterThanOrEqualTo(1));
     }
 
+    /// <summary>F2265: the DEFAULTS of ProcessSgaAsqg and of ProcessSgaStringGraph are those of <c>sga assemble</c>: same -graph.asqg, -variants.fa and contigs as the real program on every case.</summary>
+    [Test]
+    public void ProcessSga_Defaults_EqualRealSgaAssemble_OnEveryCase()
+    {
+        int cases = 0;
+        foreach (var row in OracleData.ReadRows("sga_assemble_real_oracle.jsonl"))
+        {
+            string name = row.GetProperty("name").GetString()!, asqg = row.GetProperty("asqg").GetString()!;
+            int m = row.GetProperty("minOverlap").GetInt32();
+            var run = ProcessSgaAsqg(asqg, m);
+            Assert.That(run.Asqg, Is.EqualTo(row.GetProperty("graph").GetString()), name + " graph");
+            Assert.That(run.Graph.VariantsFasta, Is.EqualTo(row.GetProperty("variants").GetString()), name + " variants");
+
+            var file = ParseAsqg(asqg, m);
+            var graph = ProcessSgaStringGraph(file.Vertices, file.Overlaps, file.Options);
+            var real = row.GetProperty("contigs").GetString()!.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var expected = Enumerable.Range(0, real.Length / 2).Select(i => (Id: real[2 * i][1..].Split(' ')[0], Sequence: real[2 * i + 1]));
+            Assert.That(graph.Vertices.Select(v => (v.Id, v.Sequence)), Is.EquivalentTo(expected), name + " contigs");
+            cases++;
+        }
+
+        Assert.That(cases, Is.EqualTo(23));
+        Assert.That(new SgaGraphOptions(), Is.EqualTo(SgaGraphOptions.GraphPrimitives with { ExactMode = true, Simplify = true, SmoothingRounds = 3, FullAssemble = true }));
+    }
+
     /// <summary>Control: in ascending-id order (the earlier convention) the same graphs give the same contig sets but a different order or strand in at least a third of the multi-contig cases.</summary>
     [Test]
     public void AssembleSgaAsqg_IdOrder_DiffersFromRealSga_ButNotInContigSet()

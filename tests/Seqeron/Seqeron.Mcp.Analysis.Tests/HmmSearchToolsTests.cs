@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using Seqeron.Genomics.Tests.Helpers;
 using Seqeron.Mcp.Analysis.Tools;
@@ -257,6 +258,45 @@ public class HmmSearchToolsTests
             Assert.That(Names(byScore), Is.EqualTo(new[] { "P46109" }));
             Assert.That(byScore.Profiles[0].Hits[0].Domains, Has.Length.EqualTo(1));
         });
+    }
+
+    // hmmsearch [options] --domtblout PF00595_PDZ.hmm (O14908 Q14168): the targets each run reports. MSV P-values:
+    // O14908 6.5e-7 (7.1e-7 with the bias filter), Q14168 2.3e-7 (2.4e-7). An MSV P-value below F2 skips the Viterbi filter.
+    [TestCase("", "O14908 Q14168")]
+    [TestCase("--F1 3e-7", "Q14168")]
+    [TestCase("--F2 3e-7", "O14908 Q14168")]
+    [TestCase("--F1 1e-12", "")]
+    [TestCase("--F2 1e-12", "Q14168")]
+    [TestCase("--F1 6.8e-7", "Q14168")]
+    [TestCase("--F1 6.8e-7 --nobias", "O14908 Q14168")]
+    public void HmmSearch_ForwardsFilterThresholdsAndBiasFilter(string hmmsearchOptions, string expectedTargets)
+    {
+        string[] words = hmmsearchOptions.Split(' ');
+        double Threshold(string name, double standard) =>
+            Array.IndexOf(words, name) is >= 0 and var i ? double.Parse(words[i + 1], CultureInfo.InvariantCulture) : standard;
+
+        var hits = AnalysisTools.HmmSearch(
+            OracleData.ReadAllText("PF00595_PDZ.hmm"), Targets("O14908", "Q14168"),
+            f1: Threshold("--F1", 0.02), f2: Threshold("--F2", 1e-3), biasFilter: !words.Contains("--nobias")).Profiles.Single().Hits;
+
+        Assert.That(string.Join(" ", hits.Select(h => h.Name).Order()), Is.EqualTo(expectedTargets));
+    }
+
+    // hmmsearch --cut_ga | --cut_tc | --cut_nc --domtblout on P12931 P46109 P62873; the TC and NC lines of the profile are
+    // changed to "TC 63 61;" and "NC 12 14;" because in Pfam they lie within 0.1 bit of GA (22.9 22.9).
+    [TestCase("ga", new[] { "P46109 129-175", "P12931 90-137" })]
+    [TestCase("tc", new[] { "P12931 90-137" })]
+    [TestCase("nc", new[] { "P46109 129-175", "P46109 249-288", "P12931 90-137" })]
+    public void HmmSearch_ForwardsModelCutoff(string cutoff, string[] expectedDomains)
+    {
+        string hmm = string.Join('\n', OracleData.ReadAllText("PF00018_SH3_1.hmm").Split('\n').Select(line =>
+            line.StartsWith("TC ", StringComparison.Ordinal) ? "TC    63 61;"
+            : line.StartsWith("NC ", StringComparison.Ordinal) ? "NC    12 14;"
+            : line));
+
+        var hits = AnalysisTools.HmmSearch(hmm, Targets("P12931", "P46109", "P62873"), cutoff: cutoff).Profiles.Single().Hits;
+
+        Assert.That(hits.SelectMany(h => h.Domains, (h, d) => $"{h.Name} {d.EnvelopeFrom}-{d.EnvelopeTo}"), Is.EqualTo(expectedDomains));
     }
 
     #endregion

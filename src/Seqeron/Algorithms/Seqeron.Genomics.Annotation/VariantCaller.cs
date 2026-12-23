@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Core;
+
 namespace Seqeron.Genomics.Annotation;
 
 /// <summary>
@@ -253,8 +255,9 @@ public static class VariantCaller
     #region Mutation Classification
 
     /// <summary>
-    /// Classifies a SNP as transition or transversion (case-insensitive); non-SNPs and SNPs involving a
-    /// base other than A/C/G/T (e.g. N) are <see cref="MutationType.Other"/>.
+    /// Classifies a SNP as transition or transversion with the canonical
+    /// <see cref="SubstitutionClassifier"/> (case-insensitive, as <c>bcftools stats</c>); non-SNPs, a base
+    /// replaced by itself and SNPs involving a base other than A/C/G/T (e.g. N) are <see cref="MutationType.Other"/>.
     /// </summary>
     /// <param name="variant">The SNP variant to classify.</param>
     /// <returns>Mutation type classification.</returns>
@@ -263,28 +266,21 @@ public static class VariantCaller
         if (variant.Type != VariantType.SNP)
             return MutationType.Other;
 
-        char refBase = char.ToUpperInvariant(variant.ReferenceAllele[0]);
-        char altBase = char.ToUpperInvariant(variant.AlternateAllele[0]);
-
-        // Transition/transversion is defined only between the purines A,G and pyrimidines C,T.
-        // An ambiguous base (N, IUPAC codes) is neither, so the change is Other — as bcftools stats,
-        // which counts REF=A ALT=N as a SNP but neither a transition nor a transversion.
-        if (!IsUnambiguousBase(refBase) || !IsUnambiguousBase(altBase))
-            return MutationType.Other;
-
-        bool refPurine = refBase is 'A' or 'G';
-        bool altPurine = altBase is 'A' or 'G';
-
-        // Transition: purine <-> purine or pyrimidine <-> pyrimidine
-        // Transversion: purine <-> pyrimidine
-        return refPurine == altPurine ? MutationType.Transition : MutationType.Transversion;
+        return SubstitutionClassifier.Classify(variant.ReferenceAllele[0], variant.AlternateAllele[0]) switch
+        {
+            SubstitutionClass.Transition => MutationType.Transition,
+            SubstitutionClass.Transversion => MutationType.Transversion,
+            _ => MutationType.Other
+        };
     }
-
-    private static bool IsUnambiguousBase(char upperBase) => upperBase is 'A' or 'C' or 'G' or 'T';
 
     /// <summary>
     /// Calculates the transition/transversion ratio (Ti/Tv).
     /// </summary>
+    /// <returns>
+    /// Transitions / transversions over the SNPs; 0 when there is no transversion (also with transitions
+    /// present), as <c>bcftools stats</c> prints it (<c>vcfstats.c</c>: <c>tv?(float)ts/tv:0</c>).
+    /// </returns>
     public static double CalculateTiTvRatio(IEnumerable<Variant> variants)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -696,6 +692,15 @@ public readonly record struct AnnotatedVariant(
 /// <summary>
 /// Statistics about variants between two sequences.
 /// </summary>
+/// <param name="TotalVariants">Number of variants (one per substitution column or indel block).</param>
+/// <param name="Snps">Single-nucleotide substitutions.</param>
+/// <param name="Insertions">Insertion events.</param>
+/// <param name="Deletions">Deletion events.</param>
+/// <param name="TiTvRatio">Transitions / transversions; 0 when there is no transversion.</param>
+/// <param name="VariantDensity">Variants per kilobase of reference: 1000 × <paramref name="TotalVariants"/> /
+/// <paramref name="ReferenceLength"/> (0 for an empty reference).</param>
+/// <param name="ReferenceLength">Reference length in bases.</param>
+/// <param name="QueryLength">Query length in bases.</param>
 public readonly record struct VariantStatistics(
     int TotalVariants,
     int Snps,

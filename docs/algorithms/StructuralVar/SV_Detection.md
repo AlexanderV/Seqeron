@@ -82,9 +82,9 @@ DUP/INV, 0 for translocations. `SupportingReads` = pairs of the reported signatu
 
 | Method | Rule |
 |--------|------|
-| `MergeOverlappingSVs` | same type and chromosomes; reciprocal overlap >= `overlapFraction` with the group seed on closed intervals [7]; translocations when both breakends are within 1000 bp [8] |
-| `FilterSVs` | quality, support, length bounds; translocations are exempt from length bounds [8] |
-| `AnnotateSVs` | VEP SV terms transcript_ablation / amplification, feature_truncation / elongation, splice donor / acceptor, coding_sequence_variant, intron_variant, intergenic_variant; IMPACT of the most severe term [9]. Pathogenicity and population frequency are not assessed (`false`, 0) |
+| `MergeOverlappingSVs` | same type and chromosomes; reciprocal overlap >= `overlapFraction` with the group seed on closed intervals [7]; translocations (breakend order ignored) when both breakends are within 1000 bp [8]; `overlapFraction` in (0, 1]; merged `Length` follows the median-start member (SURVIVOR `SVLEN`): coordinate-derived lengths are recomputed over the union, size estimates and inserted lengths are kept [8] |
+| `FilterSVs` | quality, support (both off by default: scales differ between callers), length bounds (default minimum 50 bp); translocations are exempt from length bounds [8] |
+| `AnnotateSVs` | VEP SV predicates per transcript (strand, exons, CDS): transcript_ablation / amplification, feature_truncation / elongation, frameshift, inframe_deletion, start_lost, stop_lost, coding_sequence, UTR, non_coding_transcript_exon, intron, polypyrimidine tract, upstream / downstream (5 kb), intergenic; no splice donor / acceptor terms (VEP restricts them to sequence variants); VEP's start_retained_variant, printed for every SV over the start codon, is not reported; exon-only gene tuples are non-coding forward-strand transcripts; IMPACT of the most severe term [9]. Pathogenicity and population frequency are not assessed (`false`, 0) |
 | `GenotypeSV` | SVTyper `bayes_gt`: alt-read probability (0.001, 0.5, 0.9), duplications (0.01, 0.2, 1/3); GQ = min(200, floor(10*(best - second log10 likelihood))) [10] |
 
 ### 3.4 Validation

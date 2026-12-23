@@ -541,6 +541,83 @@ public class OncologyAnalyzer_AlterationMatching_Tests
 
     #endregion
 
+    #region Effect on the protein function (IndicatorUtils.getMutationEffect)
+
+    // Entries "name=effect"; without "=" nothing is curated, "=VUS" is an entry of the list of unknown significance.
+    private static CuratedGene WithEffects(string gene, string entries) => new(gene, entries.Split('|').Select(entry =>
+    {
+        var parts = entry.Split('=');
+        bool isVus = parts.Length > 1 && parts[1] == "VUS";
+        return new CuratedAlteration(ParseProteinAlteration(gene, parts[0]))
+        {
+            FunctionEffect = parts.Length > 1 && !isVus ? Enum.Parse<ProteinFunctionEffect>(parts[1]) : null,
+            IsUnknownSignificance = isVus
+        };
+    }).ToArray());
+
+    // MainUtilsTest.testSetToAlternativeAlleleMutationEffect: what one alternative allele passes on.
+    [TestCase("Neutral", ProteinFunctionEffect.Unknown)]
+    [TestCase("LikelyNeutral", ProteinFunctionEffect.Unknown)]
+    [TestCase("Inconclusive", ProteinFunctionEffect.Unknown)]
+    [TestCase("GainOfFunction", ProteinFunctionEffect.LikelyGainOfFunction)]
+    [TestCase("LikelyGainOfFunction", ProteinFunctionEffect.LikelyGainOfFunction)]
+    [TestCase("LossOfFunction", ProteinFunctionEffect.LikelyLossOfFunction)] // same rule, not in the published test
+    [TestCase("SwitchOfFunction", ProteinFunctionEffect.LikelySwitchOfFunction)]
+    [TestCase("Unknown", ProteinFunctionEffect.Unknown)] // declared: the reference fails here
+    public void MatchAlteration_FunctionEffect_OfOneAllele(string effect, ProteinFunctionEffect expected) =>
+        Assert.That(Match(WithEffects("BRAF", $"V600K={effect}"), "V600E").FunctionEffect, Is.EqualTo(expected));
+
+    // Expected values: action_mutation_effect_oracle.py (transcription of getMutationEffect).
+    [TestCase("V600E=GainOfFunction|V600K=LossOfFunction", "V600E", ProteinFunctionEffect.GainOfFunction)] // curated
+    [TestCase("V600E=Inconclusive|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.Inconclusive)] // curated, even inconclusive
+    [TestCase("V600E=Unknown|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.LikelyGainOfFunction)]
+    [TestCase("V600E=VUS|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.LikelyGainOfFunction)]
+    [TestCase("V600G=LikelyGainOfFunction|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.LikelyGainOfFunction)] // agree
+    [TestCase("V600G=Unknown|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.LikelyGainOfFunction)]
+    [TestCase("V600G=LossOfFunction|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.Unknown)] // disagree
+    [TestCase("V600G=Inconclusive|V600K=GainOfFunction", "V600E", ProteinFunctionEffect.Unknown)] // disagree
+    [TestCase("V600K=Neutral|598_602mis=LossOfFunction", "V600E", ProteinFunctionEffect.LossOfFunction)] // unchanged from a range
+    [TestCase("598_602mis=Inconclusive|590_610mis=Neutral", "V600E", ProteinFunctionEffect.Neutral)]
+    [TestCase("598_602mis=LikelyNeutral|590_610mis=GainOfFunction", "V600E", ProteinFunctionEffect.LikelyNeutral)] // the first
+    [TestCase("598_602mis=Unknown|590_610mis=Inconclusive", "V600E", ProteinFunctionEffect.Inconclusive)] // the last
+    [TestCase("598_602mis=Inconclusive|590_610mis=Unknown", "V600E", ProteinFunctionEffect.Unknown)]
+    [TestCase("598_602mis=Inconclusive|590_610mis", "V600E", ProteinFunctionEffect.Unknown)]
+    [TestCase("598_602mis=Inconclusive|590_610mis=VUS", "V600E", ProteinFunctionEffect.Inconclusive)]
+    [TestCase("V600E=VUS", "V600E", ProteinFunctionEffect.Unknown)]
+    [TestCase("V600|V600E=GainOfFunction", "V600", ProteinFunctionEffect.Unknown)] // a residue takes nothing from its alleles
+    [TestCase("Truncating Mutations=LikelyLossOfFunction", "Q257*", ProteinFunctionEffect.LikelyLossOfFunction)]
+    public void MatchAlteration_InfersTheFunctionEffect(string curated, string alteration, ProteinFunctionEffect expected) =>
+        Assert.That(Match(WithEffects("BRAF", curated), alteration).FunctionEffect, Is.EqualTo(expected));
+
+    [Test]
+    public void MatchAlteration_FunctionEffect_OnHotspotOnly_IsUnknown()
+    {
+        // HotspotUtils.getMutationEffect sets the known effect to Unknown, whatever the hotspot.
+        var match = Match(Curate("BRAF", "Oncogenic Mutations") with { Hotspots = new[] { Residue("V600") } }, "V600E");
+
+        Assert.That(match.Oncogenicity, Is.EqualTo(Oncogenicity.LikelyOncogenic));
+        Assert.That(match.FunctionEffect, Is.EqualTo(ProteinFunctionEffect.Unknown));
+    }
+
+    [TestCase("E3002K", ProteinFunctionEffect.LossOfFunction)]
+    [TestCase("E3002D", ProteinFunctionEffect.Unknown)]
+    public void MatchAlteration_FunctionEffect_Germline_IsOnlyTheCuratedOne(string alteration, ProteinFunctionEffect expected)
+    {
+        // IndicatorUtils.processQueryGermline
+        var gene = new CuratedGene("BRCA2", new[]
+        {
+            new CuratedAlteration(ParseProteinAlteration("BRCA2", "E3002K"))
+            {
+                IsGermline = true, FunctionEffect = ProteinFunctionEffect.LossOfFunction
+            }
+        });
+
+        Assert.That(
+            MatchAlteration(ParseProteinAlteration("BRCA2", alteration), gene, isGermline: true).FunctionEffect, Is.EqualTo(expected));
+    }
+
+    #endregion
+
     #region Ranges and categories (AlterationBoImpl)
 
     [TestCase("G22D", false, "1_33nontrunc, 1_33mut")] // not truncating
@@ -647,6 +724,19 @@ public class OncologyAnalyzer_AlterationMatching_Tests
             Assert.That(
                 Selected("H888_P889insV", Row("drug") with { Tags = new[] { new AlterationTag(1, 1000) } }), Is.Zero, "nothing is known");
         });
+    }
+
+    [TestCase("Wildtype", "Wildtype", false)] // the rule applies: no tumour type
+    [TestCase("WT", "Wildtype", true)] // only the name that was asked for counts
+    [TestCase("WT", "WT", true)]
+    public void AssessTumorTypeActionability_RasWildtype_LooksAtTheQuery(string query, string curatedName, bool hasTherapy)
+    {
+        var entry = new CuratedAlteration(ParseProteinAlteration("KRAS", "WT") with { Name = curatedName });
+        var match = Match(new CuratedGene("KRAS", new[] { entry }), query);
+
+        Assert.That(match.Matched, Is.SameAs(entry));
+        Assert.That(
+            AssessTumorTypeActionability(match, new[] { Row("Cetuximab", "WT") }, null).Therapies, Has.Count.EqualTo(hasTherapy ? 1 : 0));
     }
 
     #endregion

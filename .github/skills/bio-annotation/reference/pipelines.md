@@ -70,7 +70,7 @@ Never flip the mode in production just to get a number.
 - Read-signal SV calling: `find_discordant_pairs` → `cluster_discordant_pairs`; and/or
   `find_split_reads` → `cluster_split_reads` → `assemble_breakpoint_sequence` +
   `find_microhomology`. Then `genotype_sv`, `filter_svs`, `merge_overlapping_svs`, `annotate_svs`.
-- CNV path: `segment_copy_number` (probe log-ratios → plateaus) → `identify_cnvs` (segments →
+- CNV path: `segment_copy_number` (probe log-ratios → CBS segments) → `identify_cnvs` (segments →
   del/dup SVs).
 - **Cross-check:** breakpoints from split-read clustering vs discordant-pair clustering should
   co-localize.

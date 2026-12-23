@@ -1,0 +1,547 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "count_model_likelihood_ratio_test",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410",
+  "description": "Test all coefficients that a reduced design leaves out at once, for example any difference between more than two groups or over time: likelihood-ratio test of the negative binomial model of raw read counts (DESeq2 nbinomLRT).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "geneId",
+            "counts"
+          ]
+        },
+        "description": "{ geneId, counts }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend.",
+        "minItems": 1
+      },
+      "design": {
+        "type": "object",
+        "description": "Design. Either { variables }, an additive model with intercept: { name, levels, reference? } for a factor (one level per sample; reference defaults to the alphabetically first level) or { name, values } for a numeric covariate; or { coefficientNames, matrix } with one row per sample.",
+        "properties": {
+          "variables": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "levels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": null
+                },
+                "reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "default": null
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "default": null
+          },
+          "coefficientNames": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "default": null
+          },
+          "matrix": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "default": null
+          }
+        }
+      },
+      "reducedDesign": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "default": null,
+        "description": "Reduced design in the same form; must be nested in the full one (default: the intercept alone).",
+        "properties": {
+          "variables": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "levels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "default": null
+                },
+                "reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "default": null
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "default": null
+          },
+          "coefficientNames": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "default": null
+          },
+          "matrix": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              }
+            },
+            "default": null
+          }
+        }
+      },
+      "alpha": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Threshold of the adjusted p-value and target of the independent filtering (default 0.05)."
+      },
+      "independentFiltering": {
+        "type": "boolean",
+        "default": true,
+        "description": "Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes (default true)."
+      },
+      "handleOutliers": {
+        "type": "boolean",
+        "default": true,
+        "description": "Detect count outliers by Cook's distance; needs groups of three or more replicates (default true)."
+      }
+    },
+    "required": [
+      "genes",
+      "design"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "coefficientNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Coefficients of the full model."
+      },
+      "reducedCoefficientNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Coefficients of the reduced model."
+      },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "baseMean": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "dispersion": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "statistic": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "pValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "adjustedPValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "isSignificant": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "geneId",
+            "baseMean",
+            "dispersion",
+            "statistic",
+            "pValue",
+            "adjustedPValue",
+            "isSignificant"
+          ]
+        },
+        "description": "{ geneId, baseMean, dispersion, statistic, pValue, adjustedPValue, isSignificant } per gene; \"NaN\" as in count_model_wald_test."
+      }
+    },
+    "required": [
+      "coefficientNames",
+      "reducedCoefficientNames",
+      "results"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "genes or design is null, or genes is empty"
+    },
+    {
+      "code": 1002,
+      "message": "Neither or both of variables and matrix are given, or a variable has both or none of levels and values"
+    },
+    {
+      "code": 1003,
+      "message": "A gene has a count for too few or too many samples"
+    },
+    {
+      "code": 1004,
+      "message": "The design does not have full rank, or has as many coefficients as samples"
+    },
+    {
+      "code": 1005,
+      "message": "The reduced design is not nested in the full design"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Condition, given the batch",
+      "input": {
+        "genes": [
+          {
+            "geneId": "g1",
+            "counts": [
+              20,
+              24,
+              18,
+              60,
+              75,
+              66
+            ]
+          },
+          {
+            "geneId": "g2",
+            "counts": [
+              100,
+              90,
+              115,
+              95,
+              104,
+              99
+            ]
+          },
+          {
+            "geneId": "g3",
+            "counts": [
+              55,
+              61,
+              48,
+              50,
+              57,
+              63
+            ]
+          },
+          {
+            "geneId": "g4",
+            "counts": [
+              300,
+              280,
+              320,
+              310,
+              295,
+              330
+            ]
+          },
+          {
+            "geneId": "g5",
+            "counts": [
+              12,
+              9,
+              15,
+              11,
+              14,
+              10
+            ]
+          },
+          {
+            "geneId": "g6",
+            "counts": [
+              210,
+              190,
+              205,
+              60,
+              48,
+              55
+            ]
+          },
+          {
+            "geneId": "g7",
+            "counts": [
+              80,
+              85,
+              72,
+              78,
+              90,
+              83
+            ]
+          },
+          {
+            "geneId": "g8",
+            "counts": [
+              150,
+              160,
+              140,
+              155,
+              149,
+              163
+            ]
+          }
+        ],
+        "design": {
+          "variables": [
+            {
+              "name": "batch",
+              "levels": [
+                "x",
+                "y",
+                "y",
+                "x",
+                "x",
+                "y"
+              ]
+            },
+            {
+              "name": "condition",
+              "levels": [
+                "ctl",
+                "ctl",
+                "ctl",
+                "trt",
+                "trt",
+                "trt"
+              ]
+            }
+          ]
+        },
+        "reducedDesign": {
+          "variables": [
+            {
+              "name": "batch",
+              "levels": [
+                "x",
+                "y",
+                "y",
+                "x",
+                "x",
+                "y"
+              ]
+            }
+          ]
+        }
+      },
+      "output": {
+        "coefficientNames": [
+          "Intercept",
+          "batch_y_vs_x",
+          "condition_trt_vs_ctl"
+        ],
+        "reducedCoefficientNames": [
+          "Intercept",
+          "batch_y_vs_x"
+        ],
+        "results": [
+          {
+            "geneId": "g1",
+            "baseMean": 43.60632677830315,
+            "dispersion": 1.0000000366867273e-08,
+            "statistic": 64.71944182649577,
+            "pValue": 8.635856248338266e-16,
+            "adjustedPValue": 3.4543424993353066e-15,
+            "isSignificant": true
+          },
+          {
+            "geneId": "g2",
+            "baseMean": 100.847271620752,
+            "dispersion": 1.0000002979436893e-08,
+            "statistic": 0.4002438726483888,
+            "pValue": 0.5269633377653269,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          },
+          {
+            "geneId": "g3",
+            "baseMean": 55.767339020425084,
+            "dispersion": 1.0000000391297048e-08,
+            "statistic": 0.05439871105409111,
+            "pValue": 0.8155786863646182,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          },
+          {
+            "geneId": "g4",
+            "baseMean": 306.87694757074104,
+            "dispersion": 1.000000442664984e-08,
+            "statistic": 0.1302120712098258,
+            "pValue": 0.7182122575128423,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          },
+          {
+            "geneId": "g5",
+            "baseMean": 11.875119451300536,
+            "dispersion": 1.000000006475494e-08,
+            "statistic": 0.1466620106531593,
+            "pValue": 0.7017458901096079,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          },
+          {
+            "geneId": "g6",
+            "baseMean": 129.52533394791854,
+            "dispersion": 1.0000002174991962e-08,
+            "statistic": 262.000364706666,
+            "pValue": 6.287683979958816e-59,
+            "adjustedPValue": 5.0301471839670526e-58,
+            "isSignificant": true
+          },
+          {
+            "geneId": "g7",
+            "baseMean": 81.5402121240626,
+            "dispersion": 1.0000000615946904e-08,
+            "statistic": 0.03473394220418413,
+            "pValue": 0.8521542690299739,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          },
+          {
+            "geneId": "g8",
+            "baseMean": 153.36240505524572,
+            "dispersion": 1.0000001221765609e-08,
+            "statistic": 0.039615304313883826,
+            "pValue": 0.8422346330939384,
+            "adjustedPValue": 0.8521542690299739,
+            "isSignificant": false
+          }
+        ]
+      }
+    }
+  ]
+}

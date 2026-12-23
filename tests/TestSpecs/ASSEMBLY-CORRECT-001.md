@@ -283,3 +283,7 @@ Tests: SequenceAssembler_ErrorCorrectReads_Tests.ErrorCorrectReads_Default_IsThe
 ## R17-WP5 tests (2026-12-21): real jellyfish / KMC (F1360)
 
 `KmerAnalyzer_RealCounters_Tests.CountKmers_AcgtOnly_EqualsRealJellyfishAndKmcTables` (150 inputs, both tools, canonical and forward, k 1..31, count bounds; corpus `kmer_counters_real_oracle.jsonl.gz`, oracle `tools/review/oracles/B10/kmer_counters_real_oracle.py`). Evidence: `docs/Evidence/ASSEMBLY-CORRECT-001-Evidence.md` (R17-WP5 addendum).
+
+## R24c tests (F2276)
+
+MCP `BayesHammerLibrariesToolTests`: `CorrectReadsBayesHammer_Libraries_MatchRealPairCountsAndCore_AndShareOneIndex`, `CorrectReadsBayesHammer_Libraries_InvalidArguments_Throw`.

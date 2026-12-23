@@ -397,3 +397,65 @@ samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31
 ## Audit R2-WP4 (A2-15): BGZF, tabix/CSI and BCF writing
 
 Sources: SAMv1 §4.1, `tabix.tex`, `CSIv1.tex`, htslib 1.24 `bgzf.c`, `hts.c`, `tbx.c`, `vcf.c`. Oracle: `tools/review/oracles/B20/writers_crosscheck.py bgzf tabix bcf` (pysam 0.24.1 / htslib 1.24, `bgzip`, `bcftools`): 7 BGZF files (block sizes, EOF marker, decompressed by bgzip, pysam, gzip); 80 TBI/CSI indexes (BED, GFF, SAM, VCF, generic; min_shift 9, 14, 17) with equal content and region queries; 20 BCF files (VCF 4.2-4.5, 0-130 samples, 25,920 records) byte-identical to `bcftools view -Ob` after decompression, CSI equal to `bcftools index`. 0 differences.
+
+## Audit R3-WP1: file and record rules of validation; SAM CIGAR
+
+Sources: VCF 4.3 LaTeX §1.2 ("VCF files must not contain a byte order mark"; disallowed control characters;
+"Line separators must be CR+LF or LF"), §1.6 ("The last data line must end with a line separator"), §1.6.1
+("All entries for a specific CHROM must form a contiguous block"; "Positions are sorted numerically, in
+increasing order, within each reference sequence CHROM"; multiple records may share a POS), §1.6.2 (GP "in the
+range 0 to 1"), §3 (CNP "0 to 1-scaled"); VCF 4.1 / 4.2 (GP phred-scaled). EBI vcf-validator 0.10.2 source
+`record.cpp` (ALT equal to REF; AF in [0,1]; CIGAR `([0-9]+[MIDNSHPX])+`; GP/CNP range), `record_cache.hpp` and
+`normalizer.cpp` (duplicate variants; symbolic ones are warnings), `store_parse_policy.cpp` (`check_sorted`).
+Run: the validator binary on one-rule probes and on its own `test/input_files` (v4.1-v4.4, 1,000 files).
+
+- Corpus, before -> after: `failed/` flagged 651 -> 668 of 865; `passed/` 87 -> 89 of 135. The two new ones are
+  `assembly_checker/passed/passed_empty_vcf` (empty files; vcf-validator itself rejects them). No other passed
+  file gained a diagnostic (the other flags are the specification rules of R1-WP4 / R2-WP3).
+- Deliberate differences from vcf-validator: REF/ALT compared without regard to case (spec); GP range only from
+  VCFv4.3 (4.1/4.2 define GP as phred-scaled); CIGAR `=` accepted when percent-encoded (SAM grammar; the
+  validator's regex omits `=`); `.` in CIGAR / GP is missing, not an error.
+- ID repeated across records stays unreported: vcf-validator accepts it and its corpus has such a passing file.
+- SAM CIGAR (`Seqeron.Genomics.Core.Cigar`): SAMv1 §1.4 regex `\*|([0-9]+[MIDNSHP=X])+`, §1.4.6 operation and
+  clipping rules, §4.2 `op_len<<4|op` in 32 bits. pysam 0.24.1 (htslib) on the same strings: equal operations
+  and reference lengths; rejects `268435456M` ("CIGAR length too long"), accepts `268435455M`, `0M`; also
+  accepts `B` (not in the specification, rejected here). 20,000 random CIGARs: query length equal; reference length equal except where no operation consumes the reference (htslib `bam_endpos` reports 1, `Cigar.ReferenceLength` 0; 3,086 cases).
+
+
+## Audit R3-WP3 (version-dependent rules)
+
+Opened: EBI vcf-validator 0.10.2 `inc/vcf/file_structure.hpp` (predefined tags per version, SV types, SVCLAIM
+values), `record.cpp` (SVLEN, SVCLAIM, tandem repeats, intervals, PSL/PSO/PSQ, CICN), `meta_entry.cpp`,
+`vcf.ragel` / `vcf_v41..v44.ragel` (url, identifier, META / SAMPLE / PEDIGREE grammar); VCF 4.4 §1.4 (ALT types),
+§3 (SV INFO keys), §1.6.2 (PSL, PSO); VCF 4.5 (the same sentences, FORMAT Number LA/LR/LG/M).
+
+- Corpus (`test/input_files`, 1,000 files), before -> after: `failed/` flagged 668 -> 849 of 865; `passed/` 89 -> 87
+  of 135; no passing file gained a diagnostic, and the false ones for 4.1/4.2 PEDIGREE without ID and FORMAT
+  Number=P are gone.
+- 45 one-rule 4.4 records compared with `vcf_validator`: the same verdict in 40; the other 5 are "must" sentences
+  of the specification it does not check (RUS alphabet, CIRB / CIPOS / CIEND bounds, PS with PSL).
+- The specification's verbatim examples gain no diagnostic apart from placeholder templates (`url`, `URL`).
+
+## Truncated input and reserved values (B20 R3-WP5, F131-F136)
+
+Opened: htslib behaviour run (bcftools / bgzip / tabix 1.19, pysam 0.24.1, gzip 1.12) on files cut inside the first
+block, on and after a block boundary, before and inside the end-of-file marker; VCF 4.1-4.5 (INFO text, SV INFO
+keys, END, local alleles, reserved tables); vcf-validator 0.10.2 `record.cpp` and binary run on the same records.
+`bcftools view` and pysam fail on every cut, also on a block boundary ("no BGZF EOF marker"); `bgzip -t`, `gzip -t`
+and `tabix` accept the boundary cut. Corpus of 1002 files: diagnostics unchanged.
+
+## VCF 4.5 base modifications (F137)
+
+Source: samtools/hts-specs `VCFv4.5.tex`, "Individual format field format", the GT key and the reserved keys
+(read 2026-12-23). The four example records are the oracle (values per record: 1, 3, 2 + 2, 5); htslib and
+vcf-validator 0.10.2 do not check these counts.
+
+## Pipes and streaming file readers (F138, F139)
+
+No format rule changes, so the oracle is the previous implementation: `ValidateFile` diagnostics (all fields),
+`ParseFile` and `ParseFileWithHeader` results and exceptions are identical before and after on 3411 VCF / BCF files
+(the vcf-validator 0.10.2 test files, earlier review fixtures and generated line-separator, byte-order-mark,
+encoding and truncation cases) and on 1500 generated files of duplicate and unsorted variants. Fed through a FIFO
+the results are the same except the messages for truncated BGZF input. A 290 MB VCF of 7,000,000 records (and its
+BGZF, gzip and BCF forms) validates and parses with a peak resident set of 58-70 MB under a 256 MB heap limit;
+the previous code ran out of memory under that limit.

@@ -30,7 +30,7 @@ For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT t
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L946](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L946)
+- Source: [ProteinMotifFinder.cs#L968](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L968)
 
 ## Input Schema
 
@@ -41,16 +41,17 @@ For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT t
 | `minWeight` | number | No | Threshold for `isLikelySignalPeptide` (default 3.5) |
 | `searchLength` | integer | No | Last position that may be the first mature residue, ≥ 1; 40 = von Heijne (1986). Default: whole chain |
 | `originalZeroCounts` | boolean | No | Replacement of a zero count at positions −3 and −1: false (default) = 1e-10 (von Heijne 1987, `sigcleave`), true = 1/N with N aligned sequences (von Heijne 1986) |
+| `truncatedWindows` | boolean | No | Also score sites with fewer than 13 upstream residues, exactly as `sigcleave` 6.6.0 does (default false). Only to reproduce its report: residue 1 is scored as position −13, so these values do not measure a cleavage site |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `found` | boolean | Whether a site could be scored (≥ 15 residues and `searchLength` ≥ 14) |
+| `found` | boolean | Whether a site could be scored (≥ 15 residues and `searchLength` ≥ 14, or `truncatedWindows`) |
 | `cleavagePosition` | integer | 1-based mature-peptide start |
 | `score` | number | von Heijne weight-matrix score |
 | `signalSequence` | string | Predicted signal peptide (residues before the mature start) |
-| `windowSequence` | string | Scoring window, positions −13..+2 (14 residues when the site is the last residue) |
+| `windowSequence` | string | Scoring window, positions −13..+2 (14 residues when the site is the last residue, fewer for a site that only `truncatedWindows` admits) |
 | `isLikelySignalPeptide` | boolean | Whether the site passes the likelihood threshold |
 
 ## Errors

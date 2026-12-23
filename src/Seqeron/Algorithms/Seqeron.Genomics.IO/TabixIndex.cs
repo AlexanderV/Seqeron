@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Text;
 
 namespace Seqeron.Genomics.IO;
@@ -77,10 +76,10 @@ public sealed class TabixIndex
         var raw = new MemoryStream();
         stream.CopyTo(raw);
         var bytes = raw.ToArray();
-        if (bytes.Length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
+        if (CompressedTextInput.HasGzipMagic(bytes))
         {
             var inflated = new MemoryStream();
-            using (var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress))
+            using (var gzip = CompressedTextInput.Inflate(new MemoryStream(bytes)))
                 gzip.CopyTo(inflated);
             bytes = inflated.ToArray();
         }

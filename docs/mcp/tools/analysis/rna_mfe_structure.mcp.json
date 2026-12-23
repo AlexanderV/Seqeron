@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructureMfe",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1546",
-  "description": "Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy).",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1603",
+  "description": "Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004 by default (see model), dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -22,9 +22,15 @@
       },
       "temperature": {
         "type": "number",
-        "description": "Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature)",
+        "description": "Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -57,9 +63,10 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"},
-    {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "sequence longer than 46340 nt"}
+    {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table)"}
   ],
   "examples": [
     {

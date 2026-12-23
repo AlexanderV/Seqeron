@@ -20,7 +20,7 @@
 ### Formula check
 - Designation = `gene5p + "::" + gene3p` — matches the verbatim 5′-first + double-colon rule (Source 1). ✓
 - Directionality (A::B ≠ B::A for A≠B) is a direct logical consequence of "5′ partner always listed first…irrespective of orientation" (the order is fixed by biological role, not alphabetical). ✓
-- Read-throughs (hyphen) are explicitly out of scope; the unit emits `::` for true fusions only — consistent with Source 1. ✓
+- Read-throughs (hyphen) were out of scope at the time of this validation; see the updates at the end for the present behaviour.
 
 ### Edge-case semantics
 - Reciprocal-only set → no match (directional). Sourced from the 5′-first rule. ✓
@@ -78,4 +78,5 @@ No algorithm or description defect. One test-coverage gap (partial validation-br
 ## Round-1 audit update (2026-12, B23 F18 + WP5 A1-15)
 - F57 (A1-32): the "no curated database" limitation is lifted: `GetBundledMitelmanFusions()` (545 pairs) and `GetBundledArribaKnownFusionLines` from the Arriba v2.5.1 release (MIT; Mitelman content CC BY 4.0).
 - F18: `orientationAmbiguous` reciprocal rescue (Arriba `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`. The "directional, no reciprocal" statements above hold for the default (`orientationAmbiguous = false`).
-- A1-15: read-through events use the HGNC hyphen designation (`INS-IGF2`; Bruford 2021 re-read: "The HGNC has approved the use of the hyphen separator" for "denoting readthrough transcripts"; `::` for all fusions): `GetFusionAnnotation(..., isReadThrough)` and `MatchKnownFusions` for `FusionCall.IsReadThrough`.
+- A1-15: read-through events use the HGNC hyphen designation (`INS-IGF2`; Bruford 2021 re-read: "The HGNC has approved the use of the hyphen separator" for "denoting readthrough transcripts"; `::` for all fusions): `GetFusionAnnotation(..., isReadThrough)`.
+- A2-4 corrects the lookup of A1-15, which keyed every call with `FusionCall.IsReadThrough` as `A-B` and so reported `GOPC::ROS1`, `STIL::TAL1`, `P2RY8::CRLF2`, `DNAJB1::PRKACA`, `EIF3E::RSPO2` and `MTAP::CDKN2B-AS1` as unknown when geometry was given. Arriba's flag means "deletion/read-through"; `MatchKnownFusions` now tries `A::B` first, then `A-B` unless the geometry excludes a read-through.

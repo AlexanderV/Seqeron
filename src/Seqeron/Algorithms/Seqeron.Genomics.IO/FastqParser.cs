@@ -39,20 +39,33 @@ public static class FastqParser
     /// </summary>
     /// <remarks>
     /// With <see cref="QualityEncoding.Auto"/> the Phred offset is detected once for the whole file
-    /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>).
+    /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>). A pipe or FIFO is read once:
+    /// its text is copied to a temporary file, deleted on close, for the two passes.
     /// </remarks>
     /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
     /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<FastqRecord> ParseFile(string filePath, QualityEncoding encoding = QualityEncoding.Auto)
     {
+        var opened = CompressedTextInput.OpenDetected(filePath, out bool rereadable);
+        // Auto needs two passes: a file is opened again; what can be read only once is spooled to a temporary file.
+        using var input = encoding == QualityEncoding.Auto && !rereadable
+            ? CompressedTextInput.Spool(opened)
+            : opened;
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {
-            using var detectReader = new StreamReader(filePath);
-            actualEncoding = DetectFileEncoding(ReadRawRecords(detectReader));
+            using (var detectReader = rereadable
+                       ? CompressedTextInput.OpenText(filePath)
+                       : new StreamReader(input, leaveOpen: true))
+            {
+                actualEncoding = DetectFileEncoding(ReadRawRecords(detectReader));
+            }
+
+            if (!rereadable)
+                input.Position = 0;
         }
 
-        using var reader = new StreamReader(filePath);
+        using var reader = new StreamReader(input);
         foreach (var raw in ReadRawRecords(reader))
             yield return CreateRecord(raw, actualEncoding);
     }
@@ -506,8 +519,7 @@ public static class FastqParser
     public static void WriteToFile(string filePath, IEnumerable<FastqRecord> records)
     {
         // UTF-8 without a byte-order mark: a BOM before the first '@' makes Biopython and cutadapt reject the file.
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records));
     }
 
     /// <summary>
@@ -517,24 +529,8 @@ public static class FastqParser
     {
         foreach (var record in records)
         {
-            // Header
-            writer.Write('@');
-            writer.Write(record.Id);
-            if (!string.IsNullOrEmpty(record.Description))
-            {
-                writer.Write(' ');
-                writer.Write(record.Description);
-            }
-            writer.WriteLine();
-
-            // Sequence
-            writer.WriteLine(record.Sequence);
-
-            // Quality header
-            writer.WriteLine('+');
-
-            // Quality string
-            writer.WriteLine(record.QualityString);
+            foreach (var line in RecordLines(record))
+                writer.WriteLine(line);
         }
     }
 
@@ -544,14 +540,20 @@ public static class FastqParser
     public static string ToFastqString(FastqRecord record)
     {
         var sb = new StringBuilder();
-        sb.Append('@').Append(record.Id);
-        if (!string.IsNullOrEmpty(record.Description))
-            sb.Append(' ').Append(record.Description);
-        sb.AppendLine();
-        sb.AppendLine(record.Sequence);
-        sb.AppendLine("+");
-        sb.AppendLine(record.QualityString);
+        foreach (var line in RecordLines(record))
+            sb.AppendLine(line);
         return sb.ToString();
+    }
+
+    // The four lines of one record; the single FASTQ layout of the IO writers.
+    internal static IEnumerable<string> RecordLines(FastqRecord record)
+    {
+        yield return string.IsNullOrEmpty(record.Description)
+            ? $"@{record.Id}"
+            : $"@{record.Id} {record.Description}";
+        yield return record.Sequence;
+        yield return "+";
+        yield return record.QualityString;
     }
 
     #endregion

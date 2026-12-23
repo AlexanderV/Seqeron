@@ -1,6 +1,6 @@
 // IMMUNE-NUSVR-001 / ONCO-IMMUNE-001 (08_DIFFERENTIAL strategy REF) — differential killers for the
 // pure numeric kernels of the CIBERSORT/ABIS deconvolution pipeline. These kernels (Gaussian
-// elimination, Pearson correlation, population z-score standardization, RMSE) are private and only
+// elimination, Pearson correlation, R-style sample z-score standardization, RMSE) are private and only
 // observable through the robust NNLS/ν-SVR solvers, which RE-CONVERGE to the same fractions under an
 // internal arithmetic mutation — so their index/operator mutants survive at the public API. They are
 // exposed internal (Seqeron.Genomics.Tests via IVT) and asserted against CLOSED-FORM expected values
@@ -90,38 +90,71 @@ public class ImmuneAnalyzer_NumericKernels_Tests
             Is.EqualTo(0.0), "n < 2 → 0");
     }
 
-    // ---- Standardize / StandardizeColumns: population z-score (÷ n) ----
+    // ---- Standardize / StandardizeMatrix: R scale() — sample standard deviation (n − 1) ----
+    // CIBERSORT standardises the mixture vector with y <- (y - mean(y)) / sd(y) and the signature matrix with ONE mean and ONE sd
+    // for the whole matrix, X <- (X - mean(X)) / sd(as.vector(X)). R's sd() divides by n − 1; the reference values below are R's.
 
     [Test]
-    public void Standardize_KnownVector_IsExactPopulationZScore()
+    public void Standardize_KnownVector_IsRSampleZScore()
     {
-        // [1,2,3]: mean=2, population sd = sqrt(2/3); z = (-1,0,1)/sd = (-sqrt(1.5), 0, sqrt(1.5)).
+        // R: scale(c(1,2,3)) = (-1, 0, 1)   (mean 2, sd 1; the population sd sqrt(2/3) would give ±1.2247)
         var z = ImmuneAnalyzer.Standardize(new double[] { 1, 2, 3 });
-        double s = Math.Sqrt(1.5);
-        Assert.That(z[0], Is.EqualTo(-s).Within(Tol));
-        Assert.That(z[1], Is.EqualTo(0.0).Within(Tol));
-        Assert.That(z[2], Is.EqualTo(s).Within(Tol));
+        Assert.That(z, Is.EqualTo(new double[] { -1.0, 0.0, 1.0 }).Within(Tol));
+    }
+
+    [Test]
+    public void Standardize_IrregularVector_MatchesR()
+    {
+        // R: x <- c(2.5, 4, 8, 1, 6.25); (x - mean(x)) / sd(x);  sd(x) = 2.8151376520518494
+        var z = ImmuneAnalyzer.Standardize(new[] { 2.5, 4, 8, 1, 6.25 });
+        Assert.That(z, Is.EqualTo(new[]
+        {
+            -0.65716147082598364, -0.12432784583194276, 1.296561820818833, -1.1899950958200247, 0.67492259165911861,
+        }).Within(1e-14));
+        Assert.That(z.Sum(), Is.EqualTo(0.0).Within(1e-14), "z-scores have zero mean");
+        Assert.That(z.Sum(v => v * v), Is.EqualTo(z.Length - 1.0).Within(1e-12), "sample variance of the z-scores is 1");
     }
 
     [Test]
     public void Standardize_ConstantVector_IsAllZero()
     {
+        // R would yield NaN (0/0); the library returns zeros (no spread, no regression problem).
         var z = ImmuneAnalyzer.Standardize(new double[] { 4, 4, 4 });
         Assert.That(z, Is.EqualTo(new double[] { 0, 0, 0 }));
     }
 
     [Test]
-    public void StandardizeColumns_PerColumnPopulationZScore()
+    public void Standardize_SingleValue_IsZero()
     {
-        // col0=[1,2,3], col1=[10,20,30] → both standardize to (-sqrt(1.5), 0, sqrt(1.5)).
-        var m = new double[,] { { 1, 10 }, { 2, 20 }, { 3, 30 } };
-        var r = ImmuneAnalyzer.StandardizeColumns(m, 3, 2);
-        double s = Math.Sqrt(1.5);
-        Assert.That(r[0, 0], Is.EqualTo(-s).Within(Tol));
-        Assert.That(r[1, 0], Is.EqualTo(0.0).Within(Tol));
-        Assert.That(r[2, 0], Is.EqualTo(s).Within(Tol));
-        Assert.That(r[0, 1], Is.EqualTo(-s).Within(Tol));
-        Assert.That(r[2, 1], Is.EqualTo(s).Within(Tol));
+        Assert.That(ImmuneAnalyzer.Standardize(new double[] { 9 }), Is.EqualTo(new double[] { 0 }));
+        Assert.That(ImmuneAnalyzer.Standardize(Array.Empty<double>()), Is.Empty);
+    }
+
+    [Test]
+    public void StandardizeMatrix_UsesOneMeanAndOneSdForTheWholeMatrix()
+    {
+        // R: M <- matrix(c(1,2,3, 10,20,30, 5,5,9), 3, 3); (M - mean(M)) / sd(as.vector(M))
+        //    mean(M) = 9.4444444444444446, sd = 9.6321221845332587. A per-column z-score would give (-1,0,1) for the first two columns.
+        var m = new double[,] { { 1, 10, 5 }, { 2, 20, 5 }, { 3, 30, 9 } };
+        var z = ImmuneAnalyzer.StandardizeMatrix(m);
+        double[] expectedColumnMajor =
+        {
+            -0.87669615092757824, -0.77287686989668081, -0.66905758886578337,
+            0.057677378350498548, 1.0958701886594728, 2.1340629989684472,
+            -0.46141902680398855, -0.46141902680398855, -0.046141902680398875,
+        };
+        Assert.Multiple(() =>
+        {
+            for (int k = 0; k < 9; k++)
+                Assert.That(z[k % 3, k / 3], Is.EqualTo(expectedColumnMajor[k]).Within(1e-14), $"element {k} (column-major)");
+        });
+    }
+
+    [Test]
+    public void StandardizeMatrix_MatrixWithoutSpread_IsAllZero()
+    {
+        var z = ImmuneAnalyzer.StandardizeMatrix(new double[,] { { 2, 2 }, { 2, 2 } });
+        Assert.That(z.Cast<double>(), Is.All.EqualTo(0.0));
     }
 
     // ---- ComputeRmse ----

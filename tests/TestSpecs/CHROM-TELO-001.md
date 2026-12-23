@@ -136,7 +136,6 @@ Empty: ""
 
 ### Canonical Test File
 - **File:** ChromosomeAnalyzer_Telomere_Tests.cs
-- **Total tests:** 30 (including parameterized variants)
 - **Coverage:** All MUST, SHOULD, and COULD tests implemented
 - **Duplicates:** M11 and M12 removed (exact duplicates of M14 test cases)
 - **Strengthened:** S2 (Lowercase/MixedCase now assert exact length + purity), S1 (CustomRepeat now asserts exact length + purity), M5 (NoRepeats now asserts lengths = 0), Invariants (now check both 5' and 3' consistency)
@@ -148,7 +147,7 @@ Empty: ""
 
 - **2026-09 review:** `AnalyzeTelomeres` now ports `seqtk telo` (H. Li, seqtk.c `stk_telo`); lengths are base-resolution (not multiples of the unit) and verified against the compiled seqtk on 66 sequences.
 
-None — implementation and tests verified against external sources:
+Otherwise none — implementation and tests verified against external sources:
 - **Telomere repeat (TTAGGG):** Wikipedia telomere sequences table; Meyne et al. (1989)
 - **5'/3' orientation:** Wikipedia chromosome structure; CCCTAA at 5' end confirmed via `GetReverseComplementString`
 - **T/S ratio formula:** Cawthon (2002) — proportionality relationship `length = refLen × (tsRatio / refRatio)`

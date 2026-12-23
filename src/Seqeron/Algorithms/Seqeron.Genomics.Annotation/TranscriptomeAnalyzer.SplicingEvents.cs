@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Annotation;
 
 // Local alternative-splicing events of annotated transcripts and their differential test between conditions, by the
 // definitions of SUPPA (Alamancos et al. 2015, RNA 21:1521) and SUPPA2 (Trincado et al. 2018, Genome Biology 19:40; the tool is
-// MIT-licensed), with strict or variable boundaries.
+// MIT-licensed, see Data/TranscriptomeAnalyzer.LICENSE.md), with strict or variable boundaries.
 public static partial class TranscriptomeAnalyzer
 {
     private const int DefaultReplicateWindow = 1000; // SUPPA2 diffSplice --area

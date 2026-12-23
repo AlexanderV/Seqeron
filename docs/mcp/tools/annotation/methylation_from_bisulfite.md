@@ -36,16 +36,18 @@ genomes; methylKit `destrand`): position of the top-strand `C`, context `CG`, co
 `mergeChg` also pairs CAG/CTG sites. The non-conversion rate of a control is estimated by
 [methylation_profile](methylation_profile.md) (`controlSites`).
 
+**Gapped single-end alignments.** A read may carry a SAM `cigar` (M, I, D, S). It is then called on Bismark's read-aligned context: bases deleted from the read are omitted, inserted and soft-clipped read bases count as `X`, so a cytosine next to an indel can get a different context than on the reference (the library reproduces the Perl `methylation_call`). A cytosine seen in two contexts by different reads is reported once per context. Gapped reads are not accepted in `readPairs`. [align_bisulfite_reads](align_bisulfite_reads.md) produces such alignments from raw reads.
+
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L71](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L71)
+- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L80](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `referenceSequence` | string | Yes | Reference DNA sequence (min length: 1) |
-| `bisulfiteReads` | array | One of the two | Single-end reads as `{ readSequence, startPosition, reverseStrand?, complementaryStrand?, qualities? }` |
+| `bisulfiteReads` | array | One of the two | Single-end reads as `{ readSequence, startPosition, reverseStrand?, complementaryStrand?, qualities?, cigar? }` |
 | `readPairs` | array | One of the two | Pairs as `{ read1, read2 }` |
 | `ignoreFivePrime`, `ignoreThreePrime` | integer | No (default 0) | Bases ignored at the read ends (read 1) |
 | `ignoreFivePrimeRead2`, `ignoreThreePrimeRead2` | integer | No (default 0) | Same for read 2 (pairs only) |

@@ -104,7 +104,7 @@ public class VariantAnnotatorMutationTests
         var indel = new Variant("chr1", 100, "AT", "A", VariantType.Deletion);
         var result = PredictTfBindingChange(
             indel,
-            new[] { ("CTCF", "CCGCGNGGNGGCAG", 5.0) },
+            new[] { ("CTCF", MotifFinder.CreatePwm(["CCGCGAGGTGGCAG"]), 5.0) },
             "ACGTACGTACGTACGTACGTACGTACGT");
         Assert.That(result.ToList(), Is.Empty);
     }

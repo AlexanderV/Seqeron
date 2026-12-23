@@ -21,6 +21,17 @@ chr2	HAVANA	gene	1000	2000	50.5	-	.	ID=gene2;Name=OtherGene";
         Assert.Throws<ArgumentException>(() => ParsersTools.GffParse(null!));
     }
 
+    // Audit A3-6: an R step before position 1 gives no blocks, not an error or negative coordinates.
+    [Test]
+    public void GffParse_GapBlockOutsideCoordinates_GivesNoGapBlocks()
+    {
+        var record = ParsersTools.GffParse(
+            "c\t.\tmatch\t1\t10\t.\t+\t.\tID=m;Target=t 1 10;Gap=R2147483647 F2147483647 M10").Records.Single();
+
+        Assert.That(record.Gap, Has.Count.EqualTo(3));
+        Assert.That(record.GapBlocks, Is.Null);
+    }
+
     [Test]
     public void GffParse_Binding_ParsesRecords()
     {

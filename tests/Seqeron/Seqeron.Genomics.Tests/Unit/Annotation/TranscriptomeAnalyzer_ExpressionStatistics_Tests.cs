@@ -87,18 +87,20 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
 
     #region Moderated t-test
 
+    private static readonly (string, IReadOnlyList<double>, IReadOnlyList<double>)[] SixGenes =
+    [
+        ("g1", V(5.1, 5.3, 4.9), V(7.2, 7.0, 7.4)),
+        ("g2", V(8.0, 8.1, 7.9), V(8.2, 8.0, 8.1)),
+        ("g3", V(3.0, 4.5, 3.8), V(3.9, 5.0, 4.1)),
+        ("g4", V(6.0, 6.01, 6.02), V(6.5, 6.51, 6.52)),
+        ("g5", V(9.5, 8.0, 10.5), V(9.9, 7.7, 10.1)),
+        ("g6", V(2.2, 2.6, 2.4), V(1.1, 1.5, 1.0)),
+    ];
+
     [Test]
     public void Moderated_MatchesLimmaEBayes()
     {
-        var results = FindDifferentiallyExpressedModerated(new[]
-        {
-            ("g1", V(5.1, 5.3, 4.9), V(7.2, 7.0, 7.4)),
-            ("g2", V(8.0, 8.1, 7.9), V(8.2, 8.0, 8.1)),
-            ("g3", V(3.0, 4.5, 3.8), V(3.9, 5.0, 4.1)),
-            ("g4", V(6.0, 6.01, 6.02), V(6.5, 6.51, 6.52)),
-            ("g5", V(9.5, 8.0, 10.5), V(9.9, 7.7, 10.1)),
-            ("g6", V(2.2, 2.6, 2.4), V(1.1, 1.5, 1.0)),
-        });
+        var results = FindDifferentiallyExpressedModerated(SixGenes);
 
         double[] p = { 6.251937668262878e-05, 0.2653470398188856, 0.3215365729181658, 8.24428207394555e-06, 0.9231728236051363, 0.001497075188250681 };
         double[] adjusted = { 0.0001875581300478863, 0.385843887501799, 0.385843887501799, 4.94656924436733e-05, 0.9231728236051363, 0.002994150376501361 };
@@ -114,6 +116,43 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
             "g4 has the smallest p-value but |log2FC| = 0.5 < 1");
     }
 
+    // limma 3.58.1 treat, tools/review/oracles/B19/diff_threshold_oracle.R. The fold change of g4 is 0.5.
+    [TestCase(0.1, new[] { 6.43084789144e-05, 0.528063175664, 0.329457791489, 1.32591935899e-05, 0.923651513548, 0.00161314070134 }, 3)]
+    [TestCase(0.5, new[] { 0.0001184923739, 0.998040778527, 0.49857426497, 0.500000167849, 0.934025281026, 0.00671714651443 }, 2)]
+    [TestCase(1, new[] { 0.000561112235194, 0.999956980169, 0.796429451777, 0.99999590351, 0.956362224153, 0.159433437412 }, 1)]
+    public void Moderated_AgainstAThreshold_MatchesLimmaTreat(double threshold, double[] pValues, int significant)
+    {
+        var results = FindDifferentiallyExpressedModerated(SixGenes, log2FoldChangeThreshold: threshold, testAgainstThreshold: true);
+        Assert.That(results.Select(r => r.PValue), Is.EqualTo(pValues).Within(1e-8).Percent);
+        Assert.That(results.Select(r => r.AdjustedPValue), Is.EqualTo(StatisticsHelper.BenjaminiHochbergAdjust(pValues)).Within(1e-8).Percent);
+        Assert.That(results.Count(r => r.IsSignificant), Is.EqualTo(significant));
+    }
+
+    [Test]
+    public void Moderated_AgainstAThresholdWithTrend_MatchesLimmaTreat()
+    {
+        double[] expected = { 0.999955114333, 0.898907367975, 0.992476327091, 0.999899349479, 0.978743241752, 0.0200974332716 };
+        var results = FindDifferentiallyExpressedModerated(
+            FallingVariance(40, 3, 3), log2FoldChangeThreshold: 0.1, meanVarianceTrend: true, testAgainstThreshold: true);
+        Assert.That(new[] { 1, 9, 17, 24, 32, 40 }.Select(i => results[i - 1].PValue), Is.EqualTo(expected).Within(1e-7).Percent);
+    }
+
+    [Test]
+    public void Moderated_AgainstAThreshold_LimitCases()
+    {
+        Assert.That(FindDifferentiallyExpressedModerated(SixGenes, log2FoldChangeThreshold: 0, testAgainstThreshold: true),
+            Is.EqualTo(FindDifferentiallyExpressedModerated(SixGenes, log2FoldChangeThreshold: 0)), "eBayes for a threshold of 0");
+        // A single gene without variance has the standard error 0: the distance to the threshold is ±∞, or 0/0 at the threshold.
+        double Constant(double second) => FindDifferentiallyExpressedModerated(
+            [("g", V(1, 1), V(second, second))], log2FoldChangeThreshold: 1, testAgainstThreshold: true).Single().PValue;
+        Assert.That(new[] { Constant(3), Constant(2), Constant(1.5) }, Is.EqualTo(new[] { 0.0, 1, 1 }));
+        foreach (double threshold in new[] { -1, double.NaN })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindDifferentiallyExpressedModerated(SixGenes, log2FoldChangeThreshold: threshold, testAgainstThreshold: true));
+        }
+    }
+
     [Test]
     public void Moderated_EqualVariances_PoolsAllGenes()
     {
@@ -126,6 +165,22 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
         });
         Assert.That(results.Select(r => r.PValue),
             Is.EqualTo(new[] { 0.003253980077500919, 0.245649921853344, 0.5530194137935855 }).Within(1e-12));
+    }
+
+    [Test]
+    public void Moderated_InfinitePriorWithUnequalReplicates_UsesThePlainMeanVariance()
+    {
+        // limma 3.58.1 squeezeVar: variances 2, 0.8, 1, 0.7025 on 2, 10, 4, 6 df give df.prior = Inf and var.prior = 1.125625,
+        // their plain mean (the df-weighted pooled variance would be 0.91).
+        var results = FindDifferentiallyExpressedModerated(new[]
+        {
+            ("a", V(1, 3), V(4, 6)),
+            ("b", V(1, 3, 1, 3, 2, 2), V(4, 6, 4, 6, 5, 5)),
+            ("c", V(2, 4, 3), V(5, 7, 6)),
+            ("d", V(3, 5.1, 4, 4), V(3, 5, 4, 4.1)),
+        });
+        Assert.That(results.Select(r => r.PValue),
+            Is.EqualTo(new[] { 0.00979974046204158, 6.7526906708655e-05, 0.00221106312670981, 1.0 }).Within(1e-12));
     }
 
     [Test]

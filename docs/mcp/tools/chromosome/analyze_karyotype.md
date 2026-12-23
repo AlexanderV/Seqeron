@@ -20,12 +20,12 @@ differs from `expectedPloidyLevel` as an aneuploidy named by its absolute copy c
 (Nullisomy/Monosomy/Disomy/Trisomy/Tetrasomy/Pentasomy/Polysomy). RefSeq accessions without version
 (`NC_000001`) are kept whole. Sex chromosomes are listed separately and assessed by their total number:
 45,X → `Monosomy chrX`, 47,XXX → `Trisomy chrX`, 47,XXY → `Trisomy sex chromosomes (chrX, chrX, chrY)`;
-XX and XY are normal in a diploid. Reports total counts, genome size, mean chromosome
+XX and XY are normal in a diploid. A Y without an X (46,YY) adds `Nullisomy chrX`, a W without a Z `Nullisomy chrZ`. Reports total counts, genome size, mean chromosome
 length, and the list of abnormalities.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L323](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L323)
+- Source: [ChromosomeAnalyzer.cs#L188](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188)
 
 ## Input Schema
 
@@ -88,5 +88,5 @@ Three copies of `chr21` where diploid is expected.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeKaryotype](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L323)
+- [ChromosomeAnalyzer.AnalyzeKaryotype](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188)
 - Aneuploidy terms by copy count (Wikipedia: Aneuploidy); sex-chromosome aneuploidies: PMC10491423.

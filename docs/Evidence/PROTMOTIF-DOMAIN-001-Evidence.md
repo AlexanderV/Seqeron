@@ -325,13 +325,10 @@ profile-HMM Viterbi equations verbatim. **Authority rank:** 1 (textbook, via cou
 
 Cross-domain specificity confirmed: SH3 core vs PF00400 ≈ −25 bits; PDZ1 vs PF00018 ≈ −35 bits.
 
-### Honest residual
+### Residual (superseded)
 
-Exact `hmmsearch` bit-score / E-value parity is **not** reproduced: the MSV/bias/Viterbi/Forward
-filter pipeline, null2 biased-composition correction, and Gumbel/exponential calibration
-(`STATS LOCAL`) are out of scope. The Plan7 Viterbi/Forward log-odds is verified exactly on the
-hand-built HMM (1e-9) and verified by correct ranking (true positive ≫ threshold ≫ true negative)
-on the three real domains. Only these 3 Pfam domains are bundled; the full Pfam library is not.
+**Superseded 2026-12-23:** scores and E-values of the bundled-profile methods equal `hmmsearch` 3.4, and the glocal scores equal HMMER's
+generic routines; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md). The observed glocal bits in the table above come from the defective scorer (F34).
 
 ---
 
@@ -405,12 +402,8 @@ to 1e-9 relative (tests H14).
 
 ### Honest residual (narrowed)
 
-The Gumbel/exponential P-value and `E = P·Z` are now implemented exactly. What remains out of scope
-is exact `hmmsearch`-**reported** E-value *pipeline* parity: HMMER applies these formulas to its
-local-multihit sequence bit score after the MSV/bias prefilters and the **null2 biased-composition
-correction**, which this glocal scorer does not compute, so absolute bit scores (and hence absolute
-reported E-values) differ from `hmmsearch`. Pfam coverage beyond the three bundled (caller-supplied
-`.hmm`) profiles is likewise out of scope.
+**Superseded 2026-12-23:** the `hmmsearch` pipeline (filters, null2, domain envelopes, reported E-values) is implemented and compared
+with `hmmsearch` 3.4; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md). Only three Pfam families are bundled.
 
 ---
 
@@ -505,18 +498,8 @@ uses) — this is what makes the parity path's `pre_score` match hmmsearch exact
 
 ### Honest residual (further narrowed)
 
-- **`pre_score` (local-multihit Forward bit score): verified to ~1e-5-bit hmmsearch parity** for the
-  three bundled profiles via pyhmmer 0.12.1.
-- **null2 correction: formula verified exact** (single-domain SH3 envelope reproduces hmmsearch's
-  bias to 3e-5 bits). The remaining gap is **domain decomposition**: HMMER computes null2 per the
-  posterior-defined domain *envelope* (model reconfigured to the envelope length), then sums across
-  domains. This implementation computes null2 over whatever sequence/envelope the caller passes; it
-  does NOT run HMMER's region/envelope-definition heuristic (stochastic-traceback clustering of
-  multi-domain regions). So for a **single well-resolved domain** the corrected score matches
-  hmmsearch; for a **multi-domain** target (e.g. the 7-blade WD40) the caller must score each
-  envelope separately to reproduce hmmsearch's per-domain decomposition. The MSV/bias *prefilters*
-  are not reimplemented (they only gate which sequences reach the Forward stage; they do not change a
-  reported hit's bit score). Full Pfam coverage remains caller-supplied `.hmm`.
+**Superseded 2026-12-23:** null2 is computed per domain envelope as in HMMER, and the prefilters exist; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md).
+Only three Pfam families are bundled.
 
 ---
 
@@ -645,22 +628,16 @@ seq score 188.442505, ndom = **7**. Per-domain (`env_from..env_to`, score, bias,
 
 `Plan7ProfileHmm.FindDomains` reproduces: GBB1 → **7** envelopes with **exactly** the env bounds
 above; per-domain scores 31.139483 / 19.004292 / 25.053932 / 35.552249 / 46→40.454279 / 23.443205 /
-27.824492 — matching hmmsearch to ≈1e-3 bits (HMMER computes in float32; this engine in float64);
+27.824492 — matching hmmsearch to ≈1e-3 bits;
 i-Evalues identical to ≥3 sig figs. SH3 → **1** envelope, env 3..50, score 68.540701, i-Evalue
 1.453e-23. Re-derived from scratch in a standalone Python port of the retrieved recurrences
 (parsing the `.hmm`) → identical, confirming the formulas independent of the C# code. All regions
 here are single-domain (`is_multidomain_region` FALSE), so the verified path needs no stochastic
 clustering.
 
-### Honest residual
+### Residual (superseded)
 
-For a region flagged multi-domain by the `rt3` test (closely-overlapping / not-well-separated
-domains), HMMER resolves the envelopes by **stochastic-traceback clustering**
-(`region_trace_ensemble` → `p7_spensemble_Cluster`, sampling 200 tracebacks). That sampling
-clusterer is **not** implemented; such a region is emitted as a single envelope. The verified
-decomposition covers the common well-separated-domain case (tandem repeats, multi-domain
-β-propellers). The bundled-profile coverage (3 CC0 Pfam HMMs; any other family is a caller-supplied
-`.hmm`) is unchanged.
+**Superseded:** the clustering is implemented (next addendum). Only three Pfam families are bundled.
 
 ### Reference list additions
 
@@ -764,15 +741,11 @@ the overlap at the shared residue), per-domain scores within ~0.06 bits (48.105 
 Well-separated tandem still → 1..48 / 49..96; single SH3 still → 3..50; GBB1/PF00400 still → the same
 7 envelopes. Determinism verified (identical across repeated calls).
 
-### Honest residual (exact-RNG-bit parity)
+### Exact parity of the trace ensemble
 
-The clustering is implemented faithfully and reproduces the domain **count** and the envelope
-**coordinates** of `hmmsearch` exactly for the captured cases, with a deterministic fixed-seed LCG
-ported verbatim from Easel. **Bit-for-bit** identity of the sampled trace ensemble would additionally
-require HMMER's single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose`
-float arithmetic; this engine computes the Forward matrix in `double`. The consensus endpoints are
-robust to that difference (a tally over 200 samples), so coordinates match; exact per-sample
-trace-by-trace bit parity is the residual.
+The first version sampled a double-precision Forward matrix and got another domain definition than `hmmsearch` 3.4 on 8 of 12,245 repeat-rich
+comparisons (F2193). Since B14 WP9 the matrix is HMMER's single-precision one and every sampled trace is the same: see
+[PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md).
 
 ### Reference list additions
 

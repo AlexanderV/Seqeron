@@ -77,6 +77,21 @@ public class PredictSignalPeptideTests
         });
     }
 
+    // sigcleave: 5.635 for residues 1->3, a window cut at the N-terminus, scored only on request; nothing by default.
+    [Test]
+    public void PredictSignalPeptide_ForwardsTruncatedWindows()
+    {
+        const string protein = "LLLAADEKRSTNQGHPDEKR";
+        var sp = AnalysisTools.PredictSignalPeptide(protein, truncatedWindows: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(4));
+            Assert.That(sp.Score, Is.EqualTo(5.635).Within(5.1e-4));
+            Assert.That((sp.SignalSequence, sp.WindowSequence, sp.IsLikelySignalPeptide), Is.EqualTo(("LLL", "LLLAA", true)));
+            Assert.That(AnalysisTools.PredictSignalPeptide(protein).CleavagePosition, Is.GreaterThanOrEqualTo(14));
+        });
+    }
+
     internal const string Rnas7 =
         "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
         "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";

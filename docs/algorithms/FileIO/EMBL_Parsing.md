@@ -154,6 +154,12 @@ to letters and uppercased.
 
 ## 5. Implementation Notes
 
+### 5.0 Compressed input
+
+A file that starts with the gzip magic is decompressed (as zlib `gzopen` and htslib). A truncated or corrupt one is
+an `InvalidDataException`, never a shorter result; a BGZF file must end with its end-of-file marker block
+(see [VCF_Parsing.md](VCF_Parsing.md) 5.4). A pipe, FIFO or `/dev/stdin` is read like a file (same section).
+
 ### 5.1 Location and Entry Points
 
 **Implementation locations:** [EmblParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)

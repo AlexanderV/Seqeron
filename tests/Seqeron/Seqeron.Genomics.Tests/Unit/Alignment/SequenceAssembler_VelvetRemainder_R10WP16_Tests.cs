@@ -83,7 +83,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
         var reads = Strings(r.GetProperty("reads"));
         var pairs = Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
         return SequenceAssembler.ResolveRepeatsWithReadPairs(reads, pairs, r.GetProperty("k").GetInt32(), r.GetProperty("ins").GetInt32(), r.GetProperty("sd").GetInt32(),
-            expectedCoverage: null, cleanGraph: true, autoCoverageCutoff: r.GetProperty("cut").GetString() == "auto", coverageMask: mask);
+            expectedCoverage: null, autoCoverageCutoff: r.GetProperty("cut").GetString() == "auto", coverageMask: mask);
     }
 
     /// <summary>F952: the Pebble run of the port equals real velvetg ignoring case (24 paired cases), the baseline for the mask.</summary>
@@ -168,7 +168,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
         {
             double lcut = r.GetProperty("lcut").ValueKind == JsonValueKind.Null ? -1 : r.GetProperty("lcut").GetDouble();
             var got = SequenceAssembler.ResolveRepeatsWithLongReads(Strings(r.GetProperty("reads")), Strings(r.GetProperty("longs")), r.GetProperty("k").GetInt32(), null,
-                r.GetProperty("mult").GetInt32(), 0, lcut, 0, cleanGraph: true, velvetGraph: true, autoCoverageCutoff: r.GetProperty("cut").GetString() == "auto");
+                r.GetProperty("mult").GetInt32(), 0, lcut, r.GetProperty("cut").GetString() == "auto" ? null : 0, autoCoverageCutoff: r.GetProperty("cut").GetString() == "auto");
             Assert.That(CanonSorted(got), Is.EqualTo(CanonSorted(Strings(r.GetProperty("contigs")))), r.GetProperty("name").GetString());
         }
     }
@@ -192,7 +192,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
 
             var real = Strings(r.GetProperty("contigs"));
             masked += real.Count(c => c.Any(char.IsLower));
-            var got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, autoCoverageCutoff: true,
+            var got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, autoCoverageCutoff: true,
                 coverageMask: r.GetProperty("mask").GetInt32(), longReads: Strings(r.GetProperty("longs")), longMultCutoff: r.GetProperty("mult").GetInt32());
             Assert.That(CanonSorted(got, true), Is.EqualTo(CanonSorted(real, true)), r.GetProperty("name").GetString());
         }
@@ -222,8 +222,6 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
     public void LongReads_NeedVelvetGraph_AndValidateArguments()
     {
         var reads = new List<string> { new('A', 40) };
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 20, 5, velvetGraph: false, longReads: ["ACGT"]));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLongReads(reads, reads, 21, 5.0, velvetGraph: false), "the private-marker string model was retired (R21a)");
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, 5, longMultCutoff: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, 5, longCoverageCutoff: double.NaN));
         // the node-graph route is the default and takes -exp_cov auto

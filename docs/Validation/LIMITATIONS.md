@@ -1,6 +1,6 @@
 # Seqeron.Genomics — Current Limitations
 
-**Library:** Seqeron.Genomics (mission-critical)   **Last reviewed:** 2026-06-26
+**Library:** Seqeron.Genomics (mission-critical)   **Last reviewed:** 2026-06-26 (CHROM-CENT-001: 2026-12-23)
 
 This file lists **only what the library currently does NOT do** — genuine open limitations. Anything already
 implemented (including opt-in alternatives, convention-parity modes, and resolved defects) is deliberately
@@ -35,7 +35,8 @@ restrictive* than that limitation's **minimum access mode**. The default is **`M
 
 Rows below with **no runtime guard** (documented only): the irreducible **RNA-STRUCT-001** pair (the
 result is exact for the stated NN-energy model / csr-PK grammar, and the shortfall is undetectable per
-call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing is returned to gate).
+call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing is returned to gate), and the
+sequence-only centromere prediction of **CHROM-CENT-001** (the shortfall is undetectable per call).
 
 ---
 
@@ -51,10 +52,11 @@ call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing 
 
 | Unit | Not done | Blocking data |
 |------|----------|---------------|
-| ONCO-MHC-001 | The *latest proprietary* NetMHCpan-4.1 ANN and the MHCflurry presentation / antigen-processing models; and a ready-to-use **matrix (SMM/BIMAS)** scorer. | NetMHCpan-4.1 is the vendor's trained model — use that tool. No redistributable, cross-verifiable matrix is obtainable: the BIMAS server is a now-defunct CGI, the Parker 1994 table is paywalled, IEDB SMM matrices are non-commercial. |
+| ONCO-MHC-001 | (1) NetMHCpan-style trained models (the proprietary NetMHCpan-4.1 ANN). (2) The MHCflurry presentation / antigen-processing models — **not implemented yet** (MHCflurry is Apache-2.0 with open weights; only its affinity network is ported). (3) BIMAS **10-mer** tables and BIMAS alleles outside the 41 bundled tables (33 alleles, 8-/9-mers, `LoadBundledBimasMatrix`). (4) The IEDB SMM / SMMPMBEC matrices are not embedded. | (1) NetMHCpan-4.1 is the vendor's trained model — use that tool. (3) BLOCKED: BIMAS 10-mer tables could not be obtained (sources tried: the NIH BIMAS server answers 502, `web.archive.org` is refused, Parker 1994 full text is behind a 403, epytope carries only 8-/9-mers). (4) The IEDB package is under the Non-Profit Open Software License 3.0 (copyleft on distributed copies and conversions); embedding is an owner decision. A user's own copy loads through `LoadIedbSmmMatrix` after `tools/review/oracles/B26/iedb_smm_dump.py`. |
 | ONCO-IMMUNE-001 | The **CIBERSORT-LM22-identical** signature matrix (exact-CIBERSORT parity). | LM22 is distributed by Stanford under a **no-redistribution** licence, gated behind registration; only the exact matrix is blocked. The ESTIMATE absolute-purity transform is calibrated on Affymetrix / ABSOLUTE data (Yoshihara 2013) — apply with that platform caveat off-array. |
 | META-BIN-001 | The **per-lineage-specific** CheckM marker refinement + the **reference genome tree** for lineage placement. | The gated `checkm_data` (large trained DB) and the TIGRFAM-defined markers (CC BY-SA 4.0, not redistributable here) are caller-supplied; only domain-level completeness/contamination ships. |
 | CHROM-CENT-001 | The oldest suprachromosomal family, SF18 (monomer classes Pa, Ta), has no reference monomer and gets the closest older family or none; short pieces (a few monomers) of archaic SF01/SF02 arrays can come out as SF5, whose classes they contain. SF1 vs SF2 is resolved by the bundled reference; it stays open only when the caller passes monomers without a family (e.g. the Dfam set). | The published CC BY alignment (figshare 19299857) covers SF4–SF17 only; Pa and Ta exist only in HMM files without a licence, and the CC0 T2T annotation has no SF18 label. Callers holding such monomers pass them, with `Family`, to `AssignSuprachromosomalFamily`. |
+| VARIANT-ANNOT-001 | **SIFT**, **PolyPhen-2** and **CADD** scores are not computed (`VariantAnnotation.SiftScore` / `PolyphenScore` / `CaddScore` stay null; no substitute score is invented). | SIFT needs a homologue alignment obtained by a protein-database search; PolyPhen-2 is a trained classifier over separately licensed model and feature databases; CADD is a trained model over a multi-GB annotation set. Run those tools for the scores. |
 | DISORDER-REGION-001 | A calibrated per-residue / per-region disorder **confidence** value. | No disorder predictor publishes a calibrated confidence standard (the region boundaries themselves follow the validated TOP-IDP threshold). |
 
 ## 3. Scope boundaries (deliberate — use the named reference tool, or supply the input)
@@ -63,6 +65,7 @@ call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing 
 |------|----------|-------------|
 | PROBE-DESIGN-001 | The quantitative **MGB (minor-groove binder) ΔTm**, and dual-quencher labelling. | The MGB ΔTm model (Kutyavin 2000 / MGB-Eclipse) is empirical/proprietary with no published closed form — use a chemistry-specific tool; dual-quencher has no Tm impact. |
 | MIRNA-TARGET-001 | A full context++ score from a single miRNA + 3'UTR: `PCT` needs multi-species alignment evidence (species carrying the site; the TargetScan trees and sigmoid parameters are bundled) and `Len_ORF` / `ORF8m` need the transcript's ORF sequence. `TA_3UTR` / `SPS` (bundled TargetScan table) and `SA` (RNAplfold -W 80 -L 40) are computed by default. | Supply `OrfSequence` and a `PctConservation` (species with the site, or `ScoreTargetScanConservation` from an alignment); `ComputeTa3Utr` is available for a custom 3'UTR set. |
+| CHROM-CENT-001 | `AnalyzeCentromere` / `FindCentromereCandidates` predict from the sequence only: neocentromeres and centromeres without a tandem repeat are not found, and monomers outside 100–200 bp need explicit period limits. | The position of a functional centromere is set by CENP-A chromatin: use CENP-A ChIP-seq or CUT&RUN data. For other monomer lengths set `MinPeriod` / `MaxPeriod` of `FindCentromereCandidates`. |
 | MIRNA-PRECURSOR-001 | The **read-stacking** (small-RNA-seq pileup) read-support score of miRDeep2. | Only the *qualitative* model is published (Friedländer 2008/2012); the closed-form log-odds exists only in a gated 2008 supplement and the GPL miRDeep2 source, so it is not re-implementable from retrievable sources. Use miRDeep2 with the caller's reads for the read-support signal. |
 
 ---

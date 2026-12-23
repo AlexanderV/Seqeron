@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.DetectPseudoknots",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2021",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2109",
   "description": "Detects pseudoknots as crossing base pairs: normalized/ordered pairs (i,j),(k,l) cross iff i < k < j < l. Nested and disjoint pairs are not pseudoknots.",
   "inputSchema": {
     "type": "object",
@@ -58,7 +58,7 @@
         { "position1": 0, "position2": 5, "base1": "G", "base2": "C", "type": "WatsonCrick" },
         { "position1": 3, "position2": 8, "base1": "G", "base2": "C", "type": "WatsonCrick" }
       ] },
-      "output": { "items": [ { "start1": 0, "end1": 5, "start2": 3, "end2": 8 } ] }
+      "output": { "items": [ { "start1": 0, "end1": 5, "start2": 3, "end2": 8, "crossingPairs": [ { "position1": 0, "position2": 5, "base1": "G", "base2": "C", "type": "WatsonCrick" }, { "position1": 3, "position2": 8, "base1": "G", "base2": "C", "type": "WatsonCrick" } ] } ] }
     },
     {
       "name": "Nested pairs (no pseudoknot)",

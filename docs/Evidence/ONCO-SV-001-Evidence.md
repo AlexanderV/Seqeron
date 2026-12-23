@@ -84,10 +84,84 @@
 | 1,100 random inputs of the three tests against R | equal; `ks.test` limit-distribution values within 4e-5 (R stops the series at 1e-6), confirmed with `scipy.special.kolmogorov` |
 | Share of random (exponential) breakpoint sets with CV > 1, 5,000 sets of 10 / 20 / 50 gaps | 26 % / 32 % / 37 %; with the test p < 0.05 added 0.1 % / 0.2 % / 0.2 % |
 
+### gGnome `tic()` (added 2026-12-23)
+
+@dc85a563c53052448601ce04f681d9bd3b64c516, `R/eventCallers.R`, run with `tools/review/oracles/B25/sv_gGnome_tic_oracle.R`. The function defaults
+(max.insert 5e5, min.cushion 1e6, min.span 1e6, max.small 1e4) are used; the roxygen text states others (cushion 5e5, small 5e4).
+480 random junction sets with planted chains and cycles (283 events, 70 cycles; limits 0, 1, 500,000 / 500,001 bp, 999,999 / 1,000,000 bp;
+120 sets with min.length 4): junctions, path or cycle, inserted segments and chromosome counts identical in all sets except 23 with two breakends
+at one base in '+', '-' input order, and those where gGnome stops with an error because no walk reaches min.length (empty result here).
+The direction of the segments and the order of the junctions are not compared (hand-derived in the unit tests).
+
+### gGnome `amp()` (added 2026-12-23)
+
+Same commit, run with `tools/review/oracles/B25/sv_gGnome_amp_oracle.R` on the 15 cell-line graphs that ship with the package and on six copies of
+each with randomly changed copy numbers: 105 graphs, 454 clusters (27 BFB, 8 tyfonas, 157 dm, 2 cpxdm, 260 nos); class, segments, junctions
+and all counts identical, with and without `mark.nos`. The 26 / 31 junction limits are reached rarely there; the unit-test graphs
+at both sides of each limit were also run through the original and agree. Function default jcn.thresh is 8 (its help text says 9).
+
+### gGnome `simple()` and the methods text of Hadi et al. (added 2026-12-23)
+
+**Opened:** PMC7912537 (NCBI BioC API; without STAR Methods) and the preprint bioRxiv 836296v2 (PDF, supplementary methods). Same gGnome commit.
+
+1. Preprint: inversions and inverted duplications are "pairs of overlapping, oppositely oriented, INV-like junctions of the same JCN as well as
+   equal left and right vertex CN, with no third junction or a loose end interfering"; translocations "single or reciprocal pairs of TRA-like
+   junctions connecting two different reference chromosomes that are not connected by any other junctions".
+2. Cross-check with `tools/review/oracles/B25/sv_gGnome_simple_oracle.R`: 16 cell-line graphs of the package and 172 random genomes with
+   planted events. Inversions (114) and inverted duplications (100) identical, except 13 pairs that start at one base (the program lists each
+   under both classes). Single translocations identical. Reciprocal pairs: the unmodified program finds none; with its
+   translocation block replaced by a restatement of the text (same author) the calls agree. One of the 16 cell lines has such a pair.
+
+### gGnome `del()` and `dup()`, fishHook (added 2026-12-23)
+
+**Opened:** the same gGnome commit and preprint; github.com/mskilab-org/fishHook @c9c8587 (GPL-2), installed and run unmodified.
+
+0. Imielinski, Guo & Meyerson 2017 (Cell 168:460, PMC5564321, opened 2026-12-23 via NCBI BioC JSON): Gamma-Poisson regression of per-interval counts on eligible territory width and covariates, P(Y ≥ y) with shape θ. gGnome's `del()`/`dup()` use the Poisson form (`nb = FALSE`), which this code follows.
+1. Preprint: the background is "fishHook as a Poisson model on a per sample basis"; the code calls `score(nb = FALSE)`.
+2. Oracle `sv_gGnome_simple_oracle.R`, modes `del`, `dup` (events) and `delw`, `dupw` (windows).
+3. All 6,226 windows of one cell line: counts and p-values identical (seed 42), once the chromosomes are in the program's order (those with
+   other junctions by name, then the rest).
+4. 16 cell-line graphs and 172 random genomes: 969 simple deletions, 210 rigma, 1,188 simple duplications, 264 pyrgo reported here. All identical to the program
+   except 10 genomes (12 simple events) where the program stops early because no candidate junction is left.
+5. 34 small tables at both sides of each limit: identical, except the two with one short junction (same early stop). These are the unit-test values.
+
+### Setton et al. (2023) and gGnome `qrp()` (added 2026-12-23)
+
+**Opened:** PMC10482687 (NCBI BioC API), Nature 621:129–137; the same gGnome commit. **Authority rank:** 1.
+
+1. "Gap segments were defined as short genomic segments joining reference-consecutive break ends, each belonging to distinct junctions and
+   occurring on opposite strands"; "(+) polarity corresponded to a gap segment with junctions directly attached to it"; "Short (less than 1 Mbp)".
+2. "A reciprocal pair (rPair) is a special case of a cyclic reciprocal cluster that contains two gap segments of either orientation. rDups,
+   rDels and rDelDups each contain two (+) gap segments, two (−) gap segments and one (+) and one (−) gap segment, respectively."
+3. Oracle `sv_gGnome_simple_oracle.R`, mode `qrp`, all three pairing modes: 16 cell-line graphs and 172 random genomes. 182 of 188 identical. The other six:
+   a duplication around fully nested junctions, dropped by the program (2 cell lines, 1 random genome), and strict mode in a genome without
+   any strict link (3 random genomes). Each was traced to its cause; the code of the program explains both.
+4. 27 small tables at both sides of each limit: identical except one table for each of these two causes.
+
+### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
+
+**Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author
+manuscript PMC3690918 (NCBI BioC API). **Authority rank:** 1. Formulas read from the page images (Figures 2B, S2C, S2E).
+
+1. "P_XY = 1 − (1 − 2μ_local)^L"; "μ_local = μ_global ρ"; ρ: "dividing the genome into 1Mb windows and counting the number of tumors with
+   one or more breaks within a given window"; neighbours "within 1Mb of each other".
+2. Neighbours are linked when P is rejected "with control of the false-discovery rate at 10⁻²".
+3. Bridges: breakpoint "within 8 SNP probes of the boundary"; ends "not fused to each other"; reads "point towards" the deletion.
+4. Cycles: "tests the pairwise products of all P_XY values within a cycle … with control of the family-wise error rate (FWER; [Holm, 1979]) at 10⁻²".
+5. Competing bridges: share no breakpoint; the overlap "must demonstrate a consistently lower copy number"; the combination with the most breakpoints;
+   "If multiple optimal interpretations exist, only bridges that are included in all of these interpretations are kept."
+6. Chain: "a 'chain' with two or more other rearrangements"; "Chromoplectic chains of five or more rearrangements".
+7. Genes: "at least partially within a deletion bridge in the chain or within 10 kb of a copy-neutral rearrangement in the chain".
+
+**Program:** not obtainable (broadinstitute.org/cancer/cga/chainfinder answers 403; the archive host is outside the session network). Oracle:
+`tools/review/oracles/B25/sv_chainfinder_oracle.py`, written from the text by the same author as the C#, but with a different algorithm
+(all cycles and all compatible bridge sets enumerated; networkx, statsmodels, mpmath). 4,500 random tumours (32,371 cycles, 16,496 accepted;
+27,287 pairs; 3,580 candidate bridges, 2,906 competing): chains, linked pairs and bridges identical, P within 7e-16. This confirms
+the search and the arithmetic, not the reading of the open points (algorithm document §5.5).
+
 ### Not reachable
 
-Korbel & Campbell 2013 and Baca et al. 2013 full texts (publisher answers HTTP 403). The K&C criteria are quoted from the review above
-and from [2]; the ChainFinder probability model is therefore not documented here.
+Korbel & Campbell 2013 full text (publisher answers HTTP 403). The K&C criteria are quoted from the review above and from [2].
 
 ---
 
@@ -177,4 +251,5 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 ## Change History
 
 - **2026-06-15**: Initial documentation (ONCO-SV-001).
+- **2026-12-23**: ChainFinder (Baca et al. 2013) added.
 - **2026-12-23**: Review campaign B25: Supplementary Note, ShatterSeek and gGnome added; cross-checks; citation of PMC3861665 corrected (was "Maher & Wilson").

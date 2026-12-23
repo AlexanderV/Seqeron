@@ -165,7 +165,8 @@ public static partial class GffParser
     /// <summary>
     /// The coordinate blocks of the record's <c>Gap</c> alignment, in the order of the operations, or null when
     /// <see cref="GetGapResidueWidth"/> is null (no <c>Target</c>/<c>Gap</c>, or they do not match the
-    /// feature's coordinates).
+    /// feature's coordinates) or when a block would lie outside the 1-based coordinates 1..2147483647 (frameshifts
+    /// can step past either end although the totals match).
     /// <para>
     /// GFF3 Spec v1.26, "Alignments": <c>Gap</c> "is read from left to right" along the reference from the
     /// feature start and does not change when the match is reverse-complemented; <c>Target</c> always uses the
@@ -181,7 +182,7 @@ public static partial class GffParser
 
         var target = GetTarget(record)!.Value;
         bool reverse = (record.Strand == '-') != (target.Strand == '-');
-        return MapGap(GetGap(record)!, record.Start, reverse ? target.End : target.Start, reverse, width);
+        return PlaceGap(GetGap(record)!, record.Start, reverse ? target.End : target.Start, reverse, width);
     }
 
     /// <summary>
@@ -194,7 +195,7 @@ public static partial class GffParser
     /// <param name="targetReverse">True when target positions descend as reference positions ascend.</param>
     /// <param name="residueWidth">Reference bases per <c>M</c>/<c>D</c> unit (3 for a protein target).</param>
     /// <exception cref="ArgumentException">An operation code is unknown or a length is below 1.</exception>
-    /// <exception cref="OverflowException">A position does not fit in 32 bits.</exception>
+    /// <exception cref="OverflowException">A block lies outside the positions 1..2147483647.</exception>
     public static IReadOnlyList<GapBlock> MapGap(
         IEnumerable<GapOperation> operations,
         int referenceStart,
@@ -205,6 +206,14 @@ public static partial class GffParser
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentOutOfRangeException.ThrowIfLessThan(residueWidth, 1);
 
+        return PlaceGap(operations, referenceStart, targetPosition, targetReverse, residueWidth)
+            ?? throw new OverflowException($"A Gap block lies outside the positions 1..{int.MaxValue}.");
+    }
+
+    // MapGap; null when a block lies outside 1..int.MaxValue.
+    private static IReadOnlyList<GapBlock>? PlaceGap(
+        IEnumerable<GapOperation> operations, int referenceStart, int targetPosition, bool targetReverse, int residueWidth)
+    {
         var blocks = new List<GapBlock>();
         long reference = referenceStart, target = targetPosition;
         int step = targetReverse ? -1 : 1;
@@ -227,15 +236,20 @@ public static partial class GffParser
             int? refStart = null, refEnd = null, targetStart = null, targetEnd = null;
             if (referenceLength > 0)
             {
-                refStart = checked((int)reference);
-                refEnd = checked((int)(reference + referenceLength - 1));
+                long last = reference + referenceLength - 1;
+                if (reference < 1 || last > int.MaxValue)
+                    return null;
+                refStart = (int)reference;
+                refEnd = (int)last;
             }
 
             if (targetLength > 0)
             {
                 long last = target + step * (targetLength - 1);
-                targetStart = checked((int)Math.Min(target, last));
-                targetEnd = checked((int)Math.Max(target, last));
+                if (Math.Min(target, last) < 1 || Math.Max(target, last) > int.MaxValue)
+                    return null;
+                targetStart = (int)Math.Min(target, last);
+                targetEnd = (int)Math.Max(target, last);
                 target = last + step;
             }
 

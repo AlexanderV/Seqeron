@@ -98,6 +98,50 @@ public class MrnaStability_Translation_Tests
 
     #endregion
 
+    #region AUP_init,14 in the full construct context (U8 finding F-U8f-1)
+
+    // Wayment-Steele 2021: AUP_init,14 is evaluated "in the presence of our model UTRs" (5' and 3'); the corpus value (`vienna_sup_first14_in_hbb`, 883-nt construct,
+    // M12) is the whole construct. AssessStability holds all three parts and must report the AUP_init,14 of that fold, the same number as CalculateAupInit(construct, utr5.Length)
+    // and as the window mean of its own Unpaired profile. Short row 14: the 3'-end context moves the window mean from 0.289 (5'UTR + CDS fold) to 0.546 (ViennaRNA 2.8.0).
+    [Test]
+    public void AssessStability_AupInit14_IsTheFullConstructContextValue()
+    {
+        string seq = Rows.Str(Rows.OfKind("short").Single(r => Rows.Int(r, "id") == 14), "sequence");
+        string utr5 = seq[..20], cds = seq[20..80], utr3 = seq[80..];
+
+        var report = MrnaStability.AssessStability(cds, utr5, utr3, CodonOptimizer.Human);
+
+        double window = report.Unpaired.PUnpaired.Skip(utr5.Length).Take(14).Average();
+        Assert.That(report.Translation.AupInit14, Is.EqualTo(window).Within(1e-12), "the report's AUP_init,14 is the mean of the report's own profile over the first 14 CDS nucleotides");
+        Assert.That(report.Translation.AupInit14, Is.EqualTo(MrnaStability.CalculateAupInit(seq, utr5.Length)).Within(1e-12), "same as CalculateAupInit of the whole construct (M12 definition)");
+        Assert.That(report.Translation.AupInit14, Is.Not.EqualTo(MrnaStability.CalculateAupInit(utr5 + cds, utr5.Length)).Within(0.05), "non-vacuous: the 3'UTR changes the value");
+    }
+
+    [Test]
+    public void EstimateTranslationDescriptors_WithUtr3_UsesTheFullConstructContext()
+    {
+        string seq = Rows.Str(Rows.OfKind("short").Single(r => Rows.Int(r, "id") == 14), "sequence");
+        string utr5 = seq[..20], cds = seq[20..80], utr3 = seq[80..];
+
+        var d = MrnaStability.EstimateTranslationDescriptors(utr5, cds, CodonOptimizer.Human, utr3);
+
+        Assert.That(d.AupInit14, Is.EqualTo(MrnaStability.CalculateAupInit(seq, utr5.Length)).Within(1e-12), "5'UTR + CDS + 3'UTR fold, window at the CDS start");
+    }
+
+    // The window is the first 14 nucleotides of the CDS: a CDS shorter than 14 nt has no such window, whatever the UTRs (the parameter named in the error is the CDS).
+    [Test]
+    [Category("Assumption")]
+    public void EstimateTranslationDescriptors_CdsShorterThanTheWindow_ThrowsOnTheCds()
+    {
+        string utr = new string('A', 40);
+
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => MrnaStability.EstimateTranslationDescriptors(utr, "AUGAAAUAA", CodonOptimizer.Human, utr));
+
+        Assert.That(ex!.ParamName, Is.EqualTo("cds"), "A5: the first 14 CDS nucleotides must exist; the UTRs do not substitute for them");
+    }
+
+    #endregion
+
     #region Published CAI cross-check (C1)
 
     // C1 - the authors' CAI (their codon table is not stated in the opened sources) vs the repo CAI with the human table, within 0.05, informational (A10)

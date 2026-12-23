@@ -76,7 +76,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |
-| `segment_copy_number` | A | Segment CN probes → plateaus | `StructuralVariantAnalyzer.SegmentCopyNumber` |
+| `segment_copy_number` | A | Segment CN probes (CBS) | `StructuralVariantAnalyzer.SegmentCopyNumber` |
 | `genotype_sv` | A | Genotype SV from support counts | `StructuralVariantAnalyzer.GenotypeSV` |
 | `filter_svs` | A | Filter SVs by quality/support/length | `StructuralVariantAnalyzer.FilterSVs` |
 | `merge_overlapping_svs` | A | Merge overlapping same-type SVs | `StructuralVariantAnalyzer.MergeOverlappingSVs` |
@@ -121,6 +121,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_protein_domains` | X | Domains via exact PROSITE patterns | `ProteinMotifFinder.FindDomains` |
 | `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
 | `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
+| `scan_prosite_database` | X | All patterns and profiles of a local prosite.dat file | `ProteinMotifFinder.FindPrositeEntryMatches` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
 | `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 
@@ -231,7 +232,15 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `get_methylation_context` | A | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. | `EpigeneticsAnalyzer.GetMethylationContext` |
 | `merge_methylation_strands` | A | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). | `EpigeneticsAnalyzer.MergeStrands` |
 | `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
-| `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `align_bisulfite_reads` | A | Bismark-style alignment of single-end bisulfite reads | `EpigeneticsAnalyzer.AlignBisulfiteReads` |
+| `methylation_from_bisulfite_reads` | A | Align bisulfite reads (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
+| `aimer_get_bin` | A | AIMER per-bin EM split of reads into hyper-/hypo-methylated groups | `EpigeneticsAnalyzer.CallAimerBin` |
+| `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
+| `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
+| `call_peaks` | A | MACS3 callpeak peaks (narrow, summits, broad) from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `parse_alignment_reads` | A | MACS3 BED/BEDPE/SAM text parsers for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
+| `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
+| `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
@@ -321,9 +330,9 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_orthologs` | X | Best-hit ortholog pairs | `ComparativeGenomics.FindOrthologs` |
 | `find_reciprocal_best_hits` | X | RBH pairs | `ComparativeGenomics.FindReciprocalBestHits` |
 | `find_syntenic_blocks` | X | Collinear ortholog runs | `ComparativeGenomics.FindSyntenicBlocks` |
-| `find_conserved_clusters` | X | Common-interval gene clusters | `ComparativeGenomics.FindConservedClusters` |
+| `find_conserved_clusters` | X | Common-interval gene clusters; gene teams (maxGap > 0) | `ComparativeGenomics.FindConservedClusters` |
 | `generate_dot_plot` | X | Matching k-mer coordinates | `ComparativeGenomics.GenerateDotPlot` |
-| `reversal_distance` | X | Lower-bound reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
+| `reversal_distance` | X | Exact reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
 
 ---
 

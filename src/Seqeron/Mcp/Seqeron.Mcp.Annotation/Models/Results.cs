@@ -192,6 +192,9 @@ public record AnnotatorVariantDto(
 /// <summary>Half-open genomic interval (inclusive Start/End in source).</summary>
 public record GenomicIntervalDto(int Start, int End);
 
+/// <summary>Protein interval (1-based, closed) used by the PVS1 decision tree.</summary>
+public record ProteinRegionDto(int Start, int End);
+
 /// <summary>Transcript model used for variant consequence prediction.</summary>
 public record TranscriptDto(
     string TranscriptId,
@@ -204,7 +207,12 @@ public record TranscriptDto(
     IReadOnlyList<GenomicIntervalDto> Exons,
     IReadOnlyList<GenomicIntervalDto> CodingExons,
     int? CdsStart,
-    int? CdsEnd);
+    int? CdsEnd,
+    int CdsPhase = 0,
+    bool CdsStartNotFound = false,
+    bool CdsEndNotFound = false,
+    string? Biotype = null,
+    IReadOnlyList<GenomicIntervalDto>? MatureMirnaRegions = null);
 
 /// <summary>VEP-like variant annotation against a single transcript.</summary>
 public record VariantAnnotationDto(
@@ -272,10 +280,18 @@ public record RegulatoryAnnotationDto(
     string FeatureType,
     string? CellType,
     double? Score,
-    IReadOnlyList<string> TranscriptionFactors);
+    IReadOnlyList<string> TranscriptionFactors,
+    IReadOnlyList<string>? Consequences = null);
 
-/// <summary>Transcription-factor binding motif input.</summary>
-public record TfMotifInputDto(string TfName, string Motif, double Threshold);
+/// <summary>
+/// Transcription-factor motif: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), and the minimum
+/// log-odds score (bits) of a site.
+/// </summary>
+public record TfMotifInputDto(
+    string TfName,
+    double Threshold,
+    IReadOnlyList<string>? Sites = null,
+    IReadOnlyList<IReadOnlyList<double>>? Counts = null);
 
 /// <summary>Transcription-factor binding score change induced by a SNV.</summary>
 public record TfBindingChangeDto(
@@ -349,10 +365,11 @@ public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio
 
 /// <summary>
 /// Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation;
-/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>).
+/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>;
+/// <c>Cigar</c> = SAM CIGAR (M, I, D, S) of a gapped single-end alignment, null = base-for-base).
 /// </summary>
 public record BisulfiteReadDto(
-    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null);
+    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null, string? Cigar = null);
 
 /// <summary>A bisulfite read pair (mates 1 and 2 of one fragment).</summary>
 public record BisulfiteReadPairDto(BisulfiteReadDto Read1, BisulfiteReadDto Read2);
@@ -364,21 +381,70 @@ public record MBiasPositionDto(
 /// <summary>Result of bisulfite_mbias.</summary>
 public record BisulfiteMBiasResult(IReadOnlyList<MBiasPositionDto> Positions);
 
+/// <summary>A named chromosome of the reference for align_bisulfite_reads.</summary>
+public record BisulfiteChromosomeDto(string Name, string Sequence);
+
+/// <summary>A single-end read to align (Phred+33 qualities optional).</summary>
+public record BisulfiteReadInputDto(string Name, string Sequence, string? Qualities = null);
+
+/// <summary>
+/// Alignment of one read (Bismark decision). <c>Status</c> = Unique, Unaligned, Ambiguous or ContextUnavailable; the other fields are null unless the read has a unique alignment
+/// (or ContextUnavailable). <c>Position</c> / <c>ReferenceEnd</c> are 0-based on the forward strand, end exclusive.
+/// </summary>
+public record BisulfiteAlignmentDto(
+    string ReadName, string Status, string? Chromosome, int? Position, int? ReferenceEnd, string? Strand, string? Cigar,
+    int? Score, int? SecondBestScore, int? Mapq);
+
+/// <summary>Bismark mapping-report counts of align_bisulfite_reads.</summary>
+public record BisulfiteAlignmentReportDto(
+    int Sequences, int UniqueBest, int Unaligned, int Ambiguous, int ContextUnavailable, int OriginalTop, int OriginalBottom,
+    int ComplementaryToOriginalTop, int ComplementaryToOriginalBottom);
+
+/// <summary>Result of align_bisulfite_reads.</summary>
+public record AlignBisulfiteReadsResult(IReadOnlyList<BisulfiteAlignmentDto> Alignments, BisulfiteAlignmentReportDto Report);
+
+/// <summary>Methylation sites of one chromosome.</summary>
+public record ChromosomeMethylationSitesDto(string Chromosome, IReadOnlyList<MethylationSiteDto> Sites);
+
+/// <summary>Result of methylation_from_bisulfite_reads.</summary>
+public record MethylationFromBisulfiteReadsResult(
+    IReadOnlyList<ChromosomeMethylationSitesDto> Chromosomes, BisulfiteAlignmentReportDto Report);
+
 /// <summary>Aligned sequencing read or fragment (0-based, half-open) for call_peaks.</summary>
 public record ReadIntervalDto(string Chromosome, int Start, int End, bool ReverseStrand = false);
 
-/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position).</summary>
+/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position). PeakId is the narrowPeak name suffix ("4", or "4a", "4b" with callSummits).</summary>
 public record CalledPeakDto(
-    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore);
+    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore,
+    string? PeakId = null);
+
+/// <summary>A broad region of call_peaks with broad = true (MACS3 broadPeak / gappedPeak).</summary>
+public record BroadPeakDto(
+    string Chromosome, int Start, int End, int PeakNumber, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore,
+    int Score, int ThickStart, int ThickEnd, IReadOnlyList<int> BlockSizes, IReadOnlyList<int> BlockStarts);
+
+/// <summary>A row of the call_peaks cutoff analysis table (MACS3 --cutoff-analysis).</summary>
+public record CutoffAnalysisRowDto(double PValueScore, double QValueScore, long PeakCount, long TotalLength, double AverageLength);
 
 /// <summary>A segment of the call_peaks score tracks.</summary>
 public record PeakTrackSegmentDto(
     string Chromosome, int Start, int End, double Treatment, double Lambda, double PValueScore, double QValueScore);
 
-/// <summary>Result of call_peaks.</summary>
+/// <summary>Result of call_peaks. BroadPeaks / CutoffAnalysis are null unless requested; UsedTreatmentTotal / UsedControlTotal are the tag counts after any down-sampling.</summary>
 public record CallPeaksResult(
     IReadOnlyList<CalledPeakDto> Peaks, double FragmentSize, int TagSize, long TreatmentTotal, long ControlTotal,
-    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track);
+    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track,
+    IReadOnlyList<BroadPeakDto>? BroadPeaks = null, IReadOnlyList<CutoffAnalysisRowDto>? CutoffAnalysis = null,
+    long UsedTreatmentTotal = 0, long UsedControlTotal = 0);
+
+/// <summary>Result of parse_alignment_reads: the intervals ready for call_peaks, plus the tag size MACS3 derives from the file.</summary>
+public record ParsedAlignmentReadsResult(IReadOnlyList<ReadIntervalDto> Reads, int TagSize, bool PairedEnd, int Count);
+
+/// <summary>A bedGraph row of compare_bedgraphs.</summary>
+public record BedGraphRecordDto(string Chromosome, int Start, int End, double Value);
+
+/// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
+public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
@@ -576,6 +642,17 @@ public record ClassifyPreMiRnaMiPredResult(
     bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
     double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
     double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>
+/// Result of classify_pre_mirna_micropred. <c>Found</c> is false when nothing remains of the sequence or a feature is
+/// undefined (then <c>Features</c> and <c>ScaledFeatures</c> are null). <c>Features</c> are the 21 raw features in the SVM order
+/// (%(C+G), MFEI1, MFEI2, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %(A-U)/stems,
+/// %(G-C)/stems, %(G-U)/stems, MFEI3, MFEI4, Diversity).
+/// </summary>
+public record ClassifyPreMiRnaMicroPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    IReadOnlyList<double>? Features, IReadOnlyList<double>? ScaledFeatures, double DecisionValue,
+    bool IsPreMiRna, int Seed, int ShuffleCount);
 
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
@@ -982,13 +1059,24 @@ public record CopyNumberProbeDto(
 /// <summary>An exon interval (used by SV gene-overlap input).</summary>
 public record SvExonIntervalDto(int Start, int End);
 
-/// <summary>A gene model with exons used for SV functional annotation.</summary>
+/// <summary>
+/// A gene model (one transcript) used for SV functional annotation. Without <c>CdsStart</c> / <c>CdsEnd</c> it is
+/// treated as non-coding; <c>Strand</c> defaults to '+'.
+/// </summary>
 public record SvGeneInputDto(
     string GeneId,
     string Chromosome,
     int Start,
     int End,
-    IReadOnlyList<SvExonIntervalDto> Exons);
+    IReadOnlyList<SvExonIntervalDto> Exons,
+    char Strand = '+',
+    int? CdsStart = null,
+    int? CdsEnd = null,
+    int CdsPhase = 0,
+    bool CdsStartNotFound = false,
+    bool CdsEndNotFound = false,
+    string? Biotype = null,
+    IReadOnlyList<SvExonIntervalDto>? MatureMirnaRegions = null);
 
 // ================================
 // StructuralVariantAnalyzer — tool result wrappers

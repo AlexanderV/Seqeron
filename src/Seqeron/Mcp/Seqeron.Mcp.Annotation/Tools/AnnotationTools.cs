@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Seqeron.Genomics.Analysis;
 
 namespace Seqeron.Mcp.Annotation.Tools;
 
@@ -233,7 +234,7 @@ public partial class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; 'zebrafish' = Ensembl 116 + NCBI RefSeq GRCz11, cutoff 0.42500: each trained by this library on open data) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
         [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
@@ -250,7 +251,7 @@ public partial class AnnotationTools
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
         [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
-        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
+        [Description("Built-in model name ('human', 'mouse', 'fly' or 'zebrafish'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -718,7 +719,7 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,
@@ -784,22 +785,59 @@ public partial class AnnotationTools
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
         [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
-        [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("ClinVar germline classification, exact term (e.g. 'Likely pathogenic' or CLNSIG 'Pathogenic/Likely_pathogenic'); used only with useReputableSourceCriteria")] string? clinvarSignificance = null,
+        [Description("Removed: free-text labels are not interpreted. A non-empty list is rejected; use functionalStudyResult.")] IReadOnlyList<string>? functionalEvidence = null,
         [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
-        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null,
+        [Description("Result of a well-established functional study: Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive")] string? functionalStudyResult = null,
+        [Description("Strength of PS3/BS3: Supporting, Moderate, Strong (default) or VeryStrong (Brnich 2019)")] string? functionalStudyStrength = null,
+        [Description("Apply PP5/BP6 from the ClinVar classification (retired by ClinGen SVI; default false)")] bool useReputableSourceCriteria = false,
+        [Description("Transcript model of the annotation; with referenceSequence it decides the PVS1 strength (needed for null variants other than transcript ablation when loss of function is a known mechanism)")] TranscriptDto? transcript = null,
+        [Description("Forward-strand reference covering every exon of the transcript")] string? referenceSequence = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1,
+        [Description("PVS1: protein intervals critical to function")] IReadOnlyList<ProteinRegionDto>? criticalProteinRegions = null,
+        [Description("PVS1: loss-of-function variants in the affected exon are frequent in the general population")] bool lofVariantsFrequentInExon = false,
+        [Description("PVS1: the affected exon is absent from biologically relevant transcripts")] bool exonAbsentFromRelevantTranscripts = false,
+        [Description("PVS1 initiation codon: another functional transcript uses an alternative start codon")] bool alternativeStartTranscript = false,
+        [Description("PVS1 initiation codon: protein positions of known pathogenic variants")] IReadOnlyList<int>? pathogenicProteinPositions = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        if (functionalEvidence is { Count: > 0 })
+            throw new ArgumentException(
+                "Free-text functional evidence is not interpreted; supply functionalStudyResult (Damaging, NoDamagingEffect or Inconclusive).",
+                nameof(functionalEvidence));
+
+        var converted = FromDto(annotation);
+        VariantAnnotator.Pvs1Assessment? pvs1 = null;
+        if (transcript is not null && referenceSequence is not null)
+        {
+            pvs1 = VariantAnnotator.AssessPvs1(converted.Variant, FromDto(transcript), referenceSequence,
+                new VariantAnnotator.Pvs1Evidence
+                {
+                    CriticalProteinRegions = criticalProteinRegions?.Select(r => (r.Start, r.End)).ToList() ?? [],
+                    LofVariantsFrequentInExon = lofVariantsFrequentInExon,
+                    ExonAbsentFromRelevantTranscripts = exonAbsentFromRelevantTranscripts,
+                    AlternativeStartTranscript = alternativeStartTranscript,
+                    PathogenicProteinPositions = pathogenicProteinPositions ?? []
+                },
+                sequenceStart);
+        }
+        else if (transcript is not null || referenceSequence is not null)
+        {
+            throw new ArgumentException("transcript and referenceSequence are needed together.", nameof(transcript));
+        }
 
         var pred = VariantAnnotator.PredictPathogenicity(
-            FromDto(annotation),
+            converted,
             populationFrequency,
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence,
+            ParseFunctionalEvidence(functionalStudyResult, functionalStudyStrength),
             lossOfFunctionIsKnownMechanism,
-            maxCredibleAlleleFrequency);
+            maxCredibleAlleleFrequency,
+            useReputableSourceCriteria,
+            pvs1);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -807,6 +845,23 @@ public partial class AnnotationTools
             pred.EvidenceCriteria.ToList(),
             pred.ClinicalSignificance,
             pred.IsActionable));
+    }
+
+    private static VariantAnnotator.FunctionalEvidence? ParseFunctionalEvidence(string? result, string? strength)
+    {
+        if (result is null)
+        {
+            return strength is null
+                ? null
+                : throw new ArgumentException("functionalStudyStrength needs functionalStudyResult.", nameof(strength));
+        }
+
+        if (!TryParseEnum<VariantAnnotator.FunctionalStudyOutcome>(result, out var outcome))
+            throw new ArgumentException($"Unknown functional study result '{result}'.", nameof(result));
+        var level = VariantAnnotator.EvidenceStrength.Strong;
+        if (strength is not null && !TryParseEnum(strength, out level))
+            throw new ArgumentException($"Unknown evidence strength '{strength}'.", nameof(strength));
+        return new VariantAnnotator.FunctionalEvidence(outcome, level);
     }
 
     /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>
@@ -841,12 +896,12 @@ public partial class AnnotationTools
 
     /// <summary>Identify conserved elements from per-position scores.</summary>
     [McpServerTool(Name = "find_conserved_elements", Title = "Variant Annotator — Find Conserved Elements", ReadOnly = true)]
-    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.")]
+    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart (value filter + bedtools merge). Not phastCons element prediction.")]
     public static FindConservedElementsResult FindConservedElements(
         [Description("Per-position conservation scores (PhastCons used for thresholding)")] IReadOnlyList<ConservationScoreDto> scores,
-        [Description("PhastCons threshold for a conserved position")] double threshold = 0.8,
-        [Description("Minimum element length (positions)")] int minLength = 20,
-        [Description("Maximum distance between joined positions")] int maxGap = 10)
+        [Description("PhastCons threshold for a conserved position (no published cut-off; choose it)")] double threshold,
+        [Description("Minimum element length (positions); 1 keeps every run")] int minLength = 1,
+        [Description("Maximum distance between joined positions; 1 joins adjacent positions only")] int maxGap = 1)
     {
         if (scores is null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
@@ -862,10 +917,10 @@ public partial class AnnotationTools
 
     /// <summary>Find regulatory regions overlapping a variant.</summary>
     [McpServerTool(Name = "annotate_regulatory_elements", Title = "Variant Annotator — Annotate Regulatory Elements", ReadOnly = true)]
-    [Description("Find regulatory regions overlapping a variant.")]
+    [Description("Find regulatory regions overlapping a variant, with the Ensembl VEP consequence terms: regulatory_region_variant / ablation / amplification, or TF_binding_site_variant / TFBS_ablation / amplification for regions of type motif_feature, MotifFeature or TFBS.")]
     public static AnnotateRegulatoryElementsResult AnnotateRegulatoryElements(
         [Description("Variant to annotate")] AnnotatorVariantDto variant,
-        [Description("Regulatory regions (promoter/enhancer/silencer/etc.)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
+        [Description("Regulatory regions (promoter/enhancer/silencer/etc.; type motif_feature or TFBS for TF motifs)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
     {
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(regulatoryRegions);
@@ -875,19 +930,21 @@ public partial class AnnotationTools
 
         var annotations = VariantAnnotator.AnnotateRegulatoryElements(FromDto(variant), input)
             .Select(a => new RegulatoryAnnotationDto(
-                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList()))
+                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList(),
+                a.Consequences.Select(c => c.ToString()).ToList()))
             .ToList();
         return new AnnotateRegulatoryElementsResult(annotations);
     }
 
     /// <summary>Predict TF binding score changes induced by a SNV.</summary>
     [McpServerTool(Name = "predict_tf_binding_change", Title = "Variant Annotator — Predict TF Binding Change", ReadOnly = true)]
-    [Description("Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.")]
+    [Description("Compare the best PWM log-odds site (bits, both strands, windows covering the variant; motifbreakR log method) on the reference and alternate allele of a SNV; reports motifs whose score changes and whose higher score reaches the threshold.")]
     public static PredictTfBindingChangeResult PredictTfBindingChange(
         [Description("Variant (must be type SNV)")] AnnotatorVariantDto variant,
-        [Description("Transcription factor motifs (IUPAC, with score thresholds)")] IReadOnlyList<TfMotifInputDto> motifs,
+        [Description("Transcription factor motifs: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), each with a minimum log-odds score in bits")] IReadOnlyList<TfMotifInputDto> motifs,
         [Description("Reference sequence context centred near the variant")] string referenceContext,
-        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20)
+        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20,
+        [Description("Background frequencies of A, C, G, T (default 0.25 each); also the per-base pseudocounts")] IReadOnlyList<double>? background = null)
     {
         ArgumentNullException.ThrowIfNull(variant);
         if (string.IsNullOrEmpty(referenceContext))
@@ -897,11 +954,30 @@ public partial class AnnotationTools
         if (!string.Equals(variant.Type, nameof(VariantAnnotator.VariantType.SNV), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Variant must be of type SNV", nameof(variant));
 
-        var motifInput = motifs.Select(m => (m.TfName, m.Motif, m.Threshold));
+        var frequencies = background ?? [0.25, 0.25, 0.25, 0.25];
+        var motifInput = motifs.Select(m => (m.TfName, BuildTfPwm(m, frequencies), m.Threshold)).ToList();
         var changes = VariantAnnotator.PredictTfBindingChange(FromDto(variant), motifInput, referenceContext, contextOffset)
             .Select(c => new TfBindingChangeDto(c.TfName, c.RefScore, c.AltScore, c.ScoreDifference))
             .ToList();
         return new PredictTfBindingChangeResult(changes);
+    }
+
+    // motifbreakR method="log": pseudocounts equal to the background, log2 odds against it.
+    private static PositionWeightMatrix BuildTfPwm(TfMotifInputDto motif, IReadOnlyList<double> background)
+    {
+        if ((motif.Sites is null) == (motif.Counts is null))
+            throw new ArgumentException($"Motif '{motif.TfName}' needs either sites or counts.", nameof(motif));
+        if (motif.Sites is not null)
+            return MotifFinder.CreatePwm(motif.Sites, background, background);
+
+        var rows = motif.Counts!;
+        if (rows.Count != 4 || rows.Any(r => r is null || r.Count != rows[0].Count))
+            throw new ArgumentException($"Motif '{motif.TfName}': counts must be 4 rows (A, C, G, T) of equal length.", nameof(motif));
+        var counts = new double[4, rows[0].Count];
+        for (int b = 0; b < 4; b++)
+            for (int i = 0; i < rows[b].Count; i++)
+                counts[b, i] = rows[b][i];
+        return PositionWeightMatrix.FromCounts(counts, background, background);
     }
 
     /// <summary>Build a Variant record from VCF fields.</summary>
@@ -966,7 +1042,14 @@ public partial class AnnotationTools
             t.TranscriptId, t.GeneId, t.GeneName, t.Chromosome,
             t.Start, t.End, t.Strand,
             exons, codingExons,
-            t.CdsStart, t.CdsEnd);
+            t.CdsStart, t.CdsEnd)
+        {
+            CdsPhase = t.CdsPhase,
+            CdsStartNotFound = t.CdsStartNotFound,
+            CdsEndNotFound = t.CdsEndNotFound,
+            Biotype = t.Biotype,
+            MatureMirnaRegions = t.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
+        };
     }
 
     private static VariantAnnotationDto ToDto(VariantAnnotator.VariantAnnotation a) =>
@@ -1747,6 +1830,34 @@ public partial class AnnotationTools
         return new ClassifyPreMiRnaMiPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy,
             r.Check.IsHairpinLike, r.Check.BasePairs, r.Check.HasMultiloop, r.Sequence.Length,
             r.PValue, r.Features, r.RealVotes, r.TreeCount, r.RealProbability, r.IsPreMiRna, seed, shuffleCount);
+    }
+
+    private const int MaxMicroPredShuffles = 10000;
+    private const int MaxMicroPredLength = 250;
+
+    /// <summary>Published microPred SVM pre-miRNA classifier (Batuwita &amp; Palade 2009), authors' trained model.</summary>
+    [McpServerTool(Name = "classify_pre_mirna_micropred", Title = "miRNA — Classify Pre-miRNA (microPred)", ReadOnly = true)]
+    [Description("Published microPred pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; model, range file and feature definitions of the authors' package, reproduced unchanged: docs/THIRD_PARTY_DATA.md) with the authors' trained libsvm RBF SVM (908 support vectors) over 21 features (%GC, MFEI1-4, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, pair-type fractions, Diversity). Steps: canonical MFE fold (Turner 2004; the package used RNAfold 1.6.4 / UNAfold, Turner 1999) or the supplied structure -> 21 features (tree-graph Fiedler value dF, entropy change dS, ensemble features from the partition function, zD = z-score of the ensemble base-pair distance against shuffleCount dinucleotide shuffles drawn from System.Random(seed)) -> svm-scale range -> RBF decision value; isPreMiRna when > 0. Results are close to, not identical with, the package (Turner 2004 vs 1999: on the authors' own training sets Se 82 % / Sp 80 % vs 93 % / 98 % for the authors' feature table); zD is statistical (fixed seed = reproducible). zeroDiversityLikePackage = true reproduces the shipped pipeline's bug (feature 21 = 0). COST: one MFE fold + (shuffleCount + 1) partition functions of a sequence of <= 250 nt, run in parallel (about 4 s for the 71-nt hsa-mir-21 hairpin and the default 1000 shuffles on 4 cores); lower shuffleCount for quick checks. found=false when nothing remains of the sequence or a feature is undefined (no base pair, no helix in the tree graph, no G/C).")]
+    public static ClassifyPreMiRnaMicroPredResult ClassifyPreMiRnaMicroPred(
+        [Description("Candidate hairpin sequence (RNA or DNA, case-insensitive, <= 250 nt; without dotBracket characters other than A/C/G/T/U are dropped, T read as U)")] string sequence,
+        [Description("Optional structure in .() notation of the same length (A/C/G/T/U only sequence); default = canonical MFE structure")] string? dotBracket = null,
+        [Description("Seed of the System.Random that drives the shuffles for zD (default 1); fixed seed = reproducible result")] int seed = MiRnaAnalyzer.MicroPredDefaultSeed,
+        [Description("Number of dinucleotide shuffles for zD (default 1000 = package value, 2..10000)")] int shuffleCount = MiRnaAnalyzer.MicroPredDefaultShuffleCount,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3,
+        [Description("Use 0 for the scaled Diversity feature like the shipped package pipeline (default false = all 21 features as in the paper)")] bool zeroDiversityLikePackage = false)
+    {
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        if (sequence.Length > MaxMicroPredLength)
+            throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxMicroPredLength} nt (cost grows with shuffleCount x length^3)");
+        if (shuffleCount < 2 || shuffleCount > MaxMicroPredShuffles)
+            throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [2, {MaxMicroPredShuffles}]");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        if (MiRnaAnalyzer.ClassifyPreMiRnaMicroPred(sequence, dotBracket, new Random(seed), shuffleCount, minLoopSize, zeroDiversityLikePackage) is not { } r)
+            return new ClassifyPreMiRnaMicroPredResult(false, "", "", 0, null, null, 0, false, seed, shuffleCount);
+        return new ClassifyPreMiRnaMicroPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy, r.Features, r.ScaledFeatures,
+            r.DecisionValue, r.IsPreMiRna, seed, shuffleCount);
     }
 
     /// <summary>The 34 MiPred features of a sequence + structure + MFE + p-value.</summary>
@@ -2840,7 +2951,7 @@ public partial class AnnotationTools
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
@@ -2918,19 +3029,40 @@ public partial class AnnotationTools
         return new ClusterSplitReadsResult(breakpoints);
     }
 
-    /// <summary>Segment copy-number probe data into log-ratio plateaus.</summary>
+    /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data into log-ratio plateaus (CBS-like).")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
-        [Description("Log-ratio change threshold for starting a new segment")] double changeThreshold = 0.3,
-        [Description("Minimum probes per segment")] int minProbes = 5)
+        [Description("Significance level for accepting a change point")] double alpha = 0.01,
+        [Description("Number of permutations")] int permutations = 10000,
+        [Description("Minimum number of probes of a changed segment (2..5)")] int minWidth = 2,
+        [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
+        [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
+        [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
 
+        var options = new CircularBinarySegmentation.Options
+        {
+            Alpha = alpha,
+            Permutations = permutations,
+            MinWidth = minWidth,
+            Undo = undoSplits?.ToLowerInvariant() switch
+            {
+                "none" => CircularBinarySegmentation.UndoMethod.None,
+                "prune" => CircularBinarySegmentation.UndoMethod.Prune,
+                "sdundo" => CircularBinarySegmentation.UndoMethod.SdUndo,
+                _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
+            },
+            SmoothOutliers = smoothOutliers,
+            Seed = seed
+        };
+
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, changeThreshold, minProbes)
+            .SegmentCopyNumber(input, options, weights)
             .Select(ToDto)
             .ToList();
         return new SegmentCopyNumberResult(segments);
@@ -2942,7 +3074,7 @@ public partial class AnnotationTools
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt) to emit as a CNV")] int minLength = 10000)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
@@ -2958,7 +3090,7 @@ public partial class AnnotationTools
     [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Minimum reciprocal overlap fraction, in (0, 1], to merge two SVs")] double overlapFraction = 0.5,
         [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -2975,8 +3107,8 @@ public partial class AnnotationTools
     [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum quality score")] double minQuality = 20,
-        [Description("Minimum supporting reads")] int minSupport = 2,
+        [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
+        [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
         [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
     {
@@ -2991,21 +3123,28 @@ public partial class AnnotationTools
 
     /// <summary>Annotate SVs with overlapping genes and exons and a coarse impact level.</summary>
     [McpServerTool(Name = "annotate_svs", Title = "SV — Annotate SVs", ReadOnly = true)]
-    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER). Pathogenicity is not assessed (isPathogenic is always false).")]
+    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP structural-variant consequence terms (strand, CDS and UTR aware; upstream / downstream within 5 kb) and IMPACT. A gene without cdsStart / cdsEnd is treated as non-coding. Pathogenicity is not assessed (isPathogenic is always false).")]
     public static AnnotateSvsResult AnnotateSvs(
         [Description("Structural variants to annotate")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Gene models with exon intervals")] IReadOnlyList<SvGeneInputDto> genes)
+        [Description("Gene models (one transcript each): exon intervals, strand, optional CDS bounds")] IReadOnlyList<SvGeneInputDto> genes)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(genes);
 
-        var geneInput = genes.Select(g =>
-            (g.GeneId, g.Chromosome, g.Start, g.End,
-             (IReadOnlyList<(int Start, int End)>)((g.Exons ?? Array.Empty<SvExonIntervalDto>())
-                 .Select(e => (e.Start, e.End)).ToList())));
+        var transcripts = genes.Select(g => new VariantAnnotator.Transcript(
+            g.GeneId, g.GeneId, g.GeneId, g.Chromosome, g.Start, g.End, g.Strand,
+            (g.Exons ?? Array.Empty<SvExonIntervalDto>()).Select(e => (e.Start, e.End)).ToList(),
+            Array.Empty<(int Start, int End)>(), g.CdsStart, g.CdsEnd)
+        {
+            CdsPhase = g.CdsPhase,
+            CdsStartNotFound = g.CdsStartNotFound,
+            CdsEndNotFound = g.CdsEndNotFound,
+            Biotype = g.Biotype,
+            MatureMirnaRegions = g.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
+        });
 
         var annotations = StructuralVariantAnalyzer
-            .AnnotateSVs(variants.Select(FromDto), geneInput)
+            .AnnotateSVs(variants.Select(FromDto), transcripts)
             .Select(ToDto)
             .ToList();
         return new AnnotateSvsResult(annotations);
@@ -3018,7 +3157,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");
@@ -3221,11 +3360,12 @@ public partial class AnnotationTools
     [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'moderated-t-trend': the same with a prior variance that follows the mean (limma-trend), for log2 counts per million; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
-        [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
+        [Description("Threshold of |log2 fold change|: a filter on the estimates, or part of the tested hypothesis, see alternative")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
         [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
-        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none")
+        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none",
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3242,6 +3382,12 @@ public partial class AnnotationTools
         if (prior != TranscriptomeAnalyzer.FoldChangePrior.None && method != "negative-binomial")
             throw new ArgumentException("Only the method 'negative-binomial' shrinks fold changes.", nameof(foldChangeShrinkage));
 
+        var foldChangeAlternative = ToFoldChangeAlternative(alternative);
+        bool againstThreshold = foldChangeAlternative == TranscriptomeAnalyzer.FoldChangeAlternative.GreaterAbsolute;
+        if (foldChangeAlternative != TranscriptomeAnalyzer.FoldChangeAlternative.NotZero && method != "negative-binomial"
+            && !(againstThreshold && method.StartsWith("moderated-t", StringComparison.Ordinal)))
+            throw new ArgumentException($"The method '{method}' has no test with the alternative '{alternative}'.", nameof(alternative));
+
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
@@ -3249,10 +3395,12 @@ public partial class AnnotationTools
                 .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold, pseudocount).Select(ToDto),
             "moderated-t" or "moderated-t-trend" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedModerated(
-                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
+                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend",
+                    testAgainstThreshold: againstThreshold)
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior)
+                .FindDifferentiallyExpressedFromCounts(
+                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(

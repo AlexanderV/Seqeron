@@ -65,10 +65,10 @@ public class SequenceAssembler_DeBruijnSpadesR15a_Tests
             var real = CanonSorted(Strings(row.GetProperty("contigs")));
 
             Assert.That(SpadesEarlyTipClipperKs(ks, new SpadesSimplificationOptions()), Is.EqualTo(row.GetProperty("earlyTcKs").EnumerateArray().Select(x => x.GetInt32()).ToList()), $"case {name}: k of the real log with an early tip clipper stage");
-            Assert.That(CanonSorted(AssembleDeBruijnSpades(reads, ks).Contigs), Is.EqualTo(real), $"case {name}");
+            Assert.That(CanonSorted(AssembleDeBruijnSpades(reads, ks, disableRepeatResolution: true).Contigs), Is.EqualTo(real), $"case {name}");
 
             // without the early tip clipper of the non-final k (the port before F1221) the 3-k row c20 of the held-out seed 11 lost 2 bases at a contig start
-            if (!CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EarlyTipClipper = false }).Contigs).SequenceEqual(real))
+            if (!CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EarlyTipClipper = false }, disableRepeatResolution: true).Contigs).SequenceEqual(real))
             {
                 differsWithoutEarly++;
                 if (name == "s11_c20") heldOut++;
@@ -89,9 +89,9 @@ public class SequenceAssembler_DeBruijnSpadesR15a_Tests
         {
             var reads = Strings(row.GetProperty("reads"));
             var ks = row.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
-            var def = CanonSorted(AssembleDeBruijnSpades(reads, ks).Contigs);
-            Assert.That(def, Is.EqualTo(CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex }).Contigs)));
-            if (!CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }).Contigs).SequenceEqual(def)) sortedDiffers++;
+            var def = CanonSorted(AssembleDeBruijnSpades(reads, ks, disableRepeatResolution: true).Contigs);
+            Assert.That(def, Is.EqualTo(CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex }, disableRepeatResolution: true).Contigs)));
+            if (!CanonSorted(AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }, disableRepeatResolution: true).Contigs).SequenceEqual(def)) sortedDiffers++;
         }
 
         Assert.That(sortedDiffers, Is.GreaterThanOrEqualTo(1));
@@ -102,7 +102,7 @@ public class SequenceAssembler_DeBruijnSpadesR15a_Tests
     {
         // SPAdes supports k up to 127; the default numbering has that limit, the explicit legacy mode has none
         var reads = new List<string> { new string('A', 10) + string.Concat(Enumerable.Range(0, 150).Select(i => "ACGT"[(i * 7 + i / 3) % 4])) };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 129 }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 129 }, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 129 }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 129 }, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }, disableRepeatResolution: true));
     }
 }

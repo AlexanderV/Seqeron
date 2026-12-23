@@ -33,7 +33,7 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2163)
+- Source: [RnaSecondaryStructure.cs#L2251](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2251)
 
 ## Input Schema
 
@@ -56,6 +56,7 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 | Code | Message | When |
 |------|---------|------|
+| 1001 | The structure needs more than 30 bracket families (ViennaRNA's limit). | more than 30 bracket families needed |
 | 1001 | Base pairs cannot contain a null element | a basePairs element is null |
 | 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
 | 1002 | length ('{value}') must be a non-negative value. | length < 0 |

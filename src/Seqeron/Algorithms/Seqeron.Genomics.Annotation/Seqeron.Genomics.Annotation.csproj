@@ -38,6 +38,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- TRANS-*: licence texts of SUPPA and PyDESeq2 (MIT), which must accompany redistributions. -->
+    <None Include="Data\TranscriptomeAnalyzer.LICENSE.md" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- SPLICE-ACCEPTOR-001: MaxEntScan score3ss precomputed maximum-entropy tables
          (Yeo & Burge 2004). Data file from the MIT-licensed maxentpy port; full provenance
          and licence in Data/maxent_score3.LICENSE.md. -->
@@ -79,6 +84,11 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Data\cpat_fly_model.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_fly_model.txt</LogicalName>
+    </EmbeddedResource>
+    <!-- ANNOT-CODING-001 (B11 F76): built-in zebrafish CPAT model (Ensembl 116 GRCz11 + NCBI RefSeq RS_2024_08 GRCz11, locus + sequence-identity split);
+         provenance, sha256, licence and held-out comparison in Data/cpat_zebrafish_model.LICENSE.md. -->
+    <EmbeddedResource Include="Data\cpat_zebrafish_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_zebrafish_model.txt</LogicalName>
     </EmbeddedResource>
     <!-- EPIGEN-CHROM-001 (B15): Roadmap Epigenomics ChromHMM models (15-state core marks and 18-state core+H3K27ac, joint model on 127
          epigenomes; Roadmap Epigenomics Consortium 2015, Nature 518:317), verbatim ChromHMM model files; provenance and sha256 in

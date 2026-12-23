@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Core;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
@@ -56,6 +57,9 @@ public static partial class StructuralVariantAnalyzer
     // non-overlapping fixed-size windows. Yoon et al. (2009) used 100-bp windows; the size is a
     // parameter and 100 is the literature default. Source: Yoon et al. 2009, Genome Research 19(9).
     private const int DefaultCnvWindowSize = 100;
+
+    // log2 ratio CNVkit assigns to a bin without any coverage (cnvlib/params.py NULL_LOG2_COVERAGE).
+    private const double ZeroCoverageLog2Ratio = -20.0;
 
     #endregion
 
@@ -795,90 +799,107 @@ public static partial class StructuralVariantAnalyzer
     #region Copy Number Analysis
 
     /// <summary>
-    /// Segments copy number data using circular binary segmentation-like approach.
+    /// Segments copy-number probe data with circular binary segmentation (CBS; Olshen et al. 2004, Venkatraman &amp;
+    /// Olshen 2007) as DNAcopy <c>segment()</c> does, and converts each segment to an integer copy number.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Probes are ordered by chromosome (ordinal) and position (DNAcopy <c>CNA()</c>); probes with a non-finite log
+    /// ratio are ignored, as in <c>segment()</c>. Segmentation is <see cref="CircularBinarySegmentation"/> with all
+    /// chromosomes on one random number stream, so the change points are those of
+    /// <c>set.seed(options.Seed); segment(CNA(...))</c>.
+    /// </para>
+    /// <para>
+    /// A segment spans from its first to its last probe position (<c>loc.start</c>, <c>loc.end</c>); its log ratio is
+    /// the (weighted) mean, its copy number <c>round(2 · 2^log2)</c> (CNVkit <c>call</c>, pure sample), its BAF the
+    /// median of the probe BAFs mirrored to the side of their median (CNVkit <c>baf_by_ranges</c> /
+    /// <c>_mirrored_baf</c>; NaN when no probe has a BAF). Pass heterozygous-site BAFs or NaN.
+    /// </para>
+    /// </remarks>
+    /// <param name="probes">Probes (chromosome, position, log2 ratio, B-allele frequency).</param>
+    /// <param name="options">CBS parameters; defaults are those of DNAcopy <c>segment()</c>.</param>
+    /// <param name="weights">Optional positive probe weights in the order of <paramref name="probes"/> (weighted CBS).</param>
+    /// <returns>Segments ordered by chromosome and position.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="probes"/> is null.</exception>
+    /// <exception cref="ArgumentException">The number of weights differs from the number of probes, or a weight is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A CBS parameter is outside its range.</exception>
     public static IEnumerable<CopyNumberSegment> SegmentCopyNumber(
         IEnumerable<(string Chromosome, int Position, double LogRatio, double BAF)> probes,
-        double changeThreshold = 0.3,
-        int minProbes = 5)
+        CircularBinarySegmentation.Options? options = null,
+        IReadOnlyList<double>? weights = null)
     {
-        var probeList = probes.OrderBy(p => p.Chromosome).ThenBy(p => p.Position).ToList();
+        ArgumentNullException.ThrowIfNull(probes);
 
-        if (probeList.Count == 0)
-            yield break;
+        var all = probes.ToList();
+        if (weights is not null && weights.Count != all.Count)
+            throw new ArgumentException("There must be one weight per probe.", nameof(weights));
 
-        var currentChrom = probeList[0].Chromosome;
-        int segStart = probeList[0].Position;
-        var segmentProbes = new List<(int Position, double LogRatio, double BAF)>
+        var chromosomes = Enumerable.Range(0, all.Count)
+            .Where(i => double.IsFinite(all[i].LogRatio))
+            .OrderBy(i => all[i].Chromosome, StringComparer.Ordinal)
+            .ThenBy(i => all[i].Position)
+            .GroupBy(i => all[i].Chromosome, StringComparer.Ordinal)
+            .Select(g => g.ToArray())
+            .ToList();
+
+        var values = chromosomes.Select(c => (IReadOnlyList<double>)c.Select(i => all[i].LogRatio).ToArray()).ToList();
+        var probeWeights = weights is null
+            ? null
+            : chromosomes.Select(c => (IReadOnlyList<double>)c.Select(i => weights[i]).ToArray()).ToList();
+
+        var segmentation = CircularBinarySegmentation.SegmentChromosomes(values, probeWeights, options);
+
+        var result = new List<CopyNumberSegment>();
+        for (int c = 0; c < chromosomes.Count; c++)
         {
-            (probeList[0].Position, probeList[0].LogRatio, probeList[0].BAF)
-        };
-
-        for (int i = 1; i < probeList.Count; i++)
-        {
-            var probe = probeList[i];
-
-            bool newSegment = probe.Chromosome != currentChrom;
-
-            if (!newSegment && segmentProbes.Count >= minProbes)
+            var indices = chromosomes[c];
+            foreach (var segment in segmentation[c])
             {
-                double currentMean = segmentProbes.Average(p => p.LogRatio);
-                if (Math.Abs(probe.LogRatio - currentMean) > changeThreshold)
-                {
-                    newSegment = true;
-                }
+                var first = all[indices[segment.Start]];
+                var last = all[indices[segment.Start + segment.Count - 1]];
+                var bafs = indices.Skip(segment.Start).Take(segment.Count)
+                    .Select(i => all[i].BAF)
+                    .Where(double.IsFinite)
+                    .ToArray();
+
+                result.Add(new CopyNumberSegment(
+                    Chromosome: first.Chromosome,
+                    Start: first.Position,
+                    End: last.Position,
+                    LogRatio: segment.Mean,
+                    CopyNumber: LogRatioToCopyNumber(segment.Mean),
+                    BAlleleFrequency: MirroredBafMedian(bafs),
+                    ProbeCount: segment.Count));
             }
-
-            if (newSegment)
-            {
-                if (segmentProbes.Count >= minProbes)
-                {
-                    yield return CreateSegment(currentChrom, segStart, segmentProbes);
-                }
-
-                currentChrom = probe.Chromosome;
-                segStart = probe.Position;
-                segmentProbes.Clear();
-            }
-
-            segmentProbes.Add((probe.Position, probe.LogRatio, probe.BAF));
         }
 
-        if (segmentProbes.Count >= minProbes)
-        {
-            yield return CreateSegment(currentChrom, segStart, segmentProbes);
-        }
+        return result;
     }
 
-    private static CopyNumberSegment CreateSegment(
-        string chromosome,
-        int start,
-        List<(int Position, double LogRatio, double BAF)> probes)
+    // CNVkit _mirrored_baf + nanmedian: mirror every BAF to the side of 0.5 on which their median lies.
+    private static double MirroredBafMedian(double[] bafs)
     {
-        double meanLogR = probes.Average(p => p.LogRatio);
-        double meanBAF = probes.Average(p => p.BAF);
+        if (bafs.Length == 0)
+            return double.NaN;
 
-        // Estimate copy number from log ratio (assuming diploid baseline)
-        int copyNumber = (int)Math.Round(2 * Math.Pow(2, meanLogR));
-        copyNumber = Math.Max(0, Math.Min(copyNumber, 10));
-
-        return new CopyNumberSegment(
-            Chromosome: chromosome,
-            Start: start,
-            End: probes[^1].Position,
-            LogRatio: meanLogR,
-            CopyNumber: copyNumber,
-            BAlleleFrequency: meanBAF,
-            ProbeCount: probes.Count);
+        double side = StatisticsHelper.Median(bafs) > 0.5 ? 1 : -1;
+        return StatisticsHelper.Median(Array.ConvertAll(bafs, v => 0.5 + side * Math.Abs(v - 0.5)));
     }
 
     /// <summary>
-    /// Identifies copy number variants from segments.
+    /// Identifies copy number variants from segments: a segment whose copy number differs from the expected one
+    /// is a deletion (below) or duplication (above), as in CNVkit <c>export vcf</c>.
     /// </summary>
+    /// <remarks>
+    /// Segment coordinates are closed, so the length is <c>End − Start + 1</c>; <paramref name="minLength"/> is a
+    /// reporting filter, off by default (CNVkit <c>export vcf</c> emits every non-neutral segment whatever its
+    /// size). No published per-call quality exists for this rule: <c>Quality</c> and
+    /// <c>SupportingReads</c> are the number of probes (bins) of the segment.
+    /// </remarks>
     public static IEnumerable<StructuralVariant> IdentifyCNVs(
         IEnumerable<CopyNumberSegment> segments,
         int normalCopyNumber = 2,
-        int minLength = 10000)
+        int minLength = 0)
     {
         int id = 1;
 
@@ -887,7 +908,8 @@ public static partial class StructuralVariantAnalyzer
             if (segment.CopyNumber == normalCopyNumber)
                 continue;
 
-            if (segment.End - segment.Start < minLength)
+            int length = segment.End - segment.Start + 1;
+            if (length < minLength)
                 continue;
 
             SVType type = segment.CopyNumber < normalCopyNumber
@@ -900,8 +922,8 @@ public static partial class StructuralVariantAnalyzer
                 Start: segment.Start,
                 End: segment.End,
                 Type: type,
-                Length: segment.End - segment.Start,
-                Quality: Math.Abs(segment.LogRatio) * 50,
+                Length: length,
+                Quality: segment.ProbeCount,
                 SupportingReads: segment.ProbeCount,
                 InsertedSequence: null);
         }
@@ -931,9 +953,8 @@ public static partial class StructuralVariantAnalyzer
     /// <item>The log2 ratio is <c>log2(windowMeanRD / referenceRD)</c> and the integer copy number is
     /// <c>round(ploidy · 2^log2)</c> — CNVkit <c>_log2_ratio_to_absolute_pure</c>: <c>n = r·2^v</c>;
     /// for a diploid genome "the absolute copy number is calculated as 2 * 2^(log2 value)".</item>
-    /// <item>A window with zero read depth has an undefined ratio (<c>log2 0 = −∞</c>) and is reported
-    /// as a no-call (excluded), not a finite call (Yoon RD = read count; CNVkit treats unusable
-    /// signal as a no-call). Copy number is clamped to be non-negative (CNVkit <c>max(0, n)</c>).</item>
+    /// <item>A window without any read has copy number 0 (read count ∝ copy number) and is reported with the log2
+    /// sentinel −20 that CNVkit assigns to zero-coverage bins (<c>params.NULL_LOG2_COVERAGE</c>).</item>
     /// </list>
     /// </remarks>
     /// <param name="depthData">Per-position read depth (mapped read count) along one contig, 0-based.</param>
@@ -943,26 +964,37 @@ public static partial class StructuralVariantAnalyzer
     /// <see langword="null"/>, the overall median of non-zero window means is used (ASSUMPTION A1).
     /// </param>
     /// <param name="chromosome">Contig label recorded on each emitted segment.</param>
-    /// <returns>One <see cref="CopyNumberSegment"/> per full, non-zero-depth window, in input order.</returns>
+    /// <param name="referenceSequence">Optional reference bases for the same positions; applies the GC correction
+    /// <c>r_i' = r_i · m / m_GC</c> of Yoon et al. 2009 to the window depths before the log2 ratio.</param>
+    /// <returns>One <see cref="CopyNumberSegment"/> per full window, in input order; none when the reference depth is ≤ 0.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="windowSize"/> is not positive or <paramref name="referenceDepth"/> is NaN or infinite.
+    /// </exception>
     public static IEnumerable<CopyNumberSegment> DetectCNV(
         IReadOnlyList<int> depthData,
         int windowSize = DefaultCnvWindowSize,
         double? referenceDepth = null,
-        string chromosome = "chr1")
+        string chromosome = "chr1",
+        string? referenceSequence = null)
     {
         ArgumentNullException.ThrowIfNull(depthData);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
+        if (referenceDepth is { } supplied && !double.IsFinite(supplied))
+            throw new ArgumentOutOfRangeException(nameof(referenceDepth), supplied, "The reference depth must be finite.");
 
-        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome);
+        if (referenceSequence is not null && referenceSequence.Length != depthData.Count)
+            throw new ArgumentException("The reference sequence must cover the same positions as the depth data.", nameof(referenceSequence));
+
+        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome, referenceSequence);
     }
 
     private static IEnumerable<CopyNumberSegment> DetectCnvIterator(
         IReadOnlyList<int> depthData,
         int windowSize,
         double? referenceDepth,
-        string chromosome)
+        string chromosome,
+        string? referenceSequence)
     {
         int windowCount = depthData.Count / windowSize;
         if (windowCount == 0)
@@ -979,6 +1011,9 @@ public static partial class StructuralVariantAnalyzer
             windowMeans[w] = (double)sum / windowSize;
         }
 
+        if (referenceSequence is not null)
+            CorrectGcBias(windowMeans, referenceSequence, windowSize);
+
         // Reference depth: explicit value, or the overall median of non-zero window means
         // (Yoon overall-median baseline m; ASSUMPTION A1). A zero/absent reference means no call.
         double reference = referenceDepth ?? OverallMedianNonZero(windowMeans);
@@ -989,12 +1024,8 @@ public static partial class StructuralVariantAnalyzer
         {
             double meanRd = windowMeans[w];
 
-            // Zero-depth window: log2(0) is undefined (−∞) → no-call, not a finite call
-            // (Yoon RD = read count; CNVkit no-call for unusable signal).
-            if (meanRd <= 0)
-                continue;
-
-            double logRatio = Math.Log2(meanRd / reference);
+            // No read in the window: CNVkit's zero-coverage sentinel instead of log2(0) = −∞.
+            double logRatio = meanRd > 0 ? Math.Log2(meanRd / reference) : ZeroCoverageLog2Ratio;
             int copyNumber = LogRatioToCopyNumber(logRatio);
 
             yield return new CopyNumberSegment(
@@ -1009,17 +1040,44 @@ public static partial class StructuralVariantAnalyzer
     }
 
     /// <summary>
-    /// Converts a sequence of per-window log2 ratios into copy-number segments, merging maximal runs
-    /// of consecutive windows that share the same integer copy number. This is the segmentation
-    /// variant of read-depth CNV calling: it consumes log2 ratios directly (e.g. from an external
-    /// reference profile) rather than raw depth.
+    /// GC correction of Yoon et al. (2009): <c>r_i' = r_i · m / m_GC</c>, with <c>m</c> the overall median of all
+    /// windows and <c>m_GC</c> the median of the windows with the same G+C percentage (rounded to an integer) as
+    /// window i. A window without A/C/G/T, or in a G+C class whose median is 0, is left unchanged.
+    /// </summary>
+    private static void CorrectGcBias(double[] windowMeans, string referenceSequence, int windowSize)
+    {
+        double overall = StatisticsHelper.Median(windowMeans);
+        if (overall <= 0)
+            return;
+
+        var classes = Enumerable.Range(0, windowMeans.Length)
+            .Select(w => (Window: w, Counts: referenceSequence.AsSpan(w * windowSize, windowSize).CountGcAndValidNucleotides()))
+            .Where(x => x.Counts.ValidCount > 0)
+            .GroupBy(x => (int)Math.Round(100.0 * x.Counts.GcCount / x.Counts.ValidCount), x => x.Window);
+
+        foreach (var windows in classes)
+        {
+            var members = windows.ToArray();
+            double classMedian = StatisticsHelper.Median(members.Select(w => windowMeans[w]).ToArray());
+            if (classMedian <= 0)
+                continue;
+
+            foreach (int w in members)
+                windowMeans[w] *= overall / classMedian;
+        }
+    }
+
+    /// <summary>
+    /// Calls an integer copy number per window from log2 ratios and merges runs of consecutive windows with the
+    /// same copy number — CNVkit <c>call</c> followed by its <c>cn</c> segment filter (<c>segfilters.py</c>,
+    /// <c>squash_by_groups</c>). This is not a change-point method; to segment noisy ratios use the probe overload
+    /// (circular binary segmentation).
     /// </summary>
     /// <remarks>
-    /// Each log2 ratio is converted with the same rule as <see cref="DetectCNV"/>
-    /// (<c>CN = round(2 · 2^log2)</c>, CNVkit <c>_log2_ratio_to_absolute_pure</c>); adjacent windows
-    /// with equal copy number are merged into one segment whose <see cref="CopyNumberSegment.LogRatio"/>
-    /// is the mean of its members and whose <see cref="CopyNumberSegment.ProbeCount"/> is the number of
-    /// merged windows. NaN log2 ratios are dropped (no-call). Coordinates are window indices.
+    /// Each log2 ratio is converted with the same rule as <see cref="DetectCNV"/> (<c>CN = round(2 · 2^log2)</c>);
+    /// a merged segment's <see cref="CopyNumberSegment.LogRatio"/> is the mean of its members and its
+    /// <see cref="CopyNumberSegment.ProbeCount"/> their number. A NaN ratio is a no-call: it is dropped and ends
+    /// the run. Coordinates are window indices.
     /// </remarks>
     /// <param name="logRatios">Per-window log2 ratios (window i covers coordinate i).</param>
     /// <param name="chromosome">Contig label recorded on each emitted segment.</param>
@@ -1096,37 +1154,24 @@ public static partial class StructuralVariantAnalyzer
     /// <c>round(ploidy · 2^log2)</c>, clamped to be non-negative.
     /// </summary>
     /// <remarks>
-    /// CNVkit <c>_log2_ratio_to_absolute_pure</c>: <c>n = r · 2^v</c> (here r = ploidy = 2), rounded to
-    /// the nearest integer; copy number is physically ≥ 0 (CNVkit <c>max(0, n)</c>). CNVkit's
-    /// <c>do_call</c> rounds with NumPy's <c>ndarray.round()</c>, which uses round-half-to-even
-    /// (banker's rounding: numpy.round(0.5)=0, numpy.round(2.5)=2), so the conversion here uses
-    /// <see cref="MidpointRounding.ToEven"/> to match the reference implementation exactly at
-    /// half-integer copy numbers.
+    /// <see cref="CopyNumberMath.Log2RatioToAbsolute(double, double)"/> (CNVkit <c>_log2_ratio_to_absolute_pure</c>),
+    /// rounded half-to-even as CNVkit's NumPy <c>round()</c> (numpy.round(0.5)=0, numpy.round(2.5)=2); huge values
+    /// saturate at <see cref="int.MaxValue"/>.
     /// </remarks>
     private static int LogRatioToCopyNumber(double logRatio)
     {
-        double copies = DiploidPloidy * Math.Pow(2, logRatio);
-        int rounded = (int)Math.Round(copies, MidpointRounding.ToEven);
-        return Math.Max(0, rounded);
+        double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, DiploidPloidy);
+        return Math.Max(0, (int)Math.Round(copies, MidpointRounding.ToEven));
     }
 
     /// <summary>
-    /// Returns the median of the strictly positive (non-zero) values, or 0 when none are positive.
+    /// Returns the median of the strictly positive values, or 0 when none are positive (the overall median
+    /// <c>m</c> of Yoon et al. 2009 over the covered windows).
     /// </summary>
-    /// <remarks>
-    /// The reference baseline is the overall median <c>m</c> of windows (Yoon et al. 2009 GC-correction
-    /// equation); zero-depth windows are no-calls and excluded from the baseline.
-    /// </remarks>
     private static double OverallMedianNonZero(IReadOnlyList<double> values)
     {
-        var positive = values.Where(v => v > 0).OrderBy(v => v).ToList();
-        if (positive.Count == 0)
-            return 0;
-
-        int mid = positive.Count / 2;
-        return positive.Count % 2 == 1
-            ? positive[mid]
-            : (positive[mid - 1] + positive[mid]) / 2.0;
+        var positive = values.Where(v => v > 0).ToArray();
+        return positive.Length == 0 ? 0 : StatisticsHelper.Median(positive);
     }
 
     #endregion
@@ -1139,16 +1184,35 @@ public static partial class StructuralVariantAnalyzer
     /// which have no interval — with both breakends within <paramref name="maxBreakendDistance"/> (SURVIVOR).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Calls are processed by position; each joins the first group whose seed (first member) it matches, else
-    /// starts a group. Coordinates are closed intervals. The merged call keeps the seed's Id, spans the union,
-    /// sums the supporting reads and takes the highest quality; a merged insertion keeps the largest length.
+    /// starts a group. Coordinates are closed intervals. A translocation is one adjacency whichever of its two
+    /// breakends is listed first (VCF 4.3 §5.4, mate breakends), so chrA/chrB and chrB/chrA calls are compared
+    /// in one orientation. The merged call keeps the seed's Id and orientation, spans the union of the
+    /// intervals, sums the supporting reads and takes the highest quality.
+    /// </para>
+    /// <para>
+    /// The merged length keeps the meaning it has in the group's representative, the member with the median
+    /// start (the record SURVIVOR <c>merge</c> takes <c>SVLEN</c> from): a length derived from the coordinates
+    /// (<c>End − Start + 1</c> or <c>End − Start</c>) is recomputed over the union in the same convention; an
+    /// independent size (a paired-end size estimate, an inserted length, or any insertion length) is the
+    /// representative's, together with its <see cref="StructuralVariant.SizeEstimate"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="overlapFraction"/> is not in (0, 1] (the range of bedtools <c>-f</c>), or
+    /// <paramref name="maxBreakendDistance"/> is negative.
+    /// </exception>
     public static IEnumerable<StructuralVariant> MergeOverlappingSVs(
         IEnumerable<StructuralVariant> variants,
         double overlapFraction = 0.5,
         int maxBreakendDistance = DefaultBreakendMergeDistance)
     {
         ArgumentNullException.ThrowIfNull(variants);
+        if (!(overlapFraction > 0 && overlapFraction <= 1))
+            throw new ArgumentOutOfRangeException(nameof(overlapFraction), overlapFraction, "Must be in (0, 1].");
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBreakendDistance);
         return MergeOverlappingSVsIterator(variants, overlapFraction, maxBreakendDistance);
     }
 
@@ -1156,14 +1220,16 @@ public static partial class StructuralVariantAnalyzer
         IEnumerable<StructuralVariant> variants, double overlapFraction, int maxBreakendDistance)
     {
         var ordered = variants
-            .OrderBy(v => v.Chromosome, StringComparer.Ordinal)
-            .ThenBy(v => v.Start)
-            .ThenBy(v => v.End);
+            .Select(v => (Call: v, Key: CanonicalOrientation(v)))
+            .OrderBy(v => v.Key.Chromosome, StringComparer.Ordinal)
+            .ThenBy(v => v.Key.Start)
+            .ThenBy(v => v.Key.End);
 
-        var groups = new List<(StructuralVariant Seed, StructuralVariant Merged)>();
+        // Members are stored in their original form; the seed's canonical form is used for matching.
+        var groups = new List<(StructuralVariant Seed, List<(StructuralVariant Call, StructuralVariant Key)> Members)>();
         var open = new Dictionary<(string, string?, SVType), List<int>>();
 
-        foreach (var sv in ordered)
+        foreach (var (call, sv) in ordered)
         {
             var key = (sv.Chromosome, sv.Chromosome2, sv.Type);
             if (!open.TryGetValue(key, out var indices))
@@ -1173,31 +1239,77 @@ public static partial class StructuralVariantAnalyzer
             if (match < 0)
             {
                 indices.Add(groups.Count);
-                groups.Add((sv, sv));
+                groups.Add((sv, new() { (call, sv) }));
                 continue;
             }
 
-            var (seed, merged) = groups[indices[match]];
-            int start = Math.Min(merged.Start, sv.Start);
-            int end = Math.Max(merged.End, sv.End);
-            groups[indices[match]] = (seed, merged with
-            {
-                Start = start,
-                End = end,
-                Length = merged.Type switch
-                {
-                    SVType.Translocation => 0,
-                    SVType.Insertion => Math.Max(merged.Length, sv.Length),
-                    _ => end - start
-                },
-                Quality = Math.Max(merged.Quality, sv.Quality),
-                SupportingReads = merged.SupportingReads + sv.SupportingReads,
-                InsertedSequence = merged.InsertedSequence ?? sv.InsertedSequence
-            });
+            groups[indices[match]].Members.Add((call, sv));
         }
 
         foreach (var group in groups)
-            yield return group.Merged;
+            yield return MergeGroup(group.Members);
+    }
+
+    // A translocation listed as (chrB, chrA) is the adjacency (chrA, chrB): order its breakends.
+    private static StructuralVariant CanonicalOrientation(StructuralVariant sv)
+    {
+        if (sv.Type != SVType.Translocation)
+            return sv;
+
+        int order = string.CompareOrdinal(sv.Chromosome, sv.Chromosome2 ?? sv.Chromosome);
+        if (order < 0 || (order == 0 && sv.Start <= sv.End))
+            return sv;
+
+        return sv with
+        {
+            Chromosome = sv.Chromosome2 ?? sv.Chromosome,
+            Start = sv.End,
+            End = sv.Start,
+            Chromosome2 = sv.Chromosome2 is null ? null : sv.Chromosome
+        };
+    }
+
+    private static StructuralVariant MergeGroup(List<(StructuralVariant Call, StructuralVariant Key)> members)
+    {
+        var seed = members[0].Call;
+        if (members.Count == 1)
+            return seed;
+
+        var seedKey = members[0].Key;
+        var representative = members[members.Count / 2].Call;
+        bool translocation = seed.Type == SVType.Translocation;
+
+        // Breakend coordinates of a translocation are not an interval: keep the seed's.
+        int start = translocation ? seedKey.Start : members.Min(m => m.Key.Start);
+        int end = translocation ? seedKey.End : members.Max(m => m.Key.End);
+
+        var merged = seedKey with
+        {
+            Start = start,
+            End = end,
+            Length = translocation ? 0 : MergedLength(representative, start, end),
+            SizeEstimate = representative.SizeEstimate,
+            Quality = members.Max(m => m.Call.Quality),
+            SupportingReads = members.Sum(m => m.Call.SupportingReads),
+            // An insertion's sequence goes with its length (representative); otherwise the first one seen.
+            InsertedSequence = (seed.Type == SVType.Insertion ? representative.InsertedSequence : null)
+                ?? members.Select(m => m.Call.InsertedSequence).FirstOrDefault(s => s is not null)
+        };
+
+        // Report a translocation in the seed's own orientation.
+        return translocation && seedKey != seed
+            ? merged with { Chromosome = seed.Chromosome, Chromosome2 = seed.Chromosome2, Start = merged.End, End = merged.Start }
+            : merged;
+    }
+
+    // Length of a merged interval in the representative's convention (see MergeOverlappingSVs).
+    private static int MergedLength(StructuralVariant representative, int start, int end)
+    {
+        // A paired-end deletion's Length is its size estimate even if it happens to equal the region-edge distance.
+        bool independent = representative.Type == SVType.Insertion
+            || (representative.Type == SVType.Deletion && representative.SizeEstimate is not null);
+        long offset = representative.Length - ((long)representative.End - representative.Start);
+        return !independent && offset is 0 or 1 ? (int)((long)end - start + offset) : representative.Length;
     }
 
     private static bool SameEvent(StructuralVariant a, StructuralVariant b, double fraction, int breakendDistance)
@@ -1220,10 +1332,18 @@ public static partial class StructuralVariantAnalyzer
     /// Filters structural variants by quality, support and length. Translocations have no length and are not
     /// subjected to the length bounds (SURVIVOR <c>filter</c> does not assess the size of TRA/BND calls).
     /// </summary>
+    /// <remarks>
+    /// <c>Quality</c> and <c>SupportingReads</c> are on the scale of the producing method (BreakDancer score and
+    /// read pairs for paired-end calls, read counts for split reads, probe or window counts for copy-number
+    /// calls), so no single cutoff applies to all of them: both filters are off by default and the caller sets
+    /// them for the input at hand (BreakDancer's own <c>-y</c>/<c>-r</c> cutoffs are applied by
+    /// <c>DetectSVs</c>). The default <paramref name="minLength"/> of 50 bp is the operational boundary between
+    /// indels and structural variants (Alkan, Coe &amp; Eichler 2011, Nat. Rev. Genet. 12:363).
+    /// </remarks>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
-        double minQuality = 20,
-        int minSupport = 2,
+        double minQuality = 0,
+        int minSupport = 0,
         int minLength = 50,
         int maxLength = 100_000_000)
     {
@@ -1239,81 +1359,107 @@ public static partial class StructuralVariantAnalyzer
     #region SV Annotation
 
     /// <summary>
-    /// Annotates structural variants with the genes and exons they affect, with the Ensembl VEP
+    /// Annotates structural variants with the transcripts and exons they affect, with the Ensembl VEP
     /// structural-variant consequence terms and their IMPACT ratings.
     /// </summary>
     /// <remarks>
-    /// Each gene is treated as one transcript with the given exons (coordinates inclusive). Terms follow the
-    /// predicates of ensembl-variation <c>VariationEffect.pm</c> / <c>Constants.pm</c> (release 112):
+    /// Terms follow the predicates of ensembl-variation release/115 for structural variants, evaluated by the
+    /// transcript geometry of <see cref="VariantAnnotator"/> (strand, exons, CDS):
     /// <list type="bullet">
-    /// <item>deletion / duplication covering the whole gene → transcript_ablation / transcript_amplification;</item>
-    /// <item>deletion removing exonic sequence otherwise → feature_truncation; a duplication or insertion lying
-    /// wholly inside the gene and touching an exon → feature_elongation; a translocation breakend inside the
-    /// gene → feature_truncation (chromosome_breakpoint);</item>
-    /// <item>the two intronic bases at an internal exon boundary inside the event → splice_donor/acceptor_variant
-    /// (deletions and duplications; donor/acceptor assume the forward strand as no strand is given);</item>
-    /// <item>other overlaps → coding_sequence_variant (exonic) or intron_variant;</item>
-    /// <item>no gene overlapped → intergenic_variant.</item>
+    /// <item>deletion / duplication covering the whole transcript → transcript_ablation /
+    /// transcript_amplification; any other variant covering it → coding_transcript_variant or
+    /// non_coding_transcript_variant;</item>
+    /// <item>deletion reaching exonic sequence → feature_truncation; duplication or insertion inside the
+    /// transcript → feature_elongation; a translocation breakend inside it → feature_truncation;</item>
+    /// <item>coding overlaps → frameshift / inframe_deletion (deletion inside one exon), start_lost, stop_lost
+    /// (deletion), coding_sequence_variant; 5' / 3' UTR, non_coding_transcript_exon, intron and polypyrimidine
+    /// tract terms;</item>
+    /// <item>within 5 kb → upstream / downstream_gene_variant; no transcript within reach → intergenic_variant.</item>
     /// </list>
-    /// FunctionalImpact is the IMPACT of the most severe term (HIGH / MODIFIER). IMPACT is not a clinical
-    /// classification: pathogenicity (ACMG/ClinGen, Riggs et al. 2020) needs dosage-sensitivity and population
-    /// data that are not inputs, so IsPathogenic is always false and PopulationFrequency 0 (not assessed).
+    /// VEP does not report splice donor / acceptor terms for structural variants, and neither does this method.
+    /// The variant's <c>Start..End</c> is the affected closed reference interval (VCF symbolic records:
+    /// POS + 1 to END). Affected genes and exons are those overlapped (exons numbered in transcript order).
+    /// FunctionalImpact is the IMPACT of the most severe term. IMPACT is not a clinical classification:
+    /// pathogenicity (ACMG/ClinGen, Riggs et al. 2020) needs dosage-sensitivity and population data that are not
+    /// inputs, so IsPathogenic is always false and PopulationFrequency 0 (not assessed).
     /// </remarks>
+    /// <exception cref="ArgumentException">A transcript has inconsistent CDS bounds.</exception>
+    public static IEnumerable<SVAnnotation> AnnotateSVs(
+        IEnumerable<StructuralVariant> variants,
+        IEnumerable<VariantAnnotator.Transcript> transcripts)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(transcripts);
+        return AnnotateSVsIterator(variants, transcripts);
+    }
+
+    /// <summary>
+    /// Annotates structural variants against gene models that give exons only. Without strand and CDS each gene
+    /// is a forward-strand transcript without translation (as VEP reads exon-only models): exon overlaps are
+    /// non_coding_transcript_exon_variant. Use the <see cref="VariantAnnotator.Transcript"/> overload for coding,
+    /// UTR and strand-dependent terms.
+    /// </summary>
     public static IEnumerable<SVAnnotation> AnnotateSVs(
         IEnumerable<StructuralVariant> variants,
         IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(genes);
-        return AnnotateSVsIterator(variants, genes);
+        return AnnotateSVsIterator(variants, genes.Select(g => new VariantAnnotator.Transcript(
+            g.GeneId, g.GeneId, g.GeneId, g.Chromosome, g.Start, g.End, '+',
+            g.Exons ?? Array.Empty<(int Start, int End)>(), Array.Empty<(int Start, int End)>(), null, null)));
     }
 
     private static IEnumerable<SVAnnotation> AnnotateSVsIterator(
         IEnumerable<StructuralVariant> variants,
-        IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
+        IEnumerable<VariantAnnotator.Transcript> transcripts)
     {
-        var geneList = genes.ToList();
+        var models = transcripts.ToList();
 
         foreach (var sv in variants)
         {
             var affectedGenes = new List<string>();
             var affectedExons = new List<string>();
             var consequences = new HashSet<VariantAnnotator.ConsequenceType>();
+            var kind = StructuralClassOf(sv);
 
             // An interchromosomal event consists of two breakends; every other event is one interval.
             var intervals = Breakends(sv);
 
-            foreach (var gene in geneList)
+            foreach (var transcript in models)
             {
-                var exons = gene.Exons ?? Array.Empty<(int Start, int End)>();
-                bool hit = false;
+                var exons = (transcript.Exons is { Count: > 0 } ? transcript.Exons : transcript.CodingExons ?? [])
+                    .OrderBy(e => e.Start)
+                    .ToList();
 
                 foreach (var (chromosome, start, end) in intervals)
                 {
-                    if (gene.Chromosome != chromosome || start > gene.End || end < gene.Start)
+                    if (transcript.Chromosome != chromosome)
                         continue;
 
-                    hit = true;
-                    bool exonic = false;
+                    var terms = VariantAnnotator.EvaluateStructural(transcript, kind, start, end);
+                    if (terms[0] == VariantAnnotator.ConsequenceType.IntergenicVariant)
+                        continue;
+                    consequences.UnionWith(terms);
+
+                    if (start > transcript.End || end < transcript.Start)
+                        continue;
+                    if (!affectedGenes.Contains(transcript.GeneId))
+                        affectedGenes.Add(transcript.GeneId);
+
                     for (int i = 0; i < exons.Count; i++)
                     {
-                        if (start <= exons[i].End && end >= exons[i].Start)
-                        {
-                            exonic = true;
-                            string name = $"{gene.GeneId}:exon{i + 1}";
-                            if (!affectedExons.Contains(name))
-                                affectedExons.Add(name);
-                        }
+                        if (start > exons[i].End || end < exons[i].Start)
+                            continue;
+                        int number = transcript.Strand == '-' ? exons.Count - i : i + 1;
+                        string name = $"{transcript.GeneId}:exon{number}";
+                        if (!affectedExons.Contains(name))
+                            affectedExons.Add(name);
                     }
-
-                    AddGeneConsequences(sv.Type, start, end, gene.Start, gene.End, exons, exonic, consequences);
                 }
-
-                if (hit)
-                    affectedGenes.Add(gene.GeneId);
             }
 
-            if (affectedGenes.Count == 0)
+            if (consequences.Count == 0)
                 consequences.Add(VariantAnnotator.ConsequenceType.IntergenicVariant);
 
             var ordered = consequences.OrderBy(VariantAnnotator.GetConsequenceRank).ToList();
@@ -1331,6 +1477,18 @@ public static partial class StructuralVariantAnalyzer
         }
     }
 
+    // ensembl-variation SV classes; a translocation is evaluated at each breakend (chromosome_breakpoint).
+    private static VariantAnnotator.StructuralClass StructuralClassOf(StructuralVariant sv) =>
+        sv.Type == SVType.Translocation || sv.Chromosome2 is not null
+            ? VariantAnnotator.StructuralClass.Breakend
+            : sv.Type switch
+            {
+                SVType.Deletion => VariantAnnotator.StructuralClass.Deletion,
+                SVType.Duplication => VariantAnnotator.StructuralClass.Duplication,
+                SVType.Insertion => VariantAnnotator.StructuralClass.Insertion,
+                _ => VariantAnnotator.StructuralClass.Other
+            };
+
     /// <summary>The two breakends of a translocation, otherwise the variant's interval.</summary>
     private static (string Chromosome, int Start, int End)[] Breakends(StructuralVariant sv)
     {
@@ -1342,68 +1500,6 @@ public static partial class StructuralVariantAnalyzer
             (sv.Chromosome, sv.Start, sv.Start),
             (sv.Chromosome2 ?? sv.Chromosome, sv.End, sv.End)
         };
-    }
-
-    private static void AddGeneConsequences(
-        SVType type,
-        int start,
-        int end,
-        int geneStart,
-        int geneEnd,
-        IReadOnlyList<(int Start, int End)> exons,
-        bool exonic,
-        HashSet<VariantAnnotator.ConsequenceType> consequences)
-    {
-        bool completeOverlap = start <= geneStart && end >= geneEnd;
-        bool within = start >= geneStart && end <= geneEnd;
-        var before = consequences.Count;
-
-        if (type == SVType.Deletion && completeOverlap)
-        {
-            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAblation);
-            return;
-        }
-
-        if (type == SVType.Duplication && completeOverlap)
-        {
-            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAmplification);
-            return;
-        }
-
-        bool truncation = (type == SVType.Deletion && exonic) || type == SVType.Translocation;
-        bool elongation = type is SVType.Duplication or SVType.Insertion && within && exonic;
-        if (truncation)
-            consequences.Add(VariantAnnotator.ConsequenceType.FeatureTruncation);
-        if (elongation)
-            consequences.Add(VariantAnnotator.ConsequenceType.FeatureElongation);
-
-        bool intronic = false;
-        if (exons.Count > 1)
-        {
-            var sorted = exons.OrderBy(e => e.Start).ToList();
-            for (int i = 0; i + 1 < sorted.Count; i++)
-            {
-                int intronStart = sorted[i].End + 1;
-                int intronEnd = sorted[i + 1].Start - 1;
-                if (intronEnd < intronStart)
-                    continue;
-
-                intronic |= start <= intronEnd && end >= intronStart;
-
-                if (type is SVType.Deletion or SVType.Duplication)
-                {
-                    if (start <= intronStart + 1 && end >= intronStart)
-                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceDonorVariant);
-                    if (start <= intronEnd && end >= intronEnd - 1)
-                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceAcceptorVariant);
-                }
-            }
-        }
-
-        if (exonic && !truncation && !elongation)
-            consequences.Add(VariantAnnotator.ConsequenceType.CodingSequenceVariant);
-        if (intronic || (!exonic && consequences.Count == before))
-            consequences.Add(VariantAnnotator.ConsequenceType.IntronVariant);
     }
 
     #endregion
@@ -1422,20 +1518,21 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="sv">The variant (its type selects the duplication model).</param>
     /// <param name="refReads">Reads supporting the reference allele.</param>
     /// <param name="altReads">Reads supporting the variant allele.</param>
-    /// <param name="totalReads">Reads at the locus; 0 gives "./.". Uninformative reads do not enter the likelihood.</param>
+    /// <param name="totalReads">Depth at the locus (SVTyper's <c>DP</c>); informational and not used. SVTyper
+    /// genotypes from the reference and alternate counts alone and reports "./." only when both are zero.</param>
     /// <returns>Genotype ("0/0", "0/1", "1/1" or "./.") and genotype quality.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A read count is negative.</exception>
     public static (string Genotype, double Quality) GenotypeSV(
         StructuralVariant sv,
         int refReads,
         int altReads,
-        int totalReads)
+        int totalReads = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(refReads);
         ArgumentOutOfRangeException.ThrowIfNegative(altReads);
         ArgumentOutOfRangeException.ThrowIfNegative(totalReads);
 
-        if (totalReads == 0 || (long)refReads + altReads == 0)
+        if ((long)refReads + altReads == 0)
             return ("./.", 0);
 
         var probabilities = sv.Type == SVType.Duplication ? AltReadProbabilityDuplication : AltReadProbability;

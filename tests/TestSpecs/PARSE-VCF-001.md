@@ -113,6 +113,7 @@
 | S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
+| S04 | NonSeekableInput_Tests | Path readers on a FIFO (plain, gzip, BGZF, truncated); VCF file readers stream; `ValidateFile` equals `Validate` on out-of-order duplicates (B20 F138, F139) |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |
 | S05 | GetAlleleDepth_ReturnsDepths | AD field handling |
 | S06 | ClassifyVariant_MNP_ReturnsMnp | MNP classification |
@@ -276,3 +277,29 @@ Fixtures `TestData/Htslib` and expected values from htslib / bcftools 1.24 (pysa
 ## Audit R2-WP4 tests
 
 `BinaryWriterTests` (BGZF blocks and EOF marker; TBI/CSI equal to htslib's; BCF bytes of `bcftools view`; unsorted, TBI-limit and undeclared-name errors); MCP `BinaryWriteToolTests`.
+
+## Audit R3-WP1: file and record rules of `Validate`
+
+`Unit/IO/VcfParser_FileRecordRules_Tests.cs` (verdicts from VCF 4.3 §1.2/§1.6 and EBI vcf-validator 0.10.2):
+empty file; missing final newline; lone CR and control characters (4.3+); BOM (UTF-8, gzip, UTF-16) and
+non-UTF-8 bytes through `ValidateFile`; unsorted POS and split CHROM blocks (`<1>` = `1`); repeated ALT, ALT =
+REF, repeated variant (symbolic alleles exempt); AF, GP, CNP in [0, 1] (GP not for 4.2); INFO CIGAR syntax.
+`Unit/Core/CigarTests.cs`: the SAM CIGAR grammar, 28-bit lengths, clip placement, query/reference lengths.
+
+
+## Audit R3-WP3: version-dependent rules of `Validate`
+
+`Unit/IO/VcfParser_VersionRules_Tests.cs`: reserved definitions of 4.1-4.4 and FORMAT Number P/LR/M; assembly /
+pedigreeDB URLs, META, SAMPLE, PEDIGREE, ALT subtype prefixes; VCF 4.4 SVLEN, SVCLAIM, intervals, tandem repeats,
+CICN and PSL/PSO. Verdicts equal EBI vcf-validator 0.10.2 except RUS alphabet, CIRB/CIPOS/CIEND bounds and PS with
+PSL, which the 4.4 text requires and that tool accepts.
+
+## Truncated input and reserved values (F131-F136)
+
+- `CompressedInput_Truncation_Tests`: every file reader (VCF, BCF, FASTA, FASTQ, GFF, BED, GenBank, EMBL, indexed
+  readers, tabix index, bigBed) reads whole gzip / BGZF input and raises `InvalidDataException` on cuts at several
+  offsets, a wrong CRC, trailing data and corrupt blocks.
+- `VcfParser_ReservedValueRules_Tests`: SVTYPE, SVLEN before 4.4, AA / INFO characters, END, VCF 4.5 definitions
+  and local alleles.
+- `VcfParser_BaseModification_Tests` (F137): VCF 4.5 `Number=M` counts (the specification's four example records and
+  its counting rules), GT requirement, 0..1 fractions, ID suffix.

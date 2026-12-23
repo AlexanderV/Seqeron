@@ -63,7 +63,7 @@ public static partial class GffParser
     /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<GffRecord> ParseFile(string filePath, GffFormat format = GffFormat.Auto)
     {
-        using var reader = new StreamReader(filePath);
+        using var reader = CompressedTextInput.OpenText(filePath);
         foreach (var record in Parse(reader, format))
         {
             yield return record;
@@ -1133,8 +1133,7 @@ public static partial class GffParser
     /// </summary>
     public static void WriteToFile(string filePath, IEnumerable<GffRecord> records, GffFormat format = GffFormat.GFF3)
     {
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records, format);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records, format));
     }
 
     /// <summary>

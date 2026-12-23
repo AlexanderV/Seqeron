@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.TrimAdapters",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L206",
-  "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208",
+  "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end: all in trim_read_pairs.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -74,7 +74,7 @@
             "sequence"
           ]
         },
-        "description": "Adapters; only the best match per round is removed."
+        "description": "Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}; only the best match per round is removed."
       },
       "errorRate": {
         "type": "number",
@@ -108,7 +108,7 @@
       },
       "action": {
         "type": "string",
-        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase', 'crop' or 'none'. retain/crop need times = 1; crop does not work with linked adapters.",
+        "description": "cutadapt --action: 'trim' (default, remove the adapter), 'retain' (trim but keep the adapter), 'mask' (replace the part that would be removed by N), 'lowercase', 'crop' (keep only the adapter-aligned read part) or 'none' (only report matches). retain/crop need times = 1; crop does not work with linked adapters.",
         "default": "trim"
       },
       "cutadaptAdapters": {
@@ -119,7 +119,7 @@
         "items": {
           "type": "string"
         },
-        "description": "cutadapt option strings '-a SPEC' / '-g SPEC' / '-b SPEC' (name=, ;parameters, ADAPTER1...ADAPTER2 linked, X{n}, file:NAME, ^file:NAME, file$:NAME)."
+        "description": "cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels|noindels;anywhere;rightmost;required|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'."
       },
       "adapterFiles": {
         "type": [
@@ -141,17 +141,22 @@
             "content"
           ]
         },
-        "description": "FASTA texts for the file: notation; path = the NAME after 'file:'."
+        "description": "FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access)."
       },
       "revcomp": {
         "type": "boolean",
-        "description": "cutadapt --revcomp: also search the reverse complement; the higher total score wins.",
+        "description": "cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).",
         "default": false
       },
       "kmerHeuristic": {
         "type": "boolean",
-        "description": "cutadapt's k-mer pre-filter (default true = the real tool; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner.",
+        "description": "cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner.",
         "default": true
+      },
+      "adapterIndex": {
+        "type": "boolean",
+        "description": "cutadapt's index for more than five anchored adapters without wildcards and with at most 2 errors (the tool's default unless --no-index; it changes results: the first adapter whose neighbourhood holds the read affix wins). Default false = --no-index.",
+        "default": false
       }
     },
     "required": [

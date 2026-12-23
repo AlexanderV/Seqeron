@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.Validate",
-  "docRef": "Seqeron.Genomics.IO/VcfParser.Validation.cs#L144",
-  "description": "Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.",
+  "docRef": "Seqeron.Genomics.IO/VcfParser.Validation.cs#L239",
+  "description": "Check VCF content against VCF 4.3 and the version rules of 4.1-4.5: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions of the declared version, assembly/pedigreeDB URLs, META/SAMPLE/PEDIGREE, ALT SV type prefixes, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax) SVTYPE values, SVLEN length and sign before 4.4, AA characters, END (IMPRECISE=0; in 4.5 the longest allele), VCF 4.5 reserved definitions, local alleles and base-modification (Number=M) value counts, GT and 0..1 fractions, and, from VCFv4.4, the SVLEN, SVCLAIM, confidence-interval, tandem-repeat and PSL/PSO/PSQ rules. Reports each violation and whether htslib rejects the line.",
   "inputSchema": {
     "type": "object",
     "properties": {
