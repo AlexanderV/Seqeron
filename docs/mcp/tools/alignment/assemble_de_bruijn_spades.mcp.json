@@ -6,13 +6,13 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L256",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after the last k (spades.py turns it off for the other k) (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, for the last k and k >= 55 as spades.py configures it; several libraries run one after the other) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
+  "description": "By default the result is SPAdes contigs.fasta (spades.py): the simplified graph followed by repeat resolution (PathExtend) - of the paired libraries, and for reads of no library the single-read extension of spades.py -s; disableRepeatResolution = true returns before_rr.fasta. SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after the last k (spades.py turns it off for the other k) (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, for the last k and k >= 55 as spades.py configures it; several libraries run one after the other) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "reads": {
         "type": "array",
-        "description": "Input reads (non-ACGT read as A)."
+        "description": "Input sequence reads. As SPAdes, every read is cut to its longest stretch of A/C/G/T (N and every other symbol end a stretch)."
       },
       "kSizes": {
         "type": [
@@ -473,6 +473,11 @@
           "null"
         ],
         "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
+      },
+      "disableRepeatResolution": {
+        "type": "boolean",
+        "default": false,
+        "description": "spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta."
       }
     },
     "required": [

@@ -15,7 +15,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Input reads of all libraries (non-ACGT read as A)."
+        "description": "Input reads of all libraries; reads of no library are unpaired. As SPAdes, every read is cut to its longest stretch of A/C/G/T."
       },
       "kSizes": {
         "type": [

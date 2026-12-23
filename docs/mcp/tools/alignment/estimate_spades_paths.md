@@ -31,11 +31,13 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 **Mate-pairs (`--mp`) and contig libraries (R19a, F1430-F1479).** `type: mate-pairs` is a `--mp` library: its reads do not build the graph (no k-mer counting, read length, coverage model or mismatch correction) and are mapped by the BWA-mem mapper of SPAdes (`BWAReadMapper`: `bwa mem` 0.7.17 `mem_align1` over the canonical edges, primary regions longer than k as k-mer ranges; one `lrand48` value per aligned read as in the `spades-core` process); a paired-end library of reads shorter than k is mapped the same way. The raw index, unique-edge storages and extenders are those of `hq-mate-pairs`. `contigLibraries` (`--trusted-contigs`): the contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k with coverage 0, they are mapped on the final graph (`HybridLibrariesAligning`: `GappedPathExtractorForTrustedContigs`, `TryCloseGap` within 70 bases, gapped paths) and PathExtend adds the `TrustedContigsExtensionChooser` extender before the paired-end ones, the long-read unique-edge storage (length 500, variation 0.5) and the long-read scaffolding extender (`estimate_spades_paths`; `estimate_spades_pair_info` returns the mapped `contigLibraries`). Verified against real `spades.py` 3.15.5 on 214 `--trusted-contigs` rows and 90 `--mp` rows (before_rr, contigs, scaffolds, insert sizes, unique-edge storages) and `bwa mem` 0.7.17 on 6,900 reads (`tools/review/oracles/B10/{spades_longlib_real,spades_mp_bwa_real,bwa_mem_real_oracle}.py`). `untrusted-contigs`, `--pacbio`, `--nanopore`, `--sanger` libraries (the BWA-based `GAligner`) are not supported; neither is `mode: sc` with a contig library.
 
+**Unpaired reads (B10 R24b, F2220).** `libraries: []` is `spades.py -s`: the single-read paths of the final graph extend the seeds (`contigs.fasta`, `scaffolds.fasta`). With a paired-end library the reads of no pair belong to it (`-1 -2 -s`).
+
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
+| `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
 | `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
 | `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\\|`hq-mate-pairs`)}. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |

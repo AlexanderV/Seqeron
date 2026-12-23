@@ -71,7 +71,7 @@ public class AssemblyVelvetRemainderFuzzTests
             for (int run = 0; run < 2; run++)
             {
                 IReadOnlyList<string> got = null!;
-                Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, exp, mult, 0, lcut, 0, true, true, auto), $"seed {seed}");
+                Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, exp, mult, 0, lcut, null, true, auto, 0), $"seed {seed}");
                 CheckContigs(got, false);
                 if (first == null)
                     first = got;
@@ -97,8 +97,8 @@ public class AssemblyVelvetRemainderFuzzTests
             int k = new[] { 15, 19, 21, 25 }[rng.Next(4)];
             int mask = rng.Next(1, 4);
             IReadOnlyList<string> upper = null!, lower = null!;
-            Assert.DoesNotThrow(() => upper = SequenceAssembler.ResolveRepeatsWithLibraries(shorts, libs, k, null, cleanGraph: true, autoCoverageCutoff: true, longReads: longs), $"seed {seed}");
-            Assert.DoesNotThrow(() => lower = SequenceAssembler.ResolveRepeatsWithLibraries(shorts, libs, k, null, cleanGraph: true, autoCoverageCutoff: true, coverageMask: mask, longReads: longs), $"seed {seed}");
+            Assert.DoesNotThrow(() => upper = SequenceAssembler.ResolveRepeatsWithLibraries(shorts, libs, k, null, autoCoverageCutoff: true, coverageMask: 0, longReads: longs), $"seed {seed}");
+            Assert.DoesNotThrow(() => lower = SequenceAssembler.ResolveRepeatsWithLibraries(shorts, libs, k, null, autoCoverageCutoff: true, coverageMask: mask, longReads: longs), $"seed {seed}");
             CheckContigs(upper, false);
             CheckContigs(lower, true);
             Assert.That(lower.Select(c => c.ToUpperInvariant()).OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(upper.OrderBy(c => c, StringComparer.Ordinal)), $"the mask only changes the case, seed {seed}");

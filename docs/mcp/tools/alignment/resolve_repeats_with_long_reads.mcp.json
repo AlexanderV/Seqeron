@@ -20,7 +20,7 @@
       },
       "expectedCoverage": {
         "type": "number",
-        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov; needs velvetNodeGraph)."
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov)."
       },
       "shortReads": {
         "type": "array",
@@ -40,27 +40,31 @@
       },
       "coverageCutoff": {
         "type": "number",
-        "description": "Velvet -cov_cutoff (0 = off)."
+        "description": "Velvet -cov_cutoff. Omitted = not given (no removal, except that -exp_cov auto implies -cov_cutoff auto); 0 = no removal."
       },
       "cleanGraph": {
         "type": "boolean",
-        "description": "Run tip clipping, Tour Bus (correctGraph) and clipTipsHard before Rock Band (default false)."
-      },
-      "velvetNodeGraph": {
-        "type": "boolean",
-        "description": "Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, then the single Pebble round of run2.c); default true since R21a, false is an error (the earlier unitig-string model was retired)."
+        "description": "Velvet's graph cleaning (tip clipping, Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw graph."
       },
       "autoCoverageCutoff": {
         "type": "boolean",
-        "description": "Velvet -cov_cutoff auto when coverageCutoff is 0 (node graph only; -exp_cov auto without -cov_cutoff implies it in velvetg)."
+        "description": "Velvet -cov_cutoff auto when coverageCutoff is omitted. Omitted = on exactly when expectedCoverage is omitted (-exp_cov auto); false = never."
       },
       "coverageMask": {
         "type": "integer",
-        "description": "Velvet -coverage_mask (node graph only; default 0 = off): regions covered by fewer read positions are lower case."
+        "description": "Velvet -coverage_mask (default 1 as velvetg; 0 = off): regions covered by fewer read positions are lower case."
       },
       "velvethHashLength": {
         "type": "boolean",
         "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default true since R21a (false = k as given; an even k is then an error)."
+      },
+      "emulatePackagedVelvetgUnguardedRead": {
+        "type": "boolean",
+        "description": "The packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text."
+      },
+      "minPairCount": {
+        "type": "integer",
+        "description": "Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round."
       }
     },
     "required": [
@@ -98,9 +102,6 @@
     },
     {
       "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff/minContigLength/coverageCutoff, NaN longCoverageCutoff"
-    },
-    {
-      "message": "ArgumentException: velvetNodeGraph = false (the earlier unitig-string model was retired)"
     }
   ],
   "examples": [

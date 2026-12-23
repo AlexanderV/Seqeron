@@ -1,6 +1,6 @@
 # trim_read_pairs
 
-The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts. Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.
+The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), renaming. Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs and 330 demultiplexing / side-output runs, 0 differences.
 
 ## Overview
 
@@ -14,7 +14,7 @@ The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in
 
 ## Description
 
-The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts. Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.
+The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), renaming. Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs and 330 demultiplexing / side-output runs, 0 differences.
 
 ## Core Documentation Reference
 
@@ -25,36 +25,49 @@ The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads1` | array | Yes | Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true): objects {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee. |
-| `reads2` | array | No | Reads of read 2, same count and order as reads1; omit for single-end or interleaved input. |
+| `reads1` | array | Yes | Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee. |
+| `reads2` | array | No | Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input. |
 | `interleaved` | boolean | No | cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records; the output is interleaved too. (default: false) |
 | `adapters1` | array | No | Read 1 adapters as cutadapt options, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC notation as in trim_adapters). |
 | `adapters2` | array | No | Read 2 adapters as cutadapt options, each '-A SPEC', '-G SPEC' or '-B SPEC'. |
-| `adapterFiles` | array | No | {path, content} FASTA texts for the file: notation. |
+| `adapterFiles` | array | No | FASTA texts for the 'file:' notation: {path, content}. |
 | `errorRate` | number | No | Maximum error rate (cutadapt -e). (default: 0.1) |
 | `minOverlap` | integer | No | Minimum overlap (cutadapt -O). (default: 3) |
 | `times` | integer | No | Adapter removal rounds per read (--times); must be 1 with pairAdapters. (default: 1) |
 | `indels` | boolean | No | Allow indels (false = --no-indels). (default: true) |
 | `adapterWildcards` | boolean | No | IUPAC codes in adapters (false = -N). (default: true) |
 | `readWildcards` | boolean | No | IUPAC codes in reads (--match-read-wildcards). (default: false) |
-| `action` | string | No | cutadapt --action: trim (default), retain, mask, lowercase or none. |
+| `action` | string | No | cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'. |
 | `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool). (default: true) |
 | `pairAdapters` | boolean | No | cutadapt --pair-adapters: equal numbers of read 1 and read 2 adapters, the i-th pair must match together (best pair by summed score, then fewest summed errors). (default: false) |
-| `cut1` | array | No | cutadapt -u values for read 1 (at most two, not on the same end): positive = from the start, negative = from the end. |
+| `cut1` | array | No | cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end. |
 | `cut2` | array | No | cutadapt -U values for read 2. |
 | `nextSeqTrim` | integer | No | cutadapt --nextseq-trim cutoff (both reads). |
 | `qualityCutoff1` | string | No | cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'. |
-| `qualityCutoff2` | string | No | cutadapt -Q for read 2 (default: the same as -q; '0' = none). |
+| `qualityCutoff2` | string | No | cutadapt -Q for read 2 (default: the same as -q). |
 | `qualityBase` | integer | No | cutadapt --quality-base. (default: 33) |
 | `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last |N|). |
 | `trimN` | boolean | No | cutadapt --trim-n: remove flanking N. (default: false) |
-| `minLength` | string | No | cutadapt -m: 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty). |
-| `maxLength` | string | No | cutadapt -M, same notation. |
-| `maxN` | number | No | cutadapt --max-n: < 1 = fraction of the read length, otherwise a count. |
-| `maxExpectedErrors` | number | No | cutadapt --max-ee. |
+| `minLength` | string | No | cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty). |
+| `maxLength` | string | No | cutadapt -M: maximum length, same notation as minLength. |
+| `maxN` | number | No | cutadapt --max-n: a value < 1 is a fraction of the read length, otherwise a count. |
+| `maxExpectedErrors` | number | No | cutadapt --max-ee: maximum expected errors. |
 | `discardTrimmed` | boolean | No | cutadapt --discard-trimmed. (default: false) |
 | `discardUntrimmed` | boolean | No | cutadapt --discard-untrimmed. (default: false) |
-| `pairFilter` | string | No | cutadapt --pair-filter: any (default), both or first. |
+| `pairFilter` | string | No | cutadapt --pair-filter: 'any' (default), 'both' or 'first'. |
+| `adapterIndex` | boolean | No | cutadapt's adapter index for more than five anchored adapters (false = --no-index). Omitted: on when demultiplexing, off otherwise. |
+| `output` | string | No | cutadapt -o: output name or demultiplexing template ({name}, or {name1} and {name2}). |
+| `pairedOutput` | string | No | cutadapt -p: output name or template of read 2. |
+| `untrimmedOutput` | string | No | cutadapt --untrimmed-output. |
+| `untrimmedPairedOutput` | string | No | cutadapt --untrimmed-paired-output. |
+| `tooShortOutput` | string | No | cutadapt --too-short-output (needs minLength). |
+| `tooShortPairedOutput` | string | No | cutadapt --too-short-paired-output. |
+| `tooLongOutput` | string | No | cutadapt --too-long-output (needs maxLength). |
+| `tooLongPairedOutput` | string | No | cutadapt --too-long-paired-output. |
+| `infoFile` | boolean | No | cutadapt --info-file: return its text (read 1 of pairs). |
+| `restFile` | boolean | No | cutadapt --rest-file: return its text. |
+| `wildcardFile` | boolean | No | cutadapt --wildcard-file: return its text. |
+| `cutadapt44Scoring` | boolean | No | Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false. |
 
 ## Output Schema
 
@@ -63,13 +76,18 @@ The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in
 | `reads1[]` | object | Surviving read 1 records `{name, sequence, quality}`; for `interleaved` input the interleaved output (read 1, read 2, ...). |
 | `reads2[]` | object | Surviving read 2 records; `null` for single-end or interleaved input. |
 | `counts` | object | `input`, `output`, `withAdapter1`, `withAdapter2`, `tooShort`, `tooLong`, `tooManyN`, `tooManyExpectedErrors`, `discardedTrimmed`, `discardedUntrimmed` (pairs for paired input; the `read_counts` of cutadapt's JSON report). |
+| `files[]` | object | With output / side-output names: every file cutadapt would write, `{path, reads[]}` (empty files included). |
+| `infoText` | string | `--info-file` text (with infoFile). |
+| `restText` | string | `--rest-file` text (with restFile). |
+| `wildcardText` | string | `--wildcard-file` text (with wildcardFile). |
+
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 4001 | reads1 is null |
-| 4002 | interleaved together with reads2; read 1/2 count mismatch or odd interleaved list; names of an interleaved pair differ; adapter option not `-a/-g/-b` (read 1) or `-A/-G/-B` (read 2); `--pair-adapters` without pairs, with unequal adapter counts or with `times` > 1; read 2 options for single-end input; more than two `cut` values or two on one end; quality options without qualities; malformed cutadapt adapter notation |
+| 4002 | interleaved together with reads2; read 1/2 count mismatch or odd interleaved list; names of an interleaved pair differ; adapter option not `-a/-g/-b` (read 1) or `-A/-G/-B` (read 2); `--pair-adapters` without pairs, with unequal adapter counts or with `times` > 1; read 2 options for single-end input; more than two `cut` values or two on one end; quality options without qualities; malformed cutadapt adapter notation; output combinations cutadapt refuses ({name} in only one of output / pairedOutput, discardTrimmed or {name1} with pairAdapters when demultiplexing, one-sided paired side outputs, the same name twice, discardUntrimmed together with untrimmedOutput) |
 
 ## Examples
 

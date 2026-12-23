@@ -238,7 +238,7 @@ public static partial class SequenceAssembler
     /// read filtering; <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
     /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
     /// </summary>
-    /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
+    /// <param name="reads">Reads. Like SPAdes, each read is cut to its longest stretch of A/C/G/T (the first of equal length; any other symbol, e.g. N, ends a stretch).</param>
     /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; an explicit list is used as given, <see cref="SpadesDriverKSizes"/> applies the <c>k &lt; read length</c> rule of the driver).</param>
     /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
     /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
@@ -256,8 +256,46 @@ public static partial class SequenceAssembler
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
-        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
-        => AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        bool disableRepeatResolution = false)
+    {
+        if (disableRepeatResolution)
+            return AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
+
+        ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
+        var libraries = CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0);
+        if (reads == null || reads.Count == 0)
+            return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
+
+        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff);
+        var kSizesUsed = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode);
+        var kept = extended.Contigs.Select(c => c.Sequence).Where(c => c.Length >= minContigLength)
+            .Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
+            .OrderBy(c => c, StringComparer.Ordinal).ToList();
+        var folded = reads.Select(r => SpadesLongestValidRead(r)).ToList();
+        return CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizesUsed[^1], true));
+    }
+
+    /// <summary>
+    /// The read <c>spades-core</c> sees (<c>io::LongestValidWrap</c>, the <c>handle_Ns</c> readers of the binary read converter, ablab/spades v3.15.5 <c>common/io/reads/longest_valid_wrapper.hpp</c>):
+    /// the longest stretch of A, C, G and T (the first one of equal length), in upper case; every other symbol ends a stretch and the rest of the read is dropped. An empty string when there is no nucleotide.
+    /// </summary>
+    internal static string SpadesLongestValidRead(string? read) => SpadesLongestValidRead(read, out _);
+
+    private static string SpadesLongestValidRead(string? read, out int bestStart)
+    {
+        bestStart = 0;
+        if (string.IsNullOrEmpty(read)) return string.Empty;
+        int bestLength = 0, start = 0;
+        for (int i = 0; i <= read.Length; i++)
+        {
+            if (i < read.Length && SequenceCase.ToUpperAscii(read[i]) is 'A' or 'C' or 'G' or 'T') continue;
+            if (i - start > bestLength) { bestStart = start; bestLength = i - start; }
+            start = i + 1;
+        }
+
+        return bestLength == 0 ? string.Empty : FoldToAcgt(read.Substring(bestStart, bestLength));
+    }
 
     private static (AssemblyResult Result, SpadesRun? Run) AssembleSpadesCore(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage,
@@ -383,10 +421,14 @@ public static partial class SequenceAssembler
             return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
 
         var folded = new List<string>(reads.Count);
-        foreach (string? read in reads)
-            folded.Add(read == null ? string.Empty : FoldToAcgt(read));
+        var trims = new (int Left, int Right)[reads.Count];
+        for (int i = 0; i < reads.Count; i++)
+        {
+            folded.Add(SpadesLongestValidRead(reads[i], out int start));
+            if (folded[i].Length > 0) trims[i] = (start, reads[i].Length - start - folded[i].Length);        // an emptied read keeps no offsets (SingleRead())
+        }
 
-        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs);
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs, trims);
         var contigs = run.Contigs;
 
         var kept = contigs.Where(c => c.Length >= minContigLength)
@@ -396,7 +438,11 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>The final graph of a SPAdes k iteration run (the graph after <c>MismatchCorrection</c> of the last k) with the contigs of the last iteration and the read data the paired stages need.</summary>
-    private sealed record SpadesRun(IReadOnlyList<string> Contigs, SpadesGraph? Graph, IReadOnlyList<SpadesReadPairs>? ReadPairs, int ReadLength, int LastK);
+    private sealed record SpadesRun(IReadOnlyList<string> Contigs, SpadesGraph? Graph, IReadOnlyList<SpadesReadPairs>? ReadPairs, int ReadLength, int LastK)
+    {
+        /// <summary>The reads of the single-read library (in no pair and no library's single file), folded like the graph input.</summary>
+        public IReadOnlyList<string> SingleReads { get; init; } = Array.Empty<string>();
+    }
 
     /// <summary>
     /// The k loop of <c>spades.py</c> over <c>spades-core</c> (<c>spades_iteration_stage.py</c>): per k the config substitutions of the driver are applied:
@@ -406,15 +452,18 @@ public static partial class SequenceAssembler
     private static SpadesRun RunSpadesIterations(
         IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
         SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default,
-        IReadOnlyList<string>? trustedContigs = null)
+        IReadOnlyList<string>? trustedContigs = null, IReadOnlyList<(int Left, int Right)>? trims = null)
     {
         var cfg = SpadesConfig.Create(careful, options, mode);
-        var readPairs = BuildSpadesReadPairs(folded, libraries);
+        var readPairs = BuildSpadesReadPairs(folded, libraries, trims);
+        var (librarySingles, singleReads) = SpadesUnpairedReads(folded, libraries);
+        if (readPairs != null)
+            readPairs = readPairs.Select((p, i) => p with { SingleNucleotides = librarySingles[i].Sum(r => (long)r.Length), SingleMaxLength = librarySingles[i].Count == 0 ? 0 : librarySingles[i].Max(r => r.Length) }).ToList();
         folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);
-        int nonEmpty = folded.Count(r => r.Length > 0);
-        double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
+        // dataset.aRL = total_nucls / read_count: every read of the graph-constructable libraries counts, also one that is empty after the N trimming
+        double averageReadLength = folded.Count == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
         IReadOnlyList<string> contigs = Array.Empty<string>();
         SpadesGraph? graph = null;
         for (int i = 0; i < kSizes.Count; i++)
@@ -447,7 +496,7 @@ public static partial class SequenceAssembler
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]);
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleReads = singleReads };
     }
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>

@@ -6,27 +6,27 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.RunCutadaptPipeline",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L107",
-  "description": "The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts. Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.",
+  "description": "The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), renaming. Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs and 330 demultiplexing / side-output runs, 0 differences.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "reads1": {
         "type": "array",
-        "description": "Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true): objects {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.",
+        "description": "Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.",
         "items": {
           "type": "object"
         }
       },
       "reads2": {
         "type": "array",
-        "description": "Reads of read 2, same count and order as reads1; omit for single-end or interleaved input.",
+        "description": "Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input.",
         "items": {
           "type": "object"
         }
       },
       "interleaved": {
         "type": "boolean",
-        "description": "cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records; the output is interleaved too.",
+        "description": "cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records.",
         "default": false
       },
       "adapters1": {
@@ -45,58 +45,58 @@
       },
       "adapterFiles": {
         "type": "array",
-        "description": "{path, content} FASTA texts for the file: notation.",
+        "description": "FASTA texts for the 'file:' notation: {path, content}.",
         "items": {
           "type": "object"
         }
       },
       "errorRate": {
         "type": "number",
-        "description": "Maximum error rate (cutadapt -e).",
+        "description": "Maximum error rate (cutadapt -e, default 0.1).",
         "default": 0.1
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum overlap (cutadapt -O).",
+        "description": "Minimum overlap (cutadapt -O, default 3).",
         "default": 3
       },
       "times": {
         "type": "integer",
-        "description": "Adapter removal rounds per read (--times); must be 1 with pairAdapters.",
+        "description": "Adapter removal rounds per read (--times, default 1).",
         "default": 1
       },
       "indels": {
         "type": "boolean",
-        "description": "Allow indels (false = --no-indels).",
+        "description": "Allow indels (default true; false = --no-indels).",
         "default": true
       },
       "adapterWildcards": {
         "type": "boolean",
-        "description": "IUPAC codes in adapters (false = -N).",
+        "description": "Interpret IUPAC codes in adapters (default true; false = -N).",
         "default": true
       },
       "readWildcards": {
         "type": "boolean",
-        "description": "IUPAC codes in reads (--match-read-wildcards).",
+        "description": "Interpret IUPAC codes in reads (--match-read-wildcards).",
         "default": false
       },
       "action": {
         "type": "string",
-        "description": "cutadapt --action: trim (default), retain, mask, lowercase or none."
+        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'."
       },
       "kmerHeuristic": {
         "type": "boolean",
-        "description": "cutadapt's k-mer pre-filter (default true = the real tool).",
+        "description": "cutadapt's k-mer pre-filter (default true).",
         "default": true
       },
       "pairAdapters": {
         "type": "boolean",
-        "description": "cutadapt --pair-adapters: equal numbers of read 1 and read 2 adapters, the i-th pair must match together (best pair by summed score, then fewest summed errors).",
+        "description": "cutadapt --pair-adapters (paired input, equal numbers of read 1 and read 2 adapters, times = 1).",
         "default": false
       },
       "cut1": {
         "type": "array",
-        "description": "cutadapt -u values for read 1 (at most two, not on the same end): positive = from the start, negative = from the end.",
+        "description": "cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end.",
         "items": {
           "type": "integer"
         }
@@ -118,11 +118,11 @@
       },
       "qualityCutoff2": {
         "type": "string",
-        "description": "cutadapt -Q for read 2 (default: the same as -q; '0' = none)."
+        "description": "cutadapt -Q for read 2 (default: the same as -q)."
       },
       "qualityBase": {
         "type": "integer",
-        "description": "cutadapt --quality-base.",
+        "description": "cutadapt --quality-base (default 33).",
         "default": 33
       },
       "length": {
@@ -136,19 +136,19 @@
       },
       "minLength": {
         "type": "string",
-        "description": "cutadapt -m: 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty)."
+        "description": "cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty)."
       },
       "maxLength": {
         "type": "string",
-        "description": "cutadapt -M, same notation."
+        "description": "cutadapt -M: maximum length, same notation as minLength."
       },
       "maxN": {
         "type": "number",
-        "description": "cutadapt --max-n: < 1 = fraction of the read length, otherwise a count."
+        "description": "cutadapt --max-n: a value < 1 is a fraction of the read length, otherwise a count."
       },
       "maxExpectedErrors": {
         "type": "number",
-        "description": "cutadapt --max-ee."
+        "description": "cutadapt --max-ee: maximum expected errors."
       },
       "discardTrimmed": {
         "type": "boolean",
@@ -162,7 +162,63 @@
       },
       "pairFilter": {
         "type": "string",
-        "description": "cutadapt --pair-filter: any (default), both or first."
+        "description": "cutadapt --pair-filter: 'any' (default), 'both' or 'first'."
+      },
+      "adapterIndex": {
+        "type": "boolean",
+        "description": "cutadapt's adapter index for more than five anchored adapters (false = --no-index). Omitted: on when demultiplexing, off otherwise."
+      },
+      "output": {
+        "type": "string",
+        "description": "cutadapt -o: output name or demultiplexing template ({name}, or {name1} and {name2})."
+      },
+      "pairedOutput": {
+        "type": "string",
+        "description": "cutadapt -p: output name or template of read 2."
+      },
+      "untrimmedOutput": {
+        "type": "string",
+        "description": "cutadapt --untrimmed-output."
+      },
+      "untrimmedPairedOutput": {
+        "type": "string",
+        "description": "cutadapt --untrimmed-paired-output."
+      },
+      "tooShortOutput": {
+        "type": "string",
+        "description": "cutadapt --too-short-output (needs minLength)."
+      },
+      "tooShortPairedOutput": {
+        "type": "string",
+        "description": "cutadapt --too-short-paired-output."
+      },
+      "tooLongOutput": {
+        "type": "string",
+        "description": "cutadapt --too-long-output (needs maxLength)."
+      },
+      "tooLongPairedOutput": {
+        "type": "string",
+        "description": "cutadapt --too-long-paired-output."
+      },
+      "infoFile": {
+        "type": "boolean",
+        "description": "cutadapt --info-file: return its text (read 1 of pairs).",
+        "default": false
+      },
+      "restFile": {
+        "type": "boolean",
+        "description": "cutadapt --rest-file: return its text.",
+        "default": false
+      },
+      "wildcardFile": {
+        "type": "boolean",
+        "description": "cutadapt --wildcard-file: return its text.",
+        "default": false
+      },
+      "cutadapt44Scoring": {
+        "type": "boolean",
+        "description": "Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.",
+        "default": false
       }
     },
     "required": [
@@ -186,6 +242,22 @@
       "counts": {
         "type": "object",
         "description": "input, output, withAdapter1, withAdapter2, tooShort, tooLong, tooManyN, tooManyExpectedErrors, discardedTrimmed, discardedUntrimmed (pairs for paired input)."
+      },
+      "files": {
+        "type": "array",
+        "description": "With output / side-output names: every file cutadapt would write, `{path, reads[]}` (empty files included)."
+      },
+      "infoText": {
+        "type": "string",
+        "description": "`--info-file` text (with infoFile)."
+      },
+      "restText": {
+        "type": "string",
+        "description": "`--rest-file` text (with restFile)."
+      },
+      "wildcardText": {
+        "type": "string",
+        "description": "`--wildcard-file` text (with wildcardFile)."
       }
     }
   }
