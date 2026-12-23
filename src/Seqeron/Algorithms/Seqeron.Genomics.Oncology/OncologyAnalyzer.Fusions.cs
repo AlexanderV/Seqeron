@@ -123,6 +123,9 @@ public static partial class OncologyAnalyzer
     /// <param name="LargeAnchorSupport">STAR-Fusion <c>LargeAnchorSupport</c> column (<c>YES_LDAS</c> = true, <c>NO_LDAS</c> = false). <c>null</c> (not supplied) behaves as in the Perl tool, where an undefined value does not match <c>/YES/i</c>, i.e. as "no long double anchor support".</param>
     /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string (e.g. <c>chr17:57161363:-</c>); with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
     /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string.</param>
+    /// <param name="Annotations">Optional FusionAnnotator <c>annots</c> column (e.g. <c>["Mitelman","INTRACHROMOSOMAL[chr17:22.16Mb]"]</c>); read by the annotation filter (<see cref="ExamineFusionPrediction"/>) and the RT-artifact free-pass rule. <c>null</c> = not annotated.</param>
+    /// <param name="LeftBreakDinuc">STAR-Fusion <c>LeftBreakDinuc</c> (donor-side genomic dinucleotide at the breakpoint, e.g. <c>GT</c>; <c>?</c> when there are no junction reads); read by <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>. <c>null</c> = not supplied.</param>
+    /// <param name="RightBreakDinuc">STAR-Fusion <c>RightBreakDinuc</c> (acceptor side, e.g. <c>AG</c>).</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -138,7 +141,10 @@ public static partial class OncologyAnalyzer
         bool NonReferenceSplice = false,
         bool? LargeAnchorSupport = null,
         string? LeftBreakpoint = null,
-        string? RightBreakpoint = null);
+        string? RightBreakpoint = null,
+        string? Annotations = null,
+        string? LeftBreakDinuc = null,
+        string? RightBreakDinuc = null);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -186,6 +192,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ApplyArribaMarginalReadThrough">Apply Arriba <c>marginal_read_through</c> to candidates that carry <see cref="FusionCandidate.Geometry"/>.</param>
     /// <param name="RequireLdas">STAR-Fusion <c>--require_LDAS</c> (default 1): a candidate without spanning fragments (<c>S &lt; 0.5</c>) must have <see cref="FusionCandidate.LargeAnchorSupport"/> = true. <c>--max_sensitivity</c> sets it to 0.</param>
     /// <param name="SingleFusionPerBreakpoint">STAR-Fusion default (<c>--no_single_fusion_per_breakpoint</c> turns it off): only the best-scoring fusion per (<see cref="FusionCandidate.LeftBreakpoint"/>, <see cref="FusionCandidate.RightBreakpoint"/>) is kept.</param>
+    /// <param name="ApplyAnnotationFilter">STAR-Fusion default (<c>--no_annotation_filter</c> turns it off): <c>FusionFilter/util/filter_by_annotation_rules.pl</c> with the CTAT human <c>AnnotFilterRule::examine_fusion_prediction</c> (<see cref="ExamineFusionPrediction"/>). Without <see cref="FusionCandidate.Annotations"/> the name/breakpoint rules (chrM, HLA, IG pairs) still act.</param>
+    /// <param name="ApplyRtArtifactFilter">STAR-Fusion default (<c>--no_RT_artifact_filter</c> turns it off): <c>util/filter_likely_RT_artifacts.pl</c>, see <see cref="FilterLikelyRtArtifacts"/>. Candidates without <see cref="FusionCandidate.LeftBreakDinuc"/>/<see cref="FusionCandidate.RightBreakDinuc"/> cannot be evaluated and are kept.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -198,12 +206,15 @@ public static partial class OncologyAnalyzer
         bool ApplyArribaMarginalReadThrough = false,
         int MinNovelJunctionSupport = DefaultMinNovelJunctionSupport,
         bool RequireLdas = true,
-        bool SingleFusionPerBreakpoint = true)
+        bool SingleFusionPerBreakpoint = true,
+        bool ApplyAnnotationFilter = true,
+        bool ApplyRtArtifactFilter = true)
     {
         /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
         public FusionFilterOptions()
             : this(0, DefaultMinFfpm, DefaultMaxPromiscuity, DefaultMinPctDominantPromiscuity,
-                MinNovelJunctionSupport: DefaultMinNovelJunctionSupport, RequireLdas: true, SingleFusionPerBreakpoint: true)
+                MinNovelJunctionSupport: DefaultMinNovelJunctionSupport, RequireLdas: true, SingleFusionPerBreakpoint: true,
+                ApplyAnnotationFilter: true, ApplyRtArtifactFilter: true)
         {
         }
     }
@@ -505,14 +516,19 @@ public static partial class OncologyAnalyzer
     /// <item><description><c>J = 0 &amp;&amp; S &lt; min_spanning_frags_only</c> → filtered.</description></item>
     /// <item><description><c>S = 0 &amp;&amp; require_LDAS &amp;&amp; no long double anchor support</c> → filtered (<see cref="FusionFilterOptions.RequireLdas"/>, default on; a missing <see cref="FusionCandidate.LargeAnchorSupport"/> counts as "no support", as in the Perl tool).</description></item>
     /// <item><description><c>select_highest_scoring_fusion_per_breakpoint</c>: among fusions sharing <see cref="FusionCandidate.LeftBreakpoint"/>/<see cref="FusionCandidate.RightBreakpoint"/> only the best-scoring survives (<see cref="FusionFilterOptions.SingleFusionPerBreakpoint"/>).</description></item>
-    /// <item><description>Optional paralog oracle, then Arriba <c>min_support</c> / <c>marginal_read_through</c> when enabled.</description></item>
-    /// <item><description>Promiscuity: a gene with more than <c>max_promiscuity</c> distinct partners (re-counted by 100 kb loci when
+    /// <item><description><c>blast_filter.pl</c> sort (4*J+S, J+S for non-reference splices; name), then the optional paralog oracle, then Arriba <c>min_support</c> / <c>marginal_read_through</c> when enabled.</description></item>
+    /// <item><description><c>promiscuity_filter.pl</c> sort (4*J+S, name), then promiscuity: a gene with more than <c>max_promiscuity</c> distinct partners (re-counted by 100 kb loci when
     /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
     /// and any pair still promiscuous afterwards.</description></item>
-    /// <item><description>FFPM: with a fragment total, <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) must reach <c>min_FFPM</c>.</description></item>
+    /// <item><description>FFPM column: <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) when a fragment total is given.</description></item>
+    /// <item><description>Annotation filter (<see cref="ExamineFusionPrediction"/>, <see cref="FusionFilterOptions.ApplyAnnotationFilter"/>, default on).</description></item>
+    /// <item><description>RT-artifact filter (<see cref="FilterLikelyRtArtifacts"/>, <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>, default on; skipped when no candidate carries dinucleotides). It re-orders by junction reads.</description></item>
+    /// <item><description><c>min_FFPM</c>: with a fragment total, FFPM must reach <c>min_FFPM</c>.</description></item>
     /// </list>
-    /// J is junction reads (split reads of both partners), S the discordant (spanning) fragments. Results are ordered by the
-    /// STAR-Fusion score <c>J*4 + S</c> (descending), then by <c>sort_fusions</c> tie-breaks (breakpoints descending, fusion name ascending).
+    /// J is junction reads (split reads of both partners), S the discordant (spanning) fragments. Results are in the order of the last
+    /// reordering stage: <c>promiscuity_filter.pl</c> (4*J+S descending, fusion name ascending, ties in reverse input order) or, when the RT-artifact filter runs,
+    /// junction reads descending. The <c>sort_fusions</c> order (score <c>J*4 + S</c> with the non-reference penalty, breakpoints descending) governs only the
+    /// early stages (which fusion survives per breakpoint).
     /// Reading frame: <see cref="FusionCandidate.FusionPeptide"/> via <see cref="ClassifyFusionPeptide"/> when given; else the
     /// breakpoint site (a 5' breakpoint in a 5'UTR, non-coding exon or intergenic region → <see cref="FusionReadingFrame.Unknown"/>,
     /// Arriba <c>.</c>; in the 5' gene's 3'UTR → <see cref="FusionReadingFrame.StopCodon"/>; a 3' breakpoint in the 3'UTR →
@@ -520,7 +536,7 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     /// <param name="candidates">Candidate breakpoints with per-class supporting-read counts.</param>
     /// <param name="thresholds">Optional support thresholds; defaults to STAR-Fusion defaults.</param>
-    /// <returns>Detected fusions ordered by descending score.</returns>
+    /// <returns>Detected fusions in STAR-Fusion output order (see remarks).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="candidates"/> is null.</exception>
     /// <exception cref="ArgumentException">A candidate has a negative supporting-read count.</exception>
     public static IReadOnlyList<FusionCall> DetectFusions(
@@ -579,6 +595,9 @@ public static partial class OncologyAnalyzer
             passing = SelectHighestScoringPerBreakpoint(passing);
         }
 
+        // blast_filter.pl: its own sort (4*J+S for reference splices, J+S otherwise; fusion name) precedes the paralog test.
+        passing = ReverseSortByScoreThenName(passing, f => (f.Candidate.NonReferenceSplice ? 1 : 4) * f.J + f.S, f => f.Candidate);
+
         var afterFilters = new List<(FusionCandidate Candidate, int J, int S)>();
         foreach (var (candidate, j, s) in passing)
         {
@@ -601,22 +620,43 @@ public static partial class OncologyAnalyzer
             afterFilters.Add((candidate, j, s));
         }
 
+        // promiscuity_filter.pl: sort 4*J+S (no non-reference penalty), fusion name; the filter preserves this order.
+        afterFilters = ReverseSortByScoreThenName(afterFilters, f => 4 * f.J + f.S, f => f.Candidate);
         var kept = RemovePromiscuousFusions(afterFilters, o);
-        var calls = new List<(FusionCandidate Candidate, FusionCall Call)>(kept.Count);
+
+        // STAR-Fusion driver: FFPM column, FusionAnnotator, annotation filter, RT-artifact filter, then min_FFPM.
         bool computeFfpm = o.TotalRnaSeqFragments > 0;
+        var rows = new List<(FusionCandidate Candidate, int J, int S, double Ffpm)>(kept.Count);
         foreach (var (candidate, j, s) in kept)
         {
-            double ffpm = double.NaN;
-            if (computeFfpm)
+            double ffpm = computeFfpm
+                ? ComputeFfpmTerm(j, o.TotalRnaSeqFragments) + ComputeFfpmTerm(s, o.TotalRnaSeqFragments)
+                : double.NaN;
+            rows.Add((candidate, j, s, ffpm));
+        }
+
+        if (o.ApplyAnnotationFilter)
+        {
+            rows = rows.Where(r => ExamineFusionPrediction(
+                r.Candidate.Gene5Prime + "--" + r.Candidate.Gene3Prime, r.Candidate.Annotations,
+                r.Candidate.LeftBreakpoint, r.Candidate.RightBreakpoint) is null).ToList();
+        }
+
+        // Without any dinucleotide column the Perl script cannot run (DelimParser confesses); the stage is then skipped, order included.
+        if (o.ApplyRtArtifactFilter && rows.Any(r => r.Candidate.LeftBreakDinuc is not null && r.Candidate.RightBreakDinuc is not null))
+        {
+            rows = FilterLikelyRtArtifacts(rows, r => r.Candidate, r => r.J, o.JunctionReadsException);
+        }
+
+        var calls = new List<FusionCall>(rows.Count);
+        foreach (var (candidate, j, s, ffpm) in rows)
+        {
+            if (computeFfpm && o.MinFfpm > 0 && ffpm < o.MinFfpm)
             {
-                ffpm = ComputeFfpmTerm(j, o.TotalRnaSeqFragments) + ComputeFfpmTerm(s, o.TotalRnaSeqFragments);
-                if (o.MinFfpm > 0 && ffpm < o.MinFfpm)
-                {
-                    continue;
-                }
+                continue;
             }
 
-            calls.Add((candidate, new FusionCall(
+            calls.Add(new FusionCall(
                 candidate.Gene5Prime,
                 candidate.Gene3Prime,
                 j,
@@ -627,10 +667,164 @@ public static partial class OncologyAnalyzer
                 ffpm,
                 candidate.Geometry is { IsReadThrough: true },
                 candidate.LeftBreakpoint,
-                candidate.RightBreakpoint)));
+                candidate.RightBreakpoint));
         }
 
-        return SortFusions(calls, x => (x.Candidate, x.Call.Score)).Select(x => x.Call).ToArray();
+        return calls;
+    }
+
+    private static readonly string[] AnnotFreePassTags =
+        { "Mitelman", "chimerdb_omim", "chimerdb_pubmed", "ChimerKB", "ChimerPub", "HaasMedCancer" };
+
+    private static readonly string[] AnnotRedHerringTags =
+        { "GTEx_recurrent_StarF2019", "BodyMap", "DGD_PARALOGS", "HGNC_GENEFAM", "Greger_Normal", "Babiceanu_Normal", "ConjoinG" };
+
+    /// <summary>
+    /// CTAT human fusion library <c>AnnotFilterRule::examine_fusion_prediction</c> (Dec152026 release of <c>AnnotFilterRule.pm</c>),
+    /// as run by FusionFilter <c>util/filter_by_annotation_rules.pl</c>. Returns <c>null</c> to retain the fusion, else the
+    /// <c>"; "</c>-joined rejection reasons exactly as the Perl sub builds them.
+    /// </summary>
+    /// <remarks>
+    /// A non-empty (and not <c>"0"</c>) <paramref name="annotations"/> that contains any free-pass tag (Mitelman, chimerdb_omim,
+    /// chimerdb_pubmed, ChimerKB, ChimerPub, HaasMedCancer; unanchored substring match) retains the fusion immediately. Otherwise the
+    /// red-herring tags found (GTEx_recurrent_StarF2019, BodyMap, DGD_PARALOGS, HGNC_GENEFAM, Greger_Normal, Babiceanu_Normal, ConjoinG),
+    /// a <c>chrM:</c> breakpoint (case-insensitive), <c>HLA</c> in the name and an <c>IG[HKVL]--IG[HKVL]</c> pair each add a reason.
+    /// </remarks>
+    /// <param name="fusionName"><c>#FusionName</c> (<c>GeneA--GeneB</c>).</param>
+    /// <param name="annotations">FusionAnnotator <c>annots</c> column; null = none.</param>
+    /// <param name="leftBreakpoint"><c>LeftBreakpoint</c> (<c>chr:pos:strand</c>); null = unknown.</param>
+    /// <param name="rightBreakpoint"><c>RightBreakpoint</c>; null = unknown.</param>
+    public static string? ExamineFusionPrediction(
+        string fusionName, string? annotations, string? leftBreakpoint, string? rightBreakpoint)
+    {
+        ArgumentNullException.ThrowIfNull(fusionName);
+        var reasons = new List<string>();
+
+        // Perl truthiness: undef, "" and "0" are false.
+        if (!string.IsNullOrEmpty(annotations) && annotations != "0")
+        {
+            foreach (string tag in AnnotFreePassTags)
+            {
+                if (annotations.Contains(tag, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+            }
+
+            var flags = AnnotRedHerringTags.Where(t => annotations.Contains(t, StringComparison.Ordinal)).ToList();
+            if (flags.Count > 0)
+            {
+                reasons.Add("possible red herring as found in: " + string.Join(",", flags));
+            }
+        }
+
+        if ((leftBreakpoint?.Contains("chrM:", StringComparison.OrdinalIgnoreCase) ?? false)
+            || (rightBreakpoint?.Contains("chrM:", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            reasons.Add("involves a mitochondrial gene");
+        }
+
+        if (fusionName.Contains("HLA", StringComparison.Ordinal))
+        {
+            reasons.Add("involves HLA gene");
+        }
+
+        // my ($geneA, $geneB) = split(/--/, $fusion_name);
+        string[] parts = fusionName.Split("--");
+        if (parts.Length >= 2 && IsImmunoglobulinPrefix(parts[0]) && IsImmunoglobulinPrefix(parts[1]))
+        {
+            reasons.Add("immunoglobulin gene rearrangement");
+        }
+
+        return reasons.Count > 0 ? string.Join("; ", reasons) : null;
+    }
+
+    private static bool IsImmunoglobulinPrefix(string gene)
+        => gene.Length >= 3 && gene.StartsWith("IG", StringComparison.Ordinal) && "HKVL".Contains(gene[2]);
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"\b(Mitelman|chimerdb_omim|chimerdb_pubmed|ChimerKB|ChimerPub|HaasMedCancer)\b",
+        System.Text.RegularExpressions.RegexOptions.ECMAScript)]
+    private static partial System.Text.RegularExpressions.Regex RtFreePassRegex();
+
+    /// <summary>
+    /// STAR-Fusion <c>util/filter_likely_RT_artifacts.pl</c>: removes fusions whose breakpoints are not flanked by a canonical splice
+    /// dinucleotide pair (<c>LeftBreakDinuc + RightBreakDinuc</c> in GTAG, GCAG, ATAC), which are likely reverse-transcriptase template-switch artifacts.
+    /// </summary>
+    /// <remarks>
+    /// Rows are sorted by <c>JunctionReadCount</c> descending (<c>reverse sort</c> of a stable ascending sort, so ties come out in reverse
+    /// input order); that order is also the output order. A row passes when the dinucleotide combination is canonical, the fusion name contains
+    /// <c>@</c> (IGH/IGL super-loci), the annotations contain a free-pass tag as a whole word, the name matches <c>IGH|DUX4</c>, or the
+    /// <c>AnnotFilterRule</c> junction-reads exception (<see cref="HasJunctionReadsException"/>) applies. A failing row is dropped, and every later
+    /// row of the same fusion name is dropped too unless that name already passed (<c>%failed</c>/<c>%passed</c>). A row without both dinucleotides cannot
+    /// be tested (the Perl columns always exist; <c>?</c> is its value for "no breakpoint reads") and is kept as a pass.
+    /// </remarks>
+    /// <typeparam name="T">Row type.</typeparam>
+    /// <param name="rows">Rows in pipeline order.</param>
+    /// <param name="candidate">Selector of the candidate record.</param>
+    /// <param name="junctionReadCount">Selector of <c>JunctionReadCount</c>.</param>
+    /// <param name="junctionReadsException">Optional override of the AnnotFilterRule exception (see <see cref="FusionFilterOptions.JunctionReadsException"/>).</param>
+    /// <returns>The passing rows, junction-read-count descending.</returns>
+    public static List<T> FilterLikelyRtArtifacts<T>(
+        IEnumerable<T> rows,
+        Func<T, FusionCandidate> candidate,
+        Func<T, int> junctionReadCount,
+        Func<string, bool>? junctionReadsException = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(junctionReadCount);
+
+        List<T> sorted = rows.OrderBy(junctionReadCount).ToList();
+        sorted.Reverse();
+
+        var passed = new HashSet<string>(StringComparer.Ordinal);
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<T>();
+        foreach (T row in sorted)
+        {
+            FusionCandidate c = candidate(row);
+            string name = c.Gene5Prime + "--" + c.Gene3Prime;
+            if (failed.Contains(name))
+            {
+                continue;
+            }
+
+            bool pass = c.LeftBreakDinuc is null || c.RightBreakDinuc is null
+                || (c.LeftBreakDinuc.ToUpperInvariant() + c.RightBreakDinuc.ToUpperInvariant()) is "GTAG" or "GCAG" or "ATAC"
+                || name.Contains('@', StringComparison.Ordinal)
+                || (c.Annotations is not null && RtFreePassRegex().IsMatch(c.Annotations))
+                || name.Contains("IGH", StringComparison.Ordinal) || name.Contains("DUX4", StringComparison.Ordinal)
+                || (junctionReadsException?.Invoke(name) ?? HasJunctionReadsException(name));
+
+            if (pass)
+            {
+                passed.Add(name);
+                result.Add(row);
+            }
+            else if (!passed.Contains(name))
+            {
+                failed.Add(name);
+            }
+        }
+
+        return result;
+    }
+
+    // Perl `reverse sort { score <=> score || $b->{fusion_name} cmp $a->{fusion_name} }` (blast_filter.pl, promiscuity_filter.pl):
+    // stable ascending sort (score, name descending), reversed => score descending, name ascending, ties in reverse input order.
+    private static List<T> ReverseSortByScoreThenName<T>(IEnumerable<T> items, Func<T, double> score, Func<T, FusionCandidate> candidate)
+    {
+        var comparer = Comparer<T>.Create((x, y) =>
+        {
+            int c = score(x).CompareTo(score(y));
+            if (c != 0) return c;
+            FusionCandidate a = candidate(x), b = candidate(y);
+            return string.CompareOrdinal(b.Gene5Prime + "--" + b.Gene3Prime, a.Gene5Prime + "--" + a.Gene3Prime);
+        });
+        List<T> sorted = items.OrderBy(x => x, comparer).ToList();
+        sorted.Reverse();
+        return sorted;
     }
 
     /// <summary>

@@ -659,7 +659,11 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
                 var calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(e.MinJ, e.MinSum, e.MinSpan), options);
                 string actual = string.Join(";", calls.Select(c =>
                     $"{c.Gene5Prime}--{c.Gene3Prime}|{c.LeftBreakpoint}|{c.RightBreakpoint}=" + c.Score.ToString(CultureInfo.InvariantCulture)));
-                Assert.That(actual, Is.EqualTo(e.Expected),
+                // The oracle lists the sort_fusions order, i.e. the order of the STAR-Fusion.filter stage. The final output order is that of
+                // promiscuity_filter.pl (score 4J+S without the non-reference penalty, then name; A1-8), which is locked by
+                // DetectFusions_MatchesStarFusionPerlPipelineOrder_*; here the surviving set and the scores are compared.
+                Assert.That(actual.Split(';').OrderBy(x => x, StringComparer.Ordinal),
+                    Is.EqualTo(e.Expected.Split(';').OrderBy(x => x, StringComparer.Ordinal)),
                     $"set={e.Set} min_J={e.MinJ} min_sum={e.MinSum} min_span={e.MinSpan} LDAS={e.RequireLdas} single={e.Single}");
             }
         });
@@ -716,6 +720,540 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         Assert.That(calls.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "A", "E" }));
         var keep = new OncologyAnalyzer.FusionFilterOptions(SingleFusionPerBreakpoint: false);
         Assert.That(OncologyAnalyzer.DetectFusions(new[] { worse, best, noKey }, null, keep), Has.Count.EqualTo(3));
+    }
+
+    #endregion
+    #region AnnotFilterRule / RT-artifact filter / pipeline order (Perl originals, A1-3/A1-4/A1-8)
+
+    // Produced by executing the ORIGINAL Perl: AnnotFilterRule::examine_fusion_prediction (CTAT AnnotFilterRule.Dec152026.pm),
+    // the main loop of STAR-Fusion util/filter_likely_RT_artifacts.pl, the sort statements of FusionFilter util/blast_filter.pl and
+    // util/promiscuity_filter.pl, remove_promiscuous_fusions, and the STAR-Fusion.filter subs (perl 5.38.2); inputs are random.
+    // "UNDEF" = Perl undef.
+
+    private static readonly (string Name, string Annots, string Left, string Right, string Expected)[] PerlAnnotCases =
+    {
+        ("HLA-A--B", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "UNDEF", "chr1:1:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves HLA gene"),
+        ("A--B", "[\"INTRACHROMOSOMAL\"]", "CHRM:5:-", "CHRM:5:-", "involves a mitochondrial gene"),
+        ("X", "[\"BodyMap\",\"ConjoinG\"]", "chrMx:5", "chrMx:5", "possible red herring as found in: BodyMap,ConjoinG"),
+        ("A--IGLL5", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "CHRM:5:-", "chr1:1:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves a mitochondrial gene"),
+        ("HLA-A--B", "[\"ChimerPub\",\"BodyMap\"]", "UNDEF", "CHRM:5:-", "PASS"),
+        ("IGH-- ", "[\"INTRACHROMOSOMAL\"]", "chrMx:5", "CHRM:5:-", "involves a mitochondrial gene"),
+        ("HLA-A--B", "[\"INTRACHROMOSOMAL\"]", "chr2:9:+", "chr1:1:+", "involves HLA gene"),
+        ("B--HLA-C", "0", "chrMx:5", "chr2:9:+", "involves HLA gene"),
+        ("IGL--IGK", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chr2:9:+", "chrMx:5", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; immunoglobulin gene rearrangement"),
+        ("X", "[\"xMitelmanx\"]", "chrMx:5", "chrMx:5", "PASS"),
+        ("IGH-- ", "[\"INTRACHROMOSOMAL\"]", "chrMx:5", "chr1:1:+", "PASS"),
+        ("IGHV1--IGKC", "[\"INTRACHROMOSOMAL\"]", "UNDEF", "UNDEF", "immunoglobulin gene rearrangement"),
+        ("B--HLA-C", "[\"xMitelmanx\"]", "chrM:5:-", "chr1:1:+", "PASS"),
+        ("IGL--IGK", "UNDEF", "CHRM:5:-", "chrMx:5", "involves a mitochondrial gene; immunoglobulin gene rearrangement"),
+        ("A--IGLL5", "[\"ChimerPub\",\"BodyMap\"]", "CHRM:5:-", "chrM:5:-", "PASS"),
+        ("IG--IGH", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "CHRM:5:-", "chr2:9:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves a mitochondrial gene"),
+        ("IG--IGH", "[\"BodyMap\",\"ConjoinG\"]", "chr1:1:+", "chrMx:5", "possible red herring as found in: BodyMap,ConjoinG"),
+        ("IGH--CRLF2", "[\"Mitelman\"]", "chr1:1:+", "CHRM:5:-", "PASS"),
+        ("A--IGLL5", "[\"xMitelmanx\"]", "UNDEF", "chr2:9:+", "PASS"),
+        ("X", "0", "CHRM:5:-", "chrMx:5", "involves a mitochondrial gene"),
+        ("HLA-A--B", "UNDEF", "chr2:9:+", "chrMx:5", "involves HLA gene"),
+        ("X", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chr2:9:+", "UNDEF", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal"),
+        ("IGH--CRLF2", "0", "chr1:1:+", "CHRM:5:-", "involves a mitochondrial gene"),
+        ("X", "0", "chrM:5:-", "chr1:1:+", "involves a mitochondrial gene"),
+        ("HLA-A--B", "[\"BodyMap\"]", "UNDEF", "chr2:9:+", "possible red herring as found in: BodyMap; involves HLA gene"),
+        ("X", "[\"INTRACHROMOSOMAL\"]", "CHRM:5:-", "UNDEF", "involves a mitochondrial gene"),
+        ("IGHV1--IGKC", "[\"Mitelman\"]", "chrMx:5", "chr1:1:+", "PASS"),
+        ("IGH--CRLF2", "0", "chrM:5:-", "UNDEF", "involves a mitochondrial gene"),
+        ("B--HLA-C", "[\"INTRACHROMOSOMAL\"]", "chr2:9:+", "chr2:9:+", "involves HLA gene"),
+        ("X", "UNDEF", "UNDEF", "UNDEF", "PASS"),
+        ("IGH-- ", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "CHRM:5:-", "UNDEF", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves a mitochondrial gene"),
+        ("HLA-A--B", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chrM:5:-", "UNDEF", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves a mitochondrial gene; involves HLA gene"),
+        ("IG--IGH", "[\"ChimerPub\",\"BodyMap\"]", "UNDEF", "chrMx:5", "PASS"),
+        ("A--IGLL5", "0", "CHRM:5:-", "chr2:9:+", "involves a mitochondrial gene"),
+        ("IGL--IGK", "[\"xMitelmanx\"]", "CHRM:5:-", "UNDEF", "PASS"),
+        ("IGL--IGK", "", "chrM:5:-", "UNDEF", "involves a mitochondrial gene; immunoglobulin gene rearrangement"),
+        ("A--IGLL5", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chrM:5:-", "chr1:1:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves a mitochondrial gene"),
+        ("A--B", "", "chrMx:5", "chrMx:5", "PASS"),
+        ("IGH-- ", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chr2:9:+", "chr2:9:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal"),
+        ("IG--IGH", "[\"Mitelman\"]", "chr2:9:+", "UNDEF", "PASS"),
+        ("X", "[\"ChimerPub\",\"BodyMap\"]", "UNDEF", "CHRM:5:-", "PASS"),
+        ("HLA-A--B", "[\"INTRACHROMOSOMAL\"]", "CHRM:5:-", "chr1:1:+", "involves a mitochondrial gene; involves HLA gene"),
+        ("IGL--IGK", "[\"BodyMap\",\"ConjoinG\"]", "CHRM:5:-", "UNDEF", "possible red herring as found in: BodyMap,ConjoinG; involves a mitochondrial gene; immunoglobulin gene rearrangement"),
+        ("IGH-- ", "[\"BodyMap\",\"ConjoinG\"]", "chr2:9:+", "chr1:1:+", "possible red herring as found in: BodyMap,ConjoinG"),
+        ("A--B", "[\"Mitelman\"]", "CHRM:5:-", "UNDEF", "PASS"),
+        ("A--IGLL5", "[\"ChimerPub\",\"BodyMap\"]", "chr1:1:+", "chr2:9:+", "PASS"),
+        ("IG--IGH", "[\"ChimerPub\",\"BodyMap\"]", "chrM:5:-", "chrMx:5", "PASS"),
+        ("B--HLA-C", "[\"xMitelmanx\"]", "UNDEF", "UNDEF", "PASS"),
+        ("IGKC--A", "[\"BodyMap\"]", "chr2:9:+", "chr2:9:+", "possible red herring as found in: BodyMap"),
+        ("HLA-A--B", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chr2:9:+", "chr1:1:+", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal; involves HLA gene"),
+        ("IGH-- ", "[\"HGNC_GENEFAM\",\"DGD_PARALOGS\",\"Greger_Normal\",\"Babiceanu_Normal\",\"GTEx_recurrent_StarF2019\"]", "chrMx:5", "chrMx:5", "possible red herring as found in: GTEx_recurrent_StarF2019,DGD_PARALOGS,HGNC_GENEFAM,Greger_Normal,Babiceanu_Normal"),
+        ("X", "[\"xMitelmanx\"]", "CHRM:5:-", "CHRM:5:-", "PASS"),
+        ("A--B", "UNDEF", "CHRM:5:-", "CHRM:5:-", "involves a mitochondrial gene"),
+        ("A--B", "UNDEF", "chr1:1:+", "UNDEF", "PASS"),
+        ("IGH-- ", "[\"BodyMap\",\"ConjoinG\"]", "CHRM:5:-", "chrMx:5", "possible red herring as found in: BodyMap,ConjoinG; involves a mitochondrial gene"),
+        ("IGH-- ", "[\"BodyMap\"]", "chrM:5:-", "chrMx:5", "possible red herring as found in: BodyMap; involves a mitochondrial gene"),
+        ("IGH--CRLF2", "[\"Mitelman\"]", "chr2:9:+", "chrMx:5", "PASS"),
+        ("IGH-- ", "UNDEF", "UNDEF", "chr2:9:+", "PASS"),
+        ("HLA-A--B", "", "chrMx:5", "chrMx:5", "involves HLA gene"),
+        ("IGH-- ", "[\"Mitelman\"]", "CHRM:5:-", "chr2:9:+", "PASS"),
+    };
+
+    // (id, name, J, annots, left dinuc, right dinuc); expected = comma-separated ids of the rows kept, in output order.
+    private static readonly ((int Id, string Name, int J, string Annots, string L, string R)[] Rows, string Expected)[] PerlRtGroups =
+    {
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "G--H", 3, "", "gt", "ag"),
+            (1, "CRLF2--IGHV2", 1, "[\"pre_ChimerPub\"]", "GT", "TT"),
+            (2, "E--F", 1, "[\"pre_ChimerPub\"]", "GT", "AG"),
+            (3, "C--D", 1, "[\"pre_ChimerPub\"]", "AA", "TT"),
+            (4, "CRLF2--IGHV2", 8, "", "GT", "TT"),
+            (5, "G--H", 3, "[\"HaasMedCancer\"]", "GC", "AG"),
+            (6, "A--B", 2, "", "AA", "TT"),
+            (7, "G--H", 3, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            (8, "E--F", 1, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            (9, "CRLF2--IGHV2", 5, "[\"Mitelmanx\"]", "AT", "AC"),
+            (10, "CRLF2--IGHV2", 3, "[\"HaasMedCancer\"]", "GC", "AG"),
+            (11, "E--F", 5, "", "gt", "ag"),
+            (12, "IGH--X", 2, "[\"pre_ChimerPub\"]", "CT", "AC"),
+            (13, "E--F", 2, "[\"Mitelmanx\"]", "GC", "AG"),
+        }, "4,11,9,10,7,5,0,13,12,8,2,1"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "IGH--X", 2, "[\"HaasMedCancer\"]", "GT", "TT"),
+            (1, "IGH--X", 2, "", "GT", "TT"),
+            (2, "A--B", 2, "[\"Mitelmanx\"]", "gt", "ag"),
+            (3, "E--F", 8, "[\"Mitelmanx\"]", "AA", "TT"),
+            (4, "E--F", 2, "[\"HaasMedCancer\"]", "GT", "TT"),
+            (5, "K@--Z", 1, "[\"Mitelmanx\"]", "AA", "TT"),
+            (6, "K@--Z", 2, "[\"pre_ChimerPub\"]", "GC", "AG"),
+            (7, "IGH--X", 3, "[\"pre_ChimerPub\"]", "GC", "AG"),
+            (8, "A--B", 8, "[\"ChimerKB\",\"BodyMap\"]", "GT", "AG"),
+            (9, "A--B", 3, "[\"Mitelmanx\"]", "gt", "ag"),
+            (10, "CRLF2--IGHV2", 2, "[\"Mitelmanx\"]", "GT", "AG"),
+            (11, "G--H", 8, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (12, "A--B", 3, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (13, "A--B", 3, "[\"Mitelman\"]", "GC", "AG"),
+        }, "11,8,13,12,9,7,10,6,2,1,0,5"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "E--F", 8, "[\"Mitelman\"]", "GT", "TT"),
+            (1, "CRLF2--IGHV2", 1, "[\"Mitelmanx\"]", "GC", "AG"),
+            (2, "CRLF2--IGHV2", 1, "[\"pre_ChimerPub\"]", "GT", "TT"),
+            (3, "G--H", 3, "[\"Mitelman\"]", "GT", "TT"),
+            (4, "C--D", 2, "", "?", "?"),
+            (5, "C--D", 2, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (6, "G--H", 3, "[\"HaasMedCancer\"]", "GT", "TT"),
+            (7, "A--B", 3, "", "CT", "AC"),
+            (8, "E--F", 3, "[\"HaasMedCancer\"]", "GT", "AG"),
+            (9, "C--D", 2, "[\"Mitelman\"]", "gt", "ag"),
+            (10, "K@--Z", 1, "[\"Mitelman\"]", "CT", "AC"),
+            (11, "E--F", 3, "[\"HaasMedCancer\"]", "AT", "AC"),
+            (12, "K@--Z", 8, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (13, "IGH--X", 3, "[\"Mitelmanx\"]", "GT", "AG"),
+        }, "12,0,13,11,8,6,3,9,5,10,2,1"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "IGH--X", 5, "", "GC", "AG"),
+            (1, "A--B", 8, "", "GT", "TT"),
+            (2, "A--B", 5, "[\"ChimerKB\",\"BodyMap\"]", "GT", "TT"),
+            (3, "K@--Z", 2, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (4, "IGH--X", 8, "", "CT", "AC"),
+            (5, "K@--Z", 3, "[\"Mitelmanx\"]", "AT", "AC"),
+            (6, "K@--Z", 3, "[\"HaasMedCancer\"]", "GT", "TT"),
+            (7, "E--F", 5, "[\"Mitelman\"]", "GT", "TT"),
+            (8, "C--D", 3, "", "GC", "AG"),
+            (9, "CRLF2--IGHV2", 1, "[\"ChimerKB\",\"BodyMap\"]", "GT", "TT"),
+            (10, "IGH--X", 3, "[\"pre_ChimerPub\"]", "CT", "AC"),
+            (11, "K@--Z", 3, "[\"ChimerKB\",\"BodyMap\"]", "GC", "AG"),
+            (12, "E--F", 3, "[\"HaasMedCancer\"]", "GC", "AG"),
+            (13, "K@--Z", 2, "[\"Mitelmanx\"]", "GT", "TT"),
+        }, "4,7,0,12,11,10,8,6,5,13,3,9"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "C--D", 3, "[\"Mitelmanx\"]", "GT", "AG"),
+            (1, "A--B", 3, "[\"pre_ChimerPub\"]", "?", "?"),
+            (2, "E--F", 2, "[\"ChimerKB\",\"BodyMap\"]", "GC", "AG"),
+            (3, "CRLF2--IGHV2", 1, "[\"ChimerKB\",\"BodyMap\"]", "GT", "AG"),
+            (4, "IGH--X", 3, "", "AT", "AC"),
+            (5, "K@--Z", 3, "[\"pre_ChimerPub\"]", "AA", "TT"),
+            (6, "CRLF2--IGHV2", 8, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            (7, "DUX4--Y", 3, "[\"HaasMedCancer\"]", "GT", "AG"),
+            (8, "G--H", 8, "[\"Mitelmanx\"]", "GC", "AG"),
+            (9, "CRLF2--IGHV2", 8, "[\"Mitelman\"]", "gt", "ag"),
+            (10, "G--H", 2, "[\"Mitelmanx\"]", "GC", "AG"),
+            (11, "C--D", 5, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (12, "K@--Z", 2, "[\"HaasMedCancer\"]", "CT", "AC"),
+            (13, "E--F", 1, "[\"Mitelman\"]", "?", "?"),
+        }, "9,8,6,11,7,5,4,0,12,10,2,13,3"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "K@--Z", 1, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            (1, "K@--Z", 1, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (2, "C--D", 2, "[\"Mitelmanx\"]", "GT", "AG"),
+            (3, "A--B", 5, "", "gt", "ag"),
+            (4, "DUX4--Y", 3, "[\"Mitelman\"]", "AA", "TT"),
+            (5, "G--H", 5, "[\"Mitelman\"]", "GC", "AG"),
+            (6, "G--H", 8, "[\"pre_ChimerPub\"]", "GC", "AG"),
+            (7, "A--B", 5, "", "GT", "AG"),
+            (8, "G--H", 2, "", "?", "?"),
+            (9, "C--D", 5, "[\"HaasMedCancer\"]", "CT", "AC"),
+            (10, "E--F", 2, "", "AA", "TT"),
+            (11, "A--B", 2, "[\"pre_ChimerPub\"]", "AA", "TT"),
+            (12, "E--F", 5, "", "?", "?"),
+            (13, "K@--Z", 3, "[\"Mitelmanx\"]", "AA", "TT"),
+        }, "6,9,7,5,3,13,4,2,1,0"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "G--H", 3, "[\"HaasMedCancer\"]", "CT", "AC"),
+            (1, "C--D", 2, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (2, "DUX4--Y", 8, "[\"Mitelman\"]", "AA", "TT"),
+            (3, "G--H", 2, "[\"Mitelman\"]", "GT", "AG"),
+            (4, "IGH--X", 2, "[\"pre_ChimerPub\"]", "GC", "AG"),
+            (5, "A--B", 5, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            (6, "K@--Z", 3, "[\"Mitelmanx\"]", "CT", "AC"),
+            (7, "K@--Z", 1, "[\"Mitelmanx\"]", "?", "?"),
+            (8, "DUX4--Y", 2, "[\"ChimerKB\",\"BodyMap\"]", "GT", "AG"),
+            (9, "C--D", 3, "[\"HaasMedCancer\"]", "GT", "AG"),
+            (10, "C--D", 3, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (11, "CRLF2--IGHV2", 2, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (12, "DUX4--Y", 3, "[\"pre_ChimerPub\"]", "AA", "TT"),
+            (13, "A--B", 5, "[\"Mitelmanx\"]", "AA", "TT"),
+        }, "2,12,10,9,6,0,11,8,4,3,1,7"),
+        (new (int, string, int, string, string, string)[]
+        {
+            (0, "IGH--X", 1, "[\"Mitelmanx\"]", "AA", "TT"),
+            (1, "C--D", 5, "[\"Mitelmanx\"]", "GT", "AG"),
+            (2, "A--B", 2, "[\"pre_ChimerPub\"]", "GT", "TT"),
+            (3, "E--F", 5, "", "AA", "TT"),
+            (4, "CRLF2--IGHV2", 2, "[\"pre_ChimerPub\"]", "GC", "AG"),
+            (5, "DUX4--Y", 1, "[\"Mitelmanx\"]", "AT", "AC"),
+            (6, "CRLF2--IGHV2", 8, "", "GT", "AG"),
+            (7, "C--D", 3, "[\"Mitelmanx\"]", "AA", "TT"),
+            (8, "G--H", 8, "[\"Mitelmanx\"]", "AT", "AC"),
+            (9, "E--F", 5, "[\"Mitelmanx\"]", "GC", "AG"),
+            (10, "G--H", 3, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (11, "K@--Z", 3, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            (12, "CRLF2--IGHV2", 2, "[\"Mitelman\"]", "GC", "AG"),
+            (13, "A--B", 1, "[\"HaasMedCancer\"]", "CT", "AC"),
+        }, "8,6,9,1,11,10,12,4,5,0"),
+    };
+
+    private static readonly (string Name, bool NonRef, int J, int S, string Left, string Right, bool Ldas, string Annots, string L, string R)[][] PerlOrderRows =
+    {
+        new (string, bool, int, int, string, string, bool, string, string, string)[]
+        {
+            ("D--CRLF2", false, 9, 5, "chrX:9:+", "chr10:5:+", true, "", "GT", "AG"),
+            ("BCR--A", false, 2, 2, "chr2:7:+", "chr10:5:+", false, "[\"DGD_PARALOGS\"]", "gt", "ag"),
+            ("IGKC--E", false, 9, 5, "chr10:5:+", "chrX:9:+", false, "[\"HaasMedCancer\"]", "GT", "AG"),
+            ("B--H", true, 3, 3, "chr1:100:-", "chr2:7:+", true, "", "gt", "ag"),
+            ("DUX4--B", false, 6, 7, "chrm:60:-", "chrM:50:+", false, "0", "GT", "TT"),
+            ("C--F", false, 6, 7, "chrX:9:+", "chr10:5:+", true, "", "?", "?"),
+            ("DUX4--ABL1", false, 6, 3, "chr2:70:-", "chr2:70:-", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "GT", "TT"),
+            ("IGHV1--IGKC", true, 1, 7, "chr2:7:+", "chr2:7:+", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GT", "TT"),
+            ("TP53--DUX4", false, 6, 0, "chrm:60:-", "chr2:70:-", true, "", "GC", "AG"),
+            ("CRLF2--E", false, 6, 2, "chr2:70:-", "chrM:50:+", false, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            ("KMT2A--CRLF2", true, 6, 2, "chrm:60:-", "chrm:60:-", true, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            ("CRLF2--IGHV1", true, 4, 0, "chr10:5:+", "chr2:7:+", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "GT", "TT"),
+            ("IGHV1--DUX4", false, 6, 0, "chr10:5:+", "chrM:50:+", true, "[\"NotMitelmanX\"]", "?", "?"),
+            ("IGLL5--C", false, 2, 0, "chr1:100:+", "chr1:100:-", true, "[\"ChimerKB\",\"BodyMap\"]", "AA", "TT"),
+            ("G--TP53", false, 3, 2, "chr2:7:+", "chrX:9:+", true, "", "AA", "TT"),
+            ("CRLF2--IGH", true, 6, 3, "chrX:9:+", "chr10:5:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "AT", "AC"),
+            ("F--IGLL5", true, 2, 5, "chr1:100:-", "chr1:100:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "?", "?"),
+            ("IGH--E", false, 3, 7, "chrM:50:+", "chrX:9:+", false, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            ("D--IGLL5", true, 2, 7, "chr1:100:-", "chr1:100:-", true, "", "GT", "AG"),
+            ("BCR--MT-ND1", true, 3, 0, "chr2:70:-", "chr2:70:-", true, "", "gt", "ag"),
+            ("TP53--MT-ND1", false, 1, 7, "chr2:70:-", "chrm:60:-", false, "", "GT", "TT"),
+            ("ABL1--C", false, 1, 5, "chr1:100:+", "chr2:70:-", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "gt", "ag"),
+            ("IGKC--IGLL5", true, 1, 0, "chr10:5:+", "chrM:50:+", true, "", "GT", "TT"),
+            ("DUX4--G", false, 0, 3, "chrX:9:+", "chrM:50:+", true, "[\"NotMitelmanX\"]", "?", "?"),
+            ("F--E", true, 0, 7, "chr10:5:+", "chr10:5:+", true, "", "AA", "TT"),
+            ("IGKC--IGLL5", true, 0, 0, "chrm:60:-", "chr1:100:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "AA", "TT"),
+            ("D--A", true, 0, 2, "chrM:50:+", "chr2:7:+", true, "[\"Mitelman\"]", "?", "?"),
+            ("TP53--F", false, 1, 3, "chr2:7:+", "chrX:9:+", false, "[\"NotMitelmanX\"]", "CT", "AC"),
+            ("H--G", false, 2, 7, "chrX:9:+", "chrm:60:-", true, "0", "GC", "AG"),
+            ("IGKC--BCR", true, 6, 5, "chr2:70:-", "chr2:7:+", true, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("DUX4--B", false, 9, 2, "chrM:50:+", "chrM:50:+", true, "", "AT", "AC"),
+            ("KMT2A--IGLL5", false, 2, 5, "chr1:100:-", "chr1:100:-", false, "", "CT", "AC"),
+            ("A--MT-ND1", true, 2, 0, "chr1:100:+", "chr1:100:-", true, "0", "AT", "AC"),
+            ("H--C", true, 2, 7, "chr1:100:-", "chr1:100:-", false, "", "GT", "TT"),
+            ("D--TP53", true, 3, 5, "chr1:100:+", "chr10:5:+", false, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "?", "?"),
+            ("IGH--CRLF2", true, 3, 1, "chr1:100:+", "chrM:50:+", true, "", "AA", "TT"),
+            ("IGKC--IGLL5", false, 6, 5, "chr2:7:+", "chr1:100:+", true, "", "AA", "TT"),
+            ("BCR--KMT2A", true, 3, 2, "chrM:50:+", "chrM:50:+", true, "[\"Mitelman\"]", "gt", "ag"),
+            ("E--F", false, 1, 2, "chrm:60:-", "chrM:50:+", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "AA", "TT"),
+            ("B--TP53", false, 1, 2, "chr1:100:+", "chr2:7:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "AA", "TT"),
+            ("D--IGKC", false, 3, 7, "chr10:5:+", "chrM:50:+", true, "0", "AA", "TT"),
+            ("ABL1--IGH", true, 4, 2, "chrM:50:+", "chr1:100:-", true, "0", "GT", "TT"),
+            ("C--H", false, 4, 3, "chr10:5:+", "chr2:70:-", false, "0", "?", "?"),
+            ("F--G", false, 2, 2, "chrM:50:+", "chrm:60:-", true, "", "GT", "TT"),
+            ("TP53--DUX4", false, 3, 3, "chrm:60:-", "chrM:50:+", false, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+        },
+        new (string, bool, int, int, string, string, bool, string, string, string)[]
+        {
+            ("BCR--TP53", false, 0, 7, "chr1:100:+", "chr10:5:+", true, "[\"DGD_PARALOGS\"]", "GT", "TT"),
+            ("TP53--DUX4", false, 6, 2, "chrm:60:-", "chrX:9:+", false, "[\"Mitelman\"]", "gt", "ag"),
+            ("IGH--CRLF2", true, 6, 5, "chr1:100:+", "chrM:50:+", true, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            ("HLA-A--IGKC", true, 9, 0, "chr2:70:-", "chrX:9:+", true, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("A--B", false, 0, 5, "chr1:100:+", "chr2:7:+", false, "", "AT", "AC"),
+            ("A--D", false, 2, 2, "chr1:100:-", "chr2:70:-", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GC", "AG"),
+            ("IGHV1--IGKC", false, 6, 7, "chr10:5:+", "chrM:50:+", false, "0", "GT", "AG"),
+            ("IGH--A", false, 2, 1, "chr1:100:+", "chr2:70:-", true, "[\"HaasMedCancer\"]", "GT", "TT"),
+            ("D--F", false, 1, 5, "chrX:9:+", "chr1:100:-", false, "[\"DGD_PARALOGS\"]", "CT", "AC"),
+            ("TP53--IGH", true, 6, 7, "chr1:100:-", "chrX:9:+", false, "", "GC", "AG"),
+            ("E--B", true, 0, 5, "chr2:70:-", "chr2:7:+", true, "[\"NotMitelmanX\"]", "AA", "TT"),
+            ("IGHV1--BCR", false, 1, 3, "chr1:100:+", "chrm:60:-", true, "0", "gt", "ag"),
+            ("TP53--D", false, 1, 0, "chrM:50:+", "chr10:5:+", false, "", "GC", "AG"),
+            ("DUX4--C", false, 0, 2, "chrM:50:+", "chr10:5:+", true, "", "AA", "TT"),
+            ("CRLF2--IGHV1", false, 4, 2, "chrM:50:+", "chrM:50:+", true, "0", "AA", "TT"),
+            ("BCR--H", false, 0, 5, "chr10:5:+", "chr1:100:+", true, "[\"DGD_PARALOGS\"]", "AT", "AC"),
+            ("CRLF2--IGHV1", true, 1, 5, "chr1:100:+", "chr10:5:+", true, "[\"DGD_PARALOGS\"]", "AT", "AC"),
+            ("IGH--F", true, 2, 5, "chr1:100:+", "chr1:100:+", true, "0", "GT", "AG"),
+            ("MT-ND1--ABL1", false, 9, 2, "chr2:7:+", "chr1:100:-", true, "0", "GC", "AG"),
+            ("D--E", false, 9, 0, "chrX:9:+", "chrm:60:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "gt", "ag"),
+            ("B--ABL1", false, 1, 3, "chrm:60:-", "chr1:100:-", true, "[\"Mitelman\"]", "GT", "AG"),
+            ("TP53--DUX4", true, 1, 2, "chrm:60:-", "chr1:100:-", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "?", "?"),
+            ("CRLF2--IGHV1", false, 6, 1, "chrX:9:+", "chr1:100:+", true, "[\"Mitelman\"]", "AT", "AC"),
+            ("TP53--IGH", false, 9, 0, "chr2:70:-", "chrX:9:+", true, "0", "GT", "TT"),
+            ("TP53--DUX4", true, 6, 3, "chr2:7:+", "chrm:60:-", true, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            ("CRLF2--A", false, 9, 2, "chrX:9:+", "chrM:50:+", true, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("TP53--G", true, 2, 1, "chrM:50:+", "chr1:100:-", false, "[\"Mitelman\"]", "AT", "AC"),
+            ("IGH--CRLF2", false, 2, 0, "chr1:100:-", "chr10:5:+", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GT", "TT"),
+            ("DUX4--IGH", false, 0, 0, "chr1:100:+", "chr2:7:+", true, "", "AA", "TT"),
+            ("CRLF2--H", false, 1, 7, "chr1:100:+", "chr10:5:+", true, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            ("IGKC--A", true, 9, 5, "chr2:7:+", "chrm:60:-", true, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("BCR--DUX4", false, 0, 5, "chr1:100:+", "chrm:60:-", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "GT", "AG"),
+            ("A--D", false, 4, 1, "chrM:50:+", "chrm:60:-", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "?", "?"),
+            ("TP53--DUX4", false, 6, 7, "chr2:70:-", "chr1:100:-", true, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            ("A--CRLF2", false, 6, 2, "chrM:50:+", "chrm:60:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "gt", "ag"),
+            ("IGLL5--IGH", false, 6, 7, "chrX:9:+", "chr2:7:+", true, "", "GC", "AG"),
+            ("DUX4--IGHV1", false, 0, 5, "chrM:50:+", "chrm:60:-", true, "[\"HaasMedCancer\"]", "?", "?"),
+            ("D--ABL1", false, 1, 0, "chr10:5:+", "chr2:7:+", false, "[\"HaasMedCancer\"]", "gt", "ag"),
+            ("G--IGHV1", true, 9, 5, "chr10:5:+", "chr1:100:-", true, "[\"Mitelman\"]", "GT", "TT"),
+            ("E--F", false, 1, 5, "chrm:60:-", "chr2:70:-", false, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            ("ABL1--IGHV1", false, 2, 2, "chrm:60:-", "chrM:50:+", false, "", "GT", "AG"),
+            ("A--IGH", true, 1, 0, "chr1:100:-", "chrm:60:-", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "CT", "AC"),
+            ("CRLF2--IGHV1", true, 6, 5, "chrM:50:+", "chr2:7:+", false, "[\"NotMitelmanX\"]", "AA", "TT"),
+            ("F--IGLL5", true, 0, 5, "chr1:100:-", "chr2:70:-", true, "[\"NotMitelmanX\"]", "GC", "AG"),
+            ("CRLF2--KMT2A", false, 1, 7, "chrm:60:-", "chr1:100:+", false, "[\"Mitelman\"]", "GC", "AG"),
+        },
+        new (string, bool, int, int, string, string, bool, string, string, string)[]
+        {
+            ("ABL1--IGHV1", true, 2, 3, "chr1:100:+", "chrX:9:+", true, "[\"HaasMedCancer\"]", "?", "?"),
+            ("TP53--KMT2A", true, 1, 1, "chrX:9:+", "chrX:9:+", false, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("KMT2A--ABL1", true, 3, 0, "chrM:50:+", "chr1:100:-", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "AA", "TT"),
+            ("IGH--KMT2A", true, 1, 1, "chrX:9:+", "chr2:7:+", true, "[\"HaasMedCancer\"]", "?", "?"),
+            ("IGKC--B", true, 2, 5, "chr1:100:+", "chrX:9:+", true, "[\"NotMitelmanX\"]", "AA", "TT"),
+            ("B--H", true, 1, 1, "chr10:5:+", "chr10:5:+", false, "[\"NotMitelmanX\"]", "GT", "TT"),
+            ("B--H", false, 4, 0, "chr10:5:+", "chrm:60:-", true, "[\"NotMitelmanX\"]", "gt", "ag"),
+            ("KMT2A--C", false, 2, 1, "chr2:7:+", "chr1:100:-", true, "[\"NotMitelmanX\"]", "AT", "AC"),
+            ("IGH--H", true, 6, 1, "chr1:100:-", "chr1:100:-", false, "[\"DGD_PARALOGS\"]", "gt", "ag"),
+            ("IGHV1--E", true, 3, 1, "chr1:100:-", "chr1:100:-", false, "", "GT", "TT"),
+            ("D--KMT2A", false, 2, 2, "chr2:70:-", "chr2:7:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "GC", "AG"),
+            ("A--C", true, 1, 2, "chr1:100:-", "chr1:100:-", false, "", "gt", "ag"),
+            ("TP53--D", false, 3, 1, "chr2:70:-", "chr1:100:-", true, "[\"DGD_PARALOGS\"]", "CT", "AC"),
+            ("IGLL5--B", false, 9, 2, "chr10:5:+", "chr10:5:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "?", "?"),
+            ("IGLL5--TP53", true, 2, 2, "chrM:50:+", "chrM:50:+", true, "0", "CT", "AC"),
+            ("G--IGHV1", false, 0, 7, "chr2:70:-", "chr10:5:+", true, "[\"HaasMedCancer\"]", "GT", "TT"),
+            ("IGHV1--IGKC", false, 9, 2, "chr2:7:+", "chr10:5:+", true, "", "GT", "AG"),
+            ("G--IGLL5", false, 9, 5, "chr1:100:+", "chrm:60:-", false, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            ("G--F", false, 4, 7, "chr1:100:-", "chrM:50:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "?", "?"),
+            ("D--H", false, 4, 5, "chr1:100:-", "chr1:100:-", true, "[\"NotMitelmanX\"]", "?", "?"),
+            ("H--B", false, 3, 1, "chrX:9:+", "chr1:100:-", true, "[\"ChimerKB\",\"BodyMap\"]", "AA", "TT"),
+            ("IGHV1--H", false, 3, 0, "chr2:70:-", "chrM:50:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "GC", "AG"),
+            ("D--B", true, 2, 7, "chrX:9:+", "chrM:50:+", false, "[\"HaasMedCancer\"]", "AA", "TT"),
+            ("HLA-A--D", true, 2, 1, "chrm:60:-", "chr1:100:-", true, "0", "GC", "AG"),
+            ("IGLL5--ABL1", false, 4, 0, "chrM:50:+", "chrM:50:+", true, "[\"DGD_PARALOGS\"]", "GT", "TT"),
+            ("MT-ND1--IGHV1", true, 4, 7, "chr10:5:+", "chr2:70:-", true, "", "CT", "AC"),
+            ("IGHV1--F", false, 6, 0, "chr1:100:-", "chr2:7:+", true, "[\"NotMitelmanX\"]", "GC", "AG"),
+            ("D--IGH", true, 0, 3, "chr1:100:-", "chrM:50:+", false, "", "GT", "TT"),
+            ("KMT2A--F", true, 3, 7, "chrm:60:-", "chrM:50:+", true, "[\"HaasMedCancer\"]", "AA", "TT"),
+            ("HLA-A--IGKC", false, 9, 2, "chrM:50:+", "chr1:100:+", false, "[\"HaasMedCancer\"]", "CT", "AC"),
+            ("G--KMT2A", false, 3, 2, "chrm:60:-", "chrM:50:+", false, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "CT", "AC"),
+            ("IGLL5--CRLF2", true, 1, 7, "chrX:9:+", "chr1:100:-", false, "0", "AT", "AC"),
+            ("CRLF2--IGHV1", true, 4, 2, "chrM:50:+", "chr10:5:+", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GC", "AG"),
+            ("G--IGLL5", false, 2, 3, "chr1:100:+", "chr10:5:+", true, "[\"ChimerKB\",\"BodyMap\"]", "GT", "AG"),
+            ("C--F", true, 6, 2, "chr1:100:-", "chrX:9:+", true, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+            ("MT-ND1--BCR", false, 6, 7, "chr2:70:-", "chr1:100:+", false, "[\"NotMitelmanX\"]", "gt", "ag"),
+            ("KMT2A--IGHV1", false, 3, 1, "chrX:9:+", "chrm:60:-", true, "[\"DGD_PARALOGS\"]", "gt", "ag"),
+            ("DUX4--CRLF2", true, 2, 2, "chr1:100:-", "chrX:9:+", false, "[\"HaasMedCancer\"]", "AA", "TT"),
+            ("C--HLA-A", false, 6, 0, "chr1:100:-", "chr2:70:-", false, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("C--IGLL5", false, 6, 0, "chr2:70:-", "chrX:9:+", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "CT", "AC"),
+            ("B--IGH", false, 6, 2, "chrm:60:-", "chr2:70:-", false, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "?", "?"),
+            ("F--KMT2A", false, 9, 1, "chrM:50:+", "chr2:7:+", true, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            ("IGHV1--IGKC", false, 4, 1, "chr2:70:-", "chr10:5:+", false, "", "gt", "ag"),
+            ("D--CRLF2", false, 0, 3, "chr2:70:-", "chrX:9:+", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GT", "TT"),
+            ("KMT2A--F", true, 3, 2, "chr1:100:+", "chrm:60:-", true, "[\"ChimerKB\",\"BodyMap\"]", "CT", "AC"),
+        },
+        new (string, bool, int, int, string, string, bool, string, string, string)[]
+        {
+            ("IGH--B", false, 2, 3, "chr10:5:+", "chr10:5:+", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "gt", "ag"),
+            ("IGHV1--H", false, 4, 3, "chr2:70:-", "chrX:9:+", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "CT", "AC"),
+            ("F--KMT2A", true, 6, 7, "chr10:5:+", "chrm:60:-", true, "", "?", "?"),
+            ("B--F", false, 6, 7, "chrX:9:+", "chrX:9:+", true, "[\"ChimerKB\",\"BodyMap\"]", "GC", "AG"),
+            ("ABL1--KMT2A", false, 6, 0, "chrX:9:+", "chrm:60:-", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "AT", "AC"),
+            ("D--G", true, 6, 0, "chr2:7:+", "chrM:50:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "CT", "AC"),
+            ("IGH--C", true, 4, 1, "chr1:100:-", "chrm:60:-", false, "[\"ChimerKB\",\"BodyMap\"]", "AT", "AC"),
+            ("IGHV1--CRLF2", false, 2, 7, "chr10:5:+", "chr2:70:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "CT", "AC"),
+            ("G--DUX4", false, 4, 2, "chr2:7:+", "chrX:9:+", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "AA", "TT"),
+            ("MT-ND1--G", false, 6, 0, "chrX:9:+", "chr1:100:+", false, "[\"DGD_PARALOGS\"]", "GC", "AG"),
+            ("G--C", true, 4, 7, "chrM:50:+", "chr1:100:+", false, "", "GC", "AG"),
+            ("ABL1--CRLF2", false, 1, 3, "chr2:70:-", "chr1:100:+", true, "[\"HaasMedCancer\"]", "gt", "ag"),
+            ("IGLL5--E", false, 3, 2, "chrM:50:+", "chr1:100:+", true, "0", "AA", "TT"),
+            ("C--CRLF2", false, 6, 2, "chrm:60:-", "chrM:50:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "CT", "AC"),
+            ("A--HLA-A", false, 1, 1, "chrm:60:-", "chr1:100:-", true, "[\"DGD_PARALOGS\"]", "AA", "TT"),
+            ("IGKC--IGLL5", false, 1, 0, "chrX:9:+", "chr2:7:+", true, "0", "GC", "AG"),
+            ("KMT2A--BCR", false, 4, 3, "chr10:5:+", "chrm:60:-", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "GT", "AG"),
+            ("B--DUX4", true, 6, 0, "chrX:9:+", "chr1:100:-", true, "[\"ChimerKB\",\"BodyMap\"]", "?", "?"),
+            ("MT-ND1--DUX4", true, 0, 7, "chrX:9:+", "chrM:50:+", false, "", "AT", "AC"),
+            ("BCR--CRLF2", false, 0, 7, "chr1:100:+", "chrM:50:+", true, "[\"NotMitelmanX\"]", "GT", "TT"),
+            ("F--HLA-A", false, 1, 7, "chrm:60:-", "chr2:7:+", true, "[\"ChimerKB\",\"BodyMap\"]", "GT", "AG"),
+            ("H--A", true, 6, 0, "chr1:100:+", "chr1:100:-", false, "", "AT", "AC"),
+            ("IGH--F", false, 1, 7, "chr1:100:-", "chr2:70:-", false, "[\"Mitelman\"]", "AT", "AC"),
+            ("H--E", false, 2, 3, "chr2:7:+", "chrX:9:+", true, "[\"Mitelman\"]", "GT", "AG"),
+            ("F--HLA-A", false, 9, 0, "chrX:9:+", "chrm:60:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GC", "AG"),
+            ("DUX4--E", false, 6, 5, "chrX:9:+", "chrM:50:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "?", "?"),
+            ("H--C", false, 0, 3, "chrM:50:+", "chr2:70:-", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GT", "AG"),
+            ("CRLF2--IGHV1", false, 1, 3, "chr1:100:+", "chr1:100:-", true, "[\"Mitelman\"]", "GT", "TT"),
+            ("G--KMT2A", false, 3, 0, "chr10:5:+", "chr1:100:+", true, "[\"ChimerKB\",\"BodyMap\"]", "gt", "ag"),
+            ("F--KMT2A", false, 0, 1, "chrX:9:+", "chrM:50:+", false, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "CT", "AC"),
+            ("IGH--CRLF2", false, 6, 7, "chr1:100:+", "chr2:7:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "GT", "TT"),
+            ("TP53--IGHV1", true, 1, 1, "chr1:100:-", "chr2:7:+", true, "[\"Mitelman\"]", "GC", "AG"),
+            ("MT-ND1--TP53", false, 9, 0, "chr2:7:+", "chrM:50:+", true, "", "CT", "AC"),
+            ("B--D", false, 6, 0, "chrM:50:+", "chr1:100:+", false, "[\"HaasMedCancer\"]", "gt", "ag"),
+            ("G--D", false, 0, 1, "chr10:5:+", "chr2:7:+", true, "[\"DGD_PARALOGS\"]", "gt", "ag"),
+            ("IGKC--DUX4", false, 1, 2, "chr1:100:-", "chr1:100:-", true, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "GT", "TT"),
+            ("C--IGH", true, 4, 3, "chr2:70:-", "chrM:50:+", false, "[\"INTRACHROMOSOMAL[chr1:2.00Mb]\"]", "gt", "ag"),
+            ("F--HLA-A", true, 4, 0, "chrM:50:+", "chr1:100:+", true, "[\"ConjoinG\",\"Babiceanu_Normal\"]", "AT", "AC"),
+            ("IGHV1--ABL1", true, 4, 5, "chr2:70:-", "chr10:5:+", true, "[\"DGD_PARALOGS\"]", "AT", "AC"),
+            ("KMT2A--HLA-A", false, 2, 0, "chr1:100:-", "chr10:5:+", true, "[\"BodyMap\",\"GTEx_recurrent_StarF2019\"]", "GT", "AG"),
+            ("TP53--BCR", true, 9, 1, "chr1:100:+", "chrM:50:+", true, "", "AT", "AC"),
+            ("CRLF2--IGHV1", false, 2, 5, "chrm:60:-", "chr1:100:-", false, "", "GC", "AG"),
+            ("IGH--H", true, 1, 5, "chr1:100:-", "chrM:50:+", true, "[\"ChimerKB\",\"BodyMap\"]", "GT", "TT"),
+            ("E--KMT2A", false, 2, 1, "chr10:5:+", "chrM:50:+", true, "[\"HaasMedCancer\"]", "GT", "TT"),
+            ("IGHV1--IGKC", true, 6, 1, "chrM:50:+", "chr2:7:+", true, "[\"HaasMedCancer\"]", "AT", "AC"),
+        },
+    };
+
+    private static readonly (int Set, int MinJ, int MinSum, int MinSpan, bool RequireLdas, bool Single, int MaxProm, int MinPct, long Total, double MinFfpm, bool Annot, bool Rt, string Expected)[] PerlOrderExpected =
+    {
+        (0, 1, 2, 5, true, true, 10, 20, 0L, 0, true, true, "IGKC--E|chr10:5:+|chrX:9:+|9|5;D--CRLF2|chrX:9:+|chr10:5:+|9|5;IGHV1--DUX4|chr10:5:+|chrM:50:+|6|0;KMT2A--CRLF2|chrm:60:-|chrm:60:-|6|2;CRLF2--E|chr2:70:-|chrM:50:+|6|2;B--H|chr1:100:-|chr2:7:+|3|3;IGH--E|chrM:50:+|chrX:9:+|3|7;IGLL5--C|chr1:100:+|chr1:100:-|2|0;ABL1--C|chr1:100:+|chr2:70:-|1|5"),
+        (0, 0, 1, 1, false, false, 10, 20, 1000000L, 0.1, true, true, "IGKC--E|chr10:5:+|chrX:9:+|9|5|14;D--CRLF2|chrX:9:+|chr10:5:+|9|5|14;IGHV1--DUX4|chr10:5:+|chrM:50:+|6|0|6;KMT2A--CRLF2|chrm:60:-|chrm:60:-|6|2|8;CRLF2--E|chr2:70:-|chrM:50:+|6|2|8;CRLF2--IGH|chrX:9:+|chr10:5:+|6|3|9;BCR--MT-ND1|chr2:70:-|chr2:70:-|3|0|3;BCR--KMT2A|chrM:50:+|chrM:50:+|3|2|5;TP53--DUX4|chrm:60:-|chrM:50:+|3|3|6;B--H|chr1:100:-|chr2:7:+|3|3|6;IGH--E|chrM:50:+|chrX:9:+|3|7|10;IGLL5--C|chr1:100:+|chr1:100:-|2|0|2;ABL1--C|chr1:100:+|chr2:70:-|1|5|6;DUX4--G|chrX:9:+|chrM:50:+|0|3|3"),
+        (0, 1, 2, 5, true, true, 3, 20, 2000000L, 2, true, true, "IGKC--E|chr10:5:+|chrX:9:+|9|5|7;B--H|chr1:100:-|chr2:7:+|3|3|3;IGH--E|chrM:50:+|chrX:9:+|3|7|5;ABL1--C|chr1:100:+|chr2:70:-|1|5|3"),
+        (0, 0, 2, 2, true, true, 2, 50, 0L, 0, false, true, "DUX4--B|chrM:50:+|chrM:50:+|9|2;DUX4--B|chrm:60:-|chrM:50:+|6|7;BCR--A|chr2:7:+|chr10:5:+|2|2;H--G|chrX:9:+|chrm:60:-|2|7"),
+        (0, 1, 2, 5, true, false, 10, 20, 500000L, 5, true, false, "D--CRLF2|chrX:9:+|chr10:5:+|9|5|28;IGKC--E|chr10:5:+|chrX:9:+|9|5|28;C--F|chrX:9:+|chr10:5:+|6|7|26;CRLF2--IGH|chrX:9:+|chr10:5:+|6|3|18;CRLF2--E|chr2:70:-|chrM:50:+|6|2|16;KMT2A--CRLF2|chrm:60:-|chrm:60:-|6|2|16;IGHV1--DUX4|chr10:5:+|chrM:50:+|6|0|12;C--H|chr10:5:+|chr2:70:-|4|3|14;IGH--E|chrM:50:+|chrX:9:+|3|7|20;B--H|chr1:100:-|chr2:7:+|3|3|12;TP53--DUX4|chrm:60:-|chrM:50:+|3|3|12;BCR--KMT2A|chrM:50:+|chrM:50:+|3|2|10;G--TP53|chr2:7:+|chrX:9:+|3|2|10;KMT2A--IGLL5|chr1:100:-|chr1:100:-|2|5|14;BCR--MT-ND1|chr2:70:-|chr2:70:-|3|0|6;ABL1--C|chr1:100:+|chr2:70:-|1|5|12;TP53--F|chr2:7:+|chrX:9:+|1|3|8;B--TP53|chr1:100:+|chr2:7:+|1|2|6"),
+        (0, 0, 1, 1, false, false, 10, 20, 100000L, 0.1, false, false, "D--CRLF2|chrX:9:+|chr10:5:+|9|5|140;IGKC--E|chr10:5:+|chrX:9:+|9|5|140;DUX4--B|chrM:50:+|chrM:50:+|9|2|110;C--F|chrX:9:+|chr10:5:+|6|7|130;DUX4--B|chrm:60:-|chrM:50:+|6|7|130;IGKC--BCR|chr2:70:-|chr2:7:+|6|5|110;IGKC--IGLL5|chr2:7:+|chr1:100:+|6|5|110;CRLF2--IGH|chrX:9:+|chr10:5:+|6|3|90;DUX4--ABL1|chr2:70:-|chr2:70:-|6|3|90;CRLF2--E|chr2:70:-|chrM:50:+|6|2|80;KMT2A--CRLF2|chrm:60:-|chrm:60:-|6|2|80;IGHV1--DUX4|chr10:5:+|chrM:50:+|6|0|60;TP53--DUX4|chrm:60:-|chr2:70:-|6|0|60;C--H|chr10:5:+|chr2:70:-|4|3|70;D--IGKC|chr10:5:+|chrM:50:+|3|7|100;IGH--E|chrM:50:+|chrX:9:+|3|7|100;ABL1--IGH|chrM:50:+|chr1:100:-|4|2|60;D--TP53|chr1:100:+|chr10:5:+|3|5|80;CRLF2--IGHV1|chr10:5:+|chr2:7:+|4|0|40;B--H|chr1:100:-|chr2:7:+|3|3|60;H--G|chrX:9:+|chrm:60:-|2|7|90;TP53--DUX4|chrm:60:-|chrM:50:+|3|3|60;BCR--KMT2A|chrM:50:+|chrM:50:+|3|2|50;G--TP53|chr2:7:+|chrX:9:+|3|2|50;IGH--CRLF2|chr1:100:+|chrM:50:+|3|1|40;KMT2A--IGLL5|chr1:100:-|chr1:100:-|2|5|70;BCR--MT-ND1|chr2:70:-|chr2:70:-|3|0|30;TP53--MT-ND1|chr2:70:-|chrm:60:-|1|7|80;BCR--A|chr2:7:+|chr10:5:+|2|2|40;F--G|chrM:50:+|chrm:60:-|2|2|40;ABL1--C|chr1:100:+|chr2:70:-|1|5|60;IGLL5--C|chr1:100:+|chr1:100:-|2|0|20;TP53--F|chr2:7:+|chrX:9:+|1|3|40;B--TP53|chr1:100:+|chr2:7:+|1|2|30;E--F|chrm:60:-|chrM:50:+|1|2|30;DUX4--G|chrX:9:+|chrM:50:+|0|3|30"),
+        (1, 1, 2, 5, true, true, 10, 20, 0L, 0, true, true, "TP53--IGH|chr2:70:-|chrX:9:+|9|0;MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2;G--IGHV1|chr10:5:+|chr1:100:-|9|5;CRLF2--IGHV1|chrX:9:+|chr1:100:+|6|1;TP53--DUX4|chrm:60:-|chrX:9:+|6|2;IGH--CRLF2|chr1:100:+|chrM:50:+|6|5;CRLF2--IGHV1|chrM:50:+|chr2:7:+|6|5;TP53--IGH|chr1:100:-|chrX:9:+|6|7;TP53--DUX4|chr2:70:-|chr1:100:-|6|7;IGH--A|chr1:100:+|chr2:70:-|2|1;B--ABL1|chrm:60:-|chr1:100:-|1|3;E--F|chrm:60:-|chr2:70:-|1|5;CRLF2--KMT2A|chrm:60:-|chr1:100:+|1|7;CRLF2--H|chr1:100:+|chr10:5:+|1|7"),
+        (1, 0, 1, 1, false, false, 10, 20, 1000000L, 0.1, true, true, "TP53--IGH|chr2:70:-|chrX:9:+|9|0|9;MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2|11;G--IGHV1|chr10:5:+|chr1:100:-|9|5|14;CRLF2--IGHV1|chrX:9:+|chr1:100:+|6|1|7;TP53--DUX4|chrm:60:-|chrX:9:+|6|2|8;TP53--DUX4|chr2:7:+|chrm:60:-|6|3|9;IGH--CRLF2|chr1:100:+|chrM:50:+|6|5|11;CRLF2--IGHV1|chrM:50:+|chr2:7:+|6|5|11;TP53--IGH|chr1:100:-|chrX:9:+|6|7|13;TP53--DUX4|chr2:70:-|chr1:100:-|6|7|13;IGH--A|chr1:100:+|chr2:70:-|2|1|3;D--ABL1|chr10:5:+|chr2:7:+|1|0|1;B--ABL1|chrm:60:-|chr1:100:-|1|3|4;E--F|chrm:60:-|chr2:70:-|1|5|6;CRLF2--KMT2A|chrm:60:-|chr1:100:+|1|7|8;CRLF2--H|chr1:100:+|chr10:5:+|1|7|8;DUX4--IGHV1|chrM:50:+|chrm:60:-|0|5|5;A--B|chr1:100:+|chr2:7:+|0|5|5"),
+        (1, 1, 2, 5, true, true, 3, 20, 2000000L, 2, true, true, "MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2|5.5;TP53--DUX4|chrm:60:-|chrX:9:+|6|2|4;TP53--DUX4|chr2:70:-|chr1:100:-|6|7|6.5;B--ABL1|chrm:60:-|chr1:100:-|1|3|2;E--F|chrm:60:-|chr2:70:-|1|5|3"),
+        (1, 0, 2, 2, true, true, 2, 50, 0L, 0, false, true, "D--E|chrX:9:+|chrm:60:-|9|0;MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2;IGKC--A|chr2:7:+|chrm:60:-|9|5;TP53--DUX4|chrm:60:-|chrX:9:+|6|2;TP53--DUX4|chr2:70:-|chr1:100:-|6|7;E--F|chrm:60:-|chr2:70:-|1|5;DUX4--C|chrM:50:+|chr10:5:+|0|2;BCR--H|chr10:5:+|chr1:100:+|0|5"),
+        (1, 1, 2, 5, true, false, 10, 20, 500000L, 5, true, false, "G--IGHV1|chr10:5:+|chr1:100:-|9|5|28;MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2|22;TP53--IGH|chr2:70:-|chrX:9:+|9|0|18;TP53--DUX4|chr2:70:-|chr1:100:-|6|7|26;TP53--IGH|chr1:100:-|chrX:9:+|6|7|26;CRLF2--IGHV1|chrM:50:+|chr2:7:+|6|5|22;IGH--CRLF2|chr1:100:+|chrM:50:+|6|5|22;TP53--DUX4|chr2:7:+|chrm:60:-|6|3|18;TP53--DUX4|chrm:60:-|chrX:9:+|6|2|16;CRLF2--IGHV1|chrX:9:+|chr1:100:+|6|1|14;CRLF2--H|chr1:100:+|chr10:5:+|1|7|16;CRLF2--KMT2A|chrm:60:-|chr1:100:+|1|7|16;E--F|chrm:60:-|chr2:70:-|1|5|12;IGH--A|chr1:100:+|chr2:70:-|2|1|6;B--ABL1|chrm:60:-|chr1:100:-|1|3|8"),
+        (1, 0, 1, 1, false, false, 10, 20, 100000L, 0.1, false, false, "G--IGHV1|chr10:5:+|chr1:100:-|9|5|140;IGKC--A|chr2:7:+|chrm:60:-|9|5|140;CRLF2--A|chrX:9:+|chrM:50:+|9|2|110;MT-ND1--ABL1|chr2:7:+|chr1:100:-|9|2|110;D--E|chrX:9:+|chrm:60:-|9|0|90;HLA-A--IGKC|chr2:70:-|chrX:9:+|9|0|90;TP53--IGH|chr2:70:-|chrX:9:+|9|0|90;IGHV1--IGKC|chr10:5:+|chrM:50:+|6|7|130;IGLL5--IGH|chrX:9:+|chr2:7:+|6|7|130;TP53--DUX4|chr2:70:-|chr1:100:-|6|7|130;TP53--IGH|chr1:100:-|chrX:9:+|6|7|130;CRLF2--IGHV1|chrM:50:+|chr2:7:+|6|5|110;IGH--CRLF2|chr1:100:+|chrM:50:+|6|5|110;TP53--DUX4|chr2:7:+|chrm:60:-|6|3|90;A--CRLF2|chrM:50:+|chrm:60:-|6|2|80;TP53--DUX4|chrm:60:-|chrX:9:+|6|2|80;CRLF2--IGHV1|chrX:9:+|chr1:100:+|6|1|70;CRLF2--IGHV1|chrM:50:+|chrM:50:+|4|2|60;A--D|chrM:50:+|chrm:60:-|4|1|50;CRLF2--H|chr1:100:+|chr10:5:+|1|7|80;CRLF2--KMT2A|chrm:60:-|chr1:100:+|1|7|80;A--D|chr1:100:-|chr2:70:-|2|2|40;ABL1--IGHV1|chrm:60:-|chrM:50:+|2|2|40;D--F|chrX:9:+|chr1:100:-|1|5|60;E--F|chrm:60:-|chr2:70:-|1|5|60;IGH--A|chr1:100:+|chr2:70:-|2|1|30;IGH--CRLF2|chr1:100:-|chr10:5:+|2|0|20;B--ABL1|chrm:60:-|chr1:100:-|1|3|40;BCR--TP53|chr1:100:+|chr10:5:+|0|7|70;IGHV1--BCR|chr1:100:+|chrm:60:-|1|3|40;A--B|chr1:100:+|chr2:7:+|0|5|50;BCR--DUX4|chr1:100:+|chrm:60:-|0|5|50;BCR--H|chr10:5:+|chr1:100:+|0|5|50;DUX4--IGHV1|chrM:50:+|chrm:60:-|0|5|50;D--ABL1|chr10:5:+|chr2:7:+|1|0|10;TP53--D|chrM:50:+|chr10:5:+|1|0|10;DUX4--C|chrM:50:+|chr10:5:+|0|2|20"),
+        (2, 1, 2, 5, true, true, 10, 20, 0L, 0, true, true, "F--KMT2A|chrM:50:+|chr2:7:+|9|1;HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2;G--IGLL5|chr1:100:+|chrm:60:-|9|5;IGHV1--F|chr1:100:-|chr2:7:+|6|0;C--F|chr1:100:-|chrX:9:+|6|2;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7;B--H|chr10:5:+|chrm:60:-|4|0;MT-ND1--IGHV1|chr10:5:+|chr2:70:-|4|7;H--B|chrX:9:+|chr1:100:-|3|1;KMT2A--C|chr2:7:+|chr1:100:-|2|1;D--KMT2A|chr2:70:-|chr2:7:+|2|2;G--IGLL5|chr1:100:+|chr10:5:+|2|3"),
+        (2, 0, 1, 1, false, false, 10, 20, 1000000L, 0.1, true, true, "F--KMT2A|chrM:50:+|chr2:7:+|9|1|10;HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2|11;G--IGLL5|chr1:100:+|chrm:60:-|9|5|14;IGHV1--F|chr1:100:-|chr2:7:+|6|0|6;C--F|chr1:100:-|chrX:9:+|6|2|8;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7|13;B--H|chr10:5:+|chrm:60:-|4|0|4;MT-ND1--IGHV1|chr10:5:+|chr2:70:-|4|7|11;IGHV1--E|chr1:100:-|chr1:100:-|3|1|4;H--B|chrX:9:+|chr1:100:-|3|1|4;KMT2A--F|chr1:100:+|chrm:60:-|3|2|5;KMT2A--F|chrm:60:-|chrM:50:+|3|7|10;KMT2A--C|chr2:7:+|chr1:100:-|2|1|3;D--KMT2A|chr2:70:-|chr2:7:+|2|2|4;G--IGLL5|chr1:100:+|chr10:5:+|2|3|5;G--IGHV1|chr2:70:-|chr10:5:+|0|7|7"),
+        (2, 1, 2, 5, true, true, 3, 20, 2000000L, 2, true, true, "HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2|5.5;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7|6.5;B--H|chr10:5:+|chrm:60:-|4|0|2;H--B|chrX:9:+|chr1:100:-|3|1|2"),
+        (2, 0, 2, 2, true, true, 2, 50, 0L, 0, false, true, "HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2;G--IGLL5|chr1:100:+|chrm:60:-|9|5;B--IGH|chrm:60:-|chr2:70:-|6|2;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7"),
+        (2, 1, 2, 5, true, false, 10, 20, 500000L, 5, true, false, "G--IGLL5|chr1:100:+|chrm:60:-|9|5|28;HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2|22;IGLL5--B|chr10:5:+|chr10:5:+|9|2|22;F--KMT2A|chrM:50:+|chr2:7:+|9|1|20;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7|26;C--F|chr1:100:-|chrX:9:+|6|2|16;IGHV1--F|chr1:100:-|chr2:7:+|6|0|12;MT-ND1--IGHV1|chr10:5:+|chr2:70:-|4|7|22;D--H|chr1:100:-|chr1:100:-|4|5|18;KMT2A--F|chrm:60:-|chrM:50:+|3|7|20;B--H|chr10:5:+|chrm:60:-|4|0|8;KMT2A--F|chr1:100:+|chrm:60:-|3|2|10;H--B|chrX:9:+|chr1:100:-|3|1|8;IGHV1--E|chr1:100:-|chr1:100:-|3|1|8;G--IGLL5|chr1:100:+|chr10:5:+|2|3|10;D--KMT2A|chr2:70:-|chr2:7:+|2|2|8;KMT2A--C|chr2:7:+|chr1:100:-|2|1|6"),
+        (2, 0, 1, 1, false, false, 10, 20, 100000L, 0.1, false, false, "G--IGLL5|chr1:100:+|chrm:60:-|9|5|140;HLA-A--IGKC|chrM:50:+|chr1:100:+|9|2|110;IGHV1--IGKC|chr2:7:+|chr10:5:+|9|2|110;IGLL5--B|chr10:5:+|chr10:5:+|9|2|110;F--KMT2A|chrM:50:+|chr2:7:+|9|1|100;MT-ND1--BCR|chr2:70:-|chr1:100:+|6|7|130;B--IGH|chrm:60:-|chr2:70:-|6|2|80;C--F|chr1:100:-|chrX:9:+|6|2|80;IGH--H|chr1:100:-|chr1:100:-|6|1|70;C--HLA-A|chr1:100:-|chr2:70:-|6|0|60;C--IGLL5|chr2:70:-|chrX:9:+|6|0|60;IGHV1--F|chr1:100:-|chr2:7:+|6|0|60;G--F|chr1:100:-|chrM:50:+|4|7|110;MT-ND1--IGHV1|chr10:5:+|chr2:70:-|4|7|110;D--H|chr1:100:-|chr1:100:-|4|5|90;KMT2A--F|chrm:60:-|chrM:50:+|3|7|100;CRLF2--IGHV1|chrM:50:+|chr10:5:+|4|2|60;IGHV1--IGKC|chr2:70:-|chr10:5:+|4|1|50;B--H|chr10:5:+|chrm:60:-|4|0|40;IGLL5--ABL1|chrM:50:+|chrM:50:+|4|0|40;G--KMT2A|chrm:60:-|chrM:50:+|3|2|50;KMT2A--F|chr1:100:+|chrm:60:-|3|2|50;H--B|chrX:9:+|chr1:100:-|3|1|40;IGHV1--E|chr1:100:-|chr1:100:-|3|1|40;KMT2A--IGHV1|chrX:9:+|chrm:60:-|3|1|40;TP53--D|chr2:70:-|chr1:100:-|3|1|40;IGHV1--H|chr2:70:-|chrM:50:+|3|0|30;KMT2A--ABL1|chrM:50:+|chr1:100:-|3|0|30;G--IGLL5|chr1:100:+|chr10:5:+|2|3|50;D--KMT2A|chr2:70:-|chr2:7:+|2|2|40;KMT2A--C|chr2:7:+|chr1:100:-|2|1|30;G--IGHV1|chr2:70:-|chr10:5:+|0|7|70;D--CRLF2|chr2:70:-|chrX:9:+|0|3|30"),
+        (3, 1, 2, 5, true, true, 10, 20, 0L, 0, true, true, "B--DUX4|chrX:9:+|chr1:100:-|6|0;IGHV1--IGKC|chrM:50:+|chr2:7:+|6|1;IGH--CRLF2|chr1:100:+|chr2:7:+|6|7;B--F|chrX:9:+|chrX:9:+|6|7;IGH--C|chr1:100:-|chrm:60:-|4|1;G--DUX4|chr2:7:+|chrX:9:+|4|2;G--KMT2A|chr10:5:+|chr1:100:+|3|0;E--KMT2A|chr10:5:+|chrM:50:+|2|1;IGKC--DUX4|chr1:100:-|chr1:100:-|1|2;CRLF2--IGHV1|chr1:100:+|chr1:100:-|1|3;ABL1--CRLF2|chr2:70:-|chr1:100:+|1|3;IGH--F|chr1:100:-|chr2:70:-|1|7;F--HLA-A|chrm:60:-|chr2:7:+|1|7"),
+        (3, 0, 1, 1, false, false, 10, 20, 1000000L, 0.1, true, true, "H--A|chr1:100:+|chr1:100:-|6|0|6;B--DUX4|chrX:9:+|chr1:100:-|6|0|6;B--D|chrM:50:+|chr1:100:+|6|0|6;IGHV1--IGKC|chrM:50:+|chr2:7:+|6|1|7;IGH--CRLF2|chr1:100:+|chr2:7:+|6|7|13;B--F|chrX:9:+|chrX:9:+|6|7|13;IGH--C|chr1:100:-|chrm:60:-|4|1|5;G--DUX4|chr2:7:+|chrX:9:+|4|2|6;G--KMT2A|chr10:5:+|chr1:100:+|3|0|3;E--KMT2A|chr10:5:+|chrM:50:+|2|1|3;H--E|chr2:7:+|chrX:9:+|2|3|5;IGKC--DUX4|chr1:100:-|chr1:100:-|1|2|3;CRLF2--IGHV1|chr1:100:+|chr1:100:-|1|3|4;ABL1--CRLF2|chr2:70:-|chr1:100:+|1|3|4;IGH--F|chr1:100:-|chr2:70:-|1|7|8;F--HLA-A|chrm:60:-|chr2:7:+|1|7|8"),
+        (3, 1, 2, 5, true, true, 3, 20, 2000000L, 2, true, true, "B--F|chrX:9:+|chrX:9:+|6|7|6.5;F--HLA-A|chrm:60:-|chr2:7:+|1|7|4"),
+        (3, 0, 2, 2, true, true, 2, 50, 0L, 0, false, true, "TP53--BCR|chr1:100:+|chrM:50:+|9|1;DUX4--E|chrX:9:+|chrM:50:+|6|5;G--DUX4|chr2:7:+|chrX:9:+|4|2;KMT2A--BCR|chr10:5:+|chrm:60:-|4|3"),
+        (3, 1, 2, 5, true, false, 10, 20, 500000L, 5, true, false, "B--F|chrX:9:+|chrX:9:+|6|7|26;IGH--CRLF2|chr1:100:+|chr2:7:+|6|7|26;IGHV1--IGKC|chrM:50:+|chr2:7:+|6|1|14;B--DUX4|chrX:9:+|chr1:100:-|6|0|12;G--DUX4|chr2:7:+|chrX:9:+|4|2|12;IGH--C|chr1:100:-|chrm:60:-|4|1|10;G--KMT2A|chr10:5:+|chr1:100:+|3|0|6;F--HLA-A|chrm:60:-|chr2:7:+|1|7|16;H--E|chr2:7:+|chrX:9:+|2|3|10;IGH--F|chr1:100:-|chr2:70:-|1|7|16;E--KMT2A|chr10:5:+|chrM:50:+|2|1|6;ABL1--CRLF2|chr2:70:-|chr1:100:+|1|3|8;CRLF2--IGHV1|chr1:100:+|chr1:100:-|1|3|8;IGKC--DUX4|chr1:100:-|chr1:100:-|1|2|6"),
+        (3, 0, 1, 1, false, false, 10, 20, 100000L, 0.1, false, false, "TP53--BCR|chr1:100:+|chrM:50:+|9|1|100;F--HLA-A|chrX:9:+|chrm:60:-|9|0|90;MT-ND1--TP53|chr2:7:+|chrM:50:+|9|0|90;B--F|chrX:9:+|chrX:9:+|6|7|130;F--KMT2A|chr10:5:+|chrm:60:-|6|7|130;IGH--CRLF2|chr1:100:+|chr2:7:+|6|7|130;DUX4--E|chrX:9:+|chrM:50:+|6|5|110;C--CRLF2|chrm:60:-|chrM:50:+|6|2|80;IGHV1--IGKC|chrM:50:+|chr2:7:+|6|1|70;ABL1--KMT2A|chrX:9:+|chrm:60:-|6|0|60;B--D|chrM:50:+|chr1:100:+|6|0|60;B--DUX4|chrX:9:+|chr1:100:-|6|0|60;D--G|chr2:7:+|chrM:50:+|6|0|60;H--A|chr1:100:+|chr1:100:-|6|0|60;MT-ND1--G|chrX:9:+|chr1:100:+|6|0|60;G--C|chrM:50:+|chr1:100:+|4|7|110;IGHV1--ABL1|chr2:70:-|chr10:5:+|4|5|90;C--IGH|chr2:70:-|chrM:50:+|4|3|70;IGHV1--H|chr2:70:-|chrX:9:+|4|3|70;KMT2A--BCR|chr10:5:+|chrm:60:-|4|3|70;G--DUX4|chr2:7:+|chrX:9:+|4|2|60;IGH--C|chr1:100:-|chrm:60:-|4|1|50;F--HLA-A|chrM:50:+|chr1:100:+|4|0|40;IGHV1--CRLF2|chr10:5:+|chr2:70:-|2|7|90;IGLL5--E|chrM:50:+|chr1:100:+|3|2|50;CRLF2--IGHV1|chrm:60:-|chr1:100:-|2|5|70;G--KMT2A|chr10:5:+|chr1:100:+|3|0|30;F--HLA-A|chrm:60:-|chr2:7:+|1|7|80;H--E|chr2:7:+|chrX:9:+|2|3|50;IGH--B|chr10:5:+|chr10:5:+|2|3|50;IGH--F|chr1:100:-|chr2:70:-|1|7|80;E--KMT2A|chr10:5:+|chrM:50:+|2|1|30;KMT2A--HLA-A|chr1:100:-|chr10:5:+|2|0|20;ABL1--CRLF2|chr2:70:-|chr1:100:+|1|3|40;BCR--CRLF2|chr1:100:+|chrM:50:+|0|7|70;CRLF2--IGHV1|chr1:100:+|chr1:100:-|1|3|40;IGKC--DUX4|chr1:100:-|chr1:100:-|1|2|30;A--HLA-A|chrm:60:-|chr1:100:-|1|1|20;IGKC--IGLL5|chrX:9:+|chr2:7:+|1|0|10;H--C|chrM:50:+|chr2:70:-|0|3|30;F--KMT2A|chrX:9:+|chrM:50:+|0|1|10;G--D|chr10:5:+|chr2:7:+|0|1|10"),
+    };
+
+    [Test]
+    public void ExamineFusionPrediction_MatchesPerlAnnotFilterRule()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var c in PerlAnnotCases)
+            {
+                string? annots = c.Annots == "UNDEF" ? null : c.Annots;
+                string? left = c.Left == "UNDEF" ? null : c.Left;
+                string? right = c.Right == "UNDEF" ? null : c.Right;
+                string actual = OncologyAnalyzer.ExamineFusionPrediction(c.Name, annots, left, right) ?? "PASS";
+                Assert.That(actual, Is.EqualTo(c.Expected), $"{c.Name} | {c.Annots} | {c.Left} | {c.Right}");
+            }
+        });
+    }
+
+    [Test]
+    public void FilterLikelyRtArtifacts_MatchesPerlFilterLikelyRtArtifacts()
+    {
+        Assert.Multiple(() =>
+        {
+            int g = 0;
+            foreach (var (rows, expected) in PerlRtGroups)
+            {
+                var items = rows.Select(r =>
+                {
+                    string[] genes = r.Name.Split("--");
+                    return (r.Id, r.J, Cand: new Candidate(genes[0], genes[1], r.J, 0, 0, Annotations: r.Annots, LeftBreakDinuc: r.L, RightBreakDinuc: r.R));
+                }).ToList();
+                var kept = OncologyAnalyzer.FilterLikelyRtArtifacts(items, x => x.Cand, x => x.J);
+                Assert.That(string.Join(",", kept.Select(x => x.Id)), Is.EqualTo(expected), $"group {g++}");
+            }
+        });
+    }
+
+    [Test]
+    public void DetectFusions_MatchesStarFusionPerlPipelineOrder_BlastPromiscuitySortsAnnotationRtFfpm()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var e in PerlOrderExpected)
+            {
+                var candidates = PerlOrderRows[e.Set].Select(r =>
+                {
+                    string[] genes = r.Name.Split("--");
+                    return new Candidate(genes[0], genes[1], r.J, 0, r.S, NonReferenceSplice: r.NonRef, LargeAnchorSupport: r.Ldas,
+                        LeftBreakpoint: r.Left, RightBreakpoint: r.Right, Annotations: r.Annots, LeftBreakDinuc: r.L, RightBreakDinuc: r.R);
+                }).ToArray();
+                var options = new OncologyAnalyzer.FusionFilterOptions(
+                    TotalRnaSeqFragments: e.Total, MinFfpm: e.MinFfpm, MaxPromiscuity: e.MaxProm, MinPctDominantPromiscuity: e.MinPct,
+                    RequireLdas: e.RequireLdas, SingleFusionPerBreakpoint: e.Single, ApplyAnnotationFilter: e.Annot, ApplyRtArtifactFilter: e.Rt);
+                var calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(e.MinJ, e.MinSum, e.MinSpan), options);
+                string actual = string.Join(";", calls.Select(c =>
+                    $"{c.Gene5Prime}--{c.Gene3Prime}|{c.LeftBreakpoint}|{c.RightBreakpoint}|{c.JunctionReads}|{c.DiscordantMates}"));
+                string expected = string.Join(";", e.Expected.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => string.Join("|", x.Split('|').Take(5))));
+                string context = $"set={e.Set} minJ={e.MinJ} minSum={e.MinSum} minSpan={e.MinSpan} ldas={e.RequireLdas} single={e.Single} prom={e.MaxProm}/{e.MinPct} N={e.Total} minFfpm={e.MinFfpm} annot={e.Annot} rt={e.Rt}";
+                Assert.That(actual, Is.EqualTo(expected), context);
+                if (e.Total > 0)
+                {
+                    double[] ffpm = e.Expected.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(x => double.Parse(x.Split('|')[5], CultureInfo.InvariantCulture)).ToArray();
+                    Assert.That(calls.Select(c => c.Ffpm).ToArray(), Is.EqualTo(ffpm).Within(1e-9), context);
+                }
+            }
+        });
+    }
+
+    [Test]
+    public void DetectFusions_AnnotationFilter_DropsRedHerringsAndNameRules_FreePassRetains_CanBeDisabled()
+    {
+        var plain = new Candidate("A", "B", 3, 0, 2);
+        var herring = new Candidate("C", "D", 3, 0, 2, Annotations: "[\"BodyMap\"]");
+        var rescued = new Candidate("E", "F", 3, 0, 2, Annotations: "[\"BodyMap\",\"Mitelman\"]");
+        var hla = new Candidate("HLA-A", "G", 3, 0, 2);
+        var ig = new Candidate("IGHV1", "IGKC", 3, 0, 2);
+        var chrM = new Candidate("H", "I", 3, 0, 2, LeftBreakpoint: "chrM:10:+", RightBreakpoint: "chr1:5:+");
+        var all = new[] { plain, herring, rescued, hla, ig, chrM };
+        Assert.That(OncologyAnalyzer.DetectFusions(all).Select(c => c.Gene5Prime).OrderBy(x => x), Is.EqualTo(new[] { "A", "E" }));
+        var off = new OncologyAnalyzer.FusionFilterOptions(ApplyAnnotationFilter: false);
+        Assert.That(OncologyAnalyzer.DetectFusions(all, null, off), Has.Count.EqualTo(6));
+    }
+
+    [Test]
+    public void DetectFusions_RtArtifactFilter_DropsNonCanonicalDinucleotides_AndSkipsWhenNoneSupplied()
+    {
+        var canonical = new Candidate("A", "B", 4, 0, 0, LargeAnchorSupport: true, LeftBreakDinuc: "gt", RightBreakDinuc: "ag");
+        var artifact = new Candidate("C", "D", 6, 0, 0, LargeAnchorSupport: true, LeftBreakDinuc: "AA", RightBreakDinuc: "TT");
+        var noInfo = new Candidate("E", "F", 5, 0, 0, LargeAnchorSupport: true);
+        var calls = OncologyAnalyzer.DetectFusions(new[] { artifact, canonical, noInfo });
+        Assert.That(calls.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "E", "A" }), "J descending (RT sort), artifact dropped, undetermined kept");
+        var off = new OncologyAnalyzer.FusionFilterOptions(ApplyRtArtifactFilter: false);
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { artifact, canonical, noInfo }, null, off).Select(c => c.Gene5Prime),
+            Is.EqualTo(new[] { "C", "E", "A" }));
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { noInfo, canonical with { LeftBreakDinuc = null, RightBreakDinuc = null } }), Has.Count.EqualTo(2));
     }
 
     #endregion

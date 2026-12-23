@@ -210,3 +210,12 @@ promiscuity_filter.pl Perl cascade (3 parameter sets over 60 candidates), FFPM r
 Reference tests (Perl originals incl. LDAS column and `AnnotFilterRule.pm`): `DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` (18 ordered outputs),
 `HasJunctionReadsException_MatchesCtatAnnotFilterRule` (8), `DetectFusions_BuiltInJunctionReadsException_ExemptsIghCrlf2_AndCallerPredicateOverrides`,
 `DetectFusions_RequireLdas_DropsSplitOnlyWithoutLargeAnchorSupport`, `DetectFusions_SingleFusionPerBreakpoint_KeepsBestScore_AndTieBreaksByBreakpointDescending`.
+
+
+## Audit round 1, WP2 additions (F25-F27)
+
+Reference tests (Perl originals): `ExamineFusionPrediction_MatchesPerlAnnotFilterRule` (60), `FilterLikelyRtArtifacts_MatchesPerlFilterLikelyRtArtifacts` (8 groups of 14),
+`DetectFusions_MatchesStarFusionPerlPipelineOrder_BlastPromiscuitySortsAnnotationRtFfpm` (24 ordered outputs incl. FFPM),
+`DetectFusions_AnnotationFilter_DropsRedHerringsAndNameRules_FreePassRetains_CanBeDisabled`,
+`DetectFusions_RtArtifactFilter_DropsNonCanonicalDinucleotides_AndSkipsWhenNoneSupplied`.
+`DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` now compares the surviving set and scores (output order is locked by the new end-to-end test, see F27).
