@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <Compile Include="..\Seqeron.Genomics.Tests\_LimitationPolicyTestBootstrap.cs" Link="_LimitationPolicyTestBootstrap.cs" />
+    <!-- B09 WP112x: the installed ACD files at test time (owner decision O-15), shared with the tests of Seqeron.Genomics.Emboss.SequenceFormats -->
+    <Compile Include="..\Seqeron.Genomics.Emboss.SequenceFormats.Tests\Unit\Alignment\EmbossInstalledAcd.cs" Link="Unit\Alignment\EmbossInstalledAcd.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,6 +47,12 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_emma_oracle.jsonl.gz" />
     <!-- B09 WP112w (R15-12n2): -help of ACD files whose printed attributes are expressions -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdhelpexpr_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112x (R15-12n3): -help, the prompts, the attribute values, the installed ACD file and the names of the output files of emma (generate_emboss_prog_wp112x_oracle.py) -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdhelp_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdprompt_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdattr_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdreal_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.outname_oracle.jsonl.gz" />
     <!-- B09 WP112m (F459): the sequence output file of emma -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.outseq_oracle.jsonl.gz" />
     <!-- B09 WP110b (F423): the same program with the environment variable EMBOSS_CLUSTALW set (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->

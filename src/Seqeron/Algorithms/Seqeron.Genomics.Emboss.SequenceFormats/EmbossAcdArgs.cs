@@ -73,6 +73,52 @@ public sealed class EmbossAcdArgs
         _savedSpec ??= inputSpec;
     }
 
+    /// <summary>The ACD file of the run (null: the files of the run hold none).</summary>
+    internal AcdFile? FileOfRun { get; set; }
+
+    /// <summary>
+    /// The attribute <c>default</c> of the item in the ACD file of the run, its references resolved (<c>acdReplyInitC</c>): for the items the program reads as text (input files, sequence outputs); the booleans, numbers, lists and
+    /// strings are read through <see cref="FileItem"/>. Null = the files of the run hold no ACD file or the item has no such attribute.
+    /// </summary>
+    internal Func<string, string?>? FileDefault { get; set; }
+
+    /// <summary>The text of an item: the command line, else the default of the ACD file of the run (<see cref="FileDefault"/>); null = the program uses the default of its installed file.</summary>
+    public string? RawOrDefault(string name) => Raw(name) ?? FileDefault?.Invoke(name);
+
+    /// <summary>The reply of an output item that is not on the command line as the ACD file of the run makes it (<c>EmbossAcdPrompts.OutputDefault</c>); null = the program uses the name of its installed file.</summary>
+    internal Func<string, string?>? FileOutput { get; set; }
+
+    /// <summary>The value of the output item <paramref name="name"/>: the command line, else the reply of the ACD file of the run; null = the program uses the name of its installed file.</summary>
+    internal string? OutputValue(string name)
+    {
+        string? given = Raw(name);
+        // an empty value of a nullok and nulldefault output is the default name (acdDefinedEmpty)
+        return given is null || (given.Length == 0 && FileFlag(name, "nullok") && FileFlag(name, "nulldefault")) ? FileOutput?.Invoke(name) ?? given : given;
+    }
+
+    /// <summary>Whether the item <paramref name="name"/> of the ACD file of the run sets the flag attribute <paramref name="attribute"/> (<c>nullok</c>, <c>nulldefault</c>).</summary>
+    public bool FileFlag(string name, string attribute)
+        => FileOfRun?.List.FirstOrDefault(n => !n.Assoc && n.IsQtype && n.Name == name) is { } node && AcdFile.ToBool(node.AttrValueStr(attribute, "N"), out bool set) && set;
+
+    /// <summary>
+    /// The value of a boolean, number, list or string item as the ACD file of the run sets it (its default, limits and menu: <c>AcdValues.ReadItem</c>); null = the files of the run hold no ACD file or no such item.
+    /// </summary>
+    internal Func<string, (AcdValues.ItemValue Value, IReadOnlyList<string> Warnings)?>? FileItem { get; set; }
+
+    private AcdValues.ItemValue? FromFile(string name, EmbossFeatureReadContext? context)
+    {
+        if (FileItem?.Invoke(name) is not { } read)
+            return null;
+        if (context is not null)
+        {
+            foreach (string warning in read.Warnings)
+                ItemWarn(name, context, warning["Warning: ".Length..]);
+        }
+
+        Record(name, read.Value.Text);
+        return read.Value;
+    }
+
     /// <summary>The warnings of the ACD expressions of the command line (<c>ACD expression invalid @(...)</c>): <c>acdSetAll</c> resolves every value of the command line before the program reads its items, so they come first on the error stream.</summary>
     internal List<string> AcdMessages { get; } = [];
 
@@ -548,6 +594,8 @@ public sealed class EmbossAcdArgs
     public int Int(string name, int dflt)
     {
         string? raw = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return (int)file.Number;
         if (raw is null)
         {
             Record(name, dflt.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -568,6 +616,8 @@ public sealed class EmbossAcdArgs
     {
         Attach(context);
         string? raw = Raw(name);
+        if (FromFile(name, context) is { } file)
+            return (int)file.Number;
         int v = dflt;                                   // acdSetInt checks the default against the limits as well
         if (raw is not null && !AcdCommandLine.TryToInt(raw, out v))
             throw Die(name, $"Error: Invalid integer value '{raw}'");
@@ -595,6 +645,8 @@ public sealed class EmbossAcdArgs
     {
         Attach(context);
         string? raw = Raw(name);
+        if (FromFile(name, context) is { } file)
+            return (int)file.Number;
         int v = dflt;
         if (raw is not null && !AcdCommandLine.TryToInt(raw, out v))
             throw Die(name, $"Error: Invalid integer value '{raw}'");
@@ -641,6 +693,8 @@ public sealed class EmbossAcdArgs
     public float Float(string name, float dflt)
     {
         string? raw = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return (float)file.Number;
         if (raw is null)
         {
             Record(name, CFormat.Fixed(dflt, 3));
@@ -659,6 +713,9 @@ public sealed class EmbossAcdArgs
     public float FloatClamped(string name, float dflt, float min, float max, EmbossFeatureReadContext context)
     {
         Attach(context);
+        _ = Raw(name);
+        if (FromFile(name, context) is { } file)
+            return (float)file.Number;
         float v = Float(name, dflt);
         if (v < min)
         {
@@ -680,6 +737,8 @@ public sealed class EmbossAcdArgs
     public bool Bool(string name, bool dflt)
     {
         string? raw = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return file.Number != 0;
         if (raw is null)
         {
             Record(name, YesNo(dflt));
@@ -695,6 +754,9 @@ public sealed class EmbossAcdArgs
     /// <summary>The string of an item.</summary>
     public string String(string name, string dflt)
     {
+        _ = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return file.Text;
         string v = Raw(name) ?? dflt;
         Record(name, v);
         return v;
@@ -706,6 +768,9 @@ public sealed class EmbossAcdArgs
     /// </summary>
     public string StringChecked(string name, string dflt, int minLength, int maxLength, string? pattern)
     {
+        _ = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return file.Text;
         string v = Raw(name) ?? dflt;
         if (v.Length < minLength)
             throw Die(name, $"Error: Too short ({name}) - minimum length is {minLength} characters");
@@ -787,10 +852,23 @@ public sealed class EmbossAcdArgs
     public IReadOnlyList<string> List(string name, string dflt, string values, int min, int max, string delimiter = ";")
     {
         string reply = Raw(name) ?? dflt;
+        if (FromFile(name, null) is { } file)
+            return file.Text.Split(';');
+        var (result, messages) = MenuValues(reply, values, delimiter, ':', min, max);
+        if (messages.Count > 0)
+            throw Die(name, [.. messages]);
+        return result;
+    }
+
+    /// <summary>
+    /// <c>acdListValue</c>: the codes of the values of <paramref name="reply"/> (separated by commas) in the menu <paramref name="values"/>; the messages of the library when the reply is refused (empty: the reply is valid).
+    /// </summary>
+    internal static (List<string> Codes, List<string> Messages) MenuValues(string reply, string values, string delimiter, char codeDelimiter, int min, int max)
+    {
         var lines = new List<(string Code, string Desc)>();
-        foreach (string line in values.Split(delimiter))
+        foreach (string line in values.Split(delimiter.ToCharArray(), StringSplitOptions.RemoveEmptyEntries))
         {
-            int colon = line.IndexOf(':', StringComparison.Ordinal);
+            int colon = line.IndexOf(codeDelimiter, StringComparison.Ordinal);
             string code = colon < 0 ? line : line[..colon];
             string desc = colon < 0 ? "" : line[(colon + 1)..];
             lines.Add((code.Trim(' ', '\t', '\n', '\r'), desc.Trim(' ', '\t', '\n', '\r')));
@@ -871,12 +949,8 @@ public sealed class EmbossAcdArgs
         }
 
         if (!ok)
-        {
             messages.Add($"Error: Bad menu option '{reply}'");
-            throw Die(name, [.. messages]);
-        }
-
-        return result;
+        return (result, messages);
     }
 
     /// <summary><c>ajStrTokenNextParse</c>: the tokens of a text separated by runs of the delimiter (a leading delimiter gives one empty token; a trailing run gives none).</summary>
@@ -925,7 +999,7 @@ public sealed class EmbossAcdArgs
 
     private EmbossOutseqOptions DefaultSeqoutName(EmbossOutseqOptions o, string master, string firstSequenceName, string inputSpec)
     {
-        if (Raw(master) is not null)
+        if (Raw(master) is not null || FileDefault?.Invoke(master) is not null)
             return o;
         // acdOutFilename: the name given (-osname, else the attribute of the ACD item) as a word (ajStrFmtWord), else the name of the first input
         string name = (o.Name ?? SeqoutAttribute(master, "name")) is { Length: > 0 } n ? EmbossOutPath.FmtWord(n) : "";
@@ -951,7 +1025,14 @@ public sealed class EmbossAcdArgs
         [("makeprotseq", "name")] = "makeseq",
     };
 
-    private string? SeqoutAttribute(string master, string attribute) => master == "outseq" && SeqoutAttributes.TryGetValue((_program, attribute), out string? value) ? value : null;
+    // an attribute of the ACD file of the run, else that of the installed file
+    private string? SeqoutAttribute(string master, string attribute)
+    {
+        if (FileOfRun?.List.FirstOrDefault(n => !n.Assoc && n.IsQtype && n.Name == master) is { } node
+            && node.AttrValueStr(attribute, "") is var text && !AcdValues.HasReference(text))
+            return text.Length > 0 ? text : null;
+        return master == "outseq" && SeqoutAttributes.TryGetValue((_program, attribute), out string? value) ? value : null;
+    }
 
     /// <summary>The output qualifiers of the sequence output <paramref name="master"/> (<c>-osformat -ossingle -osextension -osdirectory -osdbname -osname</c>, with <paramref name="features"/> also <c>-oufo -offormat -ofname -ofdirectory</c>) and its value.</summary>
     public EmbossOutseqOptions Seqout(string master, bool features = false, IReadOnlyDictionary<string, string>? files = null)
@@ -962,7 +1043,7 @@ public sealed class EmbossAcdArgs
         if (single is not null && !AcdCommandLine.TryToBool(single, out isSingle))
             throw Die("ossingle", $"Error: Invalid Y/N value '{single}'");
 
-        var result = new EmbossOutseqOptions(Raw(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension") ?? SeqoutAttribute(master, "extension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname"))
+        var result = new EmbossOutseqOptions(OutputValue(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension") ?? SeqoutAttribute(master, "extension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname"))
         {
             CommandLine = CommandLine,
             RunDate = EmbossRunEnvironment.Current.RunDate,

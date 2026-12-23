@@ -106,13 +106,35 @@ public static class EmbossProgramRunner
         if (!programs.TryGetValue(program, out var run))
             throw new ArgumentException($"The EMBOSS program '{program}' is not ported.", nameof(program));
         using var scope = EmbossRunEnvironment.Enter(environment);
+        var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment, ValidatingPrograms.Contains(program)));
+        // ajNamInit (embInit, before the ACD library): a run that has configuration files of its own reads them first; their messages come in front of everything, whatever the flags of the command line, and their errors stop the program
+        // (B09 WP112x: every program, not only those that ask for a database or an external command)
+        EmbossNames? names = HasConfigurationFiles(files, environment) || ValidatingPrograms.Contains(program) ? configuration.Value : null;
+        string configurationMessages = names is null ? "" : EmbossRunResult.Join(names.Messages);
+        if (names is { ErrorCount: > 0 })
+            return new EmbossRunResult("", configurationMessages + "Died: Error(s) in configuration files\n", 1, new Dictionary<string, string>());
+        var result = RunConfigured(program, args, files, environment, run, configuration, names);
+        return configurationMessages.Length > 0 ? result with { Stderr = configurationMessages + result.Stderr } : result;
+    }
+
+    // showdb: ajNamSetControl("namvalid") before embInit, every definition is validated as it is read
+    private static readonly string[] ValidatingPrograms = ["showdb"];
+
+    // the applications whose ACD file has the attribute external: (the command the library looks for before it sets the first item); a run that holds the ACD file takes the attribute of that file
+    private static readonly Dictionary<string, string> ExternalPrograms = new(StringComparer.Ordinal) { ["emma"] = "clustalw" };
+
+    private static bool HasConfigurationFiles(IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment) =>
+        files.ContainsKey(".embossrc") || (environment.RcDirectory is { } dir && files.ContainsKey(dir.TrimEnd('/') + "/.embossrc"));
+
+    private static EmbossRunResult RunConfigured(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
+        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, Lazy<EmbossNames> configuration, EmbossNames? names)
+    {
         // ajAcdInitPV: acdArgsScan (the application qualifiers by their exact spelling), then the ACD file; -version ends the program before the command line is resolved
         var scan = EmbossApplicationQualifiers.Scan(args);
         if (scan.Version)
             return new EmbossRunResult("", EmbossApplicationQualifiers.VersionText + "\n", 0, new Dictionary<string, string>());
         if (scan.Debug)
             throw new NotSupportedException("-debug: the program writes the debug trace <program>.dbg of the library, which holds heap addresses of the reference program (two runs of the same command differ in them) and is not reproducible (B09 WP112l, F458: BLOCKED with proof, row R15-12s).");
-        var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment));
         // the ACD file of the run (B09 WP112u): the prose of the library messages is its text, never the port's; a program whose file is among the files of the run takes its items from it
         AcdFile? acd = null;
         IDisposable? fileScope = null;
@@ -131,13 +153,13 @@ public static class EmbossProgramRunner
         }
 
         using var fileScopeHolder = fileScope;
-        var result = RunParsed(program, args, files, environment, run, scan, configuration, acd);
+        var result = RunParsed(program, args, files, environment, run, scan, configuration, names, acd);
         // acdProcess (the functions of the flags it reads) and the parser warn before the command line is looked at
         return acd is { Warnings.Count: > 0 } ? result with { Stderr = EmbossRunResult.Join(scan.Filter(acd.Warnings)) + result.Stderr } : result;
     }
 
     private static EmbossRunResult RunParsed(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
-        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, EmbossApplicationQualifiers scan, Lazy<EmbossNames> configuration, AcdFile? acd)
+        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, EmbossApplicationQualifiers scan, Lazy<EmbossNames> configuration, EmbossNames? names, AcdFile? acd)
     {
         string doc = "";
         bool autoRun = true;
@@ -154,6 +176,15 @@ public static class EmbossProgramRunner
 
         EmbossApplicationQualifiers app;
         parsed.NamedValues = name => configuration.Value.ValueOf(name);
+        parsed.FileOfRun = acd;
+        if (acd is not null)
+        {
+            var fileValues = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files);
+            parsed.FileDefault = fileValues.FileDefault;
+            parsed.FileOutput = item => EmbossAcdPrompts.OutputDefault(acd, parsed, fileValues, item);
+            fileValues.Auto = true;                                     // a run without -auto: the runner names the prompt in the death message
+            parsed.FileItem = fileValues.ReadItem;
+        }
         try
         {
             // acdSetAll sets the general qualifiers first, in the order of the list (auto stdout filter options debug verbose help warning error fatal die version): a variable reference in the value is resolved and the value must be a Y/N (B09 WP112n, F460)
@@ -184,16 +215,23 @@ public static class EmbossProgramRunner
                     throw new EmbossAcdDieException([.. documentation.Warnings, .. e.Messages]);
                 }
 
+                CheckExternalPrograms(program, acd, parsed, files, environment, names);
                 var prompted = EmbossAcdPrompts.Run(acd, parsed, files, parsed.Bool("options", false), environment.Stdin, doc);
                 if (prompted is not null)
                     return prompted;
+            }
+
+            else
+            {
+                CheckExternalPrograms(program, acd, parsed, files, environment, names);
             }
 
             parsed.SetApplicationDefaults(parsed.Bool("stdout", false), parsed.Bool("filter", false));
         }
         catch (EmbossAcdDieException e)
         {
-            return new EmbossRunResult("", EmbossRunResult.Join(scan.Filter([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
+            // the documentation line of a run without -auto has been printed when the item of the application is set
+            return new EmbossRunResult("", doc + EmbossRunResult.Join(scan.Filter([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
         }
 
         EmbossRunResult result;
@@ -246,6 +284,25 @@ public static class EmbossProgramRunner
         }
 
         return doc.Length > 0 ? result with { Stderr = doc + result.Stderr } : result;
+    }
+
+    /// <summary>
+    /// The end of <c>acdSetAppl</c>: every command of the attribute <c>external:</c> of the application (commands separated by <c>|</c>, each the first word and a message behind it) must be found (<c>ajSysFileWhich</c>) before
+    /// the first item is set or asked for; else the library dies with the name of the command and the message.
+    /// </summary>
+    private static void CheckExternalPrograms(string program, AcdFile? acd, EmbossAcdArgs parsed, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment, EmbossNames? names)
+    {
+        string external = acd is null ? ExternalPrograms.GetValueOrDefault(program, "") : acd.Application.AttrValueStr("external", "");
+        if (acd is not null && AcdValues.HasReference(external))
+            external = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files) { Early = acd.Application }.Resolve(acd.Application, external);
+        foreach (string command in external.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = command.Trim().Split([' ', '\t', '\n', '\r'], 2);
+            if (parts[0].Length == 0 || environment.FindsProgram(parts[0], names))
+                continue;
+            string message = EmbossAcdHelp.WrapLeft(parts.Length > 1 ? parts[1].Trim() : "", 70, 5, 0);
+            throw new EmbossAcdDieException([$"Died: {program} uses external program '{parts[0]}' which is not in the PATH or defined as EMBOSS_{parts[0].ToUpperInvariant()}\n{message}"]);
+        }
     }
 
     /// <summary>

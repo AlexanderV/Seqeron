@@ -143,7 +143,7 @@ public static class EmbossOutPath
     /// <exception cref="EmbossAcdDieException">The file cannot be used.</exception>
     public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files, bool append = false, bool emptyIsDefault = false)
     {
-        string outfile = a.Raw(item) ?? defaultName;
+        string outfile = a.OutputValue(item) ?? defaultName;
         if (emptyIsDefault && outfile.Length == 0)
             outfile = defaultName;                                                          // an optional output (nullok) given an empty value is the file of the default name
         if (outfile.Length == 0)

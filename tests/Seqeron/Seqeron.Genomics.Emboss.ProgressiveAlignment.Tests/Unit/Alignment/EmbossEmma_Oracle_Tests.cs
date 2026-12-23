@@ -25,6 +25,11 @@ public class EmbossEmma_Oracle_Tests
     private const string SquickResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdsquick_emma_oracle.jsonl.gz";
     private const string VarResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdvar_emma_oracle.jsonl.gz";
     private const string HelpExpressionResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdhelpexpr_emma_oracle.jsonl.gz";
+    private const string HelpResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdhelp_emma_oracle.jsonl.gz";
+    private const string PromptResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdprompt_emma_oracle.jsonl.gz";
+    private const string AttrResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdattr_emma_oracle.jsonl.gz";
+    private const string RealResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdreal_emma_oracle.jsonl.gz";
+    private const string OutnameResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.outname_oracle.jsonl.gz";
     private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
@@ -42,6 +47,9 @@ public class EmbossEmma_Oracle_Tests
             foreach (var p in j.GetProperty("files").EnumerateObject())
                 files[p.Name] = p.Value.GetString()!;
             int rc = j.GetProperty("rc").GetInt32();
+            bool real = j.TryGetProperty("real", out var realFlag) && realFlag.ValueKind == JsonValueKind.True;
+            if (real)
+                EmbossInstalledAcd.AddFiles(files, "emma");
             var env = new EmbossRunEnvironment(DateTimeOffset.FromUnixTimeSeconds(j.GetProperty("epoch").GetInt64()).UtcDateTime)
             {
                 ProcessId = j.TryGetProperty("pid", out var pid) ? pid.GetInt32() : null,
@@ -52,6 +60,7 @@ public class EmbossEmma_Oracle_Tests
                 RcHome = j.TryGetProperty("rchome_env", out var rcHome) ? rcHome.GetString() : null,
                 // a row whose arguments are the whole command line (no -auto in front)
                 AutoByDefault = !(j.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False),
+                Stdin = j.TryGetProperty("stdin", out var stdin) && stdin.ValueKind == JsonValueKind.String ? stdin.GetString() : null,
             };
             yield return new Row(j, j.GetProperty("id").GetInt32(), j.GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList(), files, rc, j.GetProperty("hang").GetBoolean() || rc < 0, env);
         }
@@ -187,6 +196,72 @@ public class EmbossEmma_Oracle_Tests
         Assert.That(died, Is.GreaterThan(0), "runs that a reference stops");
     }
 
+    /// <summary>
+    /// B09 WP112x (R15-12n3): <c>-help</c> of synthetic ACD files of <c>emma</c> (owner decision O-15), also behind values of its many optional items, without <c>clustalw</c>, with <c>EMBOSS_CLUSTALW</c> and with configuration files: the rows
+    /// of TestData/Alignment/emboss_prog_acdhelp_emma_oracle.jsonl.gz (scripts/alignment/generate_emboss_prog_wp112x_oracle.py acdhelp) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_Help_EqualsTheInstalledProgram()
+    {
+        var (rows, aligned, died, withoutClustalw) = Compare(HelpResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(100), "real runs");
+        Assert.That(aligned, Is.GreaterThan(rows / 2), "runs that print the help");
+        Assert.That(withoutClustalw, Is.GreaterThan(0), "-help does not need clustalw");
+        Assert.That(died, Is.GreaterThan(0), "runs that the configuration files stop");
+    }
+
+    /// <summary>
+    /// B09 WP112x (R15-12n3): the runs of <c>emma</c> without <c>-auto</c> (the documentation line, the check of <c>clustalw</c>, the prompts of its items in the order of the ACD file up to the end of the standard input, or a complete run):
+    /// the rows of TestData/Alignment/emboss_prog_acdprompt_emma_oracle.jsonl.gz (generate_emboss_prog_wp112x_oracle.py acdprompt) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_Prompts_EqualTheInstalledProgram()
+    {
+        var (rows, aligned, died, withoutClustalw) = Compare(PromptResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(aligned, Is.GreaterThan(10), "complete runs");
+        Assert.That(died, Is.GreaterThan(rows / 2), "runs that end at a prompt");
+        Assert.That(withoutClustalw, Is.GreaterThan(0), "runs without clustalw in the PATH");
+    }
+
+    /// <summary>
+    /// B09 WP112x (R15-12n3): the references of the ACD file (<c>$(item)</c>, <c>$(item.attribute)</c>, the <c>variable:</c> items of <c>emma</c>, <c>acdprotein</c>) in the message or default of a prompted item: the rows of
+    /// TestData/Alignment/emboss_prog_acdattr_emma_oracle.jsonl.gz (generate_emboss_prog_wp112x_oracle.py acdattr) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_AttributeValues_EqualTheInstalledProgram()
+    {
+        var (rows, _, died, _) = Compare(AttrResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(died, Is.GreaterThan(rows / 2), "runs that end at a prompt or at a reference");
+    }
+
+    /// <summary>
+    /// B09 WP112x (R15-12n3, owner decision O-15): <c>-help</c> and the prompts with the INSTALLED ACD file of <c>emma</c>: the rows of TestData/Alignment/emboss_prog_acdreal_emma_oracle.jsonl.gz hold the hash and the length of the error
+    /// stream (not its text); skipped when the installation of the reference program is not on the machine.
+    /// </summary>
+    [Test]
+    public void Emma_WithTheInstalledAcdFile_EqualsTheInstalledProgram()
+    {
+        var (rows, aligned, died, _) = Compare(RealResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(100), "real runs");
+        Assert.That(aligned, Is.GreaterThan(10), "-help and complete runs");
+        Assert.That(died, Is.GreaterThan(rows / 2), "runs that end at a prompt");
+    }
+
+    /// <summary>
+    /// B09 WP112x (R15-12n3, F569 / F570 for <c>emma</c>): the names of the files of <c>-outseq</c> and <c>-dendoutfile</c>: complete runs under <c>-auto</c> without them, and runs that end at a prompt behind them (the files the library opened):
+    /// the rows of TestData/Alignment/emboss_prog_emma.outname_oracle.jsonl.gz (generate_emboss_prog_wp112x_oracle.py outname) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_DefaultOutputNames_EqualTheInstalledProgram()
+    {
+        var (rows, aligned, died, _) = Compare(OutnameResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(aligned, Is.GreaterThan(30), "complete runs");
+        Assert.That(died, Is.GreaterThan(rows / 3), "runs that end at a prompt");
+    }
+
     private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)
     {
         var failures = new List<string>();
@@ -207,15 +282,18 @@ public class EmbossEmma_Oracle_Tests
                 var expectedFiles = new SortedDictionary<string, string>(StringComparer.Ordinal);
                 foreach (var p in row.Json.GetProperty("outfiles").EnumerateObject())
                     expectedFiles[p.Name] = p.Value.GetString()!;
+                bool real = row.Json.TryGetProperty("real", out var realFlag) && realFlag.ValueKind == JsonValueKind.True;
                 string why = "";
                 if (r.ExitCode != row.Rc)
                     why = $"exit status {r.ExitCode} expected {row.Rc} (error stream '{r.Stderr.Replace("\n", "|")}')";
                 else if (r.Stdout != row.Json.GetProperty("out").GetString())
                     why = "standard output differs";
-                else if (r.Stderr != row.Json.GetProperty("err").GetString())
+                else if (!real && r.Stderr != row.Json.GetProperty("err").GetString())
                     why = $"error stream '{r.Stderr.Replace("\n", "|")}' expected '{row.Json.GetProperty("err").GetString()!.Replace("\n", "|")}'";
                 else if (!expectedFiles.SequenceEqual(new SortedDictionary<string, string>(r.Files.ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal)))
                     why = $"files {string.Join(",", r.Files.Keys)} expected {string.Join(",", expectedFiles.Keys)} (or their text differs: {FirstDifference(r.Files, expectedFiles)})";
+                if (why.Length == 0 && real)
+                    why = EmbossInstalledAcd.StreamDifference(r.Stderr, row.Json);
                 if (why.Length > 0)
                 {
                     failures.Add($"{id}: {why}");

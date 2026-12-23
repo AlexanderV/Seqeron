@@ -122,7 +122,8 @@ public static partial class ClustalWProgram
         {
             WriteSideFiles(staged, p);
             // setOptionalParam, then the profile files, then the verbs: an error of the verbs follows the transcript of the profiles
-            foreach (string m in staged.PartialMessages ?? [])
+            // the k-tuple warnings are those of the sequence type in force, as in a line without an error
+            foreach (string m in ClustalWCommandLine.ForType(staged.PartialMessages ?? [], inputFile != null ? IsDna(inputFile, staged.Type) : staged.Type == ClustalWSequenceType.Dna))
                 p.Err.Append(m);
             if (staged.ProfilesBeforeError is { } profiles && ReadProfiles(p, files, staged.Type, profiles.Profile1, profiles.Profile2, out _, out _) != 0)
                 return 2;

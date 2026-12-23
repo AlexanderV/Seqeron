@@ -34,7 +34,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
     // acdSetInfile: the file must be there (it is a name of the files of the run); a name that is not given is no file unless the item must have one
     private static string? InFile(EmbossAcdArgs a, string name, IReadOnlyDictionary<string, string> files, bool nullOk)
     {
-        string? given = a.Raw(name);
+        string? given = a.RawOrDefault(name);
         if (string.IsNullOrEmpty(given))
         {
             if (!nullOk)
@@ -79,16 +79,6 @@ public static partial class EmbossProgressiveAlignmentPrograms
         var env = EmbossRunEnvironment.Current;
         var ctx = EmbossProgramBase.Context("emma");
         ctx.InputType ??= "gapany";
-
-        // ajNamInit: the configuration files ($EMBOSSRC/.embossrc, $HOME/.embossrc) are read before the ACD file; their errors stop the program
-        var names = EmbossConfigurationFiles.Read(files, env);
-        ctx.Messages.AddRange(names.Messages);
-        if (names.ErrorCount > 0)
-            return EmbossProgramBase.Died(ctx, new EmbossAcdDieException(["Died: Error(s) in configuration files"]));
-        if (!env.FindsProgram("clustalw", names))
-        {
-            return EmbossProgramBase.Died(ctx, new EmbossAcdDieException(["Died: emma uses external program 'clustalw' which is not in the PATH or defined as EMBOSS_CLUSTALW\n     "]));
-        }
 
         var all = EmbossProgramBase.Open("emma", a, files, ctx, "gapany");
         if (all is null)
@@ -139,6 +129,10 @@ public static partial class EmbossProgressiveAlignmentPrograms
             return EmbossProgramBase.Died(ctx, e);
         }
 
+        // an ACD file of the run may let the output be empty (nullok): the program then writes to no output object
+        if (outOptions.OutSeq.Length == 0 && a.FileFlag("outseq", "nullok"))
+            throw new InvalidOperationException("emma writes the alignment to the output it was not given (ajSeqoutWriteSet of a null pointer): the reference program dies by a segmentation fault.");
+
         var stream = new EmbossSeqoutStream("emma", ctx, outOptions, null);
         if (stream.OpenFailed)
             return EmbossRunResults.From(stream.DiedOutput());
@@ -150,7 +144,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
         catch (EmbossAcdDieException e)
         {
             var died = EmbossProgramBase.Died(ctx, e);
-            return seqFile is null || seqFile == "stdout" ? died : died with { Files = new Dictionary<string, string> { [seqFile] = "" } };
+            return IsFile(seqFile) ? died with { Files = new Dictionary<string, string> { [EmbossSequencePrograms.OutfileKey(seqFile!)] = "" } } : died;
         }
 
         // the temporary files: emma_getUniqueFileName is "%08d" of the process id and the letters A, B, C in the order they are asked for
@@ -300,10 +294,10 @@ public static partial class EmbossProgressiveAlignmentPrograms
         work.Remove(tmpIn);
         if (!onlyDend && alignmentRead)
             work.Remove(tmpAln);
-        string stdout = run.Stdout + seqStdout;
-        if (dendOut == "stdout")
-            stdout += tree.ToString();
-        else
+        // the dendrogram: the standard streams of the program (the file names stdout and stderr, and their devices), the null device or a file
+        string stdout = run.Stdout + seqStdout + (dendOut is "stdout" or "/dev/stdout" ? tree.ToString() : "");
+        string treeToStderr = dendOut is "stderr" or "/dev/stderr" ? tree.ToString() : "";
+        if (IsFile(dendOut))
             outFiles[EmbossSequencePrograms.OutfileKey(dendOut)] = tree.ToString();
         foreach (var (k, v) in work)
         {
@@ -314,7 +308,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
         if (IsFile(seqFile))
             outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(seqFile!), "");
         string tail = seqToStderr is null ? EmbossRunResult.Join(ctx.Messages.Skip(preMessages)) : EmbossRunResults.InterleaveStderr(seqToStderr, preMessages);
-        string stderr = EmbossRunResult.Join(ctx.Messages.Take(preMessages)) + run.Stderr + tail;
+        string stderr = EmbossRunResult.Join(ctx.Messages.Take(preMessages)) + run.Stderr + tail + treeToStderr;
         return new EmbossRunResult(stdout, stderr, 0, outFiles);
     }
 
@@ -356,7 +350,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
 
         if (IsFile(seqFile))
             outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(seqFile!), "");
-        if (dendOut != "stdout")
+        if (IsFile(dendOut))
             outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(dendOut), "");
         return died with { Files = outFiles };
     }

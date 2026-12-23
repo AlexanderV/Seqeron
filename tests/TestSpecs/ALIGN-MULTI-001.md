@@ -1196,6 +1196,14 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - The sets `acdhelp_*`, `acdprompt_*`, `acdattr_*` were generated again without third-party ACD text (F568).
 - Sets `<program>.outname` (300 rows each): `getorf`, `nthseqset`, `seqretsetall`, `sizeseq` (F569: the default output file named after the input when `-outseq` is not given); `infoseq`, `seqret` (F570: prompt runs over synthetic ACD files, the files that output items leave, the default in the prompt, ` (optional)`).
 
+## Audit R15-12n3 (B09 WP112x, F571 - F575): the help / prompt / attribute groups of `emma`
+
+- `EmbossEmma_Oracle_Tests` (`Seqeron.Genomics.Emboss.ProgressiveAlignment.Tests`), against the installed EMBOSS 6.6.0 and clustalw 2.1 (status, standard output, error stream, written files):
+  `Emma_Help_EqualsTheInstalledProgram` (100 rows), `Emma_Prompts_EqualTheInstalledProgram` (300), `Emma_AttributeValues_EqualTheInstalledProgram` (400), `Emma_WithTheInstalledAcdFile_EqualsTheInstalledProgram` (200, hash and length of the error stream),
+  `Emma_DefaultOutputNames_EqualTheInstalledProgram` (400: names of the output files of complete runs, ACD files with other data attributes, prompt runs) and `Emma_HelpOfExpressions_EqualsTheInstalledProgram` (240, 5 refused runs of the reference).
+  Generators `scripts/alignment/generate_emboss_prog_wp112x_oracle.py` and `generate_emboss_prog_wp112w_oracle.py emma`. No installed ACD text in the rows (F568).
+- `ClustalWProgram_MatrixFileNotFound_Tests.MissingMatrixFile_AfterAnInvalidKTuple_PrintsTheWarningOfTheSequenceTypeOnly` (4 cases recorded from clustalw 2.1; F575).
+
 ## Audit R15-112h (B09 WP112h, F450): master merged into MAIN, requests of B10 re-read
 
 - `BowtieDp_IgnoreQuals_VersusSemiGlobalAffine_WP112h_Tests` (`Seqeron.Genomics.Tests`, 2): 1 200 seeded reads with random Phred 2 - 40 and `ReadPlacementOptions.IgnoreQualities`: `SequenceAssembler.AlignRead` equals `SequenceAligner.SemiGlobalAlignAffine(Fitting, 0 / -6 / -5 / -3)` whenever the semi-global optimum has no gap in the `--gbar` zone and is never above it (the reads where it is higher are exactly those with a barrier gap); the quality-aware score is above the ignoring one on reads with low qualities; one hand case (`#` quality: -2 with qualities, -6 with the option = the matrix score). Pins the decision "no quality / barrier variant of `SemiGlobalAlignAffine`" (request item 4) against the new master options; the WP97 pins of items 2, 3, 4 (`OverlapAlignment_VersusSemiGlobal_WP97_Tests`, `EmbossMerger_VersusOverlapAlignment_WP97_Tests`, `ConsensusRules_BuildVersusComputeVersusSummaryInfo_WP97_Tests`, `BowtieDp_VersusSemiGlobalAffine_WP97_Tests`) are re-run unchanged.

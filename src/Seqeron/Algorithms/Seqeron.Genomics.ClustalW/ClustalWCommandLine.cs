@@ -84,9 +84,7 @@ public sealed record ClustalWCommand(
     /// k-tuple against the limit of that type only.
     /// </summary>
     /// <param name="dna">The DNA flag at that point.</param>
-    public IReadOnlyList<string> MessagesFor(bool dna)
-        => [.. Messages.Where(m => !(m.StartsWith(ClustalWCommandLine.DnaMessageMark, StringComparison.Ordinal) && !dna) && !(m.StartsWith(ClustalWCommandLine.ProteinMessageMark, StringComparison.Ordinal) && dna))
-            .Select(m => m.StartsWith(ClustalWCommandLine.DnaMessageMark, StringComparison.Ordinal) || m.StartsWith(ClustalWCommandLine.ProteinMessageMark, StringComparison.Ordinal) ? m[2..] : m)];
+    public IReadOnlyList<string> MessagesFor(bool dna) => ClustalWCommandLine.ForType(Messages, dna);
 }
 
 /// <summary>Which bootstrap values the tree files carry (<c>-BOOTLABELS</c>, <c>BS_NODE_LABELS</c> / <c>BS_BRANCH_LABELS</c>).</summary>
@@ -230,6 +228,11 @@ public static class ClustalWCommandLine
 
     internal const string DnaMessageMark = "\u0001D";
     internal const string ProteinMessageMark = "\u0001P";
+
+    /// <summary>The messages for the sequence type in force (<c>dnaFlag</c>): those of the other type are dropped, the marks are removed.</summary>
+    internal static IReadOnlyList<string> ForType(IEnumerable<string> messages, bool dna)
+        => [.. messages.Where(m => !(m.StartsWith(DnaMessageMark, StringComparison.Ordinal) && !dna) && !(m.StartsWith(ProteinMessageMark, StringComparison.Ordinal) && dna))
+            .Select(m => m.StartsWith(DnaMessageMark, StringComparison.Ordinal) || m.StartsWith(ProteinMessageMark, StringComparison.Ordinal) ? m[2..] : m)];
 
     private static ClustalWCommand ParseCore(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files, StageState state)
     {

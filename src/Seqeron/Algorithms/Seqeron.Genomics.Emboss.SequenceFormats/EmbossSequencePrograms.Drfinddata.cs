@@ -57,9 +57,6 @@ public static partial class EmbossSequencePrograms
         string name = "";
         try
         {
-            var names = ReadConfiguration(files, ctx, false, out var configDied);          // ajNamInit: the configuration files are read (and their messages printed) before the ACD file
-            if (names is null)
-                return configDied!;
             string query = a.String("query", "");
             string? outfile = a.Raw("outfile");
             bool subclasses = a.Bool("subclasses", true);

@@ -99,14 +99,9 @@ public static partial class EmbossSequencePrograms
         return new DbDetails(type, id, qry, all, comment, release, methods.ToString(), db.Defined);
     }
 
-    // ajNamInit: the configuration of the run (emboss.standard, the user's .embossrc files) is read before the ACD file; its messages come first and its errors stop the program
-    private static EmbossNames? ReadConfiguration(IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext ctx, bool validate, out EmbossRunResult? died)
-    {
-        var names = EmbossConfigurationFiles.Read(files, EmbossRunEnvironment.Current, validate);
-        ctx.Messages.AddRange(names.Messages);
-        died = names.ErrorCount > 0 ? EmbossProgramBase.Died(ctx, new EmbossAcdDieException(["Died: Error(s) in configuration files"])) : null;
-        return died is null ? names : null;
-    }
+    // ajNamInit: the definitions of the run (emboss.standard, the user's .embossrc files); the runner has printed their messages and stopped on their errors (EmbossProgramRunner)
+    private static EmbossNames Configuration(IReadOnlyDictionary<string, string> files, bool validate = false) =>
+        EmbossConfigurationFiles.Read(files, EmbossRunEnvironment.Current, validate);
 
     // the output file the item opened (EmbossOutPath.OpenOutfile: the directory qualifier is in front of a name without one): stdout, or a named file
     private static EmbossRunResult WriteOutfile(string path, string text, string messages = "") => EmbossProgramBase.TextOutcome(path, text, messages);
@@ -120,9 +115,7 @@ public static partial class EmbossSequencePrograms
         var ctx = EmbossProgramBase.Context("dbtell");
         try
         {
-            var names = ReadConfiguration(files, ctx, false, out var died);
-            if (names is null)
-                return died!;
+            var names = Configuration(files);
             string dbname = a.String("database", "");
             string svrname = a.String("server", "");
             bool verbose = a.Bool("full", false);
@@ -294,9 +287,7 @@ public static partial class EmbossSequencePrograms
         var ctx = EmbossProgramBase.Context("showdb");
         try
         {
-            var names = ReadConfiguration(files, ctx, true, out var died);
-            if (names is null)
-                return died!;
+            var names = Configuration(files, true);
             string onedb = a.String("database", "");
             string outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);            // acdSetOutfile: the file is opened with the item (errors 2, 20, 21 of fopen)
             bool html = a.Bool("html", false);

@@ -93,8 +93,8 @@ public sealed class AcdProfile
         switch (Program + ":" + item.Name)
         {
             case "emma:dendfile": return !B("dendreuse", false);
-            case "emma:pairwisedatafile": return V("pwmatrix", "b") != "o";
-            case "emma:mamatrixfile": return V("matrix", "b") != "o" || V("dnamatrix", "i") != "own";
+            // nullok: "@(!$(usermatrix))" with usermatrix = $(pwmatrix) == o, the code of the list value (its code, its description or a prefix of one). mamatrixfile is always nullok: umamatrix compares the code with "own", which no code is
+            case "emma:pairwisedatafile": return !IsOwnMatrix(V("pwmatrix", "b"));
             case "polydot:outfeat": return !B("dumpfeat", false);
             case "tcode:outfile": return B("plot", false);
             case "tfscan:custom": return V("menu", "V") != "C";
@@ -104,6 +104,9 @@ public sealed class AcdProfile
             default: return true;
         }
     }
+
+    // the value of the list pwmatrix of emma means the code o: the code, or a prefix of the description that no other code starts with
+    private static bool IsOwnMatrix(string value) => value.Length > 0 && "own".StartsWith(value, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Parses the table lines (<c>P name pnum type</c> | <c>Q name type</c> | <c>G name type</c> | <c>A master name pnum type</c>) of <see cref="EmbossAcdProfiles"/>.</summary>
     internal static AcdProfile Parse(string program, string table)

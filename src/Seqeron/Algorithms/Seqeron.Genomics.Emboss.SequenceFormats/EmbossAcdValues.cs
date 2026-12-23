@@ -68,6 +68,170 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         return v;
     }
 
+    /// <summary>The resolved attribute <c>default</c> of the item <paramref name="name"/> of the program; null = no such item or it has no such attribute (see <see cref="EmbossAcdArgs.FileDefault"/>).</summary>
+    public string? FileDefault(string name)
+        => ProgramItem(name) is { } node && node.DefStr?[AcdNode.DefDefault] is { Length: > 0 } text ? Resolve(node, text) : null;
+
+    /// <summary>The warnings of the values that are reset to the limits of their items (<c>Warning: ... out of range ...</c>), in the order the items are checked.</summary>
+    public List<string> RangeWarnings { get; } = [];
+
+    /// <summary>The value of an item as <see cref="Read"/> reads it: its <c>ValStr</c> and, for a boolean (1 / 0) or a number, the number the program gets.</summary>
+    internal readonly record struct ItemValue(string Text, double Number = 0);
+
+    /// <summary>The run has <c>-auto</c> (the death message of a bad value names it); false: "and no prompt".</summary>
+    public bool Auto { get; set; }
+
+    /// <summary>
+    /// The value of the item <paramref name="name"/> (a boolean, number, list or string of the program) and the warnings of its reading; null = the ACD file of the run has no such item.
+    /// </summary>
+    public (ItemValue Value, IReadOnlyList<string> Warnings)? ReadItem(string name)
+    {
+        if (ProgramItem(name) is not { Type.Name: "boolean" or "toggle" or "integer" or "float" or "list" or "string" } node)
+            return null;
+        int before = RangeWarnings.Count;
+        var value = Read(node);
+        return (value, RangeWarnings.GetRange(before, RangeWarnings.Count - before));
+    }
+
+    // the item of the program with this name (the general qualifiers come before the application)
+    private AcdNode? ProgramItem(string name)
+    {
+        for (int i = acd.List.IndexOf(acd.Application) + 1; i < acd.List.Count; i++)
+        {
+            var node = acd.List[i];
+            if (node.IsQtype && !node.Assoc && node.Name == name)
+                return node;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// <c>acdSetBool</c>, <c>acdSetInt</c>, <c>acdSetFloat</c>, <c>acdSetList</c>, <c>acdSetString</c> of an item that is not prompted: the value (the command line, else the default) is read by the type of the item; a value that
+    /// cannot be read ends the program, a number outside <c>minimum</c> / <c>maximum</c> is reset with a warning.
+    /// </summary>
+    /// <exception cref="EmbossAcdDieException">The value is bad (there is no prompt to repeat) or the limits are.</exception>
+    public ItemValue Read(AcdNode item)
+    {
+        string type = item.Type?.Name ?? "";
+        // the limits of a number are checked before the default of the item is resolved (acdSetInt, acdSetFloat: acdReplyInitC follows)
+        if (type is "integer" or "float")
+            CheckRange(item, type == "integer" ? Whole : FixedPoint(item));
+        string attribute = item.DefStr?[AcdNode.DefDefault] ?? "";
+        string? given = Given(item);
+        string text = given ?? (attribute.Length > 0 ? Resolve(item, attribute) : type switch { "boolean" or "toggle" => "N", "integer" => "0", "float" => "0.0", _ => "" });
+        switch (type)
+        {
+            case "boolean" or "toggle":
+                if (!AcdCommandLine.TryToBool(text, out bool b))
+                    throw Bad(item, $"Error: Invalid Y/N value '{text}'");
+                return new ItemValue(b ? "Yes" : "No", b ? 1 : 0);
+            case "integer":
+                {
+                    if (!AcdCommandLine.TryToInt(text, out int i))
+                        throw Bad(item, $"Error: Invalid integer value '{text}'");
+                    double value = Limited(item, i, "integer", Whole);
+                    return new ItemValue(Whole(value), value);
+                }
+
+            case "float":
+                {
+                    if (!CStr.ToFloat(text, out float f))
+                        throw Bad(item, $"Error: Invalid decimal value '{text}', please try again");
+                    var fixedPoint = FixedPoint(item);
+                    double value = Limited(item, f, "floating point", fixedPoint);
+                    return new ItemValue(fixedPoint(value), value);
+                }
+
+            case "list":
+                {
+                    string values = Resolve(item, item.AttrValueStr("value", item.AttrValueStr("values", "")));
+                    if (values.Length == 0)
+                        throw new NotSupportedException($"The known values of the list item '{item.Name}' (row R15-12o2).");
+                    int min = Number(item, "minimum") is { } low ? (int)low : 1;
+                    int max = Number(item, "maximum") is { } high ? (int)high : 1;
+                    var (codes, messages) = EmbossAcdArgs.MenuValues(text, values, item.AttrValueStr("delimiter", ";"), item.AttrValueStr("codedelimiter", ":")[0], min, max);
+                    if (messages.Count > 0)
+                        throw Bad(item, [.. messages]);
+                    return new ItemValue(string.Join(';', codes));
+                }
+
+            case "string":
+                CheckString(item, text);
+                return new ItemValue(text);
+            default:
+                return new ItemValue(text);
+        }
+    }
+
+    private static string Whole(double value) => value.ToString("F0", CultureInfo.InvariantCulture);
+
+    // the text of a float: the attribute precision (3)
+    private Func<double, string> FixedPoint(AcdNode item)
+    {
+        int precision = Number(item, "precision") is { } p ? (int)p : 3;
+        return v => CFormat.Fixed((float)v, precision);
+    }
+
+    // failrange (the default): limits that exclude every value end the run when the item is set
+    private void CheckRange(AcdNode item, Func<double, string> format)
+    {
+        if (Number(item, "minimum") is { } min && Number(item, "maximum") is { } max && min > max
+            && (!AcdFile.ToBool(Resolve(item, item.AttrValueStr("failrange", "Y")), out bool fail) || fail))
+        {
+            string message = Resolve(item, item.AttrValueStr("rangemessage", ""));
+            throw ItemError(item, message.Length > 0 ? $"Invalid range: {message}" : $"Invalid range: minimum value {format(min)} more than maximum {format(max)}");
+        }
+    }
+
+    private EmbossAcdDieException Bad(AcdNode item, params string[] messages)
+        => new([.. messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' " + (Auto ? "with -auto defined" : "and no prompt")]);
+
+    // a numeric attribute of the item, its references resolved; null = not set
+    private double? Number(AcdNode item, string attribute)
+    {
+        string text = item.AttrValueStr(attribute, "");
+        if (text.Length == 0)
+            return null;
+        text = Resolve(item, text);
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : null;
+    }
+
+    private double Limited(AcdNode item, double value, string kind, Func<double, string> format)
+    {
+        string warnrange = item.AttrValueStr("warnrange", "Y");
+        bool warn = !AcdFile.ToBool(Resolve(item, warnrange), out bool w) || w;
+        if (Number(item, "minimum") is { } min && value < min)
+        {
+            if (warn)
+                RangeWarnings.Add($"Warning: {kind} value out of range {format(value)} less than (reset to) {format(min)}");
+            value = min;
+        }
+
+        if (Number(item, "maximum") is { } max && value > max)
+        {
+            if (warn)
+                RangeWarnings.Add($"Warning: {kind} value out of range {format(value)} more than (reset to) {format(max)}");
+            value = max;
+        }
+
+        return value;
+    }
+
+    // acdSetString: the checks of minlength, maxlength, pattern and word
+    private void CheckString(AcdNode item, string text)
+    {
+        if (Number(item, "minlength") is { } min && text.Length < min)
+            throw Bad(item, $"Error: Too short ({item.Name}) - minimum length is {(int)min} characters");
+        if (Number(item, "maxlength") is { } max && text.Length > max)
+            throw Bad(item, $"Error: Too long ({item.Name}) - maximum length is {(int)max} characters");
+        string pattern = Resolve(item, item.AttrValueStr("pattern", ""));
+        if (pattern.Length > 0 && !Regex.IsMatch(text, pattern, RegexOptions.CultureInvariant))
+            throw Bad(item, $"Error: String does not match pattern '{pattern}'");
+        if (AcdFile.ToBool(Resolve(item, item.AttrValueStr("word", "N")), out bool word) && word && text.Any(char.IsWhiteSpace))
+            throw Bad(item, "Error: String contains disallowed whitespace characters");
+    }
+
     private EmbossAcdDieException Error(AcdNode current, string message) => new([$"Error: File {file} line {current.LineNum}: {message}\n"]);
 
     /// <summary><c>acdErrorAcd</c>: the error of the entry <paramref name="node"/> (its line and name).</summary>
@@ -161,7 +325,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         foreach (var n in acd.List)
         {
             string itemName = Lower(n);
-            if (itemName.Length == 0 || n.Assoc || !itemName.StartsWith(lower, StringComparison.Ordinal))
+            if (itemName.Length == 0 || (n.Assoc && !IsGeneral(n)) || !itemName.StartsWith(lower, StringComparison.Ordinal))
                 continue;
             if (itemName == lower)
             {
@@ -180,6 +344,8 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             throw Error(current, $"Failed to resolve variable '{name}'");
         if (found.Level == AcdLevel.Var)
             return found.Name.Equals("today", StringComparison.OrdinalIgnoreCase) ? Today(attribute) : Select(found.ValStr ?? "", attribute);
+        if (IsGeneral(found) && attribute.Length == 0)
+            return parsed.Bool(found.Name, AcdCommandLine.TryToBool(found.DefStr![AcdNode.DefDefault], out bool on) && on) ? "Yes" : "No";      // acdSetAll sets the general qualifiers first
         int here = acd.List.IndexOf(current);
         if (found.IsQtype && acd.List.IndexOf(found) >= here)
             throw Error(current, $"Variable '{name}' not yet defined");
@@ -187,6 +353,9 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             return ValStr(found);
         return ItemAttribute(found, attribute);
     }
+
+    // a general qualifier: it comes before the application item
+    private bool IsGeneral(AcdNode node) => node.Assoc && acd.List.IndexOf(node) < acd.List.IndexOf(acd.Application);
 
     private static string Lower(AcdNode n) => n.Level is AcdLevel.Appl or AcdLevel.Param or AcdLevel.Qual or AcdLevel.Var ? n.Name.ToLowerInvariant() : "";
 
@@ -349,45 +518,26 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         }
     }
 
-    private string? Given(AcdNode item) => item.Assoc ? null : parsed.Raw(item.Name);
+    private string? Given(AcdNode item) => item.Assoc && !IsGeneral(item) ? null : parsed.Raw(item.Name);
 
     /// <summary><c>ValStr</c> of a processed item: the command-line value or the resolved default, read by the type (<c>acdSetBool</c> ... <c>acdSetString</c>).</summary>
     public string ValStr(AcdNode item)
     {
         if (_valStr.TryGetValue(item, out string? cached))
             return cached;
+        if (IsGeneral(item))
+            return Attribute(item, item.Name, "");
         string type = item.Type?.Name ?? "";
-        string? given = Given(item);
-        string text = given ?? Resolve(item, item.DefStr?[AcdNode.DefDefault] ?? "");
         string result;
         switch (type)
         {
-            case "boolean" or "toggle":
-                {
-                    bool b = AcdCommandLine.TryToBool(text.Length == 0 ? "N" : text, out bool parsedBool) && parsedBool;
-                    result = b ? "Yes" : "No";
-                    break;
-                }
-            case "integer":
-                {
-                    int i = 0;
-                    if (text.Length > 0 && !AcdCommandLine.TryToInt(text, out i))
-                        throw new NotSupportedException($"A bad integer '{text}' of the item '{item.Name}' (row R15-12t3).");
-                    result = i.ToString(CultureInfo.InvariantCulture);
-                    break;
-                }
-            case "float":
-                if (item.AttrValueStr("precision", "").Length > 0)
-                    throw new NotSupportedException($"The precision of the float item '{item.Name}' (row R15-12t3).");
-                {
-                    float f = 0f;
-                    if (text.Length > 0 && !CStr.ToFloat(text, out f))
-                        throw new NotSupportedException($"A bad float '{text}' of the item '{item.Name}' (row R15-12t3).");
-                    result = CFormat.Fixed(f, 3);
-                    break;
-                }
-            case "string" or "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "outfile" or "list":
-                result = text;
+            case "float" when item.AttrValueStr("precision", "").Length > 0:
+                throw new NotSupportedException($"The precision of the float item '{item.Name}' (row R15-12t3).");
+            case "boolean" or "toggle" or "integer" or "float" or "list" or "string":
+                result = Read(item).Text;
+                break;
+            case "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "outfile":
+                result = Given(item) ?? Resolve(item, item.DefStr?[AcdNode.DefDefault] ?? "");
                 break;
             default:
                 throw new NotSupportedException($"The value of the item '{item.Name}' of type '{type}' (row R15-12t3).");

@@ -49,6 +49,18 @@ public class ClustalWProgram_MatrixFileNotFound_Tests
         Assert.That(r.Stderr, Is.EqualTo("\n\nERROR: Cannot find matrix file [own]\n\n"));
     }
 
+    // B09 WP112x: the k-tuple warning of the sequence type in force precedes the refusal; recorded from clustalw 2.1 (no warning for -ktuple=3 of DNA, whose limit is 4)
+    [TestCase("dna", "-dnamatrix=own", 3, "")]
+    [TestCase("dna", "-dnamatrix=own", 5, "WARNING: Ignoring invalid ktuple of 5 (must be <=4)\n")]
+    [TestCase("protein", "-matrix=own", 3, "WARNING: Ignoring invalid ktuple of 3 (must be <=2)\n")]
+    [TestCase("protein", "-matrix=own", 5, "WARNING: Ignoring invalid ktuple of 5 (must be <=2)\n")]
+    public void MissingMatrixFile_AfterAnInvalidKTuple_PrintsTheWarningOfTheSequenceTypeOnly(string type, string matrix, int ktuple, string warning)
+    {
+        var r = ClustalWProgram.Execute(["-infile=in.fa", "-align", "-type=" + type, "-quicktree", "-ktuple=" + ktuple, matrix], new Dictionary<string, string> { ["in.fa"] = type == "dna" ? Dna : Protein });
+        Assert.That(r.ExitCode, Is.EqualTo(1));
+        Assert.That(r.Stderr, Is.EqualTo(warning + "\n\nERROR: Cannot find matrix file [own]\n\n"));
+    }
+
     [Test]
     public void MissingMatrixFile_OfAProfileCommand_StopsBeforeTheProfilesAreRead()
     {

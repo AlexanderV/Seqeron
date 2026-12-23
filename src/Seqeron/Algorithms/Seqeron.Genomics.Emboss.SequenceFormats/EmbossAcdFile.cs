@@ -551,14 +551,9 @@ internal sealed class AcdFile
             firstAssoc ??= qacd;
         }
 
-        // acdTestUnknown (acdFindAcdTest): the name must not be the name or the token of an entry of the list
-        foreach (var pa in List)
-        {
-            if (pa.IsStype)
-                continue;
-            if (pa.Name == name || pa.Token == name)
-                throw ErrorAcd(pa, name == token ? $"Name '{name}' not unique at line {_lineNum}\n" : $"Name/Alias '{name}'/'{token}' not unique at line {_lineNum}\n");
-        }
+        // acdTestUnknown: the name and the token must be new; a name that starts like a known one is reported (acdFindAcdTest)
+        if (FindTest(name, token) is { } known)
+            throw ErrorAcd(known, name == token ? $"Name '{name}' not unique at line {_lineNum}\n" : $"Name/Alias '{name}'/'{token}' not unique at line {_lineNum}\n");
 
         var acd = NewNode(name, token);
         acd.Level = AcdLevel.Qual;
@@ -578,6 +573,65 @@ internal sealed class AcdFile
         }
 
         return acd;
+    }
+
+    /// <summary>
+    /// <c>acdFindAcdTest</c> (B09 WP112x): the entry of the list that has the name or the token; the warnings for a name (the first seven characters of it) that starts like a known one, or a known one that starts like it, and for a
+    /// name that is that of a section, of the application or of a variable.
+    /// </summary>
+    private AcdNode? FindTest(string name, string token)
+    {
+        const int Unique = 7;
+        string prefName = name.Length > Unique ? name[..Unique] : name;
+        string prefToken = token.Length > Unique ? token[..Unique] : token;
+        bool useToken = name != token;
+        AcdNode? found = null;
+        void Warn(string text) => Warnings.Add($"Warning: File {FileName} line {_lineNum}: {text}");
+        foreach (var pa in List)
+        {
+            if (pa.IsStype || pa.Level is AcdLevel.Appl or AcdLevel.Var)
+            {
+                string kind = pa.Level switch { AcdLevel.Appl => "application name", AcdLevel.Var => "variable name", _ => "known section" };
+                if (pa.Name == name)
+                    Warn($"Qualifier '{name}' matches {kind} '{pa.Name}'");
+                continue;
+            }
+
+            if (pa.Name == name)
+                found = pa;
+            else if (pa.Name.StartsWith(prefName, StringComparison.Ordinal))
+                Warn($"Qualifier '{name}' matches start of known '{pa.Name}'");
+            else if (prefName.StartsWith(pa.Name, StringComparison.Ordinal))
+                Warn($"Known qualifier '{pa.Name}' matches start of '{name}'");
+
+            if (pa.Token != pa.Name)
+            {
+                if (pa.Token == name)
+                    found = pa;
+                else if (pa.Token.StartsWith(prefName, StringComparison.Ordinal))
+                    Warn($"Qualifier '{name}' matches start of known token '{pa.Token}'");
+            }
+
+            if (!useToken)
+                continue;
+
+            if (pa.Name == token)
+                found = pa;
+            else if (prefToken.StartsWith(pa.Name, StringComparison.Ordinal))
+                Warn($"Qualifier token '{token}' matches start of known '{pa.Name}'");
+            else if (pa.Name.StartsWith(prefToken, StringComparison.Ordinal))
+                Warn($"Known qualifier '{pa.Name}' matches start of token '{token}'");
+
+            if (pa.Token != pa.Name)
+            {
+                if (pa.Token == token)
+                    found = pa;
+                else if (pa.Token.StartsWith(prefToken, StringComparison.Ordinal))
+                    Warn($"Qualifier token '{token}' matches start of known token '{pa.Token}'");
+            }
+        }
+
+        return found;
     }
 
     private bool _proteinVarSet;
