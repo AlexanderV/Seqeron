@@ -13,7 +13,8 @@ namespace SuffixTree.Esa;
 /// (1/1,024 of an entry per symbol of the text: 12 MB at 3 x 10^9 symbols), so no array of the size of the text, or of a fraction of it that grows past that, is held.</para>
 /// <para><b>Safety:</b> the section is appended after the last section and forced to storage first; then the header page (4,096 bytes: the new section entry, the new file size, the new header CRC-32C) is rewritten in one write and forced
 /// to storage. A copy of the old header page is kept beside the container (<c>&lt;path&gt;.header.bak</c>) from before that write until after it. A call that fails or is cancelled before the header write truncates the file to its old
-/// size, and one that a crash interrupted is repaired by the next call (data past the file size of the header are cut off; a header page that does not parse while the copy exists is put back from the copy). The container must not be open
+/// size, and one that a crash interrupted is repaired by the next call (data past the file size of the header are cut off; a header page that does not parse while the copy exists is put back from the copy, but only when the copy describes
+/// THIS file: every section that it lists is there and has the CRC-32C that it records, one pass over the file in that case only; a copy left beside another container is refused and nothing is changed). The container must not be open
 /// anywhere while the call runs (the file is opened without sharing).</para>
 /// </summary>
 public static class EsaRmqWriter
@@ -48,7 +49,11 @@ public static class EsaRmqWriter
         (SesaHeader, List<SesaSection>)? parsed = TryParse(page, out string? why);
         if (File.Exists(backup))
         {
-            if (parsed is null) parsed = Restore(file, backup, page, fsync);
+            if (parsed is null)
+            {
+                parsed = Restore(file, backup, page, fsync) ?? throw new InvalidDataException(why + " (and the copy of the old page, <path>.header.bak, is not a header page of this file that this writer reproduces: it is left as it is)");
+            }
+
             File.Delete(backup);
             length = RandomAccess.GetLength(file);
         }
@@ -124,16 +129,42 @@ public static class EsaRmqWriter
         stream.Flush(fsync);
     }
 
-    /// <summary>The header page that a crash left unreadable in the write of the page is put back from its copy (the data that the interrupted call appended are cut off by the caller); null when the copy is not a page either.</summary>
+    /// <summary>The header page that a crash left unreadable in the write of the page is put back from its copy (the data that the interrupted call appended are cut off by the caller); null when the copy is not a page either, or when it does not
+    /// describe this file (<see cref="SectionsMatch"/>).</summary>
     private static (SesaHeader, List<SesaSection>)? Restore(SafeFileHandle file, string backup, byte[] page, bool fsync)
     {
         byte[] old = File.ReadAllBytes(backup);
         if (old.Length != SesaFormat.PageBytes) return null;
         if (TryParse(old, out _) is not { } parsed) return null;
+        if (!SectionsMatch(file, parsed.Item2)) return null;
         RandomAccess.Write(file, old, 0);
         if (fsync) RandomAccess.FlushToDisk(file);
         old.CopyTo(page, 0);
         return parsed;
+    }
+
+    /// <summary>Whether every section of the table lies in the file and has the CRC-32C that the table records: what tells that the copy of an old page belongs to this file and not to a container that was at the same path before (putting such a
+    /// page back would describe this file by another one's sections and cut it to the other's size).</summary>
+    private static bool SectionsMatch(SafeFileHandle file, List<SesaSection> sections)
+    {
+        long length = RandomAccess.GetLength(file);
+        var buffer = new byte[1 << 20];
+        foreach (SesaSection s in sections)
+        {
+            if ((s.Flags & SesaFormat.FlagHasCrc) == 0 || s.Offset < SesaFormat.PageBytes || s.Length < 0 || s.Offset > length - s.Length) return false;
+            uint crc = 0;
+            for (long done = 0; done < s.Length;)
+            {
+                int take = (int)Math.Min(buffer.Length, s.Length - done);
+                ReadExactly(file, buffer.AsSpan(0, take), s.Offset + done);
+                crc = Crc32C.Append(crc, buffer.AsSpan(0, take));
+                done += take;
+            }
+
+            if (crc != s.Crc) return false;
+        }
+
+        return true;
     }
 
     private static void ReadExactly(SafeFileHandle file, Span<byte> buffer, long offset)

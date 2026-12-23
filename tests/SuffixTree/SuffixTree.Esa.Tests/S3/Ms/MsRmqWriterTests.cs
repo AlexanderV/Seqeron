@@ -125,6 +125,21 @@ public class MsRmqWriterTests
     }
 
     [Test]
+    public void AnOverflowListOfMoreThanOneBlockOfPairs_IsReadBlock_By_Block_AndTheSectionIsTheBuilders()
+    {
+        // 16 * escapes <= n puts the 8-bit array with an overflow list in charge: more than 65,536 pairs (the block of the cursor) need a repeat of more than 66,000 symbols in a text of more than 1,048,576
+        using var dir = new TempDir();
+        string text = WithRepeat(1_200_000, 70_000, 18);
+        string with = Build(dir, text, "with", rmq: true);
+        string without = Build(dir, text, "without", rmq: false);
+        SesaOracle o = SesaOracle.Read(without);
+        Assert.That(o.Get(SesaFormat.KindLcp).Codec, Is.EqualTo(1), "an 8-bit array");
+        Assert.That(o.Get(SesaFormat.KindLcpOverflow).Count, Is.GreaterThan(65_536), "more pairs than one block of the cursor");
+        Assert.That(EsaRmqWriter.AddRmqSection(without, fsync: false), Is.EqualTo(RmqWriter.LengthFor(text.Length + 1)));
+        Assert.That(File.ReadAllBytes(without), Is.EqualTo(File.ReadAllBytes(with)));
+    }
+
+    [Test]
     public void TheTexts_CoverEveryWidthOfTheLcpArray_WithAndWithoutAnOverflowList_AndEveryDepthOfThePyramid()
     {
         var seen = new HashSet<string>();
@@ -347,6 +362,162 @@ public class MsRmqWriterTests
         Assert.That(EsaRmqWriter.AddRmqSection(path), Is.Zero, "the section is there");
         Assert.That(File.ReadAllBytes(path), Is.EqualTo(File.ReadAllBytes(with)));
         Assert.That(File.Exists(path + ".header.bak"), Is.False);
+    }
+
+    [Test]
+    public void AContainerOfTheEmptyText_HasNoLevelToWrite_ReturnsZero_AndIsNotChanged()
+    {
+        using var dir = new TempDir();
+        byte[] image = SesaTestFile.Image(LcpChildCase.Of(string.Empty));
+        string path = dir.File("empty.sesa");
+        File.WriteAllBytes(path, image);
+        Assert.That(EsaRmqWriter.AddRmqSection(path), Is.Zero);
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(image));
+    }
+
+    public static IEnumerable<TestCaseData> DamagedTables()
+    {
+        yield return new TestCaseData("lcp-count", "LCP section has").SetArgDisplayNames("the LCP entry has one entry too many");
+        yield return new TestCaseData("lcp-width", "ELEM_WIDTH").SetArgDisplayNames("the LCP entry has a width that its codec does not have");
+        yield return new TestCaseData("lcp-length", "LENGTH").SetArgDisplayNames("the LCP entry has a length that is not COUNT * ELEM_WIDTH");
+        yield return new TestCaseData("lcp-codec", "LCP codec").SetArgDisplayNames("an LCP codec that does not exist");
+        yield return new TestCaseData("inside-the-page", "lies outside").SetArgDisplayNames("a section that starts inside the header page");
+        yield return new TestCaseData("past-the-end", "lies outside").SetArgDisplayNames("the last section ends past FILE_SIZE");
+        yield return new TestCaseData("size-beyond", "the last section ends").SetArgDisplayNames("FILE_SIZE is past the end of the last section");
+        yield return new TestCaseData("unmatched-pair", "does not match the escapes").SetArgDisplayNames("a pair of the overflow list that no escape asks for");
+        yield return new TestCaseData("unmatched-first", "has no pair in the overflow list").SetArgDisplayNames("a pair of the overflow list that no escape asks for, in front of the others");
+        yield return new TestCaseData("one-byte-short", "FILE_SIZE is").SetArgDisplayNames("the file is one byte shorter than FILE_SIZE");
+        yield return new TestCaseData("major-version", "major version").SetArgDisplayNames("a major version that this writer does not read");
+    }
+
+    private static void Damage(string name, byte[] image, SesaOracle o)
+    {
+        switch (name)
+        {
+            case "lcp-count": Bump(image, o, SesaFormat.KindLcp, 24, 1); break;
+            case "lcp-width": Bump(image, o, SesaFormat.KindLcp, 32, 1); break;
+            case "lcp-length": Bump(image, o, SesaFormat.KindLcp, 16, -1); break;
+            case "lcp-codec": SetCodec(image, o, 9); break;
+            case "inside-the-page": Bump(image, o, SesaFormat.KindAlphabet, 8, 100 - (int)o.Get(SesaFormat.KindAlphabet).Offset); break;
+            case "past-the-end": Bump(image, o, o.Sections.OrderBy(x => x.Offset).Last().Kind, 16, 10); break;
+            case "size-beyond": BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(32), BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(32)) + 64); break;
+            case "unmatched-pair": RemoveLastEscape(image, o); break;
+            case "unmatched-first": RemoveFirstEscape(image, o); break;
+            case "one-byte-short": break;
+            case "major-version": BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(8), 2); break;
+            default: throw new ArgumentOutOfRangeException(nameof(name), name, "no such damage");
+        }
+    }
+
+    private static void Bump(byte[] image, SesaOracle o, int kind, int field, int by)
+    {
+        int at = 128 + (64 * o.Get(kind).Index) + field;
+        if (field is 32 or 36) BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(at), BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(at)) + by);
+        else BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(at), BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(at)) + by);
+    }
+
+    private static void SetCodec(byte[] image, SesaOracle o, int codec) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * o.Get(SesaFormat.KindLcp).Index) + 36), codec);
+
+    /// <summary>The first escape of the base array becomes a small value: the first pair of the overflow list is in front of the pair that the next escape asks for.</summary>
+    private static void RemoveFirstEscape(byte[] image, SesaOracle o)
+    {
+        OracleSection lcp = o.Get(SesaFormat.KindLcp);
+        Assert.That(lcp.Codec, Is.EqualTo(1), "an 8-bit array with escapes");
+        for (long i = lcp.Offset; i < lcp.Offset + lcp.Length; i++)
+        {
+            if (image[i] != byte.MaxValue) continue;
+            image[i] = 7;
+            return;
+        }
+
+        Assert.Fail("no escape in the base array");
+    }
+
+    /// <summary>The last escape of the base array becomes a small value: the last pair of the overflow list is asked for by no entry.</summary>
+    private static void RemoveLastEscape(byte[] image, SesaOracle o)
+    {
+        OracleSection lcp = o.Get(SesaFormat.KindLcp);
+        Assert.That(lcp.Codec, Is.EqualTo(1), "an 8-bit array with escapes");
+        for (long i = lcp.Offset + lcp.Length - 1; i >= lcp.Offset; i--)
+        {
+            if (image[i] != byte.MaxValue) continue;
+            image[i] = 7;
+            return;
+        }
+
+        Assert.Fail("no escape in the base array");
+    }
+
+    [TestCaseSource(nameof(DamagedTables))]
+    public void ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(string name, string fragment)
+    {
+        using var dir = new TempDir();
+        byte[] image = SesaTestFile.Image(LcpChildCase.Of(WithRepeat(60_000, 400, 40)));
+        if (name == "size-beyond") image = [.. image, .. new byte[64]];
+        if (name == "one-byte-short") image = image[..^1];
+        Damage(name, image, SesaOracle.FromBytes(image));
+        if (name is "unmatched-pair" or "unmatched-first") SesaTestFile.Reseal(image);
+        else SesaTestFile.ResealHeader(image);
+        string path = dir.File(name + ".sesa");
+        File.WriteAllBytes(path, image);
+        Exception? e = Assert.Catch(() => EsaRmqWriter.AddRmqSection(path));
+        Assert.That(e, name == "lcp-codec" ? Is.InstanceOf<NotSupportedException>().Or.InstanceOf<InvalidDataException>() : Is.InstanceOf<InvalidDataException>(), name);
+        Assert.That(e!.Message, Does.Contain(fragment), name);
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(image), $"{name}: what a refused call appended is cut off again");
+        Assert.That(File.Exists(path + ".header.bak"), Is.False);
+    }
+
+    [Test]
+    public void ATornPageWithACopyThatIsNotAPage_IsRefusedByName_AndNothingIsDeleted()
+    {
+        using var dir = new TempDir();
+        string path = Build(dir, StringFamilies.RandomDna(4_000, 41), "shortcopy", rmq: false);
+        byte[] image = File.ReadAllBytes(path);
+        image.AsSpan(0, 8).Clear();
+        File.WriteAllBytes(path, image);
+        File.WriteAllBytes(path + ".header.bak", new byte[100]);
+        Assert.That(Assert.Throws<InvalidDataException>(() => EsaRmqWriter.AddRmqSection(path))!.Message, Does.Contain("header.bak"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(image));
+        Assert.That(File.ReadAllBytes(path + ".header.bak"), Has.Length.EqualTo(100), "the copy is left as it is");
+    }
+
+    [Test]
+    public void ARestoredPage_IsOnTheDiskBeforeTheCopyIsDeleted_EvenWhenTheCallIsThenCancelled()
+    {
+        using var dir = new TempDir();
+        string text = StringFamilies.RandomDna(12_000, 42);
+        string with = Build(dir, text, "with", rmq: true);
+        string path = Build(dir, text, "torn-cancel", rmq: false);
+        byte[] old = File.ReadAllBytes(path);
+        byte[] torn = File.ReadAllBytes(with);
+        old.AsSpan(300, SesaFormat.PageBytes - 300).CopyTo(torn.AsSpan(300));
+        File.WriteAllBytes(path, torn);
+        File.WriteAllBytes(path + ".header.bak", old[..SesaFormat.PageBytes]);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => EsaRmqWriter.AddRmqSection(path, cancellation: source.Token));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(old), "the old page is back and the appended data are cut off: the container is the container that it was");
+        Assert.That(File.Exists(path + ".header.bak"), Is.False);
+    }
+
+    /// <summary>A copy of the old page that describes ANOTHER container (an interrupted call, then the file at the path was built again and its header page was damaged) must not be put back: putting it back would describe this file by the
+    /// sections of the other one and cut the file to the other's size.</summary>
+    [TestCase(5_000, 20_000)]
+    [TestCase(5_000, 5_000)]
+    [TestCase(20_000, 5_000)]
+    public void ACopyThatDescribesAnotherContainer_IsNotPutBack_AndNothingIsChanged(int firstLength, int secondLength)
+    {
+        using var dir = new TempDir();
+        string first = Build(dir, StringFamilies.RandomDna(firstLength, 50), "first", rmq: false);
+        string path = Build(dir, StringFamilies.RandomDna(secondLength, 51), "second", rmq: false);
+        byte[] copy = File.ReadAllBytes(first)[..SesaFormat.PageBytes];
+        File.WriteAllBytes(path + ".header.bak", copy);
+        byte[] image = File.ReadAllBytes(path);
+        image[120] ^= 1; // one bit of the header page: its CRC-32C no longer agrees
+        File.WriteAllBytes(path, image);
+        Assert.That(Assert.Throws<InvalidDataException>(() => EsaRmqWriter.AddRmqSection(path))!.Message, Does.Contain("header.bak"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(image), "nothing is written and nothing is cut off");
+        Assert.That(File.ReadAllBytes(path + ".header.bak"), Is.EqualTo(copy), "the copy is left as it is");
     }
 
     [Test]

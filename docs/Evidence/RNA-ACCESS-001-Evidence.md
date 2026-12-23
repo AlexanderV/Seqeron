@@ -35,8 +35,10 @@ Windowed variant (F28, audit round 1): `CalculateWindowedPartition(seq, W, L, ma
 | constrained ratio vs `pfl_fold_up(W = L = n)` | 42 locked cases | max 2e-6 (same quantity) |
 | exhaustive enumeration with `CalculateFreeEnergy` (u 1…6, 8-15 nt, minLoop 3 and 5, 20/37/70 °C) | tests | 1e-9 |
 
-The residual (≤ 0.006) is ViennaRNA's `SMOOTH()` of exterior dangle weights and rounded parameter tables (RNA-PARTITION-001 §9); sequences with
-repeated neighbours carry NNDB-only terms ViennaRNA lacks and are validated against enumeration only. Test-tolerance: max(0.0015, 2 %).
+The residual (≤ 0.0066) is proven, by bisection (see "Residual bisection" below), to be exactly two things: (1) ViennaRNA's own `SMOOTH()` of the dangle5-only exterior term
+of a pair that closes at the last nucleotide of the sequence (its pf and its `eval_structure` disagree on that structure), confined to windows that reach the 3' end, and (2) the
+NNDB-only terms ViennaRNA lacks (single-nucleotide-bulge degeneracy, special-C bulge, special-GU closure, all-C hairpin). Test-tolerance on the 100-nt random cells: max(0.0015, 2 %)
+(they cannot be brute-forced, so no cell is provably free of (2)); on NNDB-neutral small sequences the tolerance is 1e-6 away from the 3' end (WIN-NEUTRAL).
 
 Edge cases checked: u = 1 (= per-base unpaired, 1e-9), u = n (= 1/Z), region at the 5′ / 3′ end, region longer than n, `windowEnd` negative or ≥ n,
 `windowLength` ≤ 0, null / empty sequence (all `ArgumentOutOfRangeException`), DNA `T` and lower case (identical result), `N` (never pairs ⇒ 1.0),
@@ -75,6 +77,17 @@ The per-window definition above (each window fold = window + its real flanks, ha
 | `W = L = n` (single window) | equals `CalculateRegionUnpairedProbability` (1e-9, 3 sequences x 14 x n values) and `CalculatePartitionFunction` pair / per-base unpaired probabilities (1e-9, 20/37/60 C) |
 | exhaustive enumeration of every window (all pseudoknot-free structures of the window, span <= L, hairpin >= minLoop, scored with `CalculateFreeEnergy` on the window plus two real flank nucleotides per side, mean over the windows) | 44 cases (11 sequences x 37/20/60 C, minLoop 3 and 5; includes `GGGAAACCCUUGGGAAACCC` with repeated neighbours): 1e-9 for every region (u <= 5) and every pair |
 | per-window ViennaRNA hard-constraint ratio mean (window + flanks; `hc_add_up`) | equals `pfl_fold_up` to 6 digits on 9 spot checks (it is the same ensemble definition) |
+
+**Residual bisection (2026-12-21)** — brute force over every window (all pseudoknot-free structures with span <= L, hairpin >= 3, window + two real flank nt per side; mean over the windows that contain the pair / u-mer, i.e. the RNAplfold definition), 37 C unless stated, NNDB-precision file, d2:
+
+| Link | Compared | Result |
+|------|----------|--------|
+| (c) engine | `CalculateWindowedPartition` vs brute force scored with `CalculateFreeEnergy` (31 random small cases n 14-26, W 8-14, L 6-10, u 1-6 at 37 C, 12 more at 20 and 60 C) | max 2.2e-15 -> no defect |
+| (b) definition | brute force scored with `RNA.eval_structure` (d2) vs `pfl_fold_up` / `pfl_fold` | 3.6e-5 .. 4.6e-3 without correction; 3.9e-8 (105 cases) once ViennaRNA's own pf-vs-eval gap is added per structure. The gap: Vienna's pf (`params.c` `SMOOTH`, `expdangle5`) weights a pair closing at the last nucleotide with a smoothed dangle5-only term, e.g. -0.01698 kcal/mol relative to `eval_structure`, for exactly those structures (constrained-pf energy minus `eval_structure`, 176 structures of `GACUGUCUGUCUACGAC`: 48 differ, all with a terminal exterior pair, all by the same -0.01698; 0 for every other structure). The same 4.1e-3 appears in the global `fc.pf()` vs exact enumeration of ViennaRNA's own energies, so it is independent of windowing |
+| (a) NNDB-only | `CalculateFreeEnergy` - `eval_structure` per structure, all windows | 328 distinct differences (150 random small sequences), 0 unexplained: each is a sum of single-nt-bulge degeneracy (rounded -RT ln k to 0.01), special-C bulge -0.9, special-GU closure -2.2, all-C hairpin |
+| chain | ours - `pfl_fold` on sequences with NO NNDB-only structure (150 candidates, per-structure |dE| < 1e-6) | <= 4e-8 for every cell outside the 3' end windows; the largest cell (`GACUGUCUGUCUACGAC`, W 10, L 9: unpaired 0.79072 vs 0.78612, pair (8,16) 0.20928 vs 0.21388) is the 3' SMOOTH term |
+
+Consequence: the windowed residual contains no windowing-definition difference and no engine defect. A windowed unpaired-sum difference seen on sequences with repeated neighbours / GU closures is the NNDB-only terms (e.g. `CUAUGGGGGGUGUUCAG`, W 14, L 8: pair (7,14) 0.481 vs 0.045 because the G-run bulge degeneracy and special terms shift whole structure families).
 | performance, Release, n = 1000, W = 80, L = 40, u = 14 | 0.24 s; n = 3000: 0.40 s; n = 1000, W = 200, L = 100, u = 30: 0.50 s; n = 300, W = L = 300: 0.29 s |
 
 Finding while validating: the NNDB special-GU-closure hairpin bonus (`G·U` closing pair preceded by `GG`) reads two nucleotides 5' of the pair; in a window the pair may sit at the window edge, so the loop energies must be evaluated on the whole sequence

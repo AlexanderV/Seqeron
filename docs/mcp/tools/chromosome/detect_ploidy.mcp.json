@@ -5,27 +5,30 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectPloidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L360",
-  "description": "Detect ploidy level from normalized read-depth values; returns ploidy and a confidence in [0, 1].",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L434",
+  "description": "Detect ploidy level from read depths on the scale of a known diploid depth; returns ploidy and a confidence in [0, 1].",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "normalizedDepths": { "type": "array", "items": { "type": "number" }, "description": "Normalized read depths." },
-      "expectedDiploidDepth": { "type": "number", "default": 1.0, "exclusiveMinimum": 0, "description": "Depth expected for a diploid locus." }
+      "normalizedDepths": { "type": "array", "items": { "type": "number" }, "description": "Read depths (finite, >= 0) on the scale of expectedDiploidDepth." },
+      "expectedDiploidDepth": { "type": "number", "default": 1.0, "exclusiveMinimum": 0, "description": "Depth expected for a diploid locus." },
+      "maxPloidy": { "type": "integer", "default": 8, "minimum": 1, "description": "Upper limit of the reported ploidy." }
     },
     "required": ["normalizedDepths"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "ploidyLevel": { "type": "integer", "description": "round(median/expected * 2), clamped to [1, 8]." },
-      "confidence": { "type": "number", "description": "1 - 2*|fractional part|, clamped at 0." }
+      "ploidyLevel": { "type": "integer", "description": "round(median/expected * 2), rounded half-to-even, clamped to [1, maxPloidy]." },
+      "confidence": { "type": "number", "description": "1 - 2*|2*ratio - ploidy|, clamped at 0; a distance-to-integer score, not a probability." }
     },
     "required": ["ploidyLevel", "confidence"]
   },
   "errors": [
     { "code": 1001, "message": "Normalized depths cannot be null" },
-    { "code": 1002, "message": "Expected diploid depth must be positive" }
+    { "code": 1002, "message": "Expected diploid depth must be positive" },
+    { "code": 1003, "message": "Maximum ploidy must be positive" },
+    { "code": 1004, "message": "Depths must be finite and non-negative" }
   ],
   "examples": [
     { "name": "Diploid", "input": { "normalizedDepths": [1.0, 1.0, 1.0], "expectedDiploidDepth": 1.0 }, "output": { "ploidyLevel": 2, "confidence": 1.0 } },

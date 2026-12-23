@@ -635,4 +635,188 @@ public class ChromosomeAnalyzer_Karyotype_Tests
     }
 
     #endregion
+
+    #region B19 review: sex-chromosome aneuploidy, copy-suffix parsing, validation
+
+    private static List<(string Name, long Length, bool IsSexChromosome)> WithDisomicAutosome(params string[] sexChromosomes)
+    {
+        var list = new List<(string Name, long Length, bool IsSexChromosome)> { ("chr1_1", 100, false), ("chr1_2", 100, false) };
+        list.AddRange(sexChromosomes.Select(n => (n, 50L, true)));
+        return list;
+    }
+
+    // Sex-chromosome aneuploidies are named by the total number of sex chromosomes: 45,X (monosomy); "the three
+    // trisomies 47,XXX; 47,XXY; and 47,XYY" (PMC10491423); 48,XXYY tetrasomy; 49,XXXXY pentasomy. 46,XX / 46,XY are euploid.
+    [TestCase("chrX", "Monosomy chrX")]
+    [TestCase("chrX_1,chrX_2,chrX_3", "Trisomy chrX")]
+    [TestCase("chrX_1,chrX_2,chrY", "Trisomy sex chromosomes (chrX, chrX, chrY)")]
+    [TestCase("chrY_1,chrX,chrY_2", "Trisomy sex chromosomes (chrX, chrY, chrY)")]
+    [TestCase("chrX_1,chrX_2,chrY_1,chrY_2", "Tetrasomy sex chromosomes (chrX, chrX, chrY, chrY)")]
+    [TestCase("chrX_1,chrX_2,chrX_3,chrX_4,chrY", "Pentasomy sex chromosomes (chrX, chrX, chrX, chrX, chrY)")]
+    public void AnalyzeKaryotype_SexChromosomeAneuploidy_IsReported(string sexChromosomes, string expected)
+    {
+        var result = ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(sexChromosomes.Split(',')));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasAneuploidy, Is.True);
+            Assert.That(result.Abnormalities, Is.EqualTo(new[] { expected }));
+        });
+    }
+
+    [TestCase("chrX,chrY")]
+    [TestCase("chrX_1,chrX_2")]
+    [TestCase("chrZ,chrW")]
+    public void AnalyzeKaryotype_EuploidSexChromosomes_NoAneuploidy(string sexChromosomes)
+    {
+        var result = ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(sexChromosomes.Split(',')));
+
+        Assert.That(result.Abnormalities, Is.Empty);
+    }
+
+    // RefSeq accessions are "two letters, underscore, 6+ digits" (NLM); the digits identify the molecule and are
+    // not a copy index. Before: both chromosomes collapsed into one group "NC", a false disomy.
+    [Test]
+    public void AnalyzeKaryotype_VersionlessRefSeqAccessions_AreDistinctChromosomes()
+    {
+        var result = ChromosomeAnalyzer.AnalyzeKaryotype(new[]
+        {
+            ("NC_000001", 100L, false), ("NC_000002", 100L, false)
+        });
+
+        Assert.That(result.Abnormalities, Is.EqualTo(new[] { "Monosomy NC_000001", "Monosomy NC_000002" }));
+    }
+
+    // A copy suffix is "_" + decimal digits: signs and blanks are part of the name.
+    [Test]
+    public void AnalyzeKaryotype_SignedOrPaddedSuffix_IsNotACopySuffix()
+    {
+        var result = ChromosomeAnalyzer.AnalyzeKaryotype(new[]
+        {
+            ("scaf_-1", 100L, false), ("scaf_ 2", 100L, false)
+        });
+
+        Assert.That(result.Abnormalities, Is.EqualTo(new[] { "Monosomy scaf_-1", "Monosomy scaf_ 2" }));
+    }
+
+    [TestCase(0)]
+    [TestCase(-2)]
+    public void AnalyzeKaryotype_NonPositivePloidy_Throws(int ploidy)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(), ploidy));
+
+    // A NaN depth used to sort first and shift the median: {1, 1, 2, 2, NaN} gave median 1 (ploidy 2, confidence 1);
+    // {2, 2, NaN, NaN, NaN} gave ploidy 1 with confidence NaN. Negative depth is impossible.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(-0.5)]
+    public void DetectPloidy_InvalidDepth_Throws(double bad)
+        => Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.DetectPloidy(new[] { 1.0, 1.0, 2.0, 2.0, bad }));
+
+    [TestCase(0.0)]
+    [TestCase(-1.0)]
+    [TestCase(double.NaN)]
+    public void DetectPloidy_InvalidExpectedDepth_Throws(double expected)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.DetectPloidy(new[] { 1.0 }, expected));
+
+    // Reference: numpy.median / numpy.round (tools/review/oracles/B19/karyo_ploidy_oracle.py).
+    [TestCase(new[] { 2.0, 1.0, 2.0, 1.0 }, 3, 1.0)]
+    [TestCase(new[] { 1.2, 0.9, 3.1, 1.3 }, 2, 0.0)]
+    [TestCase(new[] { 1.25 }, 2, 0.0)]
+    [TestCase(new[] { 1.75 }, 4, 0.0)]
+    public void DetectPloidy_MatchesNumpyMedianAndRound(double[] depths, int ploidy, double confidence)
+    {
+        var result = ChromosomeAnalyzer.DetectPloidy(depths);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.PloidyLevel, Is.EqualTo(ploidy));
+            Assert.That(result.Confidence, Is.EqualTo(confidence).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void DetectPloidy_MaxPloidy_RaisesTheClamp()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }), Is.EqualTo((8, 0.0)));
+            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }, maxPloidy: 12), Is.EqualTo((12, 1.0)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }, maxPloidy: 0));
+        });
+    }
+
+    [Test]
+    public void AnalyzeKaryotype_ExpectedAutosomes_MissingOneIsNullisomy()
+    {
+        var chromosomes = WithDisomicAutosome("chrX", "chrY");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.AnalyzeKaryotype(chromosomes, expectedAutosomes: new[] { "chr1", "chr2" }).Abnormalities,
+                Is.EqualTo(new[] { "Nullisomy chr2" }));
+            Assert.That(ChromosomeAnalyzer.AnalyzeKaryotype(chromosomes, expectedAutosomes: new[] { "chr1" }).HasAneuploidy, Is.False);
+        });
+    }
+
+    [Test]
+    public void AnalyzeKaryotype_ExpectedSexChromosomeCount_OverridesPloidy()
+    {
+        Assert.Multiple(() =>
+        {
+            // X0 sex determination: a single X is euploid.
+            Assert.That(ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome("X"), expectedSexChromosomeCount: 1).HasAneuploidy, Is.False);
+            // Not assessed without sex chromosomes unless the caller states an expectation.
+            Assert.That(ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome()).HasAneuploidy, Is.False);
+            Assert.That(ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(), expectedSexChromosomeCount: 2).Abnormalities,
+                Is.EqualTo(new[] { "Nullisomy sex chromosomes" }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(), expectedSexChromosomeCount: -1));
+        });
+    }
+
+    private static double[] Bins(params (double Depth, int Count)[] runs)
+        => runs.SelectMany(r => Enumerable.Repeat(r.Depth, r.Count)).ToArray();
+
+    // Reference: Ginkgo scripts/process.R SoS block, numpy transcription in tools/review/oracles/B19/karyo_ploidy_oracle.py.
+    private static IEnumerable<TestCaseData> GinkgoCases()
+    {
+        var aneuploidDiploid = Bins((1.0, 60), (1.5, 20), (0.5, 20));
+        yield return new TestCaseData(aneuploidDiploid, null, 2.0, 0.0, Bins((2, 60), (3, 20), (1, 20))).SetName("Ginkgo_DiploidWithAneuploidy");
+        yield return new TestCaseData(aneuploidDiploid, 4.1, 4.0, 0.0, Bins((4, 60), (6, 20), (2, 20))).SetName("Ginkgo_PriorSelectsTetraploid");
+        yield return new TestCaseData(Bins((30, 50), (20, 30), (40, 15), (10, 5)), null, 2.75, 0.0, Bins((3, 50), (2, 30), (4, 15), (1, 5))).SetName("Ginkgo_NearTriploid");
+        yield return new TestCaseData(Bins((4, 70), (3, 20), (5, 10)), null, 3.9, 0.0, Bins((4, 70), (3, 20), (5, 10))).SetName("Ginkgo_NearTetraploid");
+        yield return new TestCaseData(Bins((2.02, 40), (2.95, 25), (1.04, 10), (4.1, 15)), null, 2.5, 0.21333579955109663, Bins((2, 40), (3, 25), (1, 10), (4, 15))).SetName("Ginkgo_Noisy");
+        yield return new TestCaseData(Bins((7, 10)), null, 2.0, 0.0, Bins((2, 10))).SetName("Ginkgo_FlatProfile_LowestInteger");
+        yield return new TestCaseData(Bins((7, 10)), 4.0, 4.0, 0.0, Bins((4, 10))).SetName("Ginkgo_FlatProfile_Prior");
+    }
+
+    [TestCaseSource(nameof(GinkgoCases))]
+    public void EstimatePloidyFromSegmentedDepth_MatchesGinkgo(double[] depths, double? prior, double ploidy, double sos, double[] copies)
+    {
+        var result = ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(depths, priorPloidy: prior);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ploidy, Is.EqualTo(ploidy).Within(1e-12));
+            Assert.That(result.SumOfSquares, Is.EqualTo(sos).Within(1e-12));
+            Assert.That(result.CopyNumbers, Is.EqualTo(copies.Select(c => (int)c)));
+        });
+    }
+
+    [Test]
+    public void EstimatePloidyFromSegmentedDepth_InvalidInput_Throws()
+    {
+        var ok = new[] { 1.0, 1.5 };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(null!));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(Array.Empty<double>()));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(new[] { 0.0, 0.0 }));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(new[] { 1.0, double.NaN }));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(ok, priorPloidy: 9));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(ok, minPloidy: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(ok, maxPloidy: 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(ok, step: 0));
+        });
+    }
+
+    #endregion
 }

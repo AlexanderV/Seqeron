@@ -14,7 +14,7 @@ for c in "$@"; do
     export S34_CONTAINER="$c"
     tag=$(basename "$c" .sesa)
     echo "$(date -u +%FT%TZ) $tag process $p start load $(cut -d' ' -f1 /proc/loadavg)" | tee -a "$OUT/memory_progress.log"
-    dotnet test tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-build --nologo --filter "FullyQualifiedName~MsMemoryTests" \
+    dotnet test tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-build --nologo --filter "FullyQualifiedName~MsMemoryTests&Name~RssAnon" \
       --logger "console;verbosity=detailed" > "$OUT/memory_${tag}_p$p.txt" 2>&1
     rc=$?; echo "$(date -u +%FT%TZ) $tag process $p rc=$rc" | tee -a "$OUT/memory_progress.log"
     grep -h "S34-MEM" "$OUT/memory_${tag}_p$p.txt" | sort -u | sed "s#^#${tag} p$p #" | tee -a "$OUT/memory_cells.tsv"

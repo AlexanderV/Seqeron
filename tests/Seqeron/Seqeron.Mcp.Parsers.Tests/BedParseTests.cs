@@ -59,4 +59,24 @@ public class BedParseTests
         Assert.That(result.Records[0].Chrom, Is.EqualTo("chr1"));
         Assert.That(result.Records[1].Chrom, Is.EqualTo("chr2"));
     }
+
+    [Test]
+    public void BedParse_Format_ExplicitFieldCountIgnoresCustomFields()
+    {
+        var bed6 = ParsersTools.BedParse("chr1\t9356\t9456\t.\t0\t.\t182\t5.0945\t-1\t50", "bed6");
+        Assert.That(bed6.Count, Is.EqualTo(1));
+        Assert.That(bed6.Records[0].ThickStart, Is.Null);
+
+        var bed4 = ParsersTools.BedParse("chr1\t10\t20\tx\t5000\tq", "bed4");
+        Assert.That(bed4.Records[0].Name, Is.EqualTo("x"));
+        Assert.That(bed4.Records[0].Score, Is.Null);
+    }
+
+    [Test]
+    public void BedParse_Binding_SkipsNegativeCoordinates()
+    {
+        var result = ParsersTools.BedParse("chr1\t-5\t10\nchr1\t5\t10");
+        Assert.That(result.Count, Is.EqualTo(1));
+        Assert.That(result.Records[0].ChromStart, Is.EqualTo(5));
+    }
 }

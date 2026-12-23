@@ -894,7 +894,7 @@ public class PhylogeneticFuzzTests
 
         var tree = PhylogeneticAnalyzer.BuildTree(
             sequences,
-            PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+            PhylogeneticAnalyzer.DistanceMethod.PDistance,
             PhylogeneticAnalyzer.TreeMethod.UPGMA);
 
         tree.Root.Should().NotBeNull();
@@ -931,7 +931,7 @@ public class PhylogeneticFuzzTests
         PhylogeneticAnalyzer.PhylogeneticTree tree = default;
         Action act = () => tree = PhylogeneticAnalyzer.BuildTree(
             sequences,
-            PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+            PhylogeneticAnalyzer.DistanceMethod.PDistance,
             PhylogeneticAnalyzer.TreeMethod.UPGMA);
         act.Should().NotThrow("a large but valid input must build without crashing");
 
@@ -1471,7 +1471,7 @@ public class PhylogeneticFuzzTests
             ["D"] = "GGGGGGGGGG",
         };
 
-        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 100, seed: 42);
+        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 100, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 42);
 
         SupportMapObeysContract(support, replicates: 100);
 
@@ -1508,8 +1508,8 @@ public class PhylogeneticFuzzTests
             ["D"] = "TGCATGCATGCATC", // close to C
         };
 
-        var run1 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 50, seed: 12345);
-        var run2 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 50, seed: 12345);
+        var run1 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 12345);
+        var run2 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 12345);
 
         run2.Should().BeEquivalentTo(run1, "a fixed seed makes the resampling reproducible (INV-04)");
         SupportMapObeysContract(run1, replicates: 50);
@@ -1549,7 +1549,7 @@ public class PhylogeneticFuzzTests
             ["Q"] = "AAAAAAAAAG", // closest to P
             ["R"] = "GGGGGGGGGG", // far outgroup
         };
-        var threeSupport = PhylogeneticAnalyzer.Bootstrap(threeTaxa, replicates: 30, seed: 221_002);
+        var threeSupport = PhylogeneticAnalyzer.Bootstrap(threeTaxa, replicates: 30, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 221_002);
         SupportMapObeysContract(threeSupport, replicates: 30);
         threeSupport.Should().HaveCount(1, "a 3-taxon rooted tree has exactly one non-trivial clade (INV-03)");
         string pq = CladeKey("P", "Q");
@@ -1589,7 +1589,7 @@ public class PhylogeneticFuzzTests
         negative.Should().Throw<ArgumentException>("the BE −1 replicate boundary is below the ≥1 minimum → documented rejection (§3.3)");
 
         // Smallest valid denominator: B = 1 ⇒ every support is count/1 ∈ {0,1}, finite, no crash.
-        var one = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 1, seed: 221_011);
+        var one = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 1, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 221_011);
         SupportMapObeysContract(one, replicates: 1);
         one.Values.Should().OnlyContain(s => s == 0.0 || s == 1.0,
             "with B = 1 each support is count/1, an integer 0 or 1 (INV-02)");
@@ -1692,6 +1692,16 @@ public class PhylogeneticFuzzTests
             IReadOnlyDictionary<string, double> support = null!;
             Action act = () => support = PhylogeneticAnalyzer.Bootstrap(
                 sequences, replicates, distanceMethod, treeMethod, seed);
+            // Short random sequences can saturate JC69/K80 (on the alignment or on a replicate); the
+            // documented outcome is then an ArgumentException (no tree for an infinite distance).
+            bool canSaturate = distanceMethod is PhylogeneticAnalyzer.DistanceMethod.JukesCantor
+                or PhylogeneticAnalyzer.DistanceMethod.Kimura2Parameter;
+            if (canSaturate)
+            {
+                try { act(); }
+                catch (ArgumentException ex) when (ex.Message.Contains("not finite")) { continue; }
+            }
+
             act.Should().NotThrow(
                 "bootstrap must not crash on a random {0}-taxon, {1}-col, B={2}, {3}/{4} input",
                 taxaCount, length, replicates, distanceMethod, treeMethod);

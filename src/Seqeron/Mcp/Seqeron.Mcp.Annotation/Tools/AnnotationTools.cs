@@ -1776,7 +1776,7 @@ public partial class AnnotationTools
 
     /// <summary>TargetScan 7 context++ score (Agarwal et al. 2015) of a canonical seed site.</summary>
     [McpServerTool(Name = "score_target_site_context_plus_plus", Title = "miRNA — Score Target Site (context++)", ReadOnly = true)]
-    [Description("TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). Returns every feature contribution (intercept, local AU, sRNA1/8, Site8, SA, 3P, Min_dist, Len_3UTR, Off6m, SPS, TA, Len_ORF, ORF8m, PCT), the unrounded partial sum and contextScore as TargetScan reports it (3-decimal contributions, per-site-type ceiling; null when the site starts within 14 nt of the CDS). SPS and TA default to the bundled TargetScan 7.0 seed-region table. All optional inputs are sparse; a feature without data contributes 0 and is listed in omittedFeatures. orfSequence derives Len_ORF and ORF8m as targetscan_count_8mers.pl does (orfLength/orf8mCount override it); plfoldUnpairedProbability is the exact RNAplfold -L 40 -W 80 -u 20 value (row utrStart+7, column 14) and replaces the library's single-window SA estimate; a score with any omitted feature is a guarded limitation (MIRNA-TARGET-001) and throws outside Permissive mode unless every optional feature is supplied; conservation (a Newick tree or a TargetScan bin tree 1-10, plus the species with the site, optional PCT sigmoid row) gives the Friedman 2009 branch length and PCT.")]
+    [Description("TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). Returns every feature contribution (intercept, local AU, sRNA1/8, Site8, SA, 3P, Min_dist, Len_3UTR, Off6m, SPS, TA, Len_ORF, ORF8m, PCT), the unrounded partial sum and contextScore as TargetScan reports it (3-decimal contributions, per-site-type ceiling; null when the site starts within 14 nt of the CDS). SPS and TA default to the bundled TargetScan 7.0 seed-region table. All optional inputs are sparse; a feature without data contributes 0 and is listed in omittedFeatures. orfSequence derives Len_ORF and ORF8m as targetscan_count_8mers.pl does (orfLength/orf8mCount override it); plfoldUnpairedProbability is the exact RNAplfold -L 40 -W 80 -u 20 value (row utrStart+7, column 14) and replaces the library's own RNAplfold -W 80 -L 40 computation; a score with any omitted feature is a guarded limitation (MIRNA-TARGET-001) and throws outside Permissive mode unless every optional feature is supplied; conservation (a Newick tree or a TargetScan bin tree 1-10, plus the species with the site, optional PCT sigmoid row) gives the Friedman 2009 branch length and PCT.")]
     public static ScoreTargetSiteContextPlusPlusResult ScoreTargetSiteContextPlusPlus(
         [Description("3'UTR nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
         [Description("miRNA nucleotide sequence (>= 8 nt)")] string miRnaSequence,
@@ -1789,7 +1789,7 @@ public partial class AnnotationTools
         [Description("Optional ORF (CDS) length in nt (> 0); overrides the length derived from orfSequence")] double? orfLength = null,
         [Description("Optional count of cognate 8mer sites in the ORF (>= 0); overrides the count derived from orfSequence")] int? orf8mCount = null,
         [Description("Optional ORF sequence (RNA/DNA, any case, '-'/'.' gaps accepted); Len_ORF and ORF8m are derived as targetscan_count_8mers.pl does")] string? orfSequence = null,
-        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 or omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 20, column l=14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
+        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 ⇒ SA contribution 0 and SA omitted (TargetScan rule); omit the parameter to compute it with the library's RNAplfold -W 80 -L 40 -u 20, column l=14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
         [Description("Optional multi-species conservation input: newick OR targetScanBin (1-10), plus speciesWithSite, optional sigmoidParameters {b0,b1,b2,b3}")] ContextConservationInputDto? conservation = null)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
@@ -1913,11 +1913,11 @@ public partial class AnnotationTools
 
     /// <summary>TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl).</summary>
     [McpServerTool(Name = "assign_targetscan_utr_bin", Title = "miRNA — Assign TargetScan UTR Bin", ReadOnly = true)]
-    [Description("TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl): for every alignment column where the reference species has a nucleotide, the branch length (minimal connecting subtree on the generic tree) of the species sharing that nucleotide; the median over columns picks bin 1-10 (largest k whose threshold the median exceeds; 1 if none). Input: alignedUtrs (species id → aligned UTR, '-' gaps). Returns bin, medianBranchLength (null when the reference row has no nucleotide) and the 10 bin thresholds (valid for the bundled generic tree). Optional newick replaces the generic tree (single-line recommended, passed unchanged to ParseNewick, no normalisation; the bundled thresholds then no longer apply).")]
+    [Description("TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl): for every alignment column where the reference species has a nucleotide, the branch length (minimal connecting subtree on the generic tree) of the species sharing that nucleotide; the median over columns picks bin 1-10 (largest k whose threshold the median exceeds; 1 if none). Input: alignedUtrs (species id → aligned UTR, '-' gaps). Returns bin, medianBranchLength (null when the reference row has no nucleotide) and the 10 bin thresholds (valid for the bundled generic tree). Optional newick replaces the generic tree (passed unchanged to ParseNewick, which skips whitespace between tokens, so raw multi-line TargetScan trees parse; the bundled thresholds then no longer apply).")]
     public static AssignTargetScanUtrBinResult AssignTargetScanUtrBin(
         [Description("Species identifier → aligned 3'UTR (gaps '-')")] Dictionary<string, string> alignedUtrs,
         [Description("Reference species (default 9606; must be a leaf of the tree)")] string referenceSpecies = "9606",
-        [Description("Optional single-line Newick tree; default the bundled TargetScan 7.0 generic tree")] string? newick = null)
+        [Description("Optional Newick tree (multi-line accepted); default the bundled TargetScan 7.0 generic tree")] string? newick = null)
     {
         RequireAlignedUtrs(alignedUtrs);
         RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
@@ -1932,10 +1932,10 @@ public partial class AnnotationTools
 
     /// <summary>Friedman 2009 branch-length score (TargetScan 7.0 getBranchLength).</summary>
     [McpServerTool(Name = "compute_branch_length_score", Title = "miRNA — Compute Branch-Length Score", ReadOnly = true)]
-    [Description("Branch-length score Bls (Friedman et al. 2009; targetscan_70_BL_PCT.pl getBranchLength): total branch length of the minimal subtree connecting speciesWithSite on a phylogenetic tree, rounded to 4 decimals (one species or none = 0; species that are not tree leaves are ignored). Give exactly one tree: newick (passed unchanged to PhylogeneticAnalyzer.ParseNewick: single-line recommended, no whitespace normalisation by the tool) or targetScanBin 1-10 (the bundled TargetScan 7.0 Tree.bin_NN, 84 species as NCBI taxonomy ids).")]
+    [Description("Branch-length score Bls (Friedman et al. 2009; targetscan_70_BL_PCT.pl getBranchLength): total branch length of the minimal subtree connecting speciesWithSite on a phylogenetic tree, rounded to 4 decimals (one species or none = 0; species that are not tree leaves are ignored). Give exactly one tree: newick (passed unchanged to PhylogeneticAnalyzer.ParseNewick, which skips whitespace between tokens, so raw multi-line trees parse) or targetScanBin 1-10 (the bundled TargetScan 7.0 Tree.bin_NN, 84 species as NCBI taxonomy ids).")]
     public static ComputeBranchLengthScoreResult ComputeBranchLengthScore(
         [Description("Species (tree leaf names) in which the site is conserved")] IReadOnlyList<string> speciesWithSite,
-        [Description("Single-line Newick tree (leaf names = species, branch lengths = edge lengths); exclusive with targetScanBin")] string? newick = null,
+        [Description("Newick tree (multi-line accepted; leaf names = species, branch lengths = edge lengths); exclusive with targetScanBin")] string? newick = null,
         [Description("Bundled TargetScan 7.0 bin tree 1-10; exclusive with newick")] int? targetScanBin = null)
     {
         if (speciesWithSite is null)
@@ -2245,7 +2245,9 @@ public partial class AnnotationTools
         new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static MiRnaAnalyzer.MiRna FromDto(MiRnaDto m) =>
-        new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
+        m is null
+            ? throw new ArgumentException("A miRNA entry is null", nameof(m))
+            : new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static TargetSiteDto ToDto(MiRnaAnalyzer.TargetSite s) =>
         new(s.Start, s.End, s.TargetSequence, s.MiRnaName, s.Type.ToString(),

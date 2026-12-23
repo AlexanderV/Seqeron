@@ -103,7 +103,7 @@ public static partial class MiRnaAnalyzer
         if (seq.Length == 0)
             return null;
 
-        var mfe = RnaSecondaryStructure.CalculateMfeStructure(seq, minLoopSize);
+        var mfe = RnaSecondaryStructure.CalculateMfeStructure(seq, FolderMinLoop(minLoopSize, seq));
         var check = AssessMiPredHairpin(mfe.DotBracket, mfe.FreeEnergy);
         int trees = MiPredForestData.Value.TreeCount;
         if (!check.IsHairpinLike)

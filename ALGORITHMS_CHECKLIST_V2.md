@@ -96,8 +96,8 @@
 | ☑ | RNA-STEMLOOP-001 | RnaStructure | 3 | Wikipedia (Stem-loop, Tetraloop, Pseudoknot), Woese (1990), Heus & Pardi (1991) | [RNA-STEMLOOP-001.md](TestSpecs/RNA-STEMLOOP-001.md) | RnaSecondaryStructureTests.cs |
 | ☑ | RNA-ENERGY-001 | RnaStructure | 2 | Wikipedia (RNA folding, Nearest neighbor parameters), Turner (2004), NNDB | [RNA-ENERGY-001.md](TestSpecs/RNA-ENERGY-001.md) | RnaSecondaryStructureTests.cs |
 | ☑ | MIRNA-SEED-001 | MiRNA | 3 | miRBase, TargetScan (Bartel Lab), Bartel (2009), Lewis (2005) | [MIRNA-SEED-001.md](TestSpecs/MIRNA-SEED-001.md) | MiRnaAnalyzer_SeedAnalysis_Tests.cs |
-| ☑ | MIRNA-TARGET-001 | MiRNA | 2 | Bartel (2009) Cell 136:215-233, Lewis et al. (2005), Grimson et al. (2007), Agarwal et al. (2015) eLife 4:e05005, Garcia et al. (2011) NSMB 18:1139, TargetScan 8.0 | [MIRNA-TARGET-001.md](TestSpecs/MIRNA-TARGET-001.md) | MiRnaAnalyzer_TargetPrediction_Tests.cs |
-| ☑ | MIRNA-PRECURSOR-001 | MiRNA | 2 | [Evidence](docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md) | [TestSpec](tests/TestSpecs/MIRNA-PRECURSOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs) |
+| ☑ | MIRNA-TARGET-001 | MiRNA | 2 | Bartel (2009) Cell 136:215-233, Lewis et al. (2005), Grimson et al. (2007), Agarwal et al. (2015) eLife 4:e05005, Garcia et al. (2011) NSMB 18:1139, TargetScan 5.0 / 7.0 (as used in code) | [MIRNA-TARGET-001.md](TestSpecs/MIRNA-TARGET-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TargetPrediction_Tests.cs), [SeedCountingKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_SeedCountingKernels_Tests.cs), [GrimsonContext](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_GrimsonContext_Tests.cs) |
+| ☑ | MIRNA-PRECURSOR-001 | MiRNA | 2 | [Evidence](docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md) | [TestSpec](tests/TestSpecs/MIRNA-PRECURSOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [WindowScanEquivalence](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_WindowScanEquivalence_Tests.cs) |
 | ☑ | SPLICE-DONOR-001 | Splicing | 2 | [Evidence](docs/Evidence/SPLICE-DONOR-001-Evidence.md) | [TestSpec](tests/TestSpecs/SPLICE-DONOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/SpliceSitePredictor_DonorSite_Tests.cs) |
 | ☑ | SPLICE-ACCEPTOR-001 | Splicing | 3 | [Evidence](docs/Evidence/SPLICE-ACCEPTOR-001-Evidence.md) | [TestSpec](tests/TestSpecs/SPLICE-ACCEPTOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/SpliceSitePredictor_AcceptorSite_Tests.cs) |
 | ☑ | SPLICE-PREDICT-001 | Splicing | 3 | [Evidence](docs/Evidence/SPLICE-PREDICT-001-Evidence.md) | [TestSpec](tests/TestSpecs/SPLICE-PREDICT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/SpliceSitePredictor_GeneStructure_Tests.cs) |
@@ -272,10 +272,10 @@
 | ☑ | META-TETRA-001 | Metagenomics | 2 | Teeling et al. (2004) TETRA, Schbath (1995) | [TestSpec](tests/TestSpecs/META-TETRA-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs) |
 | ☑ | SPLICE-MAXENT3-001 | Splicing | 1 | Yeo & Burge (2004), maxentpy (MIT) | [TestSpec](tests/TestSpecs/SPLICE-MAXENT3-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/SpliceSitePredictor_AcceptorSite_Tests.cs) |
 | ☑ | SPLICE-MAXENT5-001 | Splicing | 1 | Yeo & Burge (2004), maxentpy (MIT) | [TestSpec](tests/TestSpecs/SPLICE-MAXENT5-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/SpliceSitePredictor_DonorSite_Tests.cs) |
-| ☑ | MIRNA-CONTEXT-001 | MiRNA | 2 | Agarwal et al. (2015) TargetScan context++ | [TestSpec](tests/TestSpecs/MIRNA-CONTEXT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_TargetPrediction_Tests.cs) |
-| ☑ | MIRNA-PCT-001 | MiRNA | 1 | Friedman et al. (2009) PCT, TargetScan | [TestSpec](tests/TestSpecs/MIRNA-PCT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_TargetPrediction_Tests.cs) |
-| ☑ | MIRNA-CLASSIFY-001 | MiRNA | 1 | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI | [TestSpec](tests/TestSpecs/MIRNA-CLASSIFY-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs) |
-| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs) |
+| ☑ | MIRNA-CONTEXT-001 | MiRNA | 2 | Agarwal et al. (2015) TargetScan context++ | [TestSpec](tests/TestSpecs/MIRNA-CONTEXT-001.md) | [TargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests.cs), [ContextPlusPlusKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusKernels_Tests.cs), [ContextScoreAssembly](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextScoreAssembly_Tests.cs), [ThreePrimePairing](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ThreePrimePairing_Tests.cs) |
+| ☑ | MIRNA-PCT-001 | MiRNA | 1 | Friedman et al. (2009) PCT, TargetScan | [TestSpec](tests/TestSpecs/MIRNA-PCT-001.md) | [PctTargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PctTargetScanParity_Tests.cs), [TargetScanAlignment](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TargetScanAlignment_Tests.cs) |
+| ☑ | MIRNA-CLASSIFY-001 | MiRNA | 1 | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI | [TestSpec](tests/TestSpecs/MIRNA-CLASSIFY-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [TripletSvm](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TripletSvm_Tests.cs), [MiPred](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiPred_Tests.cs) |
+| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs) |
 | ☑ | REP-APPROX-001 | Repeats | 2 | Benson (1999) TRF | [TestSpec](tests/TestSpecs/REP-APPROX-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/RepeatFinder_ApproximateTandemRepeats_Tests.cs) |
 | ☑ | CHROM-ALPHASAT-001 | Chromosome | 2 | Waye & Willard (1987), Henikoff et al. (2001), CENP-B box motif | [TestSpec](tests/TestSpecs/CHROM-ALPHASAT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_AlphaSatellite_Tests.cs) |
 | ☑ | CHROM-HOR-001 | Chromosome | 1 | McNulty & Sullivan (2018), Alkan et al. (2007) | [TestSpec](tests/TestSpecs/CHROM-HOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs) |
@@ -2863,7 +2863,9 @@ gap/mismatch). The prior implementation's similarity formula was corrected in th
 **Status:** ☑ Complete — Watson-Crick (A-U, C-G) + G:U wobble (Crick 1966) antiparallel
 reverse-complement duplex pairing. Invented free-energy constants (−2.0/−1.0/−0.5/+0.5)
 replaced by NNDB Turner 2004 nearest-neighbor stacking sum; free-energy magnitude is
-"Intentionally simplified" (only sign validated). See MIRNA-PAIR-001 Evidence/TestSpec.
+The earlier "intentionally simplified (only sign validated)" free-energy note is superseded by the B13 review
+(F11 canonical Turner-2004 duplex free energy, F12 gapped duplex, F14 canonical pairing/complement helpers,
+F31 NNDB special-C 1-nt bulge). See MIRNA-PAIR-001 Evidence/TestSpec.
 
 ---
 
@@ -5759,13 +5761,13 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 |-------|-------|
 | **Canonical** | `ScoreTargetSiteContextPlusPlus` |
 | **Area** | MiRNA |
-| **Status** | ☑ Validated (Stage A ✅ / Stage B ✅ / ✅ CLEAN, 2026-06-25) |
-| **Evidence** | Agarwal et al. (2015) TargetScan context++ |
+| **Status** | ☑ Validated (2026-06-25); re-reviewed in B13 (2026-12): context++ matches the TargetScan 7.0 perl (14 contribution columns + score), TA_3UTR / SPS tables bundled (F33), ORF length / 8mer count derived (F34), SA = RNAplfold -W 80 -L 40 -u 20 (F50) |
+| **Evidence** | Agarwal et al. (2015) TargetScan context++, Garcia et al. (2011), Grimson et al. (2007) |
 | **Source** | `MiRnaAnalyzer.cs` |
 
-**Methods:** `ScoreTargetSiteContextPlusPlus` (+ SA accessibility wiring)
+**Methods:** `ScoreTargetSiteContextPlusPlus` (+ SA accessibility wiring), `ScoreTargetSiteGrimson` (TargetScan 5.0), `ComputeTa3Utr`
 
-**Tests:** `MiRnaAnalyzer_TargetPrediction_Tests.cs`
+**Tests:** `MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests.cs`, `MiRnaAnalyzer_ContextPlusPlusKernels_Tests.cs`, `MiRnaAnalyzer_ContextScoreAssembly_Tests.cs`, `MiRnaAnalyzer_ThreePrimePairing_Tests.cs`, `MiRnaAnalyzer_TargetPrediction_Tests.cs`
 
 ---
 
@@ -5773,15 +5775,15 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 
 | Field | Value |
 |-------|-------|
-| **Canonical** | `PCT (branch-length-score → logistic) from caller alignment+tree` |
+| **Canonical** | `ComputeBranchLengthScore` / `PctFromBranchLength` / `ScoreTargetScanConservation` (TargetScan getPCT) |
 | **Area** | MiRNA |
-| **Status** | ☑ Complete (independently validated — see `docs/Validation/reports/MIRNA-PCT-001.md`) |
+| **Status** | ☑ Complete (independently validated — see `docs/Validation/reports/MIRNA-PCT-001.md`); B13 review: sigmoid parameters bundled (F32), species-with-site list derived from the UTR alignment (F35), UTR bin / bin trees and alignment → BL → PCT path (F36); full-kit parity 213/213 Bls, 161/161 PCT |
 | **Evidence** | Friedman et al. (2009) PCT, TargetScan |
 | **Source** | `MiRnaAnalyzer.cs` |
 
-**Methods:** PCT (branch-length-score → logistic) from caller alignment+tree
+**Methods:** branch-length score → logistic PCT; alignment-derived species list and UTR bin (TargetScan `targetscan_70_BL_bins.pl` / `targetscan_70_BL_PCT.pl` logic)
 
-**Tests:** `MiRnaAnalyzer_TargetPrediction_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PctTargetScanParity_Tests.cs`, `MiRnaAnalyzer_TargetScanAlignment_Tests.cs`
 
 ---
 
@@ -5791,13 +5793,13 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 |-------|-------|
 | **Canonical** | `ClassifyPreMiRna` |
 | **Area** | MiRNA |
-| **Status** | ☑ Complete (independently validated 2026-06-25 — Stage A/B PASS, CLEAN) |
-| **Evidence** | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI |
-| **Source** | `MiRnaAnalyzer.cs` |
+| **Status** | ☑ Complete (independently validated 2026-06-25); B13 review: in-repo ridge-logistic model retrained reproducibly (F24, = scikit-learn), plus the published Triplet-SVM (F42, 40/40 vs libsvm) and MiPred random forest (F47) opt-in; microPred (F49) not implemented (owner decision) |
+| **Evidence** | Bonnet et al. (2004), Xue et al. (2005), Jiang et al. (2007), miRBase (public domain), Zhang (2006) MFEI |
+| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.TripletSvm.cs`, `MiRnaAnalyzer.MiPred.cs` |
 
-**Methods:** `ClassifyPreMiRna` (logistic over MFE/AMFE/MFEI/GC/%paired)
+**Methods:** `ClassifyPreMiRna` (in-repo logistic ridge over MFE/AMFE/MFEI/GC/%paired), `ClassifyPreMiRnaTripletSvm` (Triplet-SVM), `ClassifyPreMiRnaMiPred` (MiPred), `CalculateRandfoldPValue` (randfold, Bonnet 2004), `DinucleotideShuffle` (uShuffle-exact)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_TripletSvm_Tests.cs`, `MiRnaAnalyzer_MiPred_Tests.cs`
 
 ---
 
@@ -5811,9 +5813,9 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) |
 | **Source** | `MiRnaAnalyzer.cs` |
 
-**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp + Park 22-nt + 2-nt overhang)
+**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`
 
 ---
 

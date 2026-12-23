@@ -57,6 +57,16 @@
 | S05 | Tree leaves match exact input taxon names (EquivalentTo, no extras) | Traceability | Definition |
 | ~~S06~~ | ~~NJ additive matrix topology guarantee~~ | Removed | Duplicate of S02 |
 
+### Reference cross-check and input contract (2026-09 review)
+
+| ID | Test | Source |
+|----|------|--------|
+| R01 | UPGMA patristic distances equal scikit-bio `upgma` (6 taxa; differs from WPGMA) | scikit-bio 0.7.4 / SciPy `linkage('average')` |
+| R02 | NJ patristic distances equal scikit-bio `nj(neg_as_zero=False)` (non-additive) | scikit-bio 0.7.4 |
+| R03 | NaN / ±Inf matrix entry → `ArgumentException` (both methods) | ape `nj.R`, SciPy `linkage` |
+| R04 | Saturated JC69 or non-overlapping sequences → `ArgumentException`; p-distance builds | same |
+| R05 | Asymmetric matrix, non-zero diagonal, duplicate taxa → `ArgumentException` | scikit-bio `DistanceMatrix`, SciPy |
+
 ### COULD Tests (Extended Coverage)
 
 | ID | Test | Rationale | Source |
@@ -74,13 +84,15 @@
 | Case | Input | Expected | Source |
 |------|-------|----------|--------|
 | Minimum input | 2 sequences | Binary tree | Definition |
+| Non-finite distance | saturated JC69/K80 or no comparable site | ArgumentException | ape `nj`, SciPy `linkage` |
+| Invalid matrix | asymmetric / non-zero diagonal / duplicate taxa | ArgumentException | scikit-bio `DistanceMatrix` |
 | Single sequence | 1 sequence | ArgumentException | Validation |
 | Unequal lengths | Mixed lengths | ArgumentException | Alignment requirement |
 | Empty dictionary | 0 sequences | ArgumentException | Validation |
 | Null input | null | ArgumentException | Validation |
 | Identical sequences | All same | Valid tree, zero distances | Algorithm |
 | Case variation | "acgt", "ACGT" | Treated as identical | Implementation |
-| Gap-only columns | "--" in all seqs | Skipped; comparableSites=0 → distance 0 | Implementation |
+| Gap columns | "-" in seqs | Pairwise-deleted; a pair with no comparable site → ArgumentException | ape `dist.dna`, `nj` |
 
 ---
 
@@ -88,7 +100,7 @@
 
 | File | Content |
 |------|---------|
-| PhylogeneticAnalyzer_TreeConstruction_Tests.cs | All PHYLO-TREE-001 tests (M01–M13, S01–S05, C01–C05) — 32 test runs |
+| PhylogeneticAnalyzer_TreeConstruction_Tests.cs | All PHYLO-TREE-001 tests (M01–M13, S01–S05, R01–R05, C01–C05) |
 | PhylogeneticSnapshotTests.cs | Snapshot tests for UPGMA and NJ tree output |
 | PhylogeneticProperties.cs | Property-based tests for tree invariants |
 
@@ -119,11 +131,11 @@ None. The implementation strictly follows the algorithms as described in the aut
 | NJ negative branch lengths | "often assigns negative lengths to some branches" (Wikipedia NJ) | Negative values preserved, not clamped |
 | NJ distance update formula | d(u,k) = (d(f,k) + d(g,k) − d(f,g))/2 (Wikipedia NJ eq. 3) | Exact formula implemented |
 | NJ additive matrix guarantee | Correct topology for additive matrices (Wikipedia NJ) | Verified by test S02 using Wikipedia example |
-| NJ final two-node join | Produces unrooted tree; rooted by convention | Last edge split d/2 each (midpoint rooting preserves patristic distances) |
+| NJ final three-node join | Unrooted tree (Saitou & Nei 1987) | Central trifurcation; two taxa: one edge split d/2 |
 
 ### Assumptions
 
-None. All algorithmic behavior is defined by the external sources listed in Section 1.
+Tie between equal minima: first pair in input order (both sources allow either). Non-finite distances are rejected (ape, SciPy, scikit-bio).
 
 ---
 
