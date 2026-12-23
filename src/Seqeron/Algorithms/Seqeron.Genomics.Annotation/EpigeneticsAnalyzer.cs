@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Text;
 
 namespace Seqeron.Genomics.Annotation;
@@ -147,7 +148,7 @@ public static partial class EpigeneticsAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         for (int i = 0; i < sequence.Length - 1; i++)
         {
@@ -262,93 +263,204 @@ public static partial class EpigeneticsAnalyzer
     #region CpG Island Analysis
 
     /// <summary>
-    /// Calculates CpG observed/expected ratio.
+    /// Calculates the CpG observed/expected ratio of a sequence (Gardiner-Garden &amp; Frommer 1987).
     /// </summary>
+    /// <remarks>
+    /// <b>Formula</b> (Gardiner-Garden &amp; Frommer 1987, J Mol Biol 196:261; Takai &amp; Jones 2002, PNAS 99:3740
+    /// "ObsCpG/ExpCpG"): <c>O/E = CpG · N / (C · G)</c>, where CpG is the number of <c>CG</c> dinucleotides,
+    /// C and G are the base counts and <b>N is the full sequence (window) length including N / gap /
+    /// ambiguity characters</b>. Case-insensitive. Returns 0 for null/empty/length &lt; 2 input and when
+    /// C = 0 or G = 0 (expected = 0). Same formula as pycoMeth CGI_Finder
+    /// <c>cg_count / (c_count * g_count / win_len)</c>.
+    /// <para>
+    /// This is the CpG-island criterion; it is <b>not</b> the dinucleotide relative abundance ρ_CG of
+    /// <see cref="SequenceStatistics"/> (Karlin/seqinr <c>rho</c>: dinucleotide frequency over the product of
+    /// base frequencies of the ACGT-only sequence, no N-length term). The two have different semantics and
+    /// are deliberately not merged.
+    /// </para>
+    /// </remarks>
     public static double CalculateCpGObservedExpected(string sequence)
     {
         if (string.IsNullOrEmpty(sequence) || sequence.Length < 2)
             return 0;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
-        int c = sequence.Count(ch => ch == 'C');
-        int g = sequence.Count(ch => ch == 'G');
-        int cpg = 0;
-
-        for (int i = 0; i < sequence.Length - 1; i++)
+        int c = 0, g = 0, cpg = 0;
+        for (int i = 0; i < sequence.Length; i++)
         {
-            if (sequence[i] == 'C' && sequence[i + 1] == 'G')
-                cpg++;
+            if (sequence[i] == 'C')
+            {
+                c++;
+                if (i + 1 < sequence.Length && sequence[i + 1] == 'G')
+                    cpg++;
+            }
+            else if (sequence[i] == 'G')
+                g++;
         }
 
-        // Compute C×G in double to avoid int overflow on long sequences:
-        // for c, g near 10^5 the product exceeds Int32.MaxValue and would wrap,
-        // corrupting the Gardiner-Garden & Frommer O/E ratio.
-        double expected = ((double)c * g) / sequence.Length;
+        return ObservedExpected(cpg, c, g, sequence.Length);
+    }
+
+    // C×G is computed in double to avoid int overflow on long sequences (c, g near 10^5).
+    private static double ObservedExpected(int cpg, int c, int g, int length)
+    {
+        double expected = ((double)c * g) / length;
         return expected > 0 ? cpg / expected : 0;
     }
 
+    /// <summary>Default gap (bp) below which two neighbouring islands are joined (Takai &amp; Jones 2002, Fig. 1I).</summary>
+    public const int TakaiJonesJoinGap = 100;
+
+    /// <summary>Default window (bp) of the Takai &amp; Jones (2002) search (Fig. 1A–E).</summary>
+    public const int TakaiJonesWindow = 200;
+
     /// <summary>
-    /// Identifies CpG islands using Gardiner-Garden and Frommer criteria.
+    /// Identifies CpG islands with the Takai &amp; Jones (2002) search algorithm (their Fig. 1) using the
+    /// Gardiner-Garden &amp; Frommer (1987) criteria (length ≥ 200 bp, GC ≥ 50 %, O/E ≥ 0.6 by default).
     /// </summary>
+    /// <remarks>
+    /// Takai &amp; Jones 2002, PNAS 99:3740, Fig. 1 legend (PMC122594): (A) a 200-bp window is shifted 1 bp at a
+    /// time until it meets the criteria; (B–D) a qualifying window is followed by the window 200 bp downstream,
+    /// repeated until a window fails; (E) the failed window is shifted 1 bp toward the 5′ end until it qualifies
+    /// again; (G) the total %GC and O/E of the resulting island are evaluated; (H) if it fails, 1 bp is trimmed
+    /// from <i>each side</i> until it meets the criteria (an island that cannot keep the window length is
+    /// dropped); (I) two islands separated by fewer than <paramref name="joinGap"/> (100) bp are connected;
+    /// (J) the values are recomputed and the connected island is trimmed again so that it remains within the
+    /// criteria (if it cannot, the two islands stay separate). The minimum island length
+    /// <paramref name="minLength"/> is applied last, after joining (so two 300-bp islands 50 bp apart can
+    /// form a 650-bp island that passes a 500-bp filter). The search resumes after the end of the
+    /// <i>untrimmed</i> extended region (the paper does not say; Takai &amp; Jones do not describe this detail).
+    /// <para>
+    /// <b>Presets.</b> Default arguments = Gardiner-Garden &amp; Frommer thresholds. The stricter Takai &amp; Jones
+    /// definition (&gt; 500 bp, GC ≥ 55 %, O/E ≥ 0.65) is <c>FindCpGIslands(seq, 500, 0.55, 0.65)</c> (thresholds
+    /// applied at every step, length filter last, as in the independent TaJoCGI implementation). The paper's
+    /// extra condition "at least seven CpGs in these 200 bp" (excluding "mathematical CpG islands") is available
+    /// as <paramref name="minWindowCpGCount"/> (default 0 = off; it applies to windows only, never to the
+    /// whole island).
+    /// </para>
+    /// GC fraction uses the canonical A/C/G/T/U denominator (<c>CalculateGcFractionFast</c>); O/E uses the full
+    /// length (<see cref="CalculateCpGObservedExpected"/>). Criteria are inclusive (≥). <c>End</c> is exclusive.
+    /// </remarks>
+    /// <param name="sequence">DNA sequence (case-insensitive).</param>
+    /// <param name="minLength">Minimum island length (default 200). Values &lt; 1 yield no islands.</param>
+    /// <param name="minGc">Minimum GC fraction (default 0.5).</param>
+    /// <param name="minCpGRatio">Minimum CpG O/E (default 0.6).</param>
+    /// <param name="joinGap">Islands separated by fewer than this many bp are joined (default 100; 0 disables).</param>
+    /// <param name="windowLength">
+    /// Window of steps A–E (and lower bound of trimming). Default <c>null</c> = <c>min(minLength, 200)</c>, i.e.
+    /// the paper's 200 bp (for <paramref name="minLength"/> &lt; 200 the window shrinks to it).
+    /// </param>
+    /// <param name="minWindowCpGCount">Minimum CpG count in every qualifying window (default 0 = off; Takai &amp; Jones: 7).</param>
     public static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)>
         FindCpGIslands(
             string sequence,
             int minLength = 200,
             double minGc = 0.5,
-            double minCpGRatio = 0.6)
+            double minCpGRatio = 0.6,
+            int joinGap = TakaiJonesJoinGap,
+            int? windowLength = null,
+            int minWindowCpGCount = 0)
     {
-        if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
+        int window = windowLength ?? Math.Min(minLength, TakaiJonesWindow);
+        if (string.IsNullOrEmpty(sequence) || minLength < 1 || window < 1
+            || sequence.Length < Math.Max(minLength, window))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
-        int? islandStart = null;
-        int islandEnd = 0;
-
-        for (int i = 0; i <= sequence.Length - minLength; i++)
+        foreach (var (start, end) in FindCpGIslandRegions(
+                     sequence, minLength, window, minGc, minCpGRatio, Math.Max(0, joinGap), minWindowCpGCount))
         {
-            int windowSize = Math.Min(minLength, sequence.Length - i);
-            string window = sequence.Substring(i, windowSize);
+            string island = sequence.Substring(start, end - start);
+            yield return (start, end, CalculateGcContent(island), CalculateCpGObservedExpected(island));
+        }
+    }
 
-            double gc = CalculateGcContent(window);
-            double cpgRatio = CalculateCpGObservedExpected(window);
+    private static List<(int Start, int End)> FindCpGIslandRegions(
+        string seq, int minLength, int window, double minGc, double minCpGRatio, int joinGap, int minWindowCpG)
+    {
+        int n = seq.Length;
+        // Prefix counts: C, G, valid (A/C/G/T/U = canonical GC denominator) and CG starts.
+        var pc = new int[n + 1];
+        var pg = new int[n + 1];
+        var pv = new int[n + 1];
+        var pcg = new int[n + 1];
+        for (int i = 0; i < n; i++)
+        {
+            char ch = seq[i];
+            pc[i + 1] = pc[i] + (ch == 'C' ? 1 : 0);
+            pg[i + 1] = pg[i] + (ch == 'G' ? 1 : 0);
+            pv[i + 1] = pv[i] + (ch is 'A' or 'C' or 'G' or 'T' or 'U' ? 1 : 0);
+            pcg[i + 1] = pcg[i] + (ch == 'C' && i + 1 < n && seq[i + 1] == 'G' ? 1 : 0);
+        }
 
-            bool isCpGIsland = gc >= minGc && cpgRatio >= minCpGRatio;
+        bool MeetsRegion(int s, int e)
+        {
+            int c = pc[e] - pc[s], g = pg[e] - pg[s], valid = pv[e] - pv[s];
+            double gc = valid == 0 ? 0 : (double)(c + g) / valid;
+            if (gc < minGc) return false;
+            return ObservedExpected(pcg[e - 1] - pcg[s], c, g, e - s) >= minCpGRatio;
+        }
 
-            if (isCpGIsland)
+        // A window additionally needs the minimum CpG count (Takai & Jones: >= 7 CpGs in the 200 bp).
+        bool MeetsWindow(int s) =>
+            pcg[s + window - 1] - pcg[s] >= minWindowCpG && MeetsRegion(s, s + window);
+
+        // Fig. 1 G/H/J: trim 1 bp from each side until the whole region meets the criteria.
+        bool TryTrim(ref int s, ref int e)
+        {
+            while (e - s >= window)
             {
-                if (islandStart == null)
-                    islandStart = i;
-                islandEnd = i + windowSize;
+                if (MeetsRegion(s, e)) return true;
+                s++;
+                e--;
             }
-            else if (islandStart != null)
+            return false;
+        }
+
+        var islands = new List<(int Start, int End)>();
+        int pos = 0;
+        while (pos + window <= n)
+        {
+            int s = pos;                                           // A
+            while (s + window <= n && !MeetsWindow(s)) s++;
+            if (s + window > n) break;
+
+            int last = s;
+            while (true)                                           // B-E
             {
-                if (islandEnd - islandStart.Value >= minLength)
+                int q = last + window;
+                if (q + window <= n && MeetsWindow(q)) { last = q; continue; }
+                q = Math.Min(q, n - window);
+                while (q > last && !MeetsWindow(q)) q--;
+                last = q;
+                break;
+            }
+
+            int start = s, end = last + window;
+            pos = end;
+            if (TryTrim(ref start, ref end))                       // G, H
+                islands.Add((start, end));
+        }
+
+        // I, J: connect islands closer than joinGap; keep them separate if the union cannot meet the criteria.
+        var joined = new List<(int Start, int End)>();
+        foreach (var island in islands)
+        {
+            if (joined.Count > 0 && island.Start - joined[^1].End < joinGap)
+            {
+                int ms = joined[^1].Start, me = island.End;
+                if (TryTrim(ref ms, ref me))
                 {
-                    string island = sequence.Substring(islandStart.Value, islandEnd - islandStart.Value);
-                    double islandGc = CalculateGcContent(island);
-                    double islandCpG = CalculateCpGObservedExpected(island);
-                    if (islandGc >= minGc && islandCpG >= minCpGRatio)
-                    {
-                        yield return (islandStart.Value, islandEnd, islandGc, islandCpG);
-                    }
+                    joined[^1] = (ms, me);
+                    continue;
                 }
-                islandStart = null;
             }
+            joined.Add(island);
         }
 
-        // Handle island at end
-        if (islandStart != null && islandEnd - islandStart.Value >= minLength)
-        {
-            string island = sequence.Substring(islandStart.Value, islandEnd - islandStart.Value);
-            double islandGc = CalculateGcContent(island);
-            double islandCpG = CalculateCpGObservedExpected(island);
-            if (islandGc >= minGc && islandCpG >= minCpGRatio)
-            {
-                yield return (islandStart.Value, islandEnd, islandGc, islandCpG);
-            }
-        }
+        return joined.Where(r => r.End - r.Start >= minLength).ToList();
     }
 
     private static double CalculateGcContent(string sequence) =>

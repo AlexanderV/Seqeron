@@ -22,7 +22,7 @@ per-position methylation list sorted by position.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L504](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L504)
+- Source: [EpigeneticsAnalyzer.cs#L616](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L616)
 
 ## Input Schema
 

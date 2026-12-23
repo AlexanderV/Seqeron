@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.AnnotateHistoneModifications",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L947",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1059",
   "description": "Annotate intervals with predicted chromatin state from a histone mark and signal level.",
   "inputSchema": {
     "type": "object",

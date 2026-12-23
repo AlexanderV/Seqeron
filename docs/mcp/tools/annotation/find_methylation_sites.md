@@ -22,8 +22,8 @@ levels come from [methylation_from_bisulfite](methylation_from_bisulfite.md) or 
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L226](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L226)
-- Context rules: [EpigeneticsAnalyzer.cs#L176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L176)
+- Source: [EpigeneticsAnalyzer.cs#L227](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L227)
+- Context rules: [EpigeneticsAnalyzer.cs#L177](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L177)
 
 ## Input Schema
 

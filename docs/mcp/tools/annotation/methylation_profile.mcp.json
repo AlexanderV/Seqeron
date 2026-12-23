@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L504",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L616",
   "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation.",
   "inputSchema": {
     "type": "object",

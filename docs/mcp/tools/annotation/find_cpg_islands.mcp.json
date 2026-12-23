@@ -5,15 +5,18 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindCpGIslands",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L294",
-  "description": "Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L355",
+  "description": "Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "Nucleotide sequence", "minLength": 1 },
       "minLength": { "type": "integer", "description": "Minimum island length (nt)", "default": 200 },
       "minGc": { "type": "number", "description": "Minimum GC fraction (0..1)", "default": 0.5 },
-      "minCpGRatio": { "type": "number", "description": "Minimum CpG observed/expected ratio", "default": 0.6 }
+      "minCpGRatio": { "type": "number", "description": "Minimum CpG observed/expected ratio", "default": 0.6 },
+      "joinGap": { "type": "integer", "description": "Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)", "default": 100 },
+      "windowLength": { "type": "integer", "description": "Search window in bp (omit = min(minLength, 200), the Takai & Jones window)" },
+      "minWindowCpGCount": { "type": "integer", "description": "Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)", "default": 0 }
     },
     "required": ["sequence"]
   },

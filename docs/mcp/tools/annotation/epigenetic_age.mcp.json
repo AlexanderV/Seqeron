@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1139",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1251",
   "description": "Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs.",
   "inputSchema": {
     "type": "object",

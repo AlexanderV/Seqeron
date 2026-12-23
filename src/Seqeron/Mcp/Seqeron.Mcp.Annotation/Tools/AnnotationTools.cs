@@ -1014,7 +1014,7 @@ public partial class AnnotationTools
 
     /// <summary>Compute CpG observed/expected ratio.</summary>
     [McpServerTool(Name = "cpg_observed_expected", Title = "Epigenetics — CpG O/E Ratio", ReadOnly = true)]
-    [Description("Compute CpG observed/expected ratio for a sequence.")]
+    [Description("Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.")]
     public static CpGObservedExpectedResult CpGObservedExpected(
         [Description("Nucleotide sequence")] string sequence)
     {
@@ -1027,18 +1027,21 @@ public partial class AnnotationTools
 
     /// <summary>Identify CpG islands using Gardiner-Garden &amp; Frommer criteria.</summary>
     [McpServerTool(Name = "find_cpg_islands", Title = "Epigenetics — Find CpG Islands", ReadOnly = true)]
-    [Description("Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E).")]
+    [Description("Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.")]
     public static FindCpGIslandsResult FindCpGIslands(
         [Description("Nucleotide sequence")] string sequence,
         [Description("Minimum island length (nt)")] int minLength = 200,
         [Description("Minimum GC fraction (0..1)")] double minGc = 0.5,
-        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6)
+        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6,
+        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)")] int joinGap = 100,
+        [Description("Search window in bp (omit = min(minLength, 200), the Takai & Jones window)")] int? windowLength = null,
+        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)")] int minWindowCpGCount = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var islands = EpigeneticsAnalyzer
-            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio)
+            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)
             .Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio))
             .ToList();
         return new FindCpGIslandsResult(islands);

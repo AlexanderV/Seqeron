@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateCpGObservedExpected",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L267",
-  "description": "Compute CpG observed/expected ratio for a sequence.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L282",
+  "description": "Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.",
   "inputSchema": {
     "type": "object",
     "properties": {
