@@ -917,10 +917,10 @@ public partial class AnnotationTools
 
     /// <summary>Find regulatory regions overlapping a variant.</summary>
     [McpServerTool(Name = "annotate_regulatory_elements", Title = "Variant Annotator — Annotate Regulatory Elements", ReadOnly = true)]
-    [Description("Find regulatory regions overlapping a variant.")]
+    [Description("Find regulatory regions overlapping a variant, with the Ensembl VEP consequence terms: regulatory_region_variant / ablation / amplification, or TF_binding_site_variant / TFBS_ablation / amplification for regions of type motif_feature, MotifFeature or TFBS.")]
     public static AnnotateRegulatoryElementsResult AnnotateRegulatoryElements(
         [Description("Variant to annotate")] AnnotatorVariantDto variant,
-        [Description("Regulatory regions (promoter/enhancer/silencer/etc.)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
+        [Description("Regulatory regions (promoter/enhancer/silencer/etc.; type motif_feature or TFBS for TF motifs)")] IReadOnlyList<RegulatoryRegionInputDto> regulatoryRegions)
     {
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(regulatoryRegions);
@@ -930,7 +930,8 @@ public partial class AnnotationTools
 
         var annotations = VariantAnnotator.AnnotateRegulatoryElements(FromDto(variant), input)
             .Select(a => new RegulatoryAnnotationDto(
-                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList()))
+                a.Chromosome, a.Start, a.End, a.FeatureType, a.CellType, a.Score, a.TranscriptionFactors.ToList(),
+                a.Consequences.Select(c => c.ToString()).ToList()))
             .ToList();
         return new AnnotateRegulatoryElementsResult(annotations);
     }
@@ -1045,7 +1046,9 @@ public partial class AnnotationTools
         {
             CdsPhase = t.CdsPhase,
             CdsStartNotFound = t.CdsStartNotFound,
-            CdsEndNotFound = t.CdsEndNotFound
+            CdsEndNotFound = t.CdsEndNotFound,
+            Biotype = t.Biotype,
+            MatureMirnaRegions = t.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
         };
     }
 
@@ -3135,7 +3138,9 @@ public partial class AnnotationTools
         {
             CdsPhase = g.CdsPhase,
             CdsStartNotFound = g.CdsStartNotFound,
-            CdsEndNotFound = g.CdsEndNotFound
+            CdsEndNotFound = g.CdsEndNotFound,
+            Biotype = g.Biotype,
+            MatureMirnaRegions = g.MatureMirnaRegions?.Select(e => (e.Start, e.End)).ToList()
         });
 
         var annotations = StructuralVariantAnalyzer

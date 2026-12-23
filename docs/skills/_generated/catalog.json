@@ -4225,28 +4225,28 @@
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.Assemble",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_assemble.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L151"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153"
   },
   {
     "tool": "mrna_construct_gc_report",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.AnalyzeGc",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_gc_report.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L599"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L608"
   },
   {
     "tool": "mrna_construct_junction_screen",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.ScreenJunctions",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_junction_screen.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L566"
   },
   {
     "tool": "mrna_construct_verify_round_trip",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L506"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512"
   },
   {
     "tool": "mrna_degscore",
