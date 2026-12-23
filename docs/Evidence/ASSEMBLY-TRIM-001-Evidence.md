@@ -265,3 +265,17 @@ Sources opened (text of the installed apt package cutadapt 4.4-1build2): `cutada
 Oracle: `tools/review/oracles/B10/cutadapt44_demux_oracle.py 251 330` (real `/usr/bin/python3.12 -I -m cutadapt`), frozen `TestData/Assembly/cutadapt44_demux_real_oracle.jsonl.gz`.
 
 Reference numbers: adapter index vs `--no-index` on 20 sets of 8 barcodes x 500 reads: 1001 of 10000 info-file lines differ (31-76 per set), so the index is not a speed-up. 330 runs (30 refused by cutadapt), every output file, info / rest / wildcard text and `--json` read count equal in the port. cutadapt 4.4 defect found: `--json` with `{name1}/{name2}` and `--discard-untrimmed` dies with `AssertionError` (`report.py as_json`: dropped pairs are not counted); those rows were run without `--json`. Version difference found (F2344): `_align.pyx` 4.4 scores the first DP column 0, 5.2 scores it `i * DELETION_SCORE` (`Aligner('GGAT', 0.3, flags=8).locate('GATTGCT')`: 4.4 score 3, 5.2 score 1); 5 of 330 rows depend on it; opt-in `Cutadapt44Scoring`.
+
+## R26b addendum: default adapter index, report, rename, prefix/suffix, poly-A, revcomp (F2450-F2454)
+
+Sources opened as text, nothing built or run from them: cutadapt 5.2 `modifiers.py`, `adapters.py` (`AdapterIndex`, `*AdapterStatistics`, `EndStatistics`), `report.py`, `statistics.py`, `steps.py`, `cli.py`, `tokenizer.py`, `parser.py`; `CHANGES.rst`, `_align.pyx`, `qualtrim.pyx`, `info.pyx`, `expected_errors.h` (raw.githubusercontent.com, tag v5.2); dnaio 1.2.5 `_core.pyx` (`record_names_match`); the installed apt cutadapt 4.4 text for the differences.
+
+Index (cutadapt 5.0 changelog, PR 827, and 5.2 `AdapterCutter`): indexed from two anchored adapters of a kind (4.4: more than five), at most three errors (4.4: two), ambiguous affixes removed (4.4: first adapter). The R25b port had the 4.4 rules although the port's reference is 5.2.
+
+Oracles (both run the distro package, `/usr/bin/python3.12 -I`):
+- `cutadapt44_report_oracle.py 2601 600` -> `TestData/Assembly/cutadapt44_report_real_oracle.jsonl.gz` (real 4.4, unpatched): every output file, info file, report text, minimal report, `--json` statistics equal.
+- `cutadapt52_index_oracle.py 2602 400` -> `TestData/Assembly/cutadapt52_index_oracle.jsonl.gz`: 4.4 with the three 5.2 index rules monkeypatched (a transcription of those rules; aligner, environments and pipeline are the package's). All 400 equal.
+
+Not run against a 5.2 binary (no distro package): the 5.2-only paths (poly-A histogram and minimum length, paired `--revcomp`, `{comment}` alone) are locked with values derived from the 5.2 sources.
+
+Defects found by these oracles and fixed: `--trim-n` also removed lower-case `n` (`NEndTrimmer` is `^N+` / `N+$`); index lookup with several lengths returned a match of score -1 (`if best_m == -1: return None`); 4.4 scoring option still advanced the first DP row's score; `DeinterleaveReads` compared names with another rule than dnaio `record_names_match`; two-file paired input was not name-checked.

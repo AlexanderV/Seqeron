@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.TrimAdapters",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L210",
   "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end: all in trim_read_pairs.",
   "inputSchema": {
     "type": "object",
@@ -155,7 +155,12 @@
       },
       "adapterIndex": {
         "type": "boolean",
-        "description": "cutadapt's index for more than five anchored adapters without wildcards and with at most 2 errors (the tool's default unless --no-index; it changes results: the first adapter whose neighbourhood holds the read affix wins). Default false = --no-index.",
+        "description": "cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last.",
+        "default": true
+      },
+      "cutadapt44Index": {
+        "type": "boolean",
+        "description": "Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.",
         "default": false
       }
     },

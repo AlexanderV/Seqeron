@@ -54,9 +54,8 @@ public class SequenceAssembler_CutadaptDemuxReal_R25b_Tests
 
         var options = SequenceAssembler_CutadaptPairedReal_R19d_Tests.OptionsOf(rest.ToArray(), paired) with { Adapters1 = ad1, Adapters2 = ad2 };
         foreach (var f in apply) options = f(options);
-        // cutadapt indexes anchored adapters also without demultiplexing
         // the oracle is cutadapt 4.4, whose aligner scores leading adapter deletions 0
-        return options with { AdapterIndex = options.AdapterIndex ?? true, Cutadapt44Scoring = true };
+        return options with { Cutadapt44Scoring = true, Cutadapt44Index = true };
     }
 
     private static List<SequenceAssembler.SequencingRead> Reads(JsonElement rows)
@@ -130,23 +129,25 @@ public class SequenceAssembler_CutadaptDemuxReal_R25b_Tests
     }
 
     [Test]
-    public void AdapterIndex_ChangesAmbiguousAssignments_AndIsOffByDefaultOutsideDemultiplexing()
+    public void AdapterIndex_IsOnByDefault_AndCutadapt44IndexKeepsTheFirstAdapter()
     {
-        // six anchored 5' adapters -> cutadapt indexes them: the first adapter whose neighbourhood holds the affix wins, although the second matches better
+        // AAAAAC is in the neighbourhood of b0 = AAAAAA (5 matches) and of b1 = AAAAAC (6 matches). cutadapt 5.2 (default): the entry with more matches, b1.
+        // cutadapt 4.4 (> 5 anchored adapters): the first adapter whose neighbourhood holds the affix, b0, is never replaced.
         var adapters = new[] { "AAAAAA", "AAAAAC", "GGGGGG", "TTTTTT", "CCCCCC", "GTGTGT" }
             .Select((s, i) => (SequenceAssembler.IAdapterSpec)new SequenceAssembler.AdapterSpec(s, SequenceAssembler.AdapterType.AnchoredFront, Name: "b" + i)).ToList();
         var read = new[] { new SequenceAssembler.SequencingRead("r", "AAAAACGTGTAC") };
-        var options = new SequenceAssembler.CutadaptPipelineOptions { Adapters1 = adapters, ErrorRate = 0.2, Indels = false };
+        var options = new SequenceAssembler.CutadaptPipelineOptions { Adapters1 = adapters, ErrorRate = 0.2, Indels = false, Output = "{name}.fq" };
 
-        var plain = SequenceAssembler.RunCutadaptPipeline(read, null, options with { WriteInfo = true });
-        var indexed = SequenceAssembler.RunCutadaptPipeline(read, null, options with { WriteInfo = true, AdapterIndex = true });
-        var demux = SequenceAssembler.RunCutadaptPipeline(read, null, options with { Output = "{name}.fq" });
+        var standard = SequenceAssembler.RunCutadaptPipeline(read, null, options);
+        var legacy = SequenceAssembler.RunCutadaptPipeline(read, null, options with { Cutadapt44Index = true });
+        var noIndex = SequenceAssembler.RunCutadaptPipeline(read, null, options with { AdapterIndex = false });
 
         Assert.Multiple(() =>
         {
-            Assert.That(plain.InfoText, Is.Not.EqualTo(indexed.InfoText));
-            Assert.That(demux.Files["b0.fq"], Has.Count.EqualTo(1));
-            Assert.That(demux.Files.Keys.Count(), Is.EqualTo(7));
+            Assert.That(standard.Files["b1.fq"], Has.Count.EqualTo(1));
+            Assert.That(legacy.Files["b0.fq"], Has.Count.EqualTo(1));
+            Assert.That(noIndex.Files["b1.fq"], Has.Count.EqualTo(1));
+            Assert.That(standard.Files.Keys.Count(), Is.EqualTo(7));
         });
     }
 
@@ -160,7 +161,8 @@ public class SequenceAssembler_CutadaptDemuxReal_R25b_Tests
             new SequenceAssembler.AdapterSpec("GGAT", SequenceAssembler.AdapterType.AnchoredFront),
         };
         var read = new[] { new SequenceAssembler.SequencingRead("r", "GATTGCTATGG") };
-        var options = new SequenceAssembler.CutadaptPipelineOptions { Adapters1 = adapters, ErrorRate = 0.3 };
+        // two anchored adapters: cutadapt 4.4 does not index them
+        var options = new SequenceAssembler.CutadaptPipelineOptions { Adapters1 = adapters, ErrorRate = 0.3, AdapterIndex = false };
 
         Assert.Multiple(() =>
         {

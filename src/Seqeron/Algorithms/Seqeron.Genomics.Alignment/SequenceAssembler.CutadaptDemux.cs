@@ -33,10 +33,9 @@ public static partial class SequenceAssembler
         private StringBuilder? _info, _rest, _wildcards;
         private bool _paired;
 
-        /// <summary>The sequence of read 1 as the adapter cutter receives it.</summary>
-        public string Searched { get; set; } = "";
-
         public bool Demultiplexing => _byName is not null || _combinatorial is not null;
+
+        public bool Combinatorial => _combinatorial is not null;
 
         private void Open(string path)
         {
@@ -174,7 +173,7 @@ public static partial class SequenceAssembler
         }
 
         // Python slicing s[start:stop] (negative indices count from the end, out of range clamps)
-        private static string Slice(string s, int start, int? stop = null)
+        public static string Slice(string s, int start, int? stop = null)
         {
             int n = s.Length;
             int a = start < 0 ? Math.Max(0, n + start) : Math.Min(start, n);
@@ -190,7 +189,7 @@ public static partial class SequenceAssembler
             return (Slice(read.Sequence, start, stop), read.Quality is null ? null : Slice(read.Quality, start, stop));
         }
 
-        public void Report(CutadaptPipelineOptions o, SequencingRead read, SequencingRead original, List<AdapterMatch>? matches)
+        public void Report(CutadaptPipelineOptions o, SequencingRead read, SequencingRead original, List<AdapterMatch>? matches, CutadaptReadInfo info)
         {
             if (_info is null && _rest is null && _wildcards is null) return;
             if (matches is not { Count: > 0 })
@@ -201,9 +200,7 @@ public static partial class SequenceAssembler
             }
 
             // the sequence the last match was found in (match.sequence)
-            string searched = o.Action == AdapterAction.Lowercase ? SequenceCase.ToUpperAscii(Searched) : Searched;
-            for (int i = 0; i + 1 < matches.Count; i++)
-                searched = Trimmed((searched, null), matches[i]).Sequence;
+            string searched = info.Searched![^1];
 
             var last = matches[^1];
             if (_rest is not null)
@@ -230,6 +227,9 @@ public static partial class SequenceAssembler
             }
 
             if (_info is null) return;
+            // steps.py InfoFileWriter: the original read, reverse-complemented when the matches were found on the reverse complement; last column 1 / 0 with --revcomp
+            if (info.IsReverseComplement == true) original = ReverseComplementRead(original);
+            string rc = info.IsReverseComplement switch { null => "", true => "1", false => "0" };
             (string Sequence, string? Quality) current = (original.Sequence, original.Quality);
             foreach (var match in matches)
             {
@@ -240,7 +240,7 @@ public static partial class SequenceAssembler
                     foreach (var m in match.Parts!)
                     {
                         string suffix = m.Removed5Prime ? ";1" : ";2";
-                        Record(read.Name, part, m, name + suffix);
+                        Record(read.Name, part, m, name + suffix, rc);
                         part = Trimmed(part, m);
                     }
 
@@ -248,13 +248,13 @@ public static partial class SequenceAssembler
                 }
                 else
                 {
-                    Record(read.Name, current, match, name);
+                    Record(read.Name, current, match, name, rc);
                     current = Trimmed(current, match);
                 }
             }
         }
 
-        private void Record(string readName, (string Sequence, string? Quality) read, AdapterMatch m, string adapterName)
+        private void Record(string readName, (string Sequence, string? Quality) read, AdapterMatch m, string adapterName, string rc)
         {
             string q = read.Quality ?? "";
             _info!.Append(readName).Append('\t').Append(m.Errors).Append('\t').Append(m.ReadStart).Append('\t').Append(m.ReadStop).Append('\t')
@@ -264,7 +264,7 @@ public static partial class SequenceAssembler
                 _info.Append(Slice(q, 0, m.ReadStart)).Append('\t').Append(Slice(q, m.ReadStart, m.ReadStop)).Append('\t').Append(Slice(q, m.ReadStop));
             else
                 _info.Append("\t\t");
-            _info.Append('\t').Append('\n');
+            _info.Append('\t').Append(rc).Append('\n');
         }
 
         private static string NormalizedAdapter(IAdapterSpec spec)
