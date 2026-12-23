@@ -12,6 +12,10 @@
 //   bandwidth eq. 3.31); https://ned.ipac.caltech.edu/level5/March02/Silverman/paper.pdf
 // The expected masses are the R-locked oracle of ONCO-MRD-001 K1, not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -21,6 +25,12 @@ namespace Seqeron.Mcp.Oncology.Tests;
 [TestFixture]
 public sealed class BuildFragmentSizeProfileTests
 {
+    // NOTE (U5): the R-locked masses are compared at 1e-6, the tolerance the backing unit itself uses for
+    // this oracle (ONCO-MRD-001, OncologyAnalyzer_DetectMRD_Tests.RIntegrateTolerance). R's density() and
+    // this library's kernel integration agree to about 7e-7 on this window, so a tighter bound would assert
+    // agreement the source does not support; the tool delegates and reproduces the unit bit for bit.
+    private const double RIntegrateTolerance = 1e-6;
+
     #region build_fragment_size_profile
 
     // S018 - schema: both count maps are required, an explicit bandwidth and the bandwidth multiplier must
@@ -35,9 +45,9 @@ public sealed class BuildFragmentSizeProfileTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.BuildFragmentSizeProfile(null!, counts));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.BuildFragmentSizeProfile(counts, null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, bandwidth: 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, bandwidthAdjust: 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, minLength: 200, maxLength: 100));
+            Assert.Catch<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, bandwidth: 0.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, bandwidthAdjust: 0.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.BuildFragmentSizeProfile(counts, counts, minLength: 200, maxLength: 100));
         });
     }
 
@@ -56,11 +66,11 @@ public sealed class BuildFragmentSizeProfileTests
         {
             Assert.That(profile.MinLength, Is.EqualTo(99), "ONCO-MRD-001 K1: the requested size window is reported back");
             Assert.That(profile.MaxLength, Is.EqualTo(101), "ONCO-MRD-001 K1: the requested size window is reported back");
-            Assert.That(profile.MutantProbabilities[99], Is.EqualTo(0.078671028409079968).Within(1e-9),
+            Assert.That(profile.MutantProbabilities[99], Is.EqualTo(0.078671028409079968).Within(RIntegrateTolerance),
                 "ONCO-MRD-001 K1: R density mass of bin 99 (INVAR2 estimate_real_length_probability)");
-            Assert.That(profile.MutantProbabilities[100], Is.EqualTo(0.34130510522680207).Within(1e-9),
+            Assert.That(profile.MutantProbabilities[100], Is.EqualTo(0.34130510522680207).Within(RIntegrateTolerance),
                 "ONCO-MRD-001 K1: R density mass of bin 100 (INVAR2 estimate_real_length_probability)");
-            Assert.That(profile.MutantProbabilities[101], Is.EqualTo(0.078671028409079871).Within(1e-9),
+            Assert.That(profile.MutantProbabilities[101], Is.EqualTo(0.078671028409079871).Within(RIntegrateTolerance),
                 "ONCO-MRD-001 K1: R density mass of bin 101 (INVAR2 estimate_real_length_probability)");
             Assert.That(profile.MutantProbabilities[99] + profile.MutantProbabilities[100] + profile.MutantProbabilities[101],
                 Is.LessThan(1.0),

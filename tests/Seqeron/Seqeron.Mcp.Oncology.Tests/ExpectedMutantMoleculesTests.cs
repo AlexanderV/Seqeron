@@ -7,6 +7,10 @@
 //   (n genome equivalents, d mutant allele fraction, k tracked reporters); the detection probability of
 //   ONCO-CTDNA-001 is 1 - e^(-lambda) of exactly this mean.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -26,10 +30,10 @@ public sealed class ExpectedMutantMoleculesTests
         Assert.DoesNotThrow(() => OncologyTools.ExpectedMutantMolecules(15_000, 0.001));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(-1, 0.01));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, 1.1));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, double.NaN));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, 0.01, reporterCount: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(-1, 0.01));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, 1.1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, double.NaN));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpectedMutantMolecules(100, 0.01, reporterCount: 0));
         });
     }
 

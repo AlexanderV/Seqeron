@@ -7,6 +7,10 @@
 //   one-sided binomial tail `binom.test(..., alternative = "greater")` falls at or below the Bonferroni
 //   threshold alpha / n is flagged `OUTLIER.PASS = FALSE`; https://github.com/nrlab-CRUK/INVAR2
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -27,9 +31,14 @@ public sealed class SuppressOutlierLociTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.SuppressOutlierLoci(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(Array.Empty<InvarLocusItem>()));
-            Assert.Throws<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(PlantedOutlierLoci(), outlierSuppression: 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(PlantedOutlierLoci(), outlierSuppression: 1.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(Array.Empty<InvarLocusItem>()));
+            Assert.Catch<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(PlantedOutlierLoci(), outlierSuppression: 0.0));
+            // NOTE (U5): this case asked for outlierSuppression 1.0 to be rejected, calling the level a
+            // probability in the OPEN interval (0, 1). The backing unit documents and validates (0, 1] -
+            // alpha = 1 is the degenerate test that flags every locus carrying a mutant read, not an
+            // invalid argument (ONCO-MRD-001, OncologyAnalyzer.SuppressOutlierLoci: "Outlier suppression
+            // alpha must be in (0, 1]") - so the rejected value here is one above the documented ceiling.
+            Assert.Catch<ArgumentException>(() => OncologyTools.SuppressOutlierLoci(PlantedOutlierLoci(), outlierSuppression: 1.5));
         });
     }
 

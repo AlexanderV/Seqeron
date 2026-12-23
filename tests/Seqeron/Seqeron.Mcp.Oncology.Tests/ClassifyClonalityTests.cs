@@ -4,6 +4,10 @@
 // Backing unit: ONCO-CLONAL-001 - docs/Evidence/ONCO-CLONAL-001-Evidence.md, tests/TestSpecs/ONCO-CLONAL-001.md
 // Source: Landau et al. (2013), Evolution and Impact of Subclonal Mutations in CLL, Cell 152(4):714-726 - a mutation is clonal when its CCF posterior places it at 1; https://doi.org/10.1016/j.cell.2013.01.019
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -24,12 +28,12 @@ public sealed class ClassifyClonalityTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ClassifyClonality(null!, 1.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyClonality(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyClonality(
                 new[] { new ClonalityVariantItem(300, 300, 2, 1) }, 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyClonality(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyClonality(
                 new[] { new ClonalityVariantItem(400, 300, 2, 1) }, 1.0),
                 "more alt reads than total reads is impossible");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyClonality(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyClonality(
                 new[] { new ClonalityVariantItem(300, 300, 2, 3) }, 1.0),
                 "the multiplicity cannot exceed the local copy number");
         });

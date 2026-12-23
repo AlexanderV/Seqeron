@@ -10,6 +10,10 @@
 // The expected numbers below are the R-locked oracle of ONCO-MRD-001 M12-M14 (original INVAR2 R code), not a
 // run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -30,13 +34,13 @@ public sealed class EstimateInvarSignalTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.EstimateInvarSignal(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignal(UniformLoci(2, 0, 1000, 0.0, 0.001)),
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignal(UniformLoci(2, 0, 1000, 0.0, 0.001)),
                 "no informative locus: INVAR only uses loci with tumour AF > 0");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
                 UniformLoci(2, 5, 1000, 1.5, 0.001)), "a tumour allele fraction above 1 is invalid");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
                 UniformLoci(2, 5, 1000, 0.4, 1.0)), "INVAR2 requires a background error rate below 1");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignal(
                 UniformLoci(2, 5, 1000, 0.4, 0.001), detectionThreshold: -1.0));
         });
     }

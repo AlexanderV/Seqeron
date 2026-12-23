@@ -8,6 +8,10 @@
 //   proportion AND the pooled background stays below the maximum background allele frequency;
 //   https://github.com/nrlab-CRUK/INVAR2
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -28,12 +32,12 @@ public sealed class EstimateLocusBackgroundTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.EstimateLocusBackground(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateLocusBackground(Array.Empty<ControlLocusObservationItem>()));
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateLocusBackground(Array.Empty<ControlLocusObservationItem>()));
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
                 [new ControlLocusObservationItem(null!, 0, 0, 10)]), "a control observation must name its sample");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
                 [new ControlLocusObservationItem("C0", 20, 0, 10)]), "more alt reads than depth is impossible");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateLocusBackground(
                 Controls(total: 20, withSignal: 1, altPerSignal: 1, depth: 1000), maxBackgroundAlleleFrequency: 0.0));
         });
     }

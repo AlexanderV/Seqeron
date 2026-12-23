@@ -599,10 +599,12 @@ public partial class OncologyTools
             CopyNumberRegionItem region = regions[i];
             RequireNotNull(region, parameterName);
 
-            if (region.End <= region.Start)
+            // A region of one base (start == end) is a legitimate query - the GISTIC2 peak tables carry
+            // single-base boundaries - so only an inverted interval is rejected.
+            if (region.End < region.Start)
             {
                 throw new ArgumentException(
-                    $"A region must end after it starts (got {region.Start}-{region.End}).", parameterName);
+                    $"A region cannot end before it starts (got {region.Start}-{region.End}).", parameterName);
             }
 
             library[i] = new OncologyAnalyzer.CopyNumberRegion(region.Chromosome, region.Start, region.End);
@@ -632,10 +634,10 @@ public partial class OncologyTools
             RequireNotNull(gene, parameterName);
             RequireSymbol(gene.Symbol, parameterName);
 
-            if (gene.End <= gene.Start)
+            if (gene.End < gene.Start)
             {
                 throw new ArgumentException(
-                    $"A gene must end after it starts (got {gene.Symbol} {gene.Start}-{gene.End}).",
+                    $"A gene cannot end before it starts (got {gene.Symbol} {gene.Start}-{gene.End}).",
                     parameterName);
             }
 

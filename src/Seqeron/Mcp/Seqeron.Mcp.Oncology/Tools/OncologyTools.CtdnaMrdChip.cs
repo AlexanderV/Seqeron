@@ -347,8 +347,15 @@ public partial class OncologyTools
         [Description("Allele-frequency ceiling above which a locus is not pooled into the null estimate, in (0, 1]; library default 0.01.")] double alleleFrequencyThreshold = OncologyAnalyzer.InvarDefaultAlleleFrequencyThreshold,
         [Description("Mutant-read ceiling above which a locus is not pooled into the null estimate (>= 0); library default 10.")] int maximumMutantReads = OncologyAnalyzer.InvarDefaultMaximumMutantReads)
     {
+        var library = ToInvarLoci(loci, nameof(loci));
+        if (library.Length == 0)
+        {
+            throw new ArgumentException(
+                "At least one locus is required; there is nothing to test for outliers.", nameof(loci));
+        }
+
         var results = OncologyAnalyzer.SuppressOutlierLoci(
-            ToInvarLoci(loci, nameof(loci)),
+            library,
             outlierSuppression,
             alleleFrequencyThreshold,
             maximumMutantReads);
@@ -512,8 +519,23 @@ public partial class OncologyTools
         [Description("INVAR scores of the control samples.")] InvarScoreObservationItem[] controlScores,
         [Description("Informative reads a sample needs to enter the calibration (>= 0); library default 20000.")] long minimumInformativeReads = OncologyAnalyzer.InvarDefaultMinimumInformativeReads)
     {
+        if (minimumInformativeReads < 0)
+        {
+            throw new ArgumentException(
+                $"A read count cannot be negative (got {minimumInformativeReads}).",
+                nameof(minimumInformativeReads));
+        }
+
+        var patients = ToInvarScoreObservations(patientScores, nameof(patientScores));
+        if (patients.Length == 0)
+        {
+            throw new ArgumentException(
+                "At least one patient sample is required; a cut-off cannot be calibrated without one.",
+                nameof(patientScores));
+        }
+
         var cutoff = OncologyAnalyzer.CalibrateInvarDetectionThreshold(
-            ToInvarScoreObservations(patientScores, nameof(patientScores)),
+            patients,
             ToInvarScoreObservations(controlScores, nameof(controlScores)),
             minimumInformativeReads);
 
@@ -857,8 +879,20 @@ public partial class OncologyTools
             result.IntegratedMutantAlleleFraction,
             result.DetectionProbability);
 
-    private static OncologyAnalyzer.InvarLocus ToInvarLocus(InvarLocusItem locus)
-        => new(
+    private static OncologyAnalyzer.InvarLocus ToInvarLocus(InvarLocusItem locus, string parameterName)
+    {
+        RequireReadCounts(
+            locus.PlasmaAltReads, locus.PlasmaTotalReads, parameterName, parameterName);
+        RequireFraction(locus.TumorAlleleFraction, parameterName);
+        RequireBackgroundErrorRate(locus.BackgroundErrorRate, parameterName);
+
+        if (locus.BackgroundDepth < 0)
+        {
+            throw new ArgumentException(
+                $"A background depth cannot be negative (got {locus.BackgroundDepth}).", parameterName);
+        }
+
+        return new OncologyAnalyzer.InvarLocus(
             locus.PlasmaAltReads,
             locus.PlasmaTotalReads,
             locus.TumorAlleleFraction,
@@ -870,6 +904,7 @@ public partial class OncologyTools
             BothStrandsPass = locus.BothStrandsPass,
             OutlierPass = locus.OutlierPass,
         };
+    }
 
     private static InvarLocusItem ToInvarLocusItem(OncologyAnalyzer.InvarLocus locus)
         => new(
@@ -894,7 +929,7 @@ public partial class OncologyTools
         {
             InvarLocusItem locus = loci[i];
             RequireNotNull(locus, parameterName);
-            library[i] = ToInvarLocus(locus);
+            library[i] = ToInvarLocus(locus, parameterName);
         }
 
         return library;
@@ -910,6 +945,16 @@ public partial class OncologyTools
         {
             InvarMoleculeItem molecule = molecules[i];
             RequireNotNull(molecule, parameterName);
+            RequireNonNegative(molecule.FragmentLength, parameterName);
+            RequireFraction(molecule.TumorAlleleFraction, parameterName);
+            RequireBackgroundErrorRate(molecule.BackgroundErrorRate, parameterName);
+
+            if (molecule.BackgroundDepth < 0)
+            {
+                throw new ArgumentException(
+                    $"A background depth cannot be negative (got {molecule.BackgroundDepth}).", parameterName);
+            }
+
             library[i] = new OncologyAnalyzer.InvarMolecule(
                 molecule.IsMutant,
                 molecule.FragmentLength,
@@ -1189,6 +1234,22 @@ public partial class OncologyTools
                 throw new ArgumentException(
                     $"A molecule count cannot be negative (got {count}).", parameterName);
             }
+        }
+    }
+
+    /// <summary>
+    /// Validates an INVAR background (non-reference) error rate. INVAR2 divides by (1 - e), so the rate must
+    /// stay strictly below 1 (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084).
+    /// </summary>
+    /// <param name="value">The error rate supplied by the caller.</param>
+    /// <param name="parameterName">Name of the offending parameter, for the error message.</param>
+    /// <exception cref="ArgumentException">The rate is not a finite number in [0, 1).</exception>
+    private static void RequireBackgroundErrorRate(double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value < 0.0 || value >= 1.0)
+        {
+            throw new ArgumentException(
+                $"A background error rate must be a finite value in [0, 1) (got {value}).", parameterName);
         }
     }
 

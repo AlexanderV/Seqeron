@@ -11,6 +11,10 @@
 // (LICHeE/release/lichee.jar on OpenJDK 21) driven over the same cluster summaries (ONCO-PHYLO-001 t02150
 // fixture, VAF_MAX = 1, VAF_ERROR_MARGIN = e), not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -32,13 +36,13 @@ public sealed class ReconstructPhylogenyFromClusterSummariesTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
                 [new CcfClusterSummaryItem(1, [0.5], [0.0], 0)]),
                 "a cluster has at least one member mutation");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
                 [new CcfClusterSummaryItem(1, [0.5, 0.5], [0.0], 2)]),
                 "one standard deviation per sample");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogenyFromClusterSummaries(
                 T02150(), tolerance: -0.1),
                 "the LICHeE error margin is non-negative");
         });

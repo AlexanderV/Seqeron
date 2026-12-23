@@ -7,6 +7,10 @@
 //   Reinert et al. (2019), JAMA Oncol 5(8):1124-1131 apply the >= 2 loci rule on top of this per-locus call;
 //   https://www.science.org/doi/10.1126/scitranslmed.aaz8084
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -27,8 +31,8 @@ public sealed class IsMrdVariantDetectedTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IsMrdVariantDetected(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IsMrdVariantDetected(Marker(1, 200), minSupportingReads: 0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IsMrdVariantDetected(Marker(300, 200)),
+            Assert.Catch<ArgumentException>(() => OncologyTools.IsMrdVariantDetected(Marker(1, 200), minSupportingReads: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.IsMrdVariantDetected(Marker(300, 200)),
                 "more plasma alt reads than total reads is impossible");
         });
     }

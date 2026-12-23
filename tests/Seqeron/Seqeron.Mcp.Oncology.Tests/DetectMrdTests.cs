@@ -4,6 +4,10 @@
 // Backing unit: ONCO-MRD-001 - docs/Evidence/ONCO-MRD-001-Evidence.md, tests/TestSpecs/ONCO-MRD-001.md
 // Source: Reinert et al. (2019), JAMA Oncol 5(8):1124-1131 and the Natera Signatera analytical-validation white paper - a tumour-informed panel is MRD-positive when at least the positivity threshold of tracked variants is detected with at least the minimum number of supporting reads; https://pubmed.ncbi.nlm.nih.gov/31070691/
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -24,9 +28,9 @@ public sealed class DetectMrdTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.DetectMrd(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectMrd(Markers(), positivityThreshold: 0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectMrd(Markers(), minSupportingReads: 0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectMrd(new[]
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectMrd(Markers(), positivityThreshold: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectMrd(Markers(), minSupportingReads: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectMrd(new[]
             {
                 new TumorMarkerItem("chr1", 100, "A", "T", 200, 100),
             }), "more plasma alt reads than total reads is impossible");

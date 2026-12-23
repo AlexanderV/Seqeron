@@ -4,6 +4,10 @@
 // Backing unit: ONCO-CHIP-001 - docs/Evidence/ONCO-CHIP-001-Evidence.md, tests/TestSpecs/ONCO-CHIP-001.md
 // Source: Steensma et al. (2015), Blood 126(1):9-16 - clonal haematopoiesis of indeterminate potential is a somatic variant in a canonical CH driver gene at a VAF of at least 2%; https://doi.org/10.1182/blood-2015-03-631747
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -24,7 +28,7 @@ public sealed class IdentifyChipVariantsTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IdentifyChipVariants(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IdentifyChipVariants(Variants(), minVaf: 1.5));
+            Assert.Catch<ArgumentException>(() => OncologyTools.IdentifyChipVariants(Variants(), minVaf: 1.5));
         });
     }
 

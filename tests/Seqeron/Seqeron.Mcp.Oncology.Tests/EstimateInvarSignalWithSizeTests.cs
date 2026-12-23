@@ -10,6 +10,10 @@
 //   https://www.science.org/doi/10.1126/scitranslmed.aaz8084
 // The expected numbers are the ONCO-MRD-001 M17 oracle of the INVAR2 with-RL formulas, not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -40,13 +44,13 @@ public sealed class EstimateInvarSignalWithSizeTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.EstimateInvarSignalWithSize(null!, ShortTumourProfile()));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.EstimateInvarSignalWithSize(ShortTumourMolecules(), null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
                 [new InvarMoleculeItem(true, ShortLength, 0.0, SizeBackground)], ShortTumourProfile()),
                 "no informative molecule: INVAR only uses molecules with tumour AF > 0");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
                 [new InvarMoleculeItem(true, 10, SizeAf, SizeBackground)], ShortTumourProfile()),
                 "a fragment length outside the profile's size window has no length probability");
-            Assert.Throws<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
+            Assert.Catch<ArgumentException>(() => OncologyTools.EstimateInvarSignalWithSize(
                 ShortTumourMolecules(), ShortTumourProfile(), detectionThreshold: -1.0));
         });
     }

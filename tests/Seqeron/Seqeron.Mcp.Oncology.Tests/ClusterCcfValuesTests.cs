@@ -4,6 +4,10 @@
 // Backing unit: ONCO-CCF-001 - docs/Evidence/ONCO-CCF-001-Evidence.md, tests/TestSpecs/ONCO-CCF-001.md
 // Source: Lloyd's k-means on a one-dimensional CCF distribution, as used for subclonal clustering by Tarabichi et al. (2021), Nature Methods (subclonal reconstruction guide); the two-cluster partition of the ONCO-CCF-001 dataset is a hand derivation reproduced in the unit Evidence; https://pmc.ncbi.nlm.nih.gov/articles/PMC7867630/
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -25,10 +29,10 @@ public sealed class ClusterCcfValuesTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ClusterCcfValues(null!, clusterCount: 2));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), clusterCount: 0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), clusterCount: 7),
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), clusterCount: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), clusterCount: 7),
                 "there cannot be more clusters than CCF values");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), minClusters: 3, maxClusters: 2));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClusterCcfValues(Ccfs(), minClusters: 3, maxClusters: 2));
         });
     }
 

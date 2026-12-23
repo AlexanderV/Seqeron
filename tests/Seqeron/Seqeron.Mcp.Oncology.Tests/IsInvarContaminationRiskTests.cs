@@ -6,6 +6,10 @@
 //   as a control when the pooled allele fraction over the patient-specific loci that pass the locus-noise and
 //   both-strands filters exceeds (strictly) the allele-frequency threshold; https://github.com/nrlab-CRUK/INVAR2
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -27,9 +31,9 @@ public sealed class IsInvarContaminationRiskTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IsInvarContaminationRisk(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IsInvarContaminationRisk(
+            Assert.Catch<ArgumentException>(() => OncologyTools.IsInvarContaminationRisk(
                 [new InvarLocusItem(21, 1000, 0.4, 0.001)], alleleFrequencyThreshold: 1.5));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IsInvarContaminationRisk(
+            Assert.Catch<ArgumentException>(() => OncologyTools.IsInvarContaminationRisk(
                 [new InvarLocusItem(21, 1000, 0.4, 0.001)], alleleFrequencyThreshold: -0.1));
         });
     }

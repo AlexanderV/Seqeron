@@ -25,6 +25,13 @@ public sealed class ChromosomeArmLengthsTests
     #region chromosome_arm_lengths
 
     // S043 - schema: the reference genome is required and must be one of the documented enum names.
+    //
+    // NOTE (U5): this fixture asked for "grch38" to be REJECTED, citing INV-6. INV-6 is the determinism
+    // invariant, not a case rule, and the server's own contract is the opposite: every enumeration reaches
+    // the model as a string and is matched CASE-INSENSITIVELY (docs/Evidence/MCP-ONCO-001-Evidence.md D-3;
+    // tests/TestSpecs/MCP-ONCO-001.md S-4, "named presets are accepted case-insensitively"). The sibling
+    // fixture AutosomalGenomeLengthTests asserts exactly that with Assert.DoesNotThrow("grch37"), so the
+    // assertion is inverted here to match the contract both the Evidence and the TestSpec fix.
     [Test]
     public void ChromosomeArmLengths_Schema_ValidatesCorrectly()
     {
@@ -33,8 +40,8 @@ public sealed class ChromosomeArmLengthsTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ChromosomeArmLengths(null!));
             Assert.Throws<ArgumentException>(() => OncologyTools.ChromosomeArmLengths("GRCh99"));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ChromosomeArmLengths("grch38"),
-                "the enum names are matched exactly (INV-6)");
+            Assert.DoesNotThrow(() => OncologyTools.ChromosomeArmLengths("grch38"),
+                "the enum names are matched case-insensitively (Evidence D-3, TestSpec S-4)");
         });
     }
 

@@ -4,6 +4,10 @@
 // Backing unit: ONCO-PHYLO-001 - docs/Evidence/ONCO-PHYLO-001-Evidence.md, tests/TestSpecs/ONCO-PHYLO-001.md
 // Source: Popic et al. (2015), LICHeE, Genome Biology 16:91 - the ancestry (Eq. 2) and sum (Eq. 5) constraints on CCF clusters; https://doi.org/10.1186/s13059-015-0647-8
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -24,17 +28,17 @@ public sealed class ReconstructPhylogenyTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ReconstructPhylogeny(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(new[]
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(new[]
             {
                 new CcfClusterItem(1, [1.0, 1.0]),
                 new CcfClusterItem(2, [0.6]),
             }), "every cluster must have the same number of samples");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(new[]
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(new[]
             {
                 new CcfClusterItem(1, [1.0]),
                 new CcfClusterItem(1, [0.6]),
             }), "cluster ids are distinct");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(SingleSampleClusters(), tolerance: -0.1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructPhylogeny(SingleSampleClusters(), tolerance: -0.1));
         });
     }
 

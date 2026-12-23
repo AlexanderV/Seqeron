@@ -10,6 +10,10 @@
 // Source: Razavi et al. (2019), Nat Med 25:1928-1937 - a cfDNA variant absent from the matched WBC stays a
 //   tumour candidate even in a CH driver gene; https://doi.org/10.1038/s41591-019-0652-7
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -32,11 +36,11 @@ public sealed class CallVariantOriginTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.CallVariantOrigin(null!, [Wbc(0.30, 40)]));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.CallVariantOrigin([Variant("DNMT3A", 0.10)], null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.CallVariantOrigin(
+            Assert.Catch<ArgumentException>(() => OncologyTools.CallVariantOrigin(
                 [Variant("DNMT3A", 0.10)], [Wbc(0.30, 40)], wbcVafFold: 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.CallVariantOrigin(
+            Assert.Catch<ArgumentException>(() => OncologyTools.CallVariantOrigin(
                 [Variant("DNMT3A", 0.10)], [Wbc(0.30, 40)], chipMinWbcVaf: 1.5));
-            Assert.Throws<ArgumentException>(() => OncologyTools.CallVariantOrigin(
+            Assert.Catch<ArgumentException>(() => OncologyTools.CallVariantOrigin(
                 [Variant("DNMT3A", 0.10)], [Wbc(0.30, 40)], minWbcAltReads: -1));
         });
     }
