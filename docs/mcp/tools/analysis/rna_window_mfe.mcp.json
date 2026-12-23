@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateWindowMfe",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L88",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L148",
   "description": "Minimum free energy of every window of an RNA sequence in one pass.",
   "inputSchema": {
     "type": "object",

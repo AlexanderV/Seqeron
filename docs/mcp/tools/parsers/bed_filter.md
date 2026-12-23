@@ -17,7 +17,7 @@ Filter BED records by chromosome, region, strand, length, or score.
 Filters BED records using multiple optional criteria. All filters can be combined to create complex queries. Returns records matching all specified criteria.
 
 **Available Filters:**
-- **Chromosome**: Filter by chromosome name
+- **Chromosome**: Filter by chromosome name (exact, case-sensitive match: `chr1` ≠ `Chr1`, as in bedtools)
 - **Region**: Filter by genomic coordinates (overlapping)
 - **Strand**: Filter by + or - strand
 - **Length**: Filter by minimum/maximum feature length
@@ -40,6 +40,7 @@ Filters BED records using multiple optional criteria. All filters can be combine
 | `maxLength` | integer | No | - | Maximum feature length |
 | `minScore` | integer | No | - | Minimum score |
 | `maxScore` | integer | No | - | Maximum score |
+| `format` | string | No | `"auto"` | BED format of the content: `bed3`, `bed4`, `bed5`, `bed6`, `bed12` or `auto` (see [bed_parse](bed_parse.md)) |
 
 ## Output Schema
 

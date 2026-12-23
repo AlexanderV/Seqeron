@@ -1277,6 +1277,25 @@ public static partial class RnaSecondaryStructure
         if (wb is not null && wmBest < INF) wb.Add(i, j);
     }
 
+    // The unpaired fold of a sequence: all dots, no pairs, energy 0.
+    private static MfeStructure OpenChain(string seq) =>
+        new(seq, new string('.', seq.Length), new List<(int, int)>(), 0.0);
+
+    // One exterior-prefix cell: min of W(j−1) and W(i−1) + V(i,j) + Ext(i,j) over the stems closing at j.
+    private static double ExteriorValue(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] w,
+        int lo, int hi, int j)
+    {
+        double best = j > lo ? w[j - 1] : 0.0;
+        for (int i = lo; i + minLoopSize + 1 <= j; i++)
+        {
+            double vij = vBuf[i * n + j];
+            if (vij >= Dp_INF) continue;
+            double total = (i > lo ? w[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, j, lo, hi);
+            if (total < best) best = total;
+        }
+        return best;
+    }
+
     /// <summary>
     /// W(j) = min{ W(j−1), min_i W(i−1) + V(i,j) + Ext(i,j) } for j = lo..last of the fragment [lo, hi] (the whole
     /// sequence: lo = 0, hi = n−1), W(lo−1) = 0. Ext reads the neighbours i−1 / j+1 only inside the fragment.
@@ -1284,17 +1303,9 @@ public static partial class RnaSecondaryStructure
     private static void FillExterior(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] w,
         int lo, int hi, int last, KnotLayer? knots)
     {
-        const double INF = Dp_INF;
         for (int j = lo; j <= last; j++)
         {
-            double wBest = j > lo ? w[j - 1] : 0.0;
-            for (int i = lo; i + minLoopSize + 1 <= j; i++)
-            {
-                double vij = vBuf[i * n + j];
-                if (vij >= INF) continue;
-                double total = (i > lo ? w[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, j, lo, hi);
-                if (total < wBest) wBest = total;
-            }
+            double wBest = ExteriorValue(m, s, n, minLoopSize, vBuf, w, lo, hi, j);
             if (knots is { NestedKnots: true })
                 wBest = Math.Min(wBest, knots.BestExteriorKnot(j, w));
             w[j] = wBest;
@@ -1335,8 +1346,7 @@ public static partial class RnaSecondaryStructure
         if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minLoopSize + 2)
         {
             string s0 = NormalizeRna(rnaSequence);
-            return new MfeStructure(s0, new string('.', s0.Length),
-                new List<(int, int)>(), 0.0);
+            return OpenChain(s0);
         }
 
         // Accept DNA input by reading thymine as uracil (see CalculateMinimumFreeEnergy).
@@ -1347,7 +1357,7 @@ public static partial class RnaSecondaryStructure
 
         // No pairable positions: the open chain is the only structure.
         if (!HasPairablePositions(s, minLoopSize))
-            return new MfeStructure(seq, new string('.', n), new List<(int, int)>(), 0.0);
+            return OpenChain(seq);
 
         // Non-pooled arrays: they must survive past the fill so the traceback can read them.
         double[] vBuf = new double[n * n];
