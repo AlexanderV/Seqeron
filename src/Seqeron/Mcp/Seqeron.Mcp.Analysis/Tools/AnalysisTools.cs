@@ -3063,20 +3063,34 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats.")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
+        [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
             throw new ArgumentException("Genome 2 must contain at least one gene", nameof(genome2Genes));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        IEnumerable<global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair> orthologs = orthologMethod switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity),
+            "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2),
+            _ => throw new ArgumentException(
+                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+        };
+
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CompareGenomes(ToGenes(genome1Genes), ToGenes(genome2Genes), minOrthologIdentity, minSyntenicBlockSize);
+            .CompareGenomes(genes1, genes2, orthologs, minSyntenicBlockSize, circularChromosomes);
         return new CompareGenomesResult(
             r.SyntenicBlocks.Select(MapBlock).ToArray(),
             r.Orthologs.Select(MapOrtholog).ToArray(),

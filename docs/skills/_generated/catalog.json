@@ -718,7 +718,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.CompareGenomes",
     "docPath": "docs/mcp/tools/analysis/compare_genomes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L766"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268"
   },
   {
     "tool": "compression_ratio",

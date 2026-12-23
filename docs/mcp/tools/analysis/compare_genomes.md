@@ -17,13 +17,13 @@ End-to-end comparative-genomics pipeline for two gene sets.
 Runs the full comparative pipeline over two gene sets: reciprocal-best-hit (RBH)
 ortholog detection, syntenic-block identification, rearrangement detection, and
 summary statistics. Returns the syntenic blocks, ortholog pairs, rearrangement
-events, the overall syntenic-gene fraction, the number of conserved (core) genes,
+events, the fraction of collinear genes (MCScanX), the number of conserved (core) genes,
 and each genome's specific (dispensable) gene count. The core/dispensable partition
 follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 2008).
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L766](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L766)
+- Source: [ComparativeGenomics.cs#L1268](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268)
 - Evidence: `docs/Evidence/COMPGEN-COMPARE-001-Evidence.md`
 
 ## Input Schema
@@ -32,8 +32,10 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 |-----------|------|----------|-------------|
 | `genome1Genes` | Gene[] | Yes | Genes of genome 1 (≥ 1) |
 | `genome2Genes` | Gene[] | Yes | Genes of genome 2 (≥ 1) |
-| `minOrthologIdentity` | number | No | Minimum ortholog identity (default 0.3) |
+| `minOrthologIdentity` | number | No | Minimum 5-mer Jaccard similarity of a `kmer` hit (default 0.3) |
 | `minSyntenicBlockSize` | integer | No | MCScanX `MATCH_SIZE` for synteny blocks (default 5); blocks also need E-value < 1e-5 |
+| `orthologMethod` | string | No | `kmer` (default; closely related nucleotide genes) or `alignment` (protein sequences, Smith-Waterman bit-score RBH) |
+| `circularChromosomes` | string[] | No | `genomeId` values of circular chromosomes (default: all linear) |
 
 Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 
@@ -44,7 +46,7 @@ Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 | `syntenicBlocks` | array | Syntenic blocks between the two genomes |
 | `orthologs` | array | RBH ortholog gene pairs |
 | `rearrangements` | array | Detected rearrangement events |
-| `overallSynteny` | number | Fraction of syntenic genes in [0, 1] |
+| `overallSynteny` | number | Distinct genes of both genomes in blocks / all genes of both genomes |
 | `conservedGenes` | integer | Number of core genes (RBH ortholog pairs) |
 | `genomeSpecificGenes1` | integer | Dispensable genes unique to genome 1 |
 | `genomeSpecificGenes2` | integer | Dispensable genes unique to genome 2 |
