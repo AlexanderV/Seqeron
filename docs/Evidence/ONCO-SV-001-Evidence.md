@@ -84,10 +84,30 @@
 | 1,100 random inputs of the three tests against R | equal; `ks.test` limit-distribution values within 4e-5 (R stops the series at 1e-6), confirmed with `scipy.special.kolmogorov` |
 | Share of random (exponential) breakpoint sets with CV > 1, 5,000 sets of 10 / 20 / 50 gaps | 26 % / 32 % / 37 %; with the test p < 0.05 added 0.1 % / 0.2 % / 0.2 % |
 
+### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
+
+**Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author
+manuscript PMC3690918 (NCBI BioC API). **Authority rank:** 1. Formulas read from the page images (Figures 2B, S2C, S2E).
+
+1. "P_XY = 1 − (1 − 2μ_local)^L"; "μ_local = μ_global ρ"; ρ: "dividing the genome into 1Mb windows and counting the number of tumors with
+   one or more breaks within a given window"; neighbours "within 1Mb of each other".
+2. Neighbours are linked when P is rejected "with control of the false-discovery rate at 10⁻²".
+3. Bridges: breakpoint "within 8 SNP probes of the boundary"; ends "not fused to each other"; reads "point towards" the deletion.
+4. Cycles: "tests the pairwise products of all P_XY values within a cycle … with control of the family-wise error rate (FWER; [Holm, 1979]) at 10⁻²".
+5. Competing bridges: share no breakpoint; the overlap "must demonstrate a consistently lower copy number"; the combination with the most breakpoints;
+   "If multiple optimal interpretations exist, only bridges that are included in all of these interpretations are kept."
+6. Chain: "a 'chain' with two or more other rearrangements"; "Chromoplectic chains of five or more rearrangements".
+7. Genes: "at least partially within a deletion bridge in the chain or within 10 kb of a copy-neutral rearrangement in the chain".
+
+**Program:** not obtainable (broadinstitute.org/cancer/cga/chainfinder answers 403; the archive host is outside the session network). Oracle:
+`tools/review/oracles/B25/sv_chainfinder_oracle.py`, written from the text by the same author as the C#, but with a different algorithm
+(all cycles and all compatible bridge sets enumerated; networkx, statsmodels, mpmath). 4,500 random tumours (32,371 cycles, 16,496 accepted;
+27,287 pairs; 3,580 candidate bridges, 2,906 competing): chains, linked pairs and bridges identical, P within 7e-16. This confirms
+the search and the arithmetic, not the reading of the open points (algorithm document §5.5).
+
 ### Not reachable
 
-Korbel & Campbell 2013 and Baca et al. 2013 full texts (publisher answers HTTP 403). The K&C criteria are quoted from the review above
-and from [2]; the ChainFinder probability model is therefore not documented here.
+Korbel & Campbell 2013 full text (publisher answers HTTP 403). The K&C criteria are quoted from the review above and from [2].
 
 ---
 
@@ -177,4 +197,5 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 ## Change History
 
 - **2026-06-15**: Initial documentation (ONCO-SV-001).
+- **2026-12-23**: ChainFinder (Baca et al. 2013) added.
 - **2026-12-23**: Review campaign B25: Supplementary Note, ShatterSeek and gGnome added; cross-checks; citation of PMC3861665 corrected (was "Maher & Wilson").
