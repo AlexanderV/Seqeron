@@ -459,9 +459,7 @@ public static partial class PopulationGeneticsAnalyzer
         {
             if (genotype < 0)
                 continue;
-            if (genotype > 2)
-                throw new ArgumentOutOfRangeException(nameof(genotypes), genotype,
-                    "A diploid biallelic genotype is 0, 1 or 2 (negative = missing).");
+            ValidateDosage(genotype, nameof(genotypes));
             totalAlleles += 2;
             altAlleles += genotype;
         }
@@ -655,7 +653,7 @@ public static partial class PopulationGeneticsAnalyzer
         var (a1, e1, e2) = TajimaConstants(sampleSize);
         double s = segregatingSites;
 
-        return (averagePairwiseDifferences - s / a1) / Math.Sqrt(e1 * s + e2 * s * (s - 1));
+        return TajimaRatio(averagePairwiseDifferences - s / a1, s, e1, e2);
     }
 
     /// <summary>
@@ -690,7 +688,7 @@ public static partial class PopulationGeneticsAnalyzer
             ? 2 * lower
             : 2 * StatisticsHelper.RegularizedIncompleteBeta(Math.Clamp((dMax - d) / range, 0, 1), shapeA, shapeB);
 
-        return new TajimaTestResult(d, StatisticsHelper.Erfc(Math.Abs(d) / Math.Sqrt(2)), pBeta);
+        return new TajimaTestResult(d, TwoSidedNormalPValue(d), pBeta);
     }
 
     /// <summary>
@@ -837,7 +835,7 @@ public static partial class PopulationGeneticsAnalyzer
         var (_, e1, e2) = TajimaConstants(meanSampleSize);
         double s = mutations;
 
-        return (sites.PairwiseDifferences - sites.WattersonSum) / Math.Sqrt(e1 * s + e2 * s * (s - 1));
+        return TajimaRatio(sites.PairwiseDifferences - sites.WattersonSum, s, e1, e2);
     }
 
     private readonly record struct SiteSummary(
@@ -981,6 +979,10 @@ public static partial class PopulationGeneticsAnalyzer
         return (a1, c1 / a1, c2 / (a1 * a1 + a2));
     }
 
+    // Tajima (1989) eq. 38: the difference of the two θ estimates over its standard deviation √(e1·S + e2·S(S − 1)).
+    private static double TajimaRatio(double difference, double s, double e1, double e2) =>
+        difference / Math.Sqrt(e1 * s + e2 * s * (s - 1));
+
     #endregion
 
     #region Hardy-Weinberg Equilibrium
@@ -1076,6 +1078,23 @@ public static partial class PopulationGeneticsAnalyzer
         return difference * difference / expected;
     }
 
+    // Heterozygote count near the mode for `individuals` diploids carrying `copies` copies of one allele (the expected
+    // count, moved to the parity of `copies`): the start of the outward recurrence below.
+    private static long ModalHeterozygotes(long copies, long individuals)
+    {
+        long mode = (long)((double)copies * (2 * individuals - copies) / (2 * individuals));
+        return ((mode ^ copies) & 1) != 0 ? mode + 1 : mode;
+    }
+
+    // Levene/Haldane recurrence P(h + 2) from P(h); homA/homB are the homozygote counts of the table with h
+    // heterozygotes.
+    private static double HeterozygotesUp(double weight, double homA, double homB, long hets) =>
+        weight * (4.0 * homA * homB / ((hets + 2.0) * (hets + 1.0)));
+
+    // P(h − 2) from P(h); homA/homB are the homozygote counts of the table with h − 2 heterozygotes.
+    private static double HeterozygotesDown(double weight, double homA, double homB, long hets) =>
+        weight * (hets * (hets - 1.0) / (4.0 * homA * homB));
+
     /// <summary>
     /// Exact Hardy-Weinberg p-value (Wigginton et al. 2005): the total probability, under HWE and
     /// conditional on the minor-allele count, of all heterozygote counts that are no more probable than
@@ -1093,27 +1112,17 @@ public static partial class PopulationGeneticsAnalyzer
         long common = 2 * n - rare;
 
         // Heterozygote count near the mode, with the parity of the rare-allele count.
-        long mode = (long)((double)rare * common / (2 * n));
-        if (((mode ^ rare) & 1) != 0)
-            mode++;
+        long mode = ModalHeterozygotes(rare, n);
 
         // Large starting weight: the tail stays representable far below the mode.
         const double modeWeight = 1e280;
         const double tieTolerance = 1e-9;
 
-        double Up(double weight, long hets)
-        {
-            double rareHomozygotes = (rare - hets) / 2.0;
-            double commonHomozygotes = (common - hets) / 2.0;
-            return weight * (4.0 * rareHomozygotes * commonHomozygotes / ((hets + 2.0) * (hets + 1.0)));
-        }
+        double Up(double weight, long hets) =>
+            HeterozygotesUp(weight, (rare - hets) / 2.0, (common - hets) / 2.0, hets);
 
-        double Down(double weight, long hets)
-        {
-            double rareHomozygotes = (rare - hets) / 2.0 + 1;
-            double commonHomozygotes = (common - hets) / 2.0 + 1;
-            return weight * (hets * (hets - 1.0) / (4.0 * rareHomozygotes * commonHomozygotes));
-        }
+        double Down(double weight, long hets) =>
+            HeterozygotesDown(weight, (rare - hets) / 2.0 + 1, (common - hets) / 2.0 + 1, hets);
 
         double observedWeight = modeWeight;
         for (long h = mode; h < observedAa && observedWeight > 0; h += 2)
@@ -1271,9 +1280,7 @@ public static partial class PopulationGeneticsAnalyzer
         long ModeHets(long m)
         {
             long a = FemaleA(m);
-            long h = females > 0 ? (long)((double)a * (2 * females - a) / (2 * females)) : 0;
-            if (((h ^ a) & 1) != 0)
-                h++;
+            long h = females > 0 ? ModalHeterozygotes(a, females) : a & 1;
             return h > MaxHets(m) ? h - 2 : h;
         }
 
@@ -1281,15 +1288,13 @@ public static partial class PopulationGeneticsAnalyzer
         double Up(double w, long m, long h)
         {
             long a = FemaleA(m);
-            double homA = (a - h) / 2.0, homB = females - (a + h) / 2.0;
-            return w * (4.0 * homA * homB / ((h + 2.0) * (h + 1.0)));
+            return HeterozygotesUp(w, (a - h) / 2.0, females - (a + h) / 2.0, h);
         }
 
         double Down(double w, long m, long h)
         {
             long a = FemaleA(m);
-            double homA = (a - h) / 2.0 + 1, homB = females - (a + h) / 2.0 + 1;
-            return w * (h * (h - 1.0) / (4.0 * homA * homB));
+            return HeterozygotesDown(w, (a - h) / 2.0 + 1, females - (a + h) / 2.0 + 1, h);
         }
 
         // Moves the anchor (h, w) of column m to the neighbouring column m ± 1, near that column's mode.
@@ -2106,11 +2111,11 @@ public static partial class PopulationGeneticsAnalyzer
             double nC = (total - ((double)n1 * n1 + (double)n2 * n2) / total) / (r - 1);
             double s2 = (n1 * (p1 - pBar) * (p1 - pBar) + n2 * (p2 - pBar) * (p2 - pBar)) / ((r - 1) * nBar);
             double hBar = ((double)hetObs1 + hetObs2) / total;
-            double core = pBar * (1 - pBar) - (r - 1.0) / r * s2;
+            var (a, b, c) = WeirCockerhamComponents(r, nBar, nC, pBar, s2, hBar);
 
-            sumA += nBar / nC * (s2 - (core - hBar / 4) / (nBar - 1));
-            sumB += nBar / (nBar - 1) * (core - (2 * nBar - 1) / (4 * nBar) * hBar);
-            sumC += hBar / 2;
+            sumA += a;
+            sumB += b;
+            sumC += c;
         }
 
         double fis, fit, fst;
@@ -2384,10 +2389,7 @@ public static partial class PopulationGeneticsAnalyzer
             }
 
             double hBar = hets / total;
-            double core = pBar * (1 - pBar) - (r - 1.0) / r * s2;
-            double a = nBar / nC * (s2 - (core - hBar / 4) / (nBar - 1));
-            double b = nBar / (nBar - 1) * (core - (2 * nBar - 1) / (4 * nBar) * hBar);
-            double c = hBar / 2;
+            var (a, b, c) = WeirCockerhamComponents(r, nBar, nC, pBar, s2, hBar);
 
             components.Add(new WeirCockerhamAlleleComponents(allele, a, b, c));
             locusA += a;
@@ -2534,18 +2536,18 @@ public static partial class PopulationGeneticsAnalyzer
         if (estimator == GeneDiversityEstimator.NeiChesser1983)
         {
             overall = new GeneDiversityStatistics(ho, hs, ht, dst, dstp, htp,
-                Gst: dst / ht, GstPrime: dstp / htp,
-                GstHedrick: s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs)),
-                DJost: dstp / (1 - hs), Fis: 1 - ho / hs);
+                Gst: NaNIfInfinite(dst / ht), GstPrime: NaNIfInfinite(dstp / htp),
+                GstHedrick: NaNIfInfinite(s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs))),
+                DJost: NaNIfInfinite(dstp / (1 - hs)), Fis: NaNIfInfinite(1 - ho / hs));
         }
         else
         {
             overall = new GeneDiversityStatistics(double.NaN, hs, ht, ht - hs,
                 Dstp: s2 / (s2 - 1) * (ht - hs), Htp: hs + s2 / (s2 - 1) * (ht - hs),
-                Gst: (ht - hs) / ht,
-                GstPrime: (s2 / (s2 - 1) * (ht - hs)) / (hs + s2 / (s2 - 1) * (ht - hs)),
-                GstHedrick: s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs)),
-                DJost: (ht - hs) / (1 - hs) * (s2 / (s2 - 1)), Fis: double.NaN);
+                Gst: NaNIfInfinite((ht - hs) / ht),
+                GstPrime: NaNIfInfinite((s2 / (s2 - 1) * (ht - hs)) / (hs + s2 / (s2 - 1) * (ht - hs))),
+                GstHedrick: NaNIfInfinite(s2 * (ht - hs) / ((s2 * ht - hs) * (1 - hs))),
+                DJost: NaNIfInfinite((ht - hs) / (1 - hs) * (s2 / (s2 - 1))), Fis: double.NaN);
         }
 
         return new NeiGstResult(estimator, populationCount, analysed, overall, locusStats);
@@ -2619,6 +2621,17 @@ public static partial class PopulationGeneticsAnalyzer
             GstHedrick: NaNIfInfinite(s * dst / ((s * ht - hs) * (1 - hs))),
             DJost: NaNIfInfinite(dstp / (1 - hs)),
             Fis: estimator == GeneDiversityEstimator.NeiChesser1983 ? NaNIfInfinite(1 - ho / hs) : double.NaN);
+    }
+
+    // Weir & Cockerham (1984) equations (2)–(4): components a, b, c of one allele from r populations, mean sample
+    // size n̄, n_C, mean frequency p̄, frequency variance s² and mean heterozygote frequency h̄.
+    private static (double A, double B, double C) WeirCockerhamComponents(
+        int r, double nBar, double nC, double pBar, double s2, double hBar)
+    {
+        double core = pBar * (1 - pBar) - (r - 1.0) / r * s2;
+        double a = nBar / nC * (s2 - (core - hBar / 4) / (nBar - 1));
+        double b = nBar / (nBar - 1) * (core - (2 * nBar - 1) / (4 * nBar) * hBar);
+        return (a, b, hBar / 2);
     }
 
     private static double NaNIfInfinite(double value) => double.IsInfinity(value) ? double.NaN : value;
@@ -3706,10 +3719,7 @@ public static partial class PopulationGeneticsAnalyzer
         int n = extendedHaplotypes.Count;
         if (n == 0)
             return 0;
-        int length = extendedHaplotypes[0]?.Length ?? throw new ArgumentException("Haplotype strings cannot be null.", nameof(extendedHaplotypes));
-        foreach (string h in extendedHaplotypes)
-            if (h is null || h.Length != length)
-                throw new ArgumentException("All haplotypes must have the same length.", nameof(extendedHaplotypes));
+        int length = ValidateHaplotypeStrings(extendedHaplotypes, nameof(extendedHaplotypes));
         if (n == 1)
             return 1;
 
@@ -3744,12 +3754,7 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(haplotypes);
         ArgumentNullException.ThrowIfNull(missingAlleles);
         ValidateMissingHandling(handling);
-        if (haplotypes.Count == 0)
-            throw new ArgumentException("At least one haplotype is required.", nameof(haplotypes));
-        int length = haplotypes[0]?.Length ?? throw new ArgumentException("Haplotype strings cannot be null.", nameof(haplotypes));
-        foreach (string h in haplotypes)
-            if (h is null || h.Length != length)
-                throw new ArgumentException("All haplotypes must have the same length.", nameof(haplotypes));
+        int length = ValidateHaplotypeStrings(haplotypes);
         if (coreIndex < 0 || coreIndex >= length)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
 
@@ -4047,53 +4052,17 @@ public static partial class PopulationGeneticsAnalyzer
         if (coreIndex < 0 || coreIndex >= positions.Count)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
         if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
-            || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
-            || (options.GapScale.HasValue && double.IsNaN(options.GapScale.Value))
-            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value))
-            || (options.MaxExtend.HasValue && double.IsNaN(options.MaxExtend.Value)))
+            || InvalidScanLimits(options.GapScale, options.MaxGap, options.MaxExtend))
             throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap and extension limits positive.");
-        if (options.MissingAlleles is null || options.MissingAlleles.Contains('0') || options.MissingAlleles.Contains('1'))
-            throw new ArgumentOutOfRangeException(nameof(options), "MissingAlleles must be a string without '0' and '1'.");
+        ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
         ValidateMissingHandling(options.MissingData);
 
-        int markerCount = positions.Count;
-        for (int i = 1; i < markerCount; i++)
-            if (positions[i] <= positions[i - 1])
-                throw new ArgumentException("Positions must be strictly increasing.", nameof(positions));
+        ValidateIncreasingPositions(positions);
         ValidateAccessibility(options.IsAccessible, positions, nameof(options));
-        if (mapPositions is not null)
-        {
-            if (mapPositions.Count != markerCount)
-                throw new ArgumentException("mapPositions must have one value per position.", nameof(mapPositions));
-            for (int i = 0; i < markerCount; i++)
-                if (double.IsNaN(mapPositions[i]) || double.IsInfinity(mapPositions[i]) || (i > 0 && mapPositions[i] < mapPositions[i - 1]))
-                    throw new ArgumentException("mapPositions must be finite and non-decreasing.", nameof(mapPositions));
-        }
+        var map = ValidateMapPositions(mapPositions, positions);
+        ValidateHaplotypeRows(haplotypes, positions.Count);
 
-        foreach (string hap in haplotypes)
-        {
-            if (hap is null)
-                throw new ArgumentException("Haplotype strings cannot be null.", nameof(haplotypes));
-            if (hap.Length != markerCount)
-                throw new ArgumentException("Each haplotype must have one allele per position.", nameof(haplotypes));
-        }
-
-        var ancestral = new List<int>();
-        var derived = new List<int>();
-        for (int h = 0; h < haplotypes.Count; h++)
-        {
-            char allele = haplotypes[h][coreIndex];
-            if (allele == '0')
-                ancestral.Add(h);
-            else if (allele == '1')
-                derived.Add(h);
-            else if (!options.MissingAlleles.Contains(allele))
-                throw new ArgumentException("Core alleles must be '0' (ancestral), '1' (derived) or missing.", nameof(haplotypes));
-            // A chromosome with a missing core allele belongs to neither group (scikit-allel; rehh init_allele_hap).
-        }
-
-        if (ancestral.Count == 0 || derived.Count == 0)
-            throw new ArgumentException("The focal SNP must be polymorphic (both ancestral and derived alleles present).", nameof(haplotypes));
+        var (ancestral, derived) = SplitCoreAlleles(haplotypes, coreIndex, options.MissingAlleles);
 
         double derivedFreq = (double)derived.Count / (ancestral.Count + derived.Count);
         // Minor allele frequency from the counts (1 − p would add rounding: 1 − 0.9 < 0.1).
@@ -4101,7 +4070,6 @@ public static partial class PopulationGeneticsAnalyzer
         if (!(maf > options.MinMaf))
             return new IhsResult(double.NaN, double.NaN, double.NaN, derivedFreq);
 
-        var map = mapPositions ?? new DoubleView(positions);
         double ihhAncestral = IntegrateEhh(haplotypes, positions, map, coreIndex, ancestral, options);
         double ihhDerived = IntegrateEhh(haplotypes, positions, map, coreIndex, derived, options);
 
@@ -4156,20 +4124,8 @@ public static partial class PopulationGeneticsAnalyzer
         Array.Fill(result, double.NaN);
         foreach (var indices in bins.Values)
         {
-            double mean = 0;
-            foreach (int idx in indices)
-                mean += scores[idx].Unstandardized;
-            mean /= indices.Count;
-
-            double variance = 0;
-            foreach (int idx in indices)
-            {
-                double d = scores[idx].Unstandardized - mean;
-                variance += d * d;
-            }
-
             // Sample standard deviation of the empirical bin distribution.
-            double sd = indices.Count > 1 ? Math.Sqrt(variance / (indices.Count - 1)) : 0;
+            var (mean, sd) = MeanAndSampleSd(indices.Select(idx => scores[idx].Unstandardized).ToArray());
             if (!(sd > 0))
                 continue;
 
@@ -4368,6 +4324,20 @@ public static partial class PopulationGeneticsAnalyzer
         public int Count => source.Count;
         public IEnumerator<double> GetEnumerator() => source.Select(p => (double)p).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // Mean and sample standard deviation (n − 1) of the scores being standardised; sd is NaN below two values.
+    private static (double Mean, double Sd) MeanAndSampleSd(IReadOnlyList<double> values)
+    {
+        double sum = 0;
+        foreach (double value in values)
+            sum += value;
+        double mean = sum / values.Count;
+
+        double squares = 0;
+        foreach (double value in values)
+            squares += (value - mean) * (value - mean);
+        return (mean, values.Count > 1 ? Math.Sqrt(squares / (values.Count - 1)) : double.NaN);
     }
 
     /// <summary>

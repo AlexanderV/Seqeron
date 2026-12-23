@@ -12,7 +12,7 @@
     "properties": {
       "segments": { "type": "array", "description": "Copy-number segments", "items": { "type": "object" } },
       "normalCopyNumber": { "type": "integer", "description": "Diploid baseline copy number", "default": 2 },
-      "minLength": { "type": "integer", "description": "Minimum segment length (nt, End - Start + 1) to emit as a CNV", "default": 10000 }
+      "minLength": { "type": "integer", "description": "Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all", "default": 0 }
     },
     "required": ["segments"]
   },

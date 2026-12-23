@@ -73,7 +73,7 @@ public static partial class RnaSecondaryStructure
     /// <param name="sequence">RNA (or DNA; T read as U) sequence; case-insensitive. Characters other than A/C/G/U/T never pair.</param>
     /// <param name="windowSize">Window size W ≥ 2 (RNAplfold <c>-W</c>; TargetScan uses 80).</param>
     /// <param name="maxBasePairSpan">Maximum base-pair span L ≥ 2 (RNAplfold <c>-L</c>; TargetScan uses 40); larger values are set to W.</param>
-    /// <param name="maxUnpairedLength">Largest region length u (RNAplfold <c>-u</c>; TargetScan uses 14 within 20), 0 ≤ u ≤ W.</param>
+    /// <param name="maxUnpairedLength">Largest region length u (RNAplfold <c>-u</c>; TargetScan uses 14 within 20), 0 ≤ u ≤ W (the requested W).</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
     /// <param name="cancellationToken">
@@ -85,7 +85,7 @@ public static partial class RnaSecondaryStructure
     /// <paramref name="windowSize"/> or <paramref name="maxBasePairSpan"/> &lt; 2, <paramref name="maxUnpairedLength"/> negative or
     /// larger than <paramref name="windowSize"/>, or <paramref name="temperature"/> is not a positive finite number.
     /// </exception>
-    /// <exception cref="ArgumentException">The band tables (n × L, n × W) would exceed the largest array.</exception>
+    /// <exception cref="ArgumentException">The band tables (n × L, n × W, n × u) would exceed the largest array.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static WindowedPartitionResult CalculateWindowedPartition(
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
@@ -108,7 +108,8 @@ public static partial class RnaSecondaryStructure
         int n = seq.Length;
         int w = Math.Min(windowSize, n);
         int l = Math.Min(maxBasePairSpan, w);
-        int maxU = maxUnpairedLength;
+        int maxU = maxUnpairedLength; // rows keep the requested length; entries that do not fit are NaN
+        TableSize(n, Math.Max(1, maxU));
 
         var unpaired = new double[n][];
         for (int y = 0; y < n; y++)

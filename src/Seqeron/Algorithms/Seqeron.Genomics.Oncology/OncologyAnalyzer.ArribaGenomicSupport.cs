@@ -101,14 +101,20 @@ public static partial class OncologyAnalyzer
     /// <param name="contigs">Contig name (without <c>chr</c>) to contig id.</param>
     /// <param name="malformedLines">Receives the lines for which Arriba prints "WARNING: failed to parse line"; may be null.</param>
     /// <returns>The adjacencies in file order, lower coordinate first.</returns>
+    /// <exception cref="ArgumentException">A line is <c>null</c>.</exception>
     public static IReadOnlyList<ArribaGenomicBreakpoint> ParseArribaGenomicBreakpoints(
         IEnumerable<string> lines, IReadOnlyDictionary<string, int> contigs, ICollection<string>? malformedLines = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(contigs);
         var result = new List<ArribaGenomicBreakpoint>();
-        foreach (string rawLine in lines)
+        foreach (string? rawLine in lines)
         {
+            if (rawLine is null)
+            {
+                throw new ArgumentException("A line is null.", nameof(lines));
+            }
+
             string line = rawLine.EndsWith('\r') ? rawLine[..^1] : rawLine;
             if (line.Length == 0 || line[0] == '#')
             {
@@ -278,7 +284,7 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<ArribaFusionEvent> events, IEnumerable<ArribaGenomicBreakpoint> genomicBreakpoints,
         int maxDistance = DefaultArribaMaxGenomicBreakpointDistance, int maxItdLength = DefaultArribaMaxItdLength)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(genomicBreakpoints);
         ArgumentOutOfRangeException.ThrowIfNegative(maxDistance);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxItdLength, 1);
@@ -383,7 +389,7 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     public static void AssignArribaConfidence(IReadOnlyList<ArribaFusionEvent> events, IArribaCoverage coverage)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(coverage);
 
         var eventsByGene = new Dictionary<ArribaGene, List<ArribaFusionEvent>>(ReferenceEqualityComparer.Instance);
@@ -420,7 +426,7 @@ public static partial class OncologyAnalyzer
 
             int coverage1 = coverage.GetCoverage(f.Contig1, f.Breakpoint1, OppositeDirection(f.Direction1));
             int coverage2 = coverage.GetCoverage(f.Contig2, f.Breakpoint2, OppositeDirection(f.Direction2));
-            int fragments = SplitListSize(f) + Math.Max(f.DiscordantMateList.Count, f.DiscordantMateListCount);
+            int fragments = SplitListSize(f) + DiscordantMateListSize(f);
             float coverageFraction = (float)fragments / Math.Max(1, Math.Max(coverage1, coverage2));
 
             f.Confidence = ScoreArribaEvent(f, coverageFraction, AnyEventOfGenes);
@@ -544,7 +550,7 @@ public static partial class OncologyAnalyzer
     /// <param name="viralContigs">Contig ids of viral contigs; may be null.</param>
     public static int FilterArribaNoGenomicSupport(IReadOnlyList<ArribaFusionEvent> events, ISet<int>? viralContigs = null)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         int remaining = 0;
         foreach (ArribaFusionEvent f in events)
         {
@@ -573,7 +579,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int RecoverArribaGenomicSupport(IReadOnlyList<ArribaFusionEvent> events)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         foreach (ArribaFusionEvent f in events)
         {
             if (f.ClosestGenomicBreakpoint1 >= 0

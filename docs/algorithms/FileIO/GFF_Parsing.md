@@ -136,6 +136,12 @@ The repository uses these attribute-parsing rules:
 
 ## 5. Implementation Notes
 
+### 5.0 Compressed input
+
+A file that starts with the gzip magic is decompressed (as zlib `gzopen` and htslib). A truncated or corrupt one is
+an `InvalidDataException`, never a shorter result; a BGZF file must end with its end-of-file marker block
+(see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
+
 ### 5.1 Location and Entry Points
 
 **Implementation location:** [GffParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs)
@@ -209,7 +215,7 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 
 ### 6.2 Limitations
 
-`Attributes` keeps the `Target`/`Gap` text; parsed forms come from the accessors (5.2.2). `GetGapBlocks` / `MapGap` place the `Gap` operations on reference and target coordinates (GFF3 v1.26 worked examples; on opposite strands the string is read left to right and the target runs backwards).
+`Attributes` keeps the `Target`/`Gap` text; parsed forms come from the accessors (5.2.2). `GetGapBlocks` / `MapGap` place the `Gap` operations on reference and target coordinates (GFF3 v1.26 worked examples; on opposite strands the string is read left to right and the target runs backwards). `F` / `R` can step past either end although the totals match; if a block then lies outside 1..2147483647, `GetGapBlocks` is null (`MapGap` throws `OverflowException`).
 
 ## 7. Examples and Related Material
 

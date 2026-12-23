@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred2_glob",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred2Glob",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1386",
+  "description": "IUPred2 'glob' mode: per-residue disorder probability plus the globular domains (smoothed energy > 0.3, merged across gaps < 45, length >= 35; 0-based inclusive). Needs the caller's licensed IUPred2A tables.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "scores",
+      "domains"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2 short energy matrix and short histogram are not loaded"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two residues, no domain (synthetic tables)",
+      "input": {
+        "sequence": "PE",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "scores": [
+          0.4957983193277311,
+          0.4957983193277311
+        ],
+        "domains": []
+      }
+    }
+  ]
+}

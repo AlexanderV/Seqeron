@@ -219,6 +219,62 @@ public class OncologyAnalyzer_MatchKnownFusions_Tests
 
     #endregion
 
+    #region Fusion gene and read-through designations
+
+    // Bruford et al. 2021 (HGNC, PMC8550944): the hyphen was approved for "denoting readthrough transcripts, e.g., INS-IGF2"; "The double colon (::) should be used for all types of gene fusions",
+    // which includes chimeric transcripts that arise at the RNA level ("the HGVS already recommends using the double colon to describe RNA fusion transcripts").
+    // FusionCall.IsReadThrough is Arriba's geometric flag "deletion/read-through" (a deletion < 400 kb): it does not establish a read-through transcript, so it must not hide a known fusion gene.
+    [Test]
+    public void GetFusionAnnotation_HyphenOnlyForAnEstablishedReadThroughTranscript()
+    {
+        Assert.That(OncologyAnalyzer.GetFusionAnnotation("INS", "IGF2", isReadThrough: true), Is.EqualTo("INS-IGF2"));
+        Assert.That(OncologyAnalyzer.GetFusionAnnotation("BCR", "ABL1"), Is.EqualTo("BCR::ABL1"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MatchKnownFusions_FusionGeneEntry_IsFoundWhateverTheReadThroughFlag(bool flagged)
+    {
+        var known = new Dictionary<string, string> { ["GOPC::ROS1"] = "fusion", ["INS-IGF2"] = "read-through", ["INS::IGF2"] = "fusion" };
+        var call = MakeCall("GOPC", "ROS1") with { IsReadThrough = flagged };
+        Assert.That(OncologyAnalyzer.MatchKnownFusions(call, known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("GOPC::ROS1", true, "fusion")));
+        Assert.That(OncologyAnalyzer.MatchKnownFusions(call with { Gene5Prime = "INS", Gene3Prime = "IGF2" }, known),
+            Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("INS::IGF2", true, "fusion")), "both designations listed: the fusion gene comes first");
+        Assert.That(OncologyAnalyzer.MatchKnownFusions(call with { Gene3Prime = "X" }, known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("GOPC::X", false, null)), "no entry: '::'");
+    }
+
+    [Test]
+    public void MatchKnownFusions_ReadThroughTranscriptEntry_IsFoundUnlessTheGeometryExcludesAReadThrough()
+    {
+        var known = new Dictionary<string, string> { ["ins-igf2"] = "read-through" };
+        var expected = new OncologyAnalyzer.KnownFusionMatch("INS-IGF2", true, "read-through");
+        // INS and IGF2 are neighbours on the reverse strand of chromosome 11 (Ensembl, GRCh38: 11:2159779-2161221 and 11:2129112-2158596).
+        var deletion = new OncologyAnalyzer.FusionBreakpointGeometry(
+            "11", 2_133_000, OncologyAnalyzer.BreakpointDirection.Downstream, 2_129_112, 2_158_596, false,
+            "11", 2_160_000, OncologyAnalyzer.BreakpointDirection.Upstream, 2_159_779, 2_161_221, false);
+        var candidate = new OncologyAnalyzer.FusionCandidate("INS", "IGF2", 3, 3, 4);
+
+        OncologyAnalyzer.KnownFusionMatch Match(OncologyAnalyzer.FusionBreakpointGeometry? geometry, bool ambiguous = false, bool swapped = false)
+        {
+            OncologyAnalyzer.FusionCandidate c = candidate with { Geometry = geometry };
+            c = swapped ? c with { Gene5Prime = "IGF2", Gene3Prime = "INS" } : c;
+            return OncologyAnalyzer.MatchKnownFusions(OncologyAnalyzer.DetectFusions([c]).Single(), known, ambiguous);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Match(deletion), Is.EqualTo(expected), "deletion/read-through");
+            Assert.That(Match(null), Is.EqualTo(expected), "nothing is known about the geometry");
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeCall("INS", "IGF2"), known), Is.EqualTo(expected), "a call made by hand carries no geometry");
+            Assert.That(Match(deletion with { Direction2 = OncologyAnalyzer.BreakpointDirection.Downstream }), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("INS::IGF2", false, null)), "inversion");
+            Assert.That(Match(deletion with { Contig2 = "12" }).IsKnown, Is.False, "translocation");
+            Assert.That(Match(deletion, swapped: true).IsKnown, Is.False, "directional");
+            Assert.That(Match(deletion, ambiguous: true, swapped: true), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("IGF2::INS", true, "read-through", IsReciprocalMatch: true)));
+        });
+    }
+
+    #endregion
+
     #region Orientation ambiguity (Arriba known_fusions semantics)
 
     // Arriba 04-Input-files: "The order of the given regions is important ... If Arriba cannot determine with confidence which

@@ -3,9 +3,9 @@
 **Test Unit ID:** ONCO-FUSION-002
 **Area:** Oncology
 **Algorithm:** Known Fusion Database Lookup (HGNC gene-fusion designation + caller-supplied known-fusion match)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -30,7 +30,7 @@
 ### 1.3 Documented Corner Cases
 
 - Directional designation: a known-fusion lookup keyed by `5′::3′` must NOT match the reciprocal `3′::5′` (Source 1, point 2).
-- Hyphen vs double colon: read-throughs use `-`; this unit emits `::` for true fusions only (Source 1).
+- Hyphen vs double colon: `::` for every fusion, `-` only for an established read-through transcript (Source 1). A call that Arriba flags `deletion/read-through` may be either and is written with `::`.
 
 ### 1.4 Known Failure Modes / Pitfalls
 
@@ -42,8 +42,8 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `GetFusionAnnotation(gene5p, gene3p)` | OncologyAnalyzer | Canonical | Formats the HGNC `5′::3′` designation string |
-| `MatchKnownFusions(fusion, knownFusions)` | OncologyAnalyzer | Canonical | Directional lookup of a `FusionCall` against a caller-supplied known-fusion map |
+| `GetFusionAnnotation(gene5p, gene3p, isReadThrough)` | OncologyAnalyzer | Canonical | Formats the HGNC designation: `5′::3′`, or `5′-3′` for an established read-through transcript |
+| `MatchKnownFusions(fusion, knownFusions, orientationAmbiguous)` | OncologyAnalyzer | Canonical | Directional lookup of a `FusionCall` against a caller-supplied known-fusion map |
 
 ---
 
@@ -55,6 +55,7 @@
 | INV-2 | Designation is directional: `Annotation(A,B) ≠ Annotation(B,A)` when A≠B | Yes | Source 1, point 2 |
 | INV-3 | A match requires the *directional* key `5′::3′` to be present; the reciprocal key does not match | Yes | Source 1, point 2 |
 | INV-4 | Symbol comparison is case-insensitive but order-preserving | Yes | **ASSUMPTION** (Evidence Assumption 2) |
+| INV-5 | An entry `A::B` is found whatever `FusionCall.IsReadThrough` says; an entry `A-B` only when `A::B` is absent and the geometry does not exclude a read-through | Yes | Source 1, point 5; Arriba `deletion/read-through` (Evidence, corner case 2) |
 
 ---
 
@@ -113,7 +114,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_MatchKnownFusions_Tests.cs` — all cases for both methods.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_MatchKnownFusions_Tests.cs` — all cases for both methods.
 - **Remove:** nothing (no pre-existing tests for these methods).
 
 ### 5.4 Final State After Consolidation
@@ -179,4 +180,8 @@
 - `MatchKnownFusions(..., orientationAmbiguous)`: reciprocal key tried only when the 5'/3' orientation is ambiguous (Arriba `known_fusions` spec + `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`.
 
 ## Review 2026-12 (B23 WP5, A1-15)
-- Read-through designation: `GetFusionAnnotation(g5, g3, isReadThrough: true)` = `g5-g3`; `MatchKnownFusions` keys `FusionCall.IsReadThrough` as `A-B` (Bruford 2021). Test: `ReadThrough_UsesHgncHyphenDesignation_Bruford2021`.
+- Read-through designation: `GetFusionAnnotation(g5, g3, isReadThrough: true)` = `g5-g3` (Bruford 2021). The keying of flagged calls as `A-B` was replaced by A2-4.
+
+## Review 2026-12 (B23 WP16, A2-4)
+- INV-5. Tests: `GetFusionAnnotation_HyphenOnlyForAnEstablishedReadThroughTranscript`, `MatchKnownFusions_FusionGeneEntry_IsFoundWhateverTheReadThroughFlag`, `MatchKnownFusions_ReadThroughTranscriptEntry_IsFoundUnlessTheGeometryExcludesAReadThrough`
+  (`OncologyAnalyzer_MatchKnownFusions_Tests`), `MitelmanFusions_WithinReadThroughDistance_AreFoundWithAndWithoutGeometry` (`OncologyAnalyzer_BundledKnownFusions_Tests`: 55 bundled pairs within 400 kb per assembly, 6 of them flagged).
