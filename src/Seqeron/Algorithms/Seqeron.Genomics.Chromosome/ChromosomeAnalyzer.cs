@@ -138,13 +138,15 @@ public static partial class ChromosomeAnalyzer
     /// <summary>
     /// Chromosomal rearrangement of the second genome relative to the first.
     /// </summary>
-    /// <param name="Type">"Inversion", "Translocation", "Duplication", "Deletion" or "Insertion".</param>
+    /// <param name="Type">"Inversion", "Translocation", "Duplication", "Deletion", "Insertion" or, when asked for,
+    /// "DivergedRegion".</param>
     /// <param name="Chromosome1">Chromosome of the first genome.</param>
     /// <param name="Position1">Start of the affected region on <paramref name="Chromosome1"/>.</param>
     /// <param name="Chromosome2">Chromosome of the second genome that <paramref name="Position2"/> refers to; null when
     /// <paramref name="Position2"/> is the end of the region on <paramref name="Chromosome1"/>.</param>
     /// <param name="Position2">End of the region on the first genome, or the start of its counterpart on the second.</param>
-    /// <param name="Size">Length of the affected region (end − start), for deletions and insertions the net length.</param>
+    /// <param name="Size">Length of the affected region (end − start), for deletions and insertions the net length,
+    /// for a diverged region the bases between the blocks in the first genome, for tandem copies the shared bases.</param>
     /// <param name="Description">Summary for display.</param>
     public readonly record struct ChromosomalRearrangement(
         string Type,

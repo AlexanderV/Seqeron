@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Infrastructure;
 /// <remarks>
 /// Follows <c>read_data.cc</c> (match filter), <c>dagchainer.cc</c> and <c>permutation.cc</c> of github.com/wyp1125/MCScanX.
 /// Chains with equal score and equal end coordinates are taken in anchor order; MCScanX leaves that order to
-/// <c>std::sort</c>. The tandem check that MCScanX applies when a chromosome is compared with itself is not included.
+/// <c>std::sort</c>.
 /// </remarks>
 public static class CollinearityChainer
 {
@@ -60,14 +60,25 @@ public static class CollinearityChainer
     /// An anchor belongs to at most one chain per orientation. As in MCScanX, the inverted search can use the anchors of the
     /// forward chains found in the last round, so an anchor between a forward and an inverted segment can end both.
     /// A single anchor (possible with MatchSize 1) is reported once, as not inverted.
+    /// <para>For a chromosome compared with itself, every anchor joins two genes of the same ranking, with RankX &lt; RankY. A
+    /// chain in the same orientation whose two segments overlap is a tandem array, not a duplicated segment: it is dropped, and
+    /// its anchors are not used again. The segments of an inverted chain cannot overlap. (MCScanX applies the test to the
+    /// inverted search as well, but on mirrored ranks, and so loses blocks that do not overlap.)</para>
     /// </remarks>
+    /// <param name="anchors">Homologous gene pairs of one pair of chromosomes.</param>
+    /// <param name="options">Scores and cutoffs.</param>
+    /// <param name="isSelfComparison">True when both chromosomes are the same one.</param>
+    /// <exception cref="ArgumentException">An anchor of a self-comparison does not have RankX &lt; RankY.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="anchors"/> or <paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
-    public static IReadOnlyList<Chain> FindChains(IReadOnlyList<Anchor> anchors, Options options)
+    public static IReadOnlyList<Chain> FindChains(
+        IReadOnlyList<Anchor> anchors, Options options, bool isSelfComparison = false)
     {
         ArgumentNullException.ThrowIfNull(anchors);
         ArgumentNullException.ThrowIfNull(options);
         Validate(options);
+        if (isSelfComparison && anchors.Any(a => a.RankX >= a.RankY))
+            throw new ArgumentException("In a self-comparison RankX must be less than RankY.", nameof(anchors));
 
         var chains = new List<Chain>();
         if (anchors.Count == 0)
@@ -76,8 +87,8 @@ public static class CollinearityChainer
         List<int> nodes = CollapseNearbyMatches(anchors, options.OverlapWindow);
         int maxRankY = nodes.Max(i => anchors[i].RankY);
 
-        List<int> remaining = new Pass(anchors, nodes, options, inverted: false, maxRankY).Run(chains);
-        new Pass(anchors, options.ReuseAnchors ? nodes : remaining, options, inverted: true, maxRankY).Run(chains);
+        List<int> remaining = new Pass(anchors, nodes, options, inverted: false, maxRankY).Run(chains, isSelfComparison);
+        new Pass(anchors, options.ReuseAnchors ? nodes : remaining, options, inverted: true, maxRankY).Run(chains, dropOverlapping: false);
         return chains;
     }
 
@@ -155,7 +166,7 @@ public static class CollinearityChainer
         }
 
         /// <summary>Adds the chains and returns the anchors that were available in the last round.</summary>
-        public List<int> Run(List<Chain> chains)
+        public List<int> Run(List<Chain> chains, bool dropOverlapping)
         {
             for (int j = 0; j < _nodes.Length; j++)
                 FindBestPredecessor(j);
@@ -164,7 +175,7 @@ public static class CollinearityChainer
             {
                 // Anchors still available when the round starts: also the background of the E-value.
                 int[] available = Enumerable.Range(0, _nodes.Length).Where(j => !_used[j]).ToArray();
-                if (ExtractRound(available, chains))
+                if (ExtractRound(available, chains, dropOverlapping))
                     return available.Select(j => _nodes[j]).ToList();
                 RepairBrokenPaths();
             }
@@ -206,7 +217,7 @@ public static class CollinearityChainer
 
         // Takes chains by decreasing score until one runs into an anchor used in this round. Returns false in that case:
         // the scores are then outdated and the search has to go on with the remaining anchors.
-        private bool ExtractRound(int[] available, List<Chain> chains)
+        private bool ExtractRound(int[] available, List<Chain> chains, bool dropOverlapping)
         {
             var ends = available.Where(IsReportable)
                 .OrderByDescending(j => _score[j])
@@ -231,6 +242,9 @@ public static class CollinearityChainer
 
                 if (_inverted && path.Count == 1)
                     continue; // one anchor has no orientation: the forward search has already taken it
+
+                if (dropOverlapping && _y[path[0]] <= _x[path[^1]])
+                    continue; // check_overlap
 
                 double eValue = CalculateEValue(path, available);
                 if (double.IsPositiveInfinity(_options.MaxEValue) || eValue < _options.MaxEValue)

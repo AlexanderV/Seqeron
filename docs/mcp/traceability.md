@@ -502,7 +502,7 @@
 | compare_assemblies | Chromosome | GenomeAssemblyAnalyzer.CompareAssemblies | GenomeAssemblyAnalyzer.cs#L2602 | 0/0 | – | – | Build-Ready |
 | detect_aneuploidy | Chromosome | ChromosomeAnalyzer.DetectAneuploidy | ChromosomeAnalyzer.cs#L1655 | 0/0 | – | – | Build-Ready |
 | detect_ploidy | Chromosome | ChromosomeAnalyzer.DetectPloidy | ChromosomeAnalyzer.cs#L458 | 0/0 | – | – | Build-Ready |
-| detect_rearrangements | Chromosome | ChromosomeAnalyzer.DetectRearrangements | ChromosomeAnalyzer.Rearrangements.cs#L46 | 0/0 | – | – | Build-Ready |
+| detect_rearrangements | Chromosome | ChromosomeAnalyzer.DetectRearrangements | ChromosomeAnalyzer.Rearrangements.cs#L56 | 0/0 | – | – | Build-Ready |
 | estimate_cell_divisions_from_telomere_length | Chromosome | ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength | ChromosomeAnalyzer.cs#L1237 | 0/0 | – | – | Build-Ready |
 | estimate_completeness_from_kmers | Chromosome | GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers | GenomeAssemblyAnalyzer.cs#L1332 | 0/0 | – | – | Build-Ready |
 | estimate_telomere_length_from_ts_ratio | Chromosome | ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio | ChromosomeAnalyzer.cs#L643 | 0/0 | – | – | Build-Ready |

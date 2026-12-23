@@ -565,11 +565,11 @@ public class ChromosomeAnalyzerMutationTests
     [Test]
     public void DetectRearrangements_GapExactlyTwiceSpecies2Gap_IsNotDeletion()
     {
-        // gap1 (300) == 2·gap2 (2·150) → NOT strictly greater → no deletion (pins `>` vs `>=`).
+        // 300 and 150 bases between the blocks: gap1 == 2·gap2 → NOT strictly greater → no deletion (pins `>` vs `>=`).
         var blocks = new[]
         {
             B2("chrA", 0, 100, "chrB", 0, 100, '+'),
-            B2("chrA", 400, 500, "chrB", 250, 350, '+'),
+            B2("chrA", 401, 501, "chrB", 251, 351, '+'),
         };
         var events = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
         events.Should().NotContain(e => e.Type == "Deletion");

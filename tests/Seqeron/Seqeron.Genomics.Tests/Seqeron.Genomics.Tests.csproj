@@ -15,6 +15,8 @@
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <!-- CHROM-ALPHASAT-001 / CHROM-HOR-001 (B19): CC0 T2T-CHM13v2.0 slices; expected values: tools/review/oracles/B19/alpha_satellite_oracle.py. -->
     <EmbeddedResource Include="TestData\AlphaSatellite\chm13_v2_censat_slices.fasta" />
+    <!-- Published SyRI output from plotsr (MIT, notice in the file). -->
+    <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />

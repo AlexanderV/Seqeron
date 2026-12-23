@@ -182,14 +182,17 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Rearrangements — Detect from synteny", ReadOnly = true)]
-    [Description("Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.")]
+    [Description("Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion, optionally DivergedRegion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.")]
     public static RearrangementsResult DetectRearrangements(
-        [Description("Synteny blocks between the two genomes, all chromosomes together (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks)
+        [Description("Synteny blocks between the two genomes, all chromosomes together (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks,
+        [Description("A distance between neighbouring blocks more than this many times that in the other genome is a deletion or insertion (default 2, at least 1). A very large value such as 1e300 gives SyRI's rule: only when the other distance is zero.")] double gapAsymmetryRatio = 2,
+        [Description("Report the remaining distances on both sides as DivergedRegion (SyRI: HDR; default false).")] bool reportDivergedRegions = false,
+        [Description("Distance in bp from which translocated or duplicated blocks are not merged into one event (default 500,000).")] int maxMergeDistance = 500_000)
     {
         if (syntenyBlocks is null)
             throw new ArgumentException("Synteny blocks cannot be null", nameof(syntenyBlocks));
 
-        return new(SourceCa.DetectRearrangements(syntenyBlocks).ToList());
+        return new(SourceCa.DetectRearrangements(syntenyBlocks, gapAsymmetryRatio, reportDivergedRegions, maxMergeDistance).ToList());
     }
 
     [McpServerTool(Name = "detect_aneuploidy", Title = "Aneuploidy — Detect from depth", ReadOnly = true)]
