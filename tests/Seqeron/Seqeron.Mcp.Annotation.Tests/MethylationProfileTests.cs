@@ -90,4 +90,32 @@ public class MethylationProfileTests
         var bad = new List<MethylationSiteDto> { new(1, "CpG", "CGA", 1.5, 10) };
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(bad));
     }
+
+    [Test]
+    public void MethylationProfile_ControlSites_EstimateTheNonConversionRate()
+    {
+        // methylpy: rate = sum(methylated) / sum(coverage) of the unmethylated control = (1+0+0)/(100+100+100) = 1/300.
+        var control = new List<MethylationSiteDto>
+        {
+            new(0, "CHH", "CAA", 0.01, 100),
+            new(1, "CHH", "CAA", 0.0, 100),
+            new(2, "CHH", "CAA", 0.0, 100),
+        };
+        var sites = new List<MethylationSiteDto>
+        {
+            new(0, "CpG", "CGA", 0.01, 100),
+            new(1, "CpG", "CGA", 0.50, 100),
+        };
+
+        var viaControl = AnnotationTools.MethylationProfile(sites, controlSites: control);
+        var viaRate = AnnotationTools.MethylationProfile(sites, nonConversionRate: 1.0 / 300.0);
+        Assert.That(viaControl.CpGMethylation, Is.EqualTo(viaRate.CpGMethylation));
+        Assert.That(viaControl.MethylatedCpGSites, Is.EqualTo(viaRate.MethylatedCpGSites));
+
+        var subtracted = AnnotationTools.MethylationProfile(sites, controlSites: control, subtractNonConversionRate: true);
+        Assert.That(subtracted.CpGMethylation, Is.EqualTo(viaRate.CpGMethylation - 1.0 / 300.0).Within(1e-12));
+
+        Assert.Throws<ArgumentException>(() => AnnotationTools.MethylationProfile(sites, 0.01, controlSites: control));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.MethylationProfile(sites, subtractNonConversionRate: true));
+    }
 }
