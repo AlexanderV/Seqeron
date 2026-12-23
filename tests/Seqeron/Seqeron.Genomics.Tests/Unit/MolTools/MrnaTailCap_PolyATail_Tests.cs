@@ -145,25 +145,25 @@ public class MrnaTailCap_PolyATail_Tests
     [TestCase(-1)]
     public void BuildPolyATail_NonPositiveLength_Throws(int n)
     {
-        Assert.That(() => MrnaTailCap.BuildPolyATail(n), Throws.TypeOf<ArgumentOutOfRangeException>(), "input contract: a tail has at least one A");
+        Assert.That(() => MrnaTailCap.BuildPolyATail(n), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "input contract: a tail has at least one A");
     }
 
     [Test]
     public void BuildSegmentedPolyATail_InvalidArguments_Throw()
     {
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, -1 }, new[] { "G" }), Throws.TypeOf<ArgumentOutOfRangeException>(), "negative segment");
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 0 }, new[] { "G" }), Throws.TypeOf<ArgumentOutOfRangeException>(), "empty segment (S7 (2): segments are runs of A)");
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(Array.Empty<int>(), Array.Empty<string>()), Throws.InstanceOf<ArgumentException>(), "empty segment list");
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 40, 40, 40 }, new[] { "G", "C", "U" }), Throws.InstanceOf<ArgumentException>(), "spacer count must be 1 or segments-1");
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 40, 40 }, new[] { "G", "C" }), Throws.InstanceOf<ArgumentException>(), "2 spacers for 2 segments");
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 60 }, new[] { "GXG" }), Throws.InstanceOf<ArgumentException>(), "spacer with a non-ACGU character");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, -1 }, new[] { "G" }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "negative segment");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 0 }, new[] { "G" }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "empty segment (S7 (2): segments are runs of A)");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(Array.Empty<int>(), Array.Empty<string>()), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "empty segment list");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 40, 40, 40 }, new[] { "G", "C", "U" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "spacer count must be 1 or segments-1");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 40, 40 }, new[] { "G", "C" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "2 spacers for 2 segments");
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 60 }, new[] { "GXG" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "spacer with a non-ACGU character");
     }
 
     [Test]
     public void BuildSegmentedPolyATail_NullArguments_Throw()
     {
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(null!, new[] { "G" }), Throws.TypeOf<ArgumentNullException>());
-        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 60 }, null!), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(null!, new[] { "G" }), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.BuildSegmentedPolyATail(new[] { 60, 60 }, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     #endregion
@@ -231,8 +231,8 @@ public class MrnaTailCap_PolyATail_Tests
     [Test]
     public void TemplateEncoding_NullArguments_Throw()
     {
-        Assert.That(() => MrnaTailCap.ToCodingStrandDna(null!), Throws.TypeOf<ArgumentNullException>());
-        Assert.That(() => MrnaTailCap.ToTemplateStrandDna(null!), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.ToCodingStrandDna(null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.ToTemplateStrandDna(null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     #endregion
@@ -299,8 +299,8 @@ public class MrnaTailCap_PolyATail_Tests
 
         Assert.That(Codes(r), Does.Contain("MASKED_3_PRIME_END"), "S8: unmasked end translated better");
         Assert.That(r.HasOpenThreePrimeEnd, Is.False);
-        Assert.That(r.NonAElements.Last().Start, Is.EqualTo(111), "GCUAGC after A30 L A70 starts at 111");
-        Assert.That(r.NonAElements.Last().Sequence, Is.EqualTo("GCUAGC"));
+        Assert.That(r.NonAElements[^1].Start, Is.EqualTo(111), "GCUAGC after A30 L A70 starts at 111");
+        Assert.That(r.NonAElements[^1].Sequence, Is.EqualTo("GCUAGC"));
         Assert.That(Codes(r), Does.Contain("NON_A_ELEMENT_OUTSIDE_21_80"), "S6 [0020]: element at 111 is outside 21..80 (A2)");
         Assert.That(Codes(r), Does.Contain("NON_A_ELEMENT_FOLLOWED_BY_FEWER_THAN_20_A"), "S6 [0022]: 0 A after the element");
         AssertTailMatchesRow(row);
@@ -402,7 +402,7 @@ public class MrnaTailCap_PolyATail_Tests
     [Test]
     public void AnalyzeTail_Null_Throws()
     {
-        Assert.That(() => MrnaTailCap.AnalyzeTail(null!), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.AnalyzeTail(null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     // INV-5 - T/U spelling and case do not change the report.
@@ -511,7 +511,7 @@ public class MrnaTailCap_PolyATail_Tests
     [Test]
     public void AnalyzeTemplate_NullTemplate_Throws()
     {
-        Assert.That(() => MrnaTailCap.AnalyzeTemplate(null!, MrnaTailCap.CleanCapAG, 110), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.AnalyzeTemplate(null!, MrnaTailCap.CleanCapAG, 110), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     #endregion
