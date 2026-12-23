@@ -14,7 +14,7 @@ Compute Tajima's D from k̂, segregating sites, and sample size.
 
 ## Description
 
-Computes `D = (k̂ − S/a₁) / √(e₁·S + e₂·S·(S−1))` (Tajima 1989), where k̂ is the average number of pairwise differences (NOT per-site), S is the number of segregating sites, and a₁ = Σ_{i=1}^{n-1} 1/i. D and the P-values are `null` when S = 0 or n < 4 (for n = 2, 3 the variance is identically zero). The P-values are those of pegas `tajima.test`: `2·Φ(−|D|)` and the two-sided probability of the beta distribution fitted on [D_min, D_max] (Tajima 1989). Negative D indicates an excess of rare variants (population expansion / purifying selection); positive D indicates a deficit (balancing selection / contraction).
+Computes `D = (k̂ − S/a₁) / √(e₁·S + e₂·S·(S−1))` (Tajima 1989), where k̂ is the average number of pairwise differences (NOT per-site), S is the number of segregating sites, and a₁ = Σ_{i=1}^{n-1} 1/i. D and the P-values are `null` when S = 0 or n < 4 (for n = 2, 3 the variance is identically zero), and `null` if a value would exceed the double range. The P-values are those of pegas `tajima.test`: `2·Φ(−|D|)` and the two-sided probability of the beta distribution fitted on [D_min, D_max] (Tajima 1989). Negative D indicates an excess of rare variants (population expansion / purifying selection); positive D indicates a deficit (balancing selection / contraction).
 
 ## Core Documentation Reference
 

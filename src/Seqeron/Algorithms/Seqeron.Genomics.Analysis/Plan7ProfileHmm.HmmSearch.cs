@@ -80,11 +80,11 @@ public sealed partial class Plan7ProfileHmm
 
         double z = o.Z ?? targets.Count;
         var filters = o.Filters ?? new Plan7SearchOptions();
-        double LnP(double bits) => bits < st.ForwardTau ? 0.0 : -st.ForwardLambda * (bits - st.ForwardTau);
-        bool Rep(double score, double lnP, double zz, bool e, double eMax, double? tMin)
-            => e ? Math.Exp(lnP) * zz <= eMax : (float)score >= (float)tMin!.Value;
+        double P(double bits) => ExponentialSurvival((float)bits, st.ForwardTau, st.ForwardLambda);
+        bool Rep(double score, double p, double zz, bool e, double eMax, double? tMin)
+            => e ? p * zz <= eMax : (float)score >= (float)tMin!.Value;
 
-        var raw = new List<(string Name, SequenceHit Hit, double LnP)>();
+        var raw = new List<(string Name, SequenceHit Hit, double P)>();
         foreach (var (name, seq) in targets)
         {
             if (!RunHmmerFilters(seq, filters).Passed) continue;
@@ -98,28 +98,28 @@ public sealed partial class Plan7ProfileHmm
             }
 
             if (hit is null) continue;
-            double lnP = LnP((float)hit.BitScore);
-            if (Rep(hit.BitScore, lnP, z, byE, o.E, t)) raw.Add((name, hit, lnP));
+            double p = P(hit.BitScore);
+            if (Rep(hit.BitScore, p, z, byE, o.E, t)) raw.Add((name, hit, p));
         }
 
         double domZ = o.DomZ ?? raw.Count;
         var hits = new List<HmmSearchHit>();
-        foreach (var (name, hit, lnP) in raw)
+        foreach (var (name, hit, p) in raw)
         {
-            bool included = Rep(hit.BitScore, lnP, z, incByE, o.IncE, incT);
+            bool included = Rep(hit.BitScore, p, z, incByE, o.IncE, incT);
             var doms = new List<HmmSearchDomain>();
             int best = 0;
             for (int d = 0; d < hit.Domains.Count; d++)
             {
                 double bits = hit.Domains[d].Envelope.BitScore;
-                double dl = LnP((float)bits);
-                bool rep = Rep(bits, dl, domZ, domByE, o.DomE, domT);
+                double dp = P(bits);
+                bool rep = Rep(bits, dp, domZ, domByE, o.DomE, domT);
                 // with model cutoffs HMMER includes a domain by score even if the sequence is not included (p7_Pipeline); with general thresholds the sequence must be included (p7_tophits_Threshold)
-                bool inc = rep && (o.Cutoff != ModelCutoff.None || included) && Rep(bits, dl, domZ, incDomByE, o.IncDomE, incDomT);
-                doms.Add(new HmmSearchDomain(hit.Domains[d], Math.Exp(dl) * domZ, Math.Exp(dl) * z, rep, inc));
+                bool inc = rep && (o.Cutoff != ModelCutoff.None || included) && Rep(bits, dp, domZ, incDomByE, o.IncDomE, incDomT);
+                doms.Add(new HmmSearchDomain(hit.Domains[d], dp * domZ, dp * z, rep, inc));
                 if (bits > hit.Domains[best].Envelope.BitScore) best = d;
             }
-            hits.Add(new HmmSearchHit(name, hit, Math.Exp(lnP) * z, best, doms, included));
+            hits.Add(new HmmSearchHit(name, hit, p * z, best, doms, included));
         }
 
         // p7_tophits_SortBySortkey: inclusion by E-value sorts on -lnP, i.e. ascending P; otherwise descending bit score.

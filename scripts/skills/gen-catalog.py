@@ -78,9 +78,9 @@ EXPECTED_COUNTS = {
     "metagenomics": 19,
     "moltools": 59,
     "phylogenetics": 13,
-    "population": 18,
+    "population": 20,
 }
-EXPECTED_TOTAL = 627
+EXPECTED_TOTAL = 629
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

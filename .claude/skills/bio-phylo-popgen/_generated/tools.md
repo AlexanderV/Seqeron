@@ -26,7 +26,9 @@
 | `filter_variants_by_maf` | Population | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../../../docs/mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | Population | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../../../docs/mcp/tools/population/fst.md) |
 | `haplotype_blocks` | Population | `PopulationGeneticsAnalyzer.FindHaplotypeBlocks` | [doc](../../../../docs/mcp/tools/population/haplotype_blocks.md) |
+| `hardy_weinberg_multiallelic_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_multiallelic_test.md) |
 | `hardy_weinberg_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinberg` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_test.md) |
+| `hardy_weinberg_x_test` | Population | `PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked` | [doc](../../../../docs/mcp/tools/population/hardy_weinberg_x_test.md) |
 | `inbreeding_from_roh` | Population | `PopulationGeneticsAnalyzer.CalculateInbreedingFromROH` | [doc](../../../../docs/mcp/tools/population/inbreeding_from_roh.md) |
 | `integrated_haplotype_score` | Population | `PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions)` | [doc](../../../../docs/mcp/tools/population/integrated_haplotype_score.md) |
 | `linkage_disequilibrium` | Population | `PopulationGeneticsAnalyzer.CalculateLD` | [doc](../../../../docs/mcp/tools/population/linkage_disequilibrium.md) |

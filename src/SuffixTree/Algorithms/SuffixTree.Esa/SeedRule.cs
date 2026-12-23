@@ -9,6 +9,13 @@ internal readonly record struct SeedSpan(long Start, long End, long Position);
 /// <summary>A re-seed whose middle the walk has not decided yet: the middle, the occurrences a re-seed needs, and the two seeds whose letters cover the query from the window start to the middle (the second may be the first).</summary>
 internal readonly record struct SeedPending(long Middle, long MinOccurrences, SeedSpan First, SeedSpan Second);
 
+/// <summary>The first two pending middles, on the stack with the state (a read rarely has more).</summary>
+[InlineArray(2)]
+internal struct SeedRingSlots
+{
+    internal SeedPending Element;
+}
+
 /// <summary>The seeds that re-seeding still needs: at most one that ends at or before the least middle that can still come, and at most two that reach beyond it (greedy cover, see <see cref="SeedRule"/>), so four slots are enough.</summary>
 [InlineArray(4)]
 internal struct SeedCover
@@ -16,7 +23,10 @@ internal struct SeedCover
     internal SeedSpan Element;
 }
 
-/// <summary>The state of the seed rule of one strand between the events of the walk: the right end of the previous start, and for re-seeding the covering seeds and the pending middles. No array grows with the query or with the number of seeds.</summary>
+/// <summary>
+/// The state of the seed rule of one strand between the events of the walk: the right end of the previous start, and for re-seeding the covering seeds (four slots) and the middles that the walk has not reached yet (a ring of one entry per long
+/// seed still waiting, the first two here and more on the heap, the one part that grows, up to <see cref="SeedFinder.MaxPendingReseeds"/>). Nothing of the answer is kept.
+/// </summary>
 internal struct SeedState
 {
     internal readonly long MinLength;
@@ -30,7 +40,11 @@ internal struct SeedState
     internal long PreviousEnd;
     internal SeedCover Cover;
     internal int Covered;
+    internal SeedRingSlots Slots;
+
+    /// <summary>The ring once it has grown beyond the slots; null before.</summary>
     internal SeedPending[]? Pending;
+
     internal int PendingHead;
     internal int PendingCount;
 
@@ -137,7 +151,7 @@ internal static class SeedRule
         }
 
         state.PreviousEnd = end;
-        while (state.PendingCount > 0 && state.Pending![state.PendingHead].Middle == start) Reseed(ref state, in navigator, ref sink);
+        while (state.PendingCount > 0 && Ring(ref state)[state.PendingHead].Middle == start) Reseed(ref state, in navigator, ref sink);
     }
 
     /// <summary>Hands a seed to the sink: the positions are withheld above the maximum (the count stays).</summary>
@@ -182,9 +196,16 @@ internal static class SeedRule
         Push(ref state, new SeedPending(middle, count + 1, first, second));
     }
 
+    /// <summary>The ring of the pending middles: the two slots of the state until a third waits, then an array.</summary>
+    private static Span<SeedPending> Ring(ref SeedState state)
+    {
+        if (state.Pending is { } grown) return grown;
+        return state.Slots;
+    }
+
     private static void Push(ref SeedState state, in SeedPending pending)
     {
-        SeedPending[] ring = state.Pending ??= new SeedPending[4];
+        Span<SeedPending> ring = Ring(ref state);
         if (state.PendingCount == ring.Length)
         {
             if (ring.Length >= SeedFinder.MaxPendingReseeds)
@@ -195,7 +216,8 @@ internal static class SeedRule
 
             var larger = new SeedPending[ring.Length * 2];
             for (int i = 0; i < ring.Length; i++) larger[i] = ring[(state.PendingHead + i) % ring.Length];
-            state.Pending = ring = larger;
+            state.Pending = larger;
+            ring = larger;
             state.PendingHead = 0;
         }
 
@@ -208,8 +230,9 @@ internal static class SeedRule
         where TNav : struct, IMsNavigator
         where TSink : struct, ISeedSink, allows ref struct
     {
-        SeedPending pending = state.Pending![state.PendingHead];
-        state.PendingHead = (state.PendingHead + 1) % state.Pending.Length;
+        Span<SeedPending> ring = Ring(ref state);
+        SeedPending pending = ring[state.PendingHead];
+        state.PendingHead = (state.PendingHead + 1) % ring.Length;
         state.PendingCount--;
         var walk = new MinOccurrenceNavigator<TNav>(navigator, pending.MinOccurrences);
         var window = new SeedWindowQuery<TNav>(navigator, pending.First, pending.Second, state.Cover[state.Covered - 1]);

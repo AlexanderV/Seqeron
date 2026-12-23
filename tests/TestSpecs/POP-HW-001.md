@@ -251,6 +251,24 @@ None. The X-chromosome and multi-allelic HWE tests are not offered (not part of 
 
 ---
 
+## X-chromosome test (WP9)
+
+| Test | Reference | Expected |
+|------|-----------|----------|
+| `TestHardyWeinbergXLinked_MatchesRHardyWeinberg` | R HardyWeinberg 1.7.9 | 5 data sets, exact / mid-p / chi-square |
+| `TestHardyWeinbergXLinked_MatchesFullEnumeration` | BigInteger enumeration (n_m = 4, n_f = 5, all tables) | equal within 1e-12 |
+| `TestHardyWeinbergXLinked_FemalesOnly_EqualsAutosomalExactTest` | identity (Graffelman & Weir 2016) | equal |
+| `TestHardyWeinbergXLinked_NoDataAndInvalidInput` | contract | p = 1 / throw |
+
+## Multi-allelic test (WP10)
+
+| Test | Reference | Expected |
+|------|-----------|----------|
+| `TestHardyWeinbergMultiallelic_MatchesExactEnumerationAndR` | exact-rational enumeration, R HWTriExact | p = 0.8430810673, 0.4991827566, 0.7206685500, 0.1772932949 |
+| `TestHardyWeinbergMultiallelic_TwoAlleles_EqualsBiallelicTests` | identity with the biallelic tests | equal |
+| `TestHardyWeinbergMultiallelic_MonteCarlo_ConvergesToExactAndIsReproducible` | exact value, 4 SE | within |
+| `TestHardyWeinbergMultiallelic_DegenerateAndInvalidInput` | contract | p = 1 / throw |
+
 ## Open Questions / Decisions
 
 | # | Question | Decision |

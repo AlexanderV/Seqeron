@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.PerformOverRepresentationAnalysis",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L636",
-  "description": "Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L646",
+  "description": "Pathway / gene-set over-representation analysis (ORA): fold enrichment, exact one-sided hypergeometric (Fisher) p-value and Benjamini-Hochberg adjusted p-value of every gene set that shares a gene with the list.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -42,9 +42,10 @@
             "overlappingGenes": { "type": "integer" },
             "enrichmentScore": { "type": "number" },
             "pValue": { "type": "number" },
+            "adjustedPValue": { "type": "number" },
             "genes": { "type": "array", "items": { "type": "string" } }
           },
-          "required": ["pathwayId", "pathwayName", "genesInPathway", "overlappingGenes", "enrichmentScore", "pValue", "genes"]
+          "required": ["pathwayId", "pathwayName", "genesInPathway", "overlappingGenes", "enrichmentScore", "pValue", "adjustedPValue", "genes"]
         }
       }
     },
@@ -53,7 +54,8 @@
   "errors": [
     { "code": 1001, "message": "differentiallyExpressedGenes cannot be null" },
     { "code": 1001, "message": "pathways cannot be null" },
-    { "code": 1001, "message": "backgroundGeneCount must be positive." }
+    { "code": 1001, "message": "backgroundGeneCount must be positive." },
+    { "code": 1001, "message": "The background cannot contain the selected genes and the gene set" }
   ],
   "examples": [
     {

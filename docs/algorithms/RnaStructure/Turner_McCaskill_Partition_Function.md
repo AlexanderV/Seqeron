@@ -112,10 +112,12 @@ not fit throws `ArgumentOutOfRangeException` (this includes a null/empty sequenc
 1. Fold the MFE and fill the scaled inside matrices (`FillPartitionInside`), `Z = W(n)`; fill the outside matrices
    (`ComputeOutside`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
 2. `ΔG_ensemble = −RT·ln Z`.
-3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing. Both use the one MFE-based
-   `pf_scale` and retry of `CalculatePartitionFunction` (`FillScaledInside`); if `Z_open` then drops below the double range it is
-   refilled at the scale of the constrained MFE, and the ratio is formed from logarithms. The constrained MFE and inside fills exclude a forbidden base from every loop term, including the middle pairs of the GGUC/CUGG three-stack. In the T → 0 limit (no scale fits)
-   `P = exp(−(MFE_unpaired − MFE)/RT)`. The O(n²) tables limit the sequence to 46340 nt (`ArgumentException`).
+3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing, both at the
+   MFE-based `pf_scale`, the ratio formed from logarithms. The double pass is accepted only if every value of both fills
+   that must be positive lies in [1e−150, 1e140]; otherwise (and below 200 K) both run in extended-exponent arithmetic.
+   The constrained fills exclude a forbidden base from every loop term, including the middle pairs of the GGUC/CUGG
+   three-stack. Below 0.001 K the ensemble is that of 0.001 K (T → 0). The O(n²) tables limit the sequence to 46340 nt
+   (`ArgumentException`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables
 

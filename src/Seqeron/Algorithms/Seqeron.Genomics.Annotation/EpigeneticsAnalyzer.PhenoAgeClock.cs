@@ -549,4 +549,142 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     public static IReadOnlyDictionary<string, double> PhenoAgeCoefficients =>
         PhenoAgeCoefficientsTable;
+
+    // ---------------------------------------------------------------------------------------------
+    // Clinical (blood-chemistry) Phenotypic Age — Levine et al. (2018), the target that DNAm PhenoAge
+    // was trained to predict. Gompertz proportional-hazards model on nine biomarkers + age.
+    //   xb            = constant + Σ weight_k · x_k                      (Supplementary Table S1)
+    //   MortalityScore = CDF(120 months) = 1 − exp(−exp(xb)·(exp(120γ)−1)/γ)   (Supplement 1, Methods)
+    //   PhenotypicAge  = 141.50225 + ln(−0.0055305 · ln(1 − MortalityScore)) / 0.090165
+    // Parameter values are Levine's unrounded originals as executed by the BioAge R package
+    // (Kwon & Belsky 2021, phenoage_calc.R, `orig = TRUE`); Table 1 / S1 of the paper print the same
+    // numbers rounded to four decimals (albumin −0.0336, ALP 0.0019, constant −19.9067, γ 0.0077, …).
+    // ---------------------------------------------------------------------------------------------
+    private const double PhenotypicAgeConstant = -19.90667;
+    private const double PhenotypicAgeAlbuminPerGPerL = -0.03359355;
+    private const double PhenotypicAgeCreatininePerUmolPerL = 0.009506491;
+    private const double PhenotypicAgeGlucosePerMmolPerL = 0.1953192;
+    private const double PhenotypicAgeLnCrpPerLnMgPerDl = 0.09536762;
+    private const double PhenotypicAgeLymphocytePerPercent = -0.01199984;
+    private const double PhenotypicAgeMcvPerFl = 0.02676401;
+    private const double PhenotypicAgeRdwPerPercent = 0.3306156;
+    private const double PhenotypicAgeAlpPerUPerL = 0.001868778;
+    private const double PhenotypicAgeWbcPer1000PerUl = 0.05542406;
+    private const double PhenotypicAgeAgePerYear = 0.08035356;
+
+    // Gompertz ancillary parameter γ (per month) of the multivariable model (Supplement 1: γ = 0.0076927).
+    private const double PhenotypicAgeGompertzGamma = 0.007692696;
+
+    // Horizon of the mortality score: 120 months = 10 years.
+    private const double PhenotypicAgeHorizonMonths = 120.0;
+
+    // (e^{120γ} − 1)/γ: Gompertz cumulative hazard at 120 months per unit exp(xb).
+    private static readonly double PhenotypicAgeGompertzHorizonFactor =
+        double.ExpM1(PhenotypicAgeGompertzGamma * PhenotypicAgeHorizonMonths) / PhenotypicAgeGompertzGamma;
+
+    // Constants of the mortality-score → years conversion (Supplement 1: 141.50225, 0.00553, 0.090165;
+    // 0.0055305 is the unrounded value used by the BioAge reference code).
+    private const double PhenotypicAgeIntercept = 141.50225;
+    private const double PhenotypicAgeScale = 0.0055305;
+    private const double PhenotypicAgeSlope = 0.090165;
+
+    /// <summary>
+    /// The nine blood biomarkers plus chronological age of the Levine (2018) clinical Phenotypic Age,
+    /// in the units of the published model (Table 1).
+    /// </summary>
+    /// <param name="AgeYears">Chronological age, years.</param>
+    /// <param name="AlbuminGPerL">Serum albumin, g/L (note: g/L, not g/dL).</param>
+    /// <param name="CreatinineUmolPerL">Serum creatinine, µmol/L.</param>
+    /// <param name="GlucoseMmolPerL">Serum glucose, mmol/L.</param>
+    /// <param name="CReactiveProteinMgPerDl">C-reactive protein, mg/dL (must be &gt; 0; the model uses its natural log).</param>
+    /// <param name="LymphocytePercent">Lymphocyte percentage of white cells, %.</param>
+    /// <param name="MeanCellVolumeFl">Mean cell volume, fL.</param>
+    /// <param name="RedCellDistributionWidthPercent">Red cell distribution width, %.</param>
+    /// <param name="AlkalinePhosphataseUPerL">Alkaline phosphatase, U/L.</param>
+    /// <param name="WhiteBloodCellCount1000PerUl">White blood cell count, 1000 cells/µL.</param>
+    public readonly record struct PhenotypicAgeBiomarkers(
+        double AgeYears,
+        double AlbuminGPerL,
+        double CreatinineUmolPerL,
+        double GlucoseMmolPerL,
+        double CReactiveProteinMgPerDl,
+        double LymphocytePercent,
+        double MeanCellVolumeFl,
+        double RedCellDistributionWidthPercent,
+        double AlkalinePhosphataseUPerL,
+        double WhiteBloodCellCount1000PerUl);
+
+    /// <summary>
+    /// Clinical Phenotypic Age (Levine et al. 2018): the age at which the average person has the same
+    /// 10-year mortality risk as a person with these biomarkers.
+    /// </summary>
+    /// <remarks>
+    /// xb = constant + Σ weight·biomarker (CRP enters as ln); 10-year mortality score
+    /// M = 1 − exp(−exp(xb)·(e<sup>120γ</sup>−1)/γ) (Gompertz CDF at 120 months); Phenotypic Age =
+    /// 141.50225 + ln(−0.0055305·ln(1−M))/0.090165. Evaluated in the algebraically identical closed form
+    /// 141.50225 + (xb + ln(0.0055305·(e<sup>120γ</sup>−1)/γ))/0.090165, because ln(1−M) = −exp(xb)·(e<sup>120γ</sup>−1)/γ
+    /// exactly, which avoids the cancellation 1−M → 0 or 1 for extreme xb. Parameters: see the comment
+    /// block above (Levine 2018 Supplement 1 + BioAge <c>orig = TRUE</c>). This is the blood-chemistry score;
+    /// the methylation estimator of it is <see cref="CalculatePhenoAge(IReadOnlyDictionary{string,double},ClockMissingCpGHandling,IReadOnlyDictionary{string,double})"/>.
+    /// Not validated outside adult NHANES-like ranges; the model has no clamping of extreme inputs.
+    /// </remarks>
+    /// <param name="biomarkers">Biomarker values in the units documented on <see cref="PhenotypicAgeBiomarkers"/>.</param>
+    /// <returns>Phenotypic Age in years.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not finite, or C-reactive protein is not positive.</exception>
+    public static double CalculatePhenotypicAge(PhenotypicAgeBiomarkers biomarkers)
+    {
+        double xb = PhenotypicAgeLinearPredictor(biomarkers);
+        return PhenotypicAgeIntercept
+            + (xb + Math.Log(PhenotypicAgeScale * PhenotypicAgeGompertzHorizonFactor)) / PhenotypicAgeSlope;
+    }
+
+    /// <summary>
+    /// 10-year (120-month) all-cause mortality score of the Levine (2018) Gompertz model:
+    /// M = 1 − exp(−exp(xb)·(e<sup>120γ</sup>−1)/γ), in [0, 1].
+    /// </summary>
+    /// <param name="biomarkers">Biomarker values in the units documented on <see cref="PhenotypicAgeBiomarkers"/>.</param>
+    /// <returns>Probability of death within 120 months predicted by the model.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not finite, or C-reactive protein is not positive.</exception>
+    public static double CalculatePhenotypicMortalityScore(PhenotypicAgeBiomarkers biomarkers)
+    {
+        double xb = PhenotypicAgeLinearPredictor(biomarkers);
+        double cumulativeHazard = Math.Exp(xb) * PhenotypicAgeGompertzHorizonFactor;
+        return -double.ExpM1(-cumulativeHazard);
+    }
+
+    private static double PhenotypicAgeLinearPredictor(PhenotypicAgeBiomarkers b)
+    {
+        ValidatePhenotypicAgeValue(b.AgeYears, nameof(PhenotypicAgeBiomarkers.AgeYears));
+        ValidatePhenotypicAgeValue(b.AlbuminGPerL, nameof(PhenotypicAgeBiomarkers.AlbuminGPerL));
+        ValidatePhenotypicAgeValue(b.CreatinineUmolPerL, nameof(PhenotypicAgeBiomarkers.CreatinineUmolPerL));
+        ValidatePhenotypicAgeValue(b.GlucoseMmolPerL, nameof(PhenotypicAgeBiomarkers.GlucoseMmolPerL));
+        ValidatePhenotypicAgeValue(b.CReactiveProteinMgPerDl, nameof(PhenotypicAgeBiomarkers.CReactiveProteinMgPerDl));
+        ValidatePhenotypicAgeValue(b.LymphocytePercent, nameof(PhenotypicAgeBiomarkers.LymphocytePercent));
+        ValidatePhenotypicAgeValue(b.MeanCellVolumeFl, nameof(PhenotypicAgeBiomarkers.MeanCellVolumeFl));
+        ValidatePhenotypicAgeValue(b.RedCellDistributionWidthPercent, nameof(PhenotypicAgeBiomarkers.RedCellDistributionWidthPercent));
+        ValidatePhenotypicAgeValue(b.AlkalinePhosphataseUPerL, nameof(PhenotypicAgeBiomarkers.AlkalinePhosphataseUPerL));
+        ValidatePhenotypicAgeValue(b.WhiteBloodCellCount1000PerUl, nameof(PhenotypicAgeBiomarkers.WhiteBloodCellCount1000PerUl));
+        if (b.CReactiveProteinMgPerDl <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(b), b.CReactiveProteinMgPerDl,
+                $"{nameof(PhenotypicAgeBiomarkers.CReactiveProteinMgPerDl)} must be > 0 mg/dL (the model uses ln CRP).");
+
+        return PhenotypicAgeConstant
+            + PhenotypicAgeAlbuminPerGPerL * b.AlbuminGPerL
+            + PhenotypicAgeCreatininePerUmolPerL * b.CreatinineUmolPerL
+            + PhenotypicAgeGlucosePerMmolPerL * b.GlucoseMmolPerL
+            + PhenotypicAgeLnCrpPerLnMgPerDl * Math.Log(b.CReactiveProteinMgPerDl)
+            + PhenotypicAgeLymphocytePerPercent * b.LymphocytePercent
+            + PhenotypicAgeMcvPerFl * b.MeanCellVolumeFl
+            + PhenotypicAgeRdwPerPercent * b.RedCellDistributionWidthPercent
+            + PhenotypicAgeAlpPerUPerL * b.AlkalinePhosphataseUPerL
+            + PhenotypicAgeWbcPer1000PerUl * b.WhiteBloodCellCount1000PerUl
+            + PhenotypicAgeAgePerYear * b.AgeYears;
+    }
+
+    private static void ValidatePhenotypicAgeValue(double value, string name)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(name, value, "Biomarker values must be finite.");
+    }
 }

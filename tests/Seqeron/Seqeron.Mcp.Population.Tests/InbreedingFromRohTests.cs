@@ -14,7 +14,7 @@ public class InbreedingFromRohTests
         Assert.DoesNotThrow(() => PopulationTools.InbreedingFromRoh(
             new[] { S(0, 10_000_000) }, 100_000_000));
 
-        // Non-positive genome length has no denominator → returns 0 (not an error).
+        // Non-positive genome length has no denominator → null (not an error).
         Assert.DoesNotThrow(() => PopulationTools.InbreedingFromRoh(new[] { S(0, 1_000_000) }, 0));
     }
 
@@ -41,9 +41,13 @@ public class InbreedingFromRohTests
             var none = PopulationTools.InbreedingFromRoh(Array.Empty<RohSegmentItem>(), 300_000_000);
             Assert.That(none.InbreedingCoefficient, Is.EqualTo(0.0).Within(1e-10));
 
-            // Non-positive genome length → 0.
+            // Non-positive genome length → F_ROH undefined (JSON null).
             var badLen = PopulationTools.InbreedingFromRoh(new[] { S(0, 1_000_000) }, 0);
-            Assert.That(badLen.InbreedingCoefficient, Is.EqualTo(0.0).Within(1e-10));
+            Assert.That(badLen.InbreedingCoefficient, Is.Null);
+
+            // McQuillan's L_AUTO = 2,673,768 kb exceeds Int32.
+            var human = PopulationTools.InbreedingFromRoh(new[] { S(0, 2_673_768) }, 2_673_768_000L);
+            Assert.That(human.InbreedingCoefficient, Is.EqualTo(0.001).Within(1e-12));
         });
     }
 }

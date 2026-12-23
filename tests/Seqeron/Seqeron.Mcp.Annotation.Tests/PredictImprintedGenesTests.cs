@@ -56,4 +56,12 @@ public class PredictImprintedGenesTests
             Assert.That(result.Imprinted[0].HasDMR, Is.False); // diff 0.45 not > 0.5
         });
     }
+
+    [Test]
+    public void PredictImprintedGenes_RejectsOutOfDomainInput()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictImprintedGenes(Genes(), 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictImprintedGenes(
+            new List<ImprintedGeneInputDto> { new("X", 0, 1, 1.5, 0.1) }));
+    }
 }

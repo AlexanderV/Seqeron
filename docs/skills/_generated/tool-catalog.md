@@ -634,7 +634,7 @@
 | `tree_leaves` | `PhylogeneticAnalyzer.GetLeaves` | [doc](../../mcp/tools/phylogenetics/tree_leaves.md) |
 | `tree_length` | `PhylogeneticAnalyzer.CalculateTreeLength` | [doc](../../mcp/tools/phylogenetics/tree_length.md) |
 
-## Population (18 tools)
+## Population (20 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -645,7 +645,9 @@
 | `filter_variants_by_maf` | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../mcp/tools/population/fst.md) |
 | `haplotype_blocks` | `PopulationGeneticsAnalyzer.FindHaplotypeBlocks` | [doc](../../mcp/tools/population/haplotype_blocks.md) |
+| `hardy_weinberg_multiallelic_test` | `PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic` | [doc](../../mcp/tools/population/hardy_weinberg_multiallelic_test.md) |
 | `hardy_weinberg_test` | `PopulationGeneticsAnalyzer.TestHardyWeinberg` | [doc](../../mcp/tools/population/hardy_weinberg_test.md) |
+| `hardy_weinberg_x_test` | `PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked` | [doc](../../mcp/tools/population/hardy_weinberg_x_test.md) |
 | `inbreeding_from_roh` | `PopulationGeneticsAnalyzer.CalculateInbreedingFromROH` | [doc](../../mcp/tools/population/inbreeding_from_roh.md) |
 | `integrated_haplotype_score` | `PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions)` | [doc](../../mcp/tools/population/integrated_haplotype_score.md) |
 | `linkage_disequilibrium` | `PopulationGeneticsAnalyzer.CalculateLD` | [doc](../../mcp/tools/population/linkage_disequilibrium.md) |

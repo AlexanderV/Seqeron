@@ -93,10 +93,66 @@ public class ChromosomeAnalyzerTests
     }
 
     [Test]
-    public void CalculateArmRatio_InvalidInput_ReturnsZero()
+    public void CalculateArmRatio_CentromereAtAnEnd_IsZero()
     {
         Assert.That(ChromosomeAnalyzer.CalculateArmRatio(0, 100), Is.EqualTo(0));
-        Assert.That(ChromosomeAnalyzer.CalculateArmRatio(50, 0), Is.EqualTo(0));
+        Assert.That(ChromosomeAnalyzer.CalculateArmRatio(100, 100), Is.EqualTo(0));
+    }
+
+    // Such input is no chromosome. The former 0 was classified as telocentric.
+    [TestCase(101, 100)]
+    [TestCase(-1, 100)]
+    [TestCase(50, 0)]
+    [TestCase(0, -5)]
+    public void CalculateArmRatio_CentromereOutsideChromosome_Throws(int centromere, int length)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.CalculateArmRatio(centromere, length));
+    }
+
+    [Test]
+    public void ClassifyChromosomeByArmRatio_NotFinite()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(double.NaN));
+            Assert.That(ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(double.PositiveInfinity), Is.EqualTo("Telocentric"));
+        });
+    }
+
+    // Levan limits as exact arm lengths, p/q and q/p: 10:17 (r = 1.7), 1:3 (r = 3), 1:7 (r = 7).
+    [TestCase(10, 27, "Metacentric")]
+    [TestCase(17, 27, "Metacentric")]
+    [TestCase(1, 4, "Submetacentric")]
+    [TestCase(3, 4, "Submetacentric")]
+    [TestCase(1, 8, "Acrocentric")]
+    [TestCase(7, 8, "Acrocentric")]
+    public void ClassifyChromosomeByArmRatio_ExactLimits(int centromere, int length, string expected)
+    {
+        for (int scale = 1; scale <= 10_000_000; scale *= 10)
+        {
+            double ratio = ChromosomeAnalyzer.CalculateArmRatio(centromere * scale, length * scale);
+            Assert.That(ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(ratio), Is.EqualTo(expected));
+        }
+    }
+
+    // One region covering the last window (it ends exactly at the end of the sequence): step 500, windows at 0-3000.
+    [Test]
+    public void FindHeterochromatinRegions_RepeatInLastWindow_IsFound()
+    {
+        var rng = new Random(5);
+        string unique = string.Concat(Enumerable.Range(0, 3000).Select(_ => "ACGT"[rng.Next(4)]));
+
+        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(
+            unique + new string('A', 1000), windowSize: 1000, minRepeatContent: 0.9).ToList();
+
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (3000, 3999) }));
+    }
+
+    [Test, CancelAfter(10_000)]
+    public void FindHeterochromatinRegions_SmallestWindow_Terminates()
+    {
+        Assert.That(ChromosomeAnalyzer.FindHeterochromatinRegions(new string('A', 100), windowSize: 1).Take(5).ToList(), Is.Empty);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.FindHeterochromatinRegions("ACGT", windowSize: 0));
     }
 
     // Levan, Fredga & Sandberg (1964): r = long/short ≥ 1 → metacentric ≤1.7,
@@ -138,12 +194,15 @@ public class ChromosomeAnalyzerTests
     }
 
     [Test]
-    public void EstimateCellDivisionsFromTelomereLength_ZeroLoss_ReturnsZero()
+    public void EstimateCellDivisionsFromTelomereLength_InvalidInput_Throws()
     {
-        double divisions = ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(
-            currentLength: 10000, birthLength: 15000, lossPerDivision: 0);
-
-        Assert.That(divisions, Is.EqualTo(0));
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(1, birthLength: 0));
+            // Without loss the number of divisions is unknown, not zero.
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(1, lossPerDivision: 0));
+        });
     }
 
     #endregion

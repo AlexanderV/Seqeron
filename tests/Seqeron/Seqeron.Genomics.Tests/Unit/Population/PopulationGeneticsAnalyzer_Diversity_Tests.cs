@@ -728,4 +728,100 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
     }
 
     #endregion
+
+    #region Available-case missing data (pixy)
+
+    private static List<IReadOnlyList<char>> Alignment(params string[] rows) =>
+        rows.Select(r => (IReadOnlyList<char>)r.ToCharArray()).ToList();
+
+    // Oracle: pixy 2.2.6 calc_pi / calc_watterson_theta / calc_tajima_d (github.com/ksamuk/pixy, MIT)
+    // on the same genotypes as haploid calls; scikit-allel 1.3.13 mean_pairwise_difference for the
+    // per-site means.
+    [Test]
+    public void CalculateDiversityStatistics_AvailableCase_MatchesPixy()
+    {
+        var data = Alignment("ACGTACGTAC", "ACGTACGTAC", "ACGAACNTAC", "ATGAACGTNC", "ATNAAGGTNC", "NTGAAGGTNN");
+
+        var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(
+            data, PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s.NucleotideDiversity, Is.EqualTo(0.211864406779661).Within(1e-14));
+            Assert.That(s.WattersonTheta, Is.EqualTo(0.13138686131386862).Within(1e-14));
+            Assert.That(s.TajimasD, Is.EqualTo(1.5412763306915866).Within(1e-12));
+            Assert.That(s.SumOfPairwiseDifferences, Is.EqualTo(1.6666666666666665).Within(1e-14));
+            Assert.That((s.DifferingComparisons, s.TotalComparisons, s.MissingComparisons),
+                Is.EqualTo((25L, 118L, 32L)));
+            Assert.That((s.SegregratingSites, s.MutationCount, s.AnalyzedSites, s.SampleSize),
+                Is.EqualTo((3, 3L, 10, 6)));
+            Assert.That(s.HeterozygosityExpected, Is.EqualTo(0.1388888888888889).Within(1e-14));
+            Assert.That(s.HeterozygosityExpectedUnbiased, Is.EqualTo(0.16666666666666666).Within(1e-14));
+            Assert.That(s.HeterozygosityObserved, Is.NaN);
+            Assert.That(PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
+                data, PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase),
+                Is.EqualTo(0.211864406779661).Within(1e-14));
+        });
+    }
+
+    // Multiallelic site (3 mutations, 1 segregating site), an all-missing column (dropped from L,
+    // counted in the missing comparisons) and a column with one observation. pixy 2.2.6.
+    [Test]
+    public void CalculateDiversityStatistics_AvailableCase_MultiallelicAndEmptyColumns_MatchesPixy()
+    {
+        var data = Alignment("AAAAN", "ACNNN", "AGNNN", "ATNNN", "AANNN", "AANNN");
+
+        var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(
+            data, PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s.NucleotideDiversity, Is.EqualTo(0.4).Within(1e-14));
+            Assert.That(s.WattersonTheta, Is.EqualTo(0.3284671532846716).Within(1e-14));
+            Assert.That(s.TajimasD, Is.EqualTo(-2.843050678999062).Within(1e-12));
+            Assert.That((s.DifferingComparisons, s.TotalComparisons, s.MissingComparisons),
+                Is.EqualTo((12L, 30L, 45L)));
+            Assert.That((s.SegregratingSites, s.MutationCount, s.AnalyzedSites), Is.EqualTo((1, 3L, 4)));
+        });
+    }
+
+    [Test]
+    public void CalculateDiversityStatistics_AvailableCase_NoMissingData_EqualsCompleteDeletion()
+    {
+        var data = Alignment("ACGTACGTAA", "ACGTATGTAA", "ACGTACGAAA", "TCGTACGAAC", "ACGTACGTAC");
+
+        var complete = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(data);
+        var available = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(
+            data, PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(available.NucleotideDiversity, Is.EqualTo(complete.NucleotideDiversity).Within(1e-14));
+            Assert.That(available.WattersonTheta, Is.EqualTo(complete.WattersonTheta).Within(1e-14));
+            Assert.That(available.TajimasD, Is.EqualTo(complete.TajimasD).Within(1e-12));
+            Assert.That(available.MissingComparisons, Is.Zero);
+        });
+    }
+
+    // Tajima's variance constants vanish for n = 2, 3, so a mean sample size below 4 gives no D.
+    [Test]
+    public void CalculateDiversityStatistics_AvailableCase_UndefinedValues()
+    {
+        var threeObserved = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(
+            Alignment("A", "C", "A", "N", "N"), PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase);
+        var noPairs = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(
+            Alignment("AN", "NC"), PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(threeObserved.NucleotideDiversity, Is.EqualTo(2.0 / 3).Within(1e-14));
+            Assert.That(threeObserved.TajimasD, Is.NaN);
+            Assert.That(noPairs.NucleotideDiversity, Is.NaN);
+            Assert.That(noPairs.WattersonTheta, Is.NaN);
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
+                Alignment("A", "C"), (PopulationGeneticsAnalyzer.MissingDataHandling)7));
+        });
+    }
+
+    #endregion
 }

@@ -843,7 +843,9 @@ public record SyntenicBlockItem(
     int End2,
     bool IsInverted,
     int GeneCount,
-    double Identity);
+    double Identity,
+    double Score = 0,
+    double EValue = 0);
 
 /// <summary>Result of <c>find_syntenic_blocks</c>.</summary>
 public record FindSyntenicBlocksResult(SyntenicBlockItem[] Items);
