@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the generators and the executed Arriba v2.5.1 code behind the arriba_*, eml4_alk_* and fusion_transcripts_* files of this directory and compares the result with the stored file (see README.md).
 # Usage: run_arriba_oracles.sh <checkout of suhrig/arriba at v2.5.1> <work directory> <oracle> ...
-# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support chain frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release from $PFAM_GFF3.
+# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release from $PFAM_GFF3.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); arriba=$(cd "$1" && pwd); mkdir -p "$2"; work=$(cd "$2" && pwd); shift 2; cd "$work"
 py() { python3 -I "$here/$1" "${@:2}"; }
@@ -43,6 +43,8 @@ for oracle in "$@"; do case "$oracle" in
 		py instr12.py "$arriba/source/filter_genomic_support.cpp" filter_genomic_support_printed.cpp; g++ $F -c filter_genomic_support_printed.cpp
 		harness harness12.cpp filter_genomic_support_printed.o; (py gen12.py 2027 90 75; py hand12.py) > 12.in; ./harness12 12.in 12.breakpoints > 12.out
 		py combine12.py 12.in 12.out arriba_genomic_support_mismappers_oracle.tsv.gz; compare arriba_genomic_support_mismappers_oracle.tsv.gz ;;
+	find_fusions)
+		"$here/run17.sh" "$arriba" lib 0 1350 | py select17.py arriba_find_fusions_oracle.txt.gz 9 20 39 46 196 690 862 1065 1278; compare arriba_find_fusions_oracle.txt.gz ;;
 	chain)
 		"$here/run15.sh" "$arriba" lib 0 400 small | py select15.py 14 arriba_chain_oracle.txt.gz; compare arriba_chain_oracle.txt.gz ;;
 	frames) # vectors in OncologyAnalyzer_ArribaFrameOracle_Tests.cs

@@ -460,7 +460,7 @@ public static partial class OncologyAnalyzer
     /// fragment is removed when it is a proper pair that could arise from canonical splicing and one mate lies
     /// within <paramref name="minDistance"/> of the other mate's gene
     /// (<c>forward_mate-&gt;end &gt;= reverse_gene_start - min_distance || reverse_mate-&gt;start &lt;= forward_gene_end + min_distance</c>).
-    /// Gene bounds are those of the biggest gene overlapped by each mate; -1 when the mate overlaps no gene (Arriba's
+    /// Gene bounds are the lowest start and the highest end of the genes overlapped by each mate; -1 when the mate overlaps no gene (Arriba's
     /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original).
     /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_proximal_read_through.cpp
     /// </summary>
@@ -469,8 +469,8 @@ public static partial class OncologyAnalyzer
     /// <param name="sameContig">Both alignments are on the same contig.</param>
     /// <param name="forwardMateEnd">End coordinate of the forward-strand alignment.</param>
     /// <param name="reverseMateStart">Start coordinate of the reverse-strand alignment.</param>
-    /// <param name="forwardGeneEnd">End of the biggest gene overlapped by the forward alignment (-1 if none).</param>
-    /// <param name="reverseGeneStart">Start of the biggest gene overlapped by the reverse alignment (-1 if none).</param>
+    /// <param name="forwardGeneEnd">Highest end of the genes overlapped by the forward alignment (-1 if none).</param>
+    /// <param name="reverseGeneStart">Lowest start of the genes overlapped by the reverse alignment (-1 if none).</param>
     /// <param name="minDistance">Read-through distance (<see cref="DefaultReadThroughDistance"/>).</param>
     public static bool IsProximalReadThroughFragment(
         bool isSplitRead,

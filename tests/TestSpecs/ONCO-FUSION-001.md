@@ -302,3 +302,22 @@ New class `OncologyAnalyzer_ArribaChain_Tests` with the reader `ArribaChainOracl
 - F79 is covered in ONCO-FUSION-002.
 - Removed: a test of `OncologyAnalyzer_ArribaFrameOracle_Tests` that locked `GetFusionAnnotation` for the read-through flag; the sourced behaviour is tested in ONCO-FUSION-002.
 - Sensitivity: 11 mutants of the changed lines (one operator or condition each). Ten fail. The eleventh, in the condition `*kmer_hit < small_gene->start || *kmer_hit > small_gene->end` of `is_homolog`, cannot change a result: genes that overlap are refused earlier.
+
+
+## Audit round 2, WP17 additions (F87-F90)
+
+New class `OncologyAnalyzer_ArribaFindFusions_Tests` with the reader `ArribaFindFusionsOracle` (oracle = executed Arriba v2.5.1 C++, unmodified; data `TestData/Oncology/arriba_find_fusions_oracle.txt.gz`, made by `run17.sh`, `harness17.cpp`, `select17.py`):
+- `FromGtfAndAlignmentsToEvents_EqualsArriba` (F87-F90): 52 cases, 2 662 fragments, 1 972 events. Read are the GTF lines, the contigs, the alignments, the parameters and the filters that the harness sets at random. Compared: genes with exonic lengths and dummy genes, exons and their links, multimapper flags,
+  detected strandedness, exonic flag, strand and genes of every alignment, filters after `duplicates`, `read_through` and `low_entropy`, fragment length, swapped mates, every field and list of the events in the iteration order of `fusions_t`, `marginal_read_through`, spliced distances, intronic fractions.
+- `FindFusionsOracle_CoversTheKindsOfInput`: the corpus contains single-end reads, viral contigs, dummy genes, alignments with several genes, all combinations of directions and strands, the three kinds of libraries.
+- `UnorderedMapOrder_EqualsLibstdcxx` (F87): checksums of a C++ program for 1 to 100 000 elements, on both sides of a rehash.
+- `BuildArribaGeneAnnotation_*` (F88): contig names, coordinates, exon links, gene beyond the end of its contig. `BuildFusionGeneAnnotation_TranscriptOfTwoGenes_GenesHaveTheirOwnBounds` (F90).
+- `GetSplicedDistance_*`, `GetIntronicFraction_*`, `StagesWithExonIndex_UseSplicedDistanceAndIntronicFraction` (F88): the overloads without callbacks.
+- `FindArribaFusions_MatesEquallyNearToBothBreakpoints_SayNothingAboutTheStrand` (F87): a tie of the distances and one base more; expected values printed by Arriba's `find_fusions` for the same two pairs.
+- `FilterArribaLowEntropy_OverwritesOtherFiltersOfTandemDuplications`, `FilterArribaReadThrough_ComparesWithTheOuterBoundsOfTheGenes` (F89). `ArribaChainOracle` uses the three list-level filters instead of its own copies.
+- `GtfToEventToTranscripts`: one GTF file from the alignments to the event and to `ResolveFusionTranscripts`.
+- Threshold of reads, `MaxMateGap`, 9 999 / 10 000 gaps, empty input, 24 invalid arguments.
+
+Sensitivity (temporary copies of the source files, one changed operator, constant or call each, stored oracle only): 43 changes in the annotation, `find_fusions`, the list-level filters and the gene bounds. The first stored file (43 cases) missed 16 of them. The generator
+got more boundary cases (genes that end exactly 10 000 bases before a read, long introns between intergenic regions, repeated junctions, coverage that differs between windows) and the stored file nine cases chosen for these changes. Now the stored file detects 40 of 43. One more, the tie of the distances, is detected by the hand-made test above.
+The other two cannot change a result: `<` or `<=` in `detect_strandedness` (for the fixed sample of 100 junctions the limit is 5.000001 in single precision, not 5), and the test for a dummy gene when both breakpoints are exonic (an exonic alignment always has a gene of the annotation).

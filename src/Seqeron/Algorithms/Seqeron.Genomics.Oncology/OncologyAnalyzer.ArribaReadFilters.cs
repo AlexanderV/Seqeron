@@ -6,8 +6,7 @@ namespace Seqeron.Genomics.Oncology;
 /// Record-level (read- and fragment-level) filters of Arriba (Uhrig et al. 2021, Genome Res 31:448), ported line by line from
 /// <c>suhrig/arriba</c> v2.5.1 (<c>source/filter_duplicates.cpp</c>, <c>filter_uninteresting_contigs.cpp</c>, <c>filter_inconsistently_clipped.cpp</c>,
 /// <c>filter_homopolymer.cpp</c>, <c>filter_small_insert_size.cpp</c>, <c>filter_long_gap.cpp</c>, <c>filter_same_gene.cpp</c>,
-/// <c>filter_hairpin.cpp</c>, <c>filter_mismatches.cpp</c>, <c>filter_multimappers.cpp</c>, and the exon-index part of <c>annotation.cpp</c>:
-/// <c>make_annotation_index</c>, <c>is_breakpoint_spliced</c>). A "fragment" is Arriba's <c>mates_t</c>: two alignments (discordant mates: MATE1, MATE2)
+/// <c>filter_hairpin.cpp</c>, <c>filter_mismatches.cpp</c>, <c>filter_multimappers.cpp</c>, <c>filter_proximal_read_through.cpp</c>, <c>filter_low_entropy.cpp</c>). A "fragment" is Arriba's <c>mates_t</c>: two alignments (discordant mates: MATE1, MATE2)
 /// or three (split read: MATE1, SPLIT_READ, SUPPLEMENTARY). Each filter takes the fragments in the iteration order of Arriba's
 /// <c>chimeric_alignments_t</c> (an ordered map keyed by read name: sort by <see cref="StringComparer.Ordinal"/> of <see cref="ArribaFragment.Name"/>),
 /// skips fragments that are already discarded, sets <see cref="ArribaFragment.Filter"/> on the others and returns the number of remaining fragments.
@@ -25,7 +24,7 @@ public static partial class OncologyAnalyzer
     /// <summary>One CIGAR element.</summary>
     public readonly record struct ArribaCigarElement(ArribaCigarOperation Operation, int Length);
 
-    /// <summary>One alignment of a fragment (Arriba <c>alignment_t</c> restricted to what the record-level filters read).</summary>
+    /// <summary>One alignment of a fragment (Arriba <c>alignment_t</c>). The genes, the exonic flag and the transcribed strand are set by <see cref="AnnotateArribaFragments"/>.</summary>
     public sealed class ArribaAlignment
     {
         /// <summary>Contig id (<c>contig_t</c>).</summary>
@@ -53,15 +52,25 @@ public static partial class OncologyAnalyzer
         /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
         public string Sequence { get; init => field = ArribaReadBases(value ?? throw new ArgumentNullException(nameof(Sequence))); } = "";
 
-        /// <summary>Genes overlapped by the alignment (<c>genes</c>); compared by reference.</summary>
+        /// <summary><c>first_in_pair</c>: read 1 of the pair. Read by <see cref="DetectArribaStrandedness"/> and <see cref="AssignArribaStrands"/>.</summary>
+        public bool IsFirstInPair { get; init; }
+
+        /// <summary>Genes overlapped by the alignment (<c>genes</c>); compared by reference. Set by <see cref="AnnotateArribaFragments"/>, in the order of the annotation.</summary>
         /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
-        public IReadOnlyList<ArribaGene> Genes { get; init => field = value ?? throw new ArgumentNullException(nameof(Genes)); } = Array.Empty<ArribaGene>();
+        public IReadOnlyList<ArribaGene> Genes { get; set => field = value ?? throw new ArgumentNullException(nameof(Genes)); } = Array.Empty<ArribaGene>();
 
         /// <summary>
         /// <c>alignment_t::exonic</c>: the alignment overlaps an exon (Arriba sets it when the exon annotation gives the alignment a gene, before intronic and intergenic alignments get theirs).
-        /// <c>null</c> (default) = not known; then <see cref="FilterArribaBothIntronic"/>, the only stage that reads it, uses the flags of the event.
+        /// <c>null</c> (default) = not known; then <see cref="FilterArribaBothIntronic"/> uses the flags of the event, and <see cref="FindArribaFusions"/> refuses the fragment.
+        /// Set by <see cref="AnnotateArribaFragments"/>.
         /// </summary>
-        public bool? IsExonic { get; init; }
+        public bool? IsExonic { get; set; }
+
+        /// <summary>
+        /// The strand the read was transcribed from: <c>true</c> forward, <c>false</c> reverse (<c>predicted_strand</c>), <c>null</c> (default) not known (<c>predicted_strand_ambiguous</c>).
+        /// Set by <see cref="AssignArribaStrands"/> for stranded libraries and by <see cref="AnnotateArribaFragments"/> from splice sites.
+        /// </summary>
+        public bool? PredictedStrandForward { get; set; }
 
         /// <summary><c>alignment_t::preclipping()</c>: length of a leading soft or hard clip (0 otherwise).</summary>
         public int PreClipping => Cigar[0].Operation is ArribaCigarOperation.SoftClip or ArribaCigarOperation.HardClip ? Cigar[0].Length : 0;
@@ -171,16 +180,27 @@ public static partial class OncologyAnalyzer
         /// <exception cref="ArgumentException">An alignment is <c>null</c>.</exception>
         public required IReadOnlyList<ArribaAlignment> Alignments
         {
-            get;
+            get => _alignments;
             init
             {
                 ArgumentNullException.ThrowIfNull(value);
-                field = !value.Contains(null!) ? value : throw new ArgumentException("An alignment is null.", nameof(Alignments));
+                _alignments = !value.Contains(null!) ? value : throw new ArgumentException("An alignment is null.", nameof(Alignments));
             }
         }
 
-        /// <summary><c>mates_t::multimapper</c>.</summary>
-        public bool IsMultimapper { get; init; }
+        private IReadOnlyList<ArribaAlignment> _alignments = null!;
+
+        /// <summary><c>swap(mates[MATE1], mates[MATE2])</c> of a discordant pair (<see cref="FindArribaFusions"/>).</summary>
+        internal void SwapMates() => _alignments = [_alignments[1], _alignments[0]];
+
+        /// <summary><c>mates_t::multimapper</c>; set by <see cref="MarkArribaMultimappers"/>.</summary>
+        public bool IsMultimapper { get; set; }
+
+        /// <summary>
+        /// <c>mates_t::single_end</c>: the fragment is a single-end read, given like a pair: MATE1 is a copy of the split read on the opposite strand. Such fragments say nothing about the distance of mates
+        /// (<see cref="EstimateArribaFragmentLength"/>).
+        /// </summary>
+        public bool IsSingleEnd { get; init; }
 
         /// <summary><c>mates_t::duplicate</c> (BAM duplicate flag).</summary>
         public bool IsDuplicate { get; init; }
@@ -220,262 +240,6 @@ public static partial class OncologyAnalyzer
         contig >= 0 && contig < flags.Count
             ? flags[contig]
             : throw new ArgumentException($"The list has {flags.Count} contigs, but an alignment is on contig {contig}.", parameter);
-
-    /// <summary>One exon of the annotation (<c>exon_annotation_record_t</c>); splice sites are matched within <see cref="ArribaMaxSpliceSiteDistance"/> bases.</summary>
-    public sealed class ArribaExon
-    {
-        /// <summary>The gene the exon belongs to (its contig is the exon's contig).</summary>
-        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
-        public required ArribaGene Gene { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene)); }
-
-        /// <summary>First base of the exon.</summary>
-        public int Start { get; init; }
-
-        /// <summary>Last base of the exon.</summary>
-        public int End { get; init; }
-
-        /// <summary><c>previous_exon != NULL</c>: the transcript has an exon before this one.</summary>
-        public bool HasPreviousExon { get; init; }
-
-        /// <summary><c>next_exon != NULL</c>.</summary>
-        public bool HasNextExon { get; init; }
-
-        /// <summary><c>coding_region_start</c> (-1 when the transcript is not coding).</summary>
-        public int CodingRegionStart { get; init; } = -1;
-
-        /// <summary><c>coding_region_end</c>.</summary>
-        public int CodingRegionEnd { get; init; } = -1;
-    }
-
-    /// <summary>
-    /// Arriba's <c>exon_annotation_index_t</c>: per contig an ordered map from a coordinate to the exons covering the interval up to it
-    /// (built exactly as <c>make_annotation_index</c> does), queried by <see cref="IsBreakpointSpliced"/> (<c>is_breakpoint_spliced</c>).
-    /// </summary>
-    public sealed class ArribaExonIndex
-    {
-        private readonly Dictionary<int, SortedList<int, HashSet<ArribaExon>>> _contigs = new();
-
-        /// <summary>Builds the index; exons are inserted in the given order like Arriba does.</summary>
-        /// <exception cref="ArgumentException">An exon is <c>null</c>.</exception>
-        public ArribaExonIndex(IEnumerable<ArribaExon> exons)
-        {
-            ArgumentNullException.ThrowIfNull(exons);
-            foreach (ArribaExon? feature in exons)
-            {
-                if (feature is null)
-                {
-                    throw new ArgumentException("An exon is null.", nameof(exons));
-                }
-
-                if (!_contigs.TryGetValue(feature.Gene.Contig, out var map))
-                {
-                    map = new SortedList<int, HashSet<ArribaExon>>();
-                    _contigs[feature.Gene.Contig] = map;
-                }
-
-                // `index[end] = lower_bound(end)->second` (or an empty set at the end of the map), then the same for start - 1.
-                CopyOrCreate(map, feature.End);
-                CopyOrCreate(map, feature.Start - 1);
-
-                // add the exon to all sets between start and end
-                for (int i = LowerBound(map, feature.End); i >= 0 && map.Keys[i] >= feature.Start; i--)
-                {
-                    map.Values[i].Add(feature);
-                }
-            }
-        }
-
-        private static int LowerBound(SortedList<int, HashSet<ArribaExon>> map, int key)
-        {
-            IList<int> keys = map.Keys;
-            int lo = 0, hi = keys.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >>> 1;
-                if (keys[mid] < key)
-                {
-                    lo = mid + 1;
-                }
-                else
-                {
-                    hi = mid;
-                }
-            }
-
-            return lo; // == Count: end()
-        }
-
-        private static void CopyOrCreate(SortedList<int, HashSet<ArribaExon>> map, int key)
-        {
-            int at = LowerBound(map, key);
-            if (at == map.Count)
-            {
-                map[key] = new HashSet<ArribaExon>();
-            }
-            else if (map.Keys[at] != key)
-            {
-                map[key] = new HashSet<ArribaExon>(map.Values[at]);
-            }
-        }
-
-        /// <summary>
-        /// <c>get_annotation_by_coordinate</c> on the exon index: for a single position the exons of the index bucket; for a range the intersection of the exons
-        /// at the start (bucket and, within 2 bases, the next one) and at the end (bucket and, within 2 bases, the previous one), or their union when the intersection is empty
-        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>).
-        /// </summary>
-        public HashSet<ArribaExon> GetExons(int contig, int start, int end)
-        {
-            var result = new HashSet<ArribaExon>();
-            if (!_contigs.TryGetValue(contig, out var map))
-            {
-                return result;
-            }
-
-            if (start == end)
-            {
-                int at = LowerBound(map, start);
-                if (at != map.Count)
-                {
-                    result.UnionWith(map.Values[at]);
-                }
-
-                return result;
-            }
-
-            if (start > end)
-            {
-                (start, end) = (end, start);
-            }
-
-            var atStart = new HashSet<ArribaExon>();
-            int ps = LowerBound(map, start);
-            if (ps != map.Count)
-            {
-                atStart.UnionWith(map.Values[ps]);
-                if (map.Keys[ps] - start <= 2 && ps + 1 != map.Count)
-                {
-                    atStart.UnionWith(map.Values[ps + 1]);
-                }
-            }
-
-            var atEnd = new HashSet<ArribaExon>();
-            int pe = LowerBound(map, end);
-            if (pe != map.Count)
-            {
-                atEnd.UnionWith(map.Values[pe]);
-            }
-
-            if (pe != 0 && map.Count > 0 && end - map.Keys[pe - 1] <= 2)
-            {
-                atEnd.UnionWith(map.Values[pe - 1]);
-            }
-
-            // combine_annotations(..., make_union = true) (default argument in annotation.hpp): the intersection, or the union when it is empty
-            var common = new HashSet<ArribaExon>(atStart);
-            common.IntersectWith(atEnd);
-            if (common.Count == 0)
-            {
-                common.UnionWith(atStart);
-                common.UnionWith(atEnd);
-            }
-
-            return common;
-        }
-
-        /// <summary><c>filter_exons_near_splice_site</c>.</summary>
-        private static bool NearSpliceSite(ArribaGene gene, BreakpointDirection direction, int breakpoint, HashSet<ArribaExon> exons)
-        {
-            foreach (ArribaExon e in exons)
-            {
-                if (!ReferenceEquals(e.Gene, gene))
-                {
-                    continue;
-                }
-
-                if (direction == BreakpointDirection.Upstream
-                    && Math.Abs(e.Start - breakpoint) <= ArribaMaxSpliceSiteDistance
-                    && (e.HasPreviousExon
-                        || (!e.HasPreviousExon && !e.HasNextExon && e.CodingRegionStart != -1)
-                        || e.Start == e.CodingRegionStart))
-                {
-                    return true;
-                }
-
-                if (direction == BreakpointDirection.Downstream
-                    && Math.Abs(e.End - breakpoint) <= ArribaMaxSpliceSiteDistance
-                    && (e.HasNextExon
-                        || (!e.HasPreviousExon && !e.HasNextExon && e.CodingRegionStart != -1)
-                        || e.End == e.CodingRegionEnd))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// <c>is_breakpoint_spliced</c>: the breakpoint is within <see cref="ArribaMaxSpliceSiteDistance"/> of an exon boundary of the gene
-        /// (start for <see cref="BreakpointDirection.Upstream"/>, end for <see cref="BreakpointDirection.Downstream"/>) that is not a terminal one
-        /// (unless the transcript has a single coding exon or the exon boundary is coding), looked up in the index bucket of the breakpoint and its two neighbours.
-        /// </summary>
-        public bool IsBreakpointSpliced(ArribaGene gene, BreakpointDirection direction, int breakpoint)
-        {
-            ArgumentNullException.ThrowIfNull(gene);
-            if (!_contigs.TryGetValue(gene.Contig, out var map) || map.Count == 0)
-            {
-                return false;
-            }
-
-            int at = LowerBound(map, breakpoint);
-            if (at != map.Count)
-            {
-                if (NearSpliceSite(gene, direction, breakpoint, map.Values[at]))
-                {
-                    return true;
-                }
-
-                if (at + 1 != map.Count && NearSpliceSite(gene, direction, breakpoint, map.Values[at + 1]))
-                {
-                    return true;
-                }
-            }
-
-            return at != 0 && NearSpliceSite(gene, direction, breakpoint, map.Values[at - 1]);
-        }
-
-        /// <summary><c>get_downstream_splice_sites</c> (<c>filter_mismappers.cpp</c>): ascending index coordinates within the gene that are exon ends used as splice-sites.</summary>
-        internal int[] GetDownstreamSpliceSites(ArribaGene gene)
-        {
-            var sites = new List<int>();
-            if (_contigs.TryGetValue(gene.Contig, out var map))
-            {
-                for (int i = LowerBound(map, gene.Start); i < map.Count && map.Keys[i] <= gene.End; i++)
-                {
-                    if (IsBreakpointSpliced(gene, BreakpointDirection.Downstream, map.Keys[i]))
-                    {
-                        sites.Add(map.Keys[i]);
-                    }
-                }
-            }
-
-            return sites.ToArray();
-        }
-
-        /// <summary><c>is_gap_at_splice_site</c> (<c>filter_multimappers.cpp</c>): the breakpoint is spliced for any of the genes.</summary>
-        internal bool IsGapAtSpliceSite(int position, BreakpointDirection direction, IReadOnlyList<ArribaGene> genes)
-        {
-            foreach (ArribaGene gene in genes)
-            {
-                if (IsBreakpointSpliced(gene, direction, position))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 
     // `combine_annotations(genes1, genes2, common, make_union = false)`: the intersection of two gene sets is non-empty.
     private static bool ShareGene(IReadOnlyList<ArribaGene> genes1, IReadOnlyList<ArribaGene> genes2)
@@ -1548,6 +1312,89 @@ public static partial class OncologyAnalyzer
         }
 
         return CountRemaining(events);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_proximal_read_through.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>filter_proximal_read_through</c> (<c>read_through</c>): discards the fragments for which <see cref="IsProximalReadThroughFragment"/> holds. The two alignments are the mates of a discordant
+    /// pair or the two parts of a split read; the genes of an alignment count as one, from the lowest start to the highest end (<c>get_boundaries_of_biggest_gene</c>).
+    /// </summary>
+    /// <param name="fragments">All fragments after <see cref="AnnotateArribaFragments"/>.</param>
+    /// <param name="minDistance"><c>-R</c>.</param>
+    /// <returns>Number of fragments that are not discarded.</returns>
+    /// <exception cref="ArgumentException">A fragment is malformed.</exception>
+    public static int FilterArribaReadThrough(IReadOnlyList<ArribaFragment> fragments, int minDistance = DefaultReadThroughDistance)
+    {
+        CheckArribaFragments(fragments);
+        foreach (ArribaFragment f in fragments)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            ArribaAlignment forward = f.IsSplitRead ? f.Supplementary : f.Mate1, reverse = f.Mate2OrSplitRead;
+            if (f.IsSplitRead ? !reverse.ForwardStrand : !forward.ForwardStrand)
+            {
+                (forward, reverse) = (reverse, forward);
+            }
+
+            if (IsProximalReadThroughFragment(
+                f.IsSplitRead, forward.ForwardStrand == reverse.ForwardStrand, forward.Contig == reverse.Contig, forward.End, reverse.Start,
+                forward.Genes.Select(g => g.End).DefaultIfEmpty(-1).Max(), reverse.Genes.Select(g => g.Start).DefaultIfEmpty(-1).Min(), minDistance))
+            {
+                f.Filter = ArribaFilter.ReadThrough;
+            }
+        }
+
+        return fragments.Count(f => f.Filter == ArribaFilter.None);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_low_entropy.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>filter_low_entropy</c> (<c>low_entropy</c>): discards the fragments for which <see cref="IsLowEntropyFragment"/> holds. Split reads that look like an internal tandem duplication are examined,
+    /// and get this filter, even when an earlier filter other than <see cref="ArribaFilter.Duplicates"/> has discarded them, because the stage that recovers tandem duplications would otherwise bring them back.
+    /// </summary>
+    /// <param name="fragments">All fragments.</param>
+    /// <param name="kmerLength">Length of the repeated words.</param>
+    /// <param name="kmerContent"><c>-K</c>.</param>
+    /// <param name="maxItdLength"><c>-l</c>: largest internal tandem duplication.</param>
+    /// <returns>Number of fragments that are not discarded.</returns>
+    /// <exception cref="ArgumentException">A fragment is malformed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxItdLength"/> is negative or <paramref name="kmerLength"/> is outside 1 to 8.</exception>
+    public static int FilterArribaLowEntropy(
+        IReadOnlyList<ArribaFragment> fragments, int kmerLength = 3, float kmerContent = DefaultArribaMaxKmerContent, int maxItdLength = DefaultArribaMaxItdLength)
+    {
+        CheckArribaFragments(fragments);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxItdLength);
+        foreach (ArribaFragment f in fragments)
+        {
+            if ((f.Filter == ArribaFilter.None || (f.Filter != ArribaFilter.Duplicates && LooksLikeTandemDuplication(f)))
+                && IsLowEntropyFragment(f.Mate1.ToAlignedRead(), f.Mate2OrSplitRead.ToAlignedRead(), f.IsSplitRead ? f.Supplementary.ToAlignedRead() : null, kmerLength, kmerContent))
+            {
+                f.Filter = ArribaFilter.LowEntropy;
+            }
+        }
+
+        return fragments.Count(f => f.Filter == ArribaFilter.None);
+
+        bool LooksLikeTandemDuplication(ArribaFragment f)
+        {
+            if (!f.IsSplitRead)
+            {
+                return false;
+            }
+
+            ArribaAlignment split = f.Mate2OrSplitRead, supplementary = f.Supplementary;
+            long length = split.ForwardStrand ? (long)supplementary.End - split.Start : (long)split.End - supplementary.Start;
+            return split.Contig == supplementary.Contig && split.ForwardStrand == supplementary.ForwardStrand && length > 0 && length <= maxItdLength;
+        }
     }
 
     #endregion

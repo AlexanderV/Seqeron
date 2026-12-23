@@ -9,8 +9,8 @@ public static partial class OncologyAnalyzer
     #region Arriba in_vitro and spliced stages (ONCO-FUSION-001, review 2026-09 B23 WP10 / A1-35)
 
     /// <summary>
-    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the position, in the order of Arriba's
-    /// gene annotation (sorted by contig, end, start; this is the order of the pointer-ordered <c>gene_set_t</c>, which decides ties between equally expressed genes).
+    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the position, in the order of the
+    /// annotation file (Arriba: ascending addresses of the pointer-ordered <c>gene_set_t</c>), which decides ties between equally expressed genes. <see cref="ArribaGeneIndex.GetGenes(int, int)"/> is such a function.
     /// </summary>
     public delegate IReadOnlyList<ArribaGene> ArribaGenesAt(int contig, int position);
 

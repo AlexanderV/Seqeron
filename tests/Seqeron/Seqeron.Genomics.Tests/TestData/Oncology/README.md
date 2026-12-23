@@ -40,6 +40,7 @@ stored file. The seeds are in the script.
 | `read_filters` | `arriba_read_filters_oracle.tsv.gz` | `gen9.py`, `harness9.cpp`, `combine9.py` |
 | `coverage_stages` | `arriba_coverage_stages_oracle.tsv.gz` | `gen10.py`, `harness10.cpp`, `combine10.py` |
 | `genomic_support` | `arriba_genomic_support_mismappers_oracle.tsv.gz` | `gen12.py`, `hand12.py`, `instr12.py`, `harness12.cpp`, `combine12.py` |
+| `find_fusions` | `arriba_find_fusions_oracle.txt.gz` | `run17.sh`, `harness17.cpp`, `select17.py` |
 | `chain` | `arriba_chain_oracle.txt.gz` | `run15.sh`, `harness15.cpp`, `select15.py` |
 | `frames` | `OncologyAnalyzer_ArribaFrameOracle_Tests.cs` | `gen5.py`, `harness5.cpp`, `select5.py` |
 | `biopython` | `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests.cs` | `bio5.py` (Biopython, not Arriba) |
@@ -49,7 +50,8 @@ stored file. The seeds are in the script.
 
 - `pfam` and `eml4_alk` read gene models and sequences from https://rest.ensembl.org, which serves the current release only. The stored files hold release 116; with a later release they differ.
 - `chain` runs with a fixed address space layout (`setarch -R`), because Arriba orders genes and exons by their addresses in some places. The other harnesses do not depend on it, or order by id
-  (`transcripts`: four maps of `output_fusions.cpp` are replaced by maps that are ordered by transcript id).
+  (`transcripts`: four maps of `output_fusions.cpp` are replaced by maps that are ordered by transcript id), or allocate ascending addresses (`find_fusions`).
+- `find_fusions` prints the events in the order of Arriba's `unordered_map`, i.e. that of the C++ library of GCC.
 
 ## deconstructSigs
 

@@ -343,7 +343,7 @@ internal static class ArribaChainOracle
                     return FilterArribaTopExpressedViralContigs(
                         fragments, parameters["top_viral_contigs"], viral, interesting, lengths.Select((_, i) => (ulong)parameters["viral_reads" + i]).ToArray(), assembly);
                 case "low_coverage_viral_contigs": return FilterArribaLowCoverageViralContigs(fragments, coverage!, viral, 0.05f, 100);
-                case "read_through": return FilterReadThrough(fragments);
+                case "read_through": return FilterArribaReadThrough(fragments);
                 case "inconsistently_clipped": return FilterArribaInconsistentlyClipped(fragments);
                 case "homopolymer": return FilterArribaHomopolymer(fragments, exonIndex!);
                 case "small_insert_size": return FilterArribaSmallInsertSize(fragments);
@@ -351,7 +351,7 @@ internal static class ArribaChainOracle
                 case "same_gene": return FilterArribaSameGene(fragments);
                 case "hairpin": return FilterArribaHairpin(fragments);
                 case "mismatches": return FilterArribaMismatches(fragments, assembly, interesting, ViralSet());
-                case "low_entropy": return FilterLowEntropy(fragments);
+                case "low_entropy": return FilterArribaLowEntropy(fragments);
                 default: throw new InvalidOperationException(name);
             }
         }
@@ -380,7 +380,7 @@ internal static class ArribaChainOracle
                     return FilterArribaInVitro(events, fragments, DefaultArribaHighExpressionQuantile, (c, p) => genes.Where(g => g.Contig == c && g.Start <= p && p <= g.End).ToArray(), coverage!);
                 case "spliced": return RecoverArribaBothSpliced(events, fragments, exonIndex!, coverage!);
                 case "select_best": return SelectMostSupportedBreakpoints(events);
-                case "marginal_read_through": return FilterMarginalReadThrough(events, coverage!);
+                case "marginal_read_through": return FilterArribaMarginalReadThrough(events, coverage!);
                 case "many_spliced": return RecoverManySpliced(events);
                 case "confidence":
                     AssignArribaConfidence(events, coverage!);
@@ -452,87 +452,5 @@ internal static class ArribaChainOracle
                 targets[target].Add(fragments[I(s)]);
             }
         }
-    }
-
-    // filter_proximal_read_through on top of IsProximalReadThroughFragment (no list-level filter in the library)
-    private static int FilterReadThrough(List<ArribaFragment> fragments)
-    {
-        int remaining = 0;
-        foreach (ArribaFragment f in fragments.Where(f => f.Filter == ArribaFilter.None))
-        {
-            ArribaAlignment first = f.Alignments[f.IsSplitRead ? 1 : 0], other = f.Alignments[f.IsSplitRead ? 2 : 1];
-            (ArribaAlignment forward, ArribaAlignment reverse) = first.ForwardStrand != f.IsSplitRead ? (first, other) : (other, first);
-            if (IsProximalReadThroughFragment(f.IsSplitRead, forward.ForwardStrand == reverse.ForwardStrand, forward.Contig == reverse.Contig, forward.End, reverse.Start,
-                    forward.Genes.Max(g => g.End), reverse.Genes.Min(g => g.Start)))
-            {
-                f.Filter = ArribaFilter.ReadThrough;
-            }
-            else
-            {
-                remaining++;
-            }
-        }
-
-        return remaining;
-    }
-
-    // filter_low_entropy on top of IsLowEntropyFragment: split reads oriented like a tandem duplication are examined even if another filter (not: duplicates) discarded them
-    private static int FilterLowEntropy(List<ArribaFragment> fragments)
-    {
-        foreach (ArribaFragment f in fragments)
-        {
-            bool duplicationLike = false;
-            if (f.IsSplitRead)
-            {
-                ArribaAlignment split = f.Alignments[1], supplementary = f.Alignments[2];
-                duplicationLike = split.ForwardStrand == supplementary.ForwardStrand && split.Contig == supplementary.Contig
-                    && (split.ForwardStrand
-                        ? split.Start < supplementary.End && split.Start + MaxItdLength >= supplementary.End
-                        : split.End > supplementary.Start && split.End <= supplementary.Start + MaxItdLength);
-            }
-
-            if ((!duplicationLike || f.Filter == ArribaFilter.Duplicates) && f.Filter != ArribaFilter.None)
-            {
-                continue;
-            }
-
-            if (IsLowEntropyFragment(f.Alignments[0].ToAlignedRead(), f.Alignments[1].ToAlignedRead(), f.IsSplitRead ? f.Alignments[2].ToAlignedRead() : null))
-            {
-                f.Filter = ArribaFilter.LowEntropy;
-            }
-        }
-
-        return fragments.Count(f => f.Filter == ArribaFilter.None);
-    }
-
-    // filter_marginal_read_through on top of IsMarginalReadThrough; read-through events between two intergenic regions stay but are not counted, as in Arriba
-    private static int FilterMarginalReadThrough(List<ArribaFusionEvent> events, IArribaCoverage coverage)
-    {
-        static BreakpointDirection Opposite(BreakpointDirection d) => d == BreakpointDirection.Upstream ? BreakpointDirection.Downstream : BreakpointDirection.Upstream;
-        int remaining = 0;
-        foreach (ArribaFusionEvent f in events.Where(f => f.Filter == ArribaFilter.None))
-        {
-            if (f.IsReadThrough)
-            {
-                if (f.Gene1.IsDummy && f.Gene2.IsDummy)
-                {
-                    continue;
-                }
-
-                var geometry = new FusionBreakpointGeometry(
-                    f.Contig1.ToString(CultureInfo.InvariantCulture), f.Breakpoint1, f.Direction1, f.Gene1.Start, f.Gene1.End, f.Gene1.ForwardStrand,
-                    f.Contig2.ToString(CultureInfo.InvariantCulture), f.Breakpoint2, f.Direction2, f.Gene2.Start, f.Gene2.End, f.Gene2.ForwardStrand,
-                    coverage.GetCoverage(f.Contig1, f.Breakpoint1, Opposite(f.Direction1)), coverage.GetCoverage(f.Contig2, f.Breakpoint2, Opposite(f.Direction2)), f.Gene1.IsDummy, f.Gene2.IsDummy);
-                if (IsMarginalReadThrough(geometry, (int)f.SupportingReads))
-                {
-                    f.Filter = ArribaFilter.MarginalReadThrough;
-                    continue;
-                }
-            }
-
-            remaining++;
-        }
-
-        return remaining;
     }
 }

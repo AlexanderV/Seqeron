@@ -58,8 +58,14 @@ public static partial class OncologyAnalyzer
         /// <summary>Optional label for diagnostics.</summary>
         public string? Name { get; init; }
 
-        /// <summary>Arriba <c>gene_annotation_record_t::id</c> (ordinal in the annotation; the last tie-breaker of <c>fusion_has_more_support</c> in the multimappers filter).</summary>
+        /// <summary>
+        /// Arriba <c>gene_annotation_record_t::id</c>: position in the annotation. It is the last tie-breaker of <c>fusion_has_more_support</c> in the multimappers filter, and <see cref="FindArribaFusions"/> tells
+        /// genes apart by it.
+        /// </summary>
         public int Id { get; init; }
+
+        /// <summary>The gene model this gene was made from (<see cref="BuildArribaGeneAnnotation"/>), e.g. for <see cref="ResolveFusionTranscripts"/>; <c>null</c> for dummy genes and genes made by the caller.</summary>
+        public FusionGene? Source { get; init; }
 
         /// <summary>Arriba <c>annotation_record_t::length()</c>.</summary>
         public uint Length => unchecked((uint)(End - Start));
@@ -175,8 +181,10 @@ public static partial class OncologyAnalyzer
         public uint SupportingReads => unchecked((uint)(SplitReads1 + SplitReads2 + DiscordantMates));
 
         /// <summary><c>fusion_t::is_read_through()</c>.</summary>
-        public bool IsReadThrough => Contig1 == Contig2 && Breakpoint2 - Breakpoint1 < 400000
-            && Direction1 == BreakpointDirection.Downstream && Direction2 == BreakpointDirection.Upstream;
+        public bool IsReadThrough => LooksLikeReadThrough(Contig1, Contig2, Breakpoint1, Breakpoint2, Direction1, Direction2);
+
+        internal static bool LooksLikeReadThrough(int contig1, int contig2, int breakpoint1, int breakpoint2, BreakpointDirection direction1, BreakpointDirection direction2) =>
+            contig1 == contig2 && breakpoint2 - breakpoint1 < 400000 && direction1 == BreakpointDirection.Downstream && direction2 == BreakpointDirection.Upstream;
 
         /// <summary><c>fusion_t::is_internal_tandem_duplication(max_itd_length)</c> (the unsigned subtraction wraps as in C++).</summary>
         public bool IsInternalTandemDuplication(int maxItdLength) => ReferenceEquals(Gene1, Gene2)
@@ -184,9 +192,11 @@ public static partial class OncologyAnalyzer
             && Direction1 == BreakpointDirection.Upstream && Direction2 == BreakpointDirection.Downstream;
 
         /// <summary><c>fusion_t::is_intragenic()</c> (compares coordinates only, as Arriba does).</summary>
-        public bool IsIntragenic => ReferenceEquals(Gene1, Gene2)
-            || (Breakpoint1 >= Gene2.Start - 10000 && Breakpoint1 <= Gene2.End + 10000
-                && Breakpoint2 >= Gene1.Start - 10000 && Breakpoint2 <= Gene1.End + 10000);
+        public bool IsIntragenic => LooksIntragenic(Gene1, Gene2, Breakpoint1, Breakpoint2);
+
+        internal static bool LooksIntragenic(ArribaGene gene1, ArribaGene gene2, int breakpoint1, int breakpoint2) => ReferenceEquals(gene1, gene2)
+            || (breakpoint1 >= gene2.Start - 10000 && breakpoint1 <= gene2.End + 10000
+                && breakpoint2 >= gene1.Start - 10000 && breakpoint2 <= gene1.End + 10000);
 
         /// <summary><c>fusion_t::breakpoint_overlaps_both_genes()</c>.</summary>
         public bool BreakpointOverlapsBothGenes =>
@@ -674,6 +684,57 @@ public static partial class OncologyAnalyzer
         return remaining;
     }
 
+    /// <summary><see cref="FilterArribaIntragenicBothExonic(IReadOnlyList{ArribaFusionEvent}, Func{ArribaFusionEvent, int}, float)"/> with <see cref="ArribaExonIndex.GetSplicedDistance(int, int, int, ArribaGene)"/>.</summary>
+    /// <param name="events">Events of the sample.</param>
+    /// <param name="exonIndex">Exons of the run.</param>
+    /// <param name="exonicFraction"><c>-e</c>.</param>
+    public static int FilterArribaIntragenicBothExonic(
+        IReadOnlyList<ArribaFusionEvent> events, ArribaExonIndex exonIndex, float exonicFraction = DefaultArribaExonicFraction)
+    {
+        ArgumentNullException.ThrowIfNull(exonIndex);
+        return FilterArribaIntragenicBothExonic(events, exonIndex.GetSplicedDistance, exonicFraction);
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_marginal_read_through</c> (<c>marginal_read_through</c>): discards the read-through events for which <see cref="IsMarginalReadThrough"/> holds. The coverage is that of the side of a
+    /// breakpoint which the transcript does not use, i.e. opposite to the direction of the event.
+    /// </summary>
+    /// <param name="events">Events of the sample.</param>
+    /// <param name="coverage">Coverage of the sample.</param>
+    /// <returns>The number that Arriba prints: events that are not discarded, without the read-through events between two intergenic regions, which the stage skips.</returns>
+    public static int FilterArribaMarginalReadThrough(IReadOnlyList<ArribaFusionEvent> events, IArribaCoverage coverage)
+    {
+        CheckArribaEvents(events);
+        ArgumentNullException.ThrowIfNull(coverage);
+        int skipped = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None || !f.IsReadThrough)
+            {
+                continue;
+            }
+
+            if (f.Gene1.IsDummy && f.Gene2.IsDummy)
+            {
+                skipped++;
+                continue;
+            }
+
+            // of a read-through event direction1 is downstream and direction2 is upstream, and both contigs are the same
+            var geometry = new FusionBreakpointGeometry(
+                string.Empty, f.Breakpoint1, f.Direction1, f.Gene1.Start, f.Gene1.End, f.Gene1.ForwardStrand,
+                string.Empty, f.Breakpoint2, f.Direction2, f.Gene2.Start, f.Gene2.End, f.Gene2.ForwardStrand,
+                coverage.GetCoverage(f.Contig1, f.Breakpoint1, BreakpointDirection.Upstream), coverage.GetCoverage(f.Contig2, f.Breakpoint2, BreakpointDirection.Downstream),
+                f.Gene1.IsDummy, f.Gene2.IsDummy);
+            if (IsMarginalReadThrough(geometry, (int)f.SupportingReads))
+            {
+                f.Filter = ArribaFilter.MarginalReadThrough;
+            }
+        }
+
+        return CountRemaining(events) - skipped;
+    }
+
     /// <summary>
     /// Arriba <c>filter_both_intronic</c> (<c>intronic</c>): an event none of whose reads overlaps an exon is discarded (events on viral contigs excepted). Only reads that are not discarded when the
     /// filter runs count.
@@ -980,6 +1041,16 @@ public static partial class OncologyAnalyzer
     // ---------------------------------------------------------------------------------------------------------------
     // filter_relative_support.cpp
     // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary><see cref="EstimateExpectedFusions(IReadOnlyList{ArribaFusionEvent}, ulong, Func{ArribaFusionEvent, int})"/> with <see cref="ArribaExonIndex.GetSplicedDistance(int, int, int, ArribaGene)"/>.</summary>
+    /// <param name="eventsInIterationOrder">Events in the order of <see cref="FindArribaFusions"/>.</param>
+    /// <param name="mappedReads"><c>mapped_reads</c>.</param>
+    /// <param name="exonIndex">Exons of the run.</param>
+    public static void EstimateExpectedFusions(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ulong mappedReads, ArribaExonIndex exonIndex)
+    {
+        ArgumentNullException.ThrowIfNull(exonIndex);
+        EstimateExpectedFusions(eventsInIterationOrder, mappedReads, exonIndex.GetSplicedDistance);
+    }
 
     /// <summary>
     /// Arriba <c>estimate_expected_fusions</c>: assigns every event its e-value, the expected number of events with that many supporting reads by
@@ -1355,6 +1426,16 @@ public static partial class OncologyAnalyzer
     // ---------------------------------------------------------------------------------------------------------------
     // filter_end_to_end.cpp
     // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary><see cref="FilterArribaEndToEnd(IReadOnlyList{ArribaFusionEvent}, Func{ArribaGene, float}, ISet{int}?)"/> with <see cref="ArribaExonIndex.GetIntronicFraction"/>.</summary>
+    /// <param name="events">Events of the sample.</param>
+    /// <param name="exonIndex">Exons of the run.</param>
+    /// <param name="viralContigs">Ids of viral contigs, or <c>null</c>.</param>
+    public static int FilterArribaEndToEnd(IReadOnlyList<ArribaFusionEvent> events, ArribaExonIndex exonIndex, ISet<int>? viralContigs = null)
+    {
+        ArgumentNullException.ThrowIfNull(exonIndex);
+        return FilterArribaEndToEnd(events, exonIndex.GetIntronicFraction, viralContigs);
+    }
 
     /// <summary>
     /// Arriba <c>filter_end_to_end_fusions</c> (<c>end_to_end</c>): a fusion that would retain only the 3' ends of both partners (both genes
