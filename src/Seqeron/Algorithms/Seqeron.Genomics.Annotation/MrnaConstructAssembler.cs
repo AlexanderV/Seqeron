@@ -1,4 +1,6 @@
 using System.Globalization;
+using Seqeron.Genomics.Analysis;
+using Seqeron.Genomics.Core;
 using Seqeron.Genomics.MolTools;
 
 namespace Seqeron.Genomics.Annotation;
@@ -156,7 +158,8 @@ public static class MrnaConstructAssembler
     /// <exception cref="ArgumentNullException">Null epitope list.</exception>
     /// <exception cref="ArgumentException">Empty list, residue outside the 20, linker count other than N-1, unknown enzyme, invalid stop codons,
     /// a supplied CDS that is missing or does not translate to the plan, an invalid permutation of the orderer, or a coding sequence the joint design refuses.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Modified fraction outside [0, 1] or NaN, a junction k below 1, a non-positive GC window.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Modified fraction outside [0, 1] or NaN, a junction k below 1, a non-positive GC window,
+    /// <see cref="MrnaConstructOptions.AssessStability"/> with a coding sequence shorter than the 14-nt AUP_init window of <see cref="MrnaStability"/>.</exception>
     public static MrnaConstruct Assemble(IReadOnlyList<string> epitopes, MrnaConstructOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(epitopes);
@@ -177,8 +180,8 @@ public static class MrnaConstructAssembler
         string utr5 = Dna(s.FivePrime.Sequence, "FivePrimeUtr");
         string utr3 = Dna(s.ThreePrime.Sequence, "ThreePrimeUtr");
         string leader = LeaderFor(utr5, o.Cap);
-        string tailRna = (o.PolyATail ?? MrnaTailCap.BuildBnt162b2PolyATail()).ToUpperInvariant().Replace('T', 'U');
-        string tailDna = Dna(tailRna, "PolyATail");
+        string tailDna = Dna(o.PolyATail ?? MrnaTailCap.BuildBnt162b2PolyATail(), "PolyATail");
+        string tailRna = tailDna.Replace('T', 'U');
         string transcript = leader + utr5 + cds + utr3 + tailDna;
         string transcriptRna = transcript.Replace('T', 'U');
         MrnaLayout layout = BuildLayout(leader, utr5, cds, utr3, tailDna, plan, o, s.Stops.Count);
@@ -206,16 +209,17 @@ public static class MrnaConstructAssembler
             issues.Add(new MrnaIssue("GC_OUT_OF_RANGE", IssueSeverity.Warning, string.Create(CultureInfo.InvariantCulture,
                 $"CDS window GC {gc.MinWindowGc:0.####}..{gc.MaxWindowGc:0.####} leaves the bounds {o.GcMin:0.####}..{o.GcMax:0.####} (window {o.GcWindow} nt).")));
 
+        // First of the two cubic folds: its argument checks (CDS of at least 14 nt) fail before the immunostimulation fold is spent.
+        StabilityReport? stability = o.AssessStability
+            ? MrnaStability.AssessStability(cds, leader + utr5, utr3 + tailDna, o.CodonTable ?? CodonOptimizer.Human)
+            : null;
+
         ImmunostimReport immunostim = ProfileImmunostim(transcriptRna, new ImmunostimOptions(o.ModifiedUridineFraction, o.Cap is not null && o.Cap.CapType != CapType.None));
         IReadOnlyList<NucleosideModification> modifications = o.ModifiedNucleoside is { } kind
             ? MrnaModifiedNucleosides.Substitute(transcriptRna, kind, o.ModifiedUridineFraction)
             : Array.Empty<NucleosideModification>();
 
         IReadOnlyList<JunctionKmer> junctions = ScreenCore(joined, o.JunctionK, plan.Offset);
-
-        StabilityReport? stability = o.AssessStability
-            ? MrnaStability.AssessStability(cds, leader + utr5, utr3 + tailDna, o.CodonTable ?? CodonOptimizer.Human)
-            : null;
 
         return new MrnaConstruct(plan.Protein, order, plan.EpitopeSpans, plan.LinkerSpans, plan.StartMethionineAdded, cds, leader, transcriptRna, transcript, layout,
             tpl.Sequence, tpl.PolyAEnd, roundTrip, cap, tail, tpl.Assessment, utr, immunostim, gc, junctions, o.ModifiedUridineFraction, modifications, issues)
@@ -617,29 +621,32 @@ public static class MrnaConstructAssembler
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
         if (double.IsNaN(min) || double.IsNaN(max) || min > max) throw new ArgumentException("The bounds must be numbers with min <= max.", nameof(min));
         string c = Dna(cds, nameof(cds));
-        int[] prefix = new int[c.Length + 1];
-        for (int i = 0; i < c.Length; i++) prefix[i + 1] = prefix[i] + (c[i] is 'G' or 'C' ? 1 : 0);
-
         int w = Math.Min(window, c.Length);
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
-        for (int i = 0; i + w <= c.Length; i++)
+        foreach (GcContentPoint point in GcSkewCalculator.CalculateWindowedGcContent(c, w, 1, fraction: true))
         {
-            double gc = (double)(prefix[i + w] - prefix[i]) / w;
-            lo = Math.Min(lo, gc);
-            hi = Math.Max(hi, gc);
+            lo = Math.Min(lo, point.GcContent);
+            hi = Math.Max(hi, point.GcContent);
         }
 
-        return new GcReport((double)prefix[c.Length] / c.Length, lo, hi, lo < min || hi > max);
+        return new GcReport(c.AsSpan().CalculateGcFraction(), lo, hi, lo < min || hi > max);
     }
 
     #endregion
 
+    // ASCII-only case folding (as MrnaLinkerLibrary): ToUpperInvariant would map U+017F (long s) to 'S', and the message would then quote a character the caller never wrote.
     private static string Dna(string sequence, string paramName)
     {
-        string s = sequence.ToUpperInvariant().Replace('U', 'T');
-        foreach (char c in s)
-            if (c is not ('A' or 'C' or 'G' or 'T'))
+        var folded = new System.Text.StringBuilder(sequence.Length);
+        foreach (char c in sequence)
+        {
+            char u = c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
+            if (u == 'U') u = 'T';
+            if (u is not ('A' or 'C' or 'G' or 'T'))
                 throw new ArgumentException($"Character '{c}' is not A, C, G, T or U.", paramName);
-        return s;
+            folded.Append(u);
+        }
+
+        return folded.ToString();
     }
 }

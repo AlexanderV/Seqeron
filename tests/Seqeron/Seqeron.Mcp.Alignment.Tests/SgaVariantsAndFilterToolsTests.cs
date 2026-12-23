@@ -27,7 +27,7 @@ public class SgaVariantsAndFilterToolsTests
     public void ProcessSgaStringGraph_ReturnsTheVariantsFastaOfTheSmoothingRounds()
     {
         var (v, o, c) = Load();
-        var dto = AlignmentTools.ProcessSgaStringGraph(v, o, c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), smoothingRounds: c.GetProperty("rounds").GetInt32());
+        var dto = AlignmentTools.ProcessSgaStringGraph(v, o, c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), exactMode: false, smoothingRounds: c.GetProperty("rounds").GetInt32(), fullAssemble: false);
         Assert.Multiple(() =>
         {
             Assert.That(dto.VariantsFasta, Is.EqualTo(c.GetProperty("variants").GetString()));
@@ -41,7 +41,7 @@ public class SgaVariantsAndFilterToolsTests
     public void ProcessSgaStringGraph_WithoutSmoothing_VariantsFastaIsEmpty()
     {
         var (v, o, c) = Load();
-        var dto = AlignmentTools.ProcessSgaStringGraph(v, o, c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), simplify: true);
+        var dto = AlignmentTools.ProcessSgaStringGraph(v, o, c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), exactMode: false, simplify: true, smoothingRounds: 0, fullAssemble: false);
         Assert.That(dto.VariantsFasta, Is.Empty);
     }
 
@@ -52,8 +52,8 @@ public class SgaVariantsAndFilterToolsTests
         string asqg = "HT\tVN:i:1\tER:f:0\tOL:i:" + c.GetProperty("minOverlap").GetInt32() + "\tTE:i:0\n"
             + string.Concat(v.Select(x => $"VT\t{x.Id}\t{x.Sequence}\n"))
             + string.Concat(o.Select(x => $"ED\t{x.Id1} {x.Id2} {x.Start1} {x.End1} {x.Length1} {x.Start2} {x.End2} {x.Length2} {(x.IsReverse ? 1 : 0)} {x.NumDiffs}\n"));
-        var viaAsqg = AlignmentTools.ProcessSgaAsqg(asqg, smoothingRounds: c.GetProperty("rounds").GetInt32());
-        var direct = AlignmentTools.ProcessSgaStringGraph(v, o, 0, c.GetProperty("minOverlap").GetInt32(), hasTransitive: false, smoothingRounds: c.GetProperty("rounds").GetInt32());
+        var viaAsqg = AlignmentTools.ProcessSgaAsqg(asqg, exactMode: false, smoothingRounds: c.GetProperty("rounds").GetInt32(), fullAssemble: false);
+        var direct = AlignmentTools.ProcessSgaStringGraph(v, o, 0, c.GetProperty("minOverlap").GetInt32(), hasTransitive: false, exactMode: false, smoothingRounds: c.GetProperty("rounds").GetInt32(), fullAssemble: false);
         Assert.That(viaAsqg.Graph.VariantsFasta, Is.EqualTo(direct.VariantsFasta).And.Not.Empty);
     }
 

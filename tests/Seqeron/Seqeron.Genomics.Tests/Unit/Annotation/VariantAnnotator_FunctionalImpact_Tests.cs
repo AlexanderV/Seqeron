@@ -147,11 +147,11 @@ public class VariantAnnotator_FunctionalImpact_Tests
 
     #region PredictFunctionalImpact — coding indels (length rule)
 
-    // M6 — coding deletion ref "AC" alt "A" (Δ-1, not a multiple of 3): frameshift, HIGH. Src: VariationEffect.pm
+    // M6 — coding deletion ref "GA" alt "G" (Δ-1, not a multiple of 3): frameshift, HIGH. Src: VariationEffect.pm
     [Test]
     public void PredictFunctionalImpact_CodingDeletion_ReturnsFrameshiftHigh()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 106, "AC", "A", VariantAnnotator.VariantType.Deletion);
+        var variant = new VariantAnnotator.Variant("chr1", 106, "GA", "G", VariantAnnotator.VariantType.Deletion);
         var fi = VariantAnnotator.PredictFunctionalImpact(variant, CodingTranscript(), RefWindow, RefStart);
 
         Assert.Multiple(() =>
@@ -179,11 +179,11 @@ public class VariantAnnotator_FunctionalImpact_Tests
         });
     }
 
-    // M8 — coding deletion ref "ATTT" alt "A" (Δ-3, multiple of 3): inframe_deletion, MODERATE. Src: VariationEffect.pm
+    // M8 — coding deletion ref "GAAT" alt "G" (Δ-3, multiple of 3): inframe_deletion, MODERATE. Src: VariationEffect.pm
     [Test]
     public void PredictFunctionalImpact_InframeDeletion_ReturnsInframeDeletionModerate()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 106, "ATTT", "A", VariantAnnotator.VariantType.Deletion);
+        var variant = new VariantAnnotator.Variant("chr1", 106, "GAAT", "G", VariantAnnotator.VariantType.Deletion);
         var fi = VariantAnnotator.PredictFunctionalImpact(variant, CodingTranscript(), RefWindow, RefStart);
 
         Assert.Multiple(() =>

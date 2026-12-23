@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.ToDotBracket",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2089",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2177",
   "description": "Dot-bracket(-letter) rendering of a base-pair set, ViennaRNA vrna_db_from_ptable family assignment; inverse of parse_dot_bracket.",
   "inputSchema": {
     "type": "object",

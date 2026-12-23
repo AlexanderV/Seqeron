@@ -85,8 +85,12 @@ public class AssemblyToolsR21bTests
 
         var links = AlignmentTools.BuildScaffoldLinksFromPairs([a, b], pairs, 250, 25, minLinks: 1);
         Assert.That(links.Links.Select(l => l.Weight), Is.EqualTo(Core.BuildScaffoldLinksFromPairs([a, b], pairs.Select(p => (p.Read1, p.Read2)).ToList(), 250, 25, 1).Select(l => l.Weight)));
-        Assert.That(AlignmentTools.BuildScaffoldLinksFromPairs([a, b], pairs, 250, 25, minLinks: 1, placement: "bowtie2").Links.Select(l => l.Weight),
+        Assert.That(AlignmentTools.BuildScaffoldLinksFromPairs([a, b], pairs, 250, 25, minLinks: 1, placement: "sspace").Links.Select(l => l.Weight),
             Is.EqualTo(links.Links.Select(l => l.Weight)));
+        var bt2 = AlignmentTools.BuildScaffoldLinksFromPairs([a, b], pairs, 250, 25, minLinks: 1, placement: "bowtie2");
+        Assert.That(bt2.Links.Select(l => l.Weight), Is.EqualTo(Core.BuildScaffoldLinksFromPairs([a, b], pairs.Select(p => (p.Read1, p.Read2)).ToList(), 250, 25, 1,
+            placement: Core.ReadPlacementOptions.EndToEnd).Select(l => l.Weight)));
+        Assert.That((links.Links.Sum(l => l.Weight), bt2.Links.Sum(l => l.Weight)), Is.EqualTo((4, 4)));
         var old = AlignmentTools.BuildScaffoldLinksFromPairs([a, b], pairs, 250, 25, minLinks: 1, placement: "bowtie2-exhaustive");
         Assert.That(old.Links.Select(l => l.Weight), Is.EqualTo(Core.BuildScaffoldLinksFromPairs([a, b], pairs.Select(p => (p.Read1, p.Read2)).ToList(), 250, 25, 1,
             placement: Core.ReadPlacementOptions.Exhaustive).Select(l => l.Weight)));

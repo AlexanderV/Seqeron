@@ -2,8 +2,8 @@
 """S3.6, row R9: runs the hand-made single-site mutants of mutants_s36.py against the tests of the package (the method of analysis/s3/s35/run_s35_mutants.py: a worktree of the commit under test, built once; for every
 mutant the text of one source file is changed, the product is built WITH the repository's analyzers (a mutant that they reject is BUILD-FAIL and is repaired, never counted), the test project is built without them, the tests
 run, the file is restored).
-Stages: 1 the default tests of the namespace SuffixTree.Esa.Tests.S3.Collections; 2 the existing tests of the ingest and of the container reader and writer (the namespaces Ingest, External.Sesa*, Builder, Fuzz corruption sets: the
-edited existing members are covered by them too); 3 the Exhaustive fixture (CollectionExhaustiveTests), run only for a survivor of the earlier stages. A mutant is KILLED when a test fails or a run hangs past its timeout (`--blame-hang-timeout`: a hang is a kill); it SURVIVES when every stage passes.
+Stages: 1 the default tests of the namespace SuffixTree.Esa.Tests.S3.Collections; 2 the fast existing tests of the edited members (FastaReaderTests, FastaBuildTests, IngestOptionsTests, DocMapSectionTests, SesaFormatTests, SesaLayoutTests; the whole of Ingest, SesaFormat... is 2,044 tests and 8.5 minutes,
+too long for a mutant: the package-end stages run the existing tests of the edited code on the final head); 3 the Exhaustive fixture (CollectionExhaustiveTests), run only for a survivor of the earlier stages. A mutant is KILLED when a test fails or a run hangs past its timeout (`--blame-hang-timeout`: a hang is a kill); it SURVIVES when every stage passes.
 usage: python3 -I run_s36_mutants.py --worktree DIR --out table.tsv [--only A,B] [--worker K --workers N] [--stages 1,2,3] [--check]"""
 import os
 import re
@@ -17,7 +17,7 @@ from mutants_s36 import MUTANTS  # noqa: E402
 PRODUCT = 'src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj'
 PROJECT = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
 STAGE1 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.Collections&Category!=Exhaustive&Category!=Large&Category!=Measurement'
-STAGE2 = 'FullyQualifiedName~SuffixTree.Esa.Tests.Ingest|FullyQualifiedName~SuffixTree.Esa.Tests.External.Sesa|FullyQualifiedName~SuffixTree.Esa.Tests.Builder|FullyQualifiedName~SuffixTree.Esa.Tests.Api'
+STAGE2 = 'FullyQualifiedName~FastaReaderTests|FullyQualifiedName~FastaBuildTests|FullyQualifiedName~IngestOptionsTests|FullyQualifiedName~DocMapSectionTests|FullyQualifiedName~SesaFormatTests|FullyQualifiedName~SesaLayoutTests'
 STAGE3 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.Collections.CollectionExhaustiveTests'
 BLAME = {'1': '120s', '2': '600s', '3': '900s'}   # a test that runs longer than this is a hang (a mutant that loops for ever): the test host is stopped and the run counts as failed
 

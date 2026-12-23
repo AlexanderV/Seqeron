@@ -1056,13 +1056,22 @@ public record CopyNumberProbeDto(
 /// <summary>An exon interval (used by SV gene-overlap input).</summary>
 public record SvExonIntervalDto(int Start, int End);
 
-/// <summary>A gene model with exons used for SV functional annotation.</summary>
+/// <summary>
+/// A gene model (one transcript) used for SV functional annotation. Without <c>CdsStart</c> / <c>CdsEnd</c> it is
+/// treated as non-coding; <c>Strand</c> defaults to '+'.
+/// </summary>
 public record SvGeneInputDto(
     string GeneId,
     string Chromosome,
     int Start,
     int End,
-    IReadOnlyList<SvExonIntervalDto> Exons);
+    IReadOnlyList<SvExonIntervalDto> Exons,
+    char Strand = '+',
+    int? CdsStart = null,
+    int? CdsEnd = null,
+    int CdsPhase = 0,
+    bool CdsStartNotFound = false,
+    bool CdsEndNotFound = false);
 
 // ================================
 // StructuralVariantAnalyzer — tool result wrappers

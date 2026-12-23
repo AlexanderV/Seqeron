@@ -356,6 +356,16 @@ read2	163	chr1	200	40	30M5I15M	=	100	-150	ATGCATGCATGCATGCATGCATGCATGCATGCATGCAT
         Assert.That(SequenceIO.IsProperPair(99), Is.True);
     }
 
+    // SAM specification §1.4 FLAG bits 0x8, 0x20, 0x200.
+    [Test]
+    public void SamFlagChecks_MateAndQcBits()
+    {
+        Assert.That(new[] { SequenceIO.IsMateUnmapped(0x8), SequenceIO.IsMateReverse(0x20), SequenceIO.IsQcFail(0x200) },
+            Is.All.True);
+        Assert.That(new[] { SequenceIO.IsMateUnmapped(~0x8), SequenceIO.IsMateReverse(~0x20), SequenceIO.IsQcFail(~0x200) },
+            Is.All.False);
+    }
+
     [Test]
     public void SamFlagChecks_WorkCorrectly()
     {

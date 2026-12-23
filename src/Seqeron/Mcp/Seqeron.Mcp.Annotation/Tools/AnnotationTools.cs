@@ -719,7 +719,7 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,
@@ -3120,21 +3120,26 @@ public partial class AnnotationTools
 
     /// <summary>Annotate SVs with overlapping genes and exons and a coarse impact level.</summary>
     [McpServerTool(Name = "annotate_svs", Title = "SV — Annotate SVs", ReadOnly = true)]
-    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER). Pathogenicity is not assessed (isPathogenic is always false).")]
+    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP structural-variant consequence terms (strand, CDS and UTR aware; upstream / downstream within 5 kb) and IMPACT. A gene without cdsStart / cdsEnd is treated as non-coding. Pathogenicity is not assessed (isPathogenic is always false).")]
     public static AnnotateSvsResult AnnotateSvs(
         [Description("Structural variants to annotate")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Gene models with exon intervals")] IReadOnlyList<SvGeneInputDto> genes)
+        [Description("Gene models (one transcript each): exon intervals, strand, optional CDS bounds")] IReadOnlyList<SvGeneInputDto> genes)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(genes);
 
-        var geneInput = genes.Select(g =>
-            (g.GeneId, g.Chromosome, g.Start, g.End,
-             (IReadOnlyList<(int Start, int End)>)((g.Exons ?? Array.Empty<SvExonIntervalDto>())
-                 .Select(e => (e.Start, e.End)).ToList())));
+        var transcripts = genes.Select(g => new VariantAnnotator.Transcript(
+            g.GeneId, g.GeneId, g.GeneId, g.Chromosome, g.Start, g.End, g.Strand,
+            (g.Exons ?? Array.Empty<SvExonIntervalDto>()).Select(e => (e.Start, e.End)).ToList(),
+            Array.Empty<(int Start, int End)>(), g.CdsStart, g.CdsEnd)
+        {
+            CdsPhase = g.CdsPhase,
+            CdsStartNotFound = g.CdsStartNotFound,
+            CdsEndNotFound = g.CdsEndNotFound
+        });
 
         var annotations = StructuralVariantAnalyzer
-            .AnnotateSVs(variants.Select(FromDto), geneInput)
+            .AnnotateSVs(variants.Select(FromDto), transcripts)
             .Select(ToDto)
             .ToList();
         return new AnnotateSvsResult(annotations);
@@ -3350,11 +3355,12 @@ public partial class AnnotationTools
     [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'moderated-t-trend': the same with a prior variance that follows the mean (limma-trend), for log2 counts per million; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
-        [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
+        [Description("Threshold of |log2 fold change|: a filter on the estimates, or part of the tested hypothesis, see alternative")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
         [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
-        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none")
+        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none",
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3371,6 +3377,12 @@ public partial class AnnotationTools
         if (prior != TranscriptomeAnalyzer.FoldChangePrior.None && method != "negative-binomial")
             throw new ArgumentException("Only the method 'negative-binomial' shrinks fold changes.", nameof(foldChangeShrinkage));
 
+        var foldChangeAlternative = ToFoldChangeAlternative(alternative);
+        bool againstThreshold = foldChangeAlternative == TranscriptomeAnalyzer.FoldChangeAlternative.GreaterAbsolute;
+        if (foldChangeAlternative != TranscriptomeAnalyzer.FoldChangeAlternative.NotZero && method != "negative-binomial"
+            && !(againstThreshold && method.StartsWith("moderated-t", StringComparison.Ordinal)))
+            throw new ArgumentException($"The method '{method}' has no test with the alternative '{alternative}'.", nameof(alternative));
+
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
@@ -3378,10 +3390,12 @@ public partial class AnnotationTools
                 .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold, pseudocount).Select(ToDto),
             "moderated-t" or "moderated-t-trend" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedModerated(
-                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
+                    input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend",
+                    testAgainstThreshold: againstThreshold)
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior)
+                .FindDifferentiallyExpressedFromCounts(
+                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(

@@ -282,3 +282,8 @@ See Evidence document for full verification matrix.
 - [x] Inner AU/GU terminal penalty in MFE validated
 - [x] GGUC/CUGG 3-stack context implemented and tested
 - [x] Special GU closure detected in MFE from sequence context
+
+## Turner 1999 / parameter-file models (B12 request 3c, 2026-12-23)
+
+`CalculateLoopEnergy` / `LoopEvaluator` under `RnaEnergyParameters`: tests T99-004 and T99-006 of
+[RNA-STRUCT-001.md](RNA-STRUCT-001.md) §10.

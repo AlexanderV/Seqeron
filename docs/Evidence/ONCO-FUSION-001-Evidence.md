@@ -431,5 +431,22 @@ Numbers: 9 000 random cases (0-8999), 34 074 134 compared values, no difference:
 Iteration order: equal to the C++ program for 1, 13, 14, 29, 30, 1 000 and 100 000 elements with random and with small keys.
 
 - Limits of the oracle: it uses alignments that lie on their contig (beyond it Arriba reads outside of the coverage) and at most one record per exon, transcript identifier and gene (`std::sort` leaves the order of equal exons open). Arriba shrinks only one of several genes when it drops one of its six erroneous GENCODE transcripts; in GENCODE each belongs to one gene.
-- Not ported and not executed: `read_chimeric_alignments` (BAM). `Seqeron.Genomics.IO` has a reader for SAM text (`SequenceIO.Sam.cs`) and none for BAM or CRAM.
+- `read_chimeric_alignments` follows in WP18.
 - Provenance: `TestData/Oncology/{run17.sh,harness17.cpp,select17.py}`; `run_arriba_oracles.sh <arriba> <work> find_fusions` writes the stored file again (identical).
+
+## Audit round 2, WP18 (F91-F92)
+
+Sources opened (clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/arriba.cpp`, `options.{cpp,hpp}`, `read_chimeric_alignments.cpp`, `common.{cpp,hpp}`, `assembly.cpp`, `annotation.{cpp,t.hpp}`, `read_stats.cpp`, `filter_long_gap.cpp`, `filter_intragenic_both_exonic.cpp`, `Makefile`; htslib 1.22.1 `sam.c` (`sam_parse1`, `bam_endpos`), `htslib/sam.h`.
+
+- **F91 (A2-1, from SAM records to chimeric alignments):** `ReadArribaChimericAlignments` ports `read_chimeric_alignments` with `extract_read_through_alignment`, `is_tandem_duplication`, `clipped_sequence_is_adapter`, `is_clipped_at_correct_end`, `is_pristine_alignment`, `add_chimeric_alignment`, `disjoin_split_read_segments`, `remove_malformed_alignments` and `is_interesting_contig`.
+  It takes the records of `SequenceIO.ReadSam`; the reader has every field that is needed, nothing was added to it. BAM and CRAM have to be converted to SAM text.
+- **F92 (A2-1, the whole run):** `RunArriba` runs every stage in the order of `main()` with the options and defaults of `options.cpp`. Before, a caller had to know the order, the values that are passed from stage to stage and the counts of all reads.
+- Behaviour of the original that looks unintended (table in section 5.5 of the algorithm document) was executed, not only read: single-end fragments of a separate `Chimeric.out.sam` are all discarded by the second check (the oracle contains such cases); `make_annotation_index` crashed (SIGSEGV) on an input with fewer genes than contigs, so the generator makes more genes than contigs.
+
+Numbers: 6 001 cases (0-5999 and the worked example 1000000), 33 204 303 compared values, no difference. In the first 3 001 of them Arriba ends with one of its errors 97 times (29 missing contig sequences, 27 without normal reads, 41 without chimeric reads); the other 2 904 contain 172 196 events, 5 749 of them not discarded; 183 cases have a
+measured fragment length, 131 / 139 are detected as stranded / reversely stranded. Every filter that discards events is the final filter of some event; the rarest are `long_gap` (5) and `marginal_read_through` (3). Contig patterns: 22 named cases and 100 000 random ones (26 616 matches), equal to the original function.
+Speed: 2 000 000 records (260 MB of SAM text) are read and turned into fragments in 12.7 s, 5.4 s of it by `SequenceIO.ReadSam`; the stages take 0.6 s for 14 931 events.
+
+- Limits of the oracle: reads lie on their contigs; there are more genes than contigs (see above); no pair that is flagged as proper has its mates on two contigs. Input that Arriba reads with undefined behaviour is not compared (table in section 5.5 of the algorithm document).
+- Not executed: Arriba on BAM or CRAM files and on real sequencing data. Not ported: the rows of `fusions.tsv` with tags and protein domains (WP19).
+- Provenance: `TestData/Oncology/{run18.sh,harness18.cpp,select18.py}`, htslib 1.22.1, hat-trie 0.6.0 (the versions of Arriba's `Makefile`). The addresses of genes ascend as in `find_fusions` (WP17). `run_arriba_oracles.sh <arriba> <work> pipeline` writes the stored file again (identical).

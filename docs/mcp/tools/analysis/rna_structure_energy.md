@@ -23,7 +23,7 @@ the MFE structure equals the MFE.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1783](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1783) (`CalculateFreeEnergy`)
+- Source: [RnaSecondaryStructure.cs#L1850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1850) (`CalculateFreeEnergy`)
 - Algorithm: [RNA_Free_Energy.md](../../../algorithms/RnaStructure/RNA_Free_Energy.md)
 
 ## Input Schema
@@ -32,7 +32,8 @@ the MFE structure equals the MFE.
 |-----------|------|----------|-------------|
 | `rnaSequence` | string | Yes | RNA sequence (T read as U, case-insensitive) |
 | `dotBracket` | string | Yes | Structure of the same length using only `(`, `)` and `.` |
-| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 
@@ -49,8 +50,9 @@ the MFE structure equals the MFE.
 | 1001 | Only '(', ')' and '.' are allowed (pseudoknot-free structure). | dotBracket has another character |
 | 1001 | Dot-bracket must be balanced and as long as the sequence. | unbalanced or wrong length |
 | 1001 | Non-canonical pair ({i},{j}). | a paired position holds bases that cannot pair |
-| 1001 | Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; Turner 2004 prohibits hairpin loops of fewer than 3. | a hairpin loop of fewer than 3 nt |
+| 1001 | Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; the nearest-neighbour rules prohibit hairpin loops of fewer than 3. | a hairpin loop of fewer than 3 nt |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

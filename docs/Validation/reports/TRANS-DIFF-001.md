@@ -139,3 +139,12 @@ adjusted p-values of DESeq2 exactly when it gets its p-values.
 | Covariates, more than two groups | not implemented | `FitCountModel` with `CountModelDesign`; the two-group method calls it | DESeq2 1.42.0: median difference of a Wald p-value ≤ 4e-4 on 120 designs; PyDESeq2 ≤ 4e-4 for `~batch + condition` |
 | Contrasts, likelihood-ratio test | not implemented | `CountModel.WaldTest`, `LikelihoodRatioTest` | the same, statsmodels for the intercept-only model |
 | Fold-change shrinkage | not implemented | `ShrinkFoldChanges`, `foldChangePrior`, MCP `foldChangeShrinkage`; off by default | normal: DESeq2 `lfcShrink`; Cauchy: PyDESeq2 `lfc_shrink` (2e-6 for equal dispersions) |
+
+### Follow-up: genes for the trend, tests against a threshold, apeglm (2026-12-23)
+
+| Point | Before | Now | Reference |
+|-------|--------|-----|-----------|
+| Parametric dispersion trend | fitted to all genes; with many near-Poisson genes the median dispersion was 0.476 of that of DESeq2, 74 genes with p < 0.05 instead of 55 | without the genes below 1e-6: 0.796 and 55; the rest is the line search of DESeq2 | DESeq2 1.42.0; with exact gene-wise maxima every p-value within 0.002 on 13 designs |
+| Test against a fold-change threshold | not implemented; the threshold only filtered the estimates | `FoldChangeAlternative` in `WaldTest` and `FindDifferentiallyExpressedFromCounts`, `testAgainstThreshold` in `FindDifferentiallyExpressedModerated`; MCP `alternative` | DESeq2 `lfcThreshold`/`altHypothesis`, limma 3.58.1 `treat` |
+| s-values | checked against their definition | compared with apeglm: median difference 2e-4 on 120 designs | apeglm 1.24.0 |
+| `Counts_MatchDESeq2`, `Design_MatchesReferencePrograms` | standard errors and small p-values hardly tested | standard errors, ln p, likelihood at the dispersions of DESeq2 | DESeq2 1.42.0 |

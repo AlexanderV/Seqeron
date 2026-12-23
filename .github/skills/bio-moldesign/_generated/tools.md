@@ -56,6 +56,10 @@
 | `mrna_codon_design` | MolTools | `MrnaCodonStructure.Design` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_design.md) |
 | `mrna_codon_mfe` | MolTools | `MrnaCodonStructure.CalculateMfeNoDangles` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_mfe.md) |
 | `mrna_codon_score` | MolTools | `MrnaCodonStructure.CalculateObjective` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_score.md) |
+| `mrna_construct_assemble` | MolTools | `MrnaConstructAssembler.Assemble` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_assemble.md) |
+| `mrna_construct_gc_report` | MolTools | `MrnaConstructAssembler.AnalyzeGc` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_gc_report.md) |
+| `mrna_construct_junction_screen` | MolTools | `MrnaConstructAssembler.ScreenJunctions` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_junction_screen.md) |
+| `mrna_construct_verify_round_trip` | MolTools | `MrnaConstructAssembler.VerifyRoundTrip` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md) |
 | `mrna_degscore` | MolTools | `MrnaStability.CalculateDegScore` | [doc](../../../../docs/mcp/tools/moltools/mrna_degscore.md) |
 | `mrna_immunostim_profile` | MolTools | `MrnaImmunostim.Analyze` | [doc](../../../../docs/mcp/tools/moltools/mrna_immunostim_profile.md) |
 | `mrna_ivt_assess_linearization` | MolTools | `MrnaIvtTemplate.AssessLinearization` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
