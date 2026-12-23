@@ -18,8 +18,10 @@ Calculates the distance between two equal-length aligned sequences:
 
 - **Hamming** — raw count of differing sites.
 - **PDistance** — proportion of differing sites (`differences / comparable sites`).
-- **JukesCantor** (JC69) — `d = -3/4 · ln(1 - 4p/3)`; `+Infinity` when `p ≥ 0.75` (saturation).
-- **Kimura2Parameter** (K80) — `d = -1/2 · ln((1 - 2S - V) · √(1 - 2V))`, distinguishing transitions (S) from transversions (V); `+Infinity` at saturation.
+- **JukesCantor** (JC69) — `d = -3/4 · ln(1 - 4p/3)`; saturated when `p ≥ 0.75`.
+- **Kimura2Parameter** (K80) — `d = -1/2 · ln((1 - 2S - V) · √(1 - 2V))`, distinguishing transitions (S) from transversions (V); saturated when a logarithm argument is not positive.
+
+**Non-finite values.** JSON has no NaN/Infinity: a distance without a finite value is null, with status `undefined` (no comparable site, i.e. every column has a gap or non-ACGT base: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or `saturated` (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument).
 
 Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 
@@ -39,7 +41,8 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `distance` | number | The evolutionary distance (may be `+Infinity` at JC69/K2P saturation) |
+| `distance` | number \| null | The evolutionary distance; `null` when undefined or saturated |
+| `status` | string | `ok`, `undefined` (no comparable site) or `saturated` |
 
 ## Errors
 
@@ -62,10 +65,12 @@ Gaps (`-`) and non-standard/ambiguous bases are skipped; case is ignored.
 
 **Response:**
 ```json
-{ "distance": 0.13674 }
+{ "distance": 0.13674, "status": "ok" }
 ```
 
 One difference in 8 sites gives `p = 1/8`; the JC69 correction `-3/4·ln(5/6) ≈ 0.13674`.
+
+`AAAA` vs `CCCC` under JC69 returns `{ "distance": null, "status": "saturated" }`; `----` vs `NNNN` returns `{ "distance": null, "status": "undefined" }`.
 
 ## References
 

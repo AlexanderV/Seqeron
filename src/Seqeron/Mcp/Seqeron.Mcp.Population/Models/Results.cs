@@ -1,14 +1,19 @@
+using System.Text.Json.Serialization;
+
 namespace Seqeron.Mcp.Population.Tools;
+
+// A documented "null when undefined" member carries JsonIgnore(Condition = Never): the MCP serializer
+// (McpJsonUtilities.DefaultOptions) otherwise drops null properties, contradicting the declared output schema.
 
 // ================================
 // Allele Frequency
 // ================================
 
 /// <summary>Result of allele_frequencies operation.</summary>
-public record AlleleFrequenciesResult(double? MajorFreq, double? MinorFreq);
+public record AlleleFrequenciesResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? MajorFreq, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? MinorFreq);
 
 /// <summary>Result of minor_allele_frequency operation.</summary>
-public record MinorAlleleFrequencyResult(double? Maf);
+public record MinorAlleleFrequencyResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Maf);
 
 /// <summary>
 /// Genetic variant with allele frequency data. Mirrors
@@ -31,39 +36,43 @@ public record FilterVariantsByMafResult(IReadOnlyList<VariantItem> Items);
 // ================================
 
 /// <summary>Result of nucleotide_diversity operation.</summary>
-public record NucleotideDiversityResult(double? Pi);
+public record NucleotideDiversityResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Pi);
 
 /// <summary>Result of wattersons_theta operation.</summary>
-public record WattersonsThetaResult(double? Theta);
+public record WattersonsThetaResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Theta);
 
 /// <summary>Result of tajimas_d operation.</summary>
-public record TajimasDResult(double? TajimasD, double? PValueNormal, double? PValueBeta);
+public record TajimasDResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? TajimasD, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PValueNormal, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PValueBeta);
 
 /// <summary>Result of diversity_statistics operation.</summary>
 public record DiversityStatisticsResult(
-    double? NucleotideDiversity,
-    double? WattersonTheta,
-    double? TajimasD,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? NucleotideDiversity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? WattersonTheta,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? TajimasD,
     int SegregatingSites,
     int SampleSize,
-    double? HeterozygosityObserved,
-    double? HeterozygosityExpected,
-    double? HeterozygosityExpectedUnbiased,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityObserved,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpected,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpectedUnbiased,
     int AnalyzedSites);
 
 // ================================
 // Hardy-Weinberg
 // ================================
 
-/// <summary>Result of hardy_weinberg_test operation.</summary>
+/// <summary>
+/// Result of hardy_weinberg_test operation (major = A, minor = a). The member names are spelled out because
+/// the MCP serializer binds names case-insensitively: members named after AA / Aa / aa differ only by letter
+/// case and made the server fail at start-up.
+/// </summary>
 public record HardyWeinbergTestResult(
     string VariantId,
-    int ObservedAA,
-    int ObservedAa,
-    int Observedaa,
-    double ExpectedAA,
-    double ExpectedAa,
-    double Expectedaa,
+    int ObservedHomozygousMajor,
+    int ObservedHeterozygous,
+    int ObservedHomozygousMinor,
+    double ExpectedHomozygousMajor,
+    double ExpectedHeterozygous,
+    double ExpectedHomozygousMinor,
     double ChiSquare,
     double PValue,
     bool InEquilibrium);
@@ -79,7 +88,7 @@ public record AlleleItem(double AlleleFreq, int SampleSize);
 public record PopulationItem(string PopulationId, IReadOnlyList<AlleleItem> Variants);
 
 /// <summary>Result of fst operation.</summary>
-public record FstResult(double? Fst);
+public record FstResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fst);
 
 /// <summary>Result of pairwise_fst operation.</summary>
 public record PairwiseFstResult(
@@ -97,9 +106,9 @@ public record VariantDataItem(
 
 /// <summary>Result of f_statistics operation.</summary>
 public record FStatisticsResult(
-    double? Fst,
-    double? Fis,
-    double? Fit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fis,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Fit,
     string Population1,
     string Population2);
 
@@ -114,11 +123,11 @@ public record GenotypePairItem(int Geno1, int Geno2);
 public record LinkageDisequilibriumResult(
     string Variant1,
     string Variant2,
-    double? DPrime,
-    double? RSquared,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? DPrime,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RSquared,
     double Distance,
-    double? D,
-    double? HaplotypeRSquared);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? D,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HaplotypeRSquared);
 
 /// <summary>Variant with positional and per-individual genotype data.</summary>
 public record VariantGenotypesItem(
@@ -144,7 +153,7 @@ public record HaplotypeBlocksResult(IReadOnlyList<HaplotypeBlockItem> Items);
 // ================================
 
 /// <summary>Result of integrated_haplotype_score operation.</summary>
-public record IhsResult(double? Ihs);
+public record IhsResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihs);
 
 /// <summary>Per-region input for scan_selection_signals.</summary>
 public record RegionItem(
@@ -162,7 +171,7 @@ public record SelectionSignalItem(
     int End,
     double Score,
     string TestType,
-    double? PValue,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PValue,
     string Interpretation);
 
 /// <summary>Result of scan_selection_signals operation.</summary>
@@ -190,7 +199,7 @@ public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items
 public record RohSegmentItem(int Start, int End);
 
 /// <summary>Result of inbreeding_from_roh operation.</summary>
-public record InbreedingFromRohResult(double? InbreedingCoefficient);
+public record InbreedingFromRohResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? InbreedingCoefficient);
 
 /// <summary>Per-position genotype call for runs_of_homozygosity input.</summary>
 public record GenotypePositionItem(int Position, int Genotype);

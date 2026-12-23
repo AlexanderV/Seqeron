@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculatePairwiseDistance",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223",
-  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model.",
+  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model. JSON has no NaN/Infinity: a distance without a finite value is null, with status \"undefined\" (no comparable site, i.e. every column has a gap or non-ACGT base: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or \"saturated\" (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,9 +24,27 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "distance": { "type": "number", "description": "The evolutionary distance (may be +Infinity at JC69/K2P saturation)." }
+      "distance": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The evolutionary distance; null when undefined or saturated."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "undefined",
+          "saturated"
+        ],
+        "description": "ok, undefined (no comparable site) or saturated."
+      }
     },
-    "required": ["distance"]
+    "required": [
+      "distance",
+      "status"
+    ]
   },
   "errors": [
     { "code": 1001, "message": "First sequence cannot be null" },
@@ -37,13 +55,51 @@
   "examples": [
     {
       "name": "Hamming: two mismatches",
-      "input": { "seq1": "ACGTACGT", "seq2": "TCGTACGA", "method": "Hamming" },
-      "output": { "distance": 2 }
+      "input": {
+        "seq1": "ACGTACGT",
+        "seq2": "TCGTACGA",
+        "method": "Hamming"
+      },
+      "output": {
+        "distance": 2,
+        "status": "ok"
+      }
     },
     {
       "name": "Jukes-Cantor: p = 1/8",
-      "input": { "seq1": "ACGTACGT", "seq2": "TCGTACGT", "method": "JukesCantor" },
-      "output": { "distance": 0.13674 }
+      "input": {
+        "seq1": "ACGTACGT",
+        "seq2": "TCGTACGT",
+        "method": "JukesCantor"
+      },
+      "output": {
+        "distance": 0.13674,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "Saturated: every site differs under Jukes-Cantor",
+      "input": {
+        "seq1": "AAAA",
+        "seq2": "CCCC",
+        "method": "JukesCantor"
+      },
+      "output": {
+        "distance": null,
+        "status": "saturated"
+      }
+    },
+    {
+      "name": "Undefined: no comparable site",
+      "input": {
+        "seq1": "----",
+        "seq2": "NNNN",
+        "method": "PDistance"
+      },
+      "output": {
+        "distance": null,
+        "status": "undefined"
+      }
     }
   ]
 }

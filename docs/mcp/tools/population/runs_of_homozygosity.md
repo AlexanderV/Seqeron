@@ -55,41 +55,54 @@ Finds ROH on one chromosome of one individual (positions need not be pre-sorted)
 
 ## Examples
 
-### Example 1: One uninterrupted run of 100 homozygous SNPs
+### Example 1: One uninterrupted run (consecutive method)
 
 **User Prompt:**
-> Find ROH in 100 homozygous SNPs spaced 20 kb apart.
+> Find ROH in 5 homozygous SNPs spaced 20 kb apart, at least 5 SNPs and 80 kb.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "runs_of_homozygosity",
   "arguments": {
-    "genotypes": [ { "position": 0, "genotype": 0 }, "…", { "position": 1980000, "genotype": 0 } ],
-    "minSnps": 50,
-    "minLength": 1000000
+    "genotypes": [
+      {"position": 0, "genotype": 0},
+      {"position": 20000, "genotype": 0},
+      {"position": 40000, "genotype": 0},
+      {"position": 60000, "genotype": 0},
+      {"position": 80000, "genotype": 0}
+    ],
+    "method": "consecutive",
+    "minSnps": 5,
+    "minLength": 80000
   }
 }
 ```
 
 **Response:**
 ```json
-{ "items": [{ "start": 0, "end": 1980000, "snpCount": 100 }] }
+{ "items": [{ "start": 0, "end": 80000, "snpCount": 5 }] }
 ```
 
-100 SNPs span 1.98 Mb ≥ 1 Mb and ≥ 50 SNPs → one run.
+5 SNPs span 80 kb, meeting both minima: one run.
 
 ### Example 2: Run shorter than minSnps → no runs
 
 **User Prompt:**
-> 20 homozygous SNPs with minSnps = 100.
+> The same SNPs with minSnps = 100.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "runs_of_homozygosity",
   "arguments": {
-    "genotypes": [ { "position": 0, "genotype": 0 }, "…", { "position": 380000, "genotype": 0 } ],
+    "genotypes": [
+      {"position": 0, "genotype": 0},
+      {"position": 20000, "genotype": 0},
+      {"position": 40000, "genotype": 0},
+      {"position": 60000, "genotype": 0},
+      {"position": 80000, "genotype": 0}
+    ],
     "minSnps": 100
   }
 }

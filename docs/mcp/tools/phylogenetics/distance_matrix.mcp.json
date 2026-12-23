@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199",
-  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences.",
+  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences. A pair without a finite distance is null in the matrix and listed once in nonFinitePairs (row < column, zero-based) as \"undefined\" (no comparable site) or \"saturated\" (JC69/K80); JSON has no NaN/Infinity.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,11 +30,48 @@
     "properties": {
       "matrix": {
         "type": "array",
-        "items": { "type": "array", "items": { "type": "number" } },
-        "description": "Symmetric n×n distance matrix; diagonal is zero."
+        "items": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "Symmetric n×n distance matrix; diagonal is zero; null where the distance is undefined or saturated."
+      },
+      "nonFinitePairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "row": {
+              "type": "integer"
+            },
+            "column": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "saturated"
+              ]
+            }
+          },
+          "required": [
+            "row",
+            "column",
+            "status"
+          ]
+        }
       }
     },
-    "required": ["matrix"]
+    "required": [
+      "matrix",
+      "nonFinitePairs"
+    ]
   },
   "errors": [
     { "code": 1001, "message": "At least one aligned sequence is required" },
@@ -44,13 +81,86 @@
   "examples": [
     {
       "name": "Hamming distances of three 4-mers",
-      "input": { "alignedSequences": ["AAAA", "AAAC", "CCCC"], "method": "Hamming" },
-      "output": { "matrix": [[0, 1, 4], [1, 0, 3], [4, 3, 0]] }
+      "input": {
+        "alignedSequences": [
+          "AAAA",
+          "AAAC",
+          "CCCC"
+        ],
+        "method": "Hamming"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            1,
+            4
+          ],
+          [
+            1,
+            0,
+            3
+          ],
+          [
+            4,
+            3,
+            0
+          ]
+        ],
+        "nonFinitePairs": []
+      }
     },
     {
       "name": "p-distance of a single mismatch in 8 sites",
-      "input": { "alignedSequences": ["ACGTACGT", "TCGTACGT"], "method": "PDistance" },
-      "output": { "matrix": [[0, 0.125], [0.125, 0]] }
+      "input": {
+        "alignedSequences": [
+          "ACGTACGT",
+          "TCGTACGT"
+        ],
+        "method": "PDistance"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            0.125
+          ],
+          [
+            0.125,
+            0
+          ]
+        ],
+        "nonFinitePairs": []
+      }
+    },
+    {
+      "name": "Saturated pair under Jukes-Cantor",
+      "input": {
+        "alignedSequences": [
+          "AAAA",
+          "CCCC"
+        ],
+        "method": "JukesCantor"
+      },
+      "output": {
+        "matrix": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        "nonFinitePairs": [
+          {
+            "row": 0,
+            "column": 1,
+            "status": "saturated"
+          }
+        ]
+      }
     }
   ]
 }

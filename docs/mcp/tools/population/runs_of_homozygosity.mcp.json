@@ -147,18 +147,40 @@
   ],
   "examples": [
     {
-      "name": "One uninterrupted run of 100 homozygous SNPs at 20 kb spacing",
+      "name": "Five homozygous SNPs at 20 kb spacing (consecutive runs)",
       "input": {
-        "genotypes": "[100 entries {position: i*20000, genotype: 0}]",
-        "minSnps": 50,
-        "minLength": 1000000
+        "genotypes": [
+          {
+            "position": 0,
+            "genotype": 0
+          },
+          {
+            "position": 20000,
+            "genotype": 0
+          },
+          {
+            "position": 40000,
+            "genotype": 0
+          },
+          {
+            "position": 60000,
+            "genotype": 0
+          },
+          {
+            "position": 80000,
+            "genotype": 0
+          }
+        ],
+        "method": "consecutive",
+        "minSnps": 5,
+        "minLength": 80000
       },
       "output": {
         "items": [
           {
             "start": 0,
-            "end": 1980000,
-            "snpCount": 100
+            "end": 80000,
+            "snpCount": 5
           }
         ]
       }
@@ -166,7 +188,28 @@
     {
       "name": "Run shorter than minSnps → no runs",
       "input": {
-        "genotypes": "[20 entries {position: i*20000, genotype: 0}]",
+        "genotypes": [
+          {
+            "position": 0,
+            "genotype": 0
+          },
+          {
+            "position": 20000,
+            "genotype": 0
+          },
+          {
+            "position": 40000,
+            "genotype": 0
+          },
+          {
+            "position": 60000,
+            "genotype": 0
+          },
+          {
+            "position": 80000,
+            "genotype": 0
+          }
+        ],
         "minSnps": 100
       },
       "output": {

@@ -15,8 +15,8 @@ public class PopulationTools
 
     #region PopulationGeneticsAnalyzer
 
-    // JSON has no NaN: an undefined statistic is returned as null.
-    private static double? NullIfNaN(double value) => double.IsNaN(value) ? null : value;
+    // JSON has no NaN / Infinity: an undefined (NaN) or overflowing statistic is returned as null.
+    private static double? NullIfNotFinite(double value) => double.IsFinite(value) ? value : null;
 
     // -------- Allele Frequency --------
 
@@ -36,7 +36,7 @@ public class PopulationTools
 
         var (major, minor) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(
             homozygousMajor, heterozygous, homozygousMinor);
-        return new AlleleFrequenciesResult(NullIfNaN(major), NullIfNaN(minor));
+        return new AlleleFrequenciesResult(NullIfNotFinite(major), NullIfNotFinite(minor));
     }
 
     [McpServerTool(Name = "minor_allele_frequency", Title = "Population — Minor Allele Frequency", ReadOnly = true)]
@@ -45,7 +45,7 @@ public class PopulationTools
         [Description("Genotype vector with values in {0,1,2}; negative = missing.")] int[] genotypes)
     {
         var maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
-        return new MinorAlleleFrequencyResult(NullIfNaN(maf));
+        return new MinorAlleleFrequencyResult(NullIfNotFinite(maf));
     }
 
     [McpServerTool(Name = "filter_variants_by_maf", Title = "Population — Filter Variants by MAF", ReadOnly = true)]
@@ -78,7 +78,7 @@ public class PopulationTools
     {
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs);
-        return new NucleotideDiversityResult(NullIfNaN(pi));
+        return new NucleotideDiversityResult(NullIfNotFinite(pi));
     }
 
     [McpServerTool(Name = "wattersons_theta", Title = "Population — Watterson's θ", ReadOnly = true)]
@@ -90,11 +90,11 @@ public class PopulationTools
     {
         var theta = PopulationGeneticsAnalyzer.CalculateWattersonTheta(
             segregatingSites, sampleSize, sequenceLength);
-        return new WattersonsThetaResult(NullIfNaN(theta));
+        return new WattersonsThetaResult(NullIfNotFinite(theta));
     }
 
     [McpServerTool(Name = "tajimas_d", Title = "Population — Tajima's D", ReadOnly = true)]
-    [Description("Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero).")]
+    [Description("Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero), or when a value exceeds the double range.")]
     public static TajimasDResult TajimasD(
         [Description("k̂ — average number of pairwise differences between sequences (NOT per-site).")] double averagePairwiseDifferences,
         [Description("Number of segregating sites S.")] int segregatingSites,
@@ -102,7 +102,7 @@ public class PopulationTools
     {
         var test = PopulationGeneticsAnalyzer.TestTajimasD(
             averagePairwiseDifferences, segregatingSites, sampleSize);
-        return new TajimasDResult(NullIfNaN(test.D), NullIfNaN(test.PValueNormal), NullIfNaN(test.PValueBeta));
+        return new TajimasDResult(NullIfNotFinite(test.D), NullIfNotFinite(test.PValueNormal), NullIfNotFinite(test.PValueBeta));
     }
 
     [McpServerTool(Name = "diversity_statistics", Title = "Population — Diversity Statistics", ReadOnly = true)]
@@ -113,14 +113,14 @@ public class PopulationTools
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
         var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs);
         return new DiversityStatisticsResult(
-            NucleotideDiversity: NullIfNaN(s.NucleotideDiversity),
-            WattersonTheta: NullIfNaN(s.WattersonTheta),
-            TajimasD: NullIfNaN(s.TajimasD),
+            NucleotideDiversity: NullIfNotFinite(s.NucleotideDiversity),
+            WattersonTheta: NullIfNotFinite(s.WattersonTheta),
+            TajimasD: NullIfNotFinite(s.TajimasD),
             SegregatingSites: s.SegregratingSites,
             SampleSize: s.SampleSize,
-            HeterozygosityObserved: NullIfNaN(s.HeterozygosityObserved),
-            HeterozygosityExpected: NullIfNaN(s.HeterozygosityExpected),
-            HeterozygosityExpectedUnbiased: NullIfNaN(s.HeterozygosityExpectedUnbiased),
+            HeterozygosityObserved: NullIfNotFinite(s.HeterozygosityObserved),
+            HeterozygosityExpected: NullIfNotFinite(s.HeterozygosityExpected),
+            HeterozygosityExpectedUnbiased: NullIfNotFinite(s.HeterozygosityExpectedUnbiased),
             AnalyzedSites: s.AnalyzedSites);
     }
 
@@ -130,9 +130,9 @@ public class PopulationTools
     [Description("Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p, as PLINK --hardy.")]
     public static HardyWeinbergTestResult HardyWeinbergTest(
         [Description("Variant identifier.")] string variantId,
-        [Description("Observed homozygous-AA count.")] int observedAA,
-        [Description("Observed heterozygous-Aa count.")] int observedAa,
-        [Description("Observed homozygous-aa count.")] int observedaa,
+        [Description("Observed homozygous-major (AA) count.")] int observedHomozygousMajor,
+        [Description("Observed heterozygous (Aa) count.")] int observedHeterozygous,
+        [Description("Observed homozygous-minor (aa) count.")] int observedHomozygousMinor,
         [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
         [Description("P-value method: chisquare (default), exact or midp. chiSquare is reported for every method.")] string method = "chisquare")
     {
@@ -145,7 +145,8 @@ public class PopulationTools
         };
 
         var r = PopulationGeneticsAnalyzer.TestHardyWeinberg(
-            variantId, observedAA, observedAa, observedaa, significanceLevel, hweMethod);
+            variantId, observedHomozygousMajor, observedHeterozygous, observedHomozygousMinor,
+            significanceLevel, hweMethod);
         return new HardyWeinbergTestResult(
             r.VariantId, r.ObservedAA, r.ObservedAa, r.Observedaa,
             r.ExpectedAA, r.ExpectedAa, r.Expectedaa,
@@ -164,7 +165,7 @@ public class PopulationTools
         var p1 = population1.Select(a => (a.AlleleFreq, a.SampleSize));
         var p2 = population2.Select(a => (a.AlleleFreq, a.SampleSize));
         var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2, ParseFstEstimator(estimator));
-        return new FstResult(NullIfNaN(fst));
+        return new FstResult(NullIfNotFinite(fst));
     }
 
     [McpServerTool(Name = "pairwise_fst", Title = "Population — Pairwise Fst Matrix", ReadOnly = true)]
@@ -187,7 +188,7 @@ public class PopulationTools
         {
             var row = new double?[n];
             for (int j = 0; j < n; j++)
-                row[j] = NullIfNaN(matrix[i, j]);
+                row[j] = NullIfNotFinite(matrix[i, j]);
             rows.Add(row);
         }
 
@@ -212,7 +213,7 @@ public class PopulationTools
         var data = variantData.Select(v =>
             (v.HetObs1, v.N1, v.HetObs2, v.N2, v.AlleleFreq1, v.AlleleFreq2));
         var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data, fEstimator);
-        return new FStatisticsResult(NullIfNaN(r.Fst), NullIfNaN(r.Fis), NullIfNaN(r.Fit), r.Population1, r.Population2);
+        return new FStatisticsResult(NullIfNotFinite(r.Fst), NullIfNotFinite(r.Fis), NullIfNotFinite(r.Fit), r.Population1, r.Population2);
     }
 
     private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string estimator) => estimator switch
@@ -235,8 +236,8 @@ public class PopulationTools
         var pairs = genotypes.Select(g => (g.Geno1, g.Geno2));
         var ld = PopulationGeneticsAnalyzer.CalculateLD(variant1Id, variant2Id, pairs, distance);
         return new LinkageDisequilibriumResult(
-            ld.Variant1, ld.Variant2, NullIfNaN(ld.DPrime), NullIfNaN(ld.RSquared), ld.Distance,
-            NullIfNaN(ld.D), NullIfNaN(ld.HaplotypeRSquared));
+            ld.Variant1, ld.Variant2, NullIfNotFinite(ld.DPrime), NullIfNotFinite(ld.RSquared), ld.Distance,
+            NullIfNotFinite(ld.D), NullIfNotFinite(ld.HaplotypeRSquared));
     }
 
     [McpServerTool(Name = "haplotype_blocks", Title = "Population — Haplotype Blocks", ReadOnly = true)]
@@ -281,7 +282,7 @@ public class PopulationTools
         [Description("Genomic positions corresponding to ehh0/ehh1 entries.")] int[] positions)
     {
         var ihs = PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions);
-        return new IhsResult(NullIfNaN(ihs));
+        return new IhsResult(NullIfNotFinite(ihs));
     }
 
     [McpServerTool(Name = "scan_selection_signals", Title = "Population — Scan Selection Signals", ReadOnly = true)]
@@ -296,7 +297,7 @@ public class PopulationTools
         var signals = PopulationGeneticsAnalyzer
             .ScanForSelection(input, tajimaDThreshold, fstThreshold, ihsThreshold)
             .Select(s => new SelectionSignalItem(
-                s.Region, s.Start, s.End, s.Score, s.TestType, NullIfNaN(s.PValue), s.Interpretation))
+                s.Region, s.Start, s.End, s.Score, s.TestType, NullIfNotFinite(s.PValue), s.Interpretation))
             .ToList();
         return new ScanSelectionSignalsResult(signals);
     }
@@ -338,7 +339,7 @@ public class PopulationTools
     {
         var segs = rohSegments.Select(s => (s.Start, s.End));
         var f = PopulationGeneticsAnalyzer.CalculateInbreedingFromROH(segs, genomeLength);
-        return new InbreedingFromRohResult(NullIfNaN(f));
+        return new InbreedingFromRohResult(NullIfNotFinite(f));
     }
 
     [McpServerTool(Name = "runs_of_homozygosity", Title = "Population — Runs of Homozygosity", ReadOnly = true)]
