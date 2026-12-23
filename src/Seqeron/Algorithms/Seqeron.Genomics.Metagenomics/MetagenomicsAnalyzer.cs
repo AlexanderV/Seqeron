@@ -1777,7 +1777,9 @@ public static partial class MetagenomicsAnalyzer
     /// sample has abundance 0): log2(mean2/mean1), the Welch (1947) t-test p-value of R <c>t.test</c>
     /// (<see cref="StatisticsHelper.WelchTTestPValueOrLimit"/>: 1 with fewer than two samples in a condition; for
     /// essentially constant data 1 for equal and 0 for different means) and its Benjamini–Hochberg adjustment over
-    /// all taxa. Abundances are tested as supplied (no normalization).
+    /// all taxa. Abundances are tested as supplied (no normalization); see
+    /// <see cref="DifferentialAbundanceOptions"/> for total-sum scaling and the centred log-ratio, and
+    /// <see cref="AnalyzeDifferentialAbundanceAldex2"/> for ALDEx2.
     /// </summary>
     /// <param name="condition1Samples">Taxon abundances of each sample of condition 1.</param>
     /// <param name="condition2Samples">Taxon abundances of each sample of condition 2.</param>
@@ -1821,15 +1823,31 @@ public static partial class MetagenomicsAnalyzer
 
         var (taxa, values) = AlignProfiles(c1.Concat(c2).ToList());
 
+        return TestTaxa(taxa, values, c1.Count, (values1, values2) =>
+        {
+            double mean1 = StatisticsHelper.RMean(values1);
+            double mean2 = StatisticsHelper.RMean(values2);
+            return mean1 == 0 && mean2 == 0 ? 0.0 : Math.Log2(mean2) - Math.Log2(mean1);
+        }, alternative, pValueThreshold, useAdjustedPValue);
+    }
+
+    // Welch test and Benjamini-Hochberg adjustment per taxon; the first `first` values of a taxon are condition 1.
+    private static IReadOnlyList<DifferentialTaxon> TestTaxa(
+        List<string> taxa,
+        List<double[]> values,
+        int first,
+        Func<IReadOnlyList<double>, IReadOnlyList<double>, double> log2Difference,
+        TestAlternative alternative,
+        double pValueThreshold,
+        bool useAdjustedPValue)
+    {
         var tests = new List<(double Log2FoldChange, double PValue)>(taxa.Count);
         foreach (var vector in values)
         {
-            var values1 = new ArraySegment<double>(vector, 0, c1.Count);
-            var values2 = new ArraySegment<double>(vector, c1.Count, c2.Count);
-            double mean1 = StatisticsHelper.RMean(values1);
-            double mean2 = StatisticsHelper.RMean(values2);
-            double log2FoldChange = mean1 == 0 && mean2 == 0 ? 0.0 : Math.Log2(mean2) - Math.Log2(mean1);
-            tests.Add((log2FoldChange, StatisticsHelper.WelchTTestPValueOrLimit(values1, values2, alternative)));
+            var values1 = new ArraySegment<double>(vector, 0, first);
+            var values2 = new ArraySegment<double>(vector, first, vector.Length - first);
+            tests.Add((log2Difference(values1, values2),
+                StatisticsHelper.WelchTTestPValueOrLimit(values1, values2, alternative)));
         }
 
         var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());

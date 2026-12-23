@@ -158,3 +158,10 @@ Where this section and the text above differ, this section holds (the 2026-06-13
 - LEfSe `lefse/lefse.py` (SegataLab/lefse master) was looked at: it screens with R `kruskal.test` and uses an LDA score; it is not the method this unit cites and is not implemented.
 - Reference run (`tools/review/oracles/B17/taxa_oracle.py`, SciPy 1.18.1): documentation example auto/exact p = 0.1111111111111111, asymptotic 0.11134688653314041 (cc) / 0.0864107329737; [1,2,3] vs [10,11,12] 0.1 (asymptotic 0.0809); [1,2,3,4] vs [10..13] 2/70; Welch [1,2,3] vs [4,5,6] 0.021311641128756713 (the previous normal tail gave 0.00023862762935134008).
 - Sweep of 3000 random samples (sizes 1–15, with and without ties) against SciPy: U identical; Mann–Whitney p relative difference ≤ 5.5e-12 over 17996 method/correction combinations (4 combinations where SciPy returns NaN for all-tied data give p = 1 here); Welch p ≤ 3.5e-14.
+
+### ALDEx2 and compositional transforms (campaign B17, WP17)
+
+- Opened: ALDEx2 1.34.0 (Bioconductor) `R/{clr_function,rdirichlet,iqlr_features,clr_ttest,stats.fast,clr_effect,aldex,aldex-scaleSim}.r`; `zCompositions::cmultRepl` (printed from the installed package); Fernandes et al. 2013/2014 are cited from the package (papers not re-opened).
+- Oracles: `tools/review/oracles/B17/aldex2_oracle.R` (with `aldex2_driver.cs`), `aldex2_fixtures.R`; CLR values from `skbio.stats.composition.clr(x + 0.5) / ln 2`.
+- ALDEx2 behaviour reproduced: `gamma` ignores `denom`; without ties in a Monte-Carlo instance the paired test ranks a zero difference with the others (`psignrank`), otherwise `wilcox.test` (zeros dropped, normal approximation).
+

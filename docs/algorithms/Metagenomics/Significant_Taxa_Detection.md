@@ -68,6 +68,16 @@ and the two-tailed p-value of the normal approximation is `p = 2·(1 − Φ(z))`
 
 `AnalyzeDifferentialAbundance` (and its projection `DifferentialAbundance`) reports per taxon `log2(mean2/mean1)` (±∞ when the taxon is absent from one condition, 0 when absent from both), the Welch t-test p-value exactly as R `t.test` (Student t tail with Welch–Satterthwaite degrees of freedom) [7], and the BH adjusted p-value [5]. A taxon is significant when the p-value (raw by default, adjusted with `useAdjustedPValue`) is below the threshold and `|log2FC| > 1` (a two-fold change; library convention). Where R's `t.test` stops, the value is: fewer than two samples in a condition → 1; essentially constant data → 1 for equal means, 0 for different means (the latter is `scipy.stats.ttest_ind(equal_var=False)`). Abundances are tested as supplied (no normalization or transformation).
 
+### 2.7 Normalisation and compositional methods
+
+Abundance profiles are compositions: only ratios between taxa are informative [3]. Three options extend the mean-based analysis; the default stays "as supplied".
+
+- **Total-sum scaling** (`DifferentialAbundanceOptions.Transform = TotalSumScaling`): every sample is divided by its total over all taxa of the study; the effect is log2(mean2/mean1) of relative abundances.
+- **Centred log-ratio** (`CentredLogRatio`): `log2(x + pseudocount) − mean_taxa log2(x + pseudocount)` per sample (Aitchison 1986; `skbio.stats.composition.clr`/ln 2), pseudocount 0.5 by default; the effect is `mean(clr2) − mean(clr1)`; Welch test and BH as above.
+- **ALDEx2** (`AnalyzeDifferentialAbundanceAldex2`, Fernandes et al. 2013/2014; port of Bioconductor ALDEx2 1.34.0): integer counts; `mc` Dirichlet(counts + 0.5) instances per sample; log2 ratio to the geometric mean of the denominator features (`all`, `iqlr`, `zero`, `lvha` with `zCompositions` CZM zero replacement, `median`, or a user set), or a scale model (`Gamma`, or own `ScaleSamples`), which replaces the denominator; per instance Welch's t and the Wilcoxon rank-sum test (paired: paired t and signed rank) with one-sided p doubled and BH-adjusted per direction; `we.ep`, `we.eBH`, `wi.ep`, `wi.eBH` are the smaller of the two directional means; `aldex.effect` gives rab, diff.btw, diff.win, effect, its 95 % interval and overlap. Differences are condition 2 − condition 1 (factor order of the conditions).
+
+ALDEx2 is a Monte-Carlo method: the port uses its own generator (Marsaglia–Tsang gamma), so values reproduce per seed and agree with R within R's own run-to-run spread. `aldex.glm` / `aldex.kw` (more than two conditions or covariates) are not part of this two-condition API.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -129,6 +139,7 @@ and the two-tailed p-value of the normal approximation is `p = 2·(1 − Φ(z))`
 - `MetagenomicsAnalyzer.MannWhitneyU(group1, group2, useContinuityCorrection, method)`: delegates to `StatisticsHelper.MannWhitneyUTest`.
 - `MetagenomicsAnalyzer.FindSignificantTaxa(profiles, groups, pThreshold, useContinuityCorrection, method, useAdjustedPValue)`.
 - `MetagenomicsAnalyzer.DifferentialAbundance` / `AnalyzeDifferentialAbundance`; MCP tool `differential_abundance`.
+- `MetagenomicsAnalyzer.TransformAbundances`, `AnalyzeDifferentialAbundanceAldex2` (`MetagenomicsAnalyzer.Compositional.cs`); MCP tool `differential_abundance_aldex2`.
 
 ### 5.2 Current Behavior
 
@@ -154,7 +165,7 @@ Matches `scipy.stats.mannwhitneyu` (two-sided; auto, exact, asymptotic; with and
 
 ### 6.2 Limitations
 
-Two-group comparison only; no covariates; no normalization, and neither test accounts for the compositional structure of microbiome data [3].
+Two-group comparison only; no covariates; by default no normalization; `FindSignificantTaxa` takes abundances as supplied (normalise them with `TransformAbundances`), and the plain Welch analysis does not account for the compositional structure of microbiome data [3] unless a transform or ALDEx2 (§2.7) is chosen.
 
 ## 7. Examples and Related Material
 

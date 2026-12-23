@@ -28,6 +28,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "core_gene_clusters",
         "core_genome_alignment",
         "differential_abundance",
+        "differential_abundance_aldex2",
         "estimate_bin_quality",
         "estimate_bracken_abundance",
         "find_genome_specific_genes",

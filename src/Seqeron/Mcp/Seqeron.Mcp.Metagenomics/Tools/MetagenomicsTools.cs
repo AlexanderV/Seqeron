@@ -319,24 +319,84 @@ public partial class MetagenomicsTools
     /// <summary>
     /// Test for differential taxon abundance between two condition groups using
     /// Welch's t-test on per-sample abundances; flags hits with |log2FC| &gt; 1
-    /// and p (raw, or Benjamini-Hochberg adjusted) &lt; threshold.
+    /// and p (raw, or Benjamini-Hochberg adjusted) &lt; threshold. Optionally
+    /// normalises each sample first (total-sum scaling or centred log-ratio).
     /// </summary>
     [McpServerTool(Name = "differential_abundance", Title = "Metagenomics — Differential Abundance", ReadOnly = true)]
-    [Description("Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change log2(mean2/mean1) (\"Infinity\"/\"-Infinity\" for a taxon absent from a condition), the Welch t-test p-value (R t.test), the Benjamini-Hochberg adjusted p-value, and a significance flag (p < threshold AND |log2FC| > 1).")]
+    [Description("Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change log2(mean2/mean1) (\"Infinity\"/\"-Infinity\" for a taxon absent from a condition), the Welch t-test p-value (R t.test), the Benjamini-Hochberg adjusted p-value, and a significance flag (p < threshold AND |log2FC| > 1). Optional per-sample transform: \"tss\" (relative abundance) or \"clr\" (base-2 centred log-ratio; foldChange is then the difference of the mean CLR values).")]
     public static DifferentialAbundanceResult DifferentialAbundance(
         [Description("Per-sample abundance vectors for condition 1.")] IReadOnlyList<AbundanceSample> condition1Samples,
         [Description("Per-sample abundance vectors for condition 2.")] IReadOnlyList<AbundanceSample> condition2Samples,
         [Description("p-value significance threshold (default 0.05).")] double pValueThreshold = 0.05,
         [Description("Judge significance on the Benjamini-Hochberg adjusted p-value instead of the raw one (default false).")] bool useAdjustedPValue = false,
-        [Description("Alternative of the Welch test about condition 1 relative to condition 2: \"two-sided\" (default), \"greater\" (higher mean in condition 1) or \"less\".")] string alternative = "two-sided")
+        [Description("Alternative of the Welch test about condition 1 relative to condition 2: \"two-sided\" (default), \"greater\" (higher mean in condition 1) or \"less\".")] string alternative = "two-sided",
+        [Description("Per-sample normalisation before testing: \"none\" (default), \"tss\" (total-sum scaling) or \"clr\" (centred log-ratio, log2).")] string transform = "none",
+        [Description("Added to every abundance before the centred log-ratio (default 0.5).")] double pseudocount = 0.5)
     {
         var c1 = condition1Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
         var c2 = condition2Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
+        var options = new MetagenomicsAnalyzer.DifferentialAbundanceOptions
+        {
+            Transform = transform switch
+            {
+                "none" => MetagenomicsAnalyzer.AbundanceTransform.None,
+                "tss" => MetagenomicsAnalyzer.AbundanceTransform.TotalSumScaling,
+                "clr" => MetagenomicsAnalyzer.AbundanceTransform.CentredLogRatio,
+                _ => throw new ArgumentException($"Unknown transform '{transform}' (none, tss or clr).", nameof(transform))
+            },
+            Pseudocount = pseudocount,
+            Alternative = ParseAlternative(alternative),
+            PValueThreshold = pValueThreshold,
+            UseAdjustedPValue = useAdjustedPValue
+        };
 
-        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, ParseAlternative(alternative), pValueThreshold, useAdjustedPValue)
+        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, options)
             .Select(t => new DifferentialAbundanceItem(t.Taxon, t.Log2FoldChange, t.PValue, t.Significant, t.AdjustedPValue))
             .ToList();
         return new DifferentialAbundanceResult(items);
+    }
+
+    /// <summary>
+    /// ALDEx2 compositional differential abundance (Fernandes et al. 2014) from read counts.
+    /// </summary>
+    [McpServerTool(Name = "differential_abundance_aldex2", Title = "Metagenomics — Differential Abundance (ALDEx2)", ReadOnly = true)]
+    [Description("ALDEx2 compositional differential abundance of two conditions from integer read counts: Monte-Carlo Dirichlet instances (counts + 0.5), log-ratio transform, expected Welch and Wilcoxon p-values with their Benjamini-Hochberg values, and effect sizes. Differences are condition 2 minus condition 1 (log2). Reproducible for a seed; a Monte-Carlo estimate of the R package's values.")]
+    public static Aldex2Result DifferentialAbundanceAldex2(
+        [Description("Read-count vectors of the samples of condition 1 (at least 2).")] IReadOnlyList<AbundanceSample> condition1Samples,
+        [Description("Read-count vectors of the samples of condition 2 (at least 2).")] IReadOnlyList<AbundanceSample> condition2Samples,
+        [Description("Monte-Carlo Dirichlet instances per sample (default 128).")] int monteCarloSamples = 128,
+        [Description("Log-ratio denominator: \"all\" (default, CLR), \"iqlr\", \"zero\", \"lvha\" or \"median\".")] string denominator = "all",
+        [Description("Paired design: sample i of condition 1 pairs with sample i of condition 2 (default false).")] bool paired = false,
+        [Description("Scale uncertainty of ALDEx2's default scale model (gamma); omit for none. The denominator is then not used.")] double? gamma = null,
+        [Description("Taxa forming the denominator; overrides denominator.")] IReadOnlyList<string>? denominatorTaxa = null,
+        [Description("Seed of the Monte-Carlo draws (default 1).")] int seed = 1)
+    {
+        var options = new MetagenomicsAnalyzer.Aldex2Options
+        {
+            MonteCarloSamples = monteCarloSamples,
+            Seed = seed,
+            Denominator = denominator switch
+            {
+                "all" => MetagenomicsAnalyzer.Aldex2Denominator.All,
+                "iqlr" => MetagenomicsAnalyzer.Aldex2Denominator.InterQuartileLogRatio,
+                "zero" => MetagenomicsAnalyzer.Aldex2Denominator.Zero,
+                "lvha" => MetagenomicsAnalyzer.Aldex2Denominator.LowVarianceHighAbundance,
+                "median" => MetagenomicsAnalyzer.Aldex2Denominator.Median,
+                _ => throw new ArgumentException($"Unknown denominator '{denominator}' (all, iqlr, zero, lvha or median).", nameof(denominator))
+            },
+            DenominatorTaxa = denominatorTaxa is { Count: > 0 } ? denominatorTaxa : null,
+            Paired = paired,
+            Gamma = gamma
+        };
+
+        var c1 = condition1Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
+        var c2 = condition2Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
+        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2(c1, c2, options)
+            .Select(t => new Aldex2Item(t.Taxon, t.MedianClr, t.MedianClrCondition1, t.MedianClrCondition2,
+                t.DifferenceBetween, t.DifferenceWithin, t.Effect, t.EffectLow, t.EffectHigh, t.Overlap,
+                t.WelchPValue, t.WelchAdjustedPValue, t.WilcoxonPValue, t.WilcoxonAdjustedPValue))
+            .ToList();
+        return new Aldex2Result(items);
     }
 
     #endregion

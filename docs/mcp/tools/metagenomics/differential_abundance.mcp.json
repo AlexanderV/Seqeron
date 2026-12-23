@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1591",
-  "description": "Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change log2(mean2/mean1) (\"Infinity\"/\"-Infinity\" for a taxon absent from a condition), the Welch t-test p-value (R t.test), the Benjamini-Hochberg adjusted p-value, and a significance flag (p < threshold AND |log2FC| > 1).",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1791",
+  "description": "Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change log2(mean2/mean1) (\"Infinity\"/\"-Infinity\" for a taxon absent from a condition), the Welch t-test p-value (R t.test), the Benjamini-Hochberg adjusted p-value, and a significance flag (p < threshold AND |log2FC| > 1). Optional per-sample transform: \"tss\" (relative abundance) or \"clr\" (base-2 centred log-ratio; foldChange is then the difference of the mean CLR values).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -84,6 +84,21 @@
         "type": "string",
         "description": "Welch alternative about condition 1 relative to condition 2: two-sided (default), greater, less.",
         "default": "two-sided"
+      },
+      "transform": {
+        "type": "string",
+        "enum": [
+          "none",
+          "tss",
+          "clr"
+        ],
+        "description": "Per-sample normalisation before testing: none (default), tss (total-sum scaling) or clr (centred log-ratio, log2).",
+        "default": "none"
+      },
+      "pseudocount": {
+        "type": "number",
+        "description": "Added to every abundance before the centred log-ratio (default 0.5).",
+        "default": 0.5
       }
     },
     "required": [

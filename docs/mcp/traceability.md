@@ -546,6 +546,7 @@
 | core_gene_clusters | Metagenomics | PanGenomeAnalyzer.GetCoreGeneClusters | PanGenomeAnalyzer.cs#L475 | 0/0 | – | – | Build-Ready |
 | core_genome_alignment | Metagenomics | PanGenomeAnalyzer.CreateCoreGenomeAlignment | PanGenomeAnalyzer.cs#L487 | 0/0 | – | – | Build-Ready |
 | differential_abundance | Metagenomics | MetagenomicsAnalyzer.DifferentialAbundance | MetagenomicsAnalyzer.cs#L805 | 0/0 | – | – | Build-Ready |
+| differential_abundance_aldex2 | Metagenomics | MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2 | MetagenomicsAnalyzer.Compositional.cs | 0/0 | – | – | Build-Ready |
 | estimate_bin_quality | Metagenomics | MetagenomicsAnalyzer.AssessBinFromGenes | MetagenomicsAnalyzer.CheckM.cs#L126 | 0/0 | – | – | Build-Ready |
 | estimate_bracken_abundance | Metagenomics | MetagenomicsAnalyzer.EstimateBrackenAbundance | MetagenomicsAnalyzer.Bracken.cs#L218 | 0/0 | – | – | Build-Ready |
 | find_genome_specific_genes | Metagenomics | PanGenomeAnalyzer.FindGenomeSpecificGenes | PanGenomeAnalyzer.cs#L533 | 0/0 | – | – | Build-Ready |

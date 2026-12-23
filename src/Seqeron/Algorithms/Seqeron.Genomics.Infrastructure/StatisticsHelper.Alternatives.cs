@@ -66,6 +66,63 @@ public static partial class StatisticsHelper
     }
 
     /// <summary>
+    /// Wilcoxon signed-rank test with a chosen alternative about <paramref name="x"/> − <paramref name="y"/>, as R
+    /// <c>wilcox.test(x, y, paired = TRUE, alternative = …)</c>: greater = P(V ≥ v), less = P(V ≤ v).
+    /// </summary>
+    /// <returns>As <see cref="WilcoxonSignedRankTest(IReadOnlyList{double}, IReadOnlyList{double}, RankTestMethod, bool)"/>.</returns>
+    /// <exception cref="ArgumentException">The samples are empty, differ in length or contain NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The alternative is undefined.</exception>
+    public static WilcoxonSignedRankTestResult WilcoxonSignedRankTest(
+        IReadOnlyList<double> x,
+        IReadOnlyList<double> y,
+        TestAlternative alternative,
+        RankTestMethod method = RankTestMethod.Auto,
+        bool useContinuityCorrection = false)
+    {
+        RequireDefined(alternative);
+        var twoSided = WilcoxonSignedRankTest(x, y, method, useContinuityCorrection);
+        if (alternative == TestAlternative.TwoSided)
+            return twoSided;
+
+        double[] differences = x.Zip(y, (a, b) => a - b).Where(d => d != 0).ToArray();
+        if (differences.Length == 0)
+            return twoSided with { PValue = 1 };
+        double[] ranks = AverageRanks(Array.ConvertAll(differences, Math.Abs));
+        double n = differences.Length;
+        double tieTerm = TieTerm(ranks);
+        bool tied = tieTerm > 0 || differences.Length < x.Count;
+        bool exact = method == RankTestMethod.Exact
+            || (method == RankTestMethod.Auto && x.Count <= (tied ? SignedRankExactLimitWithTies : SignedRankExactLimit));
+        // The null distribution is symmetric: P(V ≤ v) = P(V ≥ n(n+1)/2 − v).
+        double statistic = alternative == TestAlternative.Greater ? twoSided.PositiveRankSum : twoSided.NegativeRankSum;
+        double p;
+        if (exact)
+        {
+            p = SignedRankUpperTail(ranks, statistic);
+        }
+        else
+        {
+            double sd = Math.Sqrt((n * (n + 1) * (2 * n + 1) - tieTerm / 2) / 24);
+            double numerator = statistic - n * (n + 1) / 4 - (useContinuityCorrection ? 0.5 : 0);
+            p = 0.5 * Erfc(numerator / sd / Math.Sqrt(2));
+        }
+        return twoSided with { PValue = Math.Min(1, p) };
+    }
+
+    /// <summary>
+    /// The exact null distribution of U for untied samples of sizes <paramref name="n1"/> and <paramref name="n2"/>:
+    /// element u is P(U ≥ u), u = 0 … n1·n2. For repeated tests of the same sizes (R
+    /// <c>pwilcox(u − 1, n1, n2, lower.tail = FALSE)</c>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A sample size is not positive.</exception>
+    public static double[] MannWhitneyUpperTailProbabilities(int n1, int n2)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(n1);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(n2);
+        return Enumerable.Range(0, checked(n1 * n2) + 1).Select(u => MannWhitneyUpperTail(u, n1, n2)).ToArray();
+    }
+
+    /// <summary>
     /// Welch t-test p-value with a chosen alternative, as R <c>t.test(x, y, alternative=…)$p.value</c>:
     /// greater = P(T ≥ t), less = P(T ≤ t). NaN where R stops (see
     /// <see cref="WelchTTestPValue(IReadOnlyList{double}, IReadOnlyList{double})"/>).

@@ -51,6 +51,10 @@
 | `FindSignificantTaxa(profiles, groups, pThreshold, useContinuityCorrection, method, useAdjustedPValue)` | MetagenomicsAnalyzer | Canonical | Per-taxon two-group Mann–Whitney; returns (Taxon, U, Z, PValue, Significant, AdjustedPValue). |
 | `MannWhitneyU(group1, group2, useContinuityCorrection, method)` | MetagenomicsAnalyzer | Canonical | Core statistic + exact or asymptotic two-tailed p-value; tie-corrected σ. |
 | `AnalyzeDifferentialAbundance` / `DifferentialAbundance` | MetagenomicsAnalyzer | Canonical | log2 fold change, Welch t-test, BH. |
+| `TransformAbundances`, `AnalyzeDifferentialAbundance(…, DifferentialAbundanceOptions)` | MetagenomicsAnalyzer | Canonical | Total-sum scaling / centred log-ratio (log2, pseudocount). |
+| `AnalyzeDifferentialAbundanceAldex2` | MetagenomicsAnalyzer | Canonical | ALDEx2 1.34.0 port (Monte-Carlo, seeded). |
+
+Compositional test cases (`MetagenomicsAnalyzer_Compositional_Tests`): CLR = scikit-bio 0.7.4; TSS / CLR differential analysis = SciPy 1.18.1 Welch and BH; ALDEx2 expected p-values and effect sizes = ALDEx2 1.34.0 (mc 4096) within Monte-Carlo tolerance (diff ±0.05, effect ±3 % or 0.08, p ±10 % or 0.005); `iqlr` / `lvha` feature sets = `aldex.set.mode`; same seed reproduces; invalid input rejected; one-sided signed-rank = R `wilcox.test`.
 
 ---
 

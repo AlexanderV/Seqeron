@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **28 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **29 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (28)
+## Tools (29)
 
 | Tool | Description |
 |------|-------------|
@@ -30,7 +30,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `construct_pangenome` | Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification per Tettelin 2005) from a set of… |
 | `core_gene_clusters` | Filter gene clusters down to the core set: those with genomeCount / totalGenomes >= threshold (Roary: present in at least 99% of samples). |
 | `core_genome_alignment` | Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). |
-| `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups, with log2 fold change and Benjamini-Hochberg adjusted p-value. |
+| `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups, with log2 fold change and Benjamini-Hochberg adjusted p-value; optional total-sum-scaling or CLR transform. |
+| `differential_abundance_aldex2` | ALDEx2 compositional differential abundance from read counts (Dirichlet Monte-Carlo, log-ratios, Welch/Wilcoxon, effect sizes). |
 | `estimate_bin_quality` | CheckM-style completeness, contamination and strain heterogeneity from bin proteins (bundled or caller-supplied marker HMMs) or marker copy numbers. |
 | `estimate_bracken_abundance` | Bracken abundance re-estimation (`est_abundance.py`). |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |

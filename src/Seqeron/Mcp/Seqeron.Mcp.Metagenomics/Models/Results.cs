@@ -131,6 +131,27 @@ public record DifferentialAbundanceItem(
 /// <summary>Result of differential_abundance.</summary>
 public record DifferentialAbundanceResult(IReadOnlyList<DifferentialAbundanceItem> Items);
 
+/// <summary>One taxon of an ALDEx2 analysis. The effect and its interval are written as "Infinity" / "-Infinity" when
+/// the within-condition difference is 0.</summary>
+public record Aldex2Item(
+    string Taxon,
+    double MedianClr,
+    double MedianClrCondition1,
+    double MedianClrCondition2,
+    double DifferenceBetween,
+    double DifferenceWithin,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)] double Effect,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)] double EffectLow,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)] double EffectHigh,
+    double Overlap,
+    double WelchPValue,
+    double WelchAdjustedPValue,
+    double WilcoxonPValue,
+    double WilcoxonAdjustedPValue);
+
+/// <summary>Result of differential_abundance_aldex2.</summary>
+public record Aldex2Result(IReadOnlyList<Aldex2Item> Items);
+
 /// <summary>One pathway (id + member genes) for find_pathway_enrichment.</summary>
 public record PathwayInput(string PathwayId, IReadOnlyList<string> Genes);
 

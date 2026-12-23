@@ -21,9 +21,15 @@ the p-value (raw, or adjusted with `useAdjustedPValue`) is below `pValueThreshol
 `|log2FC| > 1`. With fewer than two samples in a condition the p-value is 1; for constant data it is
 1 for equal and 0 for different means.
 
+`transform` normalises each sample over all taxa of the study before testing: `tss` divides by the
+sample total (total-sum scaling); `clr` takes `log2(x + pseudocount) - mean(log2(x + pseudocount))`
+(Aitchison 1986; `skbio.stats.composition.clr` divided by ln 2), and `foldChange` is then
+`mean(clr2) - mean(clr1)`. For read counts with a sourced compositional test see
+[differential_abundance_aldex2](differential_abundance_aldex2.md).
+
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L1591](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1591)
+- Source: [MetagenomicsAnalyzer.cs#L1791](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1791)
 
 ## Input Schema
 
@@ -34,6 +40,8 @@ the p-value (raw, or adjusted with `useAdjustedPValue`) is below `pValueThreshol
 | `pValueThreshold` | number | No | Significance threshold (default 0.05). |
 | `useAdjustedPValue` | boolean | No | Judge significance on the adjusted p-value (default false). |
 | `alternative` | string | No | Welch alternative about condition 1 relative to condition 2: `two-sided` (default), `greater` (higher mean in condition 1), `less`; as R `t.test`. `foldChange` stays log2(mean2/mean1). |
+| `transform` | string | No | `none` (default), `tss` or `clr`. |
+| `pseudocount` | number | No | Added before the centred log-ratio (default 0.5); must be positive when a taxon has abundance 0. |
 
 Each `AbundanceSample` wraps an `items` array of `{ name, fraction }`.
 
@@ -49,7 +57,7 @@ Each `AbundanceSample` wraps an `items` array of `{ name, fraction }`.
 
 ## Errors
 
-Negative, NaN or infinite abundances and duplicate taxon names in a sample are rejected. An empty condition yields no items.
+Negative, NaN or infinite abundances and duplicate taxon names in a sample are rejected. An empty condition yields no items. An unknown transform, a sample with total 0 under `tss` and a zero abundance with pseudocount 0 under `clr` are rejected.
 
 ## Example
 
