@@ -58,4 +58,24 @@ public class DifferentialAbundanceTests
             Assert.That(st.Significant, Is.False);
         });
     }
+
+    // A taxon absent from a condition has log2FC ±∞; the JSON result must still serialize.
+    // Welch p = scipy ttest_ind([0,0,0],[4,5,6], equal_var=False); BH over the two taxa = scipy false_discovery_control.
+    [Test]
+    public void AbsentTaxon_SerializesInfiniteFoldChange_WithAdjustedPValue()
+    {
+        var result = MetagenomicsTools.DifferentialAbundance(
+            new[] { Sample(("T", 0), ("U", 1)), Sample(("T", 0), ("U", 2)), Sample(("T", 0), ("U", 3)) },
+            new[] { Sample(("T", 4), ("U", 1)), Sample(("T", 5), ("U", 2)), Sample(("T", 6), ("U", 3)) },
+            pValueThreshold: 0.02, useAdjustedPValue: true);
+
+        var t = result.Items.Single(i => i.Taxon == "T");
+        Assert.Multiple(() =>
+        {
+            Assert.That(t.PValue, Is.EqualTo(0.013072457560346515).Within(1e-12));
+            Assert.That(t.AdjustedPValue, Is.EqualTo(0.02614491512069303).Within(1e-12));
+            Assert.That(t.Significant, Is.False, "raw p < 0.02 but adjusted p >= 0.02");
+            Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Contain("\"Infinity\""));
+        });
+    }
 }

@@ -3095,6 +3095,170 @@ namespace Seqeron.Genomics.Infrastructure
             double e = Math.Exp(-zz * zz - 0.5625) * Math.Exp((zz - x) * (zz + x) + rr / ss);
             return sign ? e / x - 1 : 1 - e / x;
         }
+
+        #region Mann–Whitney U (Wilcoxon rank-sum) and Welch limit
+
+        /// <summary>How <see cref="MannWhitneyUTest"/> obtains its p-value.</summary>
+        public enum MannWhitneyMethod
+        {
+            /// <summary>
+            /// The rule of <c>scipy.stats.mannwhitneyu(method="auto")</c>: the exact distribution when the smaller
+            /// sample has at most 8 values and there are no ties, otherwise the normal approximation.
+            /// </summary>
+            Auto,
+
+            /// <summary>
+            /// The exact null distribution of U (Mann &amp; Whitney 1947). As in SciPy it applies no tie correction, so
+            /// with ties it is not an exact conditional test.
+            /// </summary>
+            Exact,
+
+            /// <summary>The tie-corrected normal approximation.</summary>
+            Asymptotic
+        }
+
+        /// <summary>Result of <see cref="MannWhitneyUTest"/>.</summary>
+        /// <param name="U1">U statistic of the first sample, R₁ − n₁(n₁+1)/2 (SciPy's <c>statistic</c>).</param>
+        /// <param name="U2">n₁·n₂ − U1.</param>
+        /// <param name="Z">
+        /// Normal-approximation score (max(U1,U2) − n₁n₂/2 − cc)/σ, floored at 0; σ is tie corrected, 0 when σ = 0.
+        /// It determines <paramref name="PValue"/> only when <paramref name="Exact"/> is false.
+        /// </param>
+        /// <param name="PValue">Two-sided p-value in [0, 1].</param>
+        /// <param name="Exact">Whether the exact distribution gave the p-value.</param>
+        public readonly record struct MannWhitneyUResult(double U1, double U2, double Z, double PValue, bool Exact);
+
+        /// <summary>
+        /// Two-sided Mann–Whitney U (Wilcoxon rank-sum) test of two independent samples with midranks for ties, as
+        /// <c>scipy.stats.mannwhitneyu(x, y, use_continuity, alternative="two-sided", method)</c>.
+        /// </summary>
+        /// <param name="x">First sample; non-empty, no NaN (infinities rank at the ends).</param>
+        /// <param name="y">Second sample; non-empty, no NaN.</param>
+        /// <param name="useContinuityCorrection">Subtract 0.5 in the normal approximation (no effect on the exact p).</param>
+        /// <param name="method">How the p-value is obtained.</param>
+        /// <exception cref="ArgumentNullException">A sample is null.</exception>
+        /// <exception cref="ArgumentException">
+        /// A sample is empty or holds NaN; <see cref="MannWhitneyMethod.Exact"/> needs more than 2·10⁹ operations.
+        /// </exception>
+        public static MannWhitneyUResult MannWhitneyUTest(
+            IReadOnlyList<double> x,
+            IReadOnlyList<double> y,
+            bool useContinuityCorrection = true,
+            MannWhitneyMethod method = MannWhitneyMethod.Auto)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (!Enum.IsDefined(method))
+                throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown method.");
+            int n1 = x.Count, n2 = y.Count;
+            if (n1 == 0 || n2 == 0)
+                throw new ArgumentException("Both groups must contain at least one observation.");
+
+            int n = n1 + n2;
+            var pooled = new (double Value, bool First)[n];
+            for (int i = 0; i < n1; i++) pooled[i] = (x[i], true);
+            for (int j = 0; j < n2; j++) pooled[n1 + j] = (y[j], false);
+            for (int i = 0; i < n; i++)
+            {
+                if (double.IsNaN(pooled[i].Value))
+                    throw new ArgumentException("Observations must not be NaN.", i < n1 ? nameof(x) : nameof(y));
+            }
+            Array.Sort(pooled, (a, b) => a.Value.CompareTo(b.Value));
+
+            double r1 = 0.0, tieTerm = 0.0; // rank sum of x; Σ(t³ − t) over tie groups
+            bool ties = false;
+            for (int start = 0, end; start < n; start = end)
+            {
+                end = start + 1;
+                while (end < n && pooled[end].Value == pooled[start].Value) end++;
+                double midRank = (start + 1 + end) / 2.0;
+                for (int k = start; k < end; k++)
+                    if (pooled[k].First) r1 += midRank;
+                double t = end - start;
+                if (t > 1)
+                {
+                    ties = true;
+                    tieTerm += t * t * t - t;
+                }
+            }
+
+            double product = (double)n1 * n2;
+            double u1 = r1 - (double)n1 * (n1 + 1) / 2.0;
+            double u2 = product - u1;
+            double uMax = Math.Max(u1, u2);
+
+            double variance = product / 12.0 * ((n + 1) - tieTerm / ((double)n * (n - 1)));
+            double z = 0.0;
+            if (variance > 0.0)
+            {
+                double distance = uMax - product / 2.0 - (useContinuityCorrection ? 0.5 : 0.0);
+                z = Math.Max(0.0, distance) / Math.Sqrt(variance);
+            }
+
+            bool exact = method == MannWhitneyMethod.Exact
+                         || (method == MannWhitneyMethod.Auto && !ties && Math.Min(n1, n2) <= 8);
+
+            // 2·P(U ≥ max U) = 2·P(U ≤ n1·n2 − ⌊max U⌋) by symmetry (SciPy truncates a half-integer U).
+            // Asymptotic: 2·SF(z) = erfc(z/√2); σ = 0 (every value tied) gives z = 0, p = 1.
+            double pValue = exact
+                ? 2.0 * MannWhitneyExactCdf((long)(product - Math.Floor(uMax)), Math.Min(n1, n2), Math.Max(n1, n2))
+                : Erfc(z / Math.Sqrt(2.0));
+
+            return new MannWhitneyUResult(u1, u2, z, Math.Clamp(pValue, 0.0, 1.0), exact);
+        }
+
+        // P(U ≤ u) under H₀ for sample sizes m ≤ n, from the recurrence
+        // P_{i,j}(u) = j/(i+j)·P_{i,j−1}(u) + i/(i+j)·P_{i−1,j}(u − j) (the largest value belongs to either sample);
+        // only additions of probabilities, so it neither cancels nor overflows.
+        private static double MannWhitneyExactCdf(long u, int m, int n)
+        {
+            if ((double)m * n * (u + 1) > 2e9)
+                throw new ArgumentException("The samples are too large for the exact Mann–Whitney distribution; use Asymptotic.");
+
+            var p = new double[m + 1][];
+            for (int i = 0; i <= m; i++)
+            {
+                p[i] = new double[u + 1];
+                p[i][0] = 1.0; // j = 0: U = 0
+            }
+
+            for (int j = 1; j <= n; j++)
+            {
+                for (int i = 1; i <= m; i++)
+                {
+                    double keep = (double)j / (i + j), take = (double)i / (i + j);
+                    double[] current = p[i], previous = p[i - 1];
+                    for (long v = u; v >= 0; v--)
+                        current[v] = keep * current[v] + (v >= j ? take * previous[v - j] : 0.0);
+                }
+            }
+
+            double sum = 0.0;
+            for (long v = 0; v <= u; v++) sum += p[m][v];
+            return sum;
+        }
+
+        /// <summary>
+        /// <see cref="WelchTTestPValue"/> with a p-value in [0, 1] for every input: 1 when either sample has fewer
+        /// than two values (untestable); where the data are essentially constant (R stops), the limit of t: 1 for
+        /// equal means and 0 for different means (the latter is <c>scipy.stats.ttest_ind(equal_var=False)</c>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException">A sample is null.</exception>
+        /// <exception cref="ArgumentException">A value is not finite.</exception>
+        public static double WelchTTestPValueOrLimit(IReadOnlyList<double> x, IReadOnlyList<double> y)
+        {
+            double p = WelchTTestPValue(x, y);
+            if (!double.IsNaN(p))
+                return p;
+            if (x.Count < 2 || y.Count < 2)
+                return 1.0;
+
+            double meanX = RMean(x), meanY = RMean(y);
+            const double relativeRounding = 1e-14;
+            return Math.Abs(meanX - meanY) <= relativeRounding * Math.Max(Math.Abs(meanX), Math.Abs(meanY)) ? 1.0 : 0.0;
+        }
+
+        #endregion
     }
 
     /// <summary>

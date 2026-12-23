@@ -2,10 +2,10 @@
 
 **Test Unit ID:** META-TAXA-001
 **Area:** Metagenomics
-**Algorithm:** Significant Taxa Detection (Wilcoxon rank-sum / Mann–Whitney U, normal approximation)
+**Algorithm:** Significant Taxa Detection (Mann–Whitney U, exact / normal approximation, BH) and mean-based differential abundance (Welch)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -194,3 +194,21 @@ All three are reference-implementation/standard-practice defaults (not invented 
 
 1. Exact (permutation) p-values for very small n are not implemented; the asymptotic normal approximation is used per Source 1/2. Documented as a limitation, not a defect.
 2. Multiplicity correction across taxa is the caller's responsibility (Source 3); not part of this unit.
+
+---
+
+## 8. Review 2026-12-23 (campaign B17)
+
+Supersedes sections 1–7 where they differ: the default p-value is SciPy `method="auto"` (M1–M4 asymptotic values now pass `method: Asymptotic`; M9/M9b lock exact values), multiplicity correction is reported, and `DifferentialAbundance` belongs to this unit.
+
+| ID | Test case | Expected (source) |
+|----|-----------|-------------------|
+| M10 | Default method | SciPy auto p for 5v4, 8v20, 9v9, tied 3v3 |
+| M11 | Exact method | SciPy exact p for 9v9, 2v2, tied 3v3 |
+| M12 | NaN observation; invalid abundance | throws (formerly an endless loop for NaN) |
+| M13 | Case-insensitive profile dictionary | taxa stay ordinal |
+| M14 | `FindSignificantTaxa` adjusted p | SciPy `false_discovery_control`; `useAdjustedPValue` |
+| M15 | `AnalyzeDifferentialAbundance` | SciPy `ttest_ind(equal_var=False)` + BH; ±∞ / unclamped log2 fold change |
+| M16 | MCP `differential_abundance` | ∞ serializes as a string; adjusted p and `useAdjustedPValue` |
+
+Files: `Unit/Metagenomics/MetagenomicsAnalyzer_FindSignificantTaxa_Tests.cs`, `Mutation/MetagenomicsAnalyzerMutationTests.cs`, `Seqeron.Mcp.Metagenomics.Tests/DifferentialAbundanceTests.cs`.

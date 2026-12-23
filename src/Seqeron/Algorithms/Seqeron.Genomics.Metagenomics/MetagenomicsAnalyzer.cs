@@ -1565,210 +1565,193 @@ public static partial class MetagenomicsAnalyzer
 
     #region Sample Comparison
 
+    /// <summary>One taxon of a two-condition differential-abundance analysis.</summary>
+    /// <param name="Taxon">Taxon identifier.</param>
+    /// <param name="Log2FoldChange">
+    /// log2(mean2/mean1): +∞ / −∞ when the taxon is absent from condition 1 / condition 2, 0 when absent from both.
+    /// </param>
+    /// <param name="PValue">Welch t-test two-sided p-value (R <c>t.test</c>).</param>
+    /// <param name="AdjustedPValue">Benjamini–Hochberg adjusted p-value over all taxa (R <c>p.adjust(p, "BH")</c>).</param>
+    /// <param name="Significant">The chosen p-value is below the threshold and |log2FC| &gt; 1.</param>
+    public readonly record struct DifferentialTaxon(
+        string Taxon,
+        double Log2FoldChange,
+        double PValue,
+        double AdjustedPValue,
+        bool Significant);
+
     /// <summary>
-    /// Performs differential abundance analysis between two conditions.
+    /// Performs differential abundance analysis between two conditions: per taxon the log2 ratio of the mean
+    /// abundances and the Welch t-test p-value. Projection of <see cref="AnalyzeDifferentialAbundance"/> with
+    /// significance on the unadjusted p-value; <c>FoldChange</c> is log2(mean2/mean1).
     /// </summary>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
     public static IEnumerable<(string Taxon, double FoldChange, double PValue, bool Significant)>
         DifferentialAbundance(
             IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
             IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
             double pValueThreshold = 0.05)
+        => AnalyzeDifferentialAbundance(condition1Samples, condition2Samples, pValueThreshold)
+            .Select(t => (t.Taxon, t.Log2FoldChange, t.PValue, t.Significant));
+
+    /// <summary>
+    /// Differential abundance between two conditions over the union of taxon names (ordinal; a taxon absent from a
+    /// sample has abundance 0): log2(mean2/mean1), the Welch (1947) t-test p-value of R <c>t.test</c>
+    /// (<see cref="StatisticsHelper.WelchTTestPValueOrLimit"/>: 1 with fewer than two samples in a condition; for
+    /// essentially constant data 1 for equal and 0 for different means) and its Benjamini–Hochberg adjustment over
+    /// all taxa. Abundances are tested as supplied (no normalization).
+    /// </summary>
+    /// <param name="condition1Samples">Taxon abundances of each sample of condition 1.</param>
+    /// <param name="condition2Samples">Taxon abundances of each sample of condition 2.</param>
+    /// <param name="pValueThreshold">A significant taxon has a p-value below this and |log2FC| &gt; 1.</param>
+    /// <param name="useAdjustedPValue">Judge significance on the adjusted p-value (false-discovery-rate control).</param>
+    /// <returns>One entry per taxon; empty when a condition has no sample.</returns>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static IReadOnlyList<DifferentialTaxon> AnalyzeDifferentialAbundance(
+        IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
+        IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
+        double pValueThreshold = 0.05,
+        bool useAdjustedPValue = false)
     {
-        var c1List = condition1Samples.ToList();
-        var c2List = condition2Samples.ToList();
+        ArgumentNullException.ThrowIfNull(condition1Samples);
+        ArgumentNullException.ThrowIfNull(condition2Samples);
+        var c1 = condition1Samples.ToList();
+        var c2 = condition2Samples.ToList();
 
-        if (c1List.Count == 0 || c2List.Count == 0)
-            yield break;
+        if (c1.Count == 0 || c2.Count == 0)
+            return Array.Empty<DifferentialTaxon>();
 
-        var allTaxa = c1List.SelectMany(s => s.Keys)
-            .Union(c2List.SelectMany(s => s.Keys))
-            .Distinct();
+        var (taxa, values) = AlignProfiles(c1.Concat(c2).ToList());
 
-        foreach (var taxon in allTaxa)
+        var tests = new List<(double Log2FoldChange, double PValue)>(taxa.Count);
+        foreach (var vector in values)
         {
-            var values1 = c1List.Select(s => s.GetValueOrDefault(taxon, 0)).ToList();
-            var values2 = c2List.Select(s => s.GetValueOrDefault(taxon, 0)).ToList();
-
-            double mean1 = values1.Average();
-            double mean2 = values2.Average();
-
-            double foldChangeNoBaseline = mean2 > 0 ? double.PositiveInfinity : 1;
-            double foldChange = mean1 > 0 ? mean2 / mean1 : foldChangeNoBaseline;
-            double logFoldChange = Math.Log2(Math.Max(foldChange, 0.001));
-
-            // Simple t-test (Welch's approximation)
-            double pValue = CalculateTTestPValue(values1, values2);
-            bool significant = pValue < pValueThreshold && Math.Abs(logFoldChange) > 1;
-
-            yield return (taxon, logFoldChange, pValue, significant);
+            var values1 = new ArraySegment<double>(vector, 0, c1.Count);
+            var values2 = new ArraySegment<double>(vector, c1.Count, c2.Count);
+            double mean1 = StatisticsHelper.RMean(values1);
+            double mean2 = StatisticsHelper.RMean(values2);
+            double log2FoldChange = mean1 == 0 && mean2 == 0 ? 0.0 : Math.Log2(mean2) - Math.Log2(mean1);
+            tests.Add((log2FoldChange, StatisticsHelper.WelchTTestPValueOrLimit(values1, values2)));
         }
+
+        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
+
+        return taxa.Select((taxon, i) =>
+        {
+            var (log2FoldChange, pValue) = tests[i];
+            double judged = useAdjustedPValue ? adjusted[i] : pValue;
+            bool significant = judged < pValueThreshold && Math.Abs(log2FoldChange) > 1;
+            return new DifferentialTaxon(taxon, log2FoldChange, pValue, adjusted[i], significant);
+        }).ToList();
     }
 
-    private static double CalculateTTestPValue(List<double> group1, List<double> group2)
+    // Union of the taxon names (ordinal, in order of first appearance) and, per taxon, its abundance in every
+    // profile (0 when absent).
+    private static (List<string> Taxa, List<double[]> Values) AlignProfiles(
+        IReadOnlyList<IReadOnlyDictionary<string, double>> profiles)
     {
-        if (group1.Count < 2 || group2.Count < 2)
-            return 1.0;
-
-        double mean1 = group1.Average();
-        double mean2 = group2.Average();
-        double var1 = group1.Sum(x => (x - mean1) * (x - mean1)) / (group1.Count - 1);
-        double var2 = group2.Sum(x => (x - mean2) * (x - mean2)) / (group2.Count - 1);
-
-        if (var1 == 0 && var2 == 0)
-            return mean1 == mean2 ? 1.0 : 0.0;
-
-        double se = Math.Sqrt(var1 / group1.Count + var2 / group2.Count);
-        if (se == 0) return 1.0;
-
-        double t = Math.Abs(mean1 - mean2) / se;
-
-        // Approximate p-value using normal distribution
-        return 2 * (1 - StatisticsHelper.NormalCDF(t));
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var taxa = new List<string>();
+        var values = new List<double[]>();
+        for (int s = 0; s < profiles.Count; s++)
+        {
+            var profile = profiles[s] ?? throw new ArgumentNullException(nameof(profiles), "A profile is null.");
+            foreach (var (name, value) in profile)
+            {
+                if (!double.IsFinite(value) || value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(profiles), value,
+                        $"Abundance of '{name}' must be finite and non-negative.");
+                if (index.TryAdd(name, taxa.Count))
+                {
+                    taxa.Add(name);
+                    values.Add(new double[profiles.Count]);
+                }
+                values[index[name]][s] = value;
+            }
+        }
+        return (taxa, values);
     }
 
     #endregion
 
     #region Significant Taxa Detection (Mann–Whitney U)
 
-    // Normal-approximation constants for the Mann–Whitney U statistic.
-    // Mean m_U = n1*n2/2 and variance n1*n2*(n1+n2+1)/12 per Mann & Whitney (1947),
-    // Ann. Math. Statist. 18(1):50–60 (see docs/Evidence/META-TAXA-001-Evidence.md).
-    private const double MannWhitneyVarianceDivisor = 12.0;
-    // Continuity correction subtracts 0.5 from |U − m_U| (SciPy mannwhitneyu, use_continuity=True default).
-    private const double ContinuityCorrection = 0.5;
-
     /// <summary>
     /// Result of a single taxon's two-group differential-abundance test.
     /// </summary>
     /// <param name="Taxon">Taxon identifier.</param>
-    /// <param name="U">Mann–Whitney U statistic (the larger of U1, U2 used for the z-score).</param>
-    /// <param name="Z">Normal-approximation z-score, <c>(|U − m_U| − cc) / σ_U</c>.</param>
-    /// <param name="PValue">Two-tailed asymptotic p-value, <c>2·SF(|z|)</c>, clamped to [0,1].</param>
-    /// <param name="Significant"><c>PValue &lt; pThreshold</c>.</param>
+    /// <param name="U">The larger of U1 and U2.</param>
+    /// <param name="Z">Normal-approximation score (see <see cref="MannWhitneyResult"/>).</param>
+    /// <param name="PValue">Two-sided p-value (exact or asymptotic, see <see cref="MannWhitneyU"/>).</param>
+    /// <param name="Significant">The judged p-value (raw by default) is below <c>pThreshold</c>.</param>
     public readonly record struct SignificantTaxon(
         string Taxon,
         double U,
         double Z,
         double PValue,
-        bool Significant);
-
-    /// <summary>
-    /// Result of the Mann–Whitney U (Wilcoxon rank-sum) test under the normal approximation.
-    /// </summary>
-    /// <param name="U1">U statistic for <c>group1</c>: <c>R1 − n1(n1+1)/2</c>.</param>
-    /// <param name="U2">U statistic for <c>group2</c>: <c>n1·n2 − U1</c>.</param>
-    /// <param name="Z">z-score from the larger U: <c>(|U − m_U| − cc) / σ_U</c>.</param>
-    /// <param name="PValue">Two-tailed asymptotic p-value <c>2·SF(|z|)</c>, clamped to [0,1].</param>
-    public readonly record struct MannWhitneyResult(double U1, double U2, double Z, double PValue);
-
-    /// <summary>
-    /// Computes the Mann–Whitney U (Wilcoxon rank-sum) test between two independent samples using
-    /// the asymptotic normal approximation with midrank tie handling.
-    /// </summary>
-    /// <remarks>
-    /// U1 = R1 − n1(n1+1)/2 where R1 is the rank sum of <paramref name="group1"/> in the pooled
-    /// midrank ranking; U2 = n1·n2 − U1. The z-score uses m_U = n1·n2/2 and the tie-corrected
-    /// σ_U = sqrt(n1·n2·(n1+n2+1)/12 − n1·n2·Σ(t³−t)/(12·n·(n−1))). Mann &amp; Whitney (1947).
-    /// </remarks>
-    /// <param name="group1">First sample's observations (e.g., abundances). Must be non-empty.</param>
-    /// <param name="group2">Second sample's observations. Must be non-empty.</param>
-    /// <param name="useContinuityCorrection">Subtract 0.5 from |U − m_U| (default true, matching SciPy).</param>
-    /// <returns>U1, U2, z, and the two-tailed asymptotic p-value.</returns>
-    /// <exception cref="ArgumentNullException">A group is null.</exception>
-    /// <exception cref="ArgumentException">A group is empty.</exception>
-    public static MannWhitneyResult MannWhitneyU(
-        IReadOnlyList<double> group1,
-        IReadOnlyList<double> group2,
-        bool useContinuityCorrection = true)
+        bool Significant)
     {
-        ArgumentNullException.ThrowIfNull(group1);
-        ArgumentNullException.ThrowIfNull(group2);
-        if (group1.Count == 0 || group2.Count == 0)
-            throw new ArgumentException("Both groups must contain at least one observation.");
-
-        int n1 = group1.Count;
-        int n2 = group2.Count;
-        int n = n1 + n2;
-
-        // Pool both samples and assign midranks (ties share the average of their positions).
-        var pooled = new (double Value, int Group)[n];
-        for (int i = 0; i < n1; i++) pooled[i] = (group1[i], 1);
-        for (int j = 0; j < n2; j++) pooled[n1 + j] = (group2[j], 2);
-        Array.Sort(pooled, (a, b) => a.Value.CompareTo(b.Value));
-
-        var ranks = new double[n];
-        double tieTermSum = 0; // Σ (t_k³ − t_k) over tie groups
-        int idx = 0;
-        while (idx < n)
-        {
-            int start = idx;
-            while (idx < n && pooled[idx].Value == pooled[start].Value) idx++;
-            int tieCount = idx - start;
-            // Ranks are 1-based; midrank = average of the (start+1 .. idx) positions.
-            double midRank = (start + 1 + idx) / 2.0;
-            for (int k = start; k < idx; k++) ranks[k] = midRank;
-            if (tieCount > 1)
-            {
-                double t = tieCount;
-                tieTermSum += t * t * t - t;
-            }
-        }
-
-        double r1 = 0;
-        for (int k = 0; k < n; k++)
-            if (pooled[k].Group == 1) r1 += ranks[k];
-
-        // U1 = R1 − n1(n1+1)/2 ; U2 = n1·n2 − U1  (Mann & Whitney 1947).
-        double u1 = r1 - (double)n1 * (n1 + 1) / 2.0;
-        double nProduct = (double)n1 * n2;
-        double u2 = nProduct - u1;
-
-        double meanU = nProduct / 2.0;
-        // Tie-corrected variance: n1·n2/12 · [(n+1) − Σ(t³−t)/(n(n−1))].
-        double variance = n > 1
-            ? nProduct / MannWhitneyVarianceDivisor * ((n + 1) - tieTermSum / ((double)n * (n - 1)))
-            : 0.0;
-
-        double z;
-        double pValue;
-        if (variance <= 0)
-        {
-            // Degenerate: all observations tied → σ = 0, no evidence against H0.
-            z = 0.0;
-            pValue = 1.0;
-        }
-        else
-        {
-            double sigma = Math.Sqrt(variance);
-            double uForZ = Math.Max(u1, u2);
-            double distance = Math.Abs(uForZ - meanU);
-            if (useContinuityCorrection)
-                distance = Math.Max(0.0, distance - ContinuityCorrection);
-            z = distance / sigma;
-            // Two-tailed: 2·SF(|z|) = 2·(1 − Φ(|z|)). Clamp to [0,1] for tiny numerical overshoot.
-            pValue = Math.Clamp(2.0 * (1.0 - StatisticsHelper.NormalCDF(z)), 0.0, 1.0);
-        }
-
-        return new MannWhitneyResult(u1, u2, z, pValue);
+        /// <summary>Benjamini–Hochberg adjusted p-value over all tested taxa.</summary>
+        public double AdjustedPValue { get; init; }
     }
 
     /// <summary>
-    /// Identifies taxa whose abundances differ significantly between two sample groups using a
-    /// per-taxon Mann–Whitney U (Wilcoxon rank-sum) test, the standard non-parametric approach for
-    /// differential abundance in metagenomics (Xia &amp; Sun 2017).
+    /// Result of the Mann–Whitney U (Wilcoxon rank-sum) test.
     /// </summary>
-    /// <param name="profiles">Per-sample taxon→abundance maps. A taxon absent in a profile counts as abundance 0.</param>
+    /// <param name="U1">U statistic for <c>group1</c>: <c>R1 − n1(n1+1)/2</c>.</param>
+    /// <param name="U2">U statistic for <c>group2</c>: <c>n1·n2 − U1</c>.</param>
+    /// <param name="Z">Normal-approximation score of the larger U, floored at 0 (informational when exact).</param>
+    /// <param name="PValue">Two-sided p-value in [0,1].</param>
+    public readonly record struct MannWhitneyResult(double U1, double U2, double Z, double PValue);
+
+    /// <summary>
+    /// Two-sided Mann–Whitney U (Wilcoxon rank-sum) test of two independent samples with midranks for ties
+    /// (Mann &amp; Whitney 1947), as <c>scipy.stats.mannwhitneyu</c>. Delegates to
+    /// <see cref="StatisticsHelper.MannWhitneyUTest"/>: by default the exact distribution when the smaller sample
+    /// has at most 8 values and there are no ties, otherwise the tie-corrected normal approximation.
+    /// </summary>
+    /// <param name="group1">First sample's observations (e.g., abundances). Non-empty, no NaN.</param>
+    /// <param name="group2">Second sample's observations. Non-empty, no NaN.</param>
+    /// <param name="useContinuityCorrection">Continuity correction of the normal approximation (default true).</param>
+    /// <param name="method">Exact, asymptotic or SciPy's automatic choice (default).</param>
+    /// <exception cref="ArgumentNullException">A group is null.</exception>
+    /// <exception cref="ArgumentException">A group is empty or holds NaN.</exception>
+    public static MannWhitneyResult MannWhitneyU(
+        IReadOnlyList<double> group1,
+        IReadOnlyList<double> group2,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.MannWhitneyMethod method = StatisticsHelper.MannWhitneyMethod.Auto)
+    {
+        ArgumentNullException.ThrowIfNull(group1);
+        ArgumentNullException.ThrowIfNull(group2);
+        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, useContinuityCorrection, method);
+        return new MannWhitneyResult(r.U1, r.U2, r.Z, r.PValue);
+    }
+
+    /// <summary>
+    /// Identifies taxa whose abundances differ between two sample groups with a per-taxon
+    /// <see cref="MannWhitneyU"/> test (Xia &amp; Sun 2017) and reports the Benjamini–Hochberg adjusted p-value
+    /// over all taxa, as QIIME <c>group_significance.py</c> reports <c>FDR_P</c> beside <c>P</c>.
+    /// </summary>
+    /// <param name="profiles">Per-sample taxon→abundance maps (names ordinal). A taxon absent in a profile is 0.</param>
     /// <param name="groups">Group label (1 or 2) for each profile, aligned by index with <paramref name="profiles"/>.</param>
-    /// <param name="pThreshold">Significance threshold; a taxon is significant when its p-value is below it.</param>
+    /// <param name="pThreshold">Significance threshold.</param>
     /// <param name="useContinuityCorrection">Passed to <see cref="MannWhitneyU"/> (default true).</param>
+    /// <param name="method">Passed to <see cref="MannWhitneyU"/>.</param>
+    /// <param name="useAdjustedPValue">Judge significance on the adjusted p-value instead of the raw one.</param>
     /// <returns>One <see cref="SignificantTaxon"/> per taxon observed in any profile, ordered by ascending p-value.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="profiles"/> or <paramref name="groups"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="profiles"/>, a profile or <paramref name="groups"/> is null.</exception>
     /// <exception cref="ArgumentException">Counts mismatch, fewer than two groups present, or a profile lacks a 1/2 label.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
     public static IReadOnlyList<SignificantTaxon> FindSignificantTaxa(
         IReadOnlyList<IReadOnlyDictionary<string, double>> profiles,
         IReadOnlyList<int> groups,
         double pThreshold = 0.05,
-        bool useContinuityCorrection = true)
+        bool useContinuityCorrection = true,
+        StatisticsHelper.MannWhitneyMethod method = StatisticsHelper.MannWhitneyMethod.Auto,
+        bool useAdjustedPValue = false)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(groups);
@@ -1789,27 +1772,33 @@ public static partial class MetagenomicsAnalyzer
         if (group1Indices.Count == 0 || group2Indices.Count == 0)
             throw new ArgumentException("Both group 1 and group 2 must contain at least one profile.");
 
-        var allTaxa = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var profile in profiles)
-            foreach (var taxon in profile.Keys)
-                allTaxa.Add(taxon);
+        var (taxa, values) = AlignProfiles(profiles);
 
-        var results = new List<SignificantTaxon>(allTaxa.Count);
-        foreach (var taxon in allTaxa)
+        var tests = new List<MannWhitneyResult>(taxa.Count);
+        foreach (var vector in values)
         {
-            var g1 = group1Indices.Select(i => profiles[i].GetValueOrDefault(taxon, 0.0)).ToList();
-            var g2 = group2Indices.Select(i => profiles[i].GetValueOrDefault(taxon, 0.0)).ToList();
-
-            var mw = MannWhitneyU(g1, g2, useContinuityCorrection);
-            double u = Math.Max(mw.U1, mw.U2);
-            results.Add(new SignificantTaxon(taxon, u, mw.Z, mw.PValue, mw.PValue < pThreshold));
+            var g1 = group1Indices.Select(i => vector[i]).ToList();
+            var g2 = group2Indices.Select(i => vector[i]).ToList();
+            tests.Add(MannWhitneyU(g1, g2, useContinuityCorrection, method));
         }
 
-        // Deterministic ordering: ascending p-value, then taxon name for stable ties.
-        results.Sort((a, b) =>
+        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
+
+        var results = taxa.Select((taxon, i) =>
         {
-            int cmp = a.PValue.CompareTo(b.PValue);
-            return cmp != 0 ? cmp : string.CompareOrdinal(a.Taxon, b.Taxon);
+            var mw = tests[i];
+            double judged = useAdjustedPValue ? adjusted[i] : mw.PValue;
+            return new SignificantTaxon(taxon, Math.Max(mw.U1, mw.U2), mw.Z, mw.PValue, judged < pThreshold)
+            {
+                AdjustedPValue = adjusted[i]
+            };
+        }).ToList();
+
+        // Deterministic ordering: ascending p-value, then taxon name for stable ties.
+        results.Sort((x, y) =>
+        {
+            int cmp = x.PValue.CompareTo(y.PValue);
+            return cmp != 0 ? cmp : string.CompareOrdinal(x.Taxon, y.Taxon);
         });
         return results;
     }

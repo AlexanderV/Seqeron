@@ -4,6 +4,8 @@
 // Source: Mann HB, Whitney DR (1947). Ann. Math. Statist. 18(1):50–60;
 //         SciPy scipy.stats.mannwhitneyu documentation; Xia & Sun (2017) Genes & Diseases 4(3).
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 
 [TestFixture]
@@ -12,7 +14,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     // SciPy reference example (mannwhitneyu docs): U1=17, U2=3, σ=sqrt(200/12).
     private static readonly double[] ScipyX = { 19, 22, 16, 29, 24 };
     private static readonly double[] ScipyY = { 20, 11, 17, 12 };
-    private const double ErfPTolerance = 1e-6; // A&S 7.1.26 erf approximation, |ε| ≤ 1.5e-7
+    private const double PTolerance = 1e-12;
 
     #region MannWhitneyU
 
@@ -35,7 +37,8 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [Test]
     public void MannWhitneyU_ScipyExample_NoContinuity_MatchesSigmaAndZ()
     {
-        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false);
+        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
+            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
 
         // σ = sqrt(5*4*10/12) = 4.08248290463863 ; z = (max(17,3)-10)/σ
         const double expectedZ = 7.0 / 4.08248290463863; // = 1.7146428199482247
@@ -47,9 +50,10 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [Test]
     public void MannWhitneyU_ScipyExample_NoContinuity_MatchesPValue()
     {
-        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false);
+        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
+            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
 
-        Assert.That(r.PValue, Is.EqualTo(0.0864107329737).Within(ErfPTolerance),
+        Assert.That(r.PValue, Is.EqualTo(0.0864107329737).Within(PTolerance),
             "SciPy mannwhitneyu asymptotic p (no continuity) = 0.0864107329737; matched within erf approx tolerance.");
     }
 
@@ -57,14 +61,15 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [Test]
     public void MannWhitneyU_ScipyExample_WithContinuity_MatchesZAndPValue()
     {
-        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY); // default cc = true
+        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY,
+            method: StatisticsHelper.MannWhitneyMethod.Asymptotic); // default cc = true
 
         const double expectedZ = 6.5 / 4.08248290463863; // = 1.5921683328090657
         Assert.Multiple(() =>
         {
             Assert.That(r.Z, Is.EqualTo(expectedZ).Within(1e-10),
                 "Continuity correction reduces |U - m_U| by 0.5 (SciPy default): z = (7-0.5)/σ.");
-            Assert.That(r.PValue, Is.EqualTo(0.11134688653314041).Within(ErfPTolerance),
+            Assert.That(r.PValue, Is.EqualTo(0.11134688653314041).Within(PTolerance),
                 "SciPy mannwhitneyu asymptotic p (with continuity) = 0.11134688653314041.");
         });
     }
@@ -181,8 +186,10 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [Test]
     public void MannWhitneyU_ContinuityCorrection_IncreasesPValue()
     {
-        var withCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: true);
-        var noCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false);
+        var withCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: true,
+            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+        var noCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
+            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
 
         Assert.That(withCc.PValue, Is.GreaterThan(noCc.PValue),
             "Continuity correction reduces |U - m_U|, lowering z and thus raising the p-value (0.1113 > 0.0864).");
@@ -238,18 +245,16 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
         var b = result.Single(t => t.Taxon == "TaxonB");
         Assert.Multiple(() =>
         {
-            // Sourced p-values (scipy 1.13.1, mannwhitneyu method='asymptotic', use_continuity=True,
-            // alternative='two-sided'), recomputed this validation session:
-            //   TaxonA: group1=[1,2,3] vs group2=[10,11,12] (fully separated, U1=0,U2=9) → p=0.08085559837005224
+            // scipy 1.18.1 mannwhitneyu defaults (method="auto", two-sided); tools/review/oracles/B17/taxa_oracle.py:
+            //   TaxonA: group1=[1,2,3] vs group2=[10,11,12] (no ties, n ≤ 8 → method="auto" is exact) → p=0.1
             //   TaxonB: group1=[5,6,5] vs group2=[6,5,6] (overlapping, U=3)              → p=0.6192567541768621
-            // Erf approximation tolerance applies (A&S 7.1.26, |ε| ≤ 1.5e-7 ⇒ p within ~1e-6).
-            Assert.That(a.PValue, Is.EqualTo(0.08085559837005224).Within(ErfPTolerance),
-                "scipy mannwhitneyu([1,2,3],[10,11,12]) two-sided asymptotic p (cc) = 0.08085559837005224.");
-            Assert.That(b.PValue, Is.EqualTo(0.6192567541768621).Within(ErfPTolerance),
+            Assert.That(a.PValue, Is.EqualTo(0.1).Within(PTolerance),
+                "scipy mannwhitneyu([1,2,3],[10,11,12]) exact p = 2/C(6,3) = 0.1.");
+            Assert.That(b.PValue, Is.EqualTo(0.6192567541768621).Within(PTolerance),
                 "scipy mannwhitneyu([5,6,5],[6,5,6]) two-sided asymptotic p (cc) = 0.6192567541768621.");
-            // At p=0.05 neither taxon clears the threshold for n1=n2=3 (smallest attainable cc p is 0.0809).
+            // At p=0.05 neither taxon clears the threshold for n1=n2=3 (smallest attainable exact p is 0.1).
             Assert.That(a.Significant, Is.False,
-                "INV-04: TaxonA p=0.0809 ≥ 0.05 → not significant (3-vs-3 cannot reach 0.05).");
+                "INV-04: TaxonA p=0.1 ≥ 0.05 → not significant (3-vs-3 cannot reach 0.05).");
             Assert.That(b.Significant, Is.False,
                 "INV-04: TaxonB p=0.619 ≥ 0.05 → not significant.");
             Assert.That(a.PValue, Is.LessThan(b.PValue),
@@ -263,9 +268,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [Test]
     public void FindSignificantTaxa_FullySeparated_FlagsSignificant()
     {
-        // group1=[1,2,3,4] vs group2=[10,11,12,13]; scipy mannwhitneyu two-sided asymptotic (cc)
-        // p = 0.030382821976577504 < 0.05 (recomputed this session, scipy 1.13.1;
-        // hand-check: U1=0,U2=16, μ=8, σ=sqrt(4·4·9/12)=sqrt(12), z=(8-0.5)/σ=2.16506, p=2·SF(z)).
+        // group1=[1,2,3,4] vs group2=[10,11,12,13]: exact p = 2/C(8,4) = 2/70 (scipy 1.18.1 method="auto").
         var profiles = new List<IReadOnlyDictionary<string, double>>
         {
             Profile(("TaxonA", 1)), Profile(("TaxonA", 2)), Profile(("TaxonA", 3)), Profile(("TaxonA", 4)),
@@ -278,10 +281,10 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(a.PValue, Is.EqualTo(0.030382821976577504).Within(ErfPTolerance),
-                "scipy mannwhitneyu([1,2,3,4],[10,11,12,13]) two-sided asymptotic p (cc) = 0.030382821976577504.");
+            Assert.That(a.PValue, Is.EqualTo(2.0 / 70).Within(PTolerance),
+                "scipy mannwhitneyu([1,2,3,4],[10,11,12,13]) exact p = 2/70.");
             Assert.That(a.Significant, Is.True,
-                "INV-04: p=0.0285 < 0.05 → significant.");
+                "INV-04: p=0.0286 < 0.05 → significant.");
         });
     }
 
@@ -308,7 +311,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
         // use_continuity=True, alternative='two-sided'), recomputed this session: p = 0.22067136191984682.
         // This exact value can only be produced if the absent TaxonZ was filled with 0 (ASM-03);
         // a NaN/skip or a different fill would not reproduce it, so it genuinely locks the behaviour.
-        Assert.That(z.PValue, Is.EqualTo(0.22067136191984682).Within(ErfPTolerance),
+        Assert.That(z.PValue, Is.EqualTo(0.22067136191984682).Within(PTolerance),
             "Absent TaxonZ filled with 0 → mannwhitneyu([0,0],[50,60]) two-sided asymptotic p (cc) = 0.22067136191984682.");
     }
 
@@ -367,6 +370,133 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
             () => MetagenomicsAnalyzer.FindSignificantTaxa(profiles, new[] { 1, 3 }),
             "Group label other than 1/2 must throw ArgumentException.");
     }
+
+
+    // M10 — scipy.stats.mannwhitneyu defaults (method="auto"): exact below 9 observations without ties.
+    // Values: tools/review/oracles/B17/taxa_oracle.py (scipy 1.18.1).
+    [TestCase(new double[] { 19, 22, 16, 29, 24 }, new double[] { 20, 11, 17, 12 }, 0.1111111111111111)]
+    [TestCase(new double[] { 0, 1, 2, 3, 4, 5, 6, 7 },
+        new double[] { 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5, 18.5, 19.5, 20.5, 21.5, 22.5 },
+        8.751313099139186e-05)]
+    [TestCase(new double[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 },
+        new double[] { 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5 }, 0.008071487425268009)] // 9 vs 9: asymptotic
+    [TestCase(new double[] { 5, 6, 5 }, new double[] { 6, 5, 6 }, 0.6192567541768621)] // ties: asymptotic
+    public void MannWhitneyU_DefaultMethod_MatchesScipyAuto(double[] x, double[] y, double expected)
+        => Assert.That(MetagenomicsAnalyzer.MannWhitneyU(x, y).PValue,
+            Is.EqualTo(expected).Within(1e-10).Percent);
+
+    [TestCase(new double[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 },
+        new double[] { 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5 }, 0.005635540929658576)]
+    [TestCase(new double[] { 0, 0 }, new double[] { 50, 60 }, 0.3333333333333333)]
+    [TestCase(new double[] { 1, 1, 2 }, new double[] { 1, 2, 2 }, 0.7)] // ties: SciPy truncates U
+    public void MannWhitneyU_Exact_MatchesScipyExact(double[] x, double[] y, double expected)
+        => Assert.That(MetagenomicsAnalyzer.MannWhitneyU(x, y, method: StatisticsHelper.MannWhitneyMethod.Exact).PValue,
+            Is.EqualTo(expected).Within(1e-10).Percent);
+
+    // A NaN observation used to loop for ever in the tie-grouping pass (NaN != NaN).
+    [Test]
+    [CancelAfter(10000)]
+    public void MannWhitneyU_NaNObservation_Throws()
+        => Assert.Throws<ArgumentException>(
+            () => MetagenomicsAnalyzer.MannWhitneyU(new[] { double.NaN, 1.0 }, new[] { 2.0 }));
+
+    [TestCase(double.NaN)]
+    [TestCase(-1.0)]
+    [TestCase(double.PositiveInfinity)]
+    public void FindSignificantTaxa_InvalidAbundance_Throws(double value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.FindSignificantTaxa(
+            new[] { Profile(("T", value)), Profile(("T", 1)) }, new[] { 1, 2 }));
+
+    [Test]
+    public void FindSignificantTaxa_CaseInsensitiveProfile_TaxaAreOrdinal()
+    {
+        var upper = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { ["A"] = 2 };
+
+        var result = MetagenomicsAnalyzer.FindSignificantTaxa(new[] { upper, Profile(("a", 3)) }, new[] { 1, 2 });
+
+        // "A" = {2} vs {0}; "a" = {0} vs {3}: the case-insensitive map must not lend "A"'s value to "a".
+        Assert.That(result.Select(t => (t.Taxon, t.U)), Is.EquivalentTo(new[] { ("A", 1.0), ("a", 1.0) }));
+    }
+
+    // Three taxa, 4 + 4 samples: raw and Benjamini–Hochberg p (scipy false_discovery_control).
+    private static (IReadOnlyDictionary<string, double>[] Profiles, int[] Groups) ThreeTaxa()
+    {
+        double[] up = { 1, 2, 3, 4, 9, 12, 11, 14 }, flat = { 5, 7, 6, 8, 6, 5, 8, 7 }, gone = { 3, 4, 5, 6, 0, 0, 0, 0 };
+        var profiles = Enumerable.Range(0, 8)
+            .Select(i => Profile(("up", up[i]), ("flat", flat[i]), ("gone", gone[i]))).ToArray();
+        return (profiles, new[] { 1, 1, 1, 1, 2, 2, 2, 2 });
+    }
+
+    [Test]
+    public void FindSignificantTaxa_ReportsBenjaminiHochbergAdjustedPValues()
+    {
+        var (profiles, groups) = ThreeTaxa();
+
+        var raw = MetagenomicsAnalyzer.FindSignificantTaxa(profiles, groups, pThreshold: 0.04).ToDictionary(t => t.Taxon);
+        var fdr = MetagenomicsAnalyzer.FindSignificantTaxa(profiles, groups, pThreshold: 0.04, useAdjustedPValue: true)
+            .ToDictionary(t => t.Taxon);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw["up"].PValue, Is.EqualTo(0.02857142857142857).Within(1e-12));
+            Assert.That(raw["gone"].PValue, Is.EqualTo(0.021070570134378658).Within(1e-12));
+            Assert.That(raw["up"].AdjustedPValue, Is.EqualTo(0.04285714285714286).Within(1e-12));
+            Assert.That(raw["gone"].AdjustedPValue, Is.EqualTo(0.04285714285714286).Within(1e-12));
+            Assert.That(raw["flat"].AdjustedPValue, Is.EqualTo(1.0));
+            Assert.That(raw.Values.Count(t => t.Significant), Is.EqualTo(2), "raw p < 0.04");
+            Assert.That(fdr.Values.Count(t => t.Significant), Is.Zero, "adjusted p = 0.0429 ≥ 0.04");
+        });
+    }
+
+    // Welch p = scipy ttest_ind(equal_var=False) = R t.test; adjusted = scipy false_discovery_control.
+    [Test]
+    public void AnalyzeDifferentialAbundance_MatchesScipyWelchAndBenjaminiHochberg()
+    {
+        var (profiles, _) = ThreeTaxa();
+
+        var result = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(profiles.Take(4), profiles.Skip(4))
+            .ToDictionary(t => t.Taxon);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result["up"].PValue, Is.EqualTo(0.0007260214772521544).Within(1e-10).Percent);
+            Assert.That(result["up"].AdjustedPValue, Is.EqualTo(0.0021780644317564634).Within(1e-10).Percent);
+            Assert.That(result["gone"].PValue, Is.EqualTo(0.006056848795908392).Within(1e-10).Percent);
+            Assert.That(result["gone"].AdjustedPValue, Is.EqualTo(0.009085273193862589).Within(1e-10).Percent);
+            Assert.That(result["gone"].Log2FoldChange, Is.EqualTo(double.NegativeInfinity), "log2(0/4.5)");
+            Assert.That(result["gone"].Significant, Is.True);
+            Assert.That(result["flat"].PValue, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(result["flat"].Significant, Is.False);
+        });
+    }
+
+    [Test]
+    public void AnalyzeDifferentialAbundance_UseAdjustedPValue_JudgesSignificanceOnIt()
+    {
+        var (profiles, _) = ThreeTaxa();
+
+        var strict = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(profiles.Take(4), profiles.Skip(4), 0.008);
+        var fdr = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(profiles.Take(4), profiles.Skip(4), 0.008, true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(strict.Single(t => t.Taxon == "gone").Significant, Is.True, "raw 0.0061 < 0.008");
+            Assert.That(fdr.Single(t => t.Taxon == "gone").Significant, Is.False, "adjusted 0.0091 ≥ 0.008");
+        });
+    }
+
+    // Ratios below 0.001 were clamped to log2(0.001).
+    [Test]
+    public void AnalyzeDifferentialAbundance_SmallRatio_IsNotClamped()
+        => Assert.That(MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(
+                new[] { Profile(("T", 1)) }, new[] { Profile(("T", 0.0001)) }).Single().Log2FoldChange,
+            Is.EqualTo(Math.Log2(0.0001)).Within(1e-12));
+
+    [TestCase(double.NaN)]
+    [TestCase(-1.0)]
+    public void DifferentialAbundance_InvalidAbundance_Throws(double value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.DifferentialAbundance(
+            new[] { Profile(("T", value)) }, new[] { Profile(("T", 1)) }).ToList());
 
     #endregion
 }

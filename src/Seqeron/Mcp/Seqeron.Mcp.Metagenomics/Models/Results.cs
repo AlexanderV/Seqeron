@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Seqeron.Mcp.Metagenomics.Tools;
 
 // =====================================================================
@@ -108,12 +110,16 @@ public record ResistanceGeneItem(
 /// <summary>Result of find_resistance_genes.</summary>
 public record FindResistanceGenesResult(IReadOnlyList<ResistanceGeneItem> Items);
 
-/// <summary>One taxon's differential-abundance result (Welch t-test).</summary>
+/// <summary>
+/// One taxon's differential-abundance result (Welch t-test). <c>FoldChange</c> is log2(mean2/mean1) and is written as
+/// the string "Infinity" / "-Infinity" for a taxon absent from condition 1 / condition 2.
+/// </summary>
 public record DifferentialAbundanceItem(
     string Taxon,
-    double FoldChange,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)] double FoldChange,
     double PValue,
-    bool Significant);
+    bool Significant,
+    double AdjustedPValue);
 
 /// <summary>Result of differential_abundance.</summary>
 public record DifferentialAbundanceResult(IReadOnlyList<DifferentialAbundanceItem> Items);

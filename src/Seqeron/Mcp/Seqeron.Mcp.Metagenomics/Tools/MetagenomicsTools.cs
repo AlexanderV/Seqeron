@@ -275,20 +275,21 @@ public class MetagenomicsTools
     /// <summary>
     /// Test for differential taxon abundance between two condition groups using
     /// Welch's t-test on per-sample abundances; flags hits with |log2FC| &gt; 1
-    /// and p &lt; threshold.
+    /// and p (raw, or Benjamini-Hochberg adjusted) &lt; threshold.
     /// </summary>
     [McpServerTool(Name = "differential_abundance", Title = "Metagenomics — Differential Abundance", ReadOnly = true)]
-    [Description("Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change, p-value, and a significance flag (p < threshold AND |log2FC| > 1).")]
+    [Description("Welch's t-test for differential taxon abundance between two condition groups. Reports log2 fold-change log2(mean2/mean1) (\"Infinity\"/\"-Infinity\" for a taxon absent from a condition), the Welch t-test p-value (R t.test), the Benjamini-Hochberg adjusted p-value, and a significance flag (p < threshold AND |log2FC| > 1).")]
     public static DifferentialAbundanceResult DifferentialAbundance(
         [Description("Per-sample abundance vectors for condition 1.")] IReadOnlyList<AbundanceSample> condition1Samples,
         [Description("Per-sample abundance vectors for condition 2.")] IReadOnlyList<AbundanceSample> condition2Samples,
-        [Description("p-value significance threshold (default 0.05).")] double pValueThreshold = 0.05)
+        [Description("p-value significance threshold (default 0.05).")] double pValueThreshold = 0.05,
+        [Description("Judge significance on the Benjamini-Hochberg adjusted p-value instead of the raw one (default false).")] bool useAdjustedPValue = false)
     {
         var c1 = condition1Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
         var c2 = condition2Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
 
-        var items = MetagenomicsAnalyzer.DifferentialAbundance(c1, c2, pValueThreshold)
-            .Select(t => new DifferentialAbundanceItem(t.Taxon, t.FoldChange, t.PValue, t.Significant))
+        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, pValueThreshold, useAdjustedPValue)
+            .Select(t => new DifferentialAbundanceItem(t.Taxon, t.Log2FoldChange, t.PValue, t.Significant, t.AdjustedPValue))
             .ToList();
         return new DifferentialAbundanceResult(items);
     }
