@@ -142,7 +142,7 @@ Lu et al. 2017 (PeerJ Comput. Sci. 3:e104), ported from jenniferlu717/Bracken:
 
 Behaviour reproduced from the reference: a node deeper than the level whose lineage has no node of the level is assigned to the preceding level taxon in report order; sibling order is clade reads descending, then taxon id (Kraken does not define the tie order). Upstream `-e` with an explicit `-t` crashes (string comparison); here both work together.
 
-Cross-check (`tools/review/oracles/B17/bracken_oracle.py`, unmodified upstream programs): 150 databases (24705 distribution records), 1079 estimations (3830 rows, 16860 report lines): 0 mismatches; 121 inputs on which the script fails also fail here. No MCP tool exposes these methods.
+Cross-check (`tools/review/oracles/B17/bracken_oracle.py`, unmodified upstream programs): 150 databases (24705 distribution records), 1079 estimations (3830 rows, 16860 report lines): 0 mismatches; 121 inputs on which the script fails also fail here. MCP tools: `build_bracken_distribution`, `estimate_bracken_abundance`.
 
 ## 6. Edge Cases and Limitations
 
