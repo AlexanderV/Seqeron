@@ -71,7 +71,7 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 
 **ssGSEA** [10][5]. With ranks r (1 = lowest), a gene set G of k genes among n and L(g) = number of list positions from gene g to the end of the descending list: ES = Σ_G r^α·L / Σ_G r^α − Σ_notG L / (n − k), α = 0.25; optionally divided by the range of all scores.
 
-**singscore** [11]. Mean rank of the set, scaled between its smallest (k + 1)/2 and largest (2n − k + 1)/2 value; for a down set 1 − score; both are centred by −0.5 and added.
+**singscore** [11]. Mean rank of the set, scaled between its smallest (k + 1)/2 and largest (2n − k + 1)/2 value; for a down set 1 − score; both are centred by −0.5 and added. For a set of unknown direction the ranks are replaced by their distance from the rounded-up median rank, and the bounds are (⌊k/2⌋ + 1)/2 and (2⌈n/2⌉ − ⌊k/2⌋ + 1)/2.
 
 **Aberrant expression from read counts (OUTRIDER)** [16]. The count k of gene j in sample i follows a negative binomial distribution with mean μ = a_j·c_ij and variance μ + μ²/θ_j, θ in [0.01, 1000].
 
@@ -234,6 +234,8 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 | 9 | θ without control for confounders, or after PCA | Deviation | limited to 1000 | accepted | the interval is that of the paper; the package has no upper limit in this step, so genes with (almost) Poisson counts get p-values that differ (largest difference 0.024 in 770 genes x 119 samples) |
 | 11 | First bias of the autoencoder | Deviation | mean of ln(k + 1), as in the package; the paper writes ln((k + 1)/s) | accepted | the first decoder step fits the bias |
 | 12 | μ(β) for the hard threshold | Deviation | exact to about 1e-12 | accepted | the package bisects to 0.001; ω differs by up to 5e-4 |
+| 13 | Centre and bounds of an undirected singscore set | Deviation from the paper | ranks 19 and 20 of 20: 0.833 instead of 0.944 | accepted | the paper prints the centre ⌈n/2⌉ and bounds with ⌈k/2⌉ and n; the package of its authors has the rounded-up median rank, ⌊k/2⌋ and 2⌈n/2⌉; the package is followed and was the oracle |
+| 14 | Normalised ssGSEA | Choice | division by the range over all sets and samples | accepted | GSVA; the paper normalises over all samples without a formula |
 | 10 | Upper tail of the negative binomial | Deviation | exact below 1e-16 | accepted | the package forms it as 1 − P(K ≤ k) + P(K = k) |
 | 7 | One gene, or one pair, left by the pair search | Deviation | empty list, or the pair | accepted | `copa()` stops with an indexing error |
 
@@ -291,7 +293,7 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 7. Tibshirani R, Hastie T. 2007. Outlier sums for differential gene expression analysis. Biostatistics 8:2-8. https://doi.org/10.1093/biostatistics/kxl005
 8. Wu B. 2007. Cancer outlier differential gene expression detection. Biostatistics 8:566-575.
 9. Lian H. 2008. MOST: detecting cancer differential gene expression. Biostatistics 9:411-418. https://arxiv.org/abs/0709.1307
-10. Barbie DA, et al. 2009. Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1. Nature 462:108-112 (ssGSEA; implemented from GSVA `R/ssgsea.R`).
+10. Barbie DA, et al. 2009. Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1. Nature 462:108-112 (ssGSEA; full text PMC2783335; implemented from GSVA `R/ssgsea.R`).
 11. Foroutan M, et al. 2018. Single sample scoring of molecular phenotypes. BMC Bioinformatics 19:404; Bhuva DD, et al. 2020 (stable genes). Implemented from Bioconductor singscore `R/rankAndScoring.R`.
 12. cBioPortal. NormalizeExpressionLevels_allsampleref.py. https://github.com/cBioPortal/datahub-study-curation-tools/tree/master/zscores/zscores_relative_allsamples
 13. MacDonald JW, Ghosh D. 2006. COPA: cancer outlier profile analysis. Bioinformatics 22:2950-2951. Implemented from Bioconductor `copa` 1.82.0 `R/copa.R` (Artistic-2.0); the paper itself was not opened.

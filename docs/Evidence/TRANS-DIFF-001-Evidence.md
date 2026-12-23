@@ -208,6 +208,12 @@ count matrices of 40–60 genes (114 agree to 5e-5 in every p-value; in the othe
 - Pseudocount: Seurat reference, `FoldChange`, `pseudocount.use = 1`, "added to averaged expression values when calculating logFC"
   (https://satijalab.org/seurat/reference/foldchange). This replaces Assumption 1.
 
+### Constants that are not in the papers (2026-12-23)
+
+`stats_constants_oracle.R` solves them from the output of limma 3.58.1 and R 4.3.3: variances are raised to 10⁻⁵ of their median (a median
+of 0 counts as 1); the total degrees of freedom are at most the sum over all genes; `lowess` adds 10⁻⁷ before it rounds the neighbour count
+down and stops refitting when 6 · median|r| is below 10⁻⁷ of the mean |r|. Licences and origins: `Data/TranscriptomeAnalyzer.LICENSE.md` of the Annotation project.
+
 ### Local trend, limma-trend and GSEA q-value (2026-12-23)
 
 Programs were run, their GPL/LGPL source was not read; the manual pages, papers and output are the sources.

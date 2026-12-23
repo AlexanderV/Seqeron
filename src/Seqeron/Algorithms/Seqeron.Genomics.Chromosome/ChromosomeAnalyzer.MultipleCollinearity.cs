@@ -24,7 +24,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Aligns all collinear blocks against every chromosome as reference, the progressive multiple alignment of MCScanX
-    /// (Wang et al. 2012, Nucleic Acids Res. 40:e49; the content of its HTML files).
+    /// (Wang et al. 2012, Nucleic Acids Res. 40:e49; the content of its HTML files; BSD, see CollinearityChainer.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// Both segments of every block are laid beside the genes they cover, by their start, each in the first column that is free

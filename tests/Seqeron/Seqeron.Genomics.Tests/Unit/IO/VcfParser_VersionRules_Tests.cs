@@ -40,7 +40,7 @@ public class VcfParser_VersionRules_Tests
     [TestCase("v4.4", "FORMAT", "XX", "P", "String", true)]
     [TestCase("v4.4", "INFO", "XX", "P", "String", false)]
     [TestCase("v4.5", "FORMAT", "XX", "LR", "Integer", true)]
-    [TestCase("v4.5", "FORMAT", "XX", "M", "Float", true)]
+    [TestCase("v4.5", "FORMAT", "XXC", "M", "Float", true)] // 4.5: an M ID ends with A, C, G, T, U or N
     public void Validate_FieldDefinitionsFollowTheVersion(
         string version, string key, string id, string number, string type, bool valid) =>
         Assert.That(VcfParser.Validate(Vcf(version, Field(key, id, number, type))), valid ? Is.Empty : Is.Not.Empty);

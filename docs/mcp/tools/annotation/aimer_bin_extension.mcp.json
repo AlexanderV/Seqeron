@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "aimer_bin_extension",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ExtendAimerBins",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L305",
+  "description": "AIMER bin_extension (Luo et al. 2024, Methods 2.4): valid bins (|m1-m2| > validDiffScore, minor fraction > validMinorFraction) are chained while the distance to the previous valid bin is <= maxGap; bins in between belong to the region. A region is kept when its mean diff score > minMeanDiffScore, its largest CpG count > minMaxCpGCount and its mean minor fraction > minMeanMinorFraction; the longest region per chromosome is returned unless longestPerChromosome is false.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "bins": {
+        "description": "Bins of aimer_get_bin",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "m1": {
+              "type": "number"
+            },
+            "m2": {
+              "type": "number"
+            },
+            "group1Reads": {
+              "type": "integer"
+            },
+            "group2Reads": {
+              "type": "integer"
+            },
+            "averageMethylation": {
+              "type": "number"
+            },
+            "cpGCount": {
+              "type": "integer"
+            },
+            "alpha": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "m1",
+            "m2",
+            "group1Reads",
+            "group2Reads",
+            "averageMethylation",
+            "cpGCount",
+            "alpha"
+          ]
+        }
+      },
+      "validDiffScore": {
+        "description": "Valid bin: diff score greater than this",
+        "type": "number",
+        "default": 0.85
+      },
+      "validMinorFraction": {
+        "description": "Valid bin: minor fraction greater than this",
+        "type": "number",
+        "default": 0.3
+      },
+      "maxGap": {
+        "description": "Maximum distance (bp) between chained valid bins",
+        "type": "integer",
+        "default": 700
+      },
+      "minMeanDiffScore": {
+        "description": "Region: mean diff score greater than this",
+        "type": "number",
+        "default": 0.9
+      },
+      "minMaxCpGCount": {
+        "description": "Region: largest CpG count greater than this",
+        "type": "integer",
+        "default": 10
+      },
+      "minMeanMinorFraction": {
+        "description": "Region: mean minor fraction greater than this",
+        "type": "number",
+        "default": 0.4
+      },
+      "longestPerChromosome": {
+        "description": "Keep only the longest region of each chromosome",
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "required": [
+      "bins"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            },
+            "maxCpG": {
+              "type": "integer"
+            },
+            "ratio": {
+              "type": "number"
+            },
+            "binCount": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "score",
+            "maxCpG",
+            "ratio",
+            "binCount"
+          ]
+        }
+      }
+    },
+    "required": [
+      "regions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "bins is null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two adjacent valid bins merge into one region",
+      "input": {
+        "bins": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1300,
+            "m1": 0.01,
+            "m2": 0.98,
+            "group1Reads": 20,
+            "group2Reads": 20,
+            "averageMethylation": 0.5,
+            "cpGCount": 15,
+            "alpha": 0.5
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1400,
+            "end": 1700,
+            "m1": 0.02,
+            "m2": 0.97,
+            "group1Reads": 19,
+            "group2Reads": 21,
+            "averageMethylation": 0.5,
+            "cpGCount": 12,
+            "alpha": 0.5
+          }
+        ]
+      },
+      "output": {
+        "regions": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1700,
+            "score": 0.96,
+            "maxCpG": 15,
+            "ratio": 0.4875,
+            "binCount": 2
+          }
+        ]
+      }
+    }
+  ]
+}

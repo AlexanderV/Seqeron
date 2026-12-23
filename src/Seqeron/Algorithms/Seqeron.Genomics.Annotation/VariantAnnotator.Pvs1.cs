@@ -104,6 +104,7 @@ public static partial class VariantAnnotator
 
         var facts = evidence ?? new Pvs1Evidence();
         var code = geneticCode ?? StandardCode;
+        CheckReferenceAllele(variant, referenceSequence, sequenceStart);
         var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
         var effect = Evaluate(variant, model, code);
         var terms = effect.Terms;
@@ -130,7 +131,7 @@ public static partial class VariantAnnotator
         var (exons, mechanism) = splice
             ? gene.PredictSplicing()
             : (gene.ShiftedExons(), "Nonsense / frameshift");
-        return AssessTranscript(gene, exons, model.Peptide, facts, code, mechanism, splice);
+        return AssessTranscript(gene, exons, model, facts, code, mechanism, splice);
     }
 
     // Initiation codon branch of the decision tree.
@@ -152,19 +153,26 @@ public static partial class VariantAnnotator
     private static Pvs1Assessment AssessTranscript(
         SenseGene gene,
         List<(int Start, int End)> exons,
-        string protein,
+        TranscriptModel model,
         Pvs1Evidence facts,
         GeneticCode code,
         string mechanism,
         bool splice)
     {
+        string protein = model.Peptide!;
         int length = protein.Length;
+        int padding = model.PhasePadding;
         string messenger = gene.Splice(exons);
         int startOffset = gene.MessengerOffset(exons, gene.CodingStart);
         int stopOffset = gene.MessengerOffset(exons, gene.StopCodonStart);
 
         if (startOffset < 0)
             return RegionBranch(1, length, 1, facts, $"{mechanism}: initiation codon removed");
+
+        // An incomplete 5' end is read in the annotated frame: pad as the reference protein was padded.
+        messenger = messenger.Insert(startOffset, new string('N', padding));
+        if (stopOffset >= startOffset)
+            stopOffset += padding;
 
         var peptide = new StringBuilder();
         int premature = -1; // 0-based offset of the last base of the first in-frame stop
@@ -188,7 +196,7 @@ public static partial class VariantAnnotator
             return new Pvs1Assessment(null, $"{mechanism}: protein unchanged");
 
         // Frame disrupted: the original stop codon is lost or no longer in frame.
-        bool frameDisrupted = stopOffset < 0 || (stopOffset - startOffset) % 3 != 0;
+        bool frameDisrupted = stopOffset < 0 || (stopOffset - startOffset - (model.CdsLength - 3)) % 3 != 0;
         bool stopsEarly = premature >= 0 && (stopOffset < 0 || premature < stopOffset + 2);
 
         // An exonic variant is null only when it truncates (nonsense / frameshift).
@@ -197,7 +205,7 @@ public static partial class VariantAnnotator
 
         if (frameDisrupted || stopsEarly)
         {
-            bool nmd = premature >= 0 && PredictsNmd(exons, premature);
+            bool nmd = premature >= 0 && PredictsNmd(exons, premature - padding);
             double removed = (length - prefix) / (double)length;
             if (nmd)
             {

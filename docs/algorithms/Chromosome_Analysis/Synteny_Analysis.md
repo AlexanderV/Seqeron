@@ -15,10 +15,10 @@ Synteny analysis finds blocks of conserved gene order between two genomes and de
 | Method | Use |
 |--------|-----|
 | `FindSyntenyBlocks` | Blocks from ortholog coordinates with simple cutoffs: number of genes and distance in Mb. Input for `DetectRearrangements`. |
-| `FindCollinearBlocks` | MCScanX with its own cutoffs (score, 25 intervening genes, E-value 1e-5), score and E-value per block. C# only. |
-| `FindCollinearBlocksWithinGenome` | The same inside one genome (MCScanX `-b 1`): duplicated segments. C# only. |
-| `AlignCollinearBlocks` | All blocks beside the genes of every chromosome (the MCScanX HTML files), with the duplication depth. C# only. |
-| `FindTandemPairs` | Homologous neighbours (the MCScanX `.tandem` file). C# only. |
+| `FindCollinearBlocks` | MCScanX with its own cutoffs (score, 25 intervening genes, E-value 1e-5), score and E-value per block. MCP `find_collinear_blocks`. |
+| `FindCollinearBlocksWithinGenome` | The same inside one genome (MCScanX `-b 1`): duplicated segments. MCP `find_collinear_blocks_within_genome`. |
+| `AlignCollinearBlocks` | All blocks beside the genes of every chromosome (the MCScanX HTML files), with the duplication depth. MCP `align_collinear_blocks`. |
+| `FindTandemPairs` | Homologous neighbours (the MCScanX `.tandem` file). MCP `find_tandem_pairs`. |
 | `DetectRearrangements` | Inversions, translocations, duplications, deletions and insertions from blocks, after SyRI. |
 
 ## 2. Scientific / Formal Basis

@@ -26,7 +26,7 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 
 - **Rigor is delegated.** Parse-with-a-tool, envelope, provenance, cross-check, units /
-  0-based (or here often 1-based inclusive) coordinates, and the alpha / not-for-clinical
+  coordinates (0-based here; `end` inclusive or exclusive per tool), and the alpha / not-for-clinical
   caveat are owned by **[`bio-rigor`](../bio-rigor/SKILL.md)** — it applies by default; do not restate.
 - **Don't know a tool name?** Use **[`seqeron-discovery`](../seqeron-discovery/SKILL.md)**
   (`python3 scripts/skills/find-tool.py <kw> --server chromosome`) — never guess.

@@ -76,7 +76,7 @@ public sealed class TabixIndex
         var raw = new MemoryStream();
         stream.CopyTo(raw);
         var bytes = raw.ToArray();
-        if (bytes.Length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
+        if (CompressedTextInput.HasGzipMagic(bytes))
         {
             var inflated = new MemoryStream();
             using (var gzip = CompressedTextInput.Inflate(new MemoryStream(bytes)))

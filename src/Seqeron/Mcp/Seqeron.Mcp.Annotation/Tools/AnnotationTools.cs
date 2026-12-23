@@ -719,7 +719,7 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,
@@ -896,12 +896,12 @@ public partial class AnnotationTools
 
     /// <summary>Identify conserved elements from per-position scores.</summary>
     [McpServerTool(Name = "find_conserved_elements", Title = "Variant Annotator — Find Conserved Elements", ReadOnly = true)]
-    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.")]
+    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart (value filter + bedtools merge). Not phastCons element prediction.")]
     public static FindConservedElementsResult FindConservedElements(
         [Description("Per-position conservation scores (PhastCons used for thresholding)")] IReadOnlyList<ConservationScoreDto> scores,
-        [Description("PhastCons threshold for a conserved position")] double threshold = 0.8,
-        [Description("Minimum element length (positions)")] int minLength = 20,
-        [Description("Maximum distance between joined positions")] int maxGap = 10)
+        [Description("PhastCons threshold for a conserved position (no published cut-off; choose it)")] double threshold,
+        [Description("Minimum element length (positions); 1 keeps every run")] int minLength = 1,
+        [Description("Maximum distance between joined positions; 1 joins adjacent positions only")] int maxGap = 1)
     {
         if (scores is null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
@@ -1041,7 +1041,12 @@ public partial class AnnotationTools
             t.TranscriptId, t.GeneId, t.GeneName, t.Chromosome,
             t.Start, t.End, t.Strand,
             exons, codingExons,
-            t.CdsStart, t.CdsEnd);
+            t.CdsStart, t.CdsEnd)
+        {
+            CdsPhase = t.CdsPhase,
+            CdsStartNotFound = t.CdsStartNotFound,
+            CdsEndNotFound = t.CdsEndNotFound
+        };
     }
 
     private static VariantAnnotationDto ToDto(VariantAnnotator.VariantAnnotation a) =>
