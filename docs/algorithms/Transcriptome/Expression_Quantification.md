@@ -47,6 +47,9 @@ where `N` = total mapped reads/fragments in the sample. The `10^9` factor combin
 **Factors between samples** (raw counts, genes in rows). Neither is part of TPM or FPKM; both are for comparing the counts of a gene between samples.
 
 - *Median of ratios* [10]: `s_j = median_i X_ij / (Π_k X_ik)^(1/m)` over the genes counted in every sample. Divide counts by `s_j`.
+- *Positive counts* (`poscounts` of DESeq2 [13]), for data in which hardly any gene is counted in every sample: the geometric mean of a gene
+  becomes `exp(Σ ln X_ik / m)` over its positive counts, with `m` the number of all samples; the median runs over the genes counted in
+  the sample; the factors are scaled to a geometric mean of 1.
 - *TMM* [11]: with library sizes `N`, sample `k` and reference `r`, for the genes with reads in both
   `M = log2((X_k/N_k)/(X_r/N_r))`, `A = ½·log2((X_k/N_k)·(X_r/N_r))`. Genes in the lowest or highest 30 % of `M` or 5 % of `A` are
   left out, and `log2 f_k = Σ wM / Σ w` with `1/w = (N_k − X_k)/(N_k·X_k) + (N_r − X_r)/(N_r·X_r)`. The factors are scaled to a
@@ -127,8 +130,8 @@ Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM w
 - `TranscriptomeAnalyzer.CalculateTPM(...)`: per-gene TPM (and FPKM) from raw counts.
 - `TranscriptomeAnalyzer.CalculateFPKM(rawCount, length, totalReads)`: single-gene FPKM (annotated or effective length).
 - `TranscriptomeAnalyzer.CalculateEffectiveLength(length, meanFragmentLength)`: `l − μ + 1`.
-- `TranscriptomeAnalyzer.QuantileNormalize(samples, tieMethod)`: rank-based cross-sample normalization.
-- `TranscriptomeAnalyzer.CalculateSizeFactors(samples)`, `CalculateTmmFactors(samples, referenceSample, logRatioTrim, sumTrim)`: factors between samples, in [TranscriptomeAnalyzer.Normalization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs).
+- `TranscriptomeAnalyzer.QuantileNormalize(samples, tieMethod)`: rank-based cross-sample normalization. The computation is `QuantileNormalization.Normalize` in `Seqeron.Genomics.Infrastructure`, the one implementation for all units.
+- `TranscriptomeAnalyzer.CalculateSizeFactors(samples, method)`, `CalculateTmmFactors(samples, referenceSample, logRatioTrim, sumTrim)`: factors between samples, in [TranscriptomeAnalyzer.Normalization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs).
 - `TranscriptomeAnalyzer.Log2Transform(values, pseudocount)`: `log2(x + c)`; −∞ for a sum of 0, NaN for a negative sum.
 
 ### 5.2 Current Behavior
@@ -144,6 +147,7 @@ TPM also fills the `FPKM` field of each `GeneExpression` using `totalMappedReads
 - Quantile normalization rank-mean transform with the tie-average rule, per [4].
 
 - Median-of-ratios size factors [10] and TMM factors [11]; the latter equal edgeR to 1e-14 in 402 random count tables.
+- Size factors from positive counts [13], equal to DESeq2 within 5e-13 in 120 random designs (1600 samples).
 - Effective length `l − μ + 1` [3][8], opt-in because μ is a property of the library that the counts do not contain.
 
 **Not implemented:**
@@ -168,6 +172,8 @@ TPM also fills the `FPKM` field of each `GeneExpression` using `totalMappedReads
 | All-zero counts (TPM) | all TPM = 0 | Σ(X/l)=0 ⇒ 0/0 undefined; convention 0 |
 | length ≤ 0 or N ≤ 0 (FPKM) | 0 | formula undefined |
 | length ≤ 0 (TPM) | 0; other genes unaffected | rate undefined; RSEM rule [8] |
+| No gene with reads in every sample (median of ratios) | `ArgumentException`; use `PositiveCounts` | as DESeq2 |
+| Sample without reads (positive counts) | `ArgumentException` | no ratio |
 | Missing value (QN) | stays NaN | limma, preprocessCore [6] |
 | Tied values within a sample (QN) | averaged rank means, or the rank mean at the mean rank | [4][7], or [6] |
 | Sample without reads (TMM) | `ArgumentException` | no library size |
@@ -217,3 +223,4 @@ double fpkm = TranscriptomeAnalyzer.CalculateFPKM(1000, 2000, 1_000_000); // 500
 10. Anders S, Huber W. 2010. Differential expression analysis for sequence count data. Genome Biology 11:R106. https://doi.org/10.1186/gb-2010-11-10-r106
 11. Robinson MD, Oshlack A. 2010. A scaling normalization method for differential expression analysis of RNA-seq data. Genome Biology 11:R25. https://pmc.ncbi.nlm.nih.gov/articles/PMC2864565/
 12. edgeR 4.0.16, `calcNormFactors`: reference manual page and program output.
+13. DESeq2 1.42.0, `estimateSizeFactors(type = "poscounts")`: reference manual page and program output (`tools/review/oracles/B19/diff_weights_oracle.R`).

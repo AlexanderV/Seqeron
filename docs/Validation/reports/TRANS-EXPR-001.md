@@ -97,3 +97,9 @@ Added: effective lengths, explicit read total N, second tie rule (`QuantileAtMea
 TMM added (`CalculateTmmFactors`, Robinson & Oshlack 2010): equal to edgeR 4.0.16 within 5e-15 in 402 random count tables of 3 to
 5000 genes, among them sparse ones with many ties. Median of ratios was already available as `CalculateSizeFactors`; the
 documentation still listed it as not implemented.
+
+### Follow-up: sparse data, one quantile normalisation (2026-12-23)
+
+`CalculateSizeFactors` threw when no gene had reads in every sample; `SizeFactorMethod.PositiveCounts` (DESeq2 `poscounts`) handles such data and
+equals DESeq2 1.42.0 within 5e-13 in 120 designs. The computation of `QuantileNormalize` moved unchanged to
+`Seqeron.Genomics.Infrastructure.QuantileNormalization`; without missing values it is bit-identical to the copy in `ImmuneAnalyzer`.

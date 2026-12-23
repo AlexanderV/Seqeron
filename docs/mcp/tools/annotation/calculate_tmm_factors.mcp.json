@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateTmmFactors",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L63",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L159",
   "description": "Normalisation factor of every sample by the trimmed mean of M-values (Robinson & Oshlack 2010; edgeR calcNormFactors). The effective library size of a sample is its number of reads times its factor; the factors do not contain the sequencing depth.",
   "inputSchema": {
     "type": "object",

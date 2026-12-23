@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L821",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L750",
   "description": "Pre-ranked GSEA of many gene sets (Subramanian et al. 2005): enrichment score, normalised score, gene-permutation p-value with Benjamini-Hochberg adjustment, GSEA FDR q-value over all sets, and leading edge. For the score of a single set use enrichment_score.",
   "inputSchema": {
     "type": "object",

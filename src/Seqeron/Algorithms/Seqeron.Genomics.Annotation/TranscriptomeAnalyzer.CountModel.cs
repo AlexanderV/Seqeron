@@ -36,6 +36,8 @@ public static partial class TranscriptomeAnalyzer
     // Slope of the log-likelihood in ln α treated as zero: the gradient tolerance of the optimiser in PyDESeq2 (L-BFGS-B).
     private const double NegligibleSlope = 1e-5;
     private const double MinFittedMean = 0.5;
+    // A count with a smaller weight counts as missing (weightThreshold of estimateDispersionsGeneEst).
+    private const double NegligibleWeight = 0.01;
     private const double CoefficientRidge = 1e-6;
     // Larger counts are no longer exact in a double, and their squares can overflow.
     private const double MaxCount = 1L << 53;
@@ -62,14 +64,17 @@ public static partial class TranscriptomeAnalyzer
     /// shrunken value.</param>
     /// <param name="alternative">Alternative hypothesis, see <see cref="CountModel.WaldTest"/>: by default the fold change is tested
     /// against 0 and the threshold filters the estimates; the others test against the threshold.</param>
+    /// <param name="normalization">Factors that make the samples comparable, those of condition 1 before those of condition 2;
+    /// <see cref="CountNormalization.MedianOfRatios"/> by default.</param>
     /// <remarks>
     /// Love et al. (2014), Methods. By default the fold change is the maximum-likelihood estimate, as <c>results()</c> of DESeq2
-    /// since version 1.16. For more groups or covariates use <see cref="FitCountModel"/>. Differences from the R package: with three or fewer residual degrees of
+    /// since version 1.16. For more groups, covariates or observation weights use <see cref="FitCountModel"/>. Differences from the R package: with three or fewer residual degrees of
     /// freedom the prior variance of the dispersions is fitted to the exact density of the residuals instead of a simulated one,
     /// and dispersions are the exact maxima of their likelihood, where the line search of DESeq2 can stop earlier.
     /// </remarks>
     /// <exception cref="ArgumentException">Genes with different numbers of samples, a condition without samples, no replicate,
-    /// invalid counts, or no gene with reads in every sample.</exception>
+    /// invalid counts, no gene with reads in every sample (use <see cref="CountNormalization.PositiveCounts"/> then), or factors that do
+    /// not match the counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A count above 2^53, where doubles stop being exact integers; an unknown alternative
     /// or a threshold that it cannot test.</exception>
     public static IReadOnlyList<CountDifferentialExpression> FindDifferentiallyExpressedFromCounts(
@@ -79,7 +84,8 @@ public static partial class TranscriptomeAnalyzer
         bool filterOutliers = true,
         bool independentFiltering = true,
         FoldChangePrior foldChangePrior = FoldChangePrior.None,
-        FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
+        FoldChangeAlternative alternative = FoldChangeAlternative.NotZero,
+        CountNormalization? normalization = null)
     {
         ArgumentNullException.ThrowIfNull(genes);
         RequireThreshold(log2FoldChangeThreshold, alternative);
@@ -96,7 +102,7 @@ public static partial class TranscriptomeAnalyzer
         var design = CountModelDesign.Create(CountModelVariable.Factor(
             Condition, Enumerable.Range(0, first + second).Select(j => j < first ? "1" : "2").ToList()));
         CountModel model = FitCountModel(
-            input.Select(g => (g.GeneId, (IReadOnlyList<double>)g.Condition1.Concat(g.Condition2).ToArray())), design, filterOutliers);
+            input.Select(g => (g.GeneId, (IReadOnlyList<double>)g.Condition1.Concat(g.Condition2).ToArray())), design, filterOutliers, normalization);
         CountModelContrast effect = design.Contrast(Condition, "2", "1");
         var results = model.WaldTest(effect, alpha, log2FoldChangeThreshold, independentFiltering, alternative);
         if (foldChangePrior == FoldChangePrior.None) return results;
@@ -111,21 +117,22 @@ public static partial class TranscriptomeAnalyzer
         }).ToList();
     }
 
-    /// <summary>Design matrix (one row per sample) with the size factors.</summary>
+    /// <summary>Design matrix (one row per sample).</summary>
     private sealed class CountDesign
     {
         private readonly double[,] _inverseGram;
         private readonly int[] _cells; // first sample with the same row
 
-        public CountDesign(double[] sizeFactors, double[][] rows)
+        /// <param name="rows">Rows of the matrix.</param>
+        /// <param name="ridge">Added to the squares in <see cref="LeastSquares"/>; needed for a matrix without full rank.</param>
+        public CountDesign(double[][] rows, double ridge = 0)
         {
-            (SizeFactors, Rows) = (sizeFactors, rows);
-            _inverseGram = Inverse(CrossProduct(rows, _ => 1));
+            Rows = rows;
+            _inverseGram = Inverse(CrossProduct(rows, _ => 1, Enumerable.Repeat(ridge, rows[0].Length).ToArray()));
             _cells = rows.Select(row => Array.FindIndex(rows, other => other.SequenceEqual(row))).ToArray();
             CellCount = _cells.Distinct().Count();
         }
 
-        public double[] SizeFactors { get; }
         public double[][] Rows { get; }
         public int SampleCount => Rows.Length;
         public int CoefficientCount => Rows[0].Length;
@@ -137,7 +144,9 @@ public static partial class TranscriptomeAnalyzer
 
         public int Replicates(int sample) => _cells.Count(cell => cell == _cells[sample]);
 
-        public double[] Normalize(double[] counts) => counts.Select((c, j) => c / SizeFactors[j]).ToArray();
+        /// <summary>Replicates of a sample whose counts of this gene have a weight.</summary>
+        public int WeightedReplicates(CountFit fit, int sample) => Enumerable.Range(0, SampleCount)
+            .Count(j => _cells[j] == _cells[sample] && fit.Weights[j] > NegligibleWeight);
 
         public IEnumerable<double[]> GroupByCell(double[] values) =>
             values.Select((value, j) => (value, Cell: _cells[j])).GroupBy(v => v.Cell, v => v.value).Select(g => g.ToArray());
@@ -146,9 +155,13 @@ public static partial class TranscriptomeAnalyzer
 
         public double Predict(int sample, double[] coefficients) => Dot(Rows[sample], coefficients);
 
-        /// <summary>Mean count of a sample, not below the bound that keeps the weights stable.</summary>
-        public double FittedMean(int sample, double[] coefficients) =>
-            Math.Max(SizeFactors[sample] * Math.Exp(Predict(sample, coefficients)), MinFittedMean);
+        /// <summary>Mean counts of a gene.</summary>
+        public double[] Means(CountFit fit, double[] coefficients) =>
+            fit.SizeFactors.Select((s, j) => s * Math.Exp(Predict(j, coefficients))).ToArray();
+
+        /// <summary>Mean count of a gene in a sample, not below the bound that keeps the weights stable.</summary>
+        public double FittedMean(CountFit fit, int sample, double[] coefficients) =>
+            Math.Max(fit.SizeFactors[sample] * Math.Exp(Predict(sample, coefficients)), MinFittedMean);
     }
 
     private static double Dot(double[] a, double[] b)
@@ -197,6 +210,13 @@ public static partial class TranscriptomeAnalyzer
         return product;
     }
 
+    private static bool HasFullRank(double[][] rows)
+    {
+        // Smallest 1 − R² of a column on the preceding ones.
+        const double CollinearityTolerance = 1e-12;
+        return StatisticsHelper.TryCholesky(CrossProduct(rows, _ => 1), CollinearityTolerance, out _);
+    }
+
     private static double[,] Inverse(double[,] matrix)
     {
         int size = matrix.GetLength(0);
@@ -213,19 +233,31 @@ public static partial class TranscriptomeAnalyzer
     }
 
     /// <summary>State of the model of one gene; coefficients are on the natural log scale.</summary>
-    private sealed class CountFit(double[] counts)
+    /// <param name="counts">Raw counts.</param>
+    /// <param name="sizeFactors">Factor of every sample for this gene.</param>
+    /// <param name="weights">Weight of every count in the likelihood; the largest is 1.</param>
+    /// <param name="determined">The counts with a weight determine all coefficients of the design.</param>
+    private sealed class CountFit(double[] counts, double[] sizeFactors, double[] weights, bool determined)
     {
         public double[] Counts { get; set; } = counts;
+        public double[] SizeFactors { get; } = sizeFactors;
+        public double[] Weights { get; } = weights;
+        public bool IsWeighted { get; } = weights.Any(w => w != 1);
         public double BaseMean { get; set; }
         public double[] DispersionMeans { get; set; } = []; // means at which the dispersion is estimated
         public double GeneDispersion { get; set; } = double.NaN;
         public double Dispersion { get; set; } = double.NaN;
         public double[] Coefficients { get; set; } = [];
         public double[,] Covariance { get; set; } = new double[0, 0];
-        public bool IsExpressed { get; init; } = counts.Any(c => c > 0);
+
+        /// <summary>The gene has reads with a weight, and the model can be fitted to it.</summary>
+        public bool IsEstimable { get; } = determined && counts.Where((c, j) => c > 0 && weights[j] > 0).Any();
         public bool HasOutlier { get; set; }
         /// <summary>No reads are left after the replacement of outliers.</summary>
         public bool IsEmptied { get; set; }
+
+        public double[] NormalizedCounts() => Counts.Select((c, j) => c / SizeFactors[j]).ToArray();
+        public double[] WeightedNormalizedCounts() => Counts.Select((c, j) => Weights[j] * c / SizeFactors[j]).ToArray();
     }
 
     // Trend of the dispersion over the mean normalised count, and the log-normal prior of the dispersions around it.
@@ -294,23 +326,23 @@ public static partial class TranscriptomeAnalyzer
 
     private static void EstimateGeneDispersion(CountFit fit, CountDesign design)
     {
-        double[] normalized = design.Normalize(fit.Counts);
-        fit.BaseMean = normalized.Average();
+        double[] normalized = fit.NormalizedCounts();
+        fit.BaseMean = fit.WeightedNormalizedCounts().Average();
         double[] linear = design.LeastSquares(normalized);
-        double start = MomentDispersion(normalized, linear, design);
+        double start = MomentDispersion(fit, normalized, linear, design);
 
         // The means of the groups if the design has a coefficient for each, otherwise those of the model with the first estimate
-        // of the dispersion (manual page of estimateDispersionsGeneEst: linearMu, niter = 1).
-        if (design.CellCount == design.CoefficientCount)
+        // of the dispersion (manual page of estimateDispersionsGeneEst: linearMu, niter = 1); with weights always the latter.
+        if (design.CellCount == design.CoefficientCount && !fit.IsWeighted)
         {
-            fit.DispersionMeans = design.SizeFactors
+            fit.DispersionMeans = fit.SizeFactors
                 .Select((s, j) => Math.Max(s * design.Predict(j, linear), MinFittedMean)).ToArray();
         }
         else
         {
             double[] coefficients = FitCoefficients(
-                fit.Counts, Math.Clamp(start, MinDispersion, design.MaxDispersion), design, UniformRidge(design));
-            fit.DispersionMeans = Enumerable.Range(0, design.SampleCount).Select(j => design.FittedMean(j, coefficients)).ToArray();
+                fit, Math.Clamp(start, MinDispersion, design.MaxDispersion), design, UniformRidge(design));
+            fit.DispersionMeans = Enumerable.Range(0, design.SampleCount).Select(j => design.FittedMean(fit, j, coefficients)).ToArray();
         }
 
         // Neither the moments nor the likelihood show overdispersion: the gene stays at the lower bound and informs neither
@@ -321,28 +353,47 @@ public static partial class TranscriptomeAnalyzer
     }
 
     // Derivative of the Cox-Reid adjusted log-likelihood with respect to α at α = 0:
-    // ½·Σ[(k − μ)² − k] + ½·Σ μ²·x'(XᵀMX)⁻¹x with M = diag(μ).
+    // ½·Σ w[(k − μ)² − k] + ½·Σ μ²·x'(XᵀMX)⁻¹x with M = diag(μ); the second sum as in AdjustmentTerm.
     private static double PoissonLimitSlope(CountFit fit, CountDesign design)
     {
         double[] means = fit.DispersionMeans;
-        double[,] inverse = Inverse(CrossProduct(design.Rows, j => means[j]));
-        double likelihood = fit.Counts.Zip(means, (count, mean) => Math.Pow(count - mean, 2) - count).Sum();
-        double adjustment = design.Rows.Select((row, j) => means[j] * means[j] * Dot(row, Multiply(inverse, row))).Sum();
+        double likelihood = means.Select((mean, j) => fit.Weights[j] * (Math.Pow(fit.Counts[j] - mean, 2) - fit.Counts[j])).Sum();
+        var (rows, used) = AdjustmentRows(fit, design);
+        double[,] inverse = Inverse(CrossProduct(rows, i => means[used[i]]));
+        double adjustment = rows.Select((row, i) => Math.Pow(means[used[i]], 2) * Dot(row, Multiply(inverse, row))).Sum();
         return 0.5 * (likelihood + adjustment);
     }
 
-    // Starting value: the smaller of the estimates from the residuals of a linear model and from the overall mean and variance.
-    private static double MomentDispersion(double[] normalized, double[] linearCoefficients, CountDesign design)
+    // Starting value: the smaller of the estimates from the residuals of a linear model and from the overall mean and variance. Weights
+    // enter only the second one, as in DESeq2.
+    private static double MomentDispersion(CountFit fit, double[] normalized, double[] linearCoefficients, CountDesign design)
     {
         double fromResiduals = normalized.Select((value, j) =>
         {
             double mean = Math.Max(design.Predict(j, linearCoefficients), 1);
             return (Math.Pow(value - mean, 2) - mean) / (mean * mean);
         }).Sum() / design.ResidualDf;
-        double overallMean = normalized.Average();
-        double overall = (StatisticsHelper.RSampleVariance(normalized)
-                          - design.SizeFactors.Average(s => 1 / s) * overallMean) / (overallMean * overallMean);
+        double overall = (StatisticsHelper.RSampleVariance(fit.WeightedNormalizedCounts())
+                          - fit.SizeFactors.Average(s => 1 / s) * fit.BaseMean) / (fit.BaseMean * fit.BaseMean);
         return Math.Min(fromResiduals, overall);
+    }
+
+    // Rows of the design for the Cox-Reid adjustment with the samples they belong to: the counts of more than negligible weight, and the
+    // columns that these determine.
+    private static (double[][] Rows, int[] Samples) AdjustmentRows(CountFit fit, CountDesign design)
+    {
+        int[] samples = Enumerable.Range(0, design.SampleCount).Where(j => fit.Weights[j] > NegligibleWeight).ToArray();
+        if (samples.Length == design.SampleCount) return (design.Rows, samples);
+
+        var columns = new List<int>();
+        double[][] Select(List<int> kept) => samples.Select(j => kept.Select(i => design.Rows[j][i]).ToArray()).ToArray();
+        for (int i = 0; i < design.CoefficientCount; i++)
+        {
+            columns.Add(i);
+            if (!HasFullRank(Select(columns))) columns.RemoveAt(columns.Count - 1);
+        }
+
+        return (Select(columns), samples);
     }
 
     /// <summary>
@@ -355,10 +406,11 @@ public static partial class TranscriptomeAnalyzer
         const double Step = 0.25;
         double low = Math.Log(MinDispersion), high = Math.Log(design.MaxDispersion);
         double centre = Math.Log(start);
+        var adjustment = AdjustmentRows(fit, design);
 
         double Loss(double logDispersion)
         {
-            double value = -CoxReidLogLikelihood(fit, Math.Exp(logDispersion), design);
+            double value = -CoxReidLogLikelihood(fit, Math.Exp(logDispersion), adjustment);
             return prior is null ? value : value + Math.Pow(logDispersion - centre, 2) / (2 * prior.Variance);
         }
 
@@ -377,26 +429,32 @@ public static partial class TranscriptomeAnalyzer
         return Math.Exp(GoldenSectionMinimum(Loss, a, b));
     }
 
-    // ln NB(counts; means, α) minus ½·ln det(XᵀWX) with the weights W = 1/(1/μ + α), up to a constant.
-    private static double CoxReidLogLikelihood(CountFit fit, double dispersion, CountDesign design)
+    // Weighted ln NB(counts; means, α) minus ½·ln det(XᵀWX) with W = 1/(1/μ + α), up to a constant. The observation weights are no
+    // factor of the determinant and only decide which rows it has: the output of DESeq2 is the maximum of this function.
+    private static double CoxReidLogLikelihood(CountFit fit, double dispersion, (double[][] Rows, int[] Samples) adjustment)
     {
         double[] means = fit.DispersionMeans;
-        double[,] information = CrossProduct(design.Rows, j => means[j] / (1 + dispersion * means[j]));
-        StatisticsHelper.TryCholesky(information, 0, out double[,] factor);
+        double Information(int i)
+        {
+            double mean = means[adjustment.Samples[i]];
+            return mean / (1 + dispersion * mean);
+        }
+
+        StatisticsHelper.TryCholesky(CrossProduct(adjustment.Rows, Information), 0, out double[,] factor);
         double logDeterminant = 0;
-        for (int i = 0; i < design.CoefficientCount; i++) logDeterminant += 2 * Math.Log(factor[i, i]);
-        return LogLikelihood(fit.Counts, j => means[j], dispersion) - 0.5 * logDeterminant;
+        for (int i = 0; i < factor.GetLength(0); i++) logDeterminant += 2 * Math.Log(factor[i, i]);
+        return LogLikelihood(fit, means, dispersion) - 0.5 * logDeterminant;
     }
 
-    // ln NB(counts; means, α) up to a constant that does not depend on the means or α.
-    private static double LogLikelihood(double[] counts, Func<int, double> meanOf, double dispersion)
+    // Σ w·ln NB(counts; means, α) up to a constant that does not depend on the means or α.
+    private static double LogLikelihood(CountFit fit, double[] means, double dispersion)
     {
         double sum = 0;
-        for (int j = 0; j < counts.Length; j++)
+        for (int j = 0; j < means.Length; j++)
         {
-            double mean = meanOf(j);
-            sum += StatisticsHelper.LogRisingFactorialRatio(counts[j], 1 / dispersion) + counts[j] * Math.Log(mean)
-                   - (counts[j] + 1 / dispersion) * StatisticsHelper.Log1P(dispersion * mean);
+            double count = fit.Counts[j], mean = means[j];
+            sum += fit.Weights[j] * (StatisticsHelper.LogRisingFactorialRatio(count, 1 / dispersion) + count * Math.Log(mean)
+                                     - (count + 1 / dispersion) * StatisticsHelper.Log1P(dispersion * mean));
         }
 
         return sum;
@@ -519,7 +577,7 @@ public static partial class TranscriptomeAnalyzer
             fit.Dispersion = fit.GeneDispersion;
 
         double[] ridge = UniformRidge(design);
-        fit.Coefficients = FitCoefficients(fit.Counts, fit.Dispersion, design, ridge);
+        fit.Coefficients = FitCoefficients(fit, fit.Dispersion, design, ridge);
         fit.Covariance = Covariance(fit, fit.Coefficients, design, ridge);
     }
 
@@ -527,23 +585,23 @@ public static partial class TranscriptomeAnalyzer
 
     // Iteratively reweighted least squares with fitted means of at least 0.5. The iteration starts at the maximum of the likelihood:
     // from the mean of the logarithms it can diverge when the dispersion is large. Without convergence that maximum is the result.
-    private static double[] FitCoefficients(double[] counts, double dispersion, CountDesign design, double[] ridge)
+    private static double[] FitCoefficients(CountFit fit, double dispersion, CountDesign design, double[] ridge)
     {
         const int MaxIterations = 250;
         const double Tolerance = 1e-12;
         const double StartOffset = 0.1; // keeps the logarithm finite without reads
-        double[] start = design.LeastSquares(design.Normalize(counts).Select(c => Math.Log(c + StartOffset)).ToArray());
-        double[] maximum = MaximizePosterior(counts, dispersion, design, new CoefficientPrior(ridge), start);
+        double[] start = design.LeastSquares(fit.NormalizedCounts().Select(c => Math.Log(c + StartOffset)).ToArray());
+        double[] maximum = MaximizePosterior(fit, dispersion, design, new CoefficientPrior(ridge), start);
         double[] coefficients = maximum;
-        var weights = new double[counts.Length];
-        var weighted = new double[counts.Length];
+        var weights = new double[design.SampleCount];
+        var weighted = new double[design.SampleCount];
         for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
-            for (int j = 0; j < counts.Length; j++)
+            for (int j = 0; j < weights.Length; j++)
             {
-                double mean = design.FittedMean(j, coefficients);
-                weights[j] = mean / (1 + mean * dispersion);
-                weighted[j] = weights[j] * (Math.Log(mean / design.SizeFactors[j]) + (counts[j] - mean) / mean);
+                double mean = design.FittedMean(fit, j, coefficients);
+                weights[j] = fit.Weights[j] * mean / (1 + mean * dispersion);
+                weighted[j] = weights[j] * (Math.Log(mean / fit.SizeFactors[j]) + (fit.Counts[j] - mean) / mean);
             }
 
             double[] next = StatisticsHelper.SolveSymmetricPositiveDefinite(
@@ -579,26 +637,26 @@ public static partial class TranscriptomeAnalyzer
     // Mode of likelihood × prior, downhill from the start by Newton steps, halved until the loss decreases. The log-likelihood is
     // concave in the coefficients; where a Cauchy prior is not, its majorizing parabola replaces it.
     private static double[] MaximizePosterior(
-        double[] counts, double dispersion, CountDesign design, CoefficientPrior prior, double[] start)
+        CountFit fit, double dispersion, CountDesign design, CoefficientPrior prior, double[] start)
     {
         const int MaxIterations = 500, MaxHalvings = 50;
         const double FinalStep = 1e-7; // the error after a Newton step is of the order of its square
-        double Loss(double[] coefficients) => NegativeLogPosterior(counts, dispersion, design, prior, coefficients);
+        double Loss(double[] coefficients) => NegativeLogPosterior(fit, dispersion, design, prior, coefficients);
 
         double[] position = start;
         double loss = Loss(position);
         for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
             double[] current = position;
-            double[] means = design.Rows.Select((_, j) => design.SizeFactors[j] * Math.Exp(design.Predict(j, current))).ToArray();
+            double[] means = design.Means(fit, current);
             double[] downhill = TransposeMultiply(
-                design.Rows, means.Select((mean, j) => (counts[j] - mean) / (1 + dispersion * mean)).ToArray());
+                design.Rows, means.Select((mean, j) => fit.Weights[j] * (fit.Counts[j] - mean) / (1 + dispersion * mean)).ToArray());
             for (int i = 0; i < downhill.Length; i++) downhill[i] -= prior.Slope(i, current[i]);
 
-            double[,] information = PosteriorInformation(counts, means, dispersion, design, prior.Curvature, current);
+            double[,] information = PosteriorInformation(fit, means, dispersion, design, prior.Curvature, current);
             if (!StatisticsHelper.TrySolveSymmetricPositiveDefinite(information, downhill, 0, out double[] step))
             {
-                information = PosteriorInformation(counts, means, dispersion, design, prior.MajorizingCurvature, current);
+                information = PosteriorInformation(fit, means, dispersion, design, prior.MajorizingCurvature, current);
                 step = StatisticsHelper.SolveSymmetricPositiveDefinite(information, downhill);
             }
 
@@ -623,24 +681,26 @@ public static partial class TranscriptomeAnalyzer
 
     // Up to a constant that does not depend on the coefficients.
     private static double NegativeLogPosterior(
-        double[] counts, double dispersion, CountDesign design, CoefficientPrior prior, double[] coefficients)
+        CountFit fit, double dispersion, CountDesign design, CoefficientPrior prior, double[] coefficients)
     {
         double sum = prior.Loss(coefficients);
-        for (int j = 0; j < counts.Length; j++)
+        for (int j = 0; j < design.SampleCount; j++)
         {
-            double logMean = Math.Log(design.SizeFactors[j]) + design.Predict(j, coefficients);
-            sum += (counts[j] + 1 / dispersion) * StatisticsHelper.Log1P(dispersion * Math.Exp(logMean)) - counts[j] * logMean;
+            double count = fit.Counts[j], logMean = Math.Log(fit.SizeFactors[j]) + design.Predict(j, coefficients);
+            sum += fit.Weights[j]
+                   * ((count + 1 / dispersion) * StatisticsHelper.Log1P(dispersion * Math.Exp(logMean)) - count * logMean);
         }
 
         return sum;
     }
 
     // Second derivatives of the negative log posterior.
-    private static double[,] PosteriorInformation(double[] counts, double[] means, double dispersion, CountDesign design,
+    private static double[,] PosteriorInformation(CountFit fit, double[] means, double dispersion, CountDesign design,
         Func<int, double, double> priorCurvature, double[] coefficients) =>
         CrossProduct(
             design.Rows,
-            j => means[j] / (1 + dispersion * means[j]) * ((1 + dispersion * counts[j]) / (1 + dispersion * means[j])),
+            j => fit.Weights[j] * means[j] / (1 + dispersion * means[j])
+                 * ((1 + dispersion * fit.Counts[j]) / (1 + dispersion * means[j])),
             coefficients.Select((b, i) => priorCurvature(i, b)).ToArray());
 
     // Covariance H·(XᵀWX)·H with H = (XᵀWX + λI)⁻¹ (Love et al., "Wald test").
@@ -662,8 +722,8 @@ public static partial class TranscriptomeAnalyzer
 
     private static double Weight(CountFit fit, double[] coefficients, CountDesign design, int sample)
     {
-        double mean = design.FittedMean(sample, coefficients);
-        return mean / (1 + mean * fit.Dispersion);
+        double mean = design.FittedMean(fit, sample, coefficients);
+        return fit.Weights[sample] * mean / (1 + mean * fit.Dispersion);
     }
 
     // Count outliers by Cook's distance (Love et al., "Cook's distance for outlier detection").
@@ -682,7 +742,7 @@ public static partial class TranscriptomeAnalyzer
             }
 
             bool remaining = Enumerable.Range(0, cooks.Length)
-                .Any(j => cooks[j] > cutoff && design.Replicates(j) >= 3 && !replaceable(j));
+                .Any(j => cooks[j] > cutoff && design.WeightedReplicates(gene, j) >= 3 && !replaceable(j));
             // Between two groups it is no outlier when at least three samples have higher counts than the one with the largest
             // distance.
             int worst = Array.IndexOf(cooks, cooks.Max());
@@ -692,13 +752,14 @@ public static partial class TranscriptomeAnalyzer
 
     private static double[] CooksDistances(CountFit fit, CountDesign design)
     {
-        double dispersion = RobustDispersion(design.Normalize(fit.Counts), design);
+        double dispersion = RobustDispersion(fit.NormalizedCounts(), design);
         double[,] inverse = Inverse(CrossProduct(
             design.Rows, j => Weight(fit, fit.Coefficients, design, j), UniformRidge(design)));
+        double[] means = design.Means(fit, fit.Coefficients);
         return fit.Counts.Select((count, j) =>
         {
             double leverage = Weight(fit, fit.Coefficients, design, j) * Dot(design.Rows[j], Multiply(inverse, design.Rows[j]));
-            double mean = design.SizeFactors[j] * Math.Exp(design.Predict(j, fit.Coefficients));
+            double mean = means[j];
             double variance = mean + dispersion * mean * mean;
             return Math.Pow(count - mean, 2) / variance / design.CoefficientCount * leverage / Math.Pow(1 - leverage, 2);
         }).ToArray();
@@ -737,9 +798,9 @@ public static partial class TranscriptomeAnalyzer
     // Replaces outliers by the trimmed mean of the normalised counts and fits the gene again with the same trend and prior.
     private static void ReplaceOutliers(CountFit gene, CountDesign design, DispersionPrior prior, Func<int, bool> isOutlier)
     {
-        double replacement = TrimmedMean(design.Normalize(gene.Counts), 0.2);
+        double replacement = TrimmedMean(gene.NormalizedCounts(), 0.2);
         gene.Counts = gene.Counts
-            .Select((c, j) => isOutlier(j) ? Math.Floor(replacement * design.SizeFactors[j]) : c).ToArray();
+            .Select((c, j) => isOutlier(j) ? Math.Floor(replacement * gene.SizeFactors[j]) : c).ToArray();
         if (gene.Counts.All(c => c == 0))
         {
             (gene.BaseMean, gene.IsEmptied) = (0, true);

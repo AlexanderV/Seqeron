@@ -14,7 +14,7 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
     // counts | baseMean dispersion; log2 fold change, SE, p, padj of c over a; log2 fold change and p of c over b; statistic and p of
     // the likelihood-ratio test; mode and deviation with the normal prior; the same with the Cauchy prior (PyDESeq2). The other values
     // are from DESeq2, but the likelihood-ratio test of ManyReplicates is from statsmodels. b and c have no reads in gene 0.
-    private const string BatchAndCondition = """
+    internal const string BatchAndCondition = """
         160 65 0 0 0 0 198 83 95 0 0 0 0 0 | 50.866695 0.12554277 -10.13228 1.0801553 6.5727843e-21 3.9436706e-19 0 1 356.84141 3.2574111e-78 -5.8442112 0.43087741 -11.763252 3.1465345
         136 88 101 194 202 136 301 288 80 64 285 211 333 295 | 173.64635 0.086603253 -0.27591925 0.29599358 0.3512436 0.878109 -0.0022689535 0.99409195 1.2544237 0.53407883 -0.24997554 0.27133801 -0.23534872 0.27505807
         79 40 75 111 143 143 121 117 94 82 109 235 124 192 | 109.80979 0.073137385 0.10295409 0.2791598 0.71227693 0.98915987 0.15773759 0.5837806 0.31323479 0.85503113 0.096541332 0.25821561 0.089373488 0.25801196
@@ -331,8 +331,8 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
         0.073653305 0.61535787 0.45236364 0.24194687
         """;
 
-    private static readonly string[] Batches = "x x x x x x y y y y y y y y".Split(' ');
-    private static readonly string[] Unbalanced = "a a b b b c a a a b b c c c".Split(' ');
+    internal static readonly string[] Batches = "x x x x x x y y y y y y y y".Split(' ');
+    internal static readonly string[] Unbalanced = "a a b b b c a a a b b c c c".Split(' ');
     private static readonly double[] Ages = [2.14, -0.64, 0.3, -0.41, 1.05, -0.91, -0.86, 2.78, -1.12, -0.14, 0.5, -0.06];
 
     private static string[] Groups(int size) =>
@@ -341,13 +341,13 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
     private static double[] Numbers(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Select(t => t == "nan" ? double.NaN : double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
 
-    private static (List<(string, IReadOnlyList<double>)> Genes, List<double[]> Expected) Parse(string data)
+    internal static (List<(string, IReadOnlyList<double>)> Genes, List<double[]> Expected) Parse(string data)
     {
         var rows = data.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('|')).ToList();
         return (rows.Select((r, i) => ($"g{i}", (IReadOnlyList<double>)Numbers(r[0]))).ToList(), rows.Select(r => Numbers(r[1])).ToList());
     }
 
-    private static CountModelVariable Condition(string[] levels, string? reference = null) =>
+    internal static CountModelVariable Condition(string[] levels, string? reference = null) =>
         CountModelVariable.Factor("condition", levels, reference);
 
     private static IEnumerable<TestCaseData> ReferenceDesigns()
@@ -413,7 +413,7 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
         return (FitCountModel(Parse(BatchAndCondition).Genes, design), design);
     }
 
-    private static double[][] Table(string data) => data.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Numbers).ToArray();
+    internal static double[][] Table(string data) => data.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Numbers).ToArray();
 
     [TestCase(FoldChangeAlternative.GreaterAbsolute, 0)]
     [TestCase(FoldChangeAlternative.LessAbsolute, 1)]

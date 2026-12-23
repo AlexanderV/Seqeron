@@ -20,7 +20,7 @@ At least two replicates in one condition are needed for p-values. Without replic
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1252](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1252)
+- Source: [TranscriptomeAnalyzer.cs#L1181](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1181)
 
 ## Input Schema
 
@@ -99,5 +99,5 @@ Five genes:
 
 ## References
 
-- [TranscriptomeAnalyzer.TestIsoformSwitching](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1252)
+- [TranscriptomeAnalyzer.TestIsoformSwitching](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1181)
 - [Alternative_Splicing.md](../../../algorithms/Transcriptome/Alternative_Splicing.md)
