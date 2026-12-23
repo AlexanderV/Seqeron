@@ -1321,16 +1321,19 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Compares two OncoKB levels by the combined actionability order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2.
     /// Returns a positive number when <paramref name="a"/> is more actionable than <paramref name="b"/>,
-    /// negative when less, zero when equal. <see cref="OncoKbLevel.None"/> ranks below every leveled value.
-    /// Source: oncokb-annotator README HIGHEST_LEVEL order.
+    /// negative when less, zero when equal. <see cref="OncoKbLevel.None"/> and values that are not a defined level
+    /// rank below every leveled value. Source: oncokb-annotator README HIGHEST_LEVEL order; oncokb/oncokb
+    /// <c>LevelUtils.compareLevel</c> (a level outside the list ranks last).
     /// </summary>
     /// <param name="a">First level.</param>
     /// <param name="b">Second level.</param>
     /// <returns>Sign indicates which level is higher in the combined order.</returns>
     public static int CompareLevels(OncoKbLevel a, OncoKbLevel b)
-        // The enum is declared in ascending actionability (None lowest, R1 highest), so the underlying
-        // integer value already encodes the combined order; comparing values is the documented precedence.
-        => ((int)a).CompareTo((int)b);
+        => LevelRank(a).CompareTo(LevelRank(b));
+
+    // The enum is declared in ascending actionability (None lowest, R1 highest), so the integer value of a
+    // defined level is its rank in the combined order.
+    private static int LevelRank(OncoKbLevel level) => Enum.IsDefined(level) ? (int)level : (int)OncoKbLevel.None;
 
     /// <summary>
     /// Returns the highest OncoKB level over a set of levels using the combined order R1 &gt; 1 &gt; 2 &gt;
@@ -1378,7 +1381,8 @@ public static partial class OncologyAnalyzer
     /// (R1 &gt; R2), and highest combined level (R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2) from the
     /// caller-supplied drug associations. Output preserves input order, one entry per variant. Source:
     /// Chakravarty D et al. (2017); oncokb-annotator README HIGHEST_LEVEL / HIGHEST_SENSITIVE_LEVEL /
-    /// HIGHEST_RESISTANCE_LEVEL.
+    /// HIGHEST_RESISTANCE_LEVEL. The associations must already carry the level in the patient's tumour type; use
+    /// <see cref="AssessTumorTypeActionability"/> to derive it from curated evidence rows.
     /// </summary>
     /// <param name="variants">Caller-supplied variant actionability evidence records.</param>
     /// <returns>One <see cref="ActionabilityAssessment"/> per input variant, in input order.</returns>
@@ -1405,8 +1409,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Returns the caller-supplied therapy associations for a variant ordered by descending OncoKB level
-    /// (most actionable first) under the combined order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2. Thin
-    /// presentation wrapper over the knowledgebase rows; returns an empty list (never null) when there are no
+    /// (most actionable first) under the combined order R1 &gt; 1 &gt; 2 &gt; 3A &gt; 3B &gt; 4 &gt; R2; rows of
+    /// the same level keep the order of the caller, unleveled rows come last. Returns an empty list (never null) when there are no
     /// associations. Source: oncokb-annotator README HIGHEST_LEVEL order.
     /// </summary>
     /// <param name="variant">Caller-supplied variant actionability evidence.</param>
@@ -1415,10 +1419,8 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(variant.Associations);
 
-        var ordered = new List<TherapyAssociation>(variant.Associations);
-        // Descending by combined order: higher enum value = more actionable, so negate the comparison.
-        ordered.Sort((x, y) => CompareLevels(y.Level, x.Level));
-        return ordered;
+        // LINQ ordering is stable, List<T>.Sort is not.
+        return variant.Associations.OrderByDescending(a => LevelRank(a.Level)).ToList();
     }
 
     /// <summary>

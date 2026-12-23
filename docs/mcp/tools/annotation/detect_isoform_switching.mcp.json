@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.DetectIsoformSwitching",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1025",
-  "description": "Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1067",
+  "description": "Detect genes whose isoform usage shifts between two conditions: the expression fraction of one isoform rises and that of another falls by more than the threshold. The most expressed isoform need not change; no significance test.",
   "inputSchema": {
     "type": "object",
     "properties": {

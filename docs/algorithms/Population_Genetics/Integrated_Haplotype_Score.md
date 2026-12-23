@@ -185,7 +185,7 @@ for a bin with fewer than two scores or no spread; `ScanForSelection` skips NaN 
 ### 5.2 Current Behavior
 
 EHH counts exact whole-window haplotype multiplicities, so any alphabet is accepted for flanking
-markers (only the core character is constrained to `'0'`/`'1'`; missing calls are not modelled).
+markers; the core character is constrained to `'0'`/`'1'`, or is missing (the chromosome then belongs to neither core group). The characters `'.'` and `'?'` (`IhsOptions.MissingAlleles`) are missing alleles, handled by `IhsOptions.MissingData`: `AssumeShared` (default, scikit-allel `ihh01_scan`: a pair of chromosomes keeps sharing across a marker where either is missing; all pairs of the core allele stay in the denominator) or `ExcludeChromosome` (rehh `calc_ehh` / `update_hap`: a chromosome is removed from its haplotype group at the marker where it is missing, a group of one chromosome is never removed, EHH is 0 once fewer than two chromosomes remain). `CalculateEhh(haplotypes, handling)` and `CalculateEhhDecay` expose the same EHH. Without missing alleles both treatments are the plain EHH.
 The implementation does **not** use the repository suffix tree: this is not a substring-search
 problem. Two other public members exist besides the canonical pipeline:
 
@@ -220,7 +220,7 @@ problem. Two other public members exist besides the canonical pipeline:
 
 **Not implemented:**
 
-- Missing-allele handling inside haplotypes, unphased (`--unphased`) iHS, nSL, iHH12, XPEHH / Rsb,
+- Unphased (`--unphased`) iHS, nSL, iHH12, XPEHH / Rsb,
   accessibility-based distances (scikit-allel `is_accessible`).
 
 ### 5.4 Deviations and Assumptions
@@ -252,8 +252,11 @@ problem. Two other public members exist besides the canonical pipeline:
 
 Requires correctly phased, ancestral-state-polarized haplotypes; no phasing or polarization is
 performed. Standardization needs a genome-scale set of SNPs to estimate stable per-bin E/SD;
-small inputs give noisy standardized scores. No recombination-map estimation, XPEHH or missing-allele
-model.
+small inputs give noisy standardized scores. No recombination-map estimation or XPEHH. The `ExcludeChromosome` integration uses this library's trapezoid rule on rehh's EHH curve (rehh integrates EHH - limehh with interpolation to the cutoff).
+
+### 6.3 Missing alleles: reference agreement (2026-12-23, audit A17)
+
+`AssumeShared`: 200 random haplotype matrices (8-40 haplotypes, 25-70 markers, 0-25 % missing calls, gaps up to 250 kb), every focal SNP with and without `IncludeEdges`: 4493 finite scores agree with scikit-allel 1.3.13 `ihs` (sign flipped) to 4.4e-16 and all non-finite positions coincide. `ExcludeChromosome`: 681,554 EHH values (both core alleles, both directions, all SNPs) compared with rehh 3.2.3 `calc_ehh(limhaplo = 2, limehh = 0)`; 644,452 agree to 5e-16 (466,028 of them from data with missing alleles). The other 816 values all lie at or beyond a marker where every chromosome of a multi-member haplotype group is missing: rehh's `update_hap` then deletes the group but its loop skips the next group and loses the alignment of the chromosome index, so rehh returns 0 where the documented rule (chromosomes with a missing value at the marker are removed) gives a positive EHH (e.g. 7 chromosomes, EHH 2/21, two more chromosomes missing at the next marker, rehh 0, documented rule 1/10). The documented rule is implemented.
 
 ## 7. Examples and Related Material
 

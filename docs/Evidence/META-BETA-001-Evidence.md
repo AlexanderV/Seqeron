@@ -70,11 +70,24 @@ J_dist = 1 − 2/3 = **1/3 ≈ 0.3333** (Guppy absent in Tank 2 since count = 0)
 
 All derived directly from mathematical definitions in Wikipedia sources.
 
-## Design Decisions
+## Reference-implementation values (2026-12-22)
 
-1. **Empty Sample Convention**: Both Bray-Curtis and Jaccard formulas involve division by total counts. When both samples are empty, the denominator is 0, making the formula undefined. Wikipedia Jaccard article states the index is defined for "finite non-empty sample sets." The implementation returns 0 for two identical empty samples (zero distance for identical inputs) and 1.0 when one sample is empty (maximum distance), consistent with scipy.spatial.distance convention.
+Opened in the installed packages scikit-bio 0.7.4 (`skbio/diversity/_driver.py`, `_util.py`, `_phylogenetic.pyx`, `beta/_unifrac.py`, `tree/_utils.py`) and run against SciPy 1.18.1. Oracle: `tools/review/oracles/B17/beta_diversity_oracle.py`.
 
-2. **UniFrac Distance**: Set to 0 as it requires a phylogenetic tree, which is outside the scope of this analysis. The field exists in the `BetaDiversity` record for future extension.
+| Input | braycurtis | jaccard | unweighted | weighted | normalized |
+|---|---|---|---|---|---|
+| [6,7,4] / [10,0,6], tree ((a:1,b:2):1,c:3) | 0.3939393939393939 | 0.3333333333333333 | 0.2857142857142857 | 1.6544117647058822 | 0.3294289897510981 |
+| [1,0,3,0] / [0,2,1,4], tree (((a:0.5,b:0.25):1,(c:2,x:7):0.5):0.75,d:3):0.5 | 0.8181818181818182 | 0.75 | 0.4411764705882353 | 3.8928571428571432 | 0.5767195767195767 |
+| [0,0] / [1,0] | 1 | 1 | 1 | 2 | 1 |
+| [0,0] / [0,0] | nan | 0 | 0 | 0 | 0 |
+
+4000 random sample pairs on random trees (2 to 12 tips, zeros, fractions, multifurcations below the root): 0 mismatches, largest difference 1.8e-15.
+
+## Conventions
+
+1. **Empty samples.** Both empty: Bray-Curtis is 0/0 = NaN and Jaccard 0 (SciPy and scikit-bio). One empty: both 1. (An earlier version of this document returned Bray-Curtis 0 for two empty samples and attributed that to SciPy; SciPy returns nan.)
+2. **Invalid input.** Negative abundances are rejected, as by scikit-bio; NaN and infinity are rejected too.
+3. **UniFrac.** Needs a rooted tree; NaN (not computed) without one. Definitions: Lozupone & Knight (2005), Lozupone et al. (2007), as implemented by scikit-bio. scikit-bio truncates fractional counts in UniFrac; Seqeron keeps them.
 
 ## References
 

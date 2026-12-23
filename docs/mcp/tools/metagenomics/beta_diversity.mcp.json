@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "beta_diversity",
   "serverName": "Metagenomics",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.CalculateBetaDiversity",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L572",
-  "description": "Compute Bray-Curtis and Jaccard distances plus shared/unique species counts between two samples. UniFrac is reported as 0 (no phylogenetic tree input).",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L648",
+  "description": "Compute Bray–Curtis dissimilarity and Jaccard distance plus shared/unique species counts between two samples; with a rooted Newick tree (treeNewick) also unweighted, weighted and normalized weighted UniFrac (scikit-bio definitions). Values that are not defined are null: brayCurtis when both samples are empty, the UniFrac fields without a tree.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,7 +29,8 @@
           "properties": { "name": { "type": "string" }, "fraction": { "type": "number" } },
           "required": ["name", "fraction"]
         }
-      }
+      },
+      "treeNewick": { "type": ["string", "null"], "description": "Optional rooted Newick tree with branch lengths; tip names include every species of both samples. Enables UniFrac." }
     },
     "required": ["sample1Name", "sample1", "sample2Name", "sample2"]
   },
@@ -38,16 +39,21 @@
     "properties": {
       "sample1": { "type": "string", "description": "Sample 1 name." },
       "sample2": { "type": "string", "description": "Sample 2 name." },
-      "brayCurtis": { "type": "number", "description": "Bray-Curtis dissimilarity 1 - 2·Σmin / Σtotal." },
+      "brayCurtis": { "type": ["number", "null"], "description": "Bray-Curtis dissimilarity Σ|a-b| / Σ(a+b); null when both samples are empty." },
       "jaccardDistance": { "type": "number", "description": "1 - |shared| / |union| on presence/absence." },
-      "uniFracDistance": { "type": "number", "description": "Always 0 (requires a phylogenetic tree)." },
+      "uniFracDistance": { "type": ["number", "null"], "description": "Unweighted UniFrac; null without a tree." },
       "sharedSpecies": { "type": "integer", "description": "Species present (>0) in both samples." },
       "uniqueToSample1": { "type": "integer", "description": "Species present only in sample 1." },
-      "uniqueToSample2": { "type": "integer", "description": "Species present only in sample 2." }
+      "uniqueToSample2": { "type": "integer", "description": "Species present only in sample 2." },
+      "weightedUniFracDistance": { "type": ["number", "null"], "description": "Raw weighted UniFrac; null without a tree." },
+      "normalizedWeightedUniFracDistance": { "type": ["number", "null"], "description": "Normalized weighted UniFrac in [0,1]; null without a tree." }
     },
-    "required": ["sample1", "sample2", "brayCurtis", "jaccardDistance", "uniFracDistance", "sharedSpecies", "uniqueToSample1", "uniqueToSample2"]
+    "required": ["sample1", "sample2", "brayCurtis", "jaccardDistance", "uniFracDistance", "sharedSpecies", "uniqueToSample1", "uniqueToSample2", "weightedUniFracDistance", "normalizedWeightedUniFracDistance"]
   },
-  "errors": [],
+  "errors": [
+    "Negative, NaN or infinite abundance; duplicate species name within a sample.",
+    "treeNewick: malformed, unrooted, duplicate tip names, a species that is not a tip, or no branch lengths."
+  ],
   "examples": [
     {
       "name": "Wikipedia Bray-Curtis aquarium example",
@@ -60,7 +66,7 @@
       "output": {
         "sample1": "Tank 1", "sample2": "Tank 2",
         "brayCurtis": 0.3939393939393939, "jaccardDistance": 0.3333333333333333,
-        "uniFracDistance": 0, "sharedSpecies": 2, "uniqueToSample1": 1, "uniqueToSample2": 0
+        "uniFracDistance": null, "sharedSpecies": 2, "uniqueToSample1": 1, "uniqueToSample2": 0, "weightedUniFracDistance": null, "normalizedWeightedUniFracDistance": null
       }
     },
     {
@@ -72,7 +78,7 @@
       "output": {
         "sample1": "S1", "sample2": "S2",
         "brayCurtis": 1.0, "jaccardDistance": 1.0,
-        "uniFracDistance": 0, "sharedSpecies": 0, "uniqueToSample1": 1, "uniqueToSample2": 1
+        "uniFracDistance": null, "sharedSpecies": 0, "uniqueToSample1": 1, "uniqueToSample2": 1, "weightedUniFracDistance": null, "normalizedWeightedUniFracDistance": null
       }
     }
   ]

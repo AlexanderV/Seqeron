@@ -1,0 +1,15 @@
+# S3.5: the Exhaustive fixture (dotnet test ... --filter FullyQualifiedName~SuffixTree.Esa.Tests.S3.Seeds.SeedExhaustiveTests) on the head b818d6522: Passed 6, Failed 0, 2 m 35 s (run beside three mutation workers)
+S35-REPORT definition=chunked stage=exhaustive backing=memory cases=160000 queries=160000 values=4173472 differences=0
+S35-REPORT definition=max-occurrences stage=exhaustive backing=container cases=10000 queries=10000 values=45840 differences=0
+S35-REPORT definition=max-occurrences stage=exhaustive backing=memory cases=203271 queries=203271 values=2257549 differences=0
+S35-REPORT definition=max-occurrences-reseeds stage=exhaustive reseeds=0
+S35-REPORT definition=min-occurrences stage=exhaustive backing=container cases=10000 queries=10000 values=75516 differences=0
+S35-REPORT definition=min-occurrences stage=exhaustive backing=memory cases=203271 queries=203271 values=2558397 differences=0
+S35-REPORT definition=min-occurrences-reseeds stage=exhaustive reseeds=0
+S35-REPORT definition=reseed stage=exhaustive backing=container cases=10000 queries=10000 values=96686 differences=0
+S35-REPORT definition=reseed stage=exhaustive backing=memory cases=203271 queries=203271 values=2309496 differences=0
+S35-REPORT definition=reseed-reseeds stage=exhaustive reseeds=1161511
+S35-REPORT definition=smem-definitions stage=exhaustive backing=container cases=10000 queries=10000 values=106320 differences=0
+S35-REPORT definition=smem-definitions stage=exhaustive backing=memory cases=116329 queries=116329 values=1188228 differences=0
+S35-REPORT definition=smem-strands stage=exhaustive backing=container cases=20000 queries=20000 values=193754 differences=0
+S35-REPORT definition=smem-strands stage=exhaustive backing=memory cases=206549 queries=206549 values=1709373 differences=0

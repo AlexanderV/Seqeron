@@ -73,22 +73,18 @@ public static class VcfParser
     /// <summary>
     /// Parses VCF records from a file. Plain text and gzip/BGZF compressed (<c>.vcf.gz</c>) input are read.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IEnumerable<VcfRecord> ParseFile(string filePath)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            return Enumerable.Empty<VcfRecord>();
-
         return Parse(ReadText(filePath));
     }
 
     /// <summary>
     /// Parses VCF file with header.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static (VcfHeader Header, IEnumerable<VcfRecord> Records) ParseFileWithHeader(string filePath)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            return (new VcfHeader("VCFv4.3", [], [], [], [], new Dictionary<string, string>()), []);
-
         return ParseWithHeader(ReadText(filePath));
     }
 

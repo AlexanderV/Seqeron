@@ -22,23 +22,20 @@ public class GenotypeSvTests
     [Test]
     public void GenotypeSv_Binding_InvokesSuccessfully()
     {
-        // StructuralVariantAnalyzer.GenotypeSV: alt fraction determines genotype.
+        // SVTyper bayes_gt (hall-lab/svtyper statistics.py) reference values.
         Assert.Multiple(() =>
         {
-            // Heterozygous: altFraction 0.5 in [0.3,0.7] -> "0/1", quality (ref+alt)*2 = 40.
             var het = AnnotationTools.GenotypeSv(Sv(), 10, 10, 20);
             Assert.That(het.Genotype, Is.EqualTo("0/1"));
-            Assert.That(het.Quality, Is.EqualTo(40.0).Within(1e-9));
+            Assert.That(het.Quality, Is.EqualTo(44.0));
 
-            // Homozygous reference: altFraction 0 < 0.1 -> "0/0", quality ref*3 = 60.
             var homRef = AnnotationTools.GenotypeSv(Sv(), 20, 0, 20);
             Assert.That(homRef.Genotype, Is.EqualTo("0/0"));
-            Assert.That(homRef.Quality, Is.EqualTo(60.0).Within(1e-9));
+            Assert.That(homRef.Quality, Is.EqualTo(60.0));
 
-            // Homozygous alternate: altFraction 20/20 = 1.0 > 0.9 -> "1/1", quality alt*3 capped at 99.
             var homAlt = AnnotationTools.GenotypeSv(Sv(), 0, 20, 20);
             Assert.That(homAlt.Genotype, Is.EqualTo("1/1"));
-            Assert.That(homAlt.Quality, Is.EqualTo(60.0).Within(1e-9));
+            Assert.That(homAlt.Quality, Is.EqualTo(51.0));
 
             // No reads -> missing genotype.
             var missing = AnnotationTools.GenotypeSv(Sv(), 0, 0, 0);
@@ -48,11 +45,10 @@ public class GenotypeSvTests
     }
 
     [Test]
-    public void GenotypeSv_QualityCappedAt99()
+    public void GenotypeSv_QualityCappedAt200()
     {
-        // Homozygous alt with alt*3 = 150 -> capped at 99.
-        var result = AnnotationTools.GenotypeSv(Sv(), 0, 50, 50);
+        var result = AnnotationTools.GenotypeSv(Sv(), 0, 500, 500);
         Assert.That(result.Genotype, Is.EqualTo("1/1"));
-        Assert.That(result.Quality, Is.EqualTo(99.0).Within(1e-9));
+        Assert.That(result.Quality, Is.EqualTo(200.0));
     }
 }

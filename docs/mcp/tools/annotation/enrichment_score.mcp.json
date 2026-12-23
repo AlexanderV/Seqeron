@@ -5,20 +5,27 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateEnrichmentScore",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L695",
-  "description": "Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L749",
+  "description": "GSEA running-sum enrichment score of a gene set in a ranked gene list. With rankingMetric the score is weighted by the metric (standard GSEA), without it unweighted (Kolmogorov-Smirnov). With permutations > 0 also the normalised score (NES), a gene-permutation p-value and the leading edge (pre-ranked GSEA).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "rankedGenes": { "type": "array", "items": { "type": "string" }, "description": "Gene IDs ordered by ranking metric" },
-      "geneSet": { "type": "array", "items": { "type": "string" }, "description": "Gene IDs in the tested gene set" }
+      "geneSet": { "type": "array", "items": { "type": "string" }, "description": "Gene IDs in the tested gene set" },
+      "rankingMetric": { "type": ["array", "null"], "items": { "type": "number" }, "description": "Ranking metric of every gene in rankedGenes; the genes are then sorted by decreasing metric" },
+      "weight": { "type": "number", "description": "Exponent of the ranking metric (1 = GSEA default, 0 = unweighted)", "default": 1.0, "minimum": 0 },
+      "permutations": { "type": "integer", "description": "Number of gene permutations; 0 computes the score only", "default": 0, "minimum": 0 },
+      "seed": { "type": "integer", "description": "Random seed of the permutations", "default": 1 }
     },
     "required": ["rankedGenes", "geneSet"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "score": { "type": "number", "description": "Max running-sum deviation (positive = enriched at top, negative = at bottom)" }
+      "score": { "type": "number", "description": "Max running-sum deviation (positive = enriched at top, negative = at bottom)" },
+      "normalizedScore": { "type": ["number", "string", "null"], "description": "NES; null without permutations, \"NaN\" if no null score has the sign of the score" },
+      "pValue": { "type": ["number", "null"], "description": "Permutation p-value" },
+      "leadingEdge": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Genes of the set that produce the score" }
     },
     "required": ["score"]
   },
@@ -26,7 +33,9 @@
     { "code": 1001, "message": "rankedGenes cannot be null" },
     { "code": 1001, "message": "geneSet cannot be null" },
     { "code": 1001, "message": "rankedGenes cannot be empty." },
-    { "code": 1001, "message": "geneSet cannot be empty." }
+    { "code": 1001, "message": "geneSet cannot be empty." },
+    { "code": 1001, "message": "rankingMetric must have one value per ranked gene." },
+    { "code": 1001, "message": "permutations cannot be negative." }
   ],
   "examples": [
     {

@@ -203,11 +203,11 @@ public class FastqParserMutationTests
     [Test]
     public void TrimAdapter_RemovesThreePrimeOverlap()
     {
-        // sequence ends with the adapter prefix "ADAP" (overlap 4 ≥ minOverlap) ⇒ trimmed off.
-        var rec = new FastqRecord("r", "", "GGGGADAP", "IIIIIIII",
+        // sequence ends with the adapter prefix "AGAT" (overlap 4 ≥ minOverlap) ⇒ trimmed off.
+        var rec = new FastqRecord("r", "", "GGGGAGAT", "IIIIIIII",
             new[] { 40, 40, 40, 40, 30, 30, 30, 30 });
 
-        var trimmed = TrimAdapter(rec, "ADAPTER", minOverlap: 4);
+        var trimmed = TrimAdapter(rec, "AGATCGG", minOverlap: 4);
 
         trimmed.Sequence.Should().Be("GGGG");
         trimmed.QualityString.Should().Be("IIII");
@@ -215,10 +215,10 @@ public class FastqParserMutationTests
     }
 
     [Test]
-    public void TrimAdapter_TooShortToOverlap_ReturnsUnchanged()
+    public void TrimAdapter_AdapterShorterThanMinOverlap_ClampsOverlapToAdapterLength()
     {
         var rec = new FastqRecord("r", "", "ACGT", "IIII", new[] { 40, 40, 40, 40 });
-        // adapter shorter than minOverlap ⇒ returned unchanged (kills `adapter.Length < minOverlap`).
-        TrimAdapter(rec, "AC", minOverlap: 5).Sequence.Should().Be("ACGT");
+        // cutadapt 5.2 adapters.py: min_overlap = min(-O, len(adapter)); "-a AC -O 5" on ACGT removes the whole read.
+        TrimAdapter(rec, "AC", minOverlap: 5).Sequence.Should().Be("");
     }
 }

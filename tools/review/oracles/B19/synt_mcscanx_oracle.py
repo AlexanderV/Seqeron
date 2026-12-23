@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Oracle for CHROM-SYNT-001 FindCollinearBlocks / FindSyntenyBlocks.
 
-Line-by-line Python port of the pairwise part of MCScanX (github.com/wyp1125/MCScanX: read_data.cc filter_matches_*,
-dagchainer.cc print_chains/dag_main, permutation.cc ln_perm) with the two switches FindSyntenyBlocks adds
+Line-by-line Python port of MCScanX (github.com/wyp1125/MCScanX, BSD-2: read_data.cc filter_matches_*, dagchainer.cc
+print_chains/dag_main, permutation.cc ln_perm, msa.cc traverse/add_block) with the two switches FindSyntenyBlocks adds
 (max distance in bp, cutoff by anchor count).
+
+MCScanX tests chains of one chromosome for overlapping segments in the inverted pass too, but on mirrored ranks (y = max - y + 1),
+so it drops inverted blocks that do not overlap. The port has this as an option; the C# code does not have it.
 
   synt_mcscanx_oracle.py                      print the values locked in the unit tests
   synt_mcscanx_oracle.py check MCScanX [n]    compare the port with a compiled MCScanX on n random inputs
-  synt_mcscanx_oracle.py write PREFIX SEED    write a random input as PREFIX.gff / PREFIX.blast
+  synt_mcscanx_oracle.py checkself MCScanX [n]  the same for blocks within one genome (-b 1), their multiple alignment and tandem pairs
+  synt_mcscanx_oracle.py write PREFIX SEED    write a random input as PREFIX.gff / PREFIX.blast; writeself: one genome
   synt_mcscanx_oracle.py blocks PREFIX MINGENES MAXGAPMB   FindSyntenyBlocks on PREFIX.gff / PREFIX.blast
 """
 import math, os, random, re, subprocess, sys, tempfile
@@ -35,8 +39,11 @@ def collapse(a, window):
     return run(sorted(a, key=lambda r: (r[1], r[0])), 1, 0)
 
 
-def chains(anchors, match=50, size=5, gap=-1, maxgaps=25, evalue=1e-5, window=5, maxdist=None, by_count=False, reuse=False):
-    """anchors: (rankX, rankY, startX, endX, startY, endY, id) -> [(ids, strand, score, e)]"""
+def chains(anchors, match=50, size=5, gap=-1, maxgaps=25, evalue=1e-5, window=5, maxdist=None, by_count=False, reuse=False,
+           self_mode=None):
+    """anchors: (rankX, rankY, startX, endX, startY, endY, id) -> [(ids, strand, score, e)]
+    self_mode: None = two chromosomes; 'own' = one chromosome, overlapping forward chains dropped; 'mcscanx' = also the
+    inverted chains that overlap in mirrored ranks"""
     score = collapse(anchors, window)
     everything = score
     max_y = max(r[1] for r in score)
@@ -83,6 +90,10 @@ def chains(anchors, match=50, size=5, gap=-1, maxgaps=25, evalue=1e-5, window=5,
                 for j in path:
                     frm[j] = -2
                 rows = [score[j] for j in path]
+                if self_mode and not (inverted and self_mode == 'own'):
+                    xs, ys = [r[0] for r in rows], [r[1] for r in rows]
+                    if min(xs) <= max(ys) and min(ys) <= max(xs):
+                        continue
                 x1, x2 = rows[0][2], rows[-1][2]
                 y1, y2 = sorted((rows[0][4], rows[-1][4]))
                 big = sum(x1 <= r[2] <= x2 and y1 <= r[4] <= y2 for r in score)
@@ -213,6 +224,99 @@ def check(binary, n):
           f'pairs, order), {len(tied)} with another chain of the same score {tied}, {len(other)} with other scores {other}')
 
 
+def align(genes, blocks):
+    """msa.cc: genes [(mol, start, name)], blocks [ids] -> {name: columns}; '|' = inside the block, '' = no block"""
+    genes = sorted(genes)
+    rank = {g[2]: i for i, g in enumerate(genes)}
+    columns = [[] for _ in genes]
+    segments = [[(rank[p[side]], p[1 - side]) for p in ids] for ids in blocks for side in (0, 1)]
+    for seg in sorted(segments, key=lambda seg: min(seg)[0]):
+        first, last, partner = min(seg)[0], max(seg)[0], dict(seg)
+        level = next((k for k, c in enumerate(columns[first]) if c == ''), len(columns[first]))
+        for i in range(first, len(genes)):
+            if genes[i][0] != genes[last][0] or genes[i][1] > genes[last][1]:
+                break
+            columns[i] += [''] * (level + 1 - len(columns[i]))
+            columns[i][level] = partner.get(i, '|')
+    return {g[2]: c for g, c in zip(genes, columns)}
+
+
+def random_genome(seed):
+    """One genome with duplicated segments in both orientations, tandem arrays and noise."""
+    rnd = random.Random(seed)
+    gff = []
+    for c in range(1, rnd.randint(1, 3) + 1):
+        pos = 0
+        for i in range(rnd.randint(40, 200)):
+            pos += rnd.randint(300, 5000)
+            gff.append((f'at{c}', f'at{c}g{i:03d}', pos, pos + rnd.randint(100, 250)))
+    pairs = set()
+
+    def add(i, j):
+        if 0 <= i < len(gff) and 0 <= j < len(gff) and i != j:
+            pairs.add((gff[min(i, j)][1], gff[max(i, j)][1]))
+    for _ in range(rnd.randint(2, 10)):
+        i, j, d = rnd.randrange(len(gff)), rnd.randrange(len(gff)), rnd.choice([1, -1])
+        for _ in range(rnd.randint(4, 30)):
+            add(i, j)
+            i, j = i + rnd.choice([1, 1, 1, 2, 5]), j + d * rnd.choice([1, 1, 1, 2, 7])
+    for _ in range(rnd.randint(0, 3)):                      # tandem arrays: chains along the diagonal
+        i, offset = rnd.randrange(len(gff)), rnd.randint(1, 9)
+        for k in range(rnd.randint(4, 25)):
+            add(i + k, i + k + offset)
+    for _ in range(rnd.randint(0, 60)):
+        add(rnd.randrange(len(gff)), rnd.randrange(len(gff)))
+    return gff, sorted(pairs)
+
+
+def read_html(folder):
+    out = {}
+    for name in os.listdir(folder):
+        for m in re.finditer(r"<tr align='center'><td>\d+</td><td bgcolor='#\w+'>([^<]*)</td>(.*)</tr>", open(os.path.join(folder, name)).read()):
+            cells = re.findall(r"<td>&nbsp;&nbsp;</td><td(?: bgcolor='#ffff99')?>([^<]*)</td>", m[2])
+            out[m[1]] = ['' if c == '&nbsp;' else '|' if c == '|&nbsp;|' else c for c in cells]
+    return out
+
+
+def check_self(binary, n):
+    options = dict(size=4, evalue=1e300)
+    blocks = identical = lost = kept = rows = same_rows = same_depth = 0
+    for seed in range(n):
+        gff, pairs = random_genome(seed)
+        groups = {k: v for k, v in group(gff, pairs).items() if len(v) >= options['size']}
+        # Global ranks, as in MCScanX: the mirrored test depends on them.
+        offset, total = {}, 0
+        for mol in sorted({r[0] for r in gff}):
+            offset[mol], total = total, total + sum(r[0] == mol for r in gff)
+        groups = {k: [(r[0] + offset[k[0]], r[1] + offset[k[1]]) + r[2:] for r in v] for k, v in groups.items()}
+        found = {mode: [(float(s), '&'.join(k), 'plus' if d == '+' else 'minus', ids) for k, a in groups.items()
+                        for ids, d, s, _ in chains(a, **options, self_mode=mode if k[0] == k[1] else None)]
+                 for mode in ('own', 'mcscanx')}
+        with tempfile.TemporaryDirectory() as folder:
+            p = os.path.join(folder, 'x')
+            write(p, gff, pairs)
+            subprocess.run([binary, p, '-b', '1', '-s', '4', '-e', '1e300'], check=True, capture_output=True)
+            ref = []
+            for line in open(p + '.collinearity'):
+                m = re.match(r'## Alignment \d+: score=(\S+) e_value=\S+ N=\d+ (\S+) (\S+)', line)
+                if m:
+                    ref.append((float(m[1]), m[2], m[3], []))
+                elif ref and line.strip():
+                    ref[-1][3].append(tuple(line.rstrip().split('\t')[1:3]))
+            theirs = read_html(p + '.html')
+        blocks += len(ref)
+        identical += found['mcscanx'] == ref
+        kept += len(found['own'])
+        lost += len(found['own']) - len(found['mcscanx'])
+        ours = align([(r[0], r[2], r[1]) for r in gff], [b[3] for b in ref])
+        rows += len(theirs)
+        same_rows += sum(theirs[g] == ours[g] for g in theirs)
+        same_depth += sum(sum(map(bool, theirs[g])) == sum(map(bool, ours[g])) for g in theirs)
+    print(f'{n} genomes, {blocks} blocks: {identical} with identical blocks. Without the mirrored overlap test {kept} blocks, '
+          f'{lost} more. Multiple alignment: {same_rows} of {rows} rows identical, depth equal in {same_depth} '
+          f'(MCScanX leaves the column order of blocks with the same start open)')
+
+
 def simple(pairs, step=1000, length=500):
     return [(x, y, x * step, x * step + length, y * step, y * step + length, (x, y)) for x, y in pairs]
 
@@ -226,8 +330,10 @@ def show(name, result):
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == 'check':
         check(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 200)
-    elif len(sys.argv) > 3 and sys.argv[1] == 'write':
-        write(sys.argv[2], *random_case(int(sys.argv[3])))
+    elif len(sys.argv) > 2 and sys.argv[1] == 'checkself':
+        check_self(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 200)
+    elif len(sys.argv) > 3 and sys.argv[1] in ('write', 'writeself'):
+        write(sys.argv[2], *(random_case if sys.argv[1] == 'write' else random_genome)(int(sys.argv[3])))
     elif len(sys.argv) > 4 and sys.argv[1] == 'blocks':
         gff = [(f[0], f[1], int(f[2]), int(f[3])) for f in (l.rstrip('\n').split('\t') for l in open(sys.argv[2] + '.gff'))]
         pairs = [tuple(l.split('\t')[:2]) for l in open(sys.argv[2] + '.blast')]
