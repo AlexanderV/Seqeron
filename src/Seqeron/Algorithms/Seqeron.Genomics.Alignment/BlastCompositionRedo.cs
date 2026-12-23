@@ -32,7 +32,14 @@ public static class BlastCompositionRedo
     /// <param name="UnifiedPValues"><c>-comp_based_stats &lt;n&gt;u</c> (<c>compositionTestIndex</c> &gt; 0): <c>Blast_AdjustScores</c> computes the composition p-value of the pair.</param>
     public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics,
         int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true,
-        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0, bool UnifiedPValues = false);
+        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0, bool UnifiedPValues = false)
+    {
+        /// <summary>
+        /// SEG variant of the subject filter. The default keeps every segment of a left trim; <see cref="SegCompatibility.BlastPlus"/>
+        /// drops the ones that the BLAST+ binary loses.
+        /// </summary>
+        public SegCompatibility SegCompatibility { get; init; }
+    }
 
     /// <summary>One alignment realigned with the adjusted matrix (absolute 0-based coordinates in the translated frame, exclusive ends).</summary>
     public sealed class Aligned
@@ -153,7 +160,7 @@ public static class BlastCompositionRedo
                     subject = new byte[window.End - window.Begin];
                     Array.Copy(frameAll, window.Begin, subject, 0, subject.Length);
                     if (subjectMaybeBiased && !(nearIdentical && TestNearIdentical(subject, window.Begin, queryData, queryWords, window.Aligns[0])))
-                        subjectMaybeBiased = BlastSeg.MaskSequence(subject, 0, subject.Length);
+                        subjectMaybeBiased = BlastSeg.MaskSequence(subject, 0, subject.Length, settings.SegCompatibility);
                 }
                 if (!IsContained(inAlign, results, lambdaScaled))
                 {
@@ -250,7 +257,7 @@ public static class BlastCompositionRedo
         {
             bool nearIdentical = PreliminaryTestNearIdentical(best, qLen, settings.GappedLambda);
             if (!(nearIdentical && TestNearIdentical(subject, 0, queryData, CreateWordArray(queryData), best)))
-                BlastSeg.MaskSequence(subject, 0, subject.Length);
+                BlastSeg.MaskSequence(subject, 0, subject.Length, settings.SegCompatibility);
             var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor, settings.Matrix);
             var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
             var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject);

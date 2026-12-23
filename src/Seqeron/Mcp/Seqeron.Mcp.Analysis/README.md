@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **169 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **190 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (169)
+## Tools (190)
 
 | Tool | Description |
 |------|-------------|
@@ -30,7 +30,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `can_pair` | Whether two RNA bases form a Watson-Crick (A-U, G-C) or wobble (G-U) pair. |
 | `chou_fasman_assign` | Discrete Chou-Fasman (1978) per-residue H/E/T/C secondary-structure assignment; `ruleSet` Standard (default) or Graded1978. |
 | `codon_frequencies` | Codon usage frequencies in the specified reading frame (0..2). |
-| `compare_genomes` | End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats. |
+| `coiled_coil_profile` | COILS score, probability and heptad position of every residue (ncoils per-residue output). |
+| `compare_genomes` | Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific counts, fraction of collinear genes. |
 | `compression_ratio` | Estimate sequence repetitiveness as the normalized Lempel-Ziv complexity c/(n/log_b(n)). |
 | `count_kmers` | Counts every k-mer (substring of length k) occurrence in a sequence; optional `canonical` (jellyfish -C) and `acgtOnly` modes. |
 | `count_kmers_both_strands` | k-mer counts on the forward strand combined with counts on the reverse-complement strand (kPAL balance); optional `acgtOnly` (kPAL: N/IUPAC accepted, non-ACGT windows skipped). |
@@ -39,11 +40,11 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `cumulative_gc_skew` | Cumulative GC skew along the sequence — minimum approximates origin and maximum approximates terminus of replication. |
 | `dangling_end_energy` | 5' or 3' dangling-end stacking energy for an RNA helix end. |
 | `detect_pseudoknots` | Identifies pseudoknots as crossing base pairs: i < i' < j < j' for pairs (i,j) and (i',j'). |
-| `detect_rearrangements` | Inversions, deletions, insertions inferred from gene-order disagreements between two genomes. |
+| `detect_rearrangements` | Rearrangement breakpoints between two gene orders (inversion / transposition / translocation boundaries) and the breakpoint distance. |
 | `dinucleotide_frequencies` | Frequency of each adjacent dinucleotide over the alphabet A/T/G/C/U. |
 | `dinucleotide_ratios` | Karlin dinucleotide odds ratio ρ (single strand) or strand-symmetrized ρ* (`strandSymmetric=true`), optional Karlin over/under-representation classes (`includeRepresentation`). Not the CpG-island O/E. |
 | `discover_motifs` | Overrepresented k-mers (de novo motif discovery) in a DNA sequence. |
-| `disorder_propensity` | Returns the TOP-IDP propensity value for a single amino acid (Campen 2008). |
+| `disorder_propensity` | Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues. |
 | `dust_score` | DUST low-complexity score (BLAST-style, triplet-based) for a DNA sequence. |
 | `entropy_profile` | Shannon entropy in sliding windows along the sequence; optional k-mer (block) entropy (`k`) and trailing partial windows (`includePartialWindow`). |
 | `find_all_longest_repeats` | Every longest repeated substring of a DNA sequence (all length ties) with all positions; `bothStrands` gives the longest repeat classes over both strands (MUMmer repeat-match); IUPAC input accepted (B09 A2-36 / A2-33). |
@@ -54,7 +55,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_clump_windows` | (L, t)-clump k-mers with the maximal runs of window starts in which they form clumps (same k-mer set as `find_clumps`). |
 | `find_clumps` | Finds k-mers that occur at least minOccurrences times within any sliding window of size windowSize. |
 | `find_common_regions` | Right-maximal common regions of two DNA sequences: for each start in sequence2 the single longest substring (length >= minLength) that also occurs in sequence1, distinct strings once, with the first occurrence in sequence1. Not every common substring. `mode` (RightMaximal / MaximalExactMatches / MaximalUniqueReference / MaximalUnique = mummer -maxmatch / -mumreference / -mum) and `strands` (mummer -r / -b) (B09 A2-30); IUPAC input accepted. |
-| `find_conserved_clusters` | Gene clusters preserved across multiple genomes. |
+| `find_conserved_clusters` | Gene clusters conserved in all genomes: common intervals, or gene teams when maxGap > 0. |
 | `find_degenerate_motif` | Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V). |
 | `find_degenerate_repeats` | Finds **all maximal degenerate repeats** with at most maxDifferences differences (Kurtz et al. 2000 REPuter; Vmatch -e k / -h k, -p, -allma… |
 | `find_direct_repeats` | Identical sequences appearing twice with a spacer between them. |
@@ -100,10 +101,11 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_motif_by_pattern` | Find all (overlapping) regex pattern matches in a protein sequence. |
 | `find_motif_by_prosite` | Convert a PROSITE pattern to regex internally, then scan a protein sequence. |
 | `find_open_reading_frames` | ORFs in all 6 frames (3 forward + 3 reverse-complement) from a start codon (default ATG) to the first in-frame stop of the chosen genetic code (default Standard TAA/TAG/TGA); nested ORFs, optional alternative starts / partial ORFs / NCBI ORFfinder 0.4.3 options measured on the binary (`ignoreNested` -n, `regionStart/End` -b/-e, `strand`, `orfFinderMinLength` -ml, tables 27/28/31) and length convention; coordinates in the scanned strand and on the input; IUPAC input (N runs) accepted — an ambiguous codon is a stop only when every concrete codon is, never a start. |
-| `find_orthologs` | Best-hit ortholog pairs between two genomes by k-mer similarity (one-directional). |
+| `find_orthologs` | Reciprocal-best-hit ortholog pairs between two genomes by k-mer similarity. |
 | `find_palindromes` | Sequences identical to their reverse complement (restriction-site candidates); only A/C/G/T pair, windows with N / IUPAC codes are never reported. |
 | `find_promoter_elements_by_matrix` | Scan a DNA sequence with the Bucher (1990) promoter weight matrices from JASPAR POLII (TATA box POL012.1, cap/Inr POL002.1, CCAAT box POL00… |
-| `find_protein_domains` | Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), kinase ATP-binding / Walker… |
+| `find_protein_domains` | Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-bindin… |
+| `find_protein_domains_hmm` | SH3, PDZ and WD40 domains by the bundled Pfam profile HMMs (hmmsearch --cut_ga), with E-values. |
 | `find_protein_low_complexity_regions` | Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-… |
 | `find_protein_motifs` | Scan a protein sequence against the built-in PROSITE-style motif catalog (N-glycosylation, kinase phosphorylation sites, ATP/GTP P-loop,… |
 | `find_reciprocal_best_hits` | Reciprocal best hits (RBH) for stricter ortholog identification. |
@@ -114,6 +116,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_rna_inverted_repeats` | Finds antiparallel complementary regions (potential RNA hairpin stems). |
 | `find_shared_motifs` | k-mers present in at least minSequences of the input DNA sequences. |
 | `find_sigma70_promoters` | Pair bacterial σ70 −35 and −10 boxes (Harley & Reynolds 1987: TTGACA / TATAAT, spacer 15–21 bp, 17 ± 1 in 92 % of promoters)… |
+| `find_signal_peptide_cleavage_sites` | All signal-peptide cleavage sites above a score threshold, best first (EMBOSS sigcleave report). |
 | `find_stem_loops` | Enumerates hairpin stem-loop candidates with stem, loop, and Turner 2004 free energy. |
 | `find_supermaximal_repeats` | Finds **supermaximal repeats** (Gusfield 1997 §7.12.1; Vmatch -supermax): maximal repeats that never occur as a substring of another maxima… |
 | `find_syntenic_blocks` | Collinear runs of orthologous genes between two genomes. |
@@ -127,6 +130,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `generate_dot_plot` | Coordinates of matching k-mers between two sequences for dot-plot visualization. |
 | `generate_dumb_consensus` | Majority-threshold consensus with Biopython SummaryInfo.dumb_consensus semantics: per column the most frequent non-gap residue is emitted i… |
 | `hairpin_loop_energy` | Free energy of an RNA hairpin loop (Turner 2004 with special tri/tetra/hexaloops, terminal mismatch, all-C and special-GU adjustments). |
+| `hmmsearch` | Search protein sequences with one or more HMMER3 profile HMMs (hmmsearch 3.4 options and defaults). |
 | `hydrophobicity_profile` | Sliding-window Kyte-Doolittle hydropathy (ProtScale / Biopython protein_scale): optional `edgeWeight`, `convention` (Standard\|Biopython), `strict`, `normalizeScale`, `scale`, `weightModel` (Linear\|Exponential). |
 | `internal_loop_energy` | Free energy of a generic RNA internal loop (Turner 2004; |
 | `is_disorder_promoting` | Whether an amino acid is in Dunker's disorder-promoting set {A, R, G, Q, S, P, E, K} (Dunker 2001). |
@@ -149,20 +153,24 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `msa_conservation` | Capra and Singh (2007) column conservation: Jensen-Shannon divergence (default), Shannon entropy, property / relative entropy, sum of pairs; window, gap penalty, Henikoff weights. |
 | `parse_dot_bracket` | Parses dot-bracket notation into a list of base-pair coordinates. |
 | `predict_chou_fasman` | Propensity profile: per-window mean Chou-Fasman helix/sheet/turn parameters (window 1 = per residue); not an assignment (see `chou_fasman_assign`). |
-| `predict_coiled_coils` | Heptad-repeat-based coiled-coil prediction. |
-| `predict_disorder` | TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with confidence and subtype classification. |
+| `predict_coiled_coils` | Coiled-coil regions by the COILS method (probability per region). |
+| `predict_disorder` | TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with subtype classification; uncalibrated confidence only with `includeConfidence=true` (Permissive mode). |
 | `predict_low_complexity_seg` | SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2. |
-| `predict_morfs` | Predicts Molecular Recognition Features within IDRs by hydropathy enrichment (heuristic, Mohan 2006-inspired). |
+| `predict_morfs` | Predicts Molecular Recognition Features as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic, not a trained predictor). |
 | `predict_replication_origin` | Predicts replication origin and terminus from cumulative GC skew extrema (optional `circular`; `windowSize` = Grigoriev windowed diagram; `skewIndexWindow` adds the SkewIT Skew Index). |
 | `predict_rna_structure` | Greedy non-overlapping stem-loop selection — produces dot-bracket notation, base pairs, stems, pseudoknots, and total MFE. |
 | `predict_sigma70_promoters` | σ70 promoter prediction with the Promoter Calculator v1.0 (La Fleur, Hossain & Salis 2022, Nat Commun 13:5159; port of the authors' reference code)… |
 | `predict_signal_peptide` | von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave). |
-| `predict_transmembrane_helices` | Hydropathy-based transmembrane helix prediction (Kyte-Doolittle, ≥15 aa). |
+| `predict_transmembrane_helices` | Transmembrane segments from the Kyte-Doolittle profile, or TopPred (`method="toppred"`) with ranked membrane topologies. |
+| `prosite_expected_matches` | Expected number of random matches of a PROSITE pattern in a given number of residues (ScanProsite statistic). |
 | `prosite_to_regex` | Translate a PROSITE pattern string to a .NET regex string. |
 | `pwm_score_pvalue` | Exact p-value of a PWM score, P(S >= score) for a random background word (i.i.d. or order-m Markov table; TFM-Pvalue search options, exhaustive mode), or the exact score threshold of a p-value (smallest word score t with P(S >= t) <= pValue) — Touzet & Varré 2007 TFM-Pvalue… |
 | `pwm_score_thresholds` | Score thresholds of a PWM from its discretised score distribution (Biopython Bio.motifs.thresholds.ScoreDistribution): background false-pos… |
-| `reversal_distance` | Lower-bound reversal distance via breakpoint count for two equal-length permutations. |
+| `reversal_distance` | Exact reversal distance between two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli-Pevzner. |
 | `rna_complement_base` | Returns the RNA complement of a single base (Biopython `complement_rna`): A↔U, G↔C, T→A, IUPAC ambiguity codes complemented. |
+| `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
+| `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
+| `scan_prosite_database` | Scan a protein against the patterns and profiles of a prosite.dat file you supply (ps_scan -d, with -s, -p and -l). |
 | `scan_with_alphabet_pwm` | Build a PWM over an arbitrary alphabet from aligned instances (as create_alphabet_pwm) and score every window of a sequence (Biopython pssm.calculate rule)… |
 | `scan_with_pwm` | Scan a DNA sequence with a 4×L Position Weight Matrix; |
 | `scan_with_pwm_both_strands` | Scan both strands of a DNA sequence with a 4×L PWM (rows A,C,G,T), as Biopython pssm.search(both=True): minus strand scored with the revers… |
@@ -178,7 +186,6 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `windowed_gc_skew` | Sliding-window GC skew along a sequence; |
 | `generate_random_rna` | Random RNA sequence (A, C, G, U) of a given length and GC fraction; deterministic with a seed. |
 | `pseudoknot_orders` | Pseudoknot order of every base pair (biotite structure.pseudoknots / Smit et al. 2008: iterated maximum nested subset; Antczak et al. 2018 orders), t… |
-| `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
 | `rna_mfe_structure` | Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE… |
 | `rna_partition_function` | McCaskill partition function on the Turner 2004 model (ViennaRNA RNAfold -p counterpart): Z, ensemble free energy, base-pair and unpaired probabiliti… |
 | `rna_pseudoknot_structure` | MFE structure that may contain canonical H-type pseudoknots (pknotsRG-mfe class csr-PK over the Turner 2004 d2 model, minimum-energy knot helices, op… |
@@ -186,5 +193,19 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_structure_energy` | Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d… |
 | `rna_structure_probability` | Boltzmann probability exp((G_ensemble - E_structure)/RT) of one structure in the McCaskill ensemble (ViennaRNA pr_structure). |
 | `rna_to_dot_bracket` | Dot-bracket(-letter) rendering of a base-pair set, ViennaRNA vrna_db_from_ptable family assignment; inverse of parse_dot_bracket. |
-| `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
 | `rna_windowed_accessibility` | RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -… |
+| `classify_disorder_flavor` | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. |
+| `disorder_flavor_subregions` | MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5). |
+| `predict_iupred2_long` | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables. |
+| `predict_anchor2` | ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. Needs the caller's licensed IUPred2A parameter tables. |
+| `predict_morfs_anchor2` | Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). Needs the caller's licensed IUPred2A parameter tables. |
+| `predict_iupred2_short` | IUPred2 (short) per-residue disorder probability for short disordered segments (IUPred2A iupred2a_lib mode 'short': neighbourhood 1-25, padded smoothing). Needs the caller's licensed IUPred2A tables including iupred2_short_energy_matrix and short_histogram. |
+| `predict_iupred2_glob` | IUPred2 'glob' mode: per-residue disorder probability plus the globular domains (smoothed energy > 0.3, merged across gaps < 45, length >= 35; 0-based inclusive). Needs the caller's licensed IUPred2A tables. |
+| `predict_iupred3` | IUPred3 (Erdos & Dosztanyi 2021) per-residue disorder probability: mode Long, Short or Glob, post-smoothing None, Medium (Savitzky-Golay window 19, order 5; the server default) or Strong (moving average 11). Needs the caller's licensed IUPred2A/IUPred3 tables. |
+| `predict_iupred3_glob` | IUPred3 glob mode: smoothed per-residue scores plus the globular domains of the unsmoothed glob profile (0-based inclusive). Needs the caller's licensed tables. |
+| `predict_iupred3_redox` | IUPred3 redox mode: the long-disorder profile with cysteines read as serine (reduced state) and the redox-sensitive regions where that profile exceeds the oxidised profile (0-based inclusive). Needs the caller's licensed tables. |
+| `predict_morfchibi` | MoRFchibi 2.0 (MC2, Malhis & Gsponer) per-residue MoRF propensity: ensemble of four convolutional networks with prior correction and 5-point smoothing, evaluated in single precision as the PyTorch reference. Needs the caller's clone of github.com/NawarMalhis/MC2 (Models/MM0-3.cnn, Stuff/P.tsv, LNPPI.tsv, priors.tsv; no licence, not bundled). |
+| `predict_globplot` | GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence. |
+| `predict_iupred1` | IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores. Needs the caller's IUPred 1.0 files ss, histo, ss_casp, histo_casp (e.g. MobiDB-lite bin/IUPred; academic licence, not bundled). |
+| `predict_disembl` | DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled). |
+| `predict_mobidb_lite_consensus` | MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required. |

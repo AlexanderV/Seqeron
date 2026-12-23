@@ -3,7 +3,10 @@
 // TestSpec: tests/TestSpecs/COMPGEN-SYNTENY-001.md
 // Source: Wang Y et al. (2012). MCScanX. Nucleic Acids Research 40(7):e49.
 //         https://pmc.ncbi.nlm.nih.gov/articles/PMC3326336
-//         MatchScore=50, GapPenalty=-1, NumberofGaps<25, min 5 collinear pairs / score 250.
+// Reference implementation: github.com/wyp1125/MCScanX (dagchainer.cc, read_data.cc, mcscan.cc),
+//         MATCH_SCORE=50, GAP_PENALTY=-1, MAX_GAPS=25, MATCH_SIZE=5 (score >= 250), E_VALUE=1e-5,
+//         OVERLAP_WINDOW=5. Score / E-value literals below are the output of that program compiled
+//         and run (-a) on the same gene ranks with genes 100 bp apart.
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
@@ -24,57 +27,189 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
         => targetOrder.Select((_, pos) => new ComparativeGenomics.Gene(
                $"h{pos}", "genome2", pos * 100, pos * 100 + 50, '+')).ToList();
 
+    private static List<ComparativeGenomics.Gene> Seq(string prefix, string genome, int n, int firstId = 0)
+        => Enumerable.Range(firstId, n)
+            .Select(i => new ComparativeGenomics.Gene($"{prefix}{i}", genome, i * 100, i * 100 + 50, '+'))
+            .ToList();
+
+    private static Dictionary<string, string> Map(int n, Func<int, int> target)
+        => Enumerable.Range(0, n).ToDictionary(i => $"g{i}", i => $"h{target(i)}");
+
+    private static List<ComparativeGenomics.SyntenicBlock> Find(
+        int n1, int n2, Dictionary<string, string> map, double maxEValue = 1e-5, int maxGap = 25)
+        => ComparativeGenomics.FindSyntenicBlocks(
+            Genome1(n1), Seq("h", "genome2", n2), map, maxGap: maxGap, maxEValue: maxEValue).ToList();
+
     #endregion
 
     #region FindSyntenicBlocks — MUST Tests
 
-    // M1 — Five adjacent forward anchors -> one forward block of 5 (score 5*50=250).
-    // Source: MCScanX MatchScore=50, >=5 collinear pairs / score 250 (PMC3326336).
+    // M1 — Seven adjacent forward anchors -> one forward block (MCScanX: score=350, e_value=4.6e-06).
     [Test]
-    public void FindSyntenicBlocks_FiveAdjacentForwardAnchors_ReturnsSingleForwardBlockOfFive()
+    public void FindSyntenicBlocks_SevenAdjacentForwardAnchors_ReturnsSingleForwardBlock()
     {
-        // Arrange: g0..g4 in genome1; h0..h4 in genome2; ortholog gi -> hi (identical order).
-        var genome1 = Genome1(5);
-        var genome2 = Enumerable.Range(0, 5)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{i}");
+        var blocks = Find(7, 7, Map(7, i => i));
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
-
-        // Assert: exactly one forward block of 5 anchors (score 250 == threshold).
+        Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(blocks, Has.Count.EqualTo(1), "5 adjacent collinear anchors form exactly one block");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(5), "all 5 anchored pairs belong to the block");
-            Assert.That(blocks[0].IsInverted, Is.False, "same genome-2 order => forward block");
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
+            Assert.That(blocks[0].IsInverted, Is.False);
+            Assert.That(blocks[0].Score, Is.EqualTo(350));
+            Assert.That(blocks[0].EValue, Is.EqualTo(4.6e-06).Within(0.05e-06));
         });
     }
 
-    // M2 — Five anchors with reversed genome-2 order -> one inverted block.
-    // Source: MCScanX sorts in both transcriptional directions (PMC3326336).
+    // M2 — Reversed genome-2 order -> one inverted block (MCScanX "minus", same score and E-value).
     [Test]
-    public void FindSyntenicBlocks_FiveReversedAnchors_ReturnsInvertedBlock()
+    public void FindSyntenicBlocks_SevenReversedAnchors_ReturnsInvertedBlock()
     {
-        // Arrange: g0..g4; genome2 has h0..h4 but ortholog gi -> h(4-i) (reverse order).
-        var genome1 = Genome1(5);
-        var genome2 = Enumerable.Range(0, 5)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '-'))
-            .ToList();
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{4 - i}");
+        var blocks = Find(7, 7, Map(7, i => 6 - i));
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
-
-        // Assert
+        Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(blocks, Has.Count.EqualTo(1), "reversed collinear anchors form one block");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(5), "all 5 reversed pairs belong to the block");
-            Assert.That(blocks[0].IsInverted, Is.True, "decreasing genome-2 order => inverted block");
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
+            Assert.That(blocks[0].IsInverted, Is.True);
+            Assert.That(blocks[0].Score, Is.EqualTo(350));
+            Assert.That(blocks[0].EValue, Is.EqualTo(4.6e-06).Within(0.05e-06));
         });
     }
+
+    // M9 — The E-value test: 5 and 6 adjacent anchors pass the score cutoff but MCScanX rejects them with
+    // the default E_VALUE 1e-5 (e_value 0.0037 and 0.00015); with a permissive cutoff they are reported.
+    [TestCase(5, 250, 0.0037)]
+    [TestCase(6, 300, 0.00015)]
+    [TestCase(8, 400, 1.2e-07)]
+    public void FindSyntenicBlocks_ShortRuns_AreGatedByEValue(int n, int score, double eValue)
+    {
+        var all = Find(n, n, Map(n, i => i), maxEValue: double.PositiveInfinity);
+        var significant = Find(n, n, Map(n, i => i));
+
+        Assert.That(all, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(all[0].Score, Is.EqualTo(score));
+            Assert.That(all[0].EValue, Is.EqualTo(eValue).Within(eValue * 0.05));
+            Assert.That(significant, Has.Count.EqualTo(eValue < 1e-5 ? 1 : 0));
+        });
+    }
+
+    // M10 — Dynamic programming, not a greedy walk: one misplaced anchor (g4 -> h100) is skipped and the
+    // other nine stay one block (MCScanX: score=449, e_value=1.6e-09, N=9).
+    [Test]
+    public void FindSyntenicBlocks_MisplacedAnchorInsideRun_DoesNotSplitTheBlock()
+    {
+        var blocks = Find(10, 101, Map(10, i => i == 4 ? 100 : i));
+
+        Assert.That(blocks, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(9));
+            Assert.That(blocks[0].Score, Is.EqualTo(449));
+            Assert.That(blocks[0].EValue, Is.EqualTo(1.6e-09).Within(0.08e-09));
+        });
+    }
+
+    // M11 — The gap limit applies to BOTH genomes: anchors 39 genes apart on genome 1 never chain.
+    [Test]
+    public void FindSyntenicBlocks_LargeGapsOnGenome1_AreNotChained()
+    {
+        var genome1 = Seq("g", "genome1", 400);
+        var map = Enumerable.Range(0, 10).ToDictionary(i => $"g{i * 40}", i => $"h{i}");
+
+        var blocks = ComparativeGenomics.FindSyntenicBlocks(
+            genome1, Seq("h", "genome2", 10), map, maxEValue: double.PositiveInfinity).ToList();
+
+        Assert.That(blocks, Is.Empty);
+    }
+
+    // M12 — MAX_GAPS is inclusive (dagchainer.cc: rejected only when gap > 25): with 25 intervening genes
+    // the ninth anchor joins (score 425), with 26 it does not (score 400).
+    [TestCase(25, 9, 425)]
+    [TestCase(26, 8, 400)]
+    public void FindSyntenicBlocks_MaxGapBoundary_MatchesMcScanX(int gap, int genes, int score)
+    {
+        var map = Map(8, i => i);
+        map[$"g{8 + gap}"] = $"h{8 + gap}";
+
+        var block = Find(40, 40, map).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.GeneCount, Is.EqualTo(genes));
+            Assert.That(block.Score, Is.EqualTo(score));
+        });
+    }
+
+    // M13 — OVERLAP_WINDOW collapsing: g3 also hits h4 (tandem); only one representative per window is
+    // chained and counted (MCScanX: score=400, N=8, e_value=1.2e-07).
+    [Test]
+    public void FindSyntenicBlocksFromAnchorPairs_LocalTandemHit_IsCollapsed()
+    {
+        var pairs = Enumerable.Range(0, 8).Select(i => ($"g{i}", $"h{i}")).Append(("g3", "h4"));
+
+        var block = ComparativeGenomics.FindSyntenicBlocksFromAnchorPairs(
+            Genome1(9), Seq("h", "genome2", 9), pairs).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.GeneCount, Is.EqualTo(8));
+            Assert.That(block.Score, Is.EqualTo(400));
+            Assert.That(block.EValue, Is.EqualTo(1.2e-07).Within(0.06e-07));
+        });
+    }
+
+    // M14 — Many-to-many anchors: one genome-1 segment duplicated in genome 2 gives two blocks
+    // (MCScanX: two alignments, each score=400, e_value=1.2e-07).
+    [Test]
+    public void FindSyntenicBlocksFromAnchorPairs_DuplicatedSegment_ReturnsBothBlocks()
+    {
+        var pairs = Enumerable.Range(0, 8)
+            .SelectMany(i => new[] { ($"g{i}", $"h{i}"), ($"g{i}", $"h{30 + i}") });
+
+        var blocks = ComparativeGenomics.FindSyntenicBlocksFromAnchorPairs(
+            Genome1(8), Seq("h", "genome2", 40), pairs).ToList();
+
+        Assert.That(blocks.Select(b => (b.Start2, b.GeneCount, b.Score)),
+            Is.EquivalentTo(new[] { (0, 8, 400d), (3000, 8, 400d) }));
+    }
+
+    // M15 — GenomeId names the chromosome: chains never cross chromosomes (MCScanX works per pair).
+    [Test]
+    public void FindSyntenicBlocks_TwoChromosomes_BlocksStayWithinChromosomePairs()
+    {
+        var genome1 = Seq("g", "A1", 7).Concat(Seq("g", "A2", 7, firstId: 7)).ToList();
+        var genome2 = Seq("h", "B1", 7).Concat(Seq("h", "B2", 7, firstId: 7)).ToList();
+
+        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, Map(14, i => i)).ToList();
+
+        Assert.That(blocks.Select(b => (b.Genome1Id, b.Genome2Id, b.GeneCount, b.Score)),
+            Is.EqualTo(new[] { ("A1", "B1", 7, 350d), ("A2", "B2", 7, 350d) }));
+    }
+
+    // M16 — Gene order is taken from the coordinates (MCScanX sorts the GFF), not from list order.
+    [Test]
+    public void FindSyntenicBlocks_ShuffledInputOrder_GivesSameBlock()
+    {
+        var genome1 = Genome1(7).OrderBy(g => (g.Start / 100 * 3) % 7).ToList();
+        var genome2 = Seq("h", "genome2", 7);
+        genome2.Reverse();
+
+        var block = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, Map(7, i => i)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.GeneCount, Is.EqualTo(7));
+            Assert.That(block.IsInverted, Is.False);
+            Assert.That((block.Start1, block.End1, block.Start2, block.End2), Is.EqualTo((0, 650, 0, 650)));
+        });
+    }
+
+    [Test]
+    public void FindSyntenicBlocks_NaNEValue_Throws()
+        => Assert.Throws<ArgumentOutOfRangeException>(
+            () => Find(7, 7, Map(7, i => i), maxEValue: double.NaN));
 
     // M3 — Four adjacent anchors (score 200) are below the 250 / 5-pair threshold -> no block.
     // Source: MCScanX requires >=5 collinear pairs (PMC3326336).
@@ -144,30 +279,18 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
         Assert.That(blocks, Is.Empty, "empty ortholog map => no anchors => no blocks");
     }
 
-    // M7 — Two separated 5-anchor forward runs -> two non-overlapping blocks.
-    // Source: MCScanX reports non-overlapping chains (PMC3326336).
+    // M7 — Two separated 7-anchor forward runs -> two non-overlapping blocks
+    // (MCScanX with -m 5: two alignments, each score=350, e_value=4.6e-06).
     [Test]
     public void FindSyntenicBlocks_TwoSeparatedRuns_ReturnsTwoBlocks()
     {
-        // Arrange: g0..g4 map to h0..h4 (run A); g5..g9 map to h20..h24 (run B).
-        // The gap between runs (|20-4|-1 = 15) exceeds maxGap=5, so they are distinct blocks.
-        var genome1 = Genome1(10);
-        var genome2 = Enumerable.Range(0, 30)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = new Dictionary<string, string>();
-        for (int i = 0; i < 5; i++) map[$"g{i}"] = $"h{i}";
-        for (int i = 5; i < 10; i++) map[$"g{i}"] = $"h{15 + i}"; // h20..h24
+        var blocks = Find(14, 40, Map(14, i => i < 7 ? i : 20 + i), maxGap: 5);
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map, maxGap: 5).ToList();
-
-        // Assert
+        Assert.That(blocks, Has.Count.EqualTo(2));
         Assert.Multiple(() =>
         {
-            Assert.That(blocks, Has.Count.EqualTo(2), "two separated 5-anchor runs => two blocks");
-            Assert.That(blocks.Sum(b => b.GeneCount), Is.EqualTo(10), "each anchor belongs to exactly one block");
-            Assert.That(blocks.All(b => !b.IsInverted), Is.True, "both runs are forward");
+            Assert.That(blocks.Sum(b => b.GeneCount), Is.EqualTo(14), "each anchor belongs to exactly one block");
+            Assert.That(blocks.All(b => !b.IsInverted && b.Score == 350), Is.True);
         });
     }
 
@@ -176,25 +299,14 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
     [Test]
     public void FindSyntenicBlocks_ForwardBlock_HasCoordinatesWithinParentGeneSpan()
     {
-        // Arrange: g0..g4 have Start = i*100, End = i*100+50.
-        var genome1 = Genome1(5);
-        var genome2 = Enumerable.Range(0, 5)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{i}");
+        var block = Find(7, 7, Map(7, i => i)).Single();
 
-        // Act
-        var block = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).Single();
-
-        // Assert: Start1 = g0.Start = 0; End1 = g4.End = 450; Start2 = 0; End2 = 450.
         Assert.Multiple(() =>
         {
             Assert.That(block.Start1, Is.EqualTo(0), "block starts at first gene Start");
-            Assert.That(block.End1, Is.EqualTo(450), "block ends at last gene End (4*100+50)");
-            Assert.That(block.Start2, Is.EqualTo(0), "genome-2 span starts at first target gene");
-            Assert.That(block.End2, Is.EqualTo(450), "genome-2 span ends at last target gene");
-            Assert.That(block.Start1, Is.LessThanOrEqualTo(block.End1), "Start1 <= End1");
-            Assert.That(block.Start2, Is.LessThanOrEqualTo(block.End2), "Start2 <= End2");
+            Assert.That(block.End1, Is.EqualTo(650), "block ends at last gene End (6*100+50)");
+            Assert.That(block.Start2, Is.EqualTo(0));
+            Assert.That(block.End2, Is.EqualTo(650));
         });
     }
 
@@ -202,29 +314,20 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
 
     #region FindSyntenicBlocks — SHOULD Tests
 
-    // S1 — Six anchors with one 1-gene gap still score >= 250 and form one block of 6.
-    // Source: GapPenalty=-1; score = 6*50 - 1*1 = 299 >= 250 (PMC3326336).
+    // S1 — One intervening gene costs one point (MCScanX: 8 anchors score=399, e_value=9.3e-08).
     [Test]
-    public void FindSyntenicBlocks_SixAnchorsWithOneGap_ReturnsBlockOfSix()
+    public void FindSyntenicBlocks_EightAnchorsWithOneGap_ReturnsOneBlock()
     {
-        // Arrange: genome-2 positions 0,1,2,4,5,6 (one intervening gene between index 2 and 4).
-        var genome1 = Genome1(6);
-        var positions = new[] { 0, 1, 2, 4, 5, 6 };
-        var genome2 = Enumerable.Range(0, 10)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = new Dictionary<string, string>();
-        for (int i = 0; i < positions.Length; i++) map[$"g{i}"] = $"h{positions[i]}";
+        var map = Map(8, i => i < 4 ? i : i + 1);
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
+        var blocks = Find(10, 10, map);
 
-        // Assert
+        Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(blocks, Has.Count.EqualTo(1), "gapped but consistent chain forms one block");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(6), "all 6 anchors chain (score 6*50-1=299>=250)");
-            Assert.That(blocks[0].IsInverted, Is.False, "increasing order => forward");
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(8));
+            Assert.That(blocks[0].Score, Is.EqualTo(399));
+            Assert.That(blocks[0].EValue, Is.EqualTo(9.3e-08).Within(0.5e-08));
         });
     }
 
@@ -264,32 +367,18 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
             "null orthologMap must throw ArgumentNullException");
     }
 
-    // S4 — A chain that switches genome-2 direction mid-run is broken at the switch.
-    // Source: collinearity requires a single consistent transcriptional direction within a
-    //         block (MCScanX sorts in both directions; one block keeps one direction) (PMC3326336).
-    // INV-3: consecutive anchors keep one direction. Here g0..g4 ascend (h0..h4 -> 5-pair forward
-    //        block, score 250), then g5 maps to h3 (a decrease) which cannot extend the ascending
-    //        chain. The forward run is flushed as one block; the trailing 1-anchor run is dropped.
+    // S4 — An anchor that reverses the genome-2 order cannot extend the forward chain
+    // (MCScanX: one 'plus' block of 7, score=350).
     [Test]
-    public void FindSyntenicBlocks_DirectionSwitchMidRun_BreaksChainAtSwitch()
+    public void FindSyntenicBlocks_DirectionSwitchAtEnd_IsNotChained()
     {
-        var genome1 = Genome1(6);
-        var positions = new[] { 0, 1, 2, 3, 4, 3 }; // ascending 0..4 then a decrease to 3
-        var genome2 = Enumerable.Range(0, 10)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = new Dictionary<string, string>();
-        for (int i = 0; i < positions.Length; i++) map[$"g{i}"] = $"h{positions[i]}";
+        var blocks = Find(8, 10, Map(8, i => i < 7 ? i : 5));
 
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
-
+        Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(blocks, Has.Count.EqualTo(1),
-                "direction switch flushes the ascending 5-pair run; the trailing single anchor is below threshold");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(5),
-                "only the 5 consistently-ascending anchors form the block");
-            Assert.That(blocks[0].IsInverted, Is.False, "the reported run ascends => forward");
+            Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
+            Assert.That(blocks[0].IsInverted, Is.False);
         });
     }
 
@@ -297,77 +386,43 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
     [Test]
     public void FindSyntenicBlocks_OrthologTargetAbsent_SkipsAnchor()
     {
-        // Arrange: 5 valid anchors plus one dangling ortholog (g5 -> hX not present).
-        var genome1 = Genome1(6);
-        var genome2 = Enumerable.Range(0, 5)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{i}");
-        map["g5"] = "hDoesNotExist";
+        var map = Map(7, i => i);
+        map["g7"] = "hDoesNotExist";
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
+        var blocks = Find(8, 7, map);
 
-        // Assert: dangling anchor ignored; the 5 valid anchors still form one block.
-        Assert.Multiple(() =>
-        {
-            Assert.That(blocks, Has.Count.EqualTo(1), "dangling ortholog is skipped, valid anchors still chain");
-            Assert.That(blocks[0].GeneCount, Is.EqualTo(5), "only the 5 resolvable anchors are counted");
-        });
+        Assert.That(blocks, Has.Count.EqualTo(1));
+        Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
     }
 
     #endregion
 
     #region FindSyntenicBlocks — COULD Tests
 
-    // C1 — VisualizeSynteny renders one descriptive line per block (delegate smoke test).
+    // C1 — VisualizeSynteny renders one descriptive line per block.
     [Test]
     public void VisualizeSynteny_OneForwardBlock_RendersDescriptiveLine()
     {
-        var genome1 = Genome1(5);
-        var genome2 = Enumerable.Range(0, 5)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = Enumerable.Range(0, 5).ToDictionary(i => $"g{i}", i => $"h{i}");
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map).ToList();
+        var text = ComparativeGenomics.VisualizeSynteny(Find(7, 7, Map(7, i => i)));
 
-        var text = ComparativeGenomics.VisualizeSynteny(blocks);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(text, Does.Contain("genome1"), "rendering names genome1");
-            Assert.That(text, Does.Contain("genome2"), "rendering names genome2");
-            Assert.That(text, Does.Contain("forward"), "forward block labelled forward");
-            Assert.That(text, Does.Contain("5 genes"), "rendering states the gene count");
-        });
+        Assert.That(text, Is.EqualTo("genome1:0-650 <=> genome2:0-650 [forward, 7 genes]"));
     }
 
-    // C2 — Property: every reported block has GeneCount >= 5 and coordinates within parent bounds.
-    // O(n^2)-class invariant property test (INV-01, INV-05).
+    // C2 — Property: every reported block has GeneCount >= 5 and ordered coordinates (INV-01, INV-05).
     [Test]
     public void FindSyntenicBlocks_AllReportedBlocks_SatisfyMinSizeAndCoordinateInvariants()
     {
-        // Arrange: a deterministic mixed input — one forward 5-run and one short 3-run.
-        var genome1 = Genome1(8);
-        var genome2 = Enumerable.Range(0, 30)
-            .Select(i => new ComparativeGenomics.Gene($"h{i}", "genome2", i * 100, i * 100 + 50, '+'))
-            .ToList();
-        var map = new Dictionary<string, string>();
-        for (int i = 0; i < 5; i++) map[$"g{i}"] = $"h{i}";          // forward 5-run
-        for (int i = 5; i < 8; i++) map[$"g{i}"] = $"h{20 + i}";     // 3-run, below threshold
+        // One forward 7-run and one short 3-run.
+        var blocks = Find(10, 40, Map(10, i => i < 7 ? i : 25 + i), maxGap: 5);
 
-        // Act
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map, maxGap: 5).ToList();
-
-        // Assert: invariants hold for all reported blocks.
-        Assert.That(blocks, Is.Not.Empty, "at least the 5-run block is reported");
+        Assert.That(blocks, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
             foreach (var b in blocks)
             {
-                Assert.That(b.GeneCount, Is.GreaterThanOrEqualTo(5), "INV-01: reported block has >= 5 anchors");
-                Assert.That(b.Start1, Is.LessThanOrEqualTo(b.End1), "INV-05: Start1 <= End1");
-                Assert.That(b.Start2, Is.LessThanOrEqualTo(b.End2), "INV-05: Start2 <= End2");
+                Assert.That(b.GeneCount, Is.GreaterThanOrEqualTo(5), "INV-01");
+                Assert.That(b.Start1, Is.LessThanOrEqualTo(b.End1), "INV-05");
+                Assert.That(b.Start2, Is.LessThanOrEqualTo(b.End2), "INV-05");
             }
         });
     }

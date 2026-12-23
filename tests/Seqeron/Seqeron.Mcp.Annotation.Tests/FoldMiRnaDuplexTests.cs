@@ -7,7 +7,6 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class FoldMiRnaDuplexTests
 {
-    private const string Let7a = "UGAGGUAGUAGGUUGUAUAGUU";
 
     [Test]
     public void FoldMiRnaDuplex_Schema_ValidatesCorrectly()
@@ -25,8 +24,8 @@ public class FoldMiRnaDuplexTests
     {
         // Mirrors Seqeron.Genomics.Tests FoldMiRnaDuplex_PerfectComplement (ViennaRNA 2.8 duplexfold: same structure, -35.6;
         // NNDB Turner 2004: -35.90).
-        string target = MiRnaAnalyzer.GetReverseComplement(Let7a);
-        var r = AnnotationTools.FoldMiRnaDuplex(Let7a, target);
+        string target = MiRnaAnalyzer.GetReverseComplement(MiRnaTestSequences.Let7a);
+        var r = AnnotationTools.FoldMiRnaDuplex(MiRnaTestSequences.Let7a, target);
 
         Assert.That(r.Found, Is.True);
         Assert.Multiple(() =>
@@ -42,7 +41,7 @@ public class FoldMiRnaDuplexTests
     public void FoldMiRnaDuplex_Binding_OneNtBulge_MatchesSourcedStructure()
     {
         // Library test Fold_OneNtBulge_A12: NNDB -32.10 (ViennaRNA 2.8 duplexfold -31.8).
-        var r = AnnotationTools.FoldMiRnaDuplex(Let7a, "AACUAUACAACACUACUACCUCA");
+        var r = AnnotationTools.FoldMiRnaDuplex(MiRnaTestSequences.Let7a, "AACUAUACAACACUACUACCUCA");
         Assert.That(r.Duplex!.Structure, Is.EqualTo("((((((((((((((((((((((&))))))))))).)))))))))))"));
         Assert.That(r.Duplex.FreeEnergy, Is.EqualTo(-32.10).Within(1e-9));
     }
@@ -61,8 +60,8 @@ public class FoldMiRnaDuplexTests
         const string target = "AACUAUACAACACUACUACCUCA";
         foreach (int loop in new[] { 0, 1, 30 })
         {
-            var direct = MiRnaAnalyzer.FoldMiRnaDuplex(Let7a, target, loop)!.Value;
-            var d = AnnotationTools.FoldMiRnaDuplex(Let7a, target, loop).Duplex!;
+            var direct = MiRnaAnalyzer.FoldMiRnaDuplex(MiRnaTestSequences.Let7a, target, loop)!.Value;
+            var d = AnnotationTools.FoldMiRnaDuplex(MiRnaTestSequences.Let7a, target, loop).Duplex!;
             Assert.Multiple(() =>
             {
                 Assert.That(d.Structure, Is.EqualTo(direct.Structure), $"maxLoopSize {loop}");

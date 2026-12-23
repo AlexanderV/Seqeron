@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMismatchCoaxialStacking",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L909",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1048",
   "description": "Mismatch-mediated coaxial stacking energy (kcal/mol, NNDB Turner 2004): terminal mismatch - 2.1, plus -0.4 / -0.2 when the mismatch could form a Watson-Crick / G-U pair.",
   "inputSchema": {
     "type": "object",
@@ -13,7 +13,8 @@
       "closingBase5": { "type": "string", "minLength": 1, "maxLength": 1 },
       "closingBase3": { "type": "string", "minLength": 1, "maxLength": 1 },
       "mismatch5": { "type": "string", "minLength": 1, "maxLength": 1 },
-      "mismatch3": { "type": "string", "minLength": 1, "maxLength": 1 }
+      "mismatch3": { "type": "string", "minLength": 1, "maxLength": 1 },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["closingBase5", "closingBase3", "mismatch5", "mismatch3"]
   },
@@ -23,7 +24,8 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     { "name": "GC closing, AA mismatch", "input": { "closingBase5": "G", "closingBase3": "C", "mismatch5": "A", "mismatch3": "A" }, "output": { "energy": -3.2 } },

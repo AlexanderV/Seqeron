@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L101",
-  "description": "Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs before every step. The whole stage runs on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers; always the node graph since R21a (the earlier unitig-string model was retired, velvetNodeGraph false is an error; an even k is decremented by velvethHashLength as velveth does). Velvet's -reference sequences (references), -longPaired reads (longPairs, longInsertLength), -max_coverage and -conserveLong are modelled on the node graph (R13); the pair branch of projectFromLongRead and the long-read library count as one more Pebble round. Velvet 1.2.10 has no max_gap parameter. The multi-k driver velveth DIR m,M,s (kMax, kStep; k = m) assembles every hash length m, m+s, ... < M on its own as velvetg does on DIR_k (F1191). runReport returns velvetg's -exportFiltered contigs and -unused_reads usage (F1192).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102",
+  "description": "Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. Every option not given takes velvetg 1.2.10's value (since R24a): cleanGraph true (velvetg always clips tips and runs Tour Bus), -cov_cutoff none for a numeric expectedCoverage and auto for -exp_cov auto, coverage_mask 1 (lower-case letters where no read position covers a contig), the packaged binary's cleanUpRedundancy read. correctGraphLocally (localCorrection, default true) runs before every step. The whole stage runs on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers (an even k is decremented by velvethHashLength as velveth does). Velvet's -reference sequences (references), -longPaired reads (longPairs, longInsertLength), -max_coverage and -conserveLong are modelled on the node graph (R13); the pair branch of projectFromLongRead and the long-read library count as one more Pebble round. Velvet 1.2.10 has no max_gap parameter. The multi-k driver velveth DIR m,M,s (kMax, kStep; k = m) assembles every hash length m, m+s, ... < M on its own as velvetg does on DIR_k (F1191). runReport returns velvetg's -exportFiltered contigs and -unused_reads usage (F1192).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -93,32 +93,26 @@
       },
       "cleanGraph": {
         "type": "boolean",
-        "description": "Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph).",
-        "default": false
+        "description": "Velvet's graph cleaning (tip clipping, correctGraph = Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw unitig graph.",
+        "default": true
       },
       "coverageCutoff": {
         "type": "number",
-        "description": "Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.",
-        "default": 0
+        "description": "Velvet -cov_cutoff: nodes with total k-mer coverage / length below it are removed before Pebble. Omitted = option not given (no removal, except that -exp_cov auto implies -cov_cutoff auto); 0 = no removal."
       },
       "localCorrection": {
         "type": "boolean",
         "description": "Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).",
         "default": true
       },
-      "velvetNodeGraph": {
-        "type": "boolean",
-        "description": "Run Pebble on Velvet's node graph (R9-WP1): the read-order graph with per-node read starts, the connection list built once per round and kept up to date while nodes are absorbed (recenterNode, absorbExtensionInScaffold), gap markers, renumbered nodes, dubious reads; true or omitted = the node graph (the only model since R21a); false throws: the earlier unitig-string model was retired."
-      },
       "autoCoverageCutoff": {
         "type": "boolean",
-        "description": "Velvet '-cov_cutoff auto' (cut-off = estimated coverage / 2) when coverageCutoff is 0 (default false).",
-        "default": false
+        "description": "Velvet '-cov_cutoff auto' (cut-off = estimated coverage / 2) when coverageCutoff is omitted. Omitted = as velvetg: on exactly when expectedCoverage is omitted (-exp_cov auto); false = never derive a cut-off."
       },
       "coverageMask": {
         "type": "integer",
-        "description": "Velvet -coverage_mask (graphStats.c exportLongNodeSequence): on the node graph, regions of a contig covered by fewer than this many read positions (short-read markers of the node and its twin, long-read markers) are returned in lower case. Velvet's own default is 1; here 0 = off (default), contigs stay upper case.",
-        "default": 0
+        "description": "Velvet -coverage_mask (graphStats.c exportLongNodeSequence): on the node graph, regions of a contig covered by fewer than this many read positions (short-read markers of the node and its twin, long-read markers) are returned in lower case. Default 1 as velvetg; 0 = off (all upper case).",
+        "default": 1
       },
       "velvethHashLength": {
         "type": "boolean",
@@ -127,9 +121,6 @@
       },
       "longReads": {
         "type": "array",
-        "items": {
-          "type": "string"
-        },
         "description": "Reads declared velveth -long (Velvet node graph only, odd k): unpaired long reads tracked as passage markers (no coverage, no read starts); readCoherentGraph (Rock Band) bridges unique nodes with them and Pebble projects their single-read connections. Numbered after the pair reads and extraReads."
       },
       "longMultCutoff": {
@@ -151,9 +142,6 @@
       },
       "longPairs": {
         "type": "array",
-        "items": {
-          "type": "object"
-        },
         "description": "Paired long reads {read1, read2} (velveth -longPaired; node graph only), numbered after longReads: Pebble projects the mates of their markers (projectFromLongRead) with the insert length longInsertLength; the library adds one Pebble round."
       },
       "longInsertLength": {
@@ -188,8 +176,8 @@
       },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
-        "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default false = the published guarded text. Node graph only.",
-        "default": false
+        "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default true (the real binary); false = the published guarded text.",
+        "default": true
       },
       "strandSpecific": {
         "type": "boolean",
@@ -198,10 +186,10 @@
       },
       "samLines": {
         "type": "array",
+        "description": "velveth -sam input (F1251; node graph only, needs references and referenceNames): the lines of a SAM file, read as readSAMFile does (names with /1 /2 from the flags, reverse-complemented 0x10 records, pairing by name, CIGAR-walked M lines). The SAM reads become the first reads and library 1 (its pairs when samPaired; insertLength / insertStdDev apply); pairs must then be empty.",
         "items": {
           "type": "string"
-        },
-        "description": "velveth -sam input (F1251; node graph only, needs references and referenceNames): the lines of a SAM file, read as readSAMFile does (names with /1 /2 from the flags, reverse-complemented 0x10 records, pairing by name, CIGAR-walked M lines). The SAM reads become the first reads and library 1 (its pairs when samPaired; insertLength / insertStdDev apply); pairs must then be empty."
+        }
       },
       "bamBase64": {
         "type": "string",
@@ -209,10 +197,10 @@
       },
       "referenceNames": {
         "type": "array",
+        "description": "FASTA header lines of the -reference file (with or without the leading '>'): the names (or name:start-finish) the SAM / BAM reference names are matched against; the M lines carry the 1-based position of the header (same order as references).",
         "items": {
           "type": "string"
-        },
-        "description": "FASTA header lines of the -reference file (with or without the leading '>'): the names (or name:start-finish) the SAM / BAM reference names are matched against; the M lines carry the 1-based position of the header (same order as references)."
+        }
       },
       "samPaired": {
         "type": "boolean",
@@ -231,10 +219,7 @@
       },
       "readFiles": {
         "type": "array",
-        "items": {
-          "type": "object"
-        },
-        "description": "velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference; F1651), mateBase64 (the right file of -separate; omitted = -interleaved)}. Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT). With categories 0 and 1 only, the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply). With any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (category 1 = library 1, 3 = library 2), long reads (5 = the -longPaired library, longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read stops velveth (it hashes only the sequences before it, exit 0): the sequences from there on are not hashed but velvetg still threads them through the graph, as the real programs do (F1990; 110 + 110 real rows equal). A -short2 read or the lone last read of an odd -shortPaired2 run belongs to library 2 without a mate (F1993)."
+        "description": "velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference; F1651), mateBase64 (the right file of -separate; omitted = -interleaved)}. format 'cny' = a CnyUnifiedSeq file of velveth -create_binary as the whole read set (-reuse_binary; give it alone). Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT). With categories 0 and 1 only, the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply). With any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (category 1 = library 1, 3 = library 2), long reads (5 = the -longPaired library, longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read stops velveth (it hashes only the sequences before it, exit 0): the sequences from there on are not hashed but velvetg still threads them through the graph, as the real programs do (F1990; 110 + 110 real rows equal). A -short2 read or the lone last read of an odd -shortPaired2 run belongs to library 2 without a mate (F1993)."
       },
       "emulatePackagedFixedBuffers": {
         "type": "boolean",
@@ -244,6 +229,11 @@
       "emulatePackagedBzip2ForkFlush": {
         "type": "boolean",
         "description": "Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once.",
+        "default": false
+      },
+      "createBinary": {
+        "type": "boolean",
+        "description": "velveth -create_binary (needs readFiles): the result also carries the binary CnyUnifiedSeq file (base64, time stamp 0) and its .names text that velveth writes instead of Sequences (N is stored as A). Default false.",
         "default": false
       }
     },
@@ -270,6 +260,18 @@
       "totalLength": {
         "type": "integer",
         "description": "Total contig length."
+      },
+      "hashLengths": {
+        "type": "array",
+        "description": "Multi-k driver only (kMax set): one {k, contigs, contigCount, longestContig, totalLength} per hash length in velveth's order; absent for a single k."
+      },
+      "report": {
+        "type": "object",
+        "description": "runReport only: {readCount, usedReadCount, unusedReadIds (1-based, ascending), lowCoverageContigs, highCoverageContigs}; with exportFiles also statsText, lastGraphText, graph2Text, amosText, alignmentsText; absent otherwise."
+      },
+      "binarySequences": {
+        "type": "object",
+        "description": "With createBinary: `{cnyUnifiedSeqBase64, names}` as `velveth -create_binary` writes them."
       }
     },
     "required": [
@@ -282,6 +284,19 @@
     },
     {
       "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
+    },
+    {
+      "message": "ArgumentException: kStep without kMax"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: kMax not above the first hash length (velveth: hashLengthMin < hashLengthMax is required)"
+    },
+    {
+      "message": "ArgumentException: runReport with kMax"
+    },
+    {
+      "code": "-",
+      "message": "ArgumentException: samLines / bamBase64 with a non-empty pairs; samLines together with bamBase64; exportFiles without runReport"
     }
   ],
   "examples": [

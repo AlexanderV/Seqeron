@@ -20,16 +20,30 @@ unprotected `C`/`c` is replaced with `T`/`t` (case preserved); cytosines whose 0
 `methylatedPositions` stay cytosines; all non-cytosine bases pass through unchanged. Only the supplied
 strand is converted (the protocol is strand-specific). The result has the same length as the input.
 
+With `reverseStrand` the bottom strand is converted and shown in forward-reference orientation (forward `G`/`g` → `A`/`a`,
+protected indices = forward index of the opposite `G`), i.e. what a Bismark `GA` read of the converted bottom strand looks like.
+With `nonConversionRate` > 0 conversion is incomplete: each unprotected cytosine escapes (stays `C`, reads as methylated) with that
+probability. With `methylatedConversionRate` > 0 each protected (5-methyl)cytosine is over-converted to `T` with that probability
+(the ideal protocol leaves 5mC intact; the rate is the caller's). **Determinism contract:** the stream is
+`new Random(seed)`, scanned from index 0. With `methylatedConversionRate` = 0 each unprotected cytosine consumes exactly one
+`NextDouble()` `u` and escapes iff `u < nonConversionRate`; protected cytosines and other bases consume none; both rates 0 draw
+nothing. With `methylatedConversionRate` > 0 every target cytosine, protected or not, consumes one draw (a protected one converts iff
+`u < methylatedConversionRate`). Equal arguments (and seed) always give the same string.
+
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L379](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L379)
+- Source: [EpigeneticsAnalyzer.cs#L648](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L648)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Nucleotide sequence (min length: 1) |
-| `methylatedPositions` | integer[] \| null | No | 0-based indices of protected cytosines; null = fully unmethylated |
+| `methylatedPositions` | integer[] \| null | No | 0-based indices of protected cytosines; null = fully unmethylated (bottom strand: forward index of the opposite G) |
+| `reverseStrand` | boolean | No (default false) | Convert the bottom strand (forward G → A) instead of the top strand (C → T) |
+| `nonConversionRate` | number | No (default 0) | Probability in [0, 1] that an unprotected cytosine escapes conversion |
+| `seed` | integer | No (default 0) | Seed of the random stream used when a conversion rate is > 0 |
+| `methylatedConversionRate` | number | No (default 0) | Probability in [0, 1] that a protected cytosine is converted anyway |
 
 ## Output Schema
 
@@ -42,6 +56,7 @@ strand is converted (the protocol is strand-specific). The result has the same l
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| 1003 | `nonConversionRate` or `methylatedConversionRate` outside [0, 1] |
 
 ## Examples
 
@@ -70,9 +85,17 @@ Both cytosines (indices 1 and 3) convert to thymine.
 
 The protected C at index 1 survives; the C at index 3 still converts.
 
+### Example 3: Bottom strand
+
+```json
+{ "tool": "simulate_bisulfite_conversion", "arguments": { "sequence": "ACGTCGAA", "reverseStrand": true } }
+```
+
+**Response:** `{ "converted": "ACATCAAA" }` — the forward `G`s at 2 and 5 are the bottom-strand cytosines and convert to `A`.
+
 ## Performance
 
-- **Time Complexity:** O(n) where n is sequence length
+- **Time Complexity:** O(n) where n is sequence length (one random draw per unprotected cytosine with `nonConversionRate` > 0)
 - **Space Complexity:** O(n)
 
 ## See Also

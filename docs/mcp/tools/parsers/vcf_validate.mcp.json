@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "vcf_validate",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "VcfParser.Validate",
+  "docRef": "Seqeron.Genomics.IO/VcfParser.Validation.cs#L239",
+  "description": "Check VCF content against VCF 4.3 and the version rules of 4.1-4.5: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions of the declared version, assembly/pedigreeDB URLs, META/SAMPLE/PEDIGREE, ALT SV type prefixes, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax) SVTYPE values, SVLEN length and sign before 4.4, AA characters, END (IMPRECISE=0; in 4.5 the longest allele), VCF 4.5 reserved definitions, local alleles and base-modification (Number=M) value counts, GT and 0..1 fractions, and, from VCFv4.4, the SVLEN, SVCLAIM, confidence-interval, tandem-repeat and PSL/PSO/PSQ rules. Reports each violation and whether htslib rejects the line.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "VCF content to validate",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "valid": {
+        "type": "boolean",
+        "description": "True when no violation was found"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of violations"
+      },
+      "diagnostics": {
+        "type": "array",
+        "description": "line, kind, field, sampleIndex, rejectedByHtslib, message",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "valid",
+      "count",
+      "diagnostics"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Content cannot be null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Number=A violation",
+      "input": {
+        "content": "##fileformat=VCFv4.3\n##INFO=<ID=AF,Number=A,Type=Float,Description=\"f\">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nc\t5\t.\tA\tG\t.\tPASS\tAF=0.5,0.1\n"
+      },
+      "output": {
+        "valid": false,
+        "count": 1,
+        "diagnostics": [
+          {
+            "line": 4,
+            "kind": "ValueCount",
+            "field": "AF",
+            "rejectedByHtslib": false,
+            "message": "'AF=0.5,0.1' has 2 values; Number=A with 1 ALT."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -52,7 +52,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The documented contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// HLA_Nomenclature_And_Allele_Specific_LOH.md (docs/algorithms/Oncology/HLA_Nomenclature_And_Allele_Specific_LOH.md):
-///   • Grammar (§2.2): name = "HLA-" + gene + '*' + 2–4 colon-separated numeric fields + optional N/L/S/C/A/Q suffix.
+///   • Grammar (§2.2): name = ["HLA-"] + gene + '*' + 2–4 colon-separated numeric fields + optional N/L/S/C/A/Q suffix.
 ///   • INV-01 (§2.4): a parsed allele has 2 ≤ field count ≤ 4 (validator rejects <2 or >4 fields).
 ///   • INV-02 (§2.4): the normalized `Name` round-trips the parsed gene/fields/suffix.
 ///   • INV-03 (§2.4): HLA LOH called ⇔ (exactly one allele CN &lt; 0.5) ∧ (imbalance p &lt; 0.01).
@@ -62,9 +62,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       allele-specific LOH.
 ///   • §3.3: ParseHlaAllele throws ArgumentNullException(null) / ArgumentException(empty-whitespace) /
 ///       FormatException(grammar). TryParseHlaAllele returns false for those. DetectHlaLoh throws
-///       ArgumentException for negative CN or p ∉ [0, 1].
+///       ArgumentException for a non-finite CN or p ∉ [0, 1] (raw LOHHLA copy numbers may be negative).
 ///   • §6.1 edge cases: "HLA-A*02" → FormatException; "HLA-A*02:01:01:01:01" → FormatException;
-///       "HLA-A*02:01X" → FormatException; "A*02:01" → FormatException; CN exactly 0.5 → not lost;
+///       "HLA-A*02:01X" → FormatException; "CYP2D6*04:01" (no prefix, not an HLA gene) → FormatException; CN exactly 0.5 → not lost;
 ///       p exactly 0.01 → not significant; low CN but p ≥ 0.01 → no LOH.
 ///   • §6.2: a homozygous locus (two identical alleles) cannot be assessed for allele-specific loss.
 ///   • §7.1 worked example: ParseHlaAllele("HLA-A*24:02:01:02L") ⇒ Gene A, Fields [24,02,01,02], Suffix Low;
@@ -223,7 +223,7 @@ public sealed class OncologyHlaFuzzTests
 
     // §6.1 / §3.3: each malformed or ambiguous allele string is rejected with a DOCUMENTED FormatException —
     // NEVER a KeyNotFoundException, NullReferenceException, IndexOutOfRangeException or unhandled crash.
-    [TestCase("A*02:01")]                 // §6.1: missing 'HLA-' prefix
+    [TestCase("CYP2D6*04:01")]           // §6.1: no 'HLA-' prefix and not a gene of the database
     [TestCase("HLA-A02:01")]              // missing '*' gene/field separator
     [TestCase("HLA-A*02")]               // §6.1: single field (below 2-field minimum, INV-01)
     [TestCase("HLA-A*02:01:01:01:01")]   // §6.1: five fields (above 4-field maximum, INV-01)
@@ -268,7 +268,7 @@ public sealed class OncologyHlaFuzzTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("   ")]
-    [TestCase("A*02:01")]
+    [TestCase("CYP2D6*04:01")]
     [TestCase("HLA-A*02")]
     [TestCase("HLA-A*02:01X")]
     [TestCase("HLA-A*02:0Z")]
@@ -292,7 +292,7 @@ public sealed class OncologyHlaFuzzTests
     {
         // Each entry is structurally malformed (null byte inside a field, fullwidth non-ASCII digits, a
         // replacement-char field, no '*' separator, an all-colon empty-field run). Trimmable trailing
-        // whitespace and an unvalidated gene token are intentionally NOT here — those are documented-accepted.
+        // whitespace is intentionally NOT here — it is documented-accepted.
         string[] nasties =
         {
             "HLA-A*02\u0000:01", "HLA-A*\uFF10\uFF12:\uFF10\uFF11", "HLA-A*02:01\uFFFD",
@@ -424,13 +424,16 @@ public sealed class OncologyHlaFuzzTests
         r.LostAllele.Should().Be(HlaLostAllele.Both);
     }
 
-    // §3.3: an out-of-domain copy number (negative, the "no-data sentinel" abuse) or an out-of-[0,1] p value is
+    // §3.3: a non-finite copy number or an out-of-[0,1] p value is
     // a documented ArgumentException — never a silent NaN-leaking classification.
     [Test]
     public void DetectHlaLoh_OutOfDomainInputs_ThrowDocumentedArgumentException()
     {
-        Action negCn = () => DetectHlaLoh(new HlaAlleleCopyNumber("HLA-A*02:01", -1.0, "HLA-A*11:01", 1.0, 0.001));
-        negCn.Should().Throw<ArgumentException>("a negative copy number is out of domain");
+        foreach (double badCn in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            Action badCnAct = () => DetectHlaLoh(new HlaAlleleCopyNumber("HLA-A*02:01", badCn, "HLA-A*11:01", 1.0, 0.001));
+            badCnAct.Should().Throw<ArgumentException>($"copy number {badCn} is not finite");
+        }
 
         foreach (double badP in new[] { -0.0001, -1.0, 1.0001, 2.0, double.NaN, double.PositiveInfinity })
         {
@@ -443,7 +446,7 @@ public sealed class OncologyHlaFuzzTests
 
     #region ONCO-HLA-001 — Invariants over broad random fuzz (oracle cross-check, no false LOH)
 
-    // INV-03 / INV-04 / ASM-01: over many random valid (CN ≥ 0, p ∈ [0,1]) inputs — including zero-coverage,
+    // INV-03 / INV-04 / ASM-01: over many random valid (finite CN, p ∈ [0,1]) inputs — including zero-coverage,
     // homozygous, and balanced loci — DetectHlaLoh never throws, always returns a well-formed result, and
     // exactly matches an independent decision-rule oracle. This is the anti-rubber-stamp check: a false LOH on a
     // retained/homozygous locus would diverge from the oracle and fail.
@@ -474,7 +477,7 @@ public sealed class OncologyHlaFuzzTests
 
     private static double PickCn(Random rng) => rng.Next(6) switch
     {
-        0 => 0.0,                              // no coverage
+        0 => rng.Next(2) == 0 ? 0.0 : -rng.NextDouble(), // no coverage: raw LOHHLA value (ρ − 1)/ρ ≤ 0
         1 => 0.5,                              // exact retained boundary
         2 => rng.NextDouble() * 0.49,          // below loss threshold
         3 => 0.5 + rng.NextDouble() * 2.5,     // retained

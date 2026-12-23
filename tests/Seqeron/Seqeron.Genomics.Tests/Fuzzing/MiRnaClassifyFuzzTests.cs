@@ -94,16 +94,6 @@ public class MiRnaClassifyFuzzTests
     #region Helpers
 
     /// <summary>Deterministic RNG — seed fixed locally so generated fuzz inputs are reproducible.</summary>
-    private static string RandomRna(int length, int seed)
-    {
-        const string bases = "ACGU";
-        var rng = new Random(seed);
-        var chars = new char[length];
-        for (int i = 0; i < length; i++)
-            chars[i] = bases[rng.Next(bases.Length)];
-        return new string(chars);
-    }
-
     /// <summary>
     /// Asserts the universal feature-vector invariants (INV-CL-2/3): every reported feature is
     /// finite and inside its theoretical domain — the core "no out-of-contract output" bar.
@@ -145,7 +135,7 @@ public class MiRnaClassifyFuzzTests
 
     // hsa-mir-21 (MI0000077) precursor — the doc's §7.1 worked example natural positive.
     private const string HsaMir21 =
-        "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+        B13HeavyData.PreMir21;
 
     #endregion
 
@@ -235,7 +225,7 @@ public class MiRnaClassifyFuzzTests
         {
             foreach (int len in new[] { 60, 80 })
             {
-                string raw = RandomRna(len, seed);
+                string raw = B13HeavyData.RandomRna(len, seed);
                 var act = () => ClassifyPreMiRna(raw);
                 var result = act.Should().NotThrow(
                     $"a random {len}-nt sequence must not crash the classifier (seed {seed})").Subject;

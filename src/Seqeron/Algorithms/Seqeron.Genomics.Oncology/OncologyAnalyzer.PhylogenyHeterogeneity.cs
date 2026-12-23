@@ -2235,4 +2235,12 @@ public static partial class OncologyAnalyzer
 
         return StatisticsHelper.Median(dev);
     }
+
+    /// <summary>
+    /// R <c>mad(x)</c> = 1.4826 · median(|x − median(x)|) (constant <see cref="MadConsistencyConstant"/>, raw MAD from
+    /// <see cref="RawMedianAbsoluteDeviation"/>); used by the expression-outlier scores. The separately licensed
+    /// allele-specific copy-number assembly keeps its own copy (this MIT assembly must not reference it).
+    /// </summary>
+    private static double RMad(double[] x) =>
+        MadConsistencyConstant * RawMedianAbsoluteDeviation(x, StatisticsHelper.Median(x));
 }

@@ -66,7 +66,7 @@
 ### 2.3 Score Validation
 | # | Test | Evidence | Rationale |
 |---|------|----------|-----------|
-| M9 | Parse_Score_ClampedToRange0To1000 | UCSC FAQ | "A score between 0 and 1000" |
+| M9 | Parse_Score_ClampedToRange0To1000 | UCSC FAQ; kent `BED_FIX_SCORE` | "A score between 0 and 1000"; clamping as kent does with BED_FIX_SCORE (plain bedToBigBed rejects) |
 | M10 | Parse_Score_HigherThan1000_ClampedTo1000 | UCSC FAQ | Score must be in valid range |
 
 ### 2.4 Strand Validation
@@ -108,8 +108,8 @@
 | # | Test | Rationale |
 |---|------|-----------|
 | S1 | Parse_TabSeparated_ParsesCorrectly | Standard delimiter |
-| S2 | Parse_SpaceSeparated_ParsesCorrectly | Allowed per UCSC |
-| S3 | Parse_MixedDelimiters_HandleGracefully | Robustness |
+| S2 | Parse_SpaceSeparated_ParsesCorrectly | Allowed per UCSC / BEDv1 `[ \t]+` |
+| S3 | Parse_MixedTabAndSpaceSeparators_ReadsAllFields | BEDv1: separator may vary; bedToBigBed accepts (B20 F17) |
 
 ### 3.2 Edge Cases
 | # | Test | Rationale |
@@ -123,7 +123,7 @@
 ### 3.3 Filter Operations
 | # | Test | Rationale |
 |---|------|-----------|
-| S9 | FilterByChrom_CaseInsensitive | Chromosome name robustness |
+| S9 | FilterByChrom_IsCaseSensitive | bedtools compares chromosome names exactly; BEDv1 sort is `LC_ALL=C` (B20 F15) |
 | S10 | FilterByRegion_PartialOverlap_Included | Overlap semantics |
 | S11 | FilterByStrand_InvalidStrand_NoMatch | Invalid input handling |
 
@@ -136,7 +136,7 @@
 ### 3.5 I/O Operations
 | # | Test | Rationale |
 |---|------|-----------|
-| S14 | ParseFile_NonexistentFile_ReturnsEmpty | File not found |
+| S14 | ParseFile_NonexistentFile_Throws | File not found (B20 F75) |
 | S15 | ParseFile_ValidFile_ParsesRecords | File I/O |
 | S16 | WriteAndRead_Roundtrip_PreservesData | Data integrity |
 
@@ -197,22 +197,20 @@
 
 ## 6. Deviations and Assumptions
 
-**None.** Implementation strictly follows UCSC Genome Browser BED specification and Wikipedia description.
+Sources: UCSC BED FAQ, GA4GH BEDv1 (hts-specs `BEDv1.tex`), kent `loadAndValidateBed` (run as `bedToBigBed`), bedtools 2.31.1.
+Spec-conformance tests added by the B20 review (F12-F20) live in `Unit/IO/BedParserSpecConformanceTests.cs`; every expected value there is a bedToBigBed / bedtools / Biopython output:
 
-All validation rules from the specification are enforced:
-- **Coordinate validation**: chromStart ≤ chromEnd (UCSC FAQ)
-- **Column consistency**: all data lines must have the same number of fields (UCSC FAQ + Wikipedia)
-- **Score range**: clamped to [0, 1000] (UCSC FAQ)
-- **Strand values**: only "+", "-", "." accepted (UCSC FAQ)
-- **BED12 block constraints** (UCSC FAQ):
-  - First blockStart must be 0
-  - Final blockStart + final blockSize must equal chromEnd − chromStart
-  - Blocks may not overlap
-  - blockCount must match blockSizes/blockStarts array lengths
-- **Header lines**: "track", "browser", "#" lines skipped (UCSC FAQ + Wikipedia)
-- **Delimiters**: tab-separated preferred; space-separated accepted as fallback (UCSC FAQ + Wikipedia)
-
----
+- **Coordinates**: unsigned decimal integers, chromStart <= chromEnd (negative / signed coordinates skipped, F12).
+- **BEDn+m**: explicit `BedFormat` = number of BED fields, further fields custom (F13); Auto = first data line's width, BED10/11 read as BED9 + custom.
+- **Field validation** (F14): strand `[-+.]`; thickStart/thickEnd in range (0 allowed), thickEnd >= thickStart; itemRgb `r,g,b[,a]` 0-255 or one integer; blockCount >= 1; block lists strict; BED12 block rules (start 0, ascending, no overlap, contained, last ends at chromEnd).
+- **Score**: clamped to [0, 1000] (kent BED_FIX_SCORE); non-integer score → null. Deviation from plain bedToBigBed, which rejects.
+- **Separators**: `[ \t]+`, single-tab mode allows spaces in name (F17).
+- **Chromosome names**: exact (ordinal) everywhere; Sort = `LC_ALL=C sort -k1,1 -k2,2n -k3,3n` (F15).
+- **Merge / intersect** = bedtools `merge [-d] [-s]` (BED3 output, F16) and `intersect [-s]` (A's fields only, F18); zero-length features are empty half-open intervals (bedtools widens them by one base — documented difference).
+- **ExtractSequence** = bedtools `getfasta -s` (IUPAC, case kept, F19). **WriteToStream(Auto)** = one layout wide enough for all records (F20).
+- **Header lines**: "track", "browser" (first word), "#" comment lines skipped.
+- **Coordinate range** (F95): signed 64-bit, as bedtools; values above 2^63-1 skipped. `Unit/IO/BedParserInt64Tests.cs` (bedtools 2.31.1 values).
+- **bigBed reading** (F96): `BigBedReader`; `Unit/IO/BigBedReaderTests.cs` compares header, items, autoSql and region queries of `bedToBigBed` fixtures (compressed little-endian; uncompressed big-endian) with `bigBedToBed`; truncated / non-bigBed input throws.
 
 ## 7. Canonical Test File
 
@@ -220,3 +218,23 @@ All validation rules from the specification are enforced:
 
 All deep, evidence-based tests for BedParser consolidated here.
 MCP wrapper tests remain separate with smoke-level coverage only.
+
+## Audit R2-WP3 tests
+
+`BedParser_ZeroLength_StrictScore_Tests` (bedtools 2.31.1, bedToBigBed), `BigBedReader_Summaries_AutoSql_Tests` (bigBedSummary, pyBigWig, bedToBigBed -as).
+
+## Audit R2-WP4 tests
+
+`BinaryWriterTests` (`BigBed_*`: bytes of `bedToBigBed -unc`, compressed round trip, BED15, 32-bit zoom limit, invalid input writes nothing); MCP `BinaryWriteToolTests`.
+
+`BinaryWriterTests` (audit R3-WP2, expected bytes from `bedToBigBed -unc`): `ReadBedItems_*` (tab / white-space tokenisation, BED4 empty name, line endings, rejected lines, `-sort`), `BigBed_EmptyInput_NeedsTheColumnCount`, `BigBed_AllowOneBaseOverlap_*`, `ReadTwoBitSizes_*`, `ChromAlias_*`, `QueryByName_RepeatedChromosomeId_ThrowsInvalidData`; MCP `BinaryWriteToolTests.BigBedWrite_InputOptions_FollowBedToBigBed`.
+
+## Audit R3-WP4: bigBed input
+
+`Unit/IO/BigBedInput_Tests.cs`: gzip members, padding and damage; zip (one entry), `.bz2` / `.Z` rejected; gzip
+chrom.sizes; non-UTF-8 bytes; `-fixScores`; one-base block overlap through `ReadRecords`. Compared with
+`bedToBigBed` 2.10 by `writers_crosscheck.py bedinput` (571 cases, 0 differences).
+
+## Compressed input
+
+- `CompressedInput_Truncation_Tests` (F131-F133): gzip / BGZF BED (also `bgzip` output in `ReadBedItems`), truncated input, extra field, truncated bigBed data block.

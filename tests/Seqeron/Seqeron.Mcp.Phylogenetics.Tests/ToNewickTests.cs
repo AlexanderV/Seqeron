@@ -20,10 +20,10 @@ public class ToNewickTests
     [Test]
     public void ToNewick_Binding_InvokesSuccessfully()
     {
-        // Multifurcation with branch lengths serialises with F4 formatting, InvariantCulture
+        // Multifurcation with branch lengths serialises with shortest round-trip formatting, InvariantCulture
         // (Seqeron.Genomics.Tests PHYLO-NEWICK-001 ParseNewick_MultifurcationWithBranchLengths).
         var withLengths = PhylogeneticsTools.ToNewick("(A:0.1,B:0.2,C:0.3);", includeBranchLengths: true);
-        Assert.That(withLengths.Newick, Is.EqualTo("(A:0.1000,B:0.2000,C:0.3000);"));
+        Assert.That(withLengths.Newick, Is.EqualTo("(A:0.1,B:0.2,C:0.3);"));
 
         // Without branch lengths: no colons, topology preserved (PHYLO-NEWICK-001 ToNewick_WithoutBranchLengths).
         var noLengths = PhylogeneticsTools.ToNewick("(A:0.1,B:0.2,C:0.3);", includeBranchLengths: false);

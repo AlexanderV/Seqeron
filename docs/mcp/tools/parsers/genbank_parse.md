@@ -16,6 +16,8 @@ Parse GenBank flat file format into structured records.
 
 Parses GenBank flat file format (.gb, .gbk) into structured records. Returns locus information, definition, accession, version, keywords, organism taxonomy, features with qualifiers, and the nucleotide sequence.
 
+`records[]` also carry `accessions`, `dbLinks`, `comment` and `lengthUnit`; features carry `qualifierValues` (every value of a repeated qualifier, whereas `qualifiers` keeps the last one). `definition` excludes the terminating period. CON records carry `contig` (assembly needs the referenced entries: C# `GenBankParser.AssembleContig`); `diagnostics` lists non-fatal inconsistencies (LOCUS length differs from the sequence).
+
 ## Core Documentation Reference
 
 - Source: [GenBankParser.cs#L88](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs#L88)

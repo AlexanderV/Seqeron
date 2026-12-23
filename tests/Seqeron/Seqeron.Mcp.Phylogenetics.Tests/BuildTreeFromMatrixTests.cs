@@ -61,7 +61,7 @@ public class BuildTreeFromMatrixTests
         {
             Assert.That(upgma.Method, Is.EqualTo("UPGMA"));
             Assert.That(upgma.Newick, Is.EqualTo(
-                "(((a:8.5000,b:8.5000):2.5000,e:11.0000):5.5000,(c:14.0000,d:14.0000):2.5000);"));
+                "(((a:8.5,b:8.5):2.5,e:11):5.5,(c:14,d:14):2.5);"));
             Assert.That(upgma.Taxa, Is.EquivalentTo(UpgmaTaxa));
         });
 
@@ -71,7 +71,7 @@ public class BuildTreeFromMatrixTests
         {
             Assert.That(nj.Method, Is.EqualTo("NeighborJoining"));
             Assert.That(nj.Newick, Is.EqualTo(
-                "(((a:2.0000,b:3.0000):3.0000,c:4.0000):2.0000,d:2.0000,e:1.0000);"));
+                "(((a:2,b:3):3,c:4):2,d:2,e:1);"));
         });
     }
 }

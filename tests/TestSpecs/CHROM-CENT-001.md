@@ -3,66 +3,61 @@
 ## Test Unit Information
 - **ID:** CHROM-CENT-001
 - **Area:** Chromosome
-- **Canonical Method:** `ChromosomeAnalyzer.AnalyzeCentromere(chromosomeName, sequence, windowSize, minAlphaSatelliteContent)`
-- **Complexity:** O(n)
+- **Canonical Method:** `ChromosomeAnalyzer.FindCentromereCandidates(...)`, `ChromosomeAnalyzer.AnalyzeCentromere(chromosomeName, sequence, windowSize, minAlphaSatelliteContent)`
+- **Complexity:** O(n x period) plus alignment of the arrays
 
 ## Methods Under Test
 
 | Method | Class | Type | Deep Test |
 |--------|-------|------|-----------|
-| `AnalyzeCentromere(chrName, seq, windowSize)` | ChromosomeAnalyzer | Canonical | Yes |
-| `DetectAlphaSatellite(seq)` | ChromosomeAnalyzer | Canonical (alpha-satellite-specific) | Yes |
-| `FindCenpBBoxes(seq)` | ChromosomeAnalyzer | Canonical (CENP-B box scan) | Yes |
+| `FindCentromereCandidates(name, seq, parameters)` / `(chromosomes, parameters)` | ChromosomeAnalyzer | Canonical | Yes |
+| `AnalyzeCentromere(chrName, seq, windowSize, minAlphaSatelliteContent)` | ChromosomeAnalyzer | Canonical | Yes |
+
+`DetectAlphaSatellite` and `FindCenpBBoxes` are specified in [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md).
 
 ## Test Classification
 
+Sources: Melters et al. 2013 (Genome Biology 14:R10), quarTeT CentroMiner (Lin et al. 2023), Levan et al. 1964, CHM13v2.0
+censat track. Rewritten 2026-12 together with the method; IDs of the earlier version are kept where the case still exists.
+
 ### Must Tests (Evidence-backed)
 
-| ID | Test Case | Rationale | Source | Status |
-|----|-----------|-----------|--------|--------|
-| M1 | Empty sequence returns Unknown type with null boundaries | Standard edge case | Wikipedia | ✅ |
-| M1b | Null sequence returns Unknown type with null boundaries | Standard edge case | Wikipedia | ✅ |
-| M2 | Sequence shorter than window size returns Unknown | Cannot perform analysis without sufficient data | Implementation logic | ✅ |
-| M3 | Chromosome name is preserved in result | Basic correctness | API contract | ✅ |
-| M4 | Repetitive region is detected as centromeric (Start/End non-null, type not Unknown) | Centromeres are characterized by repetitive DNA | Wikipedia | ✅ |
-| M4b | Non-repetitive sequence returns Unknown with null boundaries | Inverse of M4 | Wikipedia | ✅ |
-| M5 | CentromereResult invariants: Start <= End when found | Structural invariant | Logic | ✅ |
-| M6 | Length equals (End - Start) when centromere found | Structural invariant | Logic | ✅ |
-| M7 | Type classification based on arm ratio per Levan (1964) | Metacentric ≤1.7, Submetacentric (1.7,3.0], Subtelocentric (3.0,7.0), Acrocentric ≥7.0 | Levan et al. (1964) | ✅ |
-| M8 | IsAcrocentric flag matches type (true for Acrocentric, false otherwise) | Consistency check | API contract | ✅ |
+| ID | Test Case | Source | Status |
+|----|-----------|--------|--------|
+| M1, M1b | Empty, null and one-base sequence: `Unknown`, null boundaries, contents 0 | contract | ✅ |
+| M2 | Array shorter than `windowSize` is not reported; a sequence of exactly `windowSize` is | CentroMiner `-l` | ✅ |
+| M4 | chr22 alpha-satellite island: 8067-37135 of the slice (censat 8066-37143, TRF 8068-13161 and 13167-37135), monomer 171, alpha content > 0.99; mirrored on the reverse strand | CHM13v2.0, TRF 4.09.1 | ✅ |
+| M4b | Random sequence: `Unknown` | Melters 2013 | ✅ |
+| M4c | Monomers of 1, 2, 6, 20 and 42 bp: `Unknown`, although multiples of 20 and 42 lie in 100-200 bp | Melters 2013 (shortest repeat; minimum monomer length) | ✅ |
+| M4d | HSat1A, HSat2, HSat3, beta satellite and transition slices: `Unknown` | CHM13v2.0 censat | ✅ |
+| M5, M6 | `Length = End - Start`, boundaries at the array ends | contract | ✅ |
+| M7 | Levan class for r = 1, 2, 5, 10 and the mirrored arm | Levan et al. (1964) | ✅ |
+| M8 | `IsAcrocentric` iff the class is Acrocentric | contract | ✅ |
+| M9 | Regions ordered by family abundance, then by covered bases | Melters 2013 | ✅ |
+| M10 | Whole genome: the shared satellite ranks before a larger one that is private to a chromosome | Melters 2013 | ✅ |
+| M11 | Families: 90 % identical monomers in any rotation and strand are one, 65 % are two | CentroMiner `-s 0.8` | ✅ |
+| M12 | A dimeric higher-order repeat is reported as its monomer | Melters 2013 | ✅ |
+| M13 | Arrays are joined over gaps up to `MaxGap` | CentroMiner `-g` | ✅ |
+| M14 | Defaults 100 / 200 / 0.8 / 10 / 50000 / 100000 | CentroMiner 1.3.1 | ✅ |
+| M15 | 728-bp monomer needs a larger `MaxPeriod` | Melters 2013 | ✅ |
 
 ### Should Tests (Recommended)
 
-| ID | Test Case | Rationale | Status |
-|----|-----------|-----------|--------|
-| S1 | Different window sizes all detect large repetitive region | Parameter behavior | ✅ |
-| S2 | Low threshold detects centromere; high threshold reduces sensitivity | Parameter behavior | ✅ |
-| S3 | Case insensitivity: uppercase and lowercase produce identical results | Robustness | ✅ |
-
-### Could Tests (Optional)
-
-| ID | Test Case | Rationale | Status |
-|----|-----------|-----------|--------|
-| C1 | Performance with large sequences | Non-functional | Not implemented |
-
-## Edge Cases
-
-| Case | Input | Expected Output | Status |
-|------|-------|-----------------|--------|
-| Empty sequence | `""` | Type = "Unknown", Start = null, End = null | ✅ |
-| Null sequence | `null` | Type = "Unknown", Start = null, End = null | ✅ |
-| Very short sequence | `"ATCG"` (shorter than window) | Type = "Unknown" | ✅ |
-| All same base | `"AAAA..."` (300kb) | Detected (maximally repetitive) | ✅ |
-| No repetitive regions | Random non-repetitive | Type = "Unknown", Start/End = null | ✅ |
+| ID | Test Case | Status |
+|----|-----------|--------|
+| S1 | Window sizes up to the array length give the same region | ✅ |
+| S2 | `minAlphaSatelliteContent` limits the repeat coverage (12 of 23 kb accepted at 0.5, rejected at 0.55) | ✅ |
+| S3 | Lower case gives the same result; U+017F acts like N | ✅ |
+| S4 | A satellite of another species has `TandemRepeatContent` 1 and `AlphaSatelliteContent` 0 | ✅ |
+| S5 | Invalid parameters throw; `windowSize` 1 terminates | ✅ |
 
 ## Test Invariants
 
-1. **Result chromosome name equals input name** ✅
-2. **When Start/End are both null, Length = 0** ✅ (verified in M1, M4b)
-3. **When Start/End are both non-null, Length = End - Start** ✅
-4. **Type is one of: Metacentric, Submetacentric, Subtelocentric, Acrocentric, Telocentric, Unknown** ✅
-5. **IsAcrocentric = true iff Type = "Acrocentric"** ✅
-6. **AlphaSatelliteContent >= 0** ✅
+1. The result chromosome name equals the input name.
+2. `Start` and `End` are both null (then `Length` = 0) or both set (then `Length` = `End - Start`).
+3. The type is one of Metacentric, Submetacentric, Subtelocentric, Acrocentric, Telocentric, Unknown.
+4. `IsAcrocentric` is true iff the type is Acrocentric.
+5. `AlphaSatelliteContent` and `TandemRepeatContent` are in [0, 1].
 
 ## Classification Basis
 
@@ -80,20 +75,26 @@ Classification uses arm ratio (q/p) where p = short arm, q = long arm, computed 
 
 **Boundary values per Levan table:** 1.7 → Metacentric, 3.0 → Submetacentric, 7.0 → Acrocentric.
 
-**Implementation note:** Telocentric (p = 0) is handled in code but unreachable through `AnalyzeCentromere` since the sliding window detection always produces a non-zero centromere midpoint.
+**Implementation note:** Telocentric (p = 0) is handled in code but unreachable through `AnalyzeCentromere`: the midpoint of a region is never at position 0.
 
 ## Constants Tests
 
 | Test | Status |
 |------|--------|
-| AlphaSatelliteConsensus: non-empty, length > 50, valid DNA bases only | ✅ |
+| AlphaSatelliteConsensus: 171 bp (ENA X07685.1), valid DNA bases only | ✅ |
 | AlphaSatelliteMonomerLength == 171 (Willard 1985 / PMC6121732) | ✅ |
 | CenpBBoxConsensus == "YTTCGTTGGAARCGGGA", length 17 (Masumoto 1989) | ✅ |
+
+> **2026-12 (B19):** the sections on alpha satellite, HOR and suprachromosomal families below are kept as history,
+> including their "Residual" parts: families, nested and variant HORs are covered now.
+> The current contracts and tests are in [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md) and [CHROM-HOR-001.md](CHROM-HOR-001.md):
+> detection is by homology of the monomers (not periodicity and AT content), SF1 and SF2 are separated, and an A/B-only
+> reference no longer yields SF4 or SF5.
 
 ## Alpha-Satellite-Specific Detection (added 2026-06-24)
 
 Tests in `ChromosomeAnalyzer_AlphaSatellite_Tests.cs`. These verify the **alpha-satellite-specific**
-methods, distinct from the generic `AnalyzeCentromere` repeat heuristic. All expected values are
+methods, distinct from `AnalyzeCentromere`. All expected values are
 hand-derived from the synthetic fixtures and the sourced parameters in the Evidence (171-bp tandem
 period; AT > 0.50; CENP-B box `YTTCGTTGGAARCGGGA`, Y=C/T, R=A/G).
 
@@ -250,15 +251,10 @@ repos). Callers may pass their own `reference`.
 
 ## Review 2026-09 additions (campaign B19)
 
-Locked against an independent Python/numpy reference of the documented heuristic (§4 of the algorithm doc).
+R-CENT-1 to R-CENT-5 locked the window heuristic that was replaced in 2026-12; they are superseded by M2 and M4 to M7.
 
 | ID | Test Case | Expected (exact) | Source |
 |----|-----------|------------------|--------|
-| R-CENT-1 | L == windowSize is analysed (window ending at L scanned) | (0, 2400, 1.0, Metacentric) | Python reference |
-| R-CENT-2 | GC variability uses ALL full 1-kb sub-windows (population SD) | score 0.49647532729103727 = 1972/1986 × 0.5 | numpy.std |
-| R-CENT-3 | Lower-SD window wins ((AT)500(GC)750, W 2000) | (500, 2500, 0.744712990936556) | numpy.std |
-| R-CENT-4 | Left extension can reach position 0 | (0, 2800, 1.0, Subtelocentric) | Python reference |
-| R-CENT-5 | Embedded array exact boundaries | (3000, 5400, 1.0, Metacentric) | Python reference |
-| R-CENT-6 | windowSize 3 terminates (step clamped ≥ 1); windowSize ≤ 0 throws `ArgumentOutOfRangeException` | Unknown / throws | — |
+| R-CENT-6 | A tiny windowSize terminates; windowSize ≤ 0 throws `ArgumentOutOfRangeException` | Unknown / throws | — |
 | R-SF-1 | Period-2 A·A dimer is not SF1/SF2 | Family = Unknown | McNulty & Sullivan 2018 (J1=A·J2=B, D1=B·D2=A) |
 | R-SF-2 | Monomeric B-only array | Family = Unknown | SF4 = A-type M1; SF5 = R1/R2 mix |

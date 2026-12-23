@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-23 |
+| Last Reviewed | 2026-12-23 (B23 review, SelectRank rebuilt on the SigProfilerExtractor procedure) |
 
 ## 1. Overview
 
@@ -73,19 +73,44 @@ W_ia ← W_ia · ( Σ_μ H_aμ V_iμ/(WH)_iμ ) / ( Σ_μ H_aμ )
 
 D(V‖WH) is monotonically non-increasing under these updates (Theorem 2) [1]. The caller selects Frobenius vs KL.
 
-**Automatic rank selection (Brunet 2004; Alexandrov 2013).** For each candidate rank k, NMF is run many times
-from a fixed, deterministic seed sequence. Each run assigns every sample to the cluster of its largest exposure
-(metagene), giving a connectivity matrix C (C_ij = 1 iff samples i, j share the argmax metagene); the **consensus
-matrix** is the mean connectivity over runs, and the **cophenetic correlation coefficient** is the Pearson
-correlation between the consensus-induced sample distances (1 − consensus) and their cophenetic distances from
-average-linkage hierarchical clustering [6]. Cross-run signature **stability** is the per-signature average
-silhouette width (cosine distance) of the run signatures clustered to a consensus signature [5][7]. The rank is
-chosen as the largest candidate whose average stability ≥ 0.80 with minimum per-signature stability ≥ 0.20
-(SigProfiler defaults), trading reproducibility against reconstruction error [5].
+**Automatic rank selection (SigProfilerExtractor; Brunet 2004).** For each candidate rank k, `runs` NMF replicates
+are made as in `sigpro.py` / `pnmf`: multinomial bootstrap of every sample, cells floored at 1e-4, sample
+normalisation (`gmm` cutoff = default, `100X`, `log2`, `none`), NMF from a seeded random start. The runs × k
+replicate signatures are partitioned into k clusters with one signature per replicate and cluster
+(`reclustering`: Hungarian assignment on cosine distance to the centroids, centroids = cluster means, repeated until
+the average silhouette stops changing, at most 10 updates; best of 50 random restarts, `cluster_converge_*`). A
+cluster's **stability** is its mean silhouette width (Rousseeuw 1987, cosine distance); rank 1 has stability 1.0 by
+the `silhouette_stability` convention. The cluster means are the consensus signatures; every original sample is
+refitted to them by NNLS, scaled to its mutation count and rounded (`fit_signatures_pool`), and its relative L2
+error (`L2_Norm_%`) is recorded. `stabVsRError` then picks the rank: stable = average ≥ 0.80, minimum ≥ 0.20, sum
+≥ 1.0 (values rounded to 2 decimals); starting from the largest stable rank, smaller candidates of at least equal
+average stability are walked down while their per-sample errors are not significantly worse (`ranksums` p &lt; 0.05
+and higher median); the last rank before a worsening is selected. The Brunet consensus matrix (mean connectivity
+of argmax-metagene assignments) and its **cophenetic correlation** (Pearson correlation of 1 − consensus with the
+cophenetic distances of average-linkage clustering, R `hclust` / `NMF::cophcor`) are reported per rank as a
+diagnostic; they do not enter the SigProfiler rank rule [6][5].
 
 **Reference matching.** Each extracted signature is labelled with the caller-supplied reference signature of
-maximal cosine similarity (the per-signature reduction of SigProfiler's Hungarian "maximise total cosine"
-pairing) [5].
+maximal cosine similarity (first reference on ties), as MutationalPatterns `rename_nmf_signatures` does before it
+applies its 0.85 cutoff; the caller applies any cutoff to the returned cosine. By default it is not a one-to-one
+assignment and not SigProfilerExtractor's decomposition into several references. With `oneToOne: true` the pairing is
+SigProfilerExtractor's `subroutines.evaluation` (cosine-distance matrix, `scipy.optimize.linear_sum_assignment`,
+Hungarian method, smaller set as rows): no reference is used twice, surplus extracted signatures get
+`ReferenceIndex = -1` and cosine NaN; ties between equal-cost assignments are solver-specific. Locked against scipy on
+12 random rectangular cases.
+
+**Shared statistics.** The cophenetic correlation calls the canonical `StatisticsHelper.PearsonCorrelation`
+(two-pass; zero variance gives NaN, the perfect-consensus 1.0 convention is applied by the caller), and the
+`ranksums` p-value takes its midranks from `StatisticsHelper.AverageRanks` (O(n log n), equals
+`scipy.stats.rankdata("average")`), replacing the former O(n²) count per value.
+
+**Trinucleotide-frequency normalisation (`tri.counts.method`).** `NormalizeToTrinucleotideFrequencies` ports
+deconstructSigs 1.9.0 `getTriContextFraction` (`R/normalize.data.R`): channel × factor of its trinucleotide, rows
+rescaled to sum 1; `Default` (1), `Exome` (1/exome count), `Genome` (1/genome count), `ExomeToGenome`
+(genome/exome), `GenomeToExome` (exome/genome) or a caller-supplied factor table. The count tables
+`ExomeTrinucleotideCounts` / `GenomeTrinucleotideCounts` are the 32 values of `data/tri.counts.{exome,genome}.rda`
+dumped with R. Verified against R running the real function (5 Poisson catalogs × 5 methods + a custom table,
+≤ 1e-15). A zero weighted total throws (R returns NaN).
 
 ### 2.3 Modeling Assumptions
 
@@ -94,7 +119,7 @@ pairing) [5].
 | ASM-NMF-01 | The catalog is a non-negative linear mixture of k signatures | If the true rank ≠ k, the factorisation under/over-fits; signatures blend or split |
 | ASM-NMF-02 | Noise model = the chosen objective (Frobenius squared-error or KL/Poisson) | The KL objective matches count data with low totals; Frobenius assumes additive Gaussian-like error |
 | ASM-NMF-03 | Non-negative random initialisation is adequate to reach a useful local optimum | NMF is non-convex; a poor initialisation can stall at a worse local minimum |
-| ASM-NMF-04 | Consensus clustering = argmax-metagene assignment + average-linkage cophenetic distance | The Brunet (2004) cophenetic value depends on this clustering; a different linkage changes the stability curve |
+| ASM-NMF-04 | Consensus clustering = argmax-metagene assignment + average-linkage cophenetic distance (R `hclust` tie order) | Diagnostic only; tied consensus distances give different cophenetic values under other tie rules (scipy differs from R on 58 of 300 tied test matrices) |
 
 ### 2.4 Properties and Invariants
 
@@ -135,7 +160,9 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `tolerance` | `double` | `1e-10` | Relative-improvement convergence stop | ≥ 0 |
 | `seed` | `int` | `42` | RNG seed (base seed for the derived per-run sequence in `SelectRank`) | any |
 | `minRank`,`maxRank` | `int` | required (`SelectRank`) | Candidate-rank range | 1 ≤ minRank ≤ maxRank ≤ channels |
-| `runs` | `int` | `20` (`SelectRank`) | NMF restarts per candidate rank | ≥ 1 |
+| `runs` | `int` | `20` (`SelectRank`; SigProfilerExtractor uses 100) | NMF replicates per candidate rank | ≥ 2 (≥ 1 when maxRank = 1) |
+| `stream` | `RandomStream` | `DotNet` (`SelectRank`) | Random stream of resampling and starts; `NumPyPcg64Dxsm` = SigProfilerExtractor | seed ≥ 0 for a NumPy stream |
+| `resample`, `combinedStability`, `normalization` | `bool`, `double`, `NmfMatrixNormalization` | `true`, `1.0`, `GaussianMixture` (`SelectRank`) | SigProfilerExtractor `resample`, `combined_stability`, `matrix_normalization` | combined ∈ [0, 2] |
 | `stabilityThreshold` | `double` | `0.80` (`SelectRank`) | Min acceptable average stability | [0, 1] |
 | `minStability` | `double` | `0.20` (`SelectRank`) | Min acceptable per-signature stability | [0, 1] |
 | `extractedSignatures`,`referenceSignatures` | `IReadOnlyList<IReadOnlyList<double>>` | required (`MatchToReferenceSignatures`) | Signatures to label / reference set | non-empty, equal channel count |
@@ -149,8 +176,8 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `FinalResidual` | `double` | Final value of the selected objective (‖V − W·H‖²_F, or D(V‖WH) for KL) |
 | `Iterations` | `int` | Number of multiplicative-update iterations performed |
 | `ObjectiveHistory` | `IReadOnlyList<double>` | Per-iteration objective value (non-increasing) |
-| `RankSelectionResult.SelectedRank` | `int` | Auto-selected k (largest qualifying; else highest-average-stability) |
-| `RankSelectionResult.PerRank` | `IReadOnlyList<RankStability>` | Per-k cophenetic, average/minimum stability, mean reconstruction error |
+| `RankSelectionResult.SelectedRank` | `int` | Auto-selected k (SigProfilerExtractor `stabVsRError` walk; smallest candidate when no rank is stable) |
+| `RankSelectionResult.PerRank` | `IReadOnlyList<RankStability>` | Per-k cophenetic, average/minimum stability, mean NMF objective, median per-sample relative L2 refit error, rank-sum p-value of the comparison made in the walk (NaN if none) |
 | `SignatureMatch` | record | Per extracted signature: best reference index + cosine similarity |
 
 ### 3.3 Preconditions and Validation
@@ -176,11 +203,10 @@ opaque indices, so any channel layout (SBS-96 or otherwise) is accepted.
 
 For the **KL/Poisson** objective, steps 3a/3b use the Theorem-2 updates and the objective recorded is D(V‖WH).
 
-For **automatic rank selection** (`SelectRank`): for each k in [minRank, maxRank], run the above NMF `runs`
-times with derived seeds; build the consensus matrix from the per-run argmax-metagene assignments and compute its
-cophenetic correlation; compute per-signature silhouette stability across runs and the mean reconstruction error;
-choose the largest k meeting the stability thresholds (else the highest-average-stability k); return all per-k
-diagnostics.
+For **automatic rank selection** (`SelectRank`): for each k in [minRank, maxRank] build `runs` replicate matrices
+(bootstrap, floor, normalise), run the above NMF on each with a derived seed, accumulate the Brunet consensus
+matrix, partition-cluster the replicate signatures (Hungarian + silhouette, 50 restarts), refit all samples to the
+consensus signatures and record the per-sample L2 errors; then apply the `stabVsRError` rank choice described in 2.2.
 
 For **reference matching** (`MatchToReferenceSignatures`): for each extracted signature, compute its cosine
 similarity to every reference and emit the index + cosine of the maximum.
@@ -203,7 +229,7 @@ similarity to every reference and emit the index + cosine of the maximum.
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
 - `OncologyAnalyzer.ExtractSignatures(countMatrix, rank, [objective], maxIterations, tolerance, seed)`: de-novo
   NMF extraction; the original 5-arg overload (Frobenius) is preserved and now delegates to the objective overload.
@@ -234,16 +260,29 @@ the repository suffix tree is not applicable.
 - Lee & Seung (2001) Theorem 1 Frobenius and Theorem 2 KL/Poisson multiplicative updates for W and H [1][2][5].
 - Monotone non-increase of the selected objective (‖V − WH‖²_F or D(V‖WH)) across iterations [1].
 - L1 column-normalisation of signatures to a probability distribution over channels [3][4].
-- Brunet (2004) consensus matrix + cophenetic correlation coefficient for rank stability [6].
+- Brunet (2004) consensus matrix + cophenetic correlation coefficient (R `hclust` average linkage), reported as a diagnostic [6].
 - Per-signature silhouette stability and the SigProfiler 0.80/0.20 stability + reconstruction-error rank rule [5][7].
 - Cosine-similarity matching of extracted signatures to a caller-supplied reference set [5].
+- SigProfilerExtractor `get_normalization_cutoff` with scikit-learn's two-component `GaussianMixture` (k-means++ start, `RandomState`);
+  the random state is `SeedSequence(seed).generate_state(1)[0]` as in the reference, for every stream.
 
-**Intentionally simplified:**
+**Deviations from the reference tools (declared):**
 
-- Rank selection uses **greedy best-cosine per-signature** matching of run signatures to a reference partition
-  and labels each extracted signature with its single closest reference, rather than SigProfiler's global
-  Hungarian assignment; **consequence:** identical for well-separated signatures; for near-degenerate references
-  the per-signature labels may not form a global one-to-one assignment.
+- The default random stream is .NET `Random`, so replicate draws differ from a SigProfilerExtractor run.
+  `stream: RandomStream.NumPyPcg64Dxsm` gives the resampled catalogs, the W and H starts and the clustering start centroids
+  that SigProfilerExtractor 1.6.1 draws for the same root seed, rank range and replicate count. The factorisations
+  themselves are not bit-identical: the reference runs them in PyTorch, in single precision by default.
+- `stabVsRError` has two branches that do not return a valid rank; both are deviations locked by tests
+  (`OncologyAnalyzer_SignatureLeftovers_Tests`), found by executing the reference selection block on random
+  stability / error tables (3000 tables: 646 of 1643 no-stable-rank tables returned a rank below the candidate range,
+  287 of 1357 tables with a stable rank raised IndexError):
+  (a) no rank passes the thresholds: the reference prints "We are selecting the lowest possible number of
+  signatures" but then walks all ranks and can return a rank below the candidate range (example: ranks 2..4, average
+  stability 0.47/0.75/0.74, minimum 0.35/0.68/0.06 gives 1); here the smallest candidate rank (2) is returned;
+  (b) the walk finds no significantly worse smaller solution and runs past the first candidate (negative list
+  indices wrap, then IndexError; example: ranks 2..4, average 0.54/0.89/0.80, minimum 0.52/0.80/0.73); here the
+  smallest candidate (3) is returned.
+- Cophenetic correlation of a perfect consensus is 1.0 (Brunet); R `cor` gives NA.
 
 **Not implemented:**
 
@@ -257,7 +296,7 @@ the repository suffix tree is not applicable.
 |---|------|------|--------|--------|-------|
 | 1 | Caller chooses Frobenius vs KL/Poisson objective | Assumption | KL matches SigProfiler; Frobenius differs on low counts | accepted | ASM-NMF-02; both are Lee & Seung Theorems 1/2 |
 | 2 | Local-optimum / init dependence | Deviation | Output depends on seed | accepted | NMF is non-convex [2]; fixed seed for reproducibility |
-| 3 | Greedy per-signature cosine matching (not global Hungarian) | Deviation | Labels may not be globally one-to-one for near-degenerate references | accepted | per-signature reduction of SigProfiler matching [5] |
+| 3 | `MatchToReferenceSignatures` labels each signature with its nearest reference by default (not one-to-one, no cutoff); `oneToOne: true` gives the SigProfilerExtractor Hungarian pairing | Assumption | Two extracted signatures can share a reference unless `oneToOne` | accepted | MutationalPatterns `rename_nmf_signatures` semantics; the cosine is returned for caller cutoffs |
 
 ## 6. Edge Cases and Limitations
 
@@ -277,8 +316,8 @@ the repository suffix tree is not applicable.
 ### 6.2 Limitations
 
 - Local optimum only (non-convex); a poor seed can yield a worse factorisation.
-- Rank selection cost is O(runs × ranks) full NMF fits; raise `runs` for production-grade stability estimates.
-- Reference matching is greedy per-signature (not the global Hungarian assignment) and the reference set must be
+- Rank selection cost is O(runs × ranks) full NMF fits plus 50 partition restarts per rank; raise `runs` (SigProfilerExtractor: 100) for production-grade stability estimates.
+- Reference matching is nearest-reference per signature by default (no cutoff; one-to-one is opt-in) and the reference set must be
   caller-supplied — COSMIC profiles are not embedded.
 
 ## 7. Examples and Related Material
@@ -305,6 +344,7 @@ foreach (var signature in result.Signatures)
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_ExtractSignatures_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExtractSignatures_Tests.cs) — Frobenius path, covers `INV-NMF-01`…`INV-NMF-05`
+- Tests: [OncologyAnalyzer_NmfRankSelectionReference_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_NmfRankSelectionReference_Tests.cs) — sklearn / scipy / R / SigProfiler locked values
 - Tests: [OncologyAnalyzer_SelectRank_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SelectRank_Tests.cs) — KL objective, rank selection, cosine matching; covers `INV-NMF-03`, `INV-NMF-06`, `INV-NMF-07`
 - Evidence: [ONCO-SIG-002-Evidence.md](../../../docs/Evidence/ONCO-SIG-002-Evidence.md)
 - Related algorithms: [Mutational_Signature_Fitting](Mutational_Signature_Fitting.md), [Mutational_Signature_Exposure_Bootstrap](Mutational_Signature_Exposure_Bootstrap.md), [SBS96_Trinucleotide_Context_Catalog](SBS96_Trinucleotide_Context_Catalog.md)

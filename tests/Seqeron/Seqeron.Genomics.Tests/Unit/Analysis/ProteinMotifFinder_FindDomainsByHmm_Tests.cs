@@ -154,13 +154,14 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         // H2 — INV-HMM-01: Forward (sum over all paths) >= Viterbi (single best path).
         var hmm = BuildHandHmm();
 
-        double viterbi = hmm.ViterbiScore("AC");
-        double forward = hmm.ForwardScore("AC");
-
-        Assert.That(forward, Is.GreaterThanOrEqualTo(viterbi),
-            "Forward sums over all paths including the optimal one, so it cannot be below Viterbi.");
-        Assert.That(forward, Is.GreaterThan(viterbi),
-            "With alternative (insert/delete) paths available, Forward is strictly greater here.");
+        // "AC" has one path (B->M1->M2->E): Forward = Viterbi. "C" has two: B->D1->M2 = 0.05*1.0*(0.8/0.4) = 0.1 and
+        // B->M1->D2 = 0.9*(0.3/0.4)*0.1 = 0.0675. (Forward("AC") used to exceed Viterbi: BEGIN was re-entered after residue 1.)
+        Assert.Multiple(() =>
+        {
+            Assert.That(hmm.ForwardScore("AC"), Is.EqualTo(HandHmmExpectedViterbiNats).Within(1e-9));
+            Assert.That(hmm.ViterbiScore("C"), Is.EqualTo(Math.Log(0.1)).Within(1e-9));
+            Assert.That(hmm.ForwardScore("C"), Is.EqualTo(Math.Log(0.1675)).Within(1e-9));
+        });
     }
 
     [Test]
@@ -207,34 +208,14 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
 
     #region H3/H4/H5 — real true positives detected
 
-    [Test]
-    public void ScoreDomainHmm_Sh3TruePositive_ScoresAboveThreshold()
+    // H3-H5: `hmmsearch --max` 3.4 full-sequence scores (tools/review/oracles/B14/hmmer_bundled_domains_oracle.py) of the three
+    // true positives. Before the B14 review these methods returned a whole-protein glocal score against the COMPO line.
+    [TestCase(Sh3TruePositive, Sh3Accession, 68.7)]
+    [TestCase(PdzTruePositive, PdzAccession, 84.8)]
+    [TestCase(Wd40TruePositive, Wd40Accession, 188.4)]
+    public void ScoreDomainHmm_TruePositive_EqualsHmmsearchFullSequenceScore(string protein, string accession, double hmmsearchBits)
     {
-        // H3 — SRC_HUMAN SH3 core scores well above the detection threshold against PF00018.
-        double bits = ProteinMotifFinder.ScoreDomainHmm(Sh3TruePositive, Sh3Accession);
-
-        Assert.That(bits, Is.GreaterThan(DetectionThresholdBits),
-            $"A genuine SH3 domain must score >> {DetectionThresholdBits} bits against PF00018.");
-    }
-
-    [Test]
-    public void ScoreDomainHmm_PdzTruePositive_ScoresAboveThreshold()
-    {
-        // H4 — PSD-95 PDZ1 scores well above threshold against PF00595.
-        double bits = ProteinMotifFinder.ScoreDomainHmm(PdzTruePositive, PdzAccession);
-
-        Assert.That(bits, Is.GreaterThan(DetectionThresholdBits),
-            $"A genuine PDZ domain must score >> {DetectionThresholdBits} bits against PF00595.");
-    }
-
-    [Test]
-    public void ScoreDomainHmm_Wd40TruePositive_ScoresAboveThreshold()
-    {
-        // H5 — GBB1_HUMAN β-propeller scores well above threshold against PF00400.
-        double bits = ProteinMotifFinder.ScoreDomainHmm(Wd40TruePositive, Wd40Accession);
-
-        Assert.That(bits, Is.GreaterThan(DetectionThresholdBits),
-            $"A genuine WD40 β-propeller must score >> {DetectionThresholdBits} bits against PF00400.");
+        Assert.That(ProteinMotifFinder.ScoreDomainHmm(protein, accession), Is.EqualTo(hmmsearchBits).Within(0.051));
     }
 
     #endregion
@@ -288,21 +269,23 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         {
             Assert.That(domains[0].Accession, Is.EqualTo(Sh3Accession), "Detected family must be SH3 (PF00018).");
             Assert.That(domains[0].Name, Is.EqualTo("SH3"), "Reported domain name.");
-            Assert.That(domains[0].Start, Is.EqualTo(0), "Glocal score spans from sequence start.");
-            Assert.That(domains[0].End, Is.EqualTo(Sh3TruePositive.Length - 1), "…to sequence end (0-based inclusive).");
-            Assert.That(domains[0].Score, Is.GreaterThan(DetectionThresholdBits), "Reported Score is the bit score.");
+            Assert.That(domains[0].Start, Is.EqualTo(2), "hmmsearch env from 3 (1-based).");
+            Assert.That(domains[0].End, Is.EqualTo(49), "hmmsearch env to 50 (1-based).");
+            Assert.That(domains[0].Score, Is.EqualTo(68.5).Within(0.051), "hmmsearch domain score.");
         });
     }
 
     [Test]
-    public void FindDomainsByHmm_Wd40TruePositive_DetectsWd40()
+    public void FindDomainsByHmm_Wd40TruePositive_ReportsTheSevenBlades()
     {
-        // H10 — GBB1 is reported as WD40 (PF00400).
-        var domains = new List<ProteinMotifFinder.ProteinDomain>(
-            ProteinMotifFinder.FindDomainsByHmm(Wd40TruePositive));
+        // H10 — hmmsearch --cut_ga reports the seven WD repeats of GBB1 (all above GA2 = 12.1 bits), and no other bundled family.
+        var domains = ProteinMotifFinder.FindDomainsByHmm(Wd40TruePositive).ToList();
 
-        Assert.That(domains, Has.Some.Matches<ProteinMotifFinder.ProteinDomain>(d => d.Accession == Wd40Accession),
-            "GBB1 β-propeller must be detected as WD40 (PF00400).");
+        Assert.That(domains.Select(d => (d.Accession, d.Start + 1, d.End + 1)), Is.EqualTo(new[]
+        {
+            (Wd40Accession, 45, 83), (Wd40Accession, 87, 125), (Wd40Accession, 133, 170), (Wd40Accession, 174, 212),
+            (Wd40Accession, 216, 254), (Wd40Accession, 259, 298), (Wd40Accession, 303, 340),
+        }));
     }
 
     [Test]
@@ -573,8 +556,8 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(bits, Is.GreaterThan(DetectionThresholdBits), "True-positive bit score is well above threshold.");
-            Assert.That(e, Is.LessThan(1e-3), "A genuine SH3 domain must have a tiny E-value (highly significant).");
+            Assert.That(bits, Is.EqualTo(68.7).Within(0.051), "hmmsearch full-sequence score.");
+            Assert.That(e, Is.EqualTo(1.3e-23).Within(0.06e-23), "hmmsearch full-sequence E-value at Z = 1.");
         });
     }
 
@@ -602,10 +585,9 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         Assert.Multiple(() =>
         {
             Assert.That(hits[0].Accession, Is.EqualTo(Sh3Accession), "Detected family is SH3 (PF00018).");
-            Assert.That(hits[0].Score, Is.GreaterThan(DetectionThresholdBits), "Reported Score is the Viterbi bit score.");
-            Assert.That(hits[0].EValue, Is.LessThan(1e-3), "Reported E-value is tiny for the true positive.");
-            Assert.That(hits[0].Start, Is.EqualTo(0), "Glocal score spans from sequence start.");
-            Assert.That(hits[0].End, Is.EqualTo(Sh3TruePositive.Length - 1), "…to sequence end (0-based inclusive).");
+            Assert.That(hits[0].Score, Is.EqualTo(68.5).Within(0.051), "hmmsearch domain score.");
+            Assert.That(hits[0].EValue, Is.EqualTo(1.5e-23).Within(0.06e-23), "hmmsearch i-Evalue at Z = 1.");
+            Assert.That((hits[0].Start, hits[0].End), Is.EqualTo((2, 49)), "hmmsearch envelope 3-50.");
         });
     }
 
@@ -785,19 +767,19 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     [Test]
     public void LocalForwardScore_DoesNotChangeGlocalForwardScore()
     {
-        // H18 — REGRESSION: the opt-in local path leaves the existing glocal ForwardScore unchanged.
-        // The two are different alignment modes and must give different (here, well-separated) scores.
+        // H18 — glocal and local are different alignment modes. Glocal value: HMMER 3.4 p7_GForward on the uniglocal, L = 0 core
+        // profile (34.46626 nats; tools/review/oracles/B14/hmmer_glocal_oracle.c; float, hence 1e-3). The former expectation 41.78686
+        // scored against the COMPO line, which HMMER uses for its bias filter only.
         var hmm = Plan7ProfileHmm.Parse(ReadEmbedded("PF00018_SH3_1.hmm"));
 
         double glocalNats = hmm.ForwardScore(Sh3TruePositive);
         double localNats = hmm.LocalForwardScore(Sh3TruePositive);
 
-        Assert.That(glocalNats, Is.EqualTo(41.78685952002655).Within(1e-6),
-            "Glocal ForwardScore must be unchanged by the new local-mode methods.");
+        Assert.That(glocalNats, Is.EqualTo(34.46626).Within(1e-3), "HMMER glocal core-model Forward score.");
         Assert.That(localNats, Is.EqualTo(42.609594871580114).Within(1e-6),
             "Local-multihit Forward is a distinct alignment mode (different score) from the glocal Forward.");
         Assert.That(localNats, Is.Not.EqualTo(glocalNats).Within(1e-6),
-            "The two modes produce different scores; the glocal value is untouched.");
+            "The two modes produce different scores.");
     }
 
     [Test]
@@ -844,8 +826,6 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     //   4  216-254 40.454269  0.039276  1.3608e-14
     //   5  259-298 23.443121  0.197371  3.3071e-09
     //   6  303-340 27.824228  0.672585  1.3565e-10
-    // HMMER computes these in single precision (float32); this double-precision engine matches the
-    // scores to ~1e-3 bits, the envelope bounds exactly, and the i-Evalues to ~3 sig figs.
     private static readonly (int From, int To, double Score, double Ie)[] Gbb1Wd40Domains =
     {
         (45, 83, 31.139467, 1.2100929e-11),
@@ -857,7 +837,7 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         (303, 340, 27.824228, 1.3564733e-10),
     };
 
-    // Tolerances: scores to 1e-2 bits (HMMER float32 vs our float64); i-Evalues to a 5% relative
+    // Tolerances: scores to 1e-2 bits ; i-Evalues to a 5% relative
     // band (a ~1e-3 bit score difference is amplified by the exp in the survival function).
     private const double DomainScoreToleranceBits = 1e-2;
     private const double IEvalueRelativeTolerance = 0.05;
@@ -1038,8 +1018,6 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     //   coretrim12 (L=84): dom0 env 1-37 sc=48.047169 iE=3.660439e-17 ; dom1 env 37-84 sc=66.678467 iE=5.545048e-23
     //   coretrim4  (L=92): dom0 env 1-46 sc=57.023777                 ; dom1 env 45-92 sc=66.338997
     //   coretrim16 (L=80): dom0 env 1-33 sc=40.831696                 ; dom1 env 33-80 sc=66.867706
-    // HMMER samples in single precision with a fixed-seed LCG; this double-precision engine reproduces
-    // the domain COUNT and the envelope COORDINATES exactly, and the per-domain scores within ~0.1 bit.
     // The 48-aa SH3 core = residues 3..50 of Sh3TruePositive (env 3-50 of the single-domain match).
     private static string Sh3Core => Sh3TruePositive.Substring(2, 48);
 
@@ -1263,10 +1241,9 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     [Test]
     public void ViterbiScore_AllUnknownResidues_TreatedAsBackground_IsFiniteAndNonPositive()
     {
-        // H21 — Stage-A edge case: an all-'X' (out-of-alphabet) sequence. HMMER treats unknown/
-        // degenerate residues as background (emission log-odds 0), so the score reduces to the
-        // transition-only path through the model: finite, deterministic, and ≤ 0 nats (no positive
-        // emission evidence). Guards the EmissionLogOdds residueIndex<0 branch.
+        // H21 — Stage-A edge case: an all-'X' sequence. X is a degenerate residue: its match log-odds is
+        // the background-weighted mean of the 20 log-odds (esl_abc_FExpectScVec), which is ≤ 0 by Gibbs' inequality.
+        // The score is finite, deterministic, and ≤ 0 nats (no positive emission evidence).
         var hmm = Plan7ProfileHmm.Parse(ReadEmbedded("PF00018_SH3_1.hmm"));
         string allX = new string('X', 48);
 
@@ -1276,7 +1253,7 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         Assert.Multiple(() =>
         {
             Assert.That(double.IsFinite(nats), Is.True,
-                "An all-X sequence has a finite transition-only Viterbi score (emissions are odds 1).");
+                "An all-X sequence has a finite Viterbi score.");
             Assert.That(nats, Is.LessThanOrEqualTo(0.0),
                 "With zero emission evidence the log-odds path score cannot be positive.");
             Assert.That(natsAgain, Is.EqualTo(nats).Within(1e-12), "Deterministic across calls.");
@@ -1305,10 +1282,9 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     public void HmmSearchBitScore_AllUnknownResidues_IsNearZeroAndBelowThreshold()
     {
         // H21 — the hmmsearch-parity per-sequence bit score of an all-X sequence carries no homology
-        // signal (every match/insert emission log-odds is 0); the only contribution is the model's
-        // residual local-multihit structural Forward mass, so the score is small (here ≈0.48 bits) and
-        // far below the 10-bit detection threshold — hmmsearch itself reports NO hit for all-X. This
-        // exercises the local/null2 path's out-of-alphabet residue branch and is deterministic.
+        // signal (expected match log-odds ≤ 0 at every node), so the score is small and far below the
+        // 10-bit detection threshold — hmmsearch itself reports NO hit for all-X. This exercises the
+        // local/null2 path's degenerate-residue branch and is deterministic.
         var hmm = Plan7ProfileHmm.Parse(ReadEmbedded("PF00018_SH3_1.hmm"));
         string allX = new string('X', 50);
 

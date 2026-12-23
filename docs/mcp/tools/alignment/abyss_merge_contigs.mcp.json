@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_merge_contigs",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssMergeContigs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38",
+  "description": "ABySS 2.3.7 MergeContigs: writes the contigs in no path and spells every path (consensus over the edge overlap, overlap alignment fallback, else a single n); writeGraph also returns the updated graph. Equal to the real binary on 204 generated runs; inputs the binary aborts on fail.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "Contigs in FASTA format."
+      },
+      "paths": {
+        "type": "string",
+        "description": "Paths: id TAB node node ... (name+, name-, nN)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "graph": {
+        "type": "string",
+        "description": "Contig overlap graph (any ABySS format); omit for overlaps of k-1."
+      },
+      "onlyMerged": {
+        "type": "boolean",
+        "description": "--merged: only the merged contigs.",
+        "default": false
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the updated graph.",
+        "default": false
+      },
+      "graphFormat": {
+        "type": "string",
+        "description": "Format of the returned graph (default dot).",
+        "default": "dot"
+      }
+    },
+    "required": [
+      "fasta",
+      "paths",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "The -o file"
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g graph (empty unless writeGraph)"
+      },
+      "warnings": {
+        "type": "array",
+        "description": "Joins that fell back to a single n"
+      }
+    },
+    "required": [
+      "fasta",
+      "graph",
+      "warnings"
+    ]
+  }
+}

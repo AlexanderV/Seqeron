@@ -16,10 +16,12 @@ Fit Heaps' law to the pan-genome new-gene-discovery curve.
 
 Clusters the genomes into ortholog groups, builds the presence/absence matrix, then fits
 Heaps' law `n(N) = Intercept · N^(-Alpha)` to the number of *new* gene clusters contributed by
-the N-th genome, pooled over `permutations` random genome orderings (micropan `heaps()`,
-Tettelin et al. 2008). The pan-genome is **open** when `Alpha < 1`. Permutations use a fixed
-seed, and the first permutation is the natural input order, so `permutations = 1` is exactly
-reproducible.
+the N-th genome (micropan `heaps()`, Tettelin et al. 2008). By default the curve is the mean
+over **all** genome orderings (closed form; the n.perm → ∞ limit of micropan's sampling), so the
+result does not depend on the genome order. `permutations > 0` samples that many orderings with a
+fixed seed (`1` = the given genome order; larger values shuffle the genomes sorted by id). The
+pan-genome is **open** when `Alpha < 1`. With only two genomes, or no new cluster at any N, the
+data do not determine α and `Alpha = 1` (not open) is returned.
 
 ## Core Documentation Reference
 
@@ -31,7 +33,7 @@ reproducible.
 |-----------|------|----------|-------------|
 | `genomes` | GenomeInput[] | Yes | Genomes with ordered gene lists. |
 | `identityThreshold` | number | No | Ortholog-clustering identity (default 0.9). |
-| `permutations` | integer | No | Random orderings to pool over (default 100). |
+| `permutations` | integer | No | 0 (default) = all orderings, exact; > 0 = number of sampled orderings. |
 
 ## Output Schema
 

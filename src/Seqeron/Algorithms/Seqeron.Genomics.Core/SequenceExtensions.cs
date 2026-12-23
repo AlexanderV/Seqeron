@@ -322,6 +322,26 @@ public static class SequenceExtensions
     }
 
     /// <summary>
+    /// IUPAC reverse complement (<see cref="GetComplementBase(char)"/>) that keeps the letter case of every ASCII letter, so
+    /// soft-masked (lower-case) bases stay lower-case, as Biopython <c>Seq.reverse_complement</c> does (<c>U</c> reads as the DNA
+    /// complement <c>A</c>); non-IUPAC characters pass through unchanged.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    public static string ReverseComplementKeepingCase(string sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        return string.Create(sequence.Length, sequence, static (dest, src) =>
+        {
+            for (int i = 0; i < src.Length; i++)
+            {
+                char c = src[src.Length - 1 - i];
+                char complement = GetComplementBase(c);
+                dest[i] = char.IsAsciiLetterLower(c) ? Infrastructure.SequenceCase.ToLowerAscii(complement) : complement;
+            }
+        });
+    }
+
+    /// <summary>
     /// Reverses the characters of a sequence (3'→5' reading of the same strand, no complementing). Not an extension on
     /// <see cref="string"/> named <c>Reverse</c>, which would shadow LINQ's <c>Reverse()</c> at every call site.
     /// </summary>

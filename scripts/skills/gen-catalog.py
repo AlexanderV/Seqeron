@@ -70,8 +70,8 @@ CLAUDE_SKILLS_ROOT = os.path.join(REPO_ROOT, ".claude", "skills")
 EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
-    "parsers": 41,
-    "alignment": 130,
+    "parsers": 62,
+    "alignment": 138,
     "multiplealignment": 26,
     "alignmentconsensus": 1,
     "last": 3,
@@ -83,15 +83,16 @@ EXPECTED_COUNTS = {
     "embosssequenceformats": 47,
     "overrepresentedwords": 3,
     "oligothermodynamics": 11,
-    "analysis": 169,
-    "annotation": 131,
-    "chromosome": 70,
+    "analysis": 190,
+    "annotation": 170,
+    "chromosome": 86,
     "metagenomics": 19,
-    "moltools": 48,
-    "phylogenetics": 13,
-    "population": 18,
+    "moltools": 83,
+    "phylogenetics": 18,
+    "population": 37,
+    "workspace": 10,
 }
-EXPECTED_TOTAL = 853
+EXPECTED_TOTAL = 1027
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"
@@ -285,11 +286,12 @@ PROSE_TOTAL_FILES = (
 # (docs/mcp-plan.md is the historical plan: it quotes the planned 241 tools and is not checked)
 # (docs/mcp-plan.md is the historical plan: it quotes the planned 241 tools and is not checked)
 # "483 tools", "**483** tools", "483 strict-schema tools", "483 MCP tools", "~483 tools", "all 504 schemas", "all 474 MCP tool schemas", "ledger of the 642 MCP tools"
+# (3 or 4 digits: the catalogue passed 999 tools in the B09 merge of origin/master)
 PROSE_TOTAL_RE = re.compile(
-    r"(?<![\d,.])(\d{3})(?:\*\*|%20)?\s*(?:strict-schema\s+|MCP\s+)?tools?\b"
-    r"|all\s+(\d{3})\s+(?:MCP\s+)?(?:tool\s+)?schemas"
-    r"|(\d{3})\s+MCP\s+tool\s+schemas"
-    r"|tool\s+among\s+(\d{3})\b"
+    r"(?<![\d,.])(\d{3,4})(?:\*\*|%20)?\s*(?:strict-schema\s+|MCP\s+)?tools?\b"
+    r"|all\s+(\d{3,4})\s+(?:MCP\s+)?(?:tool\s+)?schemas"
+    r"|(?<![\d,.])(\d{3,4})\s+MCP\s+tool\s+schemas"
+    r"|tool\s+among\s+(\d{3,4})\b"
 )
 
 

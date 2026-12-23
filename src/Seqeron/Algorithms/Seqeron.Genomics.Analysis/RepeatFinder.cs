@@ -2936,11 +2936,9 @@ public static class RepeatFinder
     /// <summary>C-style signed shift of a column difference: the residue in (−size/2, size/2].</summary>
     private static int BandShift(int difference, int size)
     {
-        int k = ((difference % size) + size) % size;
+        int k = IntegerMath.NonNegativeRemainder(difference, size);
         return size - k <= k ? -(size - k) : k;
     }
-
-    private static int Wrap(int value, int size) => ((value % size) + size) % size;
 
     /// <summary>
     /// Narrow-band wraparound DP for patterns longer than 20 (Benson 1999 / TRF README "Narrow Band Alignment": "we
@@ -2984,14 +2982,14 @@ public static class RepeatFinder
             rows++;
             realRow--;
             int lastMatchCol = matchCol;
-            int center = diagonalRun >= TrfBandRecenterRun ? Wrap(matchCol - 1, size) : Wrap(prevCenter - 1, size);
+            int center = diagonalRun >= TrfBandRecenterRun ? IntegerMath.NonNegativeRemainder(matchCol - 1, size) : IntegerMath.NonNegativeRemainder(prevCenter - 1, size);
             int shift = BandShift(center - prevCenter, size);
             int[] wt = weights[TrfSymbolClass(s[realRow])];
             int left = TrfDeadCell, rowMax = -1;
             endOfTrace = true;
             for (int j = 2 * w; j >= 0; j--)
             {
-                int col = Wrap(center - w + j, size);
+                int col = IntegerMath.NonNegativeRemainder(center - w + j, size);
                 int di = j + shift + 1, ui = j + shift;
                 bool hasDiag = di >= 0 && di <= 2 * w;
                 int dv = hasDiag ? diag[di] + wt[col] : 0;
@@ -3055,7 +3053,7 @@ public static class RepeatFinder
         for (int j = 0; j < width; j++)
             row0[j] = j < zeroAt ? TrfDeadCell : indel * (j - zeroAt);
         rowValues.Add(row0);
-        centers.Add(Wrap(minCenter - 1, size));
+        centers.Add(IntegerMath.NonNegativeRemainder(minCenter - 1, size));
         diag = (int[])row0.Clone();
         up = new int[width];
         for (int j = 0; j < width; j++)
@@ -3074,7 +3072,7 @@ public static class RepeatFinder
             r++;
             realRow++;
             int lastMatchCol = matchCol;
-            int center = diagonalRun >= TrfBandRecenterRun ? Wrap(matchCol + 1, size) : Wrap(prevCenter + 1, size);
+            int center = diagonalRun >= TrfBandRecenterRun ? IntegerMath.NonNegativeRemainder(matchCol + 1, size) : IntegerMath.NonNegativeRemainder(prevCenter + 1, size);
             int shift = BandShift(center - prevCenter, size);
             int[] wt = weights[TrfSymbolClass(s[realRow])];
             var values = new int[width];
@@ -3082,7 +3080,7 @@ public static class RepeatFinder
             endOfTrace = true;
             for (int j = 0; j < width; j++)
             {
-                int col = Wrap(center - w + j, size);
+                int col = IntegerMath.NonNegativeRemainder(center - w + j, size);
                 int di = j + shift - 1, ui = j + shift;
                 bool hasDiag = di >= 0 && di <= 2 * w;
                 int dv = hasDiag ? diag[di] + wt[col] : 0;
@@ -3192,7 +3190,7 @@ public static class RepeatFinder
             {
                 columns.Add(new TrfColumn(s[realRow], pattern[c], realRow, c));
                 consumed++;
-                c = Wrap(c - 1, size);
+                c = IntegerMath.NonNegativeRemainder(c - 1, size);
                 realRow--;
                 r--;
                 i = upi - 1;
@@ -3208,7 +3206,7 @@ public static class RepeatFinder
             {
                 columns.Add(new TrfColumn('-', pattern[c], realRow + 1, c));
                 consumed++;
-                c = Wrap(c - 1, size);
+                c = IntegerMath.NonNegativeRemainder(c - 1, size);
                 i--;
             }
             else

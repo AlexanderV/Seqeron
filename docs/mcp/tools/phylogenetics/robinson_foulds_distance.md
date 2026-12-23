@@ -14,11 +14,11 @@ Robinson-Foulds (symmetric clade-difference) distance between two rooted trees.
 
 ## Description
 
-Computes the Robinson-Foulds distance between two **rooted** trees over the same taxon set as the size of the symmetric difference of their clade (cluster) sets. Only non-trivial clades are compared; trivial clades (a single leaf, or the full taxon set) are excluded. The result is a non-negative even integer. Both trees are supplied as Newick strings and parsed internally.
+Computes the Robinson-Foulds distance between two **rooted** trees over the same taxon set as the size of the symmetric difference of their clade (cluster) sets. Only non-trivial clades are compared; trivial clades (a single leaf, or the full taxon set) are excluded. The result is a non-negative integer (even when both trees are binary). Both trees must have the same leaf set with unique leaf names (Robinson & Foulds 1981; as ape `dist.topo` and phangorn `RF.dist`). Computed in linear time (Day 1985). Both trees are supplied as Newick strings and parsed internally.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L879](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L879)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -31,13 +31,14 @@ Computes the Robinson-Foulds distance between two **rooted** trees over the same
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `distance` | integer | Symmetric clade difference (non-negative even integer) |
+| `distance` | integer | Symmetric clade difference (non-negative; even for binary trees) |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 2001 | Newick string is empty |
+| 2002 | Leaf names repeated within a tree, or the trees have different leaf sets |
 
 ## Example
 
@@ -59,7 +60,7 @@ The two trees share no non-trivial clade (`{A,B},{C,D}` vs `{A,C},{B,D}`), givin
 ## References
 
 - Robinson DF, Foulds LR (1981). *Comparison of phylogenetic trees.* Math. Biosci. 53:131–147.
-- [PhylogeneticAnalyzer.RobinsonFouldsDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L879)
+- [PhylogeneticAnalyzer.RobinsonFouldsDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

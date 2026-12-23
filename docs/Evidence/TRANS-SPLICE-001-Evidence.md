@@ -70,6 +70,43 @@
 
 ---
 
+### SUPPA / SUPPA2 source code (added 2026-12-23)
+
+**Files opened (raw.githubusercontent.com/comprna/SUPPA/master):** `LICENSE.txt` (MIT), `README.md`, `lib/event.py`, `lib/var_event.py`, `lib/gtf_store.py`, `lib/diff_tools.py`, `psiCalculator.py`, `significanceCalculator.py`. Also `Xinglab/rmats-turbo/master/README.md` (output columns) and `LICENSE` (academic and non-profit use only; its code was not used or run).
+
+1. Event definitions with strict boundaries (`event.py`); all flanking splice sites are shared by the two forms, events are unique per gene, classes A5/A3 and AF/AL swap on the minus strand.
+2. Inclusion form (`README.md`): SE exon included; A5/A3 shorter intron; MX exon with the smallest start; RI intron retained. For AF/AL the README says "transcripts maximizing the intron length", but the code always takes the exon with the smaller coordinates, which is the *shorter* intron on the right side of the gene. The code was followed.
+3. Transcript Ψ (`psiCalculator.py`): summed TPM of the inclusion transcripts over that of both forms; nan for a zero total, NA when a transcript is missing.
+4. Empirical test (`diff_tools.py`): window 1000, p = (1 − ECDF)·0.5, p = 1 below the ΔΨ cut-off.
+5. rMATS README: SE, MXE, A3SS, A5SS and RI all carry flanking or upstream/downstream exons, i.e. a changed transcript end in a terminal exon is not an A5SS/A3SS event; `IncFormLen`/`SkipFormLen` normalize the inclusion level.
+
+**Reference run:** `tools/review/oracles/B19/splice_suppa_oracle.py` runs the unmodified SUPPA modules.
+
+| Data | Result |
+|---|---|
+| 3000 random loci, both strands | 8426 SUPPA events (SE 1480, RI 1514, MX 185, A5 2196, A3 2258, AF 397, AL 396): same identifiers, transcripts and Ψ (≤ 2.2e-16) |
+| MX events from unequal flanks with equal sum | 13, only in SUPPA (defect of `coord_match`) |
+| 3 × 1500 differential tests (window 1000/101/100, cut-off 0/0.05/0) | ΔΨ equal, p ≤ 5.6e-17, adjusted p ≤ 5.4e-16 |
+| 3000 random loci, variable boundaries, tolerance 0/10/15/25 | 38,918 events, 9,552 of them with merged transcripts: all equal to SUPPA's rules applied to direct neighbours; unmodified SUPPA differs in 1,109 because it merges in place (`var_event.py`, `merge_events`) |
+| 12 × 500 classical tests (Mann-Whitney, Wilcoxon; ties, missing values, median) | ΔΨ ≤ 1.3e-15, p ≤ 5e-15 (scipy 1.18.1) |
+| 3000 genes, transcript usage, 3 + 3 replicates | the same 655 switches at threshold 0.1; p and adjusted p ≤ 6e-16 |
+
+### Shen et al. (2014), likelihood-ratio test (added 2026-12-23)
+
+**Opened:** the article at PMC4280593 (Eq. 1–4, Materials and Methods). **Not obtained:** the SI PDF with the parameter estimation (PMC serves a browser check, pnas.org 403, not in Europe PMC). The rMATS program (non-commercial licence) was not read or run.
+
+1. Eq. 3: binomial counts with f(ψ) = lᵢψ/(lᵢψ + lₛ(1 − ψ)); logit ψ of the replicates normal around the logit of the group mean, one variance per group. Eq. 4: bivariate normal with correlation ρ for pairs; ρ = 0 is the unpaired model.
+2. H₀ |ψ₁ − ψ₂| ≤ c; the test compares the maximum likelihood under H₀ with the unconstrained maximum. c = 5 % in the paper's analyses. Pooled data use "a reduced version" of the model.
+3. The paper calls the link function unique because of f. It is the logit link with offset ln(lᵢ/lₛ), so lme4 fits each group.
+
+**Reference runs** (`tools/review/oracles/B19/splice_lrt_oracle.py`, `.R`): 80 unpaired events against the scipy implementation (nested one-dimensional searches, `scipy.integrate.quad`): statistic within 2e-6, p within 4e-8; 30 paired events (Nelder-Mead on a grid): within 1e-6 for all but one, where the grid step of 0.1 is too coarse (4e-4, gone with step 0.04); group means and standard deviations of 200 unpaired events against `lme4::glmer` (offset, 60 quadrature points): within 4e-6. When a condition has no inclusion reads at all, its mean is 0; the scipy search stops at a finite value there.
+
+### Isoform switching (added 2026-12-23)
+
+SUPPA `README.md`, `lib/tools.py` (`ioi_writer`) and `psiPerGene.py`: transcript usage, every isoform of every gene is an event with the gene's expression. IsoformSwitchAnalyzeR vignette: a switch is an isoform with q < alpha and |dIF| above the cut-off together with a compensating isoform changing by as much in the opposite direction.
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From PMC3330053 (BMC Bioinformatics) and Shen 2014 (rMATS)
@@ -117,8 +154,8 @@
 | Isoform A exons | Isoform B exons | Differs by | Expected class |
 |-----------------|-----------------|-----------|----------------|
 | (1,100),(200,300),(400,500) | (1,100),(400,500) | middle exon (200,300) present in A, absent in B | SkippedExon |
-| (1,100),(200,300) | (1,100),(101,199),(200,300) | intron (101,199) retained as exon-body in B | RetainedIntron |
-| (1,100),(200,300) | (1,100),(200,350) | shared 5′ start 200, different 3′ end (300 vs 350) ⇒ alternative **donor** (5′ splice site = exon END) | AlternativeFivePrimeSS (A5SS) |
+| (1,100),(200,300) | (1,300) | intron 101–199 retained in B | RetainedIntron |
+| (1,100),(200,300),(400,500) | (1,100),(200,350),(400,500) | shared 5′ start 200, different 3′ end (300 vs 350) ⇒ alternative **donor** (5′ splice site = exon END) | AlternativeFivePrimeSS (A5SS) |
 | (1,100),(200,300) | (1,100),(150,300) | shared 3′ end 300, different 5′ start (200 vs 150) ⇒ alternative **acceptor** (3′ splice site = exon START) | AlternativeThreePrimeSS (A3SS) |
 | (1,100),(200,300),(500,600) | (1,100),(350,400),(500,600) | exactly one of two alternative middle exons used | MutuallyExclusiveExons |
 
@@ -127,7 +164,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Length normalization is opt-in.** The two cited definitions (unnormalized Ψ = I/(I+S) and rMATS length-normalized Ψ) are both authoritative. `CalculatePSI` implements the unnormalized read-count ratio by default (the definition shared by Wang 2008, PMC3330053, and SUPPA) and exposes effective lengths as optional parameters that, when both > 0, switch to the rMATS form. This is an API-shape choice; both numerical behaviors are source-backed.
-2. **ASSUMPTION: Strand is forward / coordinates are ascending.** The event classifier compares exon coordinate lists assuming exons are ordered 5′→3′ on the same strand. Wang 2008 defines events on a per-gene basis; strand handling is an input-normalization concern outside the formula.
+2. **Strand (resolved 2026-12-23).** `TranscriptIsoform.Strand` gives the strand; coordinates lie on the forward axis, as in GTF. The default is the forward strand.
 
 ---
 
@@ -158,3 +195,5 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: variable boundaries, rank tests, likelihood-ratio test, isoform switch test.
+- **2026-12-23**: SUPPA code and reference runs; A5SS dataset given a flanking exon; strand assumption resolved.

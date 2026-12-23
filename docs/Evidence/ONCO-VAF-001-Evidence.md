@@ -17,7 +17,7 @@
 **Key Extracted Points:**
 
 1. **AF FORMAT field:** Mutect2 emits a per-sample `AF` FORMAT field documented as "Allele fractions of alternate alleles in the tumor".
-2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF.
+2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF. Mutect2's model `AF` itself is implemented under ONCO-SOMATIC-001 (`CalculateMutect2AlleleFraction`).
 
 ### Wikipedia — Binomial proportion confidence interval (Wilson score interval)
 
@@ -90,17 +90,17 @@
 | 0 | 10 | 0.00 |
 | 10 | 10 | 1.00 |
 
-### Dataset: Wilson 95% score interval (z = 1.96)
+### Dataset: Wilson 95% score interval (z = 1.959963984540054)
 
-**Source:** Wikipedia Binomial proportion confidence interval (Wilson 1927); values independently computed from the extracted formula.
+**Source:** Wikipedia Binomial proportion confidence interval (Wilson 1927); values from scipy 1.18.1 `binomtest(k, n).proportion_ci(0.95, method="wilson")`.
 
 | altReads | totalReads | center | lower | upper |
 |----------|-----------|--------|-------|-------|
-| 25 | 100 | 0.2592487019 | 0.1754509400 | 0.3430464637 |
-| 50 | 100 | 0.5000000000 | 0.4038298286 | 0.5961701714 |
-| 5 | 20 | 0.2902825314 | 0.1118600528 | 0.4687050100 |
-| 0 | 10 | 0.1387700844 | 0.0000000000 | 0.2775401688 |
-| 10 | 10 | 0.8612299156 | 0.7224598312 | 1.0000000000 |
+| 25 | 100 | 0.2592483746 | 0.1754521136 | 0.3430446355 |
+| 50 | 100 | 0.5000000000 | 0.4038315304 | 0.5961684696 |
+| 5 | 20 | 0.2902812895 | 0.1118617014 | 0.4687008776 |
+| 0 | 10 | 0.1387664000 | 0.0000000000 | 0.2775327999 |
+| 10 | 10 | 0.8612336001 | 0.7224672001 | 1.0000000000 |
 
 ### Dataset: Purity/ploidy-corrected VAF (CNAqc inversion m·CCF = VAF·(2(1−π)+π·n_tot)/π)
 
@@ -117,8 +117,8 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Wilson z = 1.96 for the default 95% interval.** The source states z₀.₀₅ = 1.96 for 95%; we use 1.96 verbatim (not the more precise 1.959964) to match the cited value. This is source-backed, not a free assumption; documented here for traceability.
-2. **ASSUMPTION: `AdjustVAFForPurity` normal copy number = 2 and assumes the observed VAF is from a heterozygous-eligible diploid-normal background.** The CNAqc/Tarabichi formulas fix normal ploidy at 2 (autosomal diploid). Sex chromosomes / non-diploid normals are out of scope.
+1. **Quantile (revised 2026-12-22):** z = Φ⁻¹(1 − α/2), not the rounded 1.96; this is what the reference implementations use and it allows any confidence level.
+2. **Normal copy number (revised 2026-12-22):** the 3-argument `AdjustVAFForPurity` assumes a diploid normal (CN_n = 2). The 4-argument overload and `PurityVariant.NormalCopyNumber` accept another normal copy number (e.g. 1 on non-PAR X/Y of an XY individual).
 
 ---
 
@@ -146,3 +146,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-22**: B22 review. Opened `raw.githubusercontent.com/scipy/scipy/main/scipy/stats/_binomtest.py` (`_binom_wilson_conf_int`: z = ndtri(0.5 + c/2); bounds exactly 0 / 1 at k = 0 / n) and `raw.githubusercontent.com/wch/r-source/trunk/src/nmath/qnorm.c` (AS 241). Any confidence level supported; 95% bounds recomputed; optional normal copy number (McGranahan et al. 2015 formula, not re-opened: it is the CN_n form of the Tarabichi relation above).

@@ -5,16 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.NormalizeVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L224",
-  "description": "Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; classifies type.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.",
   "inputSchema": {
     "type": "object",
     "properties": {
+      "sequenceStart": {"type": "integer", "default": 1},
       "chromosome": { "type": "string", "description": "Chromosome / contig identifier", "minLength": 1 },
       "position": { "type": "integer", "description": "1-based genomic position of the reference allele" },
       "reference": { "type": "string", "description": "Reference allele", "minLength": 1 },
       "alternate": { "type": "string", "description": "Alternate allele", "minLength": 1 },
-      "referenceSequence": { "type": ["string", "null"], "description": "Optional reference sequence (reserved for left-alignment)" }
+      "referenceSequence": {"type": ["string", "null"], "description": "Forward-strand reference; enables left-alignment"}
     },
     "required": ["chromosome", "position", "reference", "alternate"]
   },

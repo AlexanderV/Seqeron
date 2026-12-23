@@ -498,16 +498,12 @@ public class ComparativeMetamorphicTests
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 138.
     //
     // API under test (ComparativeGenomics.CalculateReversalDistance):
-    //   The unsigned breakpoint lower bound ⌈b/2⌉ on the reversal (sorting-by-reversals) distance
-    //   between two gene orders (Bafna & Pevzner 1998).
+    //   The exact reversal (sorting-by-reversals) distance between two unsigned gene orders.
     //
-    // Relations (derived from the breakpoint bound, NOT from output):
-    //   • INV  (identical permutation ⇒ 0): identical orders have no breakpoints, so the distance is 0.
-    //   • SYM  (symmetric): the breakpoint count is invariant under inverting the relative
-    //          permutation, so d(p1,p2)=d(p2,p1).
-    //   • MON  (more reversals applied ⇒ ≥ distance): each reversal removes at most two breakpoints, so
-    //          the returned lower bound never exceeds the number of reversals actually applied — the
-    //          applied count is an upper bound (≥) on the distance.
+    // Relations (derived from the definition, NOT from output):
+    //   • INV  (identical permutation ⇒ 0).
+    //   • SYM  (symmetric): reversals are their own inverses, so d(p1,p2)=d(p2,p1).
+    //   • MON  the applied reversal count is an upper bound on the distance.
     // ───────────────────────────────────────────────────────────────────────────
 
     // Reverses the inclusive sub-range [i, j] of a copy of the permutation (one reversal operation).
@@ -534,7 +530,7 @@ public class ComparativeMetamorphicTests
     #region COMPGEN-REVERSAL-001 SYM — the distance is symmetric
 
     [Test]
-    [Description("SYM: the breakpoint count is invariant under inverting the relative permutation, so d(p1,p2)=d(p2,p1).")]
+    [Description("SYM: reversals are self-inverse, so d(p1,p2)=d(p2,p1).")]
     public void ReversalDistance_Symmetric()
     {
         var p1 = new[] { 2, 0, 4, 1, 3 };
@@ -552,7 +548,7 @@ public class ComparativeMetamorphicTests
     #region COMPGEN-REVERSAL-001 MON — the distance never exceeds the reversals applied
 
     [Test]
-    [Description("MON: each reversal removes at most two breakpoints, so the breakpoint lower bound is at most the number of reversals applied to reach the permutation from the identity.")]
+    [Description("MON: the distance is at most the number of reversals applied to reach the permutation from the identity.")]
     public void ReversalDistance_AtMostReversalsApplied()
     {
         int[] identity = { 0, 1, 2, 3, 4, 5, 6, 7 };
@@ -567,7 +563,7 @@ public class ComparativeMetamorphicTests
             current = ApplyReversal(current, operations[k].i, operations[k].j);
             int distance = ComparativeGenomics.CalculateReversalDistance(current, identity);
             distance.Should().BeLessThanOrEqualTo(k + 1,
-                because: $"reaching this order took {k + 1} reversals, an upper bound on the true (and hence the lower-bound) distance");
+                because: $"reaching this order took {k + 1} reversals, an upper bound on the distance");
         }
     }
 
@@ -612,7 +608,8 @@ public class ComparativeMetamorphicTests
     private static HashSet<string> BlockKeys(
         IReadOnlyList<ComparativeGenomics.Gene> g1, IReadOnlyList<ComparativeGenomics.Gene> g2,
         Dictionary<string, string> map, int minAnchors) =>
-        ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors)
+        // Permissive E-value: the relation concerns the chain-score cutoff (MCScanX -s).
+        ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors, maxEValue: double.PositiveInfinity)
             .Select(b => $"{b.Start1}-{b.End1}:{b.Start2}-{b.End2}:{b.GeneCount}")
             .ToHashSet();
 
@@ -641,11 +638,14 @@ public class ComparativeMetamorphicTests
     {
         var (g1, g2, map) = BuildSyntenyScenario();
 
-        int original = ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors: 5).Count();
+        int original = ComparativeGenomics.FindSyntenicBlocks(
+            g1, g2, map, minAnchors: 5, maxEValue: double.PositiveInfinity).Count();
 
-        var g1Rev = ((IEnumerable<ComparativeGenomics.Gene>)g1).Reverse().ToList();
-        var g2Rev = ((IEnumerable<ComparativeGenomics.Gene>)g2).Reverse().ToList();
-        int reversed = ComparativeGenomics.FindSyntenicBlocks(g1Rev, g2Rev, map, minAnchors: 5).Count();
+        // Gene order is defined by the coordinates, so mirror them.
+        var g1Rev = g1.Select(g => g with { Start = -g.End, End = -g.Start }).ToList();
+        var g2Rev = g2.Select(g => g with { Start = -g.End, End = -g.Start }).ToList();
+        int reversed = ComparativeGenomics.FindSyntenicBlocks(
+            g1Rev, g2Rev, map, minAnchors: 5, maxEValue: double.PositiveInfinity).Count();
 
         original.Should().Be(2, because: "the scenario is constructed with exactly two collinear blocks");
         reversed.Should().Be(original, because: "reversing both axes keeps each chain collinear, preserving the block count");

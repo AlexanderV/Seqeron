@@ -1,261 +1,320 @@
-// PROTMOTIF-CC-001 — Coiled-Coil Prediction (heptad-repeat a/d hydrophobic-core detection)
+// PROTMOTIF-CC-001 — Coiled-coil prediction (COILS)
 // Evidence: docs/Evidence/PROTMOTIF-CC-001-Evidence.md
 // TestSpec: tests/TestSpecs/PROTMOTIF-CC-001.md
-// Source:   Mason JM, Arndt KM (2004) ChemBioChem 5(2):170-176; Lupas A, Van Dyke M, Stock J (1991)
-//           Science 252:1162-1164; Wikipedia "Coiled coil" (a/d occupied by Ile, Leu, or Val).
+// Method:   Lupas A, Van Dyke M, Stock J (1991) Science 252:1162-1164.
+// Oracles:  ncoils 2002 (Russell & Lupas; Debian package ncoils 2002-9) and EMBOSS 6.6.0 pepcoil. The values below are
+//           their output, or closed-form geometric means of the entries of the ncoils matrix files.
+//           tools/review/oracles/B14/coiled_coil_ncoils_oracle.py reproduces them.
+
+using CoiledCoilMatrix = Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix;
+using CoiledCoilOptions = Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
-/// <summary>
-/// Canonical tests for PROTMOTIF-CC-001. The window score is the fraction of heptad a/d core positions
-/// occupied by a hydrophobic-core residue (I, L or V), maximised over the seven heptad registers.
-/// Expected values are derived by closed-form occupancy counting, not from the implementation output.
-/// </summary>
 [TestFixture]
 [Category("PROTMOTIF-CC-001")]
 public class ProteinMotifFinder_PredictCoiledCoils_Tests
 {
-    // "LAALAAA": a=L (index 0), d=L (index 3) every heptad -> all a/d are hydrophobic core in register 0.
+    // ncoils prints three decimals.
+    private const double PrintedPrecision = 0.00051;
+
+    // Seryl-tRNA synthetase of T. thermophilus (PDB 1SRY chain A), the example of the ncoils README.
+    private const string SerylTrnaSynthetase =
+        "MVDLKRLRQEPEVFHRAIREKGVALDLEALLALDREVQELKKRLQEVQTERNQVAKRVPKAPPEEKEALIARGKALGEEA" +
+        "KRLEEALREKEARLEALLLQVPLPPWPGAPVGGEEANREIKRVGGPPEFSFPPLDHVALMEKNGWWEPRISQVSGSRSYA" +
+        "LKGDLALYELALLRFAMDFMARRGFLPMTLPSYAREKAFLGTGHFPAYRDQVWAIAETDLYLTGTAEVVLNALHSGEILP" +
+        "YEALPLRYAGYAPAFRSEAGSFGKDVRGLMRVHQFHKVEQYVLTEASLEASDRAFQELLENAEEILRLLELPYRLVEVAT" +
+        "GDMGPGKWRQVDIEVYLPSEGRYRETHSCSALLDWQARRANLRYRDPEGRVRYAYTLNNTALATPRILAMLLENHQLQDG" +
+        "RVRVPQALIPYMGKEVLEPCG";
+
+    // GCN4_YEAST (UniProt P03069), the example of the EMBOSS pepcoil manual.
+    private const string Gcn4 =
+        "MSEYQPSLFALNPMGFSPLDGSKSTNENVSASTSTAKPMVGQLIFDKFIKTEEDPIIKQDTPSNLDFDFALPQTATAPDA" +
+        "KTVLPIPELDDAVVESFFSSSTDSTPMFEYENLEDNSKEWTSLFDNDIPVTTDDVSLADKAIESTEEVSLVPSNLEVSTT" +
+        "SFLPTPVLEDAKLTQTRKVKKPNSVVKKSHHVGKDDESRLDHLGVVAYNRKQRSIPLSPIVPESSDPAALKRARNTEAAR" +
+        "RSRARKLQRMKQLEDKVEELLSKNYHLENEVARLKKLVGER";
+
+    // GCN4 leucine zipper (P03069 residues 249-281).
+    private const string LeucineZipper = "RMKQLEDKVEELLSKNYHLENEVARLKKLVGER";
+
     private static string Repeat(string unit, int times) => string.Concat(Enumerable.Repeat(unit, times));
 
-    #region PredictCoiledCoils
+    #region Published examples
 
-    // M1 — Perfect heptad: L at every a and d. W=28, thr=0.5. All 8 windows score 1.0 (register 0);
-    // run [0..7] -> residues [0, 7+27] = [0,34], length 35 >= 21 -> exactly one region (0,34,1.0).
+    // M1 — ncoils README: "ncoils -f < 1srya.fa" (window 21) masks residues 30-57 and 66-100, "63 in coil".
     [Test]
-    public void PredictCoiledCoils_PerfectHeptadRepeat_ReturnsSingleFullRegionScoreOne()
+    public void PredictCoiledCoils_SerylTrnaSynthetase_MatchesNcoilsReadme()
     {
-        string sequence = Repeat("LAALAAA", 5); // 35 aa
+        var regions = ProteinMotifFinder.PredictCoiledCoils(SerylTrnaSynthetase, windowSize: 21).ToList();
 
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (29, 56), (65, 99) }));
+        Assert.That(regions.Sum(r => r.End - r.Start + 1), Is.EqualTo(63));
+    }
 
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "A 5-heptad repeat with L at every a and d must yield exactly one coiled-coil region.");
+    // M2 — EMBOSS manual, pepcoil gcn4_yeast: score 1.910, Max_coil_pos 249, residues 233-281.
+    // (pepcoil's probability uses slightly wider distributions; on this protein the region is the same.)
+    [Test]
+    public void PredictCoiledCoils_Gcn4AllRegistersMtk_MatchesPepcoilManual()
+    {
+        var options = new CoiledCoilOptions { Matrix = CoiledCoilMatrix.Mtk, ScoreAllRegisters = true };
+
+        var regions = ProteinMotifFinder.PredictCoiledCoils(Gcn4, options).ToList();
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(Gcn4, options);
+
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0),
-                "Region starts at residue 0 (first above-threshold window).");
-            Assert.That(regions[0].End, Is.EqualTo(34),
-                "Region end = last window index (7) + window (28) - 1 = 34 (inclusive).");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10),
-                "Every a/d position is L in {I,L,V}, so occupancy = 1.0 (Mason & Arndt; Wikipedia).");
+            Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (232, 280) }));
+            Assert.That(profile.Max(r => r.Score), Is.EqualTo(1.910).Within(PrintedPrecision));
+            Assert.That(profile.MaxBy(r => r.Score).Position, Is.EqualTo(249 - 1));
         });
     }
 
-    // M2 — No core residues: glycine has no I/L/V, so occupancy is 0 in every register/window.
-    [Test]
-    public void PredictCoiledCoils_NoCoreResidues_ReturnsNoRegions()
+    #endregion
+
+    #region ncoils cross-check
+
+    // M3 — highest score and probability, and the frame string, printed by ncoils for the zipper in every setting.
+    [TestCase(CoiledCoilMatrix.Mtidk, 14, false, 2.100, 0.998, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtidk, 14, true, 2.250, 0.998, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtidk, 21, false, 1.810, 0.999, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtidk, 21, true, 1.989, 1.000, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtidk, 28, false, 1.758, 1.000, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtidk, 28, true, 1.946, 1.000, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 14, false, 2.294, 0.998, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 14, true, 2.421, 0.993, "aabcdefgabcdefgabcdefgefgabcdefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 21, false, 1.926, 0.999, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 21, true, 2.054, 0.999, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 28, false, 1.822, 1.000, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    [TestCase(CoiledCoilMatrix.Mtk, 28, true, 1.986, 1.000, "aabcdefgabcdefgabcdefgabcdefgefgg")]
+    public void PredictCoiledCoilProfile_LeucineZipper_MatchesNcoils(
+        CoiledCoilMatrix matrix, int window, bool weighted, double score, double probability, string frames)
     {
-        string sequence = new string('G', 40);
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(
+            LeucineZipper,
+            new CoiledCoilOptions { Matrix = matrix, WindowSize = window, WeightCorePositions = weighted });
 
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "With no I/L/V at any a/d position the score is 0 < 0.5 threshold (core set {I,L,V}).");
-    }
-
-    // M3 — Below window length: 21 aa < window 28, no full window exists -> empty (Lupas window rule, INV-04).
-    [Test]
-    public void PredictCoiledCoils_SequenceShorterThanWindow_ReturnsEmpty()
-    {
-        string sequence = Repeat("LAALAAA", 3); // 21 aa < 28
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "A sequence shorter than the 28-residue window cannot be scored (INV-04).");
-    }
-
-    // M4 — Off-frame coiled coil: the perfect core is shifted by 2 (register 2). The 7-register max must
-    // still find it. n=37, W=28 -> windows 0..9 all score 1.0; run [0..9] -> residues [0, 9+27] = [0,36].
-    [Test]
-    public void PredictCoiledCoils_OffFrameRepeat_FoundViaSevenRegisterMaximum()
-    {
-        string sequence = "AA" + Repeat("LAALAAA", 5); // 37 aa, core in register 2
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "The off-frame coiled coil must be detected by maximising over the 7 heptad registers (INV-05).");
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0),
-                "All windows score 1.0 in register 2, so the region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(36),
-                "Region end = last window index (9) + window (28) - 1 = 36.");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10),
-                "Register 2 places L at every a/d position -> occupancy 1.0 (Lupas seven frames).");
+            Assert.That(profile.Max(r => r.Score), Is.EqualTo(score).Within(PrintedPrecision));
+            Assert.That(profile.Max(r => r.Probability), Is.EqualTo(probability).Within(PrintedPrecision));
+            Assert.That(string.Concat(profile.Select(r => r.HeptadPosition)), Is.EqualTo(frames));
         });
     }
 
-    // M5 — Region exactly at the window length (28 >= MinRegion 21) is kept. n=28, W=28 -> one window,
-    // score 1.0; run [0..0] -> residues [0,27], length 28 >= 21 -> region (0,27,1.0) (INV-02,03).
-    [Test]
-    public void PredictCoiledCoils_RegionEqualToWindow_IsKeptAtMinimumLength()
+    // M4 — per-residue ncoils lines for the zipper, window 28: residues 1, 2, 30 and 33.
+    [TestCase(0, 0.821, 0.000)]
+    [TestCase(1, 1.758, 1.000)]
+    [TestCase(29, 1.213, 0.014)]
+    [TestCase(32, 0.942, 0.000)]
+    public void PredictCoiledCoilProfile_LeucineZipperResidues_MatchNcoils(int position, double score, double probability)
     {
-        string sequence = Repeat("LAALAAA", 4); // 28 aa
+        var residue = ProteinMotifFinder.PredictCoiledCoilProfile(LeucineZipper)[position];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(residue.Position, Is.EqualTo(position));
+            Assert.That(residue.Score, Is.EqualTo(score).Within(PrintedPrecision));
+            Assert.That(residue.Probability, Is.EqualTo(probability).Within(PrintedPrecision));
+        });
+    }
+
+    // M5 — the two register rules on GCN4 (ncoils -win 28: residues 236-277; seven registers: 231-281).
+    [TestCase(false, 235, 276)]
+    [TestCase(true, 230, 280)]
+    public void PredictCoiledCoils_Gcn4_RegisterRules(bool allRegisters, int start, int end)
+    {
+        var regions = ProteinMotifFinder.PredictCoiledCoils(
+            Gcn4, new CoiledCoilOptions { ScoreAllRegisters = allRegisters }).ToList();
+
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (start, end) }));
+    }
+
+    #endregion
+
+    #region Closed-form scores
+
+    // M6 — "LEALEKK" in register a..g: score = seventh root of the product of the seven matrix entries.
+    [Test]
+    public void PredictCoiledCoilProfile_PerfectHeptads_ScoreIsGeometricMean()
+    {
+        double[] entries = [2.998, 3.351, 1.077, 3.852, 4.868, 1.686, 2.027]; // L(a) E(b) A(c) L(d) E(e) K(f) K(g)
+        double expected = Math.Pow(entries.Aggregate((x, y) => x * y), 1.0 / 7);
+
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(Repeat("LEALEKK", 5));
+
+        Assert.That(profile.Select(r => r.Score), Is.All.EqualTo(expected).Within(1e-12));
+        Assert.That(string.Concat(profile.Select(r => r.HeptadPosition)), Is.EqualTo(Repeat("abcdefg", 5)));
+    }
+
+    // M7 — weighting: a and d count 2.5 times, divisor 5 + 2 * 2.5 = 10 per heptad.
+    [Test]
+    public void PredictCoiledCoilProfile_WeightedCore_ScoreIsWeightedGeometricMean()
+    {
+        double core = Math.Pow(2.998 * 3.852, 2.5);
+        double expected = Math.Pow(core * 3.351 * 1.077 * 4.868 * 1.686 * 2.027, 0.1);
+
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(
+            Repeat("LEALEKK", 5), new CoiledCoilOptions { WeightCorePositions = true });
+
+        Assert.That(profile.Select(r => r.Score), Is.All.EqualTo(expected).Within(1e-12));
+    }
+
+    // M8 — probability of poly-Ala (window 28): S = 1.129197, P = G_cc / (30 G_g + G_cc) with N(1.69, 0.18), N(0.80, 0.18).
+    [Test]
+    public void PredictCoiledCoilProfile_PolyAlanine_ProbabilityFromTheTwoGaussians()
+    {
+        double score = Math.Pow(1.283 * 1.364 * 1.077 * 2.219 * 0.490 * 1.265 * 0.903, 1.0 / 7);
+        double coil = Math.Exp(-0.5 * Math.Pow((score - 1.69) / 0.18, 2)) / 0.18;
+        double globular = Math.Exp(-0.5 * Math.Pow((score - 0.80) / 0.18, 2)) / 0.18;
+
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(new string('A', 40));
+
+        Assert.That(profile.Select(r => r.Probability), Is.All.EqualTo(coil / (30 * globular + coil)).Within(1e-12));
+        Assert.That(profile[0].Probability, Is.EqualTo(0.0013828818).Within(1e-9));
+    }
+
+    // M9 — charged and Gln-rich homopolymers have no hydrophobic core; only the weighted scan rejects them (ncoils).
+    [TestCase('E', 0.99999992, 0.03135289)]
+    [TestCase('K', 0.99316785, 0.05336242)]
+    [TestCase('Q', 0.98759300, 0.00038262)]
+    public void PredictCoiledCoils_HydrophilicHomopolymer_IsRejectedByCoreWeighting(char residue, double unweighted, double weighted)
+    {
+        string sequence = new(residue, 40);
+        var weightedOptions = new CoiledCoilOptions { WeightCorePositions = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence).Single().Score, Is.EqualTo(unweighted).Within(1e-8));
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence, weightedOptions), Is.Empty);
+            Assert.That(
+                ProteinMotifFinder.PredictCoiledCoilProfile(sequence, weightedOptions).Max(r => r.Probability),
+                Is.EqualTo(weighted).Within(1e-8));
+        });
+    }
+
+    // M10 — hydrophobic periodicity alone is not enough: the former a/d occupancy heuristic called this a certain coil.
+    [Test]
+    public void PredictCoiledCoils_LeucineHeptadInAlanine_IsBorderline()
+    {
+        string sequence = Repeat("LAALAAA", 5);
+
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence).Single().Score, Is.EqualTo(0.5712126991).Within(1e-9));
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence, windowSize: 21), Is.Empty);
+    }
+
+    // M11 — MTK has zero frequencies (W, P); they count as the smallest non-zero entry, 0.008.
+    [Test]
+    public void PredictCoiledCoilProfile_MtkZeroFrequency_UsesSmallestEntry()
+    {
+        // Register a..g of "WPWPWPW": W(a) 0.24, P(b) 0.008, W(c) 0, P(d) 0.013, W(e) 0.019, P(f) 0, W(g) 0.
+        double expected = Math.Pow(0.24 * 0.008 * 0.008 * 0.013 * 0.019 * 0.008 * 0.008, 1.0 / 7);
+
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(
+            Repeat("WPWPWPW", 4), new CoiledCoilOptions { Matrix = CoiledCoilMatrix.Mtk });
+
+        Assert.That(profile.Select(r => r.Score), Is.All.EqualTo(expected).Within(1e-12));
+    }
+
+    #endregion
+
+    #region Regions
+
+    [Test]
+    public void PredictCoiledCoils_GlycineTail_RegionEndsWithTheHeptads()
+    {
+        var regions = ProteinMotifFinder.PredictCoiledCoils(Repeat("LEALEKK", 5) + new string('G', 35)).ToList();
+
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 34) }));
+    }
+
+    [Test]
+    public void PredictCoiledCoils_TwoCoils_AreSeparateRegions()
+    {
+        string sequence = Repeat("LEALEKK", 5) + new string('G', 40) + Repeat("LEALEKK", 5);
 
         var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
 
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "A single full window of perfect heptads (length 28 >= 21) yields exactly one region.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "Region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(27),
-                "Region end = window index 0 + window 28 - 1 = 27, length 28 >= MinRegion 21.");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10), "All a/d are L -> occupancy 1.0.");
-        });
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 34), (75, 109) }));
     }
 
-    // S1 — Half occupancy boundary: L only at a (index 0), A at d. Best register has 4/8 = 0.5 occupancy.
-    // 0.5 >= 0.5 threshold -> region kept with score exactly 0.5.
     [Test]
-    public void PredictCoiledCoils_HalfOccupancyAtThreshold_ReturnsRegionScoreOneHalf()
+    public void PredictCoiledCoils_ThresholdIsInclusive()
     {
-        string sequence = Repeat("LAAAAAA", 5); // 35 aa, L only at position a
+        double peak = ProteinMotifFinder.PredictCoiledCoilProfile(new string('Q', 40)).Max(r => r.Probability);
+
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(new string('Q', 40), threshold: peak), Is.Not.Empty);
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(new string('Q', 40), threshold: Math.BitIncrement(peak)), Is.Empty);
+    }
+
+    // ncoils skips X in the mean and leaves it unscored, so the coil is reported in two parts: 2-14 and 16-29.
+    // U+017F (long s) is no residue either; char.ToUpperInvariant would read it as Ser.
+    [TestCase('X')]
+    [TestCase('\u017F')]
+    public void PredictCoiledCoils_UnknownResidue_IsSkippedAndSplitsTheRegion(char unknown)
+    {
+        string sequence = LeucineZipper[..14] + unknown + LeucineZipper[15..];
 
         var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
+        var profile = ProteinMotifFinder.PredictCoiledCoilProfile(sequence);
 
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "Half-occupancy (0.5) meets the >= 0.5 threshold, so one region is reported.");
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "Region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(34), "Region end = window 7 + 28 - 1 = 34.");
-            Assert.That(regions[0].Score, Is.EqualTo(0.5).Within(1e-10),
-                "L occupies only a (4 of 8 a/d positions per window) -> occupancy exactly 0.5.");
+            Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (1, 13), (15, 28) }));
+            Assert.That(profile[13].Score, Is.EqualTo(1.749).Within(PrintedPrecision));
+            Assert.That(profile[14].Score, Is.Zero);
+            Assert.That(profile[14].HeptadPosition, Is.EqualTo('x'));
         });
     }
 
-    // S2 — Just below threshold: same 0.5 occupancy but threshold 0.5001 -> 0.5 < 0.5001 -> no region.
+    #endregion
+
+    #region Input handling
+
     [Test]
-    public void PredictCoiledCoils_HalfOccupancyBelowThreshold_ReturnsEmpty()
+    public void PredictCoiledCoils_NullOrEmpty_ReturnsNothing()
     {
-        string sequence = Repeat("LAAAAAA", 5);
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence, threshold: 0.5001).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "Occupancy 0.5 is strictly below threshold 0.5001, so no region is reported.");
-    }
-
-    // S5 — Coiled core followed by a hydrophilic tail: the region must END inside the sequence (the
-    // window score drops below threshold once it slides into the all-G tail). 5 perfect heptads (35 aa)
-    // + 35 G. Closed-form occupancy scan -> single region (0, 48, 1.0); region ends at 48, not 69.
-    [Test]
-    public void PredictCoiledCoils_CoreFollowedByHydrophilicTail_RegionEndsInsideSequence()
-    {
-        string sequence = Repeat("LAALAAA", 5) + new string('G', 35); // 70 aa
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "Only the leading heptad core scores above threshold; the G-tail does not.");
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "Region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(48),
-                "Region ends at residue 48 (last window whose occupancy >= 0.5) + 28 - 1, before the tail end (69).");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10),
-                "Peak occupancy in the run is 1.0 (perfect heptads).");
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(null!), Is.Empty);
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(string.Empty), Is.Empty);
+            Assert.That(ProteinMotifFinder.PredictCoiledCoilProfile(null!), Is.Empty);
         });
     }
 
-    // S3 — Null input -> empty (validation).
     [Test]
-    public void PredictCoiledCoils_NullInput_ReturnsEmpty()
+    public void PredictCoiledCoils_ShorterThanWindow_IsUnscored()
     {
-        var regions = ProteinMotifFinder.PredictCoiledCoils(null!).ToList();
+        string sequence = Repeat("LEALEKK", 4)[..27];
 
-        Assert.That(regions, Is.Empty, "Null input must yield an empty result without throwing.");
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence, threshold: 0), Is.Empty);
+        Assert.That(ProteinMotifFinder.PredictCoiledCoilProfile(sequence).Select(r => r.HeptadPosition), Is.All.EqualTo('x'));
+        Assert.That(ProteinMotifFinder.PredictCoiledCoils(sequence, windowSize: 21).Single().Start, Is.Zero);
     }
 
-    // S4 — Empty input -> empty (validation).
     [Test]
-    public void PredictCoiledCoils_EmptyInput_ReturnsEmpty()
+    public void PredictCoiledCoils_Lowercase_SameAsUppercase()
     {
-        var regions = ProteinMotifFinder.PredictCoiledCoils(string.Empty).ToList();
-
-        Assert.That(regions, Is.Empty, "Empty input must yield an empty result.");
+        Assert.That(
+            ProteinMotifFinder.PredictCoiledCoils(Gcn4.ToLowerInvariant()),
+            Is.EqualTo(ProteinMotifFinder.PredictCoiledCoils(Gcn4)));
     }
 
-    // S6 — Two separated cores -> two non-overlapping regions in increasing Start order (INV-03), and
-    // exercises the mid-sequence "drop and emit, then continue" branch. core1 (LAALAAA x5) + G x40 +
-    // core2 (LAALAAA x5) = 110 aa. The G gap drops the window score to 0 between the cores. Closed-form
-    // occupancy scan (independently reproduced) -> region1 (0,48,1.0) [same drop as S5] and region2 starts
-    // once windows re-enter core2 at window index 58 -> (58,109,1.0).
-    [Test]
-    public void PredictCoiledCoils_TwoSeparatedCores_ReturnsTwoNonOverlappingRegions()
+    [TestCase(0)]
+    [TestCase(7)]
+    [TestCase(27)]
+    [TestCase(35)]
+    public void PredictCoiledCoils_WindowWithoutCalibration_Throws(int windowSize)
     {
-        string sequence = Repeat("LAALAAA", 5) + new string('G', 40) + Repeat("LAALAAA", 5); // 110 aa
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(2),
-            "Two cores separated by a long hydrophilic gap must yield two distinct regions.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "First region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(48), "First region ends at 48 (window 21 + 28 - 1).");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10), "First core peak occupancy 1.0.");
-            Assert.That(regions[1].Start, Is.EqualTo(58), "Second region starts at window index 58.");
-            Assert.That(regions[1].End, Is.EqualTo(109), "Second region ends at the last residue (109).");
-            Assert.That(regions[1].Score, Is.EqualTo(1.0).Within(1e-10), "Second core peak occupancy 1.0.");
-            Assert.That(regions[0].End, Is.LessThan(regions[1].Start),
-                "Regions are non-overlapping and in increasing Start order (INV-03).");
-        });
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProteinMotifFinder.PredictCoiledCoils(Gcn4, windowSize));
     }
 
-    // S7 — Custom windowSize that produces a scoring run shorter than MinRegion (21) -> BuildRegion rejects
-    // it -> empty. With windowSize=7 the perfect single heptad scores 1.0 over windows [4..7]; that run maps
-    // to residues [4, 7+7-1] = [4,13], length 10 < 21 -> rejected. Exercises the min-region filter branch and
-    // the non-default windowSize parameter (independently reproduced by closed-form scan).
     [Test]
-    public void PredictCoiledCoils_CustomWindowRunBelowMinRegion_ReturnsEmpty()
+    public void PredictCoiledCoils_InvalidOptions_Throw()
     {
-        string sequence = new string('G', 7) + "LAALAAA" + new string('G', 7); // 21 aa
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence, windowSize: 7, threshold: 0.99).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "A scoring run spanning fewer than 21 residues is rejected by the 3-heptad minimum (INV-02).");
-    }
-
-    // S8 — Custom windowSize (14 = 2 heptads) still detects a perfect repeat. LAALAAA x4 (28 aa): every
-    // 14-residue window scores 1.0 over all 15 windows; run [0..14] -> residues [0, 14+14-1] = [0,27],
-    // length 28 >= 21 -> one region (0,27,1.0). Confirms the windowSize parameter is honoured.
-    [Test]
-    public void PredictCoiledCoils_CustomWindowSize_DetectsPerfectRepeat()
-    {
-        string sequence = Repeat("LAALAAA", 4); // 28 aa
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence, windowSize: 14).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1), "A 2-heptad window must still detect the perfect repeat.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "Region starts at residue 0.");
-            Assert.That(regions[0].End, Is.EqualTo(27), "Region end = last window 14 + 14 - 1 = 27.");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10), "All a/d are L -> occupancy 1.0.");
-        });
-    }
-
-    // C1 — Case-insensitive: lowercase perfect heptad must behave identically to M1.
-    [Test]
-    public void PredictCoiledCoils_LowercaseInput_TreatedSameAsUppercase()
-    {
-        string sequence = Repeat("laalaaa", 5);
-
-        var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1), "Lowercase residues must be recognised (input uppercased).");
-        Assert.Multiple(() =>
-        {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "Same as M1: region starts at 0.");
-            Assert.That(regions[0].End, Is.EqualTo(34), "Same as M1: region ends at 34.");
-            Assert.That(regions[0].Score, Is.EqualTo(1.0).Within(1e-10), "Same as M1: occupancy 1.0.");
-        });
+        Assert.Throws<ArgumentNullException>(() => ProteinMotifFinder.PredictCoiledCoils(Gcn4, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProteinMotifFinder.PredictCoiledCoils(Gcn4, threshold: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ProteinMotifFinder.PredictCoiledCoilProfile(Gcn4, new CoiledCoilOptions { Matrix = (CoiledCoilMatrix)9 }));
     }
 
     #endregion

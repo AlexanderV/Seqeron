@@ -27,7 +27,7 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1785](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1785)
+- Source: [RnaSecondaryStructure.cs#L2021](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2021)
 
 ## Input Schema
 
@@ -43,16 +43,17 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | Unknown base pair type: … |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
+| 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
 
 ## Examples
 
 ### Example 1: Crossing pairs
 
 **Input:** `{ "basePairs": [ {"position1":0,"position2":5,...}, {"position1":3,"position2":8,...} ] }`
-→ 0 < 3 < 5 < 8 crosses → **Response:** `{ "items": [ { "start1":0, "end1":5, "start2":3, "end2":8 } ] }`
+→ 0 < 3 < 5 < 8 crosses → **Response:** `{ "items": [ { "start1":0, "end1":5, "start2":3, "end2":8, "crossingPairs":[ {"position1":0,"position2":5,...}, {"position1":3,"position2":8,...} ] } ] }`
 
 ### Example 2: Nested pairs (no pseudoknot)
 

@@ -32,14 +32,14 @@ public class VariantAnnotator_MutationKillers2_Tests
     {
         // GAA(Glu, codon3 @106-108) base2 A>T → GTA(Val): missense.
         var v = new Variant("chr1", 107, "A", "T", VariantType.SNV);
-        var a = AnnotateVariant(v, new[] { CodingTranscript() }, RefWindow).Single();
+        var a = AnnotateVariant(v, new[] { CodingTranscript() }, RefWindow, sequenceStart: 100).Single();
 
         Assert.That(a.Consequence, Is.EqualTo(ConsequenceType.MissenseVariant));
         Assert.That(a.Impact, Is.EqualTo(ImpactLevel.Moderate));
-        Assert.That(a.AminoAcidChange, Is.Not.Null); // AnnotateVariant aligns refSeq from pos 1
+        Assert.That(a.AminoAcidChange, Is.Not.Null); // reference window starts at position 100
         Assert.That(a.TranscriptId, Is.EqualTo("ENST_TEST"));
-        Assert.That(a.SiftScore, Is.Not.Null);     // missense ⇒ SIFT/PolyPhen computed
-        Assert.That(a.PolyphenScore, Is.Not.Null);
+        Assert.That(a.SiftScore, Is.Null);         // SIFT / PolyPhen-2 are not computed
+        Assert.That(a.PolyphenScore, Is.Null);
     }
 
     [Test]
@@ -74,6 +74,8 @@ public class VariantAnnotator_MutationKillers2_Tests
 
     #region PredictPathogenicity (ACMG point accumulation)
 
+    private static readonly Pvs1Assessment VeryStrongPvs1 = new(EvidenceStrength.VeryStrong, "predicted to undergo NMD");
+
     private static VariantAnnotation Annotation(
         ConsequenceType consequence, ImpactLevel impact,
         double? sift = null, double? polyphen = null) =>
@@ -85,10 +87,12 @@ public class VariantAnnotator_MutationKillers2_Tests
     [Test]
     public void PredictPathogenicity_HighImpactClinvarPathogenicLof_IsPathogenicActionable()
     {
-        // PVS1(8) + PP5 ClinVar pathogenic(4) + PS3 LOF(4) = 16 ⇒ Pathogenic.
+        // PVS1(8) + PP5 ClinVar pathogenic(1, opt-in) + PS3 damaging function(4) = 13 ⇒ Pathogenic.
         var ann = Annotation(ConsequenceType.StopGained, ImpactLevel.High);
         var p = PredictPathogenicity(ann, inClinvar: true, clinvarSignificance: "Pathogenic",
-            functionalEvidence: new[] { "LOF functional assay" });
+            functionalEvidence: new FunctionalEvidence(FunctionalStudyOutcome.Damaging),
+            lossOfFunctionIsKnownMechanism: true, useReputableSourceCriteria: true, pvs1: VeryStrongPvs1);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(13));
 
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
         Assert.That(p.IsActionable, Is.True);
@@ -98,7 +102,8 @@ public class VariantAnnotator_MutationKillers2_Tests
     public void PredictPathogenicity_HighImpactOnly_IsLikelyPathogenic()
     {
         // PVS1(8) alone ⇒ net 8 ⇒ Likely Pathogenic (still actionable).
-        var p = PredictPathogenicity(Annotation(ConsequenceType.FrameshiftVariant, ImpactLevel.High));
+        var p = PredictPathogenicity(Annotation(ConsequenceType.FrameshiftVariant, ImpactLevel.High),
+            lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1);
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
         Assert.That(p.IsActionable, Is.True);
     }
@@ -106,10 +111,10 @@ public class VariantAnnotator_MutationKillers2_Tests
     [Test]
     public void PredictPathogenicity_CommonSynonymousClinvarBenign_IsBenign()
     {
-        // BA1 MAF>5%(4) + BP7 synonymous(1) + BP6 ClinVar benign(4) = benign 9 ⇒ Benign.
+        // BA1 (MAF > 5%) is stand-alone benign; BP7 and BP6 add support.
         var ann = Annotation(ConsequenceType.SynonymousVariant, ImpactLevel.Low);
         var p = PredictPathogenicity(ann, populationFrequency: 0.1, inClinvar: true,
-            clinvarSignificance: "Benign");
+            clinvarSignificance: "Benign", useReputableSourceCriteria: true);
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Benign));
         Assert.That(p.IsActionable, Is.False);
     }
@@ -117,9 +122,9 @@ public class VariantAnnotator_MutationKillers2_Tests
     [Test]
     public void PredictPathogenicity_ModeratelyCommon_IsLikelyBenign()
     {
-        // BS1 MAF>1%(2) only ⇒ net -2 ⇒ Likely Benign.
+        // BS1 (strong, 4) only ⇒ net -4 ⇒ Likely Benign.
         var p = PredictPathogenicity(Annotation(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            populationFrequency: 0.02);
+            populationFrequency: 0.02, maxCredibleAlleleFrequency: 0.01);
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyBenign));
     }
 
@@ -128,7 +133,7 @@ public class VariantAnnotator_MutationKillers2_Tests
     {
         var p = PredictPathogenicity(Annotation(ConsequenceType.MissenseVariant, ImpactLevel.Moderate));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.UncertainSignificance));
-        Assert.That(p.ConfidenceScore, Is.EqualTo(0.5).Within(Tol)); // total points 0 ⇒ 0.5
+        Assert.That(p.ConfidenceScore, Is.EqualTo(0.1).Within(Tol)); // no evidence ⇒ prior probability
     }
 
     #endregion

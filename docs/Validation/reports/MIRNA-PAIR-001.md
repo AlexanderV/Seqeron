@@ -1,9 +1,25 @@
 # Validation Report: MIRNA-PAIR-001 — MiRNA-Target Pairing Analysis
 
 - **Validated:** 2026-06-15   **Area:** MiRNA
-- **Canonical method(s):** `MiRnaAnalyzer.AlignMiRnaToTarget(string,string)`, `GetReverseComplement(string)`, `CanPair(char,char)`, `IsWobblePair(char,char)` (+ private `CalculateDuplexEnergy`, `StackingEnergies`)
-- **Stage A verdict:** PASS
-- **Stage B verdict:** PASS-WITH-NOTES (one green-washed/contract-violating test + code gap found and fixed this session)
+- **Canonical method(s):** `MiRnaAnalyzer.AlignMiRnaToTarget(string,string)`, `GetReverseComplement(string)`, `CanPair(char,char)`, `IsWobblePair(char,char)` (+ since B13: `FoldMiRnaDuplex`; the 2026-06-15 private `CalculateDuplexEnergy` / `StackingEnergies` were replaced by `EvaluateDuplexEnergy`, F11)
+- **Current verdict (B13 review, 2026-11/12): Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED** (F11, F12, F14, F31) — see "B13 review" below.
+- **2026-06-15 verdict (SUPERSEDED, history):** Stage A PASS; Stage B PASS-WITH-NOTES (one green-washed/contract-violating test + code gap found and fixed that session)
+
+> **SUPERSEDED (2026-12-22, B13).** Everything below the "B13 review" section is the 2026-06-15 record and is kept as history. Its statements that the free energy is a stacking-only sum, that the magnitude is "intentionally simplified" / sign-only validated, and that the unit is "CLEAN" no longer hold: the energy is the full NNDB Turner 2004 duplex energy (F11), a gapped RNAduplex-model fold exists (F12), `GetReverseComplement` / `CanPair` / `IsWobblePair` delegate to the canonical helpers (F14), and the 1-nt C bulge carries the NNDB special-C term (F31). Current contract: `docs/algorithms/MiRNA/MiRNA_Target_Pairing.md`, `docs/Evidence/MIRNA-PAIR-001-Evidence.md`, B13.md F11-F14, F31.
+
+## B13 review (2026-11-25 .. 2026-12-22)
+
+- **Stage A: PASS-WITH-NOTES.** The 2026-06-15 description claimed ΔG ≈ Σ Turner stacks and called the magnitude simplified; NNDB (`rna_2004_watson_crick_helices.html`, `rna_2004_dangling_ends.html`, `rna_2004_terminal_mismatches.html`, `rna_2004_bulge_loops.html`) defines it as initiation 4.09 + AU/GU end penalties + symmetry 0.43 + stacks + loop terms + dangles / terminal mismatches.
+- **Stage B: FAIL→FIXED.**
+  - **F11** — `AlignMiRnaToTarget.FreeEnergy` was stacking-only (`AGCGCU`/`AGCGCU` −13.36 vs NNDB −7.94; `AAAA`/`UUUU` −2.79 vs NNDB +2.20, Vienna +2.40). Now the full NNDB sum via `EvaluateDuplexEnergy` on the canonical `RnaSecondaryStructure` kernels. NNDB worked examples reproduced exactly: **−7.94** (self-complementary) and **−6.04** (non-self-complementary); dangle −6.44 (Vienna −6.4); terminal mismatch −9.47 (Vienna −9.4); let-7a/RC −35.90 (Vienna −35.6). ViennaRNA 2.8.0 `eval_structure` on 51 fixtures: max |Δ| 0.31 kcal/mol without 2x2 internal loops.
+  - **F12** — new `FoldMiRnaDuplex` (RNAduplex model, gapped MFE duplex); vs `RNA.duplexfold` identical pair set 48/50 (2 near-degenerate, |Δ| <= 0.3); bulged let-7a sites −32.10 (Vienna −31.8).
+  - **F14** — `GetReverseComplement` IUPAC-aware (`"ACGR"` -> `"YCGU"` = Biopython 1.88); `CanPair`/`IsWobblePair` delegate to `RnaSecondaryStructure`; private duplicates deleted.
+  - **F31** — 1-nt C bulge lost the NNDB special-C term after B12 F14 (strand not passed); fixed (`bulgeOn5PrimeStrand`), −23.97 vs Vienna −22.60 = −23.97 + 1.31 (NNDB bulge terms) + 0.06.
+- Tests lock the NNDB sums (`_NndbSelfComplementaryExample_Minus7_94`, `_NonSelfComplementaryExample_Minus6_04`, `_FreeEnergy_MatchesViennaEval`, `FoldMiRnaDuplex_*`); the old "sign only" assertions are replaced by value assertions. The "6543 passed" suite count below is the 2026-06-15 figure.
+
+---
+
+# Historical record (2026-06-15, superseded where noted above)
 
 ---
 
@@ -77,7 +93,7 @@ All rows in the Stage-A cross-check table reproduce against the actual code (can
 
 - **Sourced, not code-echoes:** exact values trace to Crick (wobble), Agarwal/Wikipedia (WC), Lewis (RC), Xia 1998 (stacking). ✓
 - **No green-washing:** the one green-washed test (M4) was found and rewritten to the contract value; no assertions weakened; no tolerances widened; no skips. ✓
-- **Coverage:** all four public methods + every Stage-A branch (WC/wobble/mismatch, empty miRNA/target, unequal length, DNA-T, RC involution, wobble⊆pair, FreeEnergy sign both directions). Free-energy *magnitude* is asserted by sign only — by design (NNDB pages 404; documented limitation), not a coverage gap in scope.
+- **Coverage:** all four public methods + every Stage-A branch (WC/wobble/mismatch, empty miRNA/target, unequal length, DNA-T, RC involution, wobble⊆pair, FreeEnergy sign both directions). Free-energy *magnitude* was asserted by sign only at the time (NNDB pages 404; documented limitation) — **SUPERSEDED by B13 F11**: the NNDB pages were opened later and the magnitude is locked (−7.94 / −6.04 / +2.20 / −35.90).
 - **Honest green:** FULL unfiltered suite `Failed: 0, Passed: 6543`; `dotnet build` 0 errors; changed files add 0 new warnings.
 
 **Gate result: PASS.**
@@ -90,6 +106,5 @@ All rows in the Stage-A cross-check table reproduce against the actual code (can
 
 ## Verdict & follow-ups
 
-- **Stage A:** PASS. **Stage B:** PASS-WITH-NOTES (defect found and completely fixed in-session).
-- **End-state: CLEAN** — code now matches the documented contract, tests lock the sourced values, full suite green.
-- Logged in FINDINGS_REGISTER. No outstanding work; free-energy magnitude remains intentionally simplified (sign-only validated) as documented.
+- **2026-06-15:** Stage A PASS; Stage B PASS-WITH-NOTES (defect found and completely fixed in-session). End-state then: CLEAN. **SUPERSEDED (B13, 2026-12-22):** Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED; the free-energy magnitude is no longer "intentionally simplified" (sign-only) — it is the full NNDB Turner 2004 duplex energy (F11), plus F12/F14/F31 above.
+- Logged in FINDINGS_REGISTER.

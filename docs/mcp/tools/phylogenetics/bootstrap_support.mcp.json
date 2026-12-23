@@ -5,37 +5,87 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.Bootstrap",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184",
-  "description": "Non-parametric bootstrap support for clades of a reference tree built from aligned sequences.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The RNG seed defaults to 42, so results are deterministic for identical inputs. completeDeletion / gammaShape apply to the reference and replicate distances. Cost is O(replicates * n^2 * L); replicates is limited to 10000. Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance). blockSize=3 resamples whole codons (ape boot.phylo block). supportType TransferBootstrapExpectation (Lemoine et al. 2018, as booster -a tbe) reports splits with at least 2 taxa on each side.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequences": {
         "type": "object",
         "description": "Aligned sequences keyed by taxon name (>=2, equal length).",
-        "additionalProperties": { "type": "string" },
+        "additionalProperties": {
+          "type": "string"
+        },
         "minProperties": 2
       },
       "replicates": {
         "type": "integer",
         "description": "Number of bootstrap replicates.",
         "minimum": 1,
-        "default": 100
+        "default": 100,
+        "maximum": 10000
       },
       "distanceMethod": {
         "type": "string",
         "description": "Distance method.",
-        "enum": ["PDistance", "JukesCantor", "Kimura2Parameter", "Hamming"],
+        "enum": [
+          "PDistance",
+          "JukesCantor",
+          "Kimura2Parameter",
+          "Hamming"
+        ],
         "default": "JukesCantor"
       },
       "treeMethod": {
         "type": "string",
         "description": "Tree construction method.",
-        "enum": ["UPGMA", "NeighborJoining"],
+        "enum": [
+          "UPGMA",
+          "NeighborJoining"
+        ],
         "default": "UPGMA"
+      },
+      "jumble": {
+        "type": "boolean",
+        "description": "Randomize the taxon order per replicate (ape jumble).",
+        "default": true
+      },
+      "blockSize": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Adjacent columns resampled together; 3 = codons. Alignment length must be a multiple of it.",
+        "default": 1
+      },
+      "supportType": {
+        "type": "string",
+        "description": "Felsenstein bootstrap proportion or transfer bootstrap expectation.",
+        "enum": [
+          "Felsenstein",
+          "TransferBootstrapExpectation"
+        ],
+        "default": "Felsenstein"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the column resampling and taxon-order randomization.",
+        "default": 42
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only."
       }
     },
-    "required": ["sequences"]
+    "required": [
+      "sequences"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -46,49 +96,102 @@
         "items": {
           "type": "object",
           "properties": {
-            "clade": { "type": "string", "description": "Sorted, '|'-joined leaf names of the clade." },
-            "support": { "type": "number", "description": "Proportion of replicates recovering the clade, in [0,1]." }
+            "clade": {
+              "type": "string",
+              "description": "Ordinally sorted, '|'-joined leaf names below the reference node; a name containing '|' or starting with an apostrophe is single-quoted (inner quotes doubled)."
+            },
+            "support": {
+              "type": "number",
+              "description": "Proportion of replicates recovering the branch, in [0,1]."
+            }
           },
-          "required": ["clade", "support"]
+          "required": [
+            "clade",
+            "support"
+          ]
         }
       }
     },
-    "required": ["support"]
+    "required": [
+      "support"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequences cannot be null" },
-    { "code": 1002, "message": "At least 2 sequences required" },
-    { "code": 1003, "message": "At least 1 replicate required" },
-    { "code": 1004, "message": "Unknown distance method" },
-    { "code": 1005, "message": "Unknown tree method" }
+    {
+      "code": 1001,
+      "message": "Sequences cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "At least 2 sequences required"
+    },
+    {
+      "code": 1003,
+      "message": "At least 1 replicate required"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown distance method"
+    },
+    {
+      "code": 1005,
+      "message": "Unknown tree method"
+    },
+    {
+      "code": 1006,
+      "message": "Distance is not finite (no comparable site, or saturated JukesCantor/Kimura2Parameter distance)"
+    },
+    {
+      "code": 1007,
+      "message": "Invalid block size or support type"
+    }
   ],
   "examples": [
     {
       "name": "Two invariant groups, UPGMA",
       "input": {
-        "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
+        "sequences": {
+          "A": "AAAAAAAAAA",
+          "B": "AAAAAAAAAA",
+          "C": "GGGGGGGGGG",
+          "D": "GGGGGGGGGG"
+        },
         "replicates": 100,
-        "distanceMethod": "JukesCantor",
+        "distanceMethod": "PDistance",
         "treeMethod": "UPGMA"
       },
       "output": {
         "support": [
-          { "clade": "A|B", "support": 1.0 },
-          { "clade": "C|D", "support": 1.0 }
+          {
+            "clade": "A|B",
+            "support": 1.0
+          },
+          {
+            "clade": "C|D",
+            "support": 1.0
+          }
         ]
       }
     },
     {
       "name": "Two invariant groups, NeighborJoining (trifurcation)",
       "input": {
-        "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
+        "sequences": {
+          "A": "AAAAAAAAAA",
+          "B": "AAAAAAAAAA",
+          "C": "GGGGGGGGGG",
+          "D": "GGGGGGGGGG"
+        },
         "replicates": 50,
-        "distanceMethod": "JukesCantor",
+        "distanceMethod": "PDistance",
         "treeMethod": "NeighborJoining"
       },
       "output": {
         "support": [
-          { "clade": "A|B", "support": 1.0 }
+          {
+            "clade": "A|B",
+            "support": 1.0
+          }
         ]
       }
     }

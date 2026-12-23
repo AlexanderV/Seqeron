@@ -3,43 +3,56 @@
 **Test Unit ID:** CHROM-HOR-001
 **Area:** Chromosome
 **Algorithm:** Higher-Order Repeat (HOR) Detection
-**Status:** ☑ Complete — independently validated (Stage A ✅ PASS / Stage B ✅ PASS) 2026-06-25
-**Last Updated:** 2026-06-25
+**Status:** Reviewed 2026-12 (campaign B19)
+**Last Updated:** 2026-12-23
 
-> **Validated 2026-06-25** under the two-stage protocol (report `docs/Validation/reports/CHROM-HOR-001.md`).
-> Stage A re-grounded against McNulty & Sullivan 2018 (PMC6121732) and Rosandić 2024 (PMC11050224) retrieved this
-> session; Stage B cross-checked with an independent k=4×m=7 HOR harness + the in-tree fixture (period = k×171,
-> copy number = ⌊monomers/k⌋, inter-HOR ≥ intra-HOR identity, non-HOR array → no HOR). One test-only gap closed
-> (non-ACGT trailing-partial monomer). State **CLEAN**; suprachromosomal-family assignment is a documented
-> data-blocked boundary.
+## 1. Evidence
 
----
+| # | Source | Confirms |
+|---|--------|----------|
+| 1 | McNulty & Sullivan 2018, PMC6121732 | HOR definition: "where the next monomer shows nearly total sequence identity to the first monomer in the HOR"; 97-100 % between copies, 50-70 % within |
+| 2 | Rosandić et al. 2024, PMC11050224 | divergence between copies below 5 % |
+| 3 | T2T-CHM13v2.0 with the T2T censat track, CC0 | real arrays |
 
-## 1. Evidence Summary
+## 2. Method
 
-| # | Source |
-|---|--------|
-| 1 | McNulty & Sullivan (2018), Alkan et al. (2007) |
+`DetectHigherOrderRepeat(string sequence, int monomerLength = 171)`
 
-## 2. Canonical Method(s)
+- Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs`
+- Tests: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs`
 
-`DetectHigherOrderRepeat`
+## 3. Contract
 
-- **Source file:** `ChromosomeAnalyzer.cs`
-- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs`
+- Alpha satellite is cut at its monomer boundaries; other sequence, or `monomerLength` ≠ 171, into fixed pieces.
+- Period = most frequent distance to the next monomer with ≥ 95 % identity, if at least half of the eligible monomers recur.
+- `HasHigherOrderStructure` ⇔ period ≥ 2; copy number = ⌊monomers / period⌋.
+- `PeriodSupport` = fraction of eligible monomers whose next copy is exactly one period away.
 
-## 3. Contract / Invariants
+## 4. Test groups
 
-R: inter-HOR identity ≥ intra-monomer identity; R: HOR period = k×monomer; D: deterministic
+| Group | Expected | Basis |
+|-------|----------|-------|
+| 13 CHM13 arrays | published period (2, 5, 6, 8, 12, 15, 16, 18, 20, 34), unit length, support | oracle script |
+| Monomeric array (chr5) | no HOR | censat annotation |
+| Reverse complement with a flank | same period | contract |
+| 3-monomer unit with one monomer deleted | period 3, support 17/20 | hand-derived |
+| Synthetic units A,B,C and A,B with exact copies | period, copy number, identities | hand-derived |
+| Identical monomers; unrelated monomers; empty; one monomer; partial tail; `monomerLength` 0 | contract values | contract |
 
-## 4. Cross-check / Differential Oracle
+## 5. All HORs, nested repeats and variants (2026-12-23)
 
-- **Reference:** known HOR arrays (D-region)
-- **Comparison:** period + copy number agree
+`AnnotateHigherOrderRepeats(sequence, typeSimilarityPercent, maxUnitMonomers, reference)`, `FindHigherOrderRepeatCopies(annotation, repeat)`
 
-## 5. Validation Checklist (completed)
+- Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs`,
+  `src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/LouvainCommunities.cs`
+- Tests: `ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests.cs`, `Unit/Infrastructure/LouvainCommunities_Find_Tests.cs`
 
-- [x] Stage A: sources retrieved this session (PMC6121732, PMC11050224) and confirmed verbatim — monomer 171 bp; intra-HOR 50–70%; inter-HOR <5% divergence (~95–100%); HOR period n ⇒ n×171 bp; inter ≥ intra ordering.
-- [x] Stage B: implementation reviewed (`ChromosomeAnalyzer.cs:751`); cross-checked vs an independent k=4×m=7 HOR harness and a non-HOR control — period, copy number, unit length, monomer count, inter-identity, and the inter≥intra invariant all match the literature definition / hand-computation.
-- [x] Full unfiltered `dotnet test Seqeron.sln -c Debug` — Failed: 0 (Genomics 18780 passed).
-- [x] Flip `☐ → ☑` in ROOT `ALGORITHMS_CHECKLIST_V2.md` (registry row + catalog header + Quick-Reference). (The 10 `docs/checklists/*.md` are intentionally NOT touched in this campaign.)
+| Group | Expected | Basis |
+|-------|----------|-------|
+| 15 CHM13 arrays | threshold, number of types, unit length, repeats, score | `hor_mining_oracle.py` (networkx, edlib) |
+| Monomeric and diverged arrays | no HOR | same script |
+| chr15 cascading 15-mer, 17.9 kb | 6 canonical copies, the 11-mer and the 4-mer variant | Glunčić et al. 2024, Fig. S3 |
+| Repeat inside some or most units | HOR found; nested repeat reported; canonical unit written out | Gao et al. 2023, eq. 2-4; hand-derived |
+| Deletion, duplication, foreign monomer, long insertion, two HORs, reverse strand | positions on the unit | hand-derived |
+| Parameters, empty input, exceptions | contract | contract |
+| Louvain: karate club, ring of 30 cliques | Q ≈ 0.42; cliques joined in pairs, Q = 0.888 | Blondel et al. 2008 |

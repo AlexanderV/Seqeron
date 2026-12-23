@@ -361,7 +361,16 @@ public record BayesHammerResultDto(
     long ChangedNucleotides,
     long UncorrectedNucleotides,
     long TotalNucleotides,
-    int Iterations);
+    int Iterations,
+    BayesHammerLibraryResultDto[]? Libraries = null);
+
+/// <summary>One input library of correct_reads_bayes_hammer: paired mate arrays (same order) and/or unpaired reads, each with optional Phred quality strings.</summary>
+public record BayesHammerLibraryInput(
+    string[]? LeftReads = null, string?[]? LeftQualities = null, string[]? RightReads = null, string?[]? RightQualities = null,
+    string[]? SingleReads = null, string?[]? SingleQualities = null);
+
+/// <summary>Corrected reads of one input library (same order as the input libraries).</summary>
+public record BayesHammerLibraryResultDto(string[] LeftReads, string[] RightReads, string[] SingleReads, int[] PairIndices);
 
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages. With layout "sga" the contigs are in <c>-contigs.fa</c> order on the SGA strand, <c>ContigIds</c> are the <c>contig-N</c> names and <c>VariantsFasta</c> is <c>-variants.fa</c>; "compact-unitig" leaves them null.</summary>
 public record StringGraphResultDto(
@@ -512,7 +521,14 @@ public record ScaffoldLinksResult(ContigLinkInput[] Links);
 public record RepeatResolutionHashLength(int K, string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
 
 /// <summary>Repeat-resolution contigs; <paramref name="HashLengths"/> is set only by the multi-k driver (then the other members describe the last hash length).</summary>
-public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength, RepeatResolutionHashLength[]? HashLengths = null, VelvetRunReportDto? Report = null);
+public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength, RepeatResolutionHashLength[]? HashLengths = null, VelvetRunReportDto? Report = null)
+{
+    /// <summary>The files of <c>velveth -create_binary</c> (with createBinary).</summary>
+    public VelvetBinaryFilesDto? BinarySequences { get; init; }
+}
+
+/// <summary><c>CnyUnifiedSeq</c> (base64) and <c>CnyUnifiedSeq.names</c>.</summary>
+public record VelvetBinaryFilesDto(string CnyUnifiedSeqBase64, string Names);
 
 /// <summary>The export-only outputs of velvetg (<c>-exportFiltered yes</c>, <c>-unused_reads yes</c>) of a Velvet node-graph run (F1192): the sequences of the nodes removed by the low- and high-coverage cut-offs and the read usage (1-based read ids in Velvet's order: references, short reads, long reads).</summary>
 public record VelvetRunReportDto(int ReadCount, int UsedReadCount, int[] UnusedReadIds, string[] LowCoverageContigs, string[] HighCoverageContigs,
@@ -809,7 +825,11 @@ public record TrimReadPairsCounts(int Input, int Output, int WithAdapter1, int W
     int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
 
 /// <summary>Surviving reads of <c>trim_read_pairs</c>: <c>Reads1</c> (read 1, or the interleaved output for interleaved input), <c>Reads2</c> (read 2; null for single-end or interleaved input) and the counts.</summary>
-public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts);
+public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts,
+    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null);
+
+/// <summary>One file cutadapt would write (demultiplexing and side outputs of <c>trim_read_pairs</c>): its name and records.</summary>
+public record CutadaptFileDto(string Path, SequencingReadDto[] Reads);
 
 public record ProteinLocalAlignResult(int Score, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd,
     int Identities, int Positives, int Columns, double Identity);
@@ -859,7 +879,7 @@ public record AbyssContiguityResult(
     int Count, int CountAtLeastMin, int L50, int Min, int N75, int N50, int N25, int ESize, int Max, long Sum, int? LG50, int? NG50, string Text);
 
 /// <summary>One SSPACE library (R19f): name, read pairs as sequenced, insert size, error fraction, orientation FR/RF/FF/RR.</summary>
-public record SspaceLibraryDto(string Name, ReadPairDto[] Pairs, double InsertSize, double InsertSizeError, string Orientation = "FR");
+public record SspaceLibraryDto(string Name, ReadPairDto[]? Pairs, double InsertSize, double InsertSizeError, string Orientation = "FR", string? TabFile = null);
 
 /// <summary>One record of SSPACE's <c>.extendedcontigs.fasta</c>.</summary>
 public record SspaceExtendedContigDto(string Header, string Sequence, int Reads, double Coverage, bool Extended);
@@ -871,7 +891,8 @@ public record SspaceLibraryStatsDto(
 
 /// <summary>SSPACE-Basic as a whole: final scaffolds, the extension step (null without extend) and the per-library statistics.</summary>
 public record SspaceResultDto(
-    string[] Scaffolds, SspaceExtendedContigDto[]? ExtendedContigs, int? UnmappedReads, int? ContigsWithN, int? ContigsExtended, SspaceLibraryStatsDto[] Libraries);
+    string[] Scaffolds, SspaceExtendedContigDto[]? ExtendedContigs, int? UnmappedReads, int? ContigsWithN, int? ContigsExtended, SspaceLibraryStatsDto[] Libraries,
+    string? Evidence = null, string? DotGraph = null);
 
 /// <summary>Counters of <c>abyss-fixmate</c> (its standard-error report).</summary>
 public record AbyssFixMateStatsDto(int Mateless, int Unaligned, int Singleton, int Fr, int Rf, int Ff, int Different, int Total);

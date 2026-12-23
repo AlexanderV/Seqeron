@@ -16,11 +16,12 @@ Compute basic RNA-seq quality-control metrics.
 
 Computes standard RNA-seq QC rates: `mappingRate = mappedReads / totalReads`, `exonicRate = exonicReads /
 mappedReads`, `rRnaRate = rRnaReads / mappedReads`, and `detectedGenes` = the number of genes with a
-non-zero read count. Rates are 0 when their denominator is 0.
+positive read count of at least `minimumGeneReads`. Rates are 0 when their denominator is 0. The definitions are those of
+RNA-SeQC 2, which counts a gene as detected from 5 reads.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1222)
+- Source: [TranscriptomeAnalyzer.cs#L1352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1352)
 
 ## Input Schema
 
@@ -31,6 +32,7 @@ non-zero read count. Rates are 0 when their denominator is 0.
 | `exonicReads` | number | Yes | Reads mapped to exons (≥ 0) |
 | `rRnaReads` | number | Yes | Reads mapped to rRNA (≥ 0) |
 | `geneCounts` | number[] | Yes | Per-gene read counts |
+| `minimumGeneReads` | number | No | Reads from which a gene counts as detected (default: any positive count; RNA-SeQC uses 5) |
 
 ## Output Schema
 
@@ -39,7 +41,7 @@ non-zero read count. Rates are 0 when their denominator is 0.
 | `mappingRate` | number | mappedReads / totalReads |
 | `exonicRate` | number | exonicReads / mappedReads |
 | `rRnaRate` | number | rRnaReads / mappedReads |
-| `detectedGenes` | integer | genes with count > 0 |
+| `detectedGenes` | integer | genes with a positive count ≥ `minimumGeneReads` |
 
 ## Errors
 

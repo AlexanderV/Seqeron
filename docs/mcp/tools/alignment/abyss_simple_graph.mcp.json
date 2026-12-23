@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_simple_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssSimpleGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31",
+  "description": "ABySS 2.3.7 SimpleGraph: for every seed contig searches the contig graph for paths that satisfy its distance estimates and returns the unique path, or the common prefix and suffix around an N node. Equal to the real binary on 233 generated runs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "string",
+        "description": "Contig graph (any ABySS format)."
+      },
+      "dist": {
+        "type": "string",
+        "description": "Distance estimates (.dist)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "-n minimum pairs (default 0).",
+        "default": 0
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-s minimum seed length (default 0).",
+        "default": 0
+      },
+      "distanceError": {
+        "type": "integer",
+        "description": "-d distance error (default 6).",
+        "default": 6
+      },
+      "scaffold": {
+        "type": "boolean",
+        "description": "--scaffold (default true).",
+        "default": true
+      },
+      "extend": {
+        "type": "boolean",
+        "description": "--extend (default false).",
+        "default": false
+      }
+    },
+    "required": [
+      "graph",
+      "dist",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Seed name and path"
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Statistics"
+      }
+    },
+    "required": [
+      "paths",
+      "stdout"
+    ]
+  }
+}

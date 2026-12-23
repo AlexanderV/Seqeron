@@ -74,6 +74,59 @@ public sealed record BwaMemOptions
     /// <summary><c>mapQ_coef_len</c> (50); the factor <c>mapQ_coef_fac</c> is <c>log(mapQ_coef_len)</c> stored in an <c>int</c> (3).</summary>
     public int MapQCoefficientLength { get; init; } = 50;
 
+    /// <summary><c>-U</c>: penalty for an unpaired read pair (17; paired-end only).</summary>
+    public int UnpairedPenalty { get; init; } = 17;
+
+    /// <summary><c>-m</c>: at most this many mate-rescue attempts per read end (50; paired-end only).</summary>
+    public int MaxMateRescues { get; init; } = 50;
+
+    /// <summary><c>max_ins</c> (10000): larger insert sizes are not used to estimate the insert-size distribution.</summary>
+    public int MaxInsertSize { get; init; } = 10000;
+
+    /// <summary><c>-h</c>, first value: a read with at most this many hits above <see cref="XaDropRatio"/> gets them in the <c>XA</c> tag (5).</summary>
+    public int MaxXaHits { get; init; } = 5;
+
+    /// <summary><c>XA_drop_ratio</c> (0.80).</summary>
+    public float XaDropRatio { get; init; } = 0.80f;
+
+    /// <summary><c>bwa mem -x pacbio</c>: <c>-k17 -W40 -r10 -A1 -B1 -O1 -E1 -L0</c> (unlike <see cref="SpadesPacBio"/> the scoring matrix uses the mismatch penalty 1 and <c>mask_level</c> / <c>drop_ratio</c> keep their defaults).</summary>
+    public static BwaMemOptions PacBio { get; } = new()
+    {
+        GapOpenDeletion = 1, GapExtendDeletion = 1, GapOpenInsertion = 1, GapExtendInsertion = 1, MismatchPenalty = 1, SplitFactor = 10f,
+        MinChainWeight = 40, MinSeedLength = 17, ClipPenalty5 = 0, ClipPenalty3 = 0,
+    };
+
+    /// <summary><c>bwa mem -x ont2d</c>: <c>-k14 -W20 -r10 -A1 -B1 -O1 -E1 -L0</c>.</summary>
+    public static BwaMemOptions Ont2D { get; } = PacBio with { MinChainWeight = 20, MinSeedLength = 14 };
+
+    /// <summary><c>bwa mem -x intractg</c>: <c>-B9 -O16 -L5</c>.</summary>
+    public static BwaMemOptions IntraContig { get; } = new() { GapOpenDeletion = 16, GapOpenInsertion = 16, MismatchPenalty = 9 };
+
+    /// <summary><c>bwa mem -A</c> without <c>-x</c> (<c>update_a</c>): the match score, with the penalties <c>-B -T -O -E -d -L -U</c> of these options multiplied by it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="matchScore"/> is not positive.</exception>
+    public BwaMemOptions WithMatchScore(int matchScore)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(matchScore);
+        return this with
+        {
+            MatchScore = matchScore, MismatchPenalty = MismatchPenalty * matchScore, MinOutputScore = MinOutputScore * matchScore,
+            GapOpenDeletion = GapOpenDeletion * matchScore, GapExtendDeletion = GapExtendDeletion * matchScore,
+            GapOpenInsertion = GapOpenInsertion * matchScore, GapExtendInsertion = GapExtendInsertion * matchScore, ZDrop = ZDrop * matchScore,
+            ClipPenalty5 = ClipPenalty5 * matchScore, ClipPenalty3 = ClipPenalty3 * matchScore, UnpairedPenalty = UnpairedPenalty * matchScore,
+        };
+    }
+
+    /// <summary>The options of a <c>bwa mem -x</c> read type: <c>null</c> / "" (defaults), "pacbio" / "pbref", "ont2d" or "intractg".</summary>
+    /// <exception cref="ArgumentException">Unknown read type.</exception>
+    public static BwaMemOptions ForReadType(string? readType) => readType switch
+    {
+        null or "" => Default,
+        "pacbio" or "pbref" => PacBio,
+        "ont2d" => Ont2D,
+        "intractg" => IntraContig,
+        _ => throw new ArgumentException($"Unknown read type '{readType}' (pacbio, pbref, ont2d or intractg).", nameof(readType)),
+    };
+
     /// <summary>The scoring matrix filled by <c>bwa_fill_scmat</c> from <see cref="MatchScore"/> / <see cref="MismatchPenalty"/> unless given: <c>spades</c> changes the penalties after the matrix was built (<see cref="SpadesPacBio"/>).</summary>
     public IReadOnlyList<sbyte>? ScoreMatrix { get; init; }
 
@@ -116,15 +169,15 @@ public sealed record BwaMemRegion(
 /// <summary>
 /// A port of single-end <c>bwa mem</c> (BWA 0.7.17, <c>bwamem.c</c> <c>mem_align1</c>): the bidirectional-BWT seeding (<c>bwt_smem1a</c>, re-seeding of long SMEMs, the LAST-like third round <c>bwt_seed_strategy1</c>),
 /// <c>mem_chain</c> / <c>mem_chain_flt</c> / <c>mem_flt_chained_seeds</c>, seed extension by banded Smith-Waterman with Z-drop (<c>mem_chain2aln</c> over <c>ksw_extend2</c>), <c>mem_sort_dedup_patch</c> and
-/// <c>mem_mark_primary_se</c>. It is the aligner behind the SPAdes <c>BWAIndex</c> (<c>modules/alignment/bwa_index.cpp</c>, <c>AlignSequence</c> = <c>mem_align1</c>) used for reads shorter than k and for long reads.
+/// <c>mem_mark_primary_se</c>. SAM output (single and paired end) is in <see cref="AlignSingleEnd"/> and <see cref="AlignPairedEnd"/>. It is the aligner behind the SPAdes <c>BWAIndex</c> (<c>modules/alignment/bwa_index.cpp</c>, <c>AlignSequence</c> = <c>mem_align1</c>) used for reads shorter than k and for long reads.
 /// <para><b>Index:</b> the reference is the concatenation of the sequences followed by its reverse complement; the suffix array and the BWT are built exactly (<c>is_bwt</c> gives the same BWT as any suffix sorting of the
 /// text with the terminator smallest), the full suffix array replaces the 32-sampled one (<c>bwt_sa</c> returns the same values). An ambiguous reference base becomes the random base <c>lrand48() &amp; 3</c> after
 /// <c>srand48(11)</c> as in <c>bns_fasta2bntseq</c>.</para>
-/// <para><b>Declared deviations:</b> the chain tree (<c>kbtree</c>) is an ordered list with the same lower-bound semantics (equal keys: the first of them is used as the neighbour); paired-end rescue and CIGAR / MD generation are not part of
-/// the region list (<see cref="BwaMemIndex.Align"/> stops at <c>mem_align1</c>).</para>
+/// <para><b>Declared deviations:</b> the chain tree (<c>kbtree</c>) is an ordered list with the same lower-bound semantics (equal keys: the first of them is used as the neighbour); there are no ALT contigs; the region list of
+/// <see cref="BwaMemIndex.Align"/> stops at <c>mem_align1</c> (CIGAR / MD and mate rescue are applied by the SAM methods).</para>
 /// Sources read as text: lh3/bwa tag v0.7.17 <c>bwamem.c</c>, <c>bwt.c</c>, <c>bntseq.c</c>, <c>ksw.c</c>, <c>kbtree.h</c>, <c>ksort.h</c>, <c>bwa.c</c> (<c>bwa_gen_cigar2</c>).
 /// </summary>
-public sealed class BwaMemIndex
+public sealed partial class BwaMemIndex
 {
     private readonly string[] _names;
     private readonly int[] _offsets;
@@ -961,7 +1014,7 @@ public sealed class BwaMemIndex
 
         w += a.W + b.W;
         w = w < opt.BandWidth << 2 ? w : opt.BandWidth << 2;
-        int score = GenCigarScore(opt, mat, w, b.Qe - a.Qb, query, a.Qb, a.Rb, b.Re);
+        GenCigar(opt, mat, w, b.Qe - a.Qb, query, a.Qb, a.Rb, b.Re, null, out int score, out _, out _);
         int qs = (int)((double)(b.Qe - a.Qb) / ((b.Qe - b.Qb) + (a.Qe - a.Qb)) * (b.Score + a.Score) + .499);
         int rs = (int)((double)(b.Re - a.Rb) / ((b.Re - b.Rb) + (a.Re - a.Rb)) * (b.Score + a.Score) + .499);
         if ((double)score / (qs > rs ? qs : rs) < PatchMinScRatio) return 0;
@@ -969,41 +1022,8 @@ public sealed class BwaMemIndex
         return score;
     }
 
-    /// <summary><c>bwa_gen_cigar2</c> without the CIGAR: the banded global alignment score of query[qb, qb + lQuery) and the reference [rb, re).</summary>
-    private int GenCigarScore(BwaMemOptions opt, sbyte[] mat, int w0, int lQuery, byte[] query, int qb, long rb, long re)
-    {
-        if (lQuery <= 0 || rb >= re || (rb < _lPac && re > _lPac)) return 0;
-        var rseq = GetSeq(rb, re);
-        long rlen = rseq.Length;
-        if (re - rb != rlen) return 0;
-        var q = new byte[lQuery];
-        Array.Copy(query, qb, q, 0, lQuery);
-        if (rb >= _lPac)
-        {
-            Array.Reverse(q);
-            Array.Reverse(rseq);
-        }
-
-        if (lQuery == re - rb && w0 == 0)
-        {
-            int sc = 0;
-            for (int i = 0; i < lQuery; ++i) sc += mat[rseq[i] * 5 + q[i]];
-            return sc;
-        }
-
-        int maxIns = (int)((double)(((lQuery + 1) >> 1) * mat[0] - opt.GapOpenInsertion) / opt.GapExtendInsertion + 1.0);
-        int maxDel = (int)((double)(((lQuery + 1) >> 1) * mat[0] - opt.GapOpenDeletion) / opt.GapExtendDeletion + 1.0);
-        int maxGap = maxIns > maxDel ? maxIns : maxDel;
-        maxGap = maxGap > 1 ? maxGap : 1;
-        int w = (maxGap + Math.Abs((int)rlen - lQuery) + 1) >> 1;
-        w = w < w0 ? w : w0;
-        int minW = Math.Abs((int)rlen - lQuery) + 3;
-        w = w > minW ? w : minW;
-        return BwaMemKsw.GlobalScore(lQuery, q, (int)rlen, rseq, 5, mat, opt.GapOpenDeletion, opt.GapExtendDeletion, opt.GapOpenInsertion, opt.GapExtendInsertion, w);
-    }
-
     /// <summary><c>mem_sort_dedup_patch</c>.</summary>
-    private int SortDedupPatch(BwaMemOptions opt, sbyte[] mat, byte[] query, int n, Reg[] a)
+    private int SortDedupPatch(BwaMemOptions opt, sbyte[] mat, byte[]? query, int n, Reg[] a)
     {
         if (n <= 1) return n;
         BwaKsort.IntroSort(a, n, static (x, y) => x.Re < y.Re);
@@ -1030,7 +1050,7 @@ public sealed class BwaMemIndex
 
                     q.Qe = q.Qb;
                 }
-                else if (q.Rb < p.Rb)
+                else if (query != null && q.Rb < p.Rb)          // mate rescue passes no query: mem_patch_reg is skipped
                 {
                     int score = PatchReg(opt, mat, query, q, p, out int w);
                     if (score > 0)
@@ -1136,9 +1156,27 @@ public sealed class BwaMemIndex
         ArgumentNullException.ThrowIfNull(read);
         var opt = options ?? BwaMemOptions.Default;
         var mat = opt.GetMatrix();
-        int len = read.Length;
-        var seq = new byte[len];
-        for (int i = 0; i < len; i++) seq[i] = (byte)Nt4(read[i]);
+        var arr = AlignCore(opt, mat, Encode(read));
+        MarkPrimary(opt, arr.Length, arr, id);
+        var result = new List<BwaMemRegion>(arr.Length);
+        foreach (var r in arr) result.Add(ToRegion(r));
+        return result;
+    }
+
+    private static byte[] Encode(string read)
+    {
+        var seq = new byte[read.Length];
+        for (int i = 0; i < read.Length; i++) seq[i] = (byte)Nt4(read[i]);
+        return seq;
+    }
+
+    private static BwaMemRegion ToRegion(Reg r) =>
+        new(r.Rb, r.Re, r.Qb, r.Qe, r.Rid, r.Score, r.Truesc, r.Sub, r.SubN, r.Csub, r.Secondary, r.Seedcov, r.W, r.FracRep);
+
+    /// <summary><c>mem_align1_core</c>: the regions of one encoded read, before primary marking.</summary>
+    private Reg[] AlignCore(BwaMemOptions opt, sbyte[] mat, byte[] seq)
+    {
+        int len = seq.Length;
         var chains = MakeChains(opt, len, seq);
         chains = FilterChains(opt, chains);
         FilterChainedSeeds(opt, mat, len, seq, chains);
@@ -1146,15 +1184,8 @@ public sealed class BwaMemIndex
         foreach (var c in chains) Chain2Aln(opt, mat, len, seq, c, regs);
         var arr = regs.ToArray();
         int n = SortDedupPatch(opt, mat, seq, arr.Length, arr);
-        MarkPrimary(opt, n, arr, id);
-        var result = new List<BwaMemRegion>(n);
-        for (int i = 0; i < n; i++)
-        {
-            var r = arr[i];
-            result.Add(new BwaMemRegion(r.Rb, r.Re, r.Qb, r.Qe, r.Rid, r.Score, r.Truesc, r.Sub, r.SubN, r.Csub, r.Secondary, r.Seedcov, r.W, r.FracRep));
-        }
-
-        return result;
+        Array.Resize(ref arr, n);
+        return arr;
     }
 
     /// <summary>Position of a region start on its reference: (reference id, 0-based offset within the sequence, reverse strand); for a reverse-strand region the offset is that of the last aligned base (<c>bns_depos(re - 1)</c>).</summary>

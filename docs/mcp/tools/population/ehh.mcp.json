@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ehh",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateEhh(haplotypes, handling, missingAlleles)",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Extended haplotype homozygosity (EHH; Sabeti et al. 2002) of a set of extended haplotypes: the fraction of chromosome pairs identical over the whole window. 1 for one chromosome, 0 for none. Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel, default) or exclude_chromosome (rehh; null when fewer than two chromosomes remain). For the decay around a core SNP use ehh_decay.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "description": "Extended haplotypes over the window, one string per core-carrying chromosome, all of equal length.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "missingAlleleHandling": {
+        "type": "string",
+        "description": "assume_shared (default) or exclude_chromosome."
+      },
+      "missingAlleles": {
+        "type": "string",
+        "description": "Characters read as missing (default \".?\")."
+      }
+    },
+    "required": [
+      "haplotypes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ehh": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "ehh"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "All haplotypes must have the same length."
+    },
+    {
+      "code": 2002,
+      "message": "Unknown missingAlleleHandling '<value>': expected assume_shared or exclude_chromosome."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One identical pair of six",
+      "input": {
+        "haplotypes": [
+          "0110",
+          "0110",
+          "0111",
+          "1110"
+        ]
+      },
+      "output": {
+        "ehh": 0.16666666666666666
+      }
+    }
+  ]
+}

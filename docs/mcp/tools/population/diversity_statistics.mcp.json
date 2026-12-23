@@ -5,44 +5,217 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateDiversityStatistics",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L309",
-  "description": "Compute combined diversity statistics (π, Watterson's θ, Tajima's D, segregating sites, observed/expected heterozygosity) from aligned sequences.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Compute π, Watterson's θ, Tajima's D, segregating sites and expected heterozygosity (biased and unbiased) from aligned sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Undefined statistics are null; observed heterozygosity is always null (haploid sequences). missingData=available_case instead keeps every column with its observed alleles: pi as pixy (Korunes & Samuk 2021), Watterson's theta and Tajima's D as Bailey, Stevison & Samuk (2025).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequences": {
         "type": "array",
         "description": "Aligned sequences of equal length.",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "minItems": 1
+      },
+      "missingData": {
+        "type": "string",
+        "description": "Missing data: complete_deletion (default) or available_case.",
+        "default": "complete_deletion"
       }
     },
-    "required": ["sequences"]
+    "required": [
+      "sequences"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "nucleotideDiversity": { "type": "number", "description": "π — average pairwise per-site differences" },
-      "wattersonTheta": { "type": "number", "description": "Watterson's θ per site = S / (a₁·L)" },
-      "tajimasD": { "type": "number", "description": "Tajima's D statistic" },
-      "segregatingSites": { "type": "integer", "description": "Number of polymorphic positions S" },
-      "sampleSize": { "type": "integer", "description": "Number of input sequences n" },
-      "heterozygosityObserved": { "type": "number", "description": "Nei (1978) unbiased gene diversity per site" },
-      "heterozygosityExpected": { "type": "number", "description": "Basic gene diversity per site (1 − Σp²)" }
+      "nucleotideDiversity": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "π — average pairwise per-site differences"
+      },
+      "wattersonTheta": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Watterson's θ per site = S / (a₁·L)"
+      },
+      "tajimasD": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Tajima's D; null when S = 0 or n < 4"
+      },
+      "segregatingSites": {
+        "type": "integer",
+        "description": "Number of polymorphic positions S"
+      },
+      "sampleSize": {
+        "type": "integer",
+        "description": "Number of input sequences n"
+      },
+      "heterozygosityObserved": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Always null: observed heterozygosity needs genotypes"
+      },
+      "heterozygosityExpected": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Gene diversity per site (1 − Σp²)"
+      },
+      "heterozygosityExpectedUnbiased": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "n/(n−1)·(1 − Σp²) per site"
+      },
+      "analyzedSites": {
+        "type": "integer",
+        "description": "Columns analysed: complete columns, or (available_case) columns with at least one determined allele"
+      },
+      "missingData": {
+        "type": "string",
+        "description": "Missing-data handling used"
+      },
+      "sumOfPairwiseDifferences": {
+        "type": "number",
+        "description": "Sum over sites of the mean pairwise differences (k-hat)"
+      },
+      "mutationCount": {
+        "type": "integer",
+        "description": "Sum over sites of (observed alleles - 1)"
+      },
+      "differingComparisons": {
+        "type": "integer",
+        "description": "Pairwise comparisons that differ"
+      },
+      "totalComparisons": {
+        "type": "integer",
+        "description": "Pairwise comparisons between determined alleles"
+      },
+      "missingComparisons": {
+        "type": "integer",
+        "description": "available_case: comparisons lost to missing data; 0 under complete deletion"
+      }
     },
-    "required": ["nucleotideDiversity", "wattersonTheta", "tajimasD", "segregatingSites", "sampleSize", "heterozygosityObserved", "heterozygosityExpected"]
+    "required": [
+      "nucleotideDiversity",
+      "wattersonTheta",
+      "tajimasD",
+      "segregatingSites",
+      "sampleSize",
+      "heterozygosityObserved",
+      "heterozygosityExpected",
+      "heterozygosityExpectedUnbiased",
+      "analyzedSites",
+      "missingData",
+      "sumOfPairwiseDifferences",
+      "mutationCount",
+      "differingComparisons",
+      "totalComparisons",
+      "missingComparisons"
+    ]
   },
   "errors": [],
   "examples": [
     {
       "name": "Wikipedia Tajima's D example (5 sequences, length 20)",
-      "input": { "sequences": ["00000000000000000000", "00100000000010000010", "00000000000010000010", "00000010000000000010", "00000010000010000010"] },
-      "output": { "nucleotideDiversity": 0.1, "wattersonTheta": 0.096, "tajimasD": 0.273, "segregatingSites": 4, "sampleSize": 5, "heterozygosityObserved": 0.08, "heterozygosityExpected": 0.064 }
+      "input": {
+        "sequences": [
+          "00000000000000000000",
+          "00100000000010000010",
+          "00000000000010000010",
+          "00000010000000000010",
+          "00000010000010000010"
+        ]
+      },
+      "output": {
+        "nucleotideDiversity": 0.1,
+        "wattersonTheta": 0.096,
+        "tajimasD": 0.273,
+        "segregatingSites": 4,
+        "sampleSize": 5,
+        "heterozygosityObserved": null,
+        "heterozygosityExpected": 0.08,
+        "heterozygosityExpectedUnbiased": 0.1,
+        "analyzedSites": 20,
+        "missingData": "complete_deletion",
+        "sumOfPairwiseDifferences": 2.0,
+        "mutationCount": 4,
+        "differingComparisons": 20,
+        "totalComparisons": 200,
+        "missingComparisons": 0
+      }
     },
     {
       "name": "Three sequences length 8 (S=2)",
-      "input": { "sequences": ["ACGTACGT", "ACGTATGT", "ACGTACGA"] },
-      "output": { "nucleotideDiversity": 0.16667, "wattersonTheta": 0.16667, "tajimasD": 0.0, "segregatingSites": 2, "sampleSize": 3, "heterozygosityObserved": 0.16667, "heterozygosityExpected": 0.11111 }
+      "input": {
+        "sequences": [
+          "ACGTACGT",
+          "ACGTATGT",
+          "ACGTACGA"
+        ]
+      },
+      "output": {
+        "nucleotideDiversity": 0.16667,
+        "wattersonTheta": 0.16667,
+        "tajimasD": null,
+        "segregatingSites": 2,
+        "sampleSize": 3,
+        "heterozygosityObserved": null,
+        "heterozygosityExpected": 0.11111,
+        "heterozygosityExpectedUnbiased": 0.16667,
+        "analyzedSites": 8,
+        "missingData": "complete_deletion",
+        "sumOfPairwiseDifferences": 1.33333,
+        "mutationCount": 2,
+        "differingComparisons": 4,
+        "totalComparisons": 24,
+        "missingComparisons": 0
+      }
+    },
+    {
+      "name": "Missing data, available case (pixy 2.2.6 values)",
+      "input": {
+        "sequences": [
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "ACGAACNTAC",
+          "ATGAACGTNC",
+          "ATNAAGGTNC",
+          "NTGAAGGTNN"
+        ],
+        "missingData": "available_case"
+      },
+      "output": {
+        "nucleotideDiversity": 0.21186,
+        "wattersonTheta": 0.13139,
+        "tajimasD": 1.54128,
+        "segregatingSites": 3,
+        "sampleSize": 6,
+        "heterozygosityObserved": null,
+        "heterozygosityExpected": 0.13889,
+        "heterozygosityExpectedUnbiased": 0.16667,
+        "analyzedSites": 10,
+        "missingData": "available_case",
+        "sumOfPairwiseDifferences": 1.66667,
+        "mutationCount": 3,
+        "differingComparisons": 25,
+        "totalComparisons": 118,
+        "missingComparisons": 32
+      }
     }
   ]
 }

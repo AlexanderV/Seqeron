@@ -14,7 +14,7 @@ Find intersecting regions between two BED datasets.
 
 ## Description
 
-Finds intersecting (overlapping) regions between two sets of BED records. Returns the overlapping portions of features from set A that overlap with features in set B. Similar to bedtools intersect.
+Finds intersecting (overlapping) regions between two sets of BED records. Returns one record per overlapping (A, B) pair, as bedtools `intersect -a A -b B` does: the overlapping part as coordinates with A's name, score and strand (B's fields are never copied). `sameStrand` is bedtools `-s`. Chromosome names match exactly (case-sensitive).
 
 ## Core Documentation Reference
 
@@ -26,6 +26,9 @@ Finds intersecting (overlapping) regions between two sets of BED records. Return
 |-----------|------|----------|-------------|
 | `contentA` | string | Yes | First BED format content (features to intersect) |
 | `contentB` | string | Yes | Second BED format content (reference features) |
+| `sameStrand` | boolean | No | bedtools `-s`: only same-strand (`+`/`-`) overlaps (default false) |
+| `format` | string | No | BED format of both contents (default `auto`, see [bed_parse](bed_parse.md)) |
+| `widenZeroLength` | boolean | No (false) | bedtools 2.31.1 handling of zero-length features (widened by one base on each side); default: empty half-open intervals |
 
 ## Output Schema
 

@@ -17,7 +17,7 @@ internal static class MiPredReferenceData
 
     public static readonly Hairpin[] Hairpins =
     {
-        new("hsa-mir-21", "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",
+        new("hsa-mir-21", B13HeavyData.PreMir21,
             "((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))",
             -34.6, 32, false, true, 0.001, 780,
             new[] { 3, 1, 3, 1, 0, 0, 0, 0, 9, 1, 1, 0, 1, 0, 0, 1, 7, 2, 0, 0, 2, 0, 0, 0, 3, 1, 0, 0, 1, 0, 0, 0 }),
@@ -53,7 +53,7 @@ internal static class MiPredReferenceData
             "....((((((((....((((((.((....((((((.......))))))....))))))))...))))...))))......",
             -19.6, 22, false, true, 0.515, 270,
             new[] { 2, 0, 1, 1, 0, 0, 0, 8, 3, 2, 0, 2, 1, 0, 2, 5, 6, 2, 0, 0, 3, 0, 1, 3, 3, 0, 0, 0, 0, 0, 0, 3 }),
-        new("pri-mir21", "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU",
+        new("pri-mir21", B13HeavyData.PriMir21,
             "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................",
             -44.6, 0, true, false, null, null,
             new[] { 4, 2, 3, 2, 0, 0, 1, 6, 11, 1, 1, 0, 3, 0, 2, 11, 8, 3, 0, 0, 3, 0, 0, 1, 6, 1, 0, 1, 1, 0, 0, 9 }),

@@ -119,6 +119,16 @@ internal sealed class TurnerModel
     /// <summary>Special 5'GGUC/3'CUGG three-stack total ΔG(T): −4.12 at 37 °C, ΔH −30.80 (NNDB GU pairs, note b).</summary>
     public double GgucCugg3Stack { get; }
 
+    /// <summary>Sum of the three individual stacks of the 5'GGUC/3'CUGG motif at T, which <see cref="GgucCugg3Stack"/> replaces.</summary>
+    public double GgucCuggSeparateStacks { get; private set; }
+
+    /// <summary>
+    /// True when the special total is LESS stable than the separate stacks (below ≈ 45 K). The NNDB rule still applies —
+    /// the total replaces the three stacks — so the folding recursions must then not offer the separate-stack path (a
+    /// minimum or a sum over both would take it); above the crossover they need no such care.
+    /// </summary>
+    public bool SeparateGgucCuggStacksExcluded { get; private set; }
+
     /// <summary>NNDB efn2 multibranch initiation term a at T (9.25 at 37 °C, ΔH 38.9).</summary>
     public double Efn2MultibranchA { get; }
 
@@ -219,6 +229,11 @@ internal sealed class TurnerModel
         BuildDangleTables();
         BuildInteriorTables();
         BuildSpecialHairpins();
+
+        // The motif's own three stacks (they depend on the pairs only), to compare with the total that replaces them.
+        byte[] motif = Encode("GGUCGAAAGGUC");
+        GgucCuggSeparateStacks = InteriorTerm(motif, 0, 11, 1, 10) + InteriorTerm(motif, 1, 10, 2, 9) + InteriorTerm(motif, 2, 9, 3, 8);
+        SeparateGgucCuggStacksExcluded = GgucCugg3Stack > GgucCuggSeparateStacks;
     }
 
     /// <summary>The model at <paramref name="kelvin"/> (cached; exactly the 37 °C model at 310.15 K).</summary>
@@ -510,6 +525,7 @@ internal sealed class TurnerModel
     public double Bulge(int size, int bulged, int outer5, int outer3, int inner5, int inner3,
         int numStates = 1, bool? bulgeOn5PrimeStrand = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(numStates, 1);
         double e = size <= MaxTabulatedLoop ? bulgeInit[size] : bulgeInit[6] + lxcHairpinBulge * Math.Log(size / 6.0);
         int t1 = PairType(outer5, outer3), t2 = PairType(inner5, inner3);
         if (size == 1)
@@ -529,10 +545,10 @@ internal sealed class TurnerModel
         return Round(e);
     }
 
-    private double InternalInit(int n)
+    private double InternalInit(long n) // long: n1 + n2 of the public evaluator
         => n <= MaxTabulatedLoop ? internalInit[n] : internalInit[6] + lxcInternal * Math.Log(n / 6.0);
 
-    private double Asymmetry(int d) => Math.Min(MaxNinio, ninio * d);
+    private double Asymmetry(long d) => Math.Min(MaxNinio, ninio * d);
 
     /// <summary>
     /// Degree-2 loop with n1 / n2 unpaired nucleotides (ViennaRNA <c>vrna_E_internal</c>): stack (0,0), bulge (one side
@@ -559,7 +575,7 @@ internal sealed class TurnerModel
                 return n1 == 1
                     ? int21[(((type * 8 + type2) * 5 + si1) * 5 + sq1) * 5 + sj1]
                     : int21[(((type2 * 8 + type) * 5 + sq1) * 5 + si1) * 5 + sp1];
-            return Round(InternalInit(nl + 1) + Asymmetry(nl - ns)
+            return Round(InternalInit(nl + 1L) + Asymmetry(nl - ns)
                 + mismatch1n[(type * 5 + si1) * 5 + sj1] + mismatch1n[(type2 * 5 + sq1) * 5 + sp1]);
         }
         if (ns == 2 && nl == 2)
@@ -567,7 +583,7 @@ internal sealed class TurnerModel
         if (ns == 2 && nl == 3)
             return Round(InternalInit(5) + ninio
                 + mismatch23[(type * 5 + si1) * 5 + sj1] + mismatch23[(type2 * 5 + sq1) * 5 + sp1]);
-        return Round(InternalInit(nl + ns) + Asymmetry(nl - ns)
+        return Round(InternalInit((long)nl + ns) + Asymmetry(nl - ns)
             + mismatchInterior[(type * 5 + si1) * 5 + sj1] + mismatchInterior[(type2 * 5 + sq1) * 5 + sp1]);
     }
 

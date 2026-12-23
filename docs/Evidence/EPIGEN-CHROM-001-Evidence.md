@@ -125,6 +125,20 @@
 
 1. **Transcribed gene body mark:** H3K36me3 is "often associated with gene bodies"; the J Hum Genet review states "Gene bodies of actively transcribed genes are associated with trimethylated H3K36 (H3K36me3)." Roadmap maps it to the Tx "Strong transcription" / TxWk states.
 
+### B15 review (2026-10-16) — sources opened and reference oracles
+
+| Source | How opened | Used for |
+|---|---|---|
+| Roadmap Epigenomics `model_15_coreMarks.txt`, `emissions_15_coreMarks.txt`, `labelmap_15_coreMarks.tab`, `model_18_core_K27ac.txt`, `emissions_18_core_K27ac.txt`, `labelmap_18_core_K27ac.tab` (`egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/`) | curl, neutral User-Agent | the real ChromHMM model parameters (probinit, transitions, Bernoulli emissions) embedded in the library; sha256 in `src/.../Data/roadmap_chromhmm_models.LICENSE.md` |
+| `ChromHMM.jar` v1.28 (`raw.githubusercontent.com/jernst98/ChromHMM/master/ChromHMM.jar`) + `ChromHMM_manual.pdf` (`compbio.mit.edu/ChromHMM/`) | curl; `java -jar ChromHMM.jar MakeSegmentation / BinarizeSignal` run | numerical oracle for posterior decoding, segmentation, Poisson binarization (rules established by black-box runs: present iff count ≥ max{t : P(X≥t) ≥ p}, λ = mean count; control: λ_i = mean · s_i/mean(s), s_i = Σ_{|k−i|≤w}(c_k+u)/(2w+1); `-f`: count ≥ fold·λ; `-g`: count ≥ g; count 0 never present; missing −1 → 2) |
+| MACS3 3.1.0 (`pip install macs3`; sdist `MACS3/Signal/BedGraph.py` `call_peaks`/`__close_peak`) | PyPI, `macs3 bdgpeakcall` run | numerical oracle for `FindAccessibleRegions` (cutoff `>=`, gap `<= max_gap`, length `>= min_length`, summit = middle tied maximum) |
+| Akbari et al. 2022, eLife 11:e77898 (`api.elifesciences.org/articles/77898`) | curl (JSON body) | allelic-DMR criterion p < 0.001 and \|Δ methylation\| > 0.20; well-characterised imprinted DMRs show 0.35–0.65 partial methylation |
+| Court et al. 2014, Genome Res 24:554 | WebSearch snippets only (publisher pages 429/403) | screen: ≥ 3 consecutive probes with mean \|Δβ\| > 0.3 between UPD samples, intermediate average 0.25–0.75 |
+| Luedi et al. 2005/2007 (Genome Res 15:875, 17:1723) | **Opened (audit A19):** 2005 full text PMC1142478 and 2007 full text PMC2099581 (pmc.ncbi.nlm.nih.gov, 200), 2005 Supplemental Tables 1–6 (geneimprint.com/media/pdfs/15930497_supplement.pdf, 24 pp.) | 2005: imprinted-vs-not model = Equbits Foresight SVM, linear-kernel selection of 722 features then an **RBF** SVM (Methods); Suppl. Table 4 lists the 722 linear-selection weights only (no support vectors, α, γ, bias, unit-length scaling constants); parental-preference model = linear SVM on the top 30 features (Suppl. Table 5 weights) without intercept/scaling and with features from RepeatMasker orientation ratios + RGSiteScan TFBS + an Equbits-trained methylation-prone CpG classifier on Ensembl 16.30. 2007: Equbits + SMLR, each with linear and RBF kernels (820/626 retained features), human Ensembl v20 features; the SMLR code/data/scripts are said to be at cs.duke.edu/~amink (host unreachable: curl 000/503; web.archive.org 403 through the proxy; genome.cshlp.org 429/403/404; supplement DC1 404; sourceforge/pypi search: no SMLR package). **BLOCKED**: the trained RBF models and the feature-extraction inputs are not obtainable, so no oracle can be built — not implemented |
+| AIMER (R2-A1): Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (PMC10809074 full text, `pmc.ncbi.nlm.nih.gov/articles/PMC10809074/`, 200) + supplement `mmc1.zip` (Europe PMC REST `…/europepmc/webservices/rest/PMC10809074/supplementaryFiles`, 200 on retry; Supplementary Fig. S1 flow chart, Tables S1–S5); ZhaoLab-TMU/AIMER 0.1.1 repository (README, `examples/` inputs and shipped outputs; MIT) | Methods 2.3–2.5 and Fig. S1 | **Specified by the paper:** EM of the two-group Bernoulli mixture (E/M formulas, ≤ 100 cycles, diff = \|m1−m2\|), valid bin 0.85/0.3, gap < 700, final filters 0.9/10/0.4, longest region, logistic regression on (diff, length, CpG, ratio) with gene / known-DMR / tissue annotation → implemented (`EpigeneticsAnalyzer.AlleleSpecificMethylation.cs`; EM locked to an independent numpy transcription, bin_extension checked on the shipped example: 6 of 9 regions exact). **Not specified, hence caller-supplied / declared (BLOCKED per piece):** the five get_amr coefficients (the package ships Python source only as compiled Cython `.so`; reading constants out of a compiled binary was ruled out for this work), the sliding of the 300-bp window and the read-to-bin assignment (an independent re-derivation from the shipped BAM reproduces the shipped per-bin read counts in 61 of 239 bins and the shipped bin start coordinates in none of the tiling variants tried), EM start/tolerance (random start in the reference), the boundary-bin rule of bin_extension (3 of 9 shipped regions differ: chr6, chr8, chr13 — the example was run with `-r 0.4 -d 0.9 -g 700 -c 10` but its chr8/chr13 regions have mean ratio 0.39), and the exact annotation semantics (no shipped output has Gene/Known/Tissue columns) |
+
+Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com` (403).
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -164,6 +178,8 @@
 
 ## Assumptions
 
+0. **(B15, 2026-10-16) Superseded for the full model:** ChromHMM's own binarization (Poisson tail, `BinarizeReadCounts`) and the published Roadmap emission/transition parameters are now implemented; the assumptions below concern only the *six-signal signature table* `PredictChromatinState`, whose fixed numeric threshold (default 0.5) and promoter-over-enhancer precedence are not from the model (the 18-state model assigns H3K4me3+H3K4me1 to TssFlnk/TssFlnkD/TssFlnkU, i.e. the promoter family, consistent with Assumption 2).
+
 1. **ASSUMPTION: presence-call threshold value** — ChromHMM performs binarization with a Poisson background model from raw read counts; a single fixed numeric threshold on an already-normalized [0,1] signal is not specified by the sources. The implementation exposes the presence threshold as a caller-supplied parameter (default 0.5 on a normalized [0,1] enrichment signal) and documents it; the *state-assignment logic given the present/absent pattern* is fully source-backed and is what the tests verify. Tests choose mark magnitudes unambiguously above/below the call so the result does not depend on the exact default.
 
 2. **ASSUMPTION: precedence of promoter over enhancer when both H3K4me3 and H3K4me1 are present without repressive marks** — Roadmap separates TSS (H3K4me3) from enhancer (H3K4me1) states; when both active marks co-occur at one locus we classify as promoter (H3K4me3 dominates), consistent with TSS states ranking above enhancer states in the Roadmap mnemonic ordering. Marked as assumption because Roadmap derives this from spatial HMM context, not a single-locus rule.
@@ -196,6 +212,27 @@
 
 ---
 
+## Audit A14 + A15 (B15, 2026-12-23)
+
+- **Court et al. 2014, Genome Res 24:554 — opened** (https://pmc.ncbi.nlm.nih.gov/articles/PMC3975056/, full text): "Loci were identified which contained at least three Infinium probes with an average minimal difference of 0.3 β-values (absolute methylation difference >30%) between reciprocal genome-wide UPD leukocyte samples"; Methods: "three consecutive probes with an average β-value difference greater than 0.3 (Limma linear model P < 0.05)", plus "the average of three consecutive probes for the normal leukocytes is between the values for the reciprocal genome-wide UPDs" and "within the 0.25–0.75 intermediate methylation range". Implemented as `ImprintingCriterion.Court2014` (Limma leg not evaluable without per-probe data).
+- Akbari et al. 2022 eLife 11:e77898 (opened earlier, F29): allelic DMR p < 0.001, |Δ| > 0.20 → `Akbari2022Delta` (Δ leg) and `PredictImprintedGenesFromAlleleCounts` (both legs).
+- MACS `bdgpeakcall` output is a narrowPeak → `AccessibilityRegion.PeakType = "narrowPeak"`; the Strong/Moderate/Weak tiers had no source and were removed.
+- Roadmap 15-/18-state ChromHMM models (already embedded, F26): single-locus decode is the sourced path for `PredictChromatinState`/`AnnotateHistoneModifications`; oracle = numpy decode of the model files over all 64/32 patterns.
+
+## Audit A9 + A10 (ChromHMM learning and utilities)
+
+- **ChromHMM v1.28 source — opened** (raw.githubusercontent.com/jernst98/ChromHMM/master/edu/mit/compbio/ChromHMM/{ChromHMM,StateAnalysis,BrowserOutput,Util,NestedEliminateInitialize,Preprocessing}.java): initialisation, incremental EM, transition elimination, state ordering, enrichment and browser-file definitions. ChromHMM is GPL-3; the C# code is an independent implementation of the documented behaviour.
+- **Roadmap colormaps — opened** (egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/{colormap,labelmap}_*.tab).
+- **Oracle:** `ChromHMM.jar` v1.28 on synthetic binarized data (4 files, 4 marks, seeded generator); outputs committed under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/ChromHmmLearn/`.
+
+## Audit A26 (B15): float32 parity and callpeak
+
+- MACS3 3.1.0 (PyPI): `BedGraph.py` (float32 bedGraph values and cutoff); `PeakDetect.py`, `CallPeakUnit.py`, `PileupV2.py`, `PeakModel.py`,
+  `PairedEndTrack.py` (callpeak stages; the paired-end control sum is held in an integer). CLI `macs3 bdgpeakcall` / `callpeak` used as oracle
+  on generated data: 10 float32 cases and 21 callpeak parameter sets, all equal.
+
 ## Change History
 
+- **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
+- **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

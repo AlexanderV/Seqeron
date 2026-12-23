@@ -12,9 +12,9 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 [TestFixture]
 public class MotifFinder_EdnaFullDedup_Tests
 {
-    private const string EmbossLabels = "ATGCSWRYKMBVHDNU";
+    internal const string EmbossLabels = "ATGCSWRYKMBVHDNU";
 
-    private static readonly int[][] EmbossEdnaFull =
+    internal static readonly int[][] EmbossEdnaFull =
     {
         new[] {  5, -4, -4, -4, -4,  1,  1, -4, -4,  1, -4, -1, -1, -1, -2, -4 }, // A
         new[] { -4,  5, -4, -4, -4,  1, -4,  1,  1, -4, -1, -4, -1, -1, -2,  5 }, // T

@@ -24,8 +24,9 @@ public class PredictVariantEffectTests
         {
             // TTA (Leu) -> TTG (Leu): synonymous.
             Assert.That(AnnotationTools.PredictVariantEffect(Snp(2, "A", "G"), "TTA", 2).Effect, Is.EqualTo("Synonymous"));
-            // ATG (Met) -> ACG (Thr): missense.
-            Assert.That(AnnotationTools.PredictVariantEffect(Snp(1, "T", "C"), "ATG", 1).Effect, Is.EqualTo("Missense"));
+            // Second codon ATG (Met) -> ACG (Thr): missense; in the initiation codon it is start_lost.
+            Assert.That(AnnotationTools.PredictVariantEffect(Snp(4, "T", "C"), "ATGATG", 4).Effect, Is.EqualTo("Missense"));
+            Assert.That(AnnotationTools.PredictVariantEffect(Snp(1, "T", "C"), "ATG", 1).Effect, Is.EqualTo("StartLost"));
             // TAT (Tyr) -> TAA (Stop): nonsense.
             Assert.That(AnnotationTools.PredictVariantEffect(Snp(2, "T", "A"), "TAT", 2).Effect, Is.EqualTo("Nonsense"));
         });

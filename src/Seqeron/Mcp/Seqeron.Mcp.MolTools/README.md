@@ -2,9 +2,9 @@
 
 MCP server — **Primer/probe/CRISPR design, codon optimization, restriction analysis, thermodynamics.**
 
-Exposes **48 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **83 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test. Per-tool docs
-live under [`docs/mcp/tools/moltools/`](../../../../docs/mcp/tools/moltools) (all 48). Rollout status:
+live under [`docs/mcp/tools/moltools/`](../../../../docs/mcp/tools/moltools) (all 83). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
 
 ## Run
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.MolTools
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.MolTools"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (48)
+## Tools (83)
 
 | Tool | Description |
 |------|-------------|

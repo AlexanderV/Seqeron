@@ -95,14 +95,12 @@ Based on the literature:
 
 ## Implementation Notes
 
-The implementation uses:
-- Sliding window approach with k-mer frequency analysis
-- GC content variability as discriminating feature (centromeres have low GC variability)
-- Repeat content estimation using k-mer counting (k=15)
-- Arm ratio classification matching Levan (1964) nomenclature exactly
+Until 2026-12 `AnalyzeCentromere` scored windows by 15-mer repeat density and GC uniformity, a heuristic without a source.
+The current method and its evidence are in "Review 2026-12: CHROM-CENT-001 localisation" at the end of this file.
 
 ## Alpha-Satellite-Specific Detection (added 2026-06-24)
 
+(State of 2026-06; superseded for `AnalyzeCentromere` by the 2026-12 review below.)
 `AnalyzeCentromere` is a **generic tandem-repeat-density** heuristic — its `AlphaSatelliteContent`
 is a repeat score, not an alpha-satellite-specific measurement. The methods
 `DetectAlphaSatellite` and `FindCenpBBoxes` add **alpha-satellite-specific** detection based on
@@ -111,8 +109,8 @@ the two defining molecular signatures of human alphoid DNA, sourced below. Defau
 
 ### Sources actually retrieved this session (2026-06-24)
 
-1. **Hartley G, O'Neill RJ (2019). "Alpha satellite DNA biology: Finding function in the recesses of
-   the genome." Genes (Basel).** — retrieved via PMC.
+1. **McNulty SM, Sullivan BA (2018). "Alpha satellite DNA biology: finding function in the recesses of
+   the genome." Chromosome Res 26:115-138.** — retrieved via PMC.
    - URL fetched: https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
    - Verbatim: *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."*
    - Verbatim: the CENP-B box is *"a 17-bp sequence motif (5'-T/CTCGTTGGAAA/GCGGGA-3')"*; *"the CENP-B
@@ -151,11 +149,13 @@ the two defining molecular signatures of human alphoid DNA, sourced below. Defau
 | CENP-B box length | 17 bp | Masumoto et al. 1989 |
 | CENP-B box consensus | `YTTCGTTGGAARCGGGA` (Y=C/T, R=A/G) | Masumoto et al. 1989 (PMC4843215, PMC6121732) |
 
+(State of 2026-06; since 2026-12 monomers are recognised by homology to bundled consensus sequences, and `AlphaSatelliteConsensus` is
+the 171-bp sequence X07685.1.)
 **No consensus monomer sequence is embedded in the implementation.** Detection uses tandem-period
 self-similarity + AT-richness + CENP-B box (IUPAC) matching, so no alphoid monomer string is invented.
 The 62-bp `AlphaSatelliteConsensus` constant predates this work and remains unused by the new methods.
 
-### Residual (out of scope, before the 2026-06-24 HOR fix)
+### Residual (out of scope, before the 2026-06-24 HOR fix; since resolved)
 Higher-order repeat (HOR) structure — the organization of monomers into HOR units and the
 suprachromosomal family classification — was not modelled. `DetectAlphaSatellite` detects the
 monomer-level tandem + AT + CENP-B signal, not the HOR hierarchy.
@@ -220,6 +220,7 @@ multi-monomer HOR. Report period (monomers/unit), unit length (k×171 bp), copy 
 embedded.
 
 ### Residual after this fix (honest, data-blocked)
+(State of 2026-06; since resolved, see the reviews of 2026-12 below.)
 **Suprachromosomal-family / specific α-satellite family (J1/J2/W/…) assignment** is still out of scope:
 naming the family a HOR belongs to requires curated reference HOR libraries (chromosome-specific
 consensus HORs), which are external trained/curated data the library does not embed. The HOR
@@ -284,6 +285,7 @@ identity (≥ 60%) and (b) type it A vs B; take the HOR period from `DetectHighe
 the SF from the period + the A/B composition of one HOR unit per the rules above.
 
 ### Residual after this fix (sharpened — honest, data-blocked)
+(State of 2026-06; since 2026-12 the bundled reference resolves SF1–SF17, SF01 and SF02, only SF18 is open.)
 The bundled CC0 reference resolves **SF3** (pentameric), **SF4** (monomeric A-type) and **SF5**
 (irregular A/B), and narrows dimeric arrays to **{SF1, SF2}**. It does **NOT** separate **SF1 from
 SF2** (both dimeric with the identical A→B box pattern), nor does it tag SF3 arrays whose detected
@@ -309,3 +311,106 @@ TIGRFAM/LM22 non-redistribution rule). Callers who hold an SF-resolved consensus
 - **SF rule tightened to the documented Evidence table:** period 2 → {SF1,SF2} only when the unit is one A-type
   + one B-type monomer (J1=A·J2=B, D1=B·D2=A; McNulty & Sullivan 2018); a monomeric B-only array → Unknown
   (SF4 is A-type M1; SF5 is an irregular R1(B)/R2(A) mix).
+
+## Review 2026-12: CHROM-ALPHASAT-001 and CHROM-HOR-001 (campaign B19)
+
+Supersedes the detection rule, the HOR period search and the SF rules above.
+
+### Sources
+
+| Source | Used for |
+|--------|----------|
+| Dvorkina, Bzikadze & Pevzner 2020, doi:10.1093/bioinformatics/btaa454 | string decomposition problem |
+| StringDecomposer repository (GPL-2.0), published test read and result | comparison only; no code used |
+| McNulty & Sullivan 2018, PMC6121732 | HOR definition, monomer classes, families, A/B types |
+| T2T-CHM13v2.0 via the UCSC API (genome `hs1`, track `censat`); CC0 per the README of github.com/marbl/CHM13 | real arrays, derivation of the family monomers |
+| HumAS-HMMER `AS-SFs-hmmer3.0.290621.hmm` (no licence) | oracle for the names of the derived monomers; not bundled |
+| ENA X07685.1 (Vissel & Choo 1987) | `AlphaSatelliteConsensus` |
+
+### Numbers
+
+| Check | Result |
+|-------|--------|
+| Decomposition vs StringDecomposer on its test read (DXZ1, 12 monomers) | 557 of 557 blocks with the same monomer and strand; same total score 83967; 514 with the same coordinates, others shifted by at most 3 bp between equal-scoring alignments |
+| Identity of non-alpha DNA (7611 blocks) to the closest monomer | maximum 62.3 %, 99.9th percentile 61.0 % |
+| 211 CHM13 slices (12-20 kb): other satellites and transition regions called alpha satellite | none |
+| HOR arrays S1-S6 with one annotated family | all assigned to it |
+| HOR periods | D7Z1 6, D11Z1 5, D17Z1 16, D22Z1 8, DXZ1 12, DYZ3 34 |
+
+Scripts: `tools/review/oracles/B19/` (`monomer_decomposition.py`, `derive_sf_consensus.py`, `sf_hmm_oracle.py`,
+`alpha_satellite_oracle.py`).
+
+## Review 2026-12: CHROM-CENT-001 localisation (campaign B19)
+
+Replaces the window heuristic of `AnalyzeCentromere`.
+
+### Sources
+
+| Source | Opened | Used for |
+|--------|--------|----------|
+| Melters et al. 2013, Genome Biology 14:R10, doi:10.1186/gb-2013-14-1-r10 (CC BY 2.0) | full text (link.springer.com) | most abundant tandem repeat = candidate; shortest repeat of a span kept; comparison against a duplicated monomer |
+| quarTeT 1.3.1, `quartet/centrominer.py` and README (MIT, github.com/aaranyue/quarTeT) | source | clustering limits, gap, minimum region length, period range; run for comparison |
+| Lin et al. 2023, doi:10.1093/hr/uhad127 | search summary only (PMC is blocked) | citation of quarTeT |
+| TRF 4.09.1 (bioconda) | run only | reference output of the tandem-repeat step |
+| T2T-CHM13v2.0 (UCSC `hs1`), sequence and `censat` track; CC0 | UCSC API | validation |
+
+Quotes from Melters et al.: "In species with previously reported centromere repeats, the most abundant tandem repeat
+identified in our analysis matched the published sequence in almost every case" (38 of 43 species); "TRF sometimes predicted
+multiple tandem repeats occupying the same span within a read (with different repeat monomer lengths). In these situations we
+only retained the shortest repeat for further analysis. Very short repeats, with monomer lengths <50 bp, were also excluded".
+
+### Results on CHM13v2.0
+
+`cent_candidates_oracle.py` applies the documented rules in Python to the output of the original TRF (2 7 7 80 10 50 200 -l 3).
+First candidate, 0-based half-open:
+
+| Sequence | First candidate | Live array in censat | Share of the candidate annotated as live HOR / other alpha satellite |
+|----------|-----------------|----------------------|----------------------------------------------------------------------|
+| chr21 (whole) | 10,962,870-11,341,402 | hor_21_3 starts 10,962,853; mon_21_11 ends 11,341,385 | 89.7 % / 10.2 % |
+| chrX (whole) | 57,640,534-61,120,471 | hor_X_1 57,819,763-60,927,195 | 89.3 % / 10.7 % |
+| chrY 0-28 Mb | 10,522,144-10,888,325 | hor_Y_1 10,565,750-10,883,085; mon_Y_2 starts 10,522,174, mon_Y_3 ends 10,888,338 | 86.7 % / 13.3 % |
+| chr22:12,290,000-12,335,000 (test data) | 12,298,067-12,327,135 | mon_22_10 to mon_22_11: 12,298,066-12,327,143 | alpha satellite only |
+
+- `FindCentromereCandidates` gives the same candidates, boundaries and order: all seven on chr21 and all four on chrY 0-28 Mb
+  (one family total differs by 1 bp), and the chr22 slice. chrX was compared on 57-62 Mb.
+- The second candidate on chrY is the 125-bp satellite at 20,961,331-21,226,263 (`censat_Y_59`, 20,961,203-21,226,263).
+- With `MinPeriod` 50, as in Melters et al., the first candidates are the same.
+- CentroMiner on the same sequences ranks these regions first: chr21 9,458,552-10,962,780, which ends where the live array
+  begins; chrX 68,916-8,426,385; chrY 75,691-3,445,276. It joins arrays of all families and ranks by coverage. This is why
+  regions here are built per family and ranked by abundance.
+- Not covered: chrY 28-62.5 Mb (Yq12 heterochromatin) and the other chromosomes were not run.
+
+## Review 2026-12-23: HOR annotation, nested HORs and variants (campaign B19, item A32)
+
+### Sources
+
+| Source | Opened | Used for |
+|--------|--------|----------|
+| Gao et al. 2023, doi:10.1186/s13059-023-02900-5, with Additional file 1 (pseudocode) and Table S4; CC BY 4.0 | full text | hierarchical tandem repeat mining, HOR score, thresholds 94-99.5 %; HORs of the live arrays |
+| HiCAT program (GPL-2.0) | not read, not run | - |
+| Glunčić et al. 2024, doi:10.3390/ijms25084395 (PMC11050224), with Supplementary Figs. S2-S4 | full text | canonical and variant copies, cascading HORs; types per monomer taken from the figures |
+| Blondel et al. 2008, doi:10.1088/1742-5468/2008/10/P10008 | not re-read | Louvain method; checked with networkx |
+| Kunyavskaya et al. 2022 (HORmon) | not accessible (HTTP 429 / 403) | - |
+| T2T-CHM13v2.0 (UCSC `hs1`), CC0 | UCSC API | arrays; slice `cascade_15` = chr15:16851194-16869071 |
+
+### Numbers
+
+| Check | Result |
+|-------|--------|
+| 36 test slices, independent script `hor_mining_oracle.py` | same threshold, types, unit and repeats for the 15 slices with a HOR; none in the others |
+| Types of single monomers on chr15 against Figs. S2, S3, S4 | 97.9 % of 1589, 98.6 % of 5600, 94.6 % of 3280 agree |
+| chr15 15-mer: copies / canonical | 431 / 289 (published 429 / 279) |
+| chr15 20-mer: copies / canonical | 168 / 157 (published 164 copies) |
+| chr15 25-mer, 26-mer: canonical | 46, 14 (published 51, 14 copies) |
+| chr15 minor array | 20-mer (published 18-mer): 188 of 204 monomer pairs 20 apart are more than 94 % similar, no peak at 18 |
+
+First HOR of the 23 live arrays, units found (HiCAT Table S4):
+
+chr1 2-mer 8895 (8916); chr2 4-mer 2210 (2261); chr3 17-mer 259 (254); chr4 19-mer 624 (618); chr6 18-mer 652 (647);
+chr7 6-mer 3039 (2973); chr8 15-mer 269 (253); chr10 6-mer 935 (944); chr11 5-mer 3920 (3915); chr12 8-mer 1430 (1434);
+chr13 7-mer 1013 (1015); chr14 8-mer 1893 (1891); chr15 11-mer 317 (305); chr16 10-mer 974 (989); chr18 12-mer 1591 (1554);
+chr19 2-mer 10940 (11039); chr20 16-mer 721 (726); chr21 11-mer 161 (157); chr22 8-mer 2094 (2091); chrX 12-mer 1480 (1474).
+
+Different: chr5 (4-mer 2454; published 12-mer 607 and 4-mer 1377), chr9 (11-mer 385; published 717, and 4-mer 1881; published 1055),
+chr17 (15-mer 1277 with 16 monomers per canonical copy; published 14-mer 1282 with nested duplicates). On chr5 the coverage rule selects
+the 94 % threshold; a 12-mer appears from 96 %. Lower-ranked HORs differ more often.

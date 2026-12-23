@@ -26,7 +26,7 @@ Writes a DNA sequence to a FASTA format file. Creates a new file or overwrites a
 |-----------|------|----------|-------------|
 | `filePath` | string | Yes | File path to write FASTA output |
 | `id` | string | Yes | Sequence identifier |
-| `sequence` | string | Yes | DNA sequence |
+| `sequence` | string | Yes | DNA sequence (may be empty: a header-only record) |
 | `description` | string | No | Optional sequence description |
 | `lineWidth` | integer | No | Line width for sequence wrapping (default: 80) |
 
@@ -44,7 +44,7 @@ Writes a DNA sequence to a FASTA format file. Creates a new file or overwrites a
 |------|---------|
 | 1001 | File path cannot be null or empty |
 | 1002 | ID cannot be null or empty |
-| 1003 | Sequence cannot be null or empty |
+| 1003 | Sequence cannot be null |
 | 1004 | Line width must be at least 1 |
 | 3001 | Cannot write to file (I/O error) |
 

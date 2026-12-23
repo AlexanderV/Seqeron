@@ -38,7 +38,7 @@ public class TripletSvmDecisionValueTests
     public void TripletSvmDecisionValue_ChainedFromFeatures_MatchesClassifyTool()
     {
         // compute_triplet_features -> triplet_svm_decision_value reproduces classify_pre_mirna_triplet_svm's candidate decision value.
-        const string mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+        const string mir21 = MiRnaTestSequences.Mir21;
         var cls = AnnotationTools.ClassifyPreMiRnaTripletSvm(mir21, null, 16);
         Assert.That(cls.Found, Is.True);
         var cand = cls.Candidates[0];

@@ -18,7 +18,7 @@ Assembles input reads using a de Bruijn graph: shreds reads into their distinct 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363)
 
 ## Input Schema
 
@@ -49,6 +49,7 @@ Assembles input reads using a de Bruijn graph: shreds reads into their distinct 
 | `abyssKmerCoverage` | integer | No | engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times (default 0). |
 | `abyssBubbleLength` | integer | No | engine=abyss, ABYSS -b: pop bubbles shorter than this many bases (must exceed k); omitted = 3k, 0 = off. |
 | `abyssStrandSpecific` | boolean | No | engine=abyss, ABYSS --SS: strand-specific assembly (no reverse-complement merging). (default: false) |
+| `emulatePackagedVelvetgUnguardedRead` | boolean | No | Velvet engine: the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190; differs only for reads with an A^k stretch). Default true (the real binary); false = the published guarded text. (default: true) |
 
 ## Output Schema
 
@@ -173,7 +174,7 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 
 ### Example 1g: Read-consecutive arcs (Velvet)

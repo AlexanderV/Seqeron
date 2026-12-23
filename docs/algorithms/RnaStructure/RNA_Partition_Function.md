@@ -62,11 +62,17 @@ all-C hairpins, special-C bulge −0.9, GGUC/CUGG three-stack −4.12) stay at t
 traceback, structure evaluation and the partition function all read the same rescaled model, so
 `G ≤ MFE` and `P(MFE)` hold at every temperature.
 
-**Numerical stability.** Every inside/outside quantity of an `k`-nucleotide stretch is stored
-multiplied by `us^k`, `us = exp(1.07·MFE/(RT·n))` (ViennaRNA `pf_scale` from the MFE, `sfact = 1.07`), so
-long sequences neither overflow nor underflow; `Z` is returned as a double (+∞ beyond ≈ e^709) next to
-its finite logarithm and `G`. When single-loop Boltzmann weights themselves leave the double range
-(RT below ≈ 0.01 kcal/mol, a few Kelvin) the ensemble is the ground state (`G = MFE`, `P(MFE) = 1`).
+**Numerical range.** Every inside/outside quantity of an `k`-nucleotide stretch is stored
+multiplied by `us^k`, `us = exp(1.07·MFE/(RT·n))` (ViennaRNA `pf_scale` from the MFE, `sfact = 1.07`). The doubles
+result is accepted only if every recursion value that is mathematically positive (inside, exterior prefix and suffix,
+outside) lies in [1e−150, 1e140], so that no product or quotient the recursions form can lose a significant term;
+otherwise (e.g. an A-only run next to a long GC helix) and below 200 K the same recursions run in extended-exponent
+arithmetic (double mantissa, 64-bit block exponent, no scale; several times slower, twice the table memory). Region
+accessibility applies the same test to its two inside fills. A small `p_unpaired(i)` is summed over the loops that can
+hold `i` (the windowed read-out for one window) instead of being formed as `1 − Σ_j P(i,j)`, so it is relatively
+accurate. The special GGUC/CUGG total replaces its three stacks at every temperature, as in `CalculateFreeEnergy`; below ≈ 45 K,
+where the separate stacks would be more stable, the recursions exclude that path. `Z` is returned as a double (+∞ beyond ≈ e^709) next to
+its finite logarithm and `G`. Below 0.001 K the ground-state ensemble of 0.001 K is used (`ln Z = −G/RT`).
 
 ### 2.3 Modeling Assumptions
 
@@ -124,7 +130,7 @@ too-short input → `Z = 1`, all bases unpaired, no probabilities.
 ### 4.1 High-Level Steps
 
 1. Fold the MFE (`FillDp` + traceback) at the requested temperature; derive the scale `us`.
-2. Fill the scaled inside matrices `V, WM1, WM, W` (`FillPartitionInside`).
+2. Fill the inside matrices `V, WM1, WM, W` (`FillPartitionInside`, in doubles or extended-exponent numbers, §2.2).
 3. Fill the scaled outside matrices by decreasing span (`ComputeOutside`); `P(i,j) = V·Ōv/Z`.
 4. `G = −RT(ln Ẑ − n·ln us)`, unpaired, diversity, centroid, `P(MFE) = exp((G − E_mfe)/RT)`.
 
@@ -186,8 +192,10 @@ per exterior end, specific-heat smoothing) — the exact Boltzmann sum over `eva
 | T, lower case | read as upper-case RNA |
 | N, IUPAC, `-`, `.` | never pair |
 | `temperature ≤ 0`, NaN, ∞ | `ArgumentOutOfRangeException` |
-| very cold (< ≈ 5 K) | ground state: `G = MFE`, `P(MFE) = 1` |
+| very cold (T → 0) | ground-state ensemble (below 0.001 K that of 0.001 K): `G = MFE`, `P(MFE) = 1` for a unique ground state |
 | very long / cold | `Z = +∞`, `LogPartitionFunction` finite |
+| > 46340 nt | `ArgumentException` (the n×n tables would exceed the largest .NET array) |
+| `minLoopSize` ≥ length | open chain (no overflow for any `int`) |
 
 ### 6.2 Limitations
 

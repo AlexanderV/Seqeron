@@ -14,22 +14,22 @@ Identify conserved genomic elements from per-position conservation scores (runs 
 
 ## Description
 
-Groups per-position conservation scores by chromosome, sorts by position, and reports maximal runs of
-positions whose PhastCons is at least `threshold`. A run is broken when a gap of more than 10 bp
-appears. Each element that spans at least `minLength` positions (`end − start + 1`) is returned with
-its chromosome, inclusive `start`/`end`, and the mean PhastCons across the run as `score`.
+Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart and keep spans of at least minLength (a value filter followed by `bedtools merge -d maxGap-1`, mean score).
+No published PhastCons cut-off exists, so `threshold` is required. This is not phastCons' element prediction
+(Viterbi path of the phylo-HMM; C# `PredictConservedElements`).
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L1222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1222)
+- Source: [VariantAnnotator.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `scores` | array | Yes | — | Per-position conservation scores (PhastCons used for thresholding) |
-| `threshold` | number | No | 0.8 | PhastCons threshold for a conserved position |
-| `minLength` | integer | No | 20 | Minimum element length (positions) |
+| `threshold` | number | Yes | — | PhastCons threshold for a conserved position |
+| `minLength` | integer | No | 1 | Minimum element length (positions) |
+| `maxGap` | integer | No | 1 | Maximum distance between joined positions (1 = adjacent only) |
 
 ## Output Schema
 

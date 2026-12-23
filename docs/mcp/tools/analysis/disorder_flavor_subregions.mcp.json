@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "disorder_flavor_subregions",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictFlavorSubregionsMobiDbLite",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L718",
+  "description": "MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "disorderedRegions": {
+        "description": "Disordered regions, 0-based inclusive; default: TOP-IDP regions.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        },
+        "default": null
+      },
+      "lowComplexityMask": {
+        "description": "Per-residue low-complexity mask, same length as the sequence; default: SEG.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "boolean"
+        },
+        "default": null
+      },
+      "wholeSequence": {
+        "description": "Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.",
+        "type": "boolean",
+        "default": false
+      },
+      "release": {
+        "description": "MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).",
+        "type": "string",
+        "default": "V4"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "disorderedRegions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      },
+      "subregions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "flavor": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "flavor"
+          ]
+        }
+      }
+    },
+    "required": [
+      "disorderedRegions",
+      "subregions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Give either disorderedRegions or wholeSequence, not both"
+    },
+    {
+      "code": 1001,
+      "message": "Region outside the sequence"
+    },
+    {
+      "code": 1001,
+      "message": "Mask length differs from the sequence length"
+    },
+    {
+      "code": 1001,
+      "message": "release must be V3 or V4"
+    }
+  ],
+  "examples": [
+    {
+      "name": "alpha-synuclein, TOP-IDP regions",
+      "input": {
+        "sequence": "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA"
+      },
+      "output": {
+        "disorderedRegions": [
+          {
+            "start": 10,
+            "end": 43
+          },
+          {
+            "start": 47,
+            "end": 66
+          },
+          {
+            "start": 94,
+            "end": 139
+          }
+        ],
+        "subregions": [
+          {
+            "start": 94,
+            "end": 104,
+            "flavor": "Polyampholyte"
+          },
+          {
+            "start": 111,
+            "end": 139,
+            "flavor": "NegativePolyelectrolyte"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Short gap closed by morphology",
+      "input": {
+        "sequence": "EEEEEEEEEEEEAAAEEEEEEEEEEEE",
+        "wholeSequence": true
+      },
+      "output": {
+        "disorderedRegions": [
+          {
+            "start": 0,
+            "end": 26
+          }
+        ],
+        "subregions": [
+          {
+            "start": 0,
+            "end": 26,
+            "flavor": "NegativePolyelectrolyte"
+          }
+        ]
+      }
+    }
+  ]
+}

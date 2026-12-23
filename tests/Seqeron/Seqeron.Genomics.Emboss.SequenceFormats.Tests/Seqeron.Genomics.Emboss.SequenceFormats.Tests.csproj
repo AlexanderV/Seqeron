@@ -29,6 +29,8 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Parallelization.cs" Link="Parallelization.cs" />
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\OracleEscapes.cs" Link="Helpers\OracleEscapes.cs" />
     <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\PollCancellation.cs" Link="Unit\Alignment\PollCancellation.cs" />
+    <!-- B05 reopened (master): the metamorphic test reads the literal EDNAFULL rows of the MIT test class; compiled here as well, so its four tests also run in this project -->
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Analysis\MotifFinder_EdnaFullDedup_Tests.cs" Link="Unit\Analysis\MotifFinder_EdnaFullDedup_Tests.cs" />
   </ItemGroup>
 
   <ItemGroup>

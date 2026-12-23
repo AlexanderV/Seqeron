@@ -74,6 +74,31 @@
 
 ---
 
+### Review 2026-12-23 — sources opened and what they changed
+
+| Source | How opened | What it says |
+|---|---|---|
+| Steensma 2015, Fig. 2A | PDF at labs.dana-farber.org/ebertlab, figure viewed | The 19 genes: DNMT3A, TET2, JAK2, SF3B1, ASXL1, TP53, CBL, GNB1, BCOR, U2AF1, CREBBP, CUX1, SRSF2, MLL2, SETD2, SETDB1, GNAS, PPM1D, BCORL1 |
+| Razavi 2019, Methods (PMC7061455) and code (ndbrown6/MSK-GRAIL-TECHVAL @ 4fa6d77: `R/label_bio_source.R`, `R/update_filter.R`, `R/0_exec_config.R`, `R/0_exec_01_assay_reproducibility.R`) | WebFetch; git | Label rules, `germline_alpha = 0.15`, posterior thresholds 0.79 / 0.82 / 0.79 / 0.8, 15 `chip_genes`. The gene is not used to assign origin |
+| Same code, audit A9: `label_bio_source.R` (all labels), `delta_germ.R`, `update_filter.R` (`min_qual = 60`), `R/0_exec_02_concordance_analysis.R` (`bio_source` rebuilt with the biopsy call first; `IM-T.alt_count > 2`) | git | Order edge, low_depth, low_qual, germline, germlineish, artifact, SSV, blood, bloodish, bloodier, somatic. Germline: mean squared distance < 0.005. Artifact: `gf_recur > 0.05`, denominator = distinct patients in the table |
+| US 11,961,589 B2 (GRAIL), section VI, Fig. 13 | patents.google.com text; drawing viewed | Joint cfDNA–WBC model behind `PGTKXGDNA`; k(AF) curves |
+| Bolton 2020, Methods (author manuscript, escholarship.org/content/qt2tb9v01q) | PDF text | The 2× / 1.5× rule compares *blood with the solid tumour*; afterwards variants with gnomAD frequency > 0.005 are removed |
+| Khoury 2022 (PMC9252913) and Supplemental Table S1 (Springer ESM docx) | WebFetch; docx parsed | VAF "≥ 2% (≥4% for X-linked gene mutations in males)"; driver criteria for 55 genes |
+
+**Oracles:** `tools/review/oracles/B25/chip_razavi_labels_oracle.R` runs the original R functions (22 annotated cases and a cohort of 25 patients added for audit A9; the source rule of the analysis script is transcribed there because the script needs unpublished tables); `chip_joint_model_oracle.py` integrates the patent's double integral with scipy. Both agree with the closed form `I_z(a_w + 1, a_c + 1)` to 1e-12 when noise and truncation are absent.
+
+| cfDNA | WBC | Label (original R code) | P(AF_c ≥ k·AF_w) |
+|---|---|---|---|
+| 250/5000 | 240/5000 | blood | 0.000000000000 |
+| 250/5000 | 100/5000 | bloodier | 0.979098743076 |
+| 250/5000 | 1/5000 | somatic | 1.000000000000 |
+| 5/3000 | 0/800 | bloodish | 0.545253888452 |
+| 5/3000 | 0/3000 | somatic | 0.920907806841 |
+| 900/2000 | 480/1000 | germline | 0.000000000000 |
+| 12/4000, m = 5e-4, r = 2.5 | 2/3500, m = 2e-4, r = 1.5 | — | 0.860929932944 |
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Steensma et al. (2015)
@@ -96,8 +121,8 @@
 
 | Parameter | Value |
 |-----------|-------|
-| Canonical CHIP genes | DNMT3A, TET2, ASXL1, TP53, JAK2, SF3B1, SRSF2, PPM1D |
-| CHIP VAF threshold | 0.02 (≥ 2%) |
+| CHIP genes (Fig. 2A) | DNMT3A, TET2, JAK2, SF3B1, ASXL1, TP53, CBL, GNB1, BCOR, U2AF1, CREBBP, CUX1, SRSF2, MLL2 (= KMT2D), SETD2, SETDB1, GNAS, PPM1D, BCORL1 |
+| CHIP VAF threshold | 0.02 (≥ 2%); 0.04 for X-linked genes in males (Khoury 2022) |
 | Top-3 by prevalence | DNMT3A, TET2, ASXL1 |
 
 ### Dataset: Worked classification cases (derived from the cited definition/threshold)
@@ -110,7 +135,8 @@
 | 2 | DNMT3A | 0.01 | — | not CHIP (VAF < 0.02) | kept |
 | 3 | EGFR | 0.30 | — | not CHIP (not a CHIP gene) | kept |
 | 4 | EGFR | 0.30 | yes | n/a (gene rule) | removed (WBC-matched ⇒ CH) |
-| 5 | TP53 | 0.40 | no | CHIP candidate (driver gene) | removed (gene+VAF heuristic, rule b) |
+| 5 | TP53 | 0.40 | no data for the locus | CHIP candidate (driver gene) | removed (gene+VAF heuristic, rule b) |
+| 6 | TP53 | 0.40 | genotyped, 0 alt reads | CHIP candidate (driver gene) | kept (WBC-negative ⇒ not blood-derived) |
 
 ### Dataset: Strict matched-WBC origin calls (Bolton 2020 rule)
 
@@ -126,14 +152,14 @@
 | 6 | 0.30 | 0.40 | 40 | 2.0 | Tumor (0.40 < 2×0.30=0.60) |
 | 7 | 0.25 | 0.40 | 40 | 1.5 | Chip (0.40 ≥ 1.5×0.25=0.375); Tumor under default 2.0 |
 
-> **Note on row 5 (origin caveat).** Under a *strict matched-WBC-only* origin call (Razavi 2019), a CH-gene variant **absent** from the matched WBC would be retained as a candidate tumour variant — the matched-WBC presence test, not gene identity, is the definitive origin test, and "the exact relationship between VAF and variant origin remains unclear" (Arango-Argoty 2025). `FilterCHIP` is deliberately **conservative**: rule (b) is a labelled gene+VAF *heuristic fallback* (see `Clonal_Hematopoiesis_Filtering.md` §2.2) that removes a CH-driver-gene variant meeting VAF ≥ τ even with no WBC evidence, exactly as rows 1 and 5 show. The heuristic over-removes relative to the strict matched-WBC definition; callers who want the strict rule pass an empty/custom `chipGenes` panel so only matched-WBC subtraction applies. The earlier "kept" entry for row 5 contradicted both row 1 and the documented contract and was corrected on 2026-06-16.
+> **Note on row 5 (origin caveat).** Under a *strict matched-WBC-only* origin call (Razavi 2019), a CH-gene variant **absent** from the matched WBC would be retained as a candidate tumour variant — the matched-WBC presence test, not gene identity, is the definitive origin test, and "the exact relationship between VAF and variant origin remains unclear" (Arango-Argoty 2025). `FilterCHIP` is deliberately **conservative**: rule (b) is a labelled gene+VAF *heuristic fallback* (see `Clonal_Hematopoiesis_Filtering.md` §2.2) that removes a CH-driver-gene variant meeting VAF ≥ τ even with no WBC evidence, exactly as rows 1 and 5 show. Since 2026-12-23 it does so only when the WBC has no data for the locus (row 6); a WBC-negative genotype settles the origin. `CallCfDnaVariantOrigin` applies the Razavi 2019 procedure itself. The earlier "kept" entry for row 5 contradicted both row 1 and the documented contract and was corrected on 2026-06-16.
 
 ---
 
 ## Assumptions
 
-1. **ASSUMPTION: Canonical default gene set** — When the caller does not supply a CHIP-gene panel, the default is the source-cited set {DNMT3A, TET2, ASXL1, TP53, JAK2, SF3B1, SRSF2, PPM1D} (Steensma 2015 Fig 2A; Genovese 2014). This is a *labeled* canonical set, not an invented value; callers may override it. Gene-symbol comparison is case-insensitive (HGNC symbols are upper-case).
-2. **ASSUMPTION: Matched-WBC presence test** — "Present in matched WBC" is decided by `IsVariantDetected` style alt-read evidence at the same locus (≥ 1 alt read), matching the repository's existing MRD detection convention (Wan 2020) and the matched-WBC subtraction principle (Razavi 2019). The exact universal alt-read cutoff is assay-specific and is configurable.
+1. **ASSUMPTION: Canonical default gene set** — When the caller does not supply a CHIP-gene panel, the default is the complete list of Steensma 2015 Fig. 2A. Callers may override it. Gene-symbol comparison is case-insensitive (HGNC symbols are upper-case).
+2. **ASSUMPTION: Matched-WBC presence test** — "Present in matched WBC" is decided by `IsVariantDetected` style alt-read evidence at the same locus (≥ 1 alt read), matching the repository's existing MRD detection convention. It applies to `FilterCHIP` only. The exact universal alt-read cutoff is assay-specific and is configurable.
 
 ---
 
@@ -162,6 +188,8 @@
 4. Arango-Argoty G, et al. (2025). An artificial intelligence-based model for prediction of clonal hematopoiesis variants in cell-free DNA samples. *NPJ Precis Oncol* 9:147. https://doi.org/10.1038/s41698-025-00921-w (PMC12092662)
 5. Wan JCM, Heider K, Gale D, et al. (2020). ctDNA monitoring using patient-specific sequencing and integration of variant reads. *Sci Transl Med* 12(548):eaaz8084. https://doi.org/10.1126/scitranslmed.aaz8084
 6. Bolton KL, Ptashkin RN, Gao T, et al. (2020). Cancer therapy shapes the fitness landscape of clonal hematopoiesis. *Nat Genet* 52(11):1219–1226. https://doi.org/10.1038/s41588-020-00710-0 (PMC7891089)
+7. GRAIL, Inc. (2024). Models for targeted sequencing. US Patent 11,961,589 B2. https://patents.google.com/patent/US11961589B2/en
+8. Khoury JD, Solary E, Abla O, et al. (2022). The 5th edition of the World Health Organization Classification of Haematolymphoid Tumours. *Leukemia* 36:1703–1719. https://doi.org/10.1038/s41375-022-01613-1 (PMC9252913)
 
 ---
 
@@ -169,3 +197,4 @@
 
 - **2026-06-15**: Initial documentation.
 - **2026-06-23**: Added Bolton et al. (2020) strict matched-WBC origin rule (WBC VAF ≥ 2%, ≥ 10 reads, ≥ 2×/1.5× tumour VAF) for the new `CallVariantOrigin` method; added the strict-origin dataset and MUST tests 6b–6d.
+- **2026-12-23** (review B25): default panel completed to the 19 genes of Steensma 2015 Fig. 2A; WBC-negative genotypes stop the gene+VAF fallback; Bolton 2020 rule restricted to tumour biopsies and completed with the gnomAD filter; Razavi 2019 plasma origin procedure and joint model added; WHO 2022 thresholds and driver criteria added.

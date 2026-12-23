@@ -5,7 +5,7 @@
 **Algorithm:** Methylation Site Detection, Context Classification (CpG/CHG/CHH), Methylation Profile
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -103,6 +103,24 @@
 |----|-----------|-------------|------------------|-------|
 | C1 | Non-ACGT in context | `GetMethylationContext("CNG",0)` (N not in {A,C,T}) | None | [1] |
 | C2 | Index out of range | `GetMethylationContext("ACGT",10)` | None | contract |
+
+### 4.4 Added in the B15 review (2026-12-23) — oracle-locked
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| R1 | `GetMethylationContext` / `FindMethylationSites` top strand vs Bismark `methylation_call` (CT) on 400 random A/C/G/T/N sequences | every position equal (Z/X/H → CpG/CHG/CHH; U, `.` → none) | Bismark v0.24.2 source, run unmodified; `bismark_context_oracle.tsv` |
+| R2 | reverse-strand classification vs Bismark GA branch (same corpus) | every position ≥ 2 equal | same |
+| R3 | reverse-strand context at i = forward context of the reverse complement at L−1−i (all positions) | equal | INV-07 |
+| R4 | `FindMethylationSites("CGACAGCAA", true)` | CpG+@0 `CGA`, CpG−@1 `CG`, CHG+@3 `CAG`, CHG−@5 `CTG`, CHH+@6 `CAA` | Bismark rules, hand-derived |
+| R5 | default overload stays top-strand only; edge cases (`CG` terminal reverse CpG, `AG` incomplete, `N` upstream, non-C) | as listed | [2] |
+| R6 | Schultz text example 90/100 and 1/2 | CpG level 91/102 | [4] |
+| R7 | binomial gate: 1/100 and 50/100 at background 0.01 | level 0.25, 1 methylated CpG (ungated 0.255) | [4] Box 1; scipy `binom.sf` |
+| R8 | untestable sites (no methylated read / no coverage), empty input | level 0 | [4] |
+| R9 | 250 random profiles vs scipy `binom.sf` + `false_discovery_control` per context | global/CpG/CHG/CHH to 1e-12, CpG counts exact | `methylation_profile_binomial_oracle.tsv` |
+| R10 | invalid sites (level NaN/<0/>1, coverage <0), `nonConversionRate` ∉ [0,1], `fdr` ∉ (0,1], null | `ArgumentOutOfRangeException` / `ArgumentNullException` | INV-04 |
+| R11 | `StatisticsHelper.BenjaminiHochbergAdjust` vs scipy | exact | Benjamini & Hochberg 1995 |
+
+Targeted MCP tests: `find_methylation_sites` with `includeReverseStrand`, `methylation_profile` with `nonConversionRate`, level outside [0,1].
 
 ---
 
@@ -212,10 +230,11 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Sequence-only sites carry MethylationLevel/Coverage = 0 (no bisulfite data) | `FindMethylationSites` default values |
-| 2 | `MethylatedCpGSites` uses a descriptive 0.5 fractional cutoff (Schultz recommends a binomial test) | profile count field only; does not affect continuous levels |
+| 2 | `MethylatedCpGSites` uses a descriptive 0.5 fractional cutoff (Schultz recommends a binomial test) — single-argument overload only; the `nonConversionRate` overload implements the binomial test | profile count field only; does not affect continuous levels |
 
 ---
 
 ## 7. Open Questions / Decisions
 
 1. Registry lists the profile method as `CalculateMethylationProfile`; the implemented/established name is `GenerateMethylationProfile` (used by MCP tools and prior tests). Decision: keep `GenerateMethylationProfile` for API stability; documented here and in the Processing Registry note.
+2. Declared-not-implemented items of the review (2026-12): estimating the non-conversion rate from a control region and merging the two strands of a symmetric CpG (optionally CAG/CTG) into one unit are implemented in EPIGEN-BISULF-001 (`EstimateNonConversionRate`, `MergeStrands`; methylpy and Bismark `coverage2cytosine` oracles) and are no longer open here.

@@ -2,39 +2,203 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "predict_g_bands",
   "serverName": "Chromosome",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.PredictGBands",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1230",
-  "description": "Predict a cytogenetic G-band pattern from sequence GC content (gpos100/gpos50/gneg, simplified).",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.CytogeneticBands.cs#L72",
+  "description": "Predict the G-band pattern of a chromosome: a position is dark where the GC content of a local window is lower than that of a regional window (Niimura & Gojobori 2002). Stains are gpos100/75/50/25, gneg and acen; bands are numbered outwards from the given centromere. Needs megabases of sequence with the default windows.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "chromosomeName": { "type": "string", "minLength": 1 },
-      "sequence": { "type": "string", "minLength": 1 },
-      "bandSize": { "type": "integer", "default": 5000000, "exclusiveMinimum": 0 },
-      "darkBandGcThreshold": { "type": "number", "default": 0.37 },
-      "lightBandGcThreshold": { "type": "number", "default": 0.45 }
+      "chromosomeName": {
+        "type": "string",
+        "minLength": 1
+      },
+      "sequence": {
+        "type": "string",
+        "minLength": 1
+      },
+      "centromereStart": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null,
+        "minimum": 0
+      },
+      "centromereEnd": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null,
+        "minimum": 0
+      },
+      "localWindow": {
+        "type": "integer",
+        "default": 2500000,
+        "exclusiveMinimum": 0
+      },
+      "regionalWindow": {
+        "type": "integer",
+        "default": 9300000,
+        "exclusiveMinimum": 0
+      },
+      "step": {
+        "type": "integer",
+        "default": 10000,
+        "exclusiveMinimum": 0
+      }
     },
-    "required": ["chromosomeName", "sequence"]
+    "required": [
+      "chromosomeName",
+      "sequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "name": { "type": "string" }, "stain": { "type": "string" }, "gcContent": { "type": "number" }, "geneDensity": { "type": "number" } }, "required": ["chromosome", "start", "end", "name", "stain", "gcContent", "geneDensity"] } }
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "stain": {
+              "type": "string",
+              "enum": [
+                "gpos100",
+                "gpos75",
+                "gpos50",
+                "gpos25",
+                "gneg",
+                "acen"
+              ]
+            },
+            "gcContent": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "\"NaN\" for a centromere without A/C/G/T."
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "name",
+            "stain",
+            "gcContent"
+          ]
+        }
+      }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" },
-    { "code": 1002, "message": "Chromosome name cannot be null or empty" },
-    { "code": 1003, "message": "Band size must be positive" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Chromosome name cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "Window, step or centromere out of range"
+    },
+    {
+      "code": 1004,
+      "message": "A centromere end needs a centromere start"
+    }
   ],
   "examples": [
     {
-      "name": "AT then GC (bandSize 10)",
-      "input": { "chromosomeName": "chr1", "sequence": "ATATATATATGCGCGCGCGC", "bandSize": 10 },
-      "output": { "items": [ { "name": "chr1p1", "stain": "gpos100", "gcContent": 0.0, "start": 0, "end": 9 }, { "name": "chr1q1", "stain": "gneg", "gcContent": 1.0, "start": 10, "end": 19 } ] }
+      "name": "Two arms with small windows",
+      "input": {
+        "chromosomeName": "1",
+        "sequence": "ATATATATATGCGCGCGCGCNNNNGCGCGCGCGCATATATATAT",
+        "centromereStart": 20,
+        "centromereEnd": 24,
+        "localWindow": 4,
+        "regionalWindow": 12,
+        "step": 2
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "end": 4,
+            "name": "1p3",
+            "stain": "gneg",
+            "gcContent": 0.0
+          },
+          {
+            "chromosome": "1",
+            "start": 4,
+            "end": 10,
+            "name": "1p2",
+            "stain": "gpos100",
+            "gcContent": 0.0
+          },
+          {
+            "chromosome": "1",
+            "start": 10,
+            "end": 20,
+            "name": "1p1",
+            "stain": "gneg",
+            "gcContent": 1.0
+          },
+          {
+            "chromosome": "1",
+            "start": 20,
+            "end": 24,
+            "name": "1cen",
+            "stain": "acen",
+            "gcContent": "NaN"
+          },
+          {
+            "chromosome": "1",
+            "start": 24,
+            "end": 34,
+            "name": "1q1",
+            "stain": "gneg",
+            "gcContent": 1.0
+          },
+          {
+            "chromosome": "1",
+            "start": 34,
+            "end": 40,
+            "name": "1q2",
+            "stain": "gpos100",
+            "gcContent": 0.0
+          },
+          {
+            "chromosome": "1",
+            "start": 40,
+            "end": 44,
+            "name": "1q3",
+            "stain": "gneg",
+            "gcContent": 0.0
+          }
+        ]
+      }
     }
   ]
 }

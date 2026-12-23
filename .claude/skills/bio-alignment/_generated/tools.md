@@ -6,15 +6,22 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `abyss_adj_list` | Alignment | `SequenceAssembler.AbyssAdjList` | [doc](../../../../docs/mcp/tools/alignment/abyss_adj_list.md) |
 | `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_convert_graph` | Alignment | `SequenceAssembler.ConvertAbyssGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_convert_graph.md) |
 | `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
 | `abyss_filter_graph` | Alignment | `SequenceAssembler.AbyssFilterGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_filter_graph.md) |
 | `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_map` | Alignment | `SequenceAssembler.AbyssMap` | [doc](../../../../docs/mcp/tools/alignment/abyss_map.md) |
+| `abyss_merge_contigs` | Alignment | `SequenceAssembler.AbyssMergeContigs` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_contigs.md) |
 | `abyss_merge_paths` | Alignment | `SequenceAssembler.AbyssMergePaths` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_overlap` | Alignment | `SequenceAssembler.AbyssOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_overlap.md) |
 | `abyss_path_consensus` | Alignment | `SequenceAssembler.AbyssPathConsensus` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_consensus.md) |
 | `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pe` | Alignment | `SequenceAssembler.AbyssPe` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
+| `abyss_simple_graph` | Alignment | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_simple_graph.md) |
 | `align_gap_profile` | Alignment | `SequenceAligner.GlobalAlignAffine(GapScoreProfile)` | [doc](../../../../docs/mcp/tools/alignment/align_gap_profile.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
@@ -40,6 +47,7 @@
 | `build_scaffold_links` | Alignment | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | Alignment | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | Alignment | `SequenceAssembler.BundleMateEdges` | [doc](../../../../docs/mcp/tools/alignment/bundle_mate_edges.md) |
+| `bwa_mem` | Alignment | `BwaMemIndex.AlignSingleEnd` | [doc](../../../../docs/mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | Alignment | `SequenceAssembler.CalculateCoverage` | [doc](../../../../docs/mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | Alignment | `SequenceAssembler.CleanStringGraph` | [doc](../../../../docs/mcp/tools/alignment/clean_string_graph.md) |
 | `codon_aligner` | Alignment | `CodonAligner.Align` | [doc](../../../../docs/mcp/tools/alignment/codon_aligner.md) |

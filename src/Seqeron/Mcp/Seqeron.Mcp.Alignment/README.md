@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **130 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **138 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (130)
+## Tools (138)
 
 | Tool | Description |
 |------|-------------|
@@ -29,8 +29,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `estimate_spades_pair_info` | SPAdes `PairInfoCount` stage on the final assembly graph: per paired-end library the mates are mapped on the edges (`BasicSequenceMapper`), the insert size is estimated from the pairs on one edge of length >= max(`min_edge_length_for_is_count`, N50) (mean/deviation, median/MAD, 80 % interval, histogram = `final.lib_data`) and the raw paired index (`LatePairedIndexFiller`, `raw_filter_threshold`, conjugate points) is returned; verified against the insert size block of real spades 3.15.5. |
 | `estimate_spades_distances` | SPAdes `DistanceEstimation` on the result of `estimate_spades_pair_info`: clustered paired index over graph path lengths, `PairInfoImprover`, and the scaffolding index (`SmoothingDistanceEstimator`). |
 | `estimate_spades_paths` | SPAdes `RepeatResolution` (PathExtend) on the result of `estimate_spades_distances`: `SimpleExtender` / `ScaffoldingPathExtender` per library, overlap removal, polishing, `contigs.fasta` and `scaffolds.fasta` (opt-in; incl. high-quality mate-pairs). |
-| `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation, optional pre-cleaning). |
-| `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`, optional pre-cleaning). |
+| `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation; defaults = `velvetg`). |
+| `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`; defaults = `velvetg`). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
 | `assemble_string_graph` | Assembles reads with a string graph. Default layout `sga`: the real SGA pipeline (preprocess, overlap, assemble 0.10.15; contig order, strand, `contig-N` ids and `-variants.fa` of the real program); layout `compact-unitig` (single-strand, gapped, or on request): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), tip and bubble removal, unitig layout with majority-vote consensus. |
 | `assembly_stats` | Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs. |
@@ -145,6 +145,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `blast_karlin_p_to_e` | `BLAST_KarlinPtoE`: E = -ln(1 - p) with the BLAST_Log1p series. |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
 | `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ; `heuristic = true` selects the Bowtie 2 seed-extension search. |
+| `bwa_mem` | bwa 0.7.17 `mem`, single and paired end: SAM records (CIGAR, MD, NM, AS, XS, SA, XA, flags, pair MAPQ), `-x pacbio/ont2d/intractg`. |
 | `align_read_pair` | Aligns a read pair with the Bowtie 2 paired-end heuristic: mate rescue in the -I/-X window, concordant / discordant / unpaired selection, pair MAPQ, TLEN, SAM flags. |
 | `align_read_multi` | Aligns one read with the Bowtie 2 heuristic search and returns every SAM record of `-k N` / `-a` (flag 256 for secondary records, MAPQ 255, `XS`, `XM/XO/XG/NM`, `MD:Z`, `ZS`), `-N 1` seed mismatches, `--dpad`, up-front flags. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |

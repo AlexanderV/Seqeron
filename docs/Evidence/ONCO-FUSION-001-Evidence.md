@@ -25,9 +25,10 @@
    (junction reads + spanning frags) is **2**, and at least one junction read is required to use it.
 3. **min_spanning_frags_only default:** `my $MIN_SPANNING_FRAGS_ONLY = 5;` Help text: "minimum number of
    rna-seq fragments required as fusion evidence if there are no junction reads". So when there are
-   **zero** junction (split) reads, **5** spanning (discordant) fragments are required.
+   **zero** junction (split) reads, **5** spanning (discordant) fragments are required. (The junction-read minimum of point 1 applies as
+   well: see the review below. At the defaults a candidate without junction reads is dropped.)
 4. **min_FFPM default:** `my $MIN_FFPM = 0.1;` (fusion fragments per million RNA-seq fragments) — abundance
-   normalization filter; recorded for completeness, not used by the rule-based count threshold.
+   normalization filter; applied when the caller gives the fragment total (`FusionFilterOptions.TotalRnaSeqFragments`).
 5. **Support is counted as a sum of two evidence classes:** "fusion support = ( # junction_reads +
    # spanning_frags )" — junction reads (split reads crossing the breakpoint) plus spanning fragments
    (discordant pairs that bracket the breakpoint).
@@ -131,9 +132,10 @@ Evol 16(4):512–524; Lodish, Molecular Cell Biology 6th ed. p.121)
 
 ### From STAR-Fusion source
 
-1. **No junction reads:** if a candidate has zero junction (split) reads, the ordinary `min_sum_frags = 2`
-   rule does not apply; instead `min_spanning_frags_only = 5` discordant fragments are required. A
-   candidate with only 1–4 discordant fragments and no split reads is filtered out (likely artifact).
+1. **No junction reads:** `remove_fusions_with_insufficient_support` drops a candidate below `min_junction_reads = 1` unless
+   `fusion_has_junction_reads_exception` lists the pair. With the exception, or with `--min_junction_reads 0`, at least
+   `min_spanning_frags_only = 5` discordant fragments are required besides `min_sum_frags`. (Corrected in the review 2026-09;
+   the first version said that the junction-read minimum is not applied to such candidates.)
 2. **Low supporting read count:** candidates below the support thresholds are not reported (controls the
    false-positive rate from low-evidence chimeras).
 
@@ -164,10 +166,10 @@ directly from the cited rules; each expected call below is derived from the thre
 | Candidate | gene5p | gene3p | split1 | split2 | discordant | Total | Junction(=split1+split2) | Expected |
 |-----------|--------|--------|--------|--------|-----------|-------|--------------------------|----------|
 | C1 EML4-ALK | EML4 | ALK | 3 | 2 | 4 | 9 | 5 | DETECTED (junc≥1, sum≥2) |
-| C2 low-junc | BCR | ABL1 | 1 | 0 | 0 | 1 | 1 | DETECTED (junc≥1, sum=... see note) |
+| C2 low-junc | BCR | ABL1 | 1 | 0 | 0 | 1 | 1 | REJECTED (sum=1<2) |
 | C3 junc=1,sum=2 | TMPRSS2 | ERG | 1 | 0 | 1 | 2 | 1 | DETECTED (junc≥1, sum=2) |
-| C4 spanning-only pass | CD74 | ROS1 | 0 | 0 | 5 | 5 | 0 | DETECTED (no junc, span=5≥5) |
-| C5 spanning-only fail | NCOA4 | RET | 0 | 0 | 4 | 4 | 0 | REJECTED (no junc, span=4<5) |
+| C4 spanning-only pass | CD74 | ROS1 | 0 | 0 | 5 | 5 | 0 | REJECTED at the defaults (0 < 1 junction read); DETECTED with `MinJunctionReads` = 0 (span=5≥5) |
+| C5 spanning-only fail | NCOA4 | RET | 0 | 0 | 4 | 4 | 0 | REJECTED, also with `MinJunctionReads` = 0 (span=4<5) |
 | C6 sum<2 | KIF5B | RET | 1 | 0 | 0 | 1 | 1 | REJECTED (junc≥1 but sum=1<2) |
 | C7 same gene | ALK | ALK | 5 | 5 | 5 | 15 | 10 | REJECTED (gene5p==gene3p) |
 
@@ -199,10 +201,11 @@ partner's coding-start phase so codons remain in phase.
    chimeric reads from a BAM is `FindChimericReads` (a separate read-extraction method, out of the
    canonical-threshold scope); the formally defined, source-backed decision rule operates on the counts.
 
-2. **ASSUMPTION: In-frame uses coding-base phase, not stop-codon scanning** — The unit computes in-frame
-   status from codon phase ((5pCodingBases - 3pStartPhase) mod 3 == 0) per the exon-phase rule, but does
-   not scan the spliced transcript for premature stop codons (Arriba's "stop-codon" value). Stop-codon
-   detection requires transcript reconstruction (ONCO-FUSION-003 scope). Out of scope here; documented.
+2. **ASSUMPTION (without a peptide only): sites and coding-base counts stand for the peptide** — Arriba derives the frame from
+   the assembled peptide. When the caller gives it (`FusionCandidate.FusionPeptide`), `is_in_frame` is applied, `stop-codon`
+   included. Without it the breakpoint sites and the numbers of coding bases decide, and the phase condition
+   ((5pCodingBases - 3pStartPhase) mod 3 == 0) is the last step. A stop codon that the junction itself creates, or a variant in
+   the transcript, is visible only in the peptide.
 
 ---
 
@@ -210,18 +213,18 @@ partner's coding-start phase so codons remain in phase.
 
 1. **MUST Test:** A candidate with ≥1 junction read AND total support ≥2 is DETECTED — Evidence:
    STAR-Fusion `MIN_JUNCTION_READS=1`, `MIN_SUM_FRAGS=2`.
-2. **MUST Test:** A candidate with 0 junction reads is DETECTED only if discordant fragments ≥5; 4 is
-   rejected — Evidence: STAR-Fusion `MIN_SPANNING_FRAGS_ONLY=5`.
+2. **MUST Test:** A candidate with 0 junction reads is REJECTED at the defaults; with `MinJunctionReads` = 0 it is DETECTED
+   only if discordant fragments ≥5; 4 is rejected — Evidence: STAR-Fusion `MIN_JUNCTION_READS=1`, `MIN_SPANNING_FRAGS_ONLY=5`.
 3. **MUST Test:** A candidate with junction=1 but total support=1 (<2) is REJECTED — Evidence:
    `MIN_SUM_FRAGS=2`.
 4. **MUST Test:** total support = split_reads1 + split_reads2 + discordant_mates — Evidence: Arriba output
    spec.
 5. **MUST Test:** gene5p == gene3p candidate is REJECTED (invariant gene5p ≠ gene3p) — Evidence: Registry
    invariant + fusion nomenclature.
-6. **MUST Test:** in-frame iff (5' coding bases − 3' start phase) mod 3 == 0 — Evidence: exon-phase rule /
-   modulo-3 reading frame.
-7. **SHOULD Test:** results ordered by descending total support (most-supported fusions first) — Rationale:
-   STAR-Fusion scores "according to the abundance of fusion-supporting reads".
+6. **MUST Test:** `IsInFrame` ⇔ (5' coding bases − 3' start phase) mod 3 == 0 — Evidence: exon-phase rule /
+   modulo-3 reading frame. The reported frame follows `is_in_frame` and the site rules (review below).
+7. **SHOULD Test:** results in the order of the last STAR-Fusion stage (4J + S descending, or J descending after the RT-artifact
+   filter) — Rationale: `score_fusion`, `promiscuity_filter.pl`, `filter_likely_RT_artifacts.pl`.
 8. **SHOULD Test:** null input → ArgumentNullException; negative counts → ArgumentException — Rationale:
    input validation consistent with sibling OncologyAnalyzer methods.
 9. **COULD Test:** custom thresholds override the defaults — Rationale: STAR-Fusion exposes these as CLI
@@ -252,3 +255,198 @@ partner's coding-start phase so codons remain in phase.
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12**: Review 2026-09 (B23): sections below added; statements above about candidates without junction reads, the frame rule and the order corrected.
+
+
+---
+
+## Review 2026-09 (B23) — original source code opened and executed
+
+**Opened (raw.githubusercontent.com, neutral User-Agent):** `STAR-Fusion/STAR-Fusion/master/STAR-Fusion` (v1.15.2 driver),
+`.../util/STAR-Fusion.filter` (`remove_fusions_with_insufficient_support`, `score_fusion`, `sort_fusions`),
+`FusionFilter/FusionFilter/master/util/promiscuity_filter.pl`, `.../util/blast_filter.pl`, `.../blast_and_promiscuity_filter.pl`,
+`STAR-Fusion/util/filter_by_min_FFPM.pl`, `util/incorporate_FFPM_into_final_report.pl`;
+`suhrig/arriba/master/source/{annotate_protein_domains.cpp, filter_proximal_read_through.cpp, filter_marginal_read_through.cpp,
+filter_min_support.cpp, filter_short_anchor.cpp, filter_homologs.cpp, common.hpp, output_fusions.cpp}` and the wiki pages
+`05-Output-files`, `07-Command-line-options`, `11-Internal-algorithm`. `AnnotFilterRule.pm` was initially recorded as not obtainable; this was wrong: it is
+publicly served at `https://data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/AnnotFilterRule.pm` (unversioned, byte-identical to `AnnotFilterRule.Dec152026.pm`, md5 cdc56bb7237c33e40e3dd6a938d9bb80; see F22).
+
+**Findings.** (1) STAR-Fusion.filter applies, in order: `J+S < min_sum` drop; non-ref splice `J < 3` drop; `J < min_J` drop unless
+`fusion_has_junction_reads_exception`; `J < 0.5 && S < min_spanning_frags_only` drop. The driver passes `--min_junction_reads 1`, so at defaults
+J = 0 never survives; MIN_SPANNING_FRAGS_ONLY = 5 acts only with min_junction_reads = 0. (2) Ranking is `score = 4J + S`, x0.5 for a non-reference
+splice. (3) FFPM = sprintf("%.4f", J/N*1e6) + sprintf("%.4f", S/N*1e6), kept if >= 0.1 and only when N > 0. (4) Promiscuity: partners counted over
+both orientations; genes with > 10 partners lose pairs below 20 % of the best partner support (`%.1f`), then any remaining promiscuous pair
+(re-counted per 100 kb locus when gene spans exist). (5) Arriba reading frame is peptide based (`is_in_frame`); `stop-codon` exists;
+`.` when the 5' breakpoint has no coding exon. (6) Arriba `min_support`, `read_through` (-R 10000), `marginal_read_through` as ported.
+
+**Numerical confirmation.** `is_in_frame` copied verbatim into a C++ harness (g++), 69 random peptides: 36 in-frame, 15 out-of-frame, 7 stop-codon,
+12 `.`; the Arriba expressions of `is_read_through`, `breakpoint_overlaps_both_genes`, `filter_marginal_read_through` (float constants kept) and
+`filter_min_support` / `filter_proximal_read_through` compiled likewise (60 + 50 vectors). The Perl subs of STAR-Fusion.filter / promiscuity_filter.pl
+were extracted and executed (perl 5.38) on 60 candidates with three parameter sets (38, 39, 1 survivors). FFPM: perl gives 0.6666 for J=1,S=1,N=3e6
+(rounded terms) and 2.5 for J=3,S=2,N=2e6. All vectors are embedded in `OncologyAnalyzer_DetectFusions_Reference_Tests.cs`.
+
+### Audit round 1, WP1 (A1-1, A1-2, A1-5) — F22-F24
+
+- **F22 (A1-2):** `fusion_has_junction_reads_exception` of the live CTAT `AnnotFilterRule.pm` (fetched with a neutral User-Agent) is `^IGH.*--CRLF2$` or `^CRLF2--IGH`. Now built in (`HasJunctionReadsException`); `FusionFilterOptions.JunctionReadsException` is an override (null = built-in).
+- **F23 (A1-1):** fifth rule of `remove_fusions_with_insufficient_support`: `$S < 0.5 && $REQUIRE_LDAS && $fusion->{ldas} !~ /YES/i` (driver default `--require_LDAS 1`; `--max_sensitivity` sets 0). Added `FusionCandidate.LargeAnchorSupport` (bool?) and `FusionFilterOptions.RequireLdas` (default true). An absent value is not `YES`, so J>0, S=0 candidates without LDAS are dropped, exactly as the tool; behaviour change for callers that supplied no LDAS.
+- **F24 (A1-5):** `select_highest_scoring_fusion_per_breakpoint` (key `brkptA^^^brkptB`) and `sort_fusions` tie-break (`reverse sort`: breakpoints descending, then fusion name, genes ascending; no total-support tie-break) implemented; `FusionCandidate.LeftBreakpoint/RightBreakpoint`, `FusionFilterOptions.SingleFusionPerBreakpoint` (default true).
+- **Oracle:** the Perl subs (verbatim from `STAR-Fusion.filter`, perl 5.38.2) with the real `AnnotFilterRule.pm`, including the LDAS column, on 3 x 40 random candidates x 6 parameter sets (18 ordered outputs with scores); C# identical. Locked in `OncologyAnalyzer_DetectFusions_Reference_Tests`.
+
+### Audit round 1, WP2 (A1-3, A1-4, A1-8 order) — F25-F27
+
+Sources opened (neutral User-Agent): `AnnotFilterRule.Dec152026.pm` (data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB, 3534 bytes; the unversioned `AnnotFilterRule.pm` URL returned "404: Not Found" this time, the versioned file is the current release), `FusionFilter/util/filter_by_annotation_rules.pl`, `STAR-Fusion/util/filter_likely_RT_artifacts.pl`, `util/append_breakpoint_junction_info.pl` (dinucleotide `?` when there are no breakpoint reads), the `STAR-Fusion` driver (stage order), `FusionFilter/util/blast_filter.pl` and `promiscuity_filter.pl` (their own sorts), `incorporate_FFPM_into_final_report.pl`, `filter_by_min_FFPM.pl`.
+- **F25 (A1-3):** `AnnotFilterRule::examine_fusion_prediction` ported (`ExamineFusionPrediction`): Perl truthiness of `annots`, free-pass substring tags return 0 at once, red-herring list, `chrM:` (case-insensitive) on either breakpoint, `HLA` in the name, `^IG[HKVL]` on both `split(/--/)` genes; reasons joined by `"; "`. `FusionFilterOptions.ApplyAnnotationFilter` (default true, as the STAR-Fusion driver), `FusionCandidate.Annotations`.
+- **F26 (A1-4):** `filter_likely_RT_artifacts.pl` ported (`FilterLikelyRtArtifacts`): `reverse sort` by JunctionReadCount, pass conditions, `%failed`/`%passed` semantics; `ApplyRtArtifactFilter` (default true), `FusionCandidate.LeftBreakDinuc/RightBreakDinuc`. Absent dinucleotides: the Perl column always exists (`?` for no junction reads, which fails); the stage is skipped when no candidate carries both, a lone candidate without them is kept.
+- **F27 (A1-8 order):** the driver order is STAR-Fusion.filter (sort, support, per-breakpoint, [EM/merge: open]), blast_filter (own sort, paralog), promiscuity_filter (own sort), FFPM column, annotation filter, RT-artifact filter, min_FFPM. `min_FFPM` moved after the annotation/RT filters (it was applied with promiscuity), and the final order is no longer `sort_fusions` but that of the last reordering stage (promiscuity_filter sort 4J+S/name without the non-reference penalty; J descending after the RT filter). Two `blast_filter.pl`/`promiscuity_filter.pl` sorts differ from `sort_fusions` (no 0.5 penalty; blast uses J+S for non-reference splices).
+- **Oracle:** the real Perl executed (perl 5.38.2): `examine_fusion_prediction` from the Dec152026 module on 60 random (name, annots, breakpoints) cases (including undef, "0", `chrm:`), the main loop of `filter_likely_RT_artifacts.pl` on 8 x 14 random rows, and the whole chain (STAR-Fusion.filter subs, blast_filter sort, promiscuity subs, FFPM, annotation filter, RT loop, min_FFPM) on 4 x 45 random candidates x 6 parameter sets (24 ordered outputs with FFPM). C# identical. Locked in `OncologyAnalyzer_DetectFusions_Reference_Tests`.
+- Remaining for the order to be fully identical to the driver: A1-6 (merge_neighboring_nonref_splice), A1-7 (EM, est_J/est_S and remove_minor_nonref_isoforms), A1-10 (blast alternate-partner logic).
+
+### Audit round 1, WP3 (A1-6, A1-10) — F28-F30
+
+Sources opened (neutral User-Agent, local clones under the review scratchpad): `STAR-Fusion/util/STAR-Fusion.filter` (`main`, `merge_neighboring_nonref_splice`, `fusions_within_range`, `merge_fusions`, `score_fusion`, `sort_fusions`), `FusionFilter/util/blast_filter.pl` (main loop, `examine_seq_similarity`), `FusionFilter/lib/Gene_overlap_check.pm` (`are_genes_overlapping`), `lib/TiedHash.pm` (the `blast_pairs.idx` store), `util/promiscuity_filter.pl` (`reassess_loci_count`).
+- **F28 (A1-6):** `merge_neighboring_nonref_splice` / `merge_fusions` ported (`MergeNeighboringNonRefSplice`, `FusionFilterOptions.AggregateNovelJunctionDist` = 5, negative = off). Defect before: neighbouring non-reference splices (same name, both breakpoints within 5) were never aggregated, so each failed `min_novel_junction_support` / the J thresholds on its own share of the reads (repro: two `X--Y` non-reference calls with J = 2 and J = 3 sharing read r2 at chr7:100/103 gave the J = 3 call alone; the tool reports one call with J = 4). The stage sits where `main` puts it (sort, merge, sort, then the support filter), so the support filter now runs on merged counts. New inputs `FusionCandidate.JunctionReadIds` / `SpanningFragmentIds`; J and S of a merged call are the set sizes (spanning ids that are junction reads of either side are dropped), LDAS is taken from the subsumed fusion unless the kept one is YES, the score is recomputed (x0.5), the kept fusion's breakpoints win. Chromosomes are not compared (as in the Perl). Deviation: a candidate without any id set (never the case in the tool, whose columns are mandatory) is not merge-eligible and passes through unchanged; the merged call carries J in `SplitReads5Prime`.
+- **F29 (A1-10):** the full `blast_filter.pl` loop (`BlastFilter`): per fusion in blast order, skip all checks when A--B was already approved; else `examine_seq_similarity(A,B)` (pair listed in either order; the caller predicate `ArePartnersParalogs` is consulted in both orders, the existing signature is unchanged); else, for every partner B' recorded earlier for A (`%AtoB`, filtered fusions included) similarity of (B, B') and, for every earlier partner A' of B (`%BtoA`), similarity of (A', A), each exempt when the two genes overlap on the genome (`are_genes_overlapping`: same chromosome, `lendA < rendB` and `rendA > lendB`, from `GeneSpanLookup`; null lookup = `--exclude_loci_overlap_check`). Defect before: only the plain pair predicate on A--B was evaluated, so `A--C` was kept although C is a paralog of B and `A--B` scored higher. Deviation: a gene without a span counts as non-overlapping (the Perl `confess`es). The blast pair table is caller-supplied by design (the tool reads a precomputed `blast_pairs.idx` and never runs BLAST at run time).
+- **F30 (oracle correction):** the WP2 oracle evaluated the blast sort scores with `eval "my $junction_score_amplifier ...; my $score ..."`, whose `my` re-declaration left the outer `$score` undefined, so that sort was name-only. Fixed (the `my` is stripped); the WP2 data (24 outputs) regenerates identically, because the blast order is irrelevant without a paralog table. The WP3 oracle uses the corrected extraction.
+- **Oracle:** the real Perl subs executed (perl 5.38.2, `TiedHash` replaced by a plain hash, the real `Gene_overlap_check.pm` with a temporary gene_spans file): STAR-Fusion.filter subs through blast_filter.pl's sort and loop to promiscuity (`reassess_loci_count` included) on 30 random sets (8 genes with overlapping/non-overlapping spans, 3-9 pair-table entries, 14-34 candidates with LDAS yes/no/undef, near/far breakpoints, shared read ids) x 6 parameter sets = 180 ordered outputs; C# identical. Hand-sized cases (merge union, distance 5 vs 6, overlap exemption, reversed pair order, five-prime alternate partner) were also run through the oracle. Locked in `OncologyAnalyzer_DetectFusions_MergeBlast_Tests`.
+- Remaining for the order to be identical to the driver: A1-7 (EM, `est_J`/`est_S`, `remove_minor_nonref_isoforms`), which sits between the per-breakpoint selection and the blast stage; with it absent the stage order of the implemented stages is the driver's.
+
+### Audit round 1, WP4 (A1-7, A1-8 closed) — F31-F33
+
+Sources opened (neutral User-Agent, local clones under the review scratchpad): `STAR-Fusion/PerlLib/FusionEM.pm` (`run`, `Fusion_transcript`), `STAR-Fusion/util/STAR-Fusion.filter` (`main`, `EM_assign_reads_and_penalize_multimaps`, `remove_minor_nonref_isoforms`, `parse_read_mapping_counts`, `score_fusion`), `FusionFilter/util/blast_filter.pl` and `util/promiscuity_filter.pl` (both read `est_J`/`est_S` in preference to the counts), `STAR-Fusion/util/incorporate_FFPM_into_final_report.pl` (FFPM from `est_J`/`est_S`).
+- **F31 (A1-7, EM):** the read-assignment EM was missing, so reads shared by several fusion calls were counted in full by each, inflating J/S, scores, promiscuity and FFPM (repro: three fusions A--B, C--D, E--F sharing reads r2 and f1 -> the tool reports est_J/est_S 2.60/1.45, 1.40/1.30, 2.00/0.25; the code used 3/2, 2/2, 2/1). `RunFusionEm` ports `FusionEM::run`; `est_*` rounded with a sprintf-exact helper. `FusionCall.EstimatedJunctionReads/EstimatedSpanningFragments` added; score, blast/promiscuity sorts and percentages and FFPM use the estimates. Finding: the Perl `parse_read_mapping_counts` result (`%read_mapping_counts`, from the multimap counts of `Chimeric.out.junction`) is handed to `EM_assign_reads_and_penalize_multimaps`, whose comment says "penalize multimapping reads" but whose body never reads it; so there is no multi-mapping input and none was invented.
+- **F32 (A1-7, remove_minor_nonref_isoforms):** per fusion name an isoform with est_J < `MinAltPctJunction` (10) % of the dominant est_J was kept (repro: X--Y with 12 and 1 junction reads at two breakpoints: the tool drops the second, est_J 1.00 = 8.3 %). Ported with the exact dominant/else logic and the EM re-run on removal (no re-sort).
+- **F33 (rounding):** `sprintf("%.2f")` on exact binary ties rounds to even (1.125 -> 1.12), .NET `ToString("F2")` away from zero (1.13). `PerlFixed` rounds the exact decimal expansion half-to-even; the existing FFPM (`%.4f`) and promiscuity percentage (`%.1f`) formatting now use it too (no earlier test value changed).
+- **Oracle:** the real `FusionEM.pm` and the verbatim subs of `STAR-Fusion.filter` / `blast_filter.pl` / `promiscuity_filter.pl` / `incorporate_FFPM` executed with perl 5.38.2 (`PERL_HASH_SEED=0`) on 25 random sets (shared reads across fusions, `/1` `/2` suffixed junction reads, EM rounds up to 40+) x 7 parameter sets (min_alt_pct 0.001-50, skip_EM, fragment totals) = 175 outputs (3 died in Perl with "Illegal division by zero" in promiscuity, listed as DIED), est_J/est_S/FFPM compared; C# identical. The oracle's hash order is Perl's; C# visits classes in ordinal order (sums differ by rounding noise only, no output differed). Locked in `OncologyAnalyzer_DetectFusions_ReadAssignmentEm_Tests` (+ 4 hand cases from the same oracle: shared reads, 1.125 tie, minor isoform removal with EM rerun, no ids). The WP3 oracle (no EM) is kept with `ApplyReadAssignmentEm: false`.
+- **A1-8 is now closed:** stage order is the driver's end to end: sort, merge, sort, support, per-breakpoint, EM, sort, remove_minor_nonref_isoforms (+EM), blast (own sort), promiscuity, FFPM column, annotation, RT, min_FFPM; the whole chain is verified by the Perl chain oracle (WP3/WP4) except FusionAnnotator itself (annotations are caller input).
+- Tests: targeted 1694/0 (Detect/Fusion/Properties/Metamorphic/Combinatorial/AnalyzeBreakpoint/MatchKnown).
+
+### Audit round 1, WP8 (A1-9, A1-11, A1-33) — F42-F46
+
+Sources opened (neutral User-Agent): `suhrig/arriba` v2.5.1 (`02bfd7d`) by `git clone`/`git fetch` (source/: `filter_homologs.cpp`, `filter_mismappers.cpp` (`kmer_to_int`, `make_kmer_index`), `select_best.cpp`, `merge_adjacent_fusions.cpp`, `filter_relative_support.cpp`, `filter_non_coding_neighbors.cpp`, `filter_intragenic_both_exonic.cpp`, `filter_min_support.cpp`, `filter_both_intronic.cpp`, `filter_short_anchor.cpp`, `filter_end_to_end.cpp`, `filter_low_entropy.cpp`, `recover_many_spliced.cpp`, `recover_isoforms.cpp`, `annotation.cpp::get_spliced_distance`, `common.hpp`, `arriba.cpp` (filter order), `options.cpp` (defaults), `documentation/11-Internal-algorithm.md`, `04-Input-files.md`), the release tarball `arriba_v2.5.1.tar.gz` (database/CREDITS, known_fusions_hg38, cytobands_hg38, LICENSE).
+- **F42 (A1-9):** the `homologs` filter was missing. `IsArribaHomolog` / `FilterArribaHomologs` ported (see Fusion_Gene_Detection.md 5.5). Oracle: the real `filter_homologs.cpp` + `filter_mismappers.cpp` (index) executed on 43 random gene sets (2 575 events, 1 952 ordered gene pairs of which 92 homologous: planted copies of 40-100 % of the smaller gene, 0-10 % substitutions, N masking, both orientations, strand flags consistent and inconsistent); C# identical on every pair, and the homolog stage removed the same 62 events with identical survivor sets. `DetectFusions` opt-in stage `FusionFilterOptions.ArribaGeneSequence` + `FusionBreakpointGeometry.Gene1Name/Gene2Name`, `FusionCandidate.ArribaEValue`.
+- **F43 (A1-33, one-time data check):** the git tree of `suhrig/arriba` (tip `02bfd7d`, 130 files) holds no `database/` content (blacklist, known fusions, protein domains, cytobands, viral FASTA); GitHub REST API 403. The release tarball is reachable and holds them (hg38 blacklist 54.8 MB gz; licence MIT, CREDITS lists the sources). Blacklist filter not implemented (condition "files in the repo" false; embedding 47-159 MB not possible); it is a data-supplied next-WP.
+- **F44 (A1-11):** ported `merge_adjacent_fusions`, `estimate_expected_fusions` + `filter_relative_support`, `filter_non_coding_neighbors`, `filter_intragenic_both_exonic`, `filter_min_support` (event level), `filter_both_intronic`, `select_most_supported_breakpoints`, `recover_many_spliced`, `filter_short_anchor`, `recover_isoforms`. The e-value is single precision in Arriba and `supporting_reads() - 2` is an **unsigned** expression (wraps to 4 294 967 295 for one read; `pow(0.02, huge) = 0`): both reproduced, e-values identical bit for bit (`float` bits compared) on every event of the 43 cases (three large cases of 299 / 309 / 715 events reach the empirical branches: location fractions 128 and 142 events, intragenic duplication/inversion 150 + 142, spliced same/different-gene ratio 259 / 195). Per-stage state (filter, split reads, e-value, remaining count) identical after each of the 14 stages. Oracle removal counts over the 43 cases: relative_support 674, merge_adjacent 518, short_anchor 379, select_best 214 + 33, intronic 171, min_support 134, intragenic_exonic 71, homologs 62, non_coding_neighbors 46, end_to_end 7; recovered: many_spliced 102, isoforms 40.
+- **F45 (A1-11):** `FilterArribaEndToEnd` (intronic fraction callback; checked against the real `calculate_intronic_fraction`, `IF` lines) and `IsLowEntropyFragment` (real `filter_low_entropy.cpp` on 1 500 random fragments: discordant pairs and split reads with clips, poly-A, short repeats, N, 940 discarded / 560 kept; C++ float/unsigned arithmetic of the thresholds reproduced).
+- **F46 (reopens A1-31 / A1-32):** the protein-domain GFF (21.6 MB) and the Mitelman known-fusion list (1 166 lines, 12 KB) are reachable through the tarball; the earlier BLOCKED claims were based on the GitHub tree only. Not acted on (outside WP8): follow-up WP for `annotate_protein_domains` input parsing / embedded known-fusion list.
+- Full triage of every Arriba filter: Fusion_Gene_Detection.md 5.5.
+- Generator/harness provenance: `TestData/Oncology/{gen8.py,harness8.cpp,combine.py,gen_le.py,harness_le.cpp}` (compile with the htslib `sam.h` stub: only `BAM_C*` macros and `bam_cigar_*`).
+
+### Audit round 1, WP9 (A1-34) — F47-F49
+
+Sources opened (neutral User-Agent; from the WP8 clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/filter_duplicates.cpp`, `filter_uninteresting_contigs.cpp`, `filter_inconsistently_clipped.cpp`, `filter_homopolymer.cpp`, `filter_small_insert_size.cpp`, `filter_long_gap.cpp`, `filter_same_gene.cpp`, `filter_hairpin.cpp`, `filter_mismatches.cpp`, `filter_multimappers.cpp`, `annotation.cpp` / `annotation.t.hpp` (`make_annotation_index`, `combine_annotations`, `is_breakpoint_spliced`, `filter_exons_near_splice_site`), `common.hpp` (`alignment_t`, `mates_t`, `fusion_t`), `arriba.cpp` (order and parameters in `main()`: homopolymer 6, small insert 5, mismatch p 0.01, cutoff 0.01).
+- **F47 (A1-34, eight filters):** `duplicates`, `uninteresting_contigs`, `inconsistently_clipped`, `homopolymer`, `small_insert_size`, `long_gap`, `same_gene`, `hairpin` were missing (the library had no read-level model). New fragment/read-record API (`ArribaFragment`, `ArribaAlignment`, `ArribaCigarElement`, `ArribaExon`, `ArribaExonIndex`; `ArribaGene.Id`, event read lists; `ArribaFusionEvent.DiscordantMates` is now settable) and one method per filter. Details that the oracle pins: duplicates use `start - preclipping` / `end + postclipping` in `int` arithmetic with the lower coordinate first; `hairpin` ignores its `max_mate_gap` argument and `same_gene` its exon index (both unused in the C++); `long_gap` sums matching segments across indels and stops at any other operation; `homopolymer` inspects the READ bases on both sides of the clip (not the reference) joined by a space, and its splice exemption uses `is_breakpoint_spliced`.
+- **F48 (A1-34, mismatches):** `FilterArribaMismatches`: `count_mismatches` (clips count as mismatches except the one at the breakpoint side, N bases are not counted, NUL at `size()`), the binomial coefficient in `unsigned` arithmetic (k > n wraps exactly as in C++), the single-precision p-value comparison, the +2 multimapper penalty unless the partner is viral, the random-hit estimate with the genome size of the interesting contigs. The only numerical deviation: `1 - (1 - g/P)^C` is evaluated through `expm1`/`log1p` (Kahan identities) in double instead of `long double`; executed probe over all 3 421 evaluations of that branch: 32 above 0.01, nearest value 0.0027 from the threshold, C# decisions identical.
+- **F49 (A1-34, multimappers + exon index):** `FilterArribaMultimappers` (alignment score incl. splice-site penalties, `fusion_has_more_support` total order, cluster handling by `strip_hi_tag`, counter decrement and event discard) and `ArribaExonIndex` (the interval index of `make_annotation_index`, looked up in three buckets like `is_breakpoint_spliced`). A first oracle layout error of mine (supplementary CIGAR clips mirrored the wrong way, which made every second supplementary alignment a 'mismatches' discard) was found by the probe statistics before the oracle was locked and fixed in `gen9.py`; no C# discrepancy was found by the oracle.
+- Oracle: real C++ compiled with g++ -O1 (htslib `sam.h` stubbed), 70 random cases (3 900+ fragments), each filter on fresh state, the nine read filters chained as in `main()`, splice-site grid (> 5 000 positions), multimappers with 4-10 events per case (29 events lose all reads); C# identical on every value. Tests: `OncologyAnalyzer_ArribaReadFilters_Tests` (15). Targeted run 1678/0.
+- Still open (A1-35/A1-36): recover/coverage stages (ITD, known fusions, in_vitro, spliced, no_coverage, genomic support, blacklist, mismappers) and the viral-contig filters (per-viral-contig read counts and coverage are not carried by the record API).
+- Generator/harness provenance: `TestData/Oncology/{gen9.py,harness9.cpp,combine9.py}` (compile with the same `sam.h` stub; objects: annotation, assembly, read_compressed_file and the ten filter sources).
+
+
+### Audit round 1, WP10 (A1-35, A1-36) — F50-F54
+
+Sources opened (the WP8 clone of `suhrig/arriba` v2.5.1 `02bfd7d` and the release tarball; neutral User-Agent): `source/read_stats.{cpp,hpp}` (`coverage_t`), `filter_no_coverage.cpp`, `recover_internal_tandem_duplication.cpp`, `recover_known_fusions.cpp`,
+`filter_blacklisted_ranges.{cpp,hpp}`, `filter_in_vitro.cpp`, `recover_both_spliced.cpp`, `filter_viral_contigs.cpp`, `filter_top_expressed_viral_contigs.cpp`, `filter_low_coverage_viral_contigs.cpp`, `annotation.t.hpp` / `annotation.hpp` (`get_annotation_by_coordinate`,
+`combine_annotations`), `common.hpp` (`fusion_t`, `str_to_int`, `removeChr`), `documentation/04-Input-files.md` (blacklist format), `database/known_fusions_hg38_GRCh38_v2.5.1.tsv.gz` (format lines, MIT).
+
+- **F50 (A1-35, coverage_t):** `IArribaCoverage` + `ArribaCoverage` = port of `coverage_t` (`resize`, `add_fragment` from BAM-like records, `fragment_starts_here`, `fragment_ends_here`, `get_coverage`). Reproduced quirk found while porting: `bam_cigar_type(op) == BAM_CSOFT_CLIP`
+  compares a 2-bit mask (soft clip = 1) with 4, never true, so soft-clipped reads of a proper pair are not chimeric (executed). Oracle: 30 random cases (reads with all CIGAR operations, single-end, discordant, mates swapped) compare every non-zero window and 80 queries per case.
+- **F51 (exon lookup):** `ArribaExonIndex.GetExons` (= `get_annotation_by_coordinate`): `combine_annotations` has `make_union = true` as default argument in `annotation.hpp`, so a range query returns the **union** of the exons at its two ends when their intersection is empty. The first port used the intersection and
+  failed the oracle on an ITD whose breakpoints are in an exon and the following intron (C++ recovers it, the port did not).
+- **F52 (A1-35, no_coverage, ITD, known_fusions, blacklist):** `FilterArribaNoCoverage`, `RecoverArribaInternalTandemDuplication` (float duplication rate, unsigned `breakpoint2 - breakpoint1`, fragment filters restored and counted, order dependence for shared fragments), `RecoverArribaKnownFusions`,
+  `FilterArribaBlacklistedRanges`, `ParseArribaBlacklistItem` / `MatchesArribaBlacklistItem` (strand prefix, `chr`, `M` -> `MT`, asterisk prefix, strtol acceptance, keywords, 100-kb bins, `A && B || C || D && E && F` precedence of the known-fusion rescue). Data are text lines supplied by the caller (not embedded:
+  blacklists 47-159 MB). Oracle: 70 event cases (each stage on fresh state in the iteration order of Arriba's `fusions_t`, printed by the oracle) with ITDs, known fusions of all item types, blacklist lines with garbage, comments, keywords, gene names, asterisk contigs; state changes: no_coverage 7, ITD 30 events + 113 fragments restored, known_fusions 20, blacklist 240.
+- **F53 (A1-35, in_vitro, spliced):** `FilterArribaInVitro` (callback `ArribaGenesAt` for the gene index; double arithmetic `2 + 0.0001 * ...`, unsigned comparisons), `RecoverArribaBothSpliced` (two-pass dynamic `min_supporting_reads`, reciprocal events, `get_coverage` -1 wrapped to unsigned as in C++).
+  Oracle: 30 cases (60-160 fragments, 25-55 events among 2-5 gene pairs): in_vitro 72 events discarded, spliced 81 recovered.
+- **F54 (A1-36, viral contigs):** the 'BLOCKED' premise was wrong. `filter_viral_contigs` needs only the contig mask; `filter_top_expressed_viral_contigs` needs `mapped_viral_reads_by_contig` (one number per contig), the contig sequences (length and 12-mer sharing of related strains) and the genes of the host mate; `filter_low_coverage_viral_contigs`
+  needs the coverage windows of `coverage_t`. All are plain caller inputs; the 93 MB RefSeq viral FASTA is only one possible source of the sequences and is not needed by the filters themselves. Ported: `FilterArribaViralContigs`, `FilterArribaTopExpressedViralContigs` (float expression, total-order sort, related-strain merge, intergenic-integration exemption), `FilterArribaLowCoverageViralContigs` (float arithmetic of the window statistics).
+  Oracle: 15 cases, 836 fragments, three stages.
+- Deviations: C++ undefined behaviour is not reproduced (dereferencing `end()` for an asterisk contig beyond the last contig, window indices beyond the track); iteration-order dependence documented in 5.5.
+- Provenance: `TestData/Oncology/{gen10.py,harness10.cpp,combine10.py}`, object files of annotation, assembly, read_stats, read_compressed_file, filter_mismappers (k-mer helper) and the stage sources; `sam.h` stub with `bam1_t` (`core.tid/pos/flag/n_cigar`, `bam_get_cigar`) and the htslib `bam_cigar_type` macro.
+- Left for WP12 (done, below): `genomic_support` / `no_genomic_support` / `assign_confidence` (A1-35) and `mismappers` (A1-35).
+
+
+### Audit round 1, WP12 (A1-35 rest, A1-11) — F58-F60
+
+Sources opened (the WP8 clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/filter_genomic_support.{cpp,hpp}`, `filter_mismappers.{cpp,hpp}`, `read_compressed_file.cpp` (`autodecompress_file_t`, `tsv_stream_t`), `common.hpp` (`fusion_t`, `str_to_int`, `removeChr`), `annotation.cpp` (`is_breakpoint_spliced`), `assembly.{cpp,hpp}`,
+`options.cpp` (`-D` 100000, `-m` 0.8, `-l` 100 and their ranges), `arriba.cpp` (order and parameters in `main()`: k 8, padding `max_mate_gap + 2*read_length_mean`), `documentation/04-Input-files.md` (file formats), `documentation/11-Internal-algorithm.md`.
+
+- **F58 (genomic support):** `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`. Two behaviours of the C++ that look unintended are reproduced: for a downstream breakpoint 1 only the nearest genomic position is examined (the loop decrements the iterator for both directions), and the tolerance of an upstream breakpoint 1 is 4 instead of 5 bases.
+  Executed proof (`hand12.py`): fusion 3000/3000 downstream/downstream with variants 3100/899999 and 3200/3100 stays unmarked; the mirror image upstream/downstream with 2900/899999 and 2800/3100 is marked with 2800/3100; variant 3004 supports an upstream breakpoint 3000, 3005 does not; for breakpoint 2 downstream 2995 does, 2994 does not. VCF records with FILTER `.` are dropped silently.
+- **F59 (confidence):** `AssignArribaConfidence`, `ArribaConfidence`, `ArribaFusionEvent.Confidence`, `DiscordantMateListCount`. The e-value (float) is compared with double literals (0.3f > 0.3 is true), the coverage fraction is a float (10/1000 < 0.01 is true: medium, 10/999: high). `breakpoint_overlaps_both_genes` ignores the contigs: a translocation between genes with overlapping coordinates is scored as intragenic (executed: low instead of high).
+- **F60 (mismappers):** `ArribaKmerIndex`, `FilterArribaMismappers`. Rounding down makes the documented "80% or more" 1 of 2, 2 of 3, 3 of 4 reads; a clipped segment of one base always counts as mis-mapped.
+- Oracle: 218 locked cases (165 random + 53 boundary): 3 356 events for the genomic stages, 595 events and 3 451 fragments for mismappers, 4 551 parsed or rejected lines. Every line of both source files is executed by the locked corpus (gcov). Three further corpora of 1 500 cases each (seeds 11, 12, 13; not stored) were compared once. The C# port agreed on every value of all of them at the first run; no discrepancy had to be fixed.
+- Not covered: the C++ undefined behaviour for a reverse split read that ends on the last base of its contig (read beyond an empty string) is not generated; the `.gz` branch of `autodecompress_file_t` is not executed (`bgzf.h` stubbed), the caller passes lines.
+- Provenance: `TestData/Oncology/{gen12.py,hand12.py,harness12.cpp,instr12.py,combine12.py}`; objects annotation, assembly, read_stats, read_compressed_file, `filter_mismappers.cpp`, instrumented `filter_genomic_support.cpp`; g++ 13.3 `-std=c++11 -O1`, the `sam.h` stub of WP10.
+
+
+### Audit round 2, WP15 (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14) — F73-F78
+
+Sources opened (suhrig/arriba v2.5.1 `02bfd7d`): `source/arriba.cpp` (order and arguments in `main()`), `merge_adjacent_fusions.cpp`, `filter_both_intronic.cpp`, `recover_internal_tandem_duplication.cpp`, `annotation.cpp` (`exonic`), `assembly.cpp` (`load_assembly`), `read_chimeric_alignments.cpp` (read bases), `read_stats.cpp`,
+`filter_mismatches.cpp`, `filter_multimappers.cpp`, `filter_mismappers.cpp`, `filter_homopolymer.cpp`, `filter_top_expressed_viral_contigs.cpp`, `filter_low_coverage_viral_contigs.cpp`, `Makefile` (htslib 1.22.1); samtools/htslib `hts.c` (`seq_nt16_table`, 1.21 to 1.24) and `sam.c` (`parse_cigar`).
+
+- **F73 (A2-2, merge_adjacent):** `split_read1_list` and `split_read2_list` of merged internal tandem duplications are inserted into the lists of the remaining event; `MergeAdjacentFusions` only added the counts, so `internal_tandem_duplication` did not see the reads of the merged events. `discordant_mate_list` is not merged.
+- **F74 (A2-3, intronic):** `list_contains_exonic_reads` reads the fragments that are not discarded at that moment. The port read a flag set before the chain started. `ArribaAlignment.IsExonic` (= `alignment_t::exonic`) added; the flags remain for events without lists.
+- **F75 (A2-5, letters):** `load_assembly` applies `toupper` to every FastA line. The ports compared soft-masked references as they were: `mismatches`, `multimappers`, `homologs`, `mismappers`, the k-mer indices and the related-strain test of `top_expressed_viral_contigs` were wrong for lower-case bases. Read bases come from the four-bit code of the BAM record (`seq_nt16_str[bam_seqi(...)]`),
+  so they are always upper case. Executed with pysam 0.24.1: `ACGTNacgtnUuRrYyKkMmSsWwBbDdHhVv=.XxZz*-` is stored as `ACGTNACGTNTTRRYYKKMMSSWWBBDDHHVV=NNNNNNN`. (`U` is read as `T` since htslib 1.22; 1.21 stored `N`. Arriba v2.5.1 is linked with 1.22.1.)
+- **F76 (A2-11, CIGAR):** `ParseCigar` accepted `10`, `M`, `10M5` and lengths that overflow. Executed with pysam 0.24.1 / htslib: these are refused; `0M10M`, `010M` and 268435455 are accepted, 268435456 is not.
+- **F77 (A2-12, arguments):** see section 5.5 of the algorithm document. Codons, executed with Biopython 1.89: `-AA`, `--A`, `...`, `*AA`, `XXX`, `TAX` raise `TranslationError`; `---` gives `-`, `GCX` gives `A`, `NNN` gives `X`.
+- **F78 (A2-14, chained oracle):** `harness15.cpp` builds a random genome (written as soft-masked FastA and read by `load_assembly`), annotation, coverage, structural variants, blacklist, known fusions and chimeric fragments, and runs the unmodified stages: 14 read-level stages, `find_fusions`, 28 event stages. The annotation of the alignments is the block of `arriba.cpp` itself (extracted by `run15.sh`).
+
+| 700 cases, 56 269 events (18 494 ITDs), 165 864 fragments, 8 627 489 compared values | Before | Lists merged only (F73) | After |
+|---|---|---|---|
+| Reference in upper case: values that differ / events with another final filter | 244 971 / 789 (780 ITDs) | 15 053 / 525 (519 ITDs) | 0 / 0 |
+| Soft-masked reference as in the FastA file | 1 360 631 / 3 812 (1 154 ITDs) | not run | 0 / 0 |
+| Reference in lower case | 1 836 010 / 5 239 (1 488 ITDs) | not run | 0 / 0 |
+| Reference soft-masked, reads in mixed case | 2 401 228 / 5 265 (1 514 ITDs) | not run | 0 / 0 |
+
+- Not covered: `inconsistently_clipped`, `long_gap`, `low_coverage_viral_contigs`, `marginal_read_through` and `many_spliced` ran in every case but changed nothing in this corpus (their own oracles of WP8-WP10 lock them). `find_fusions`, the annotation of the alignments and the counts of `coverage_t` are not ported as chain steps: their results are part of the initial state.
+- Provenance: `TestData/Oncology/{run15.sh,harness15.cpp,select15.py}`, `arriba_chain_oracle.txt.gz` (14 cases); g++ `-std=c++11`; `sam.h` (macros) and `bgzf.h` stubbed (`stub/`). WP16 regenerated the file with a fixed address space layout, see F85.
+
+
+## Audit round 2, WP16 (F79-F86)
+
+Sources opened: `FusionFilter/lib/Gene_overlap_check.pm`, `util/promiscuity_filter.pl`, `util/blast_filter.pl` (commit acc3b31), `STAR-Fusion` driver and `util/*.pl` (commit b200123), Arriba v2.5.1 `arriba.cpp`, `filter_homologs.cpp`, `filter_mismappers.cpp`, `output_fusions.cpp`, `annotation.cpp`. For the nomenclature (F79) see `ONCO-FUSION-002-Evidence.md`.
+
+- **F80 (A2-9, gene without a stored span):** `Gene_overlap_check.pm` L35: `my $struct = $GENE_TO_SPAN_INFO{$gene_id} or confess "Error, no gene span info stored for gene $gene_id"` (the same in `are_genes_overlapping`, L44-45): the original stops. `DetectFusions` throws an `ArgumentException` that names the gene, only when a decision needs the span: a paralog of an alternate partner, or more partners than `MaxPromiscuity`. Before, a missing span counted as "no overlap" (a fusion was dropped) or was left out of the locus count (a promiscuous gene passed).
+- **F81 (A2-10):** read counts are summed in 64 bits. A candidate whose sum exceeds `int` raises an `ArgumentException`; `ComputeTotalSupport` raises an `OverflowException`. Before, (2 147 483 647, 1, 5) gave a negative sum and the call disappeared.
+- **F82 (A2-13):** `default(FusionFilterOptions)` has every filter switched off, which no caller can want by accident; `DetectFusions` treats it as "not given". Expected set of the test from the Perl support filter. `default(FusionDetectionThresholds)` is 0 / 0 / 0, a meaningful setting ("no minimum support"), and stays so.
+- **F83 (A2-20, one k-mer index):** `arriba.cpp` calls `make_kmer_index` once and passes the result to `filter_homologs` and `filter_mismappers`. The library had two indexes with the same rule. Both now use one routine, and `FilterArribaHomologs` / `IsArribaHomolog` have overloads that take the `ArribaKmerIndex` of the run: equal to the executed original on 1 952 gene pairs, on 43 event sets and in the chain of all stages.
+- **F84 (A2-20, table):** `FusionCall.Candidate` carries the row of `fusion_candidates.preliminary` (after merging), with `LeftGene`, `RightGene` and the break entropies. Oracle: `gen_starfusion_table.py` runs the unmodified scripts in the order of the driver on 12 random tables (396 candidates); the 107 rows written from the calls alone are equal in every column and in the order. `append_breakpoint_junction_info.pl` and `FusionAnnotator` need a genome and an annotation database and were **not** executed: their columns are part of the random input.
+- **F85 (A2-15, generators):** every generator runs from `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/` (`README.md` there: commands, versions, seeds). Regenerated and compared: all stored oracles equal, except the chained one. Its harness depended on the address space layout, because Arriba orders genes and exons by their addresses in some places (the gene sets of an alignment and `exonic_length`; 12 runs of the same four cases gave 12 different outputs). `run15.sh` now fixes the layout with `setarch -R`; two complete runs are identical, the same 14 cases are selected, and the new file replaces the stored one. The C# stages equal it without a change.
+- **F86 (A2-16 to A2-18):** statements of the algorithm document, the TestSpecs, the report and the XML comments corrected against the code.
+
+## Audit round 2, WP17 (F87-F90)
+
+Sources opened (clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/arriba.cpp`, `annotation.{cpp,hpp,t.hpp}`, `common.hpp`, `fusions.cpp`, `read_stats.cpp`, `read_chimeric_alignments.cpp`, `filter_proximal_read_through.cpp`, `filter_low_entropy.cpp`, `filter_marginal_read_through.cpp`, `filter_end_to_end.cpp`,
+`options.cpp`; `bits/hashtable.h` and `bits/hashtable_policy.h` of g++ 13.3.
+
+- **F87 (A2-1, from alignments to events):** the library started at the events; every caller had to write `find_fusions` and the annotation of the alignments. Ported: `mark_multimappers`, `detect_strandedness`, `assign_strands_from_strandedness`, `annotate_alignments` with the dummy genes of `main()`, `estimate_fragment_length`, `find_fusions`,
+  `predict_fusion_strands`, `predict_transcript_start`. The events come in the order of `std::unordered_map` of libstdc++ (hash of `common.hpp`, bucket numbers of `_Prime_rehash_policy`, insertion and rehashing as in `_M_insert_bucket_begin` and `_M_rehash_aux`), because `homologs`, `select_best`, `relative_support`, `isoforms` and `mismappers` depend on it.
+- **F88 (A2-7, one annotation, no callbacks):** `BuildArribaGeneAnnotation` makes genes, exons and both indices from the `FusionGeneAnnotation` of `ResolveFusionTranscripts`. `ArribaExonIndex` answers `get_spliced_distance` and `calculate_intronic_fraction`; `FilterArribaIntragenicBothExonic`, `EstimateExpectedFusions` and `FilterArribaEndToEnd` have overloads that take it.
+- **F89 (A2-1, list-level filters):** `FilterArribaReadThrough`, `FilterArribaLowEntropy`, `FilterArribaMarginalReadThrough`. `low_entropy` overwrites the filter of discarded split reads that look like a tandem duplication, except `duplicates`. The comment of `IsProximalReadThroughFragment` asked for the bounds of the biggest gene;
+  `get_boundaries_of_biggest_gene` returns the lowest start and the highest end of all genes.
+- **F90 (gene bounds):** when a file uses one transcript identifier in several genes, `BuildFusionGeneAnnotation` gave each of these genes the bounds of all exons of the transcript, and a gene counted as coding when the CDS lay on an exon of the other gene. `read_annotation_gtf` uses the exons that name the gene. Found by the oracle (20 of the first 100 cases, contig 9).
+
+Numbers: 9 000 random cases (0-8999), 34 074 134 compared values, no difference: 4 785 628 of alignments, 14 583 429 of exons, 4 463 172 of genes, 7 116 039 of events, 1 108 865 of read lists, 1 125 000 of spliced distances (225 000 queries), 446 321 intronic fractions, 1 008 cases with a fragment length, 328 / 266 cases detected as stranded / reversely stranded.
+Iteration order: equal to the C++ program for 1, 13, 14, 29, 30, 1 000 and 100 000 elements with random and with small keys.
+
+- Limits of the oracle: it uses alignments that lie on their contig (beyond it Arriba reads outside of the coverage) and at most one record per exon, transcript identifier and gene (`std::sort` leaves the order of equal exons open). Arriba shrinks only one of several genes when it drops one of its six erroneous GENCODE transcripts; in GENCODE each belongs to one gene.
+- `read_chimeric_alignments` follows in WP18.
+- Provenance: `TestData/Oncology/{run17.sh,harness17.cpp,select17.py}`; `run_arriba_oracles.sh <arriba> <work> find_fusions` writes the stored file again (identical).
+
+## Audit round 2, WP18 (F91-F92)
+
+Sources opened (clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/arriba.cpp`, `options.{cpp,hpp}`, `read_chimeric_alignments.cpp`, `common.{cpp,hpp}`, `assembly.cpp`, `annotation.{cpp,t.hpp}`, `read_stats.cpp`, `filter_long_gap.cpp`, `filter_intragenic_both_exonic.cpp`, `Makefile`; htslib 1.22.1 `sam.c` (`sam_parse1`, `bam_endpos`), `htslib/sam.h`.
+
+- **F91 (A2-1, from SAM records to chimeric alignments):** `ReadArribaChimericAlignments` ports `read_chimeric_alignments` with `extract_read_through_alignment`, `is_tandem_duplication`, `clipped_sequence_is_adapter`, `is_clipped_at_correct_end`, `is_pristine_alignment`, `add_chimeric_alignment`, `disjoin_split_read_segments`, `remove_malformed_alignments` and `is_interesting_contig`.
+  It takes the records of `SequenceIO.ReadSam`; the reader has every field that is needed, nothing was added to it. BAM and CRAM have to be converted to SAM text.
+- **F92 (A2-1, the whole run):** `RunArriba` runs every stage in the order of `main()` with the options and defaults of `options.cpp`. Before, a caller had to know the order, the values that are passed from stage to stage and the counts of all reads.
+- Behaviour of the original that looks unintended (table in section 5.5 of the algorithm document) was executed, not only read: single-end fragments of a separate `Chimeric.out.sam` are all discarded by the second check (the oracle contains such cases); `make_annotation_index` crashed (SIGSEGV) on an input with fewer genes than contigs, so the generator makes more genes than contigs.
+
+Numbers: 6 001 cases (0-5999 and the worked example 1000000), 33 204 303 compared values, no difference. In the first 3 001 of them Arriba ends with one of its errors 97 times (29 missing contig sequences, 27 without normal reads, 41 without chimeric reads); the other 2 904 contain 172 196 events, 5 749 of them not discarded; 183 cases have a
+measured fragment length, 131 / 139 are detected as stranded / reversely stranded. Every filter that discards events is the final filter of some event; the rarest are `long_gap` (5) and `marginal_read_through` (3). Contig patterns: 22 named cases and 100 000 random ones (26 616 matches), equal to the original function.
+Speed: 2 000 000 records (260 MB of SAM text) are read and turned into fragments in 12.7 s, 5.4 s of it by `SequenceIO.ReadSam`; the stages take 0.6 s for 14 931 events.
+
+- Limits of the oracle: reads lie on their contigs; there are more genes than contigs (see above); no pair that is flagged as proper has its mates on two contigs. Input that Arriba reads with undefined behaviour is not compared (table in section 5.5 of the algorithm document).
+- Not executed: Arriba on BAM or CRAM files and on real sequencing data. Not ported: the rows of `fusions.tsv` with tags and protein domains (WP19).
+- Provenance: `TestData/Oncology/{run18.sh,harness18.cpp,select18.py}`, htslib 1.22.1, hat-trie 0.6.0 (the versions of Arriba's `Makefile`). The addresses of genes ascend as in `find_fusions` (WP17). `run_arriba_oracles.sh <arriba> <work> pipeline` writes the stored file again (identical).

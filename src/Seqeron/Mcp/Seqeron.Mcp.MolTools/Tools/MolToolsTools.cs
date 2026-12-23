@@ -7,7 +7,7 @@ using Seqeron.Mcp.MolTools.Models;
 namespace Seqeron.Mcp.MolTools.Tools;
 
 [McpServerToolType]
-public class MolToolsTools
+public partial class MolToolsTools
 {
     /// <summary>
     /// The wrappers' shared argument guard: a null or empty text is an <see cref="System.ArgumentException"/>

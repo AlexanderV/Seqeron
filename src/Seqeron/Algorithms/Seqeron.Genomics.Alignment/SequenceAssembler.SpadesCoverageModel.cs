@@ -33,7 +33,7 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(reads);
         var folded = new List<string>(reads.Count);
         foreach (string? read in reads)
-            folded.Add(read == null ? string.Empty : FoldToAcgt(read));
+            folded.Add(SpadesLongestValidRead(read));
         return BuildSpadesHistogram(CountCanonicalKPlusOneMers(folded, k));
     }
 

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ProcessSgaStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L109",
-  "description": "Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in the bucket order of SGA's sparse_hash_map (hashOrder = true, default; hashOrder = false: ascending id order, the earlier convention). Returns the remaining vertices with their adjacency lists in SGA order. simplify = true adds sga assemble's Bigraph::simplify step after the small-repeat resolution (every unbranched chain of vertices is merged into one: Bigraph::merge, Vertex::merge appends or prepends the Edge::getLabel of the end vertex and adds its coverage, Edge::join / extend move the end vertex's other edges onto the merged vertex with Match::inverseTranslate, vertices visited in id order); the vertex sequences and coverages (uint16, 1 per read) of the result are then the contigs, and the containment flag must be clear (removeContained = true). smoothingRounds > 0 adds the SGSmoothingVisitor rounds of sga assemble --bubble (after the first simplify, followed by a second simplify; from every vertex with several edges in a direction the breadth-first SGSearch::findVariantWalks looks for 2-10 walks that rejoin at one vertex within 5000 bases and can be removed cleanly, the walk with the highest internal coverage is kept, the others are removed when their gap-aligned interior stays within maxBubbleDivergence / maxBubbleGapDivergence / maxBubbleIndelLength (cumulative gap length); removed bubbles are counted as simple (2 walks) or complex); the default thresholds are the doubles of SGA's float literals 0.05f / 0.01f, so a gap fraction of exactly 0.01 is rejected. The interiors of the walks are aligned with SGA's aln_stdaln (Thirdparty/stdaln.c: banded global alignment, BLAST DNA parameters, band 50) in SGA's string orientation (an antisense walk is spelled right to left). variantsFasta is the text of the -variants.fa file of sga assemble --bubble: per removed bubble (numbered variant-N over all rounds) the kept walk as \">variant-N/0 length\" and every removed walk as \">variant-N/i IGD:<gap fraction> ITD:<difference fraction> MID: <gap length> InternalCigar:<stdaln CIGAR> length\" with the full walk sequence in 80-column lines (figures printed as C++ ostream doubles, 6 significant digits); empty when smoothingRounds is 0 or no bubble was removed.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L117",
+  "description": "By default the whole of sga assemble 0.10.15 on an SGA string graph given as records (exact-mode containment removal, simplify, 10 trim rounds below 300 bp, 3 smoothing rounds, contig-N ids; fullAssemble=false, exactMode=false, simplify=false, smoothingRounds=0 keeps only the containment primitives). Loads the graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in the bucket order of SGA's sparse_hash_map (hashOrder = true, default; hashOrder = false: ascending id order, the earlier convention). Returns the remaining vertices with their adjacency lists in SGA order. simplify = true adds sga assemble's Bigraph::simplify step after the small-repeat resolution (every unbranched chain of vertices is merged into one: Bigraph::merge, Vertex::merge appends or prepends the Edge::getLabel of the end vertex and adds its coverage, Edge::join / extend move the end vertex's other edges onto the merged vertex with Match::inverseTranslate, vertices visited in id order); the vertex sequences and coverages (uint16, 1 per read) of the result are then the contigs, and the containment flag must be clear (removeContained = true). smoothingRounds > 0 adds the SGSmoothingVisitor rounds of sga assemble --bubble (after the first simplify, followed by a second simplify; from every vertex with several edges in a direction the breadth-first SGSearch::findVariantWalks looks for 2-10 walks that rejoin at one vertex within 5000 bases and can be removed cleanly, the walk with the highest internal coverage is kept, the others are removed when their gap-aligned interior stays within maxBubbleDivergence / maxBubbleGapDivergence / maxBubbleIndelLength (cumulative gap length); removed bubbles are counted as simple (2 walks) or complex); the default thresholds are the doubles of SGA's float literals 0.05f / 0.01f, so a gap fraction of exactly 0.01 is rejected. The interiors of the walks are aligned with SGA's aln_stdaln (Thirdparty/stdaln.c: banded global alignment, BLAST DNA parameters, band 50) in SGA's string orientation (an antisense walk is spelled right to left). variantsFasta is the text of the -variants.fa file of sga assemble --bubble: per removed bubble (numbered variant-N over all rounds) the kept walk as \">variant-N/0 length\" and every removed walk as \">variant-N/i IGD:<gap fraction> ITD:<difference fraction> MID: <gap length> InternalCigar:<stdaln CIGAR> length\" with the full walk sequence in 80-column lines (figures printed as C++ ostream doubles, 6 significant digits); empty when smoothingRounds is 0 or no bubble was removed.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -35,8 +35,8 @@
       },
       "exactMode": {
         "type": "boolean",
-        "description": "sga assemble --exact: no remodelling.",
-        "default": false
+        "description": "No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15).",
+        "default": true
       },
       "loadMinOverlap": {
         "type": "integer",
@@ -60,13 +60,13 @@
       },
       "simplify": {
         "type": "boolean",
-        "description": "sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default false).",
-        "default": false
+        "description": "sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble).",
+        "default": true
       },
       "smoothingRounds": {
         "type": "integer",
-        "description": "sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 0 = off, SGA default 3).",
-        "default": 0
+        "description": "sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 3 as sga assemble, 0 = off).",
+        "default": 3
       },
       "maxBubbleDivergence": {
         "type": "number",
@@ -87,6 +87,21 @@
         "type": "boolean",
         "description": "Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention).",
         "default": true
+      },
+      "fullAssemble": {
+        "type": "boolean",
+        "description": "Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive.",
+        "default": true
+      },
+      "trimRounds": {
+        "type": "integer",
+        "description": "-x trim rounds with fullAssemble (default 10).",
+        "default": 10
+      },
+      "trimLength": {
+        "type": "integer",
+        "description": "-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).",
+        "default": 300
       }
     },
     "required": [

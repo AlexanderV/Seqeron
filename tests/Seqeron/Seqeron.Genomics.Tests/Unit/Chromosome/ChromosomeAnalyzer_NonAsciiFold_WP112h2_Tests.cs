@@ -42,7 +42,7 @@ public class ChromosomeAnalyzer_NonAsciiFold_WP112h2_Tests
         yield return new TestCaseData("DetectHigherOrderRepeat", (Func<string, object>)(s => ChromosomeAnalyzer.DetectHigherOrderRepeat(s)), Monomers());
         yield return new TestCaseData("AssignSuprachromosomalFamily", (Func<string, object>)(s => ChromosomeAnalyzer.AssignSuprachromosomalFamily(s)), Monomers());
         yield return new TestCaseData("PredictGBands", (Func<string, object>)(s => ChromosomeAnalyzer.PredictGBands("c", s, 500).ToArray()), Random(7, 3000));
-        yield return new TestCaseData("FindHeterochromatinRegions", (Func<string, object>)(s => ChromosomeAnalyzer.FindHeterochromatinRegions(s, 400, 0.3).ToArray()), Satellite());
+        yield return new TestCaseData("FindHeterochromatinRegions", (Func<string, object>)(s => ChromosomeAnalyzer.FindHeterochromatinRegions(s, minRepeatLength: 400).ToArray()), Satellite());
     }
 
     [TestCaseSource(nameof(Sites))]

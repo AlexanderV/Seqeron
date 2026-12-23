@@ -15,14 +15,18 @@ Detect common protein domains via exact PROSITE patterns.
 ## Description
 
 Detects common protein **domains** using EXACT PROSITE patterns: zinc finger C2H2
-(PS00028 / PF00096), WD40 repeats (PS00678 / PF00400), and the protein-kinase
-ATP-binding / Walker A P-loop (PS00017 / PF00069). Profile-only domains (e.g. SH3
-PS50002, PDZ PS50106) have no deterministic pattern and are not detected. Each hit
-reports name, Pfam accession, start, end, score and description.
+(PS00028 / PF00096), WD40 repeats (PS00678 / PF00400), the protein kinase
+ATP-binding region (PS00107 / PF00069), and the ATP/GTP-binding P-loop / Walker A
+motif (PS00017). The P-loop occurs in many unrelated families and is not a protein
+kinase signature, so its `accession` is the PROSITE accession. Profile-only domains (e.g. SH3
+PS50002, PDZ PS50106) have no deterministic pattern and are not detected here. Use
+[find_protein_domains_hmm](find_protein_domains_hmm.md) for SH3, PDZ and WD40, which it finds with Pfam profile HMMs, and
+[hmmsearch](hmmsearch.md) with a Pfam profile for any other family. Each hit
+reports name, accession (Pfam, or PROSITE for the P-loop), start, end, score and description.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1379](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1379)
+- Source: [ProteinMotifFinder.cs#L1449](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1449)
 
 ## Input Schema
 
@@ -89,5 +93,7 @@ second His (index 24).
 
 ## See Also
 
+- [find_protein_domains_hmm](find_protein_domains_hmm.md) — SH3, PDZ and WD40 by profile HMM
+- [hmmsearch](hmmsearch.md) — any HMMER3 profile
 - [find_protein_motifs](find_protein_motifs.md) — motif-level catalog scan
 - [find_motif_by_prosite](find_motif_by_prosite.md) — custom PROSITE pattern

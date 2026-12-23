@@ -5,7 +5,7 @@
 **Algorithm:** Microsatellite Instability (MSI) detection — fraction-of-unstable-loci score and status classification
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -24,7 +24,8 @@
 1. MSI score = number of unstable (msi) loci / all valid loci, as a fraction/percentage — MSIsensor2 README; Niu 2014 ("percentage of microsatellite sites with a somatic indel").
 2. MSI-High when msi score ≥ 20% (inclusive boundary) — MSIsensor2 README ("msi high: msi score >= 20%").
 3. Bethesda 5-marker categorical: 0 unstable → MSS, exactly 1 → MSI-L, ≥ 2 → MSI-H — Boland 1998.
-4. Per-locus call uses chi-square tumor-vs-normal length distribution; the unit tests the fraction/classification layer given per-locus stability flags (the statistical per-locus test is upstream and out of scope) — Niu 2014.
+4. Per-locus call uses chi-square tumor-vs-normal length distribution; the unit implements that paired test from length histograms and also accepts per-locus flags — Niu 2014.
+5. Tumor-only (MSIsensor entropy mode): bins < 3 reads dropped, entropy (ln) of the k remaining bins / k, unstable if ≥ 0.3, coverage ≥ 20 — niu-lab/msisensor `homo.cpp`. MSIsensor-pro is a different method (proposed unit ONCO-MSIPRO-001).
 
 ### 1.3 Documented Corner Cases
 
@@ -47,6 +48,8 @@
 | `ClassifyMSIStatus(double score)` | OncologyAnalyzer | Canonical | MSI-H if score ≥ 0.20 (MSIsensor2), else MSS |
 | `ClassifyBethesdaPanel(int unstableMarkers, int totalMarkers)` | OncologyAnalyzer | Canonical | 0→MSS, 1→MSI-L, ≥2→MSI-H (Boland 1998) |
 | `DetectMSI(IEnumerable<bool> locusUnstableFlags)` | OncologyAnalyzer | Canonical | End-to-end: counts unstable flags, computes score, classifies |
+| `DetectMSIFromLengthDistributions(loci, options)` | OncologyAnalyzer | Canonical | Paired MSIsensor chi-square test + FDR from length histograms |
+| `DetectMSITumorOnly(loci, options)` | OncologyAnalyzer | Canonical | MSIsensor tumor-only entropy mode |
 
 ---
 
@@ -57,7 +60,7 @@
 | INV-1 | 0 ≤ MSI score ≤ 1 | Yes | MSIsensor2 (fraction unstable/valid) |
 | INV-2 | score == unstableLoci / totalLoci exactly | Yes | MSIsensor2 README |
 | INV-3 | ClassifyMSIStatus returns High iff score ≥ 0.20 | Yes | MSIsensor2 README |
-| INV-4 | Bethesda: count 0→MSS, 1→MSI-L, ≥2→MSI-H | Yes | Boland 1998 |
+| INV-4 | Bethesda: 0→MSS; ≤5 markers 1→MSI-L, ≥2→MSI-H; >5 markers MSI-H iff u/n ≥ 0.30 else MSI-L | Yes | Boland 1998; bjc.6602534 |
 | INV-5 | DetectMSI score == CalculateMSIScore(#unstable, #total) | Yes | composition of evidence |
 
 ---
@@ -83,6 +86,16 @@
 | M13 | DetectMSI end-to-end | flags with 6 unstable / 20 | score 0.30, MSI-H | composition (6/20=30% ≥20%) |
 | M14 | DetectMSI MSS | flags with 2 unstable / 20 | score 0.10, MSS | composition (10% <20%) |
 
+| M15 | Large panel | 2/20, 5/20 → MSI-L; 6/20, 2/6 → MSI-H; 0.40 option 7/20 vs 8/20 | fraction rule | bjc.6602534; Umar 2004 |
+| M16 | Paired test values | X², df, p, difference, FDR, score | SciPy / compiled msisensor | MSIsensor source |
+| M17 | Near-identical many bins | p ≈ 1, stable | exact tail | SciPy |
+| M18 | Coverage normalization | -z 1 truncating scale | SciPy | chi.cpp |
+| M19 | FDR methods | MSIsensor rule 1 unstable, BH 2 | sample.cpp; SciPy BH |
+| M20 | Paired cutoff | 1/25 MSI-H, 1/30 MSS | Niu 2014 |
+| M21 | Tumor-only per-locus values (10 histograms incl. bin floor, ln5/5 vs ln6/6) | entropy value and call | compiled msisensor `homo.cpp` |
+| M22 | Tumor-only score and status | 2/4, low-coverage locus excluded, status null | `homo.cpp`, `sample.cpp` |
+| M23 | Tumor-only options | coverage, entropy and score cut-offs applied | `param.cpp` |
+
 ### 4.2 SHOULD Tests (Important edge cases)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
@@ -94,12 +107,13 @@
 | S5 | Bethesda invalid | ClassifyBethesdaPanel(3,2), (-1,5), (1,0) | throws ArgumentOutOfRangeException | 0 ≤ unstable ≤ total, total>0 |
 | S6 | DetectMSI null | DetectMSI(null) | throws ArgumentNullException | guard |
 | S7 | DetectMSI empty | DetectMSI(empty) | throws ArgumentOutOfRangeException | no valid loci |
+| S8 | Tumor-only invalid input | null, empty, all low coverage, negative count, bad options | throws | guard |
 
 ### 4.3 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | Larger panel 40% | ClassifyBethesdaPanel(4,10) | MSI-H | ≥2 unstable → MSI-H (Boland) |
+| C1 | Larger panel 40% | ClassifyBethesdaPanel(4,10) | MSI-H | 40% ≥ 30% fraction rule |
 
 ---
 
@@ -178,5 +192,5 @@
 
 ## 7. Open Questions / Decisions
 
-1. Decision: per-locus chi-square instability calling is upstream/out of scope; this unit tests the fraction-and-classification layer given per-locus stability flags, matching the checklist canonical signatures (`CalculateMSIScore`, `ClassifyMSIStatus`, `DetectMSI`).
+1. Decision: per-locus calling is available from repeat-length histograms (paired MSIsensor test and MSIsensor tumor-only entropy mode); flags called by other tools remain accepted by `DetectMSI`. BAM read counting is not part of the library. Tumor-only reports no MSI status unless the caller gives a cut-off (MSIsensor defines none).
 2. Decision: continuous status uses the MSIsensor2 20% cutoff (rank-3 reference impl, the only retrievable continuous-score cutoff). The Bethesda categorical method uses the rank-1 Boland 1998 marker-count rule.

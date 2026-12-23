@@ -55,10 +55,9 @@ public class FastaParserMutationTests
     }
 
     [Test]
-    public async Task ParseFileAsync_HeaderWithNoSequence_IsSkipped()
+    public async Task ParseFileAsync_HeaderWithNoSequence_IsEmptyRecord()
     {
-        // ">b" has no sequence before ">c" → the (header != null && Length > 0) guard must NOT
-        // flush an empty record (kills the `&&`→`||` and Length>0 boundary mutants).
+        // ">b" has no sequence before ">c": Biopython yields it as a record with an empty sequence.
         string path = Path.GetTempFileName();
         try
         {
@@ -68,9 +67,8 @@ public class FastaParserMutationTests
             await foreach (var e in FastaParser.ParseFileAsync(path))
                 entries.Add(e);
 
-            entries.Select(e => e.Id).Should().Equal(new[] { "a", "c" }, "the empty 'b' record is not emitted");
-            entries[0].Sequence.Sequence.Should().Be("ACGT");
-            entries[1].Sequence.Sequence.Should().Be("GGGG");
+            entries.Select(e => e.Id).Should().Equal("a", "b", "c");
+            entries.Select(e => e.Sequence.Sequence).Should().Equal("ACGT", "", "GGGG");
         }
         finally { File.Delete(path); }
     }
@@ -78,47 +76,48 @@ public class FastaParserMutationTests
     // ── Typed (alphabet-aware) ParseFileAsync(path, alphabet): the newer overload was uncovered ──
 
     [Test]
-    public async Task ParseFileAsyncTyped_TwoRecordsAndEmptyHeaderSkipped()
+    public async Task ParseFileAsyncTyped_HeaderOnlyRecordIsEmpty()
     {
         string path = Path.GetTempFileName();
         try
         {
-            // ">b" has no sequence before ">c": the (header != null && Length > 0) guard must NOT flush it.
+            // ">b" has no sequence before ">c": an empty-sequence record (Biopython).
             await File.WriteAllTextAsync(path, ">a desc1\nACGT\nACGT\n>b\n>c\nGGGG\n");
 
             var records = new List<FastaRecord>();
             await foreach (var r in FastaParser.ParseFileAsync(path, SequenceAlphabet.StrictDna))
                 records.Add(r);
 
-            records.Select(r => r.Id).Should().Equal(new[] { "a", "c" }, "the empty 'b' record is skipped");
+            records.Select(r => r.Id).Should().Equal("a", "b", "c");
             records[0].Description.Should().Be("desc1");
             records[0].Sequence.Should().Be("ACGTACGT");
             records[0].Alphabet.Should().Be(SequenceAlphabet.StrictDna);
-            records[1].Sequence.Should().Be("GGGG");
+            records[1].Sequence.Should().BeEmpty();
+            records[2].Sequence.Should().Be("GGGG");
         }
         finally { File.Delete(path); }
     }
 
-    // ── Sync typed Parse(content, alphabet): empty-header record must be skipped (ParseReaderTyped flush) ──
+    // ── Sync typed Parse(content, alphabet): header-only record has an empty sequence ──
 
     [Test]
-    public void ParseTyped_EmptyHeaderRecord_IsSkipped()
+    public void ParseTyped_HeaderOnlyRecord_IsEmpty()
     {
         var records = FastaParser.Parse(">a\nACGT\n>b\n>c\nGGGG\n", SequenceAlphabet.StrictDna).ToList();
 
-        records.Select(r => r.Id).Should().Equal(new[] { "a", "c" }, "the empty 'b' record is not emitted");
-        records[1].Sequence.Should().Be("GGGG");
+        records.Select(r => r.Id).Should().Equal("a", "b", "c");
+        records.Select(r => r.Sequence).Should().Equal("ACGT", "", "GGGG");
     }
 
-    // ── Sync untyped Parse(content): empty-header record must be skipped (ParseReader flush guard) ──
+    // ── Sync untyped Parse(content): header-only record has an empty sequence ──
 
     [Test]
-    public void ParseUntyped_EmptyHeaderRecord_IsSkipped()
+    public void ParseUntyped_HeaderOnlyRecord_IsEmpty()
     {
         var entries = FastaParser.Parse(">a\nACGT\n>b\n>c\nGGGG\n").ToList();
 
-        entries.Select(e => e.Id).Should().Equal(new[] { "a", "c" }, "the empty 'b' record is not emitted");
-        entries[1].Sequence.Sequence.Should().Be("GGGG");
+        entries.Select(e => e.Id).Should().Equal("a", "b", "c");
+        entries.Select(e => e.Sequence.Sequence).Should().Equal("ACGT", "", "GGGG");
     }
 
     // ── FastaRecord.Header: present vs absent description (kills the Description==null branch) ──

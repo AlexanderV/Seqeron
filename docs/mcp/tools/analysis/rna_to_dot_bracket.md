@@ -18,7 +18,7 @@ Inverse of `parse_dot_bracket`. Bracket families are assigned exactly as ViennaR
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1853](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1853)
+- Source: [RnaSecondaryStructure.cs#L2089](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2089)
 
 ## Input Schema
 
@@ -35,10 +35,15 @@ Inverse of `parse_dot_bracket`. Bracket families are assigned exactly as ViennaR
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Self pair, position outside [0, length), a position in two pairs, or more than 30 families needed |
-| 1002 | Negative length |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
+| 1002 | length ('{value}') must be a non-negative value. | length < 0 |
+| 1001 | Base pair ({i},{j}) pairs a position with itself. | a pair has position1 = position2 |
+| 1001 | Base pair ({i},{j}) lies outside [0, {length}). | a position is negative or >= length |
+| 1001 | Base pair ({i},{j}) reuses a position that is already paired; a secondary structure pairs each base at most once. | a position occurs in two pairs |
+| 1001 | The structure needs more than 30 bracket families (ViennaRNA's limit). | more than 30 bracket families needed |
+| 1002 | Array dimensions exceeded supported range. | length near 2147483647 (exceeds the largest array) |
 
 ## Examples
 

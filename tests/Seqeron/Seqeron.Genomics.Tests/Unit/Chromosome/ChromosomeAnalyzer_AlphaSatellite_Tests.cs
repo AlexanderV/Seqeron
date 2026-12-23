@@ -1,11 +1,13 @@
-// CHROM-CENT-001 — Alpha-satellite-specific detection (171 bp monomer + CENP-B box)
+// CHROM-ALPHASAT-001 — Alpha-satellite-specific detection (homology of the monomers + CENP-B box)
 // Evidence: docs/Evidence/CHROM-CENT-001-Evidence.md
-// TestSpec: tests/TestSpecs/CHROM-CENT-001.md
+// TestSpec: tests/TestSpecs/CHROM-ALPHASAT-001.md
 // Sources:
 //   Monomer 171 bp: Willard HF (1985); Waye JS, Willard HF (1987); review Hartley & O'Neill (2019),
 //     "Alpha satellite DNA biology" (PMC6121732): "fundamental 171bp monomeric repeat units".
 //   CENP-B box 17 bp consensus 5'-YTTCGTTGGAARCGGGA-3': Masumoto H et al. (1989), J Cell Biol 109(4):1963-1973;
 //     consensus reported in PMC6121732 and PMC4843215.
+
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
@@ -19,7 +21,7 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
 {
     // A synthetic 171-bp AT-rich monomer. Constructed (not from any reference record) purely as a
     // test fixture: composition is hand-controlled so expected values are derivable. It is NOT used
-    // by the implementation (the detector embeds no consensus monomer); it only seeds the test array.
+    // by the implementation, and it is not homologous to alpha satellite.
     // Composition: 100 A/T bases + 71 C/G bases over 171 positions  =>  AT content = 100/171.
     private static string BuildAtRichMonomer()
     {
@@ -48,29 +50,132 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
 
     #region DetectAlphaSatellite
 
-    [Test]
-    public void DetectAlphaSatellite_PerfectTandem171bpAtRichArray_IsDetected()
+    // Slices of CHM13v2.0; annotation = T2T censat track. Coverage, monomer count and box counts (forward + reverse) are
+    // computed independently by tools/review/oracles/B19/alpha_satellite_oracle.py. D22Z1 and DXZ1 lie on the reverse
+    // strand. DYZ3, SF4, SF5 and SF6 arrays have no CENP-B box.
+    [TestCase("D7Z1", 0.9745, 24, 8)]
+    [TestCase("hor_10_4", 0.9897, 38, 12)]
+    [TestCase("hor_19_13", 0.9783, 20, 10)]
+    [TestCase("hor_4_3", 0.9904, 41, 15)]
+    [TestCase("D22Z1", 1.0, 25, 12)]
+    [TestCase("D11Z1", 0.9784, 25, 5)]
+    [TestCase("D17Z1", 0.9918, 48, 15)]
+    [TestCase("DXZ1", 1.0, 36, 9)]
+    [TestCase("hor_11_5", 1.0, 29, 0)]
+    [TestCase("DYZ3", 0.9898, 70, 0)]
+    [TestCase("hor_20_10", 0.9734, 37, 0)]
+    [TestCase("hor_5_1", 0.9685, 34, 0)]
+    [TestCase("hor_22_3", 0.9817, 43, 0)]
+    [TestCase("mon_5_1", 0.8743, 18, 0)]
+    public void DetectAlphaSatellite_Chm13AlphaArray_IsDetected(string slice, double coverage, int monomers, int boxes)
     {
-        // M-ALPHA-1: A clean tandem array of a 171-bp AT-rich monomer is genuine alpha-satellite signal.
-        // Expected (hand-derived):
-        //   - period 171 perfect tandem => every base equals the base 171 positions back => periodicity = 1.0
-        //   - AtContent = 100/171 (exact, since monomer = 100 AT + 71 GC and the array is exact copies)
-        //   - IsAlphaSatellite = true (periodicity 1.0 >= 0.50 AND AT 100/171 ≈ 0.585 > 0.50)
-        string monomer = BuildAtRichMonomer();
-        string array = TandemArray(monomer, 20); // 20 monomers = 3420 bp
-
-        var result = ChromosomeAnalyzer.DetectAlphaSatellite(array);
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(AlphaSatelliteSlices.Get(slice));
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsAlphaSatellite, Is.True,
-                "Tandem 171-bp AT-rich array must be called alpha-satellite");
-            Assert.That(result.PeriodicityScore, Is.EqualTo(1.0).Within(1e-10),
-                "Perfect tandem array is identical to itself shifted by the monomer period");
-            Assert.That(result.BestPeriod, Is.EqualTo(171),
-                "Best period must be the 171-bp monomer length");
-            Assert.That(result.AtContent, Is.EqualTo(100.0 / 171.0).Within(1e-10),
-                "Monomer is 100 AT bases out of 171; the array preserves the ratio exactly");
+            Assert.That(result.IsAlphaSatellite, Is.True);
+            Assert.That(result.MonomerCoverage, Is.EqualTo(coverage).Within(5e-5));
+            Assert.That(result.MonomerCount, Is.EqualTo(monomers));
+            Assert.That(result.CenpBBoxCount, Is.EqualTo(boxes));
+        });
+    }
+
+    // Other centromeric DNA of CHM13v2.0. HSat1A (42-bp unit, 4 x 42 = 168) and HSat3 (5-bp unit) are AT-rich and more
+    // than 50 % self-similar at 166-176 bp, so periodicity + AT content used to report them as alpha satellite.
+    [TestCase("hsat1A_14_1", true)]
+    [TestCase("hsat3_7_6", true)]
+    [TestCase("hsat2_7_6", false)]
+    [TestCase("bsat_8_1", false)]
+    [TestCase("gsat_8_6", false)]
+    [TestCase("ct_1_7", false)]
+    public void DetectAlphaSatellite_Chm13OtherSatellite_IsNotDetected(string slice, bool periodicAndAtRich)
+    {
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(AlphaSatelliteSlices.Get(slice));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.PeriodicityScore >= 0.5 && result.AtContent > 0.5, Is.EqualTo(periodicAndAtRich), "fixture");
+            Assert.That(result.IsAlphaSatellite, Is.False);
+            Assert.That(result.MonomerCount, Is.Zero);
+            Assert.That(result.MeanMonomerIdentity, Is.NaN);
+        });
+    }
+
+    // Real arrays below 50 % ungapped self-similarity: their monomers differ in length.
+    [TestCase("hor_10_4")]
+    [TestCase("mon_5_1")]
+    [TestCase("D11Z1")]
+    public void DetectAlphaSatellite_LowUngappedPeriodicity_DoesNotPreventDetection(string slice)
+    {
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(AlphaSatelliteSlices.Get(slice));
+
+        Assert.That(result.PeriodicityScore, Is.LessThan(0.5));
+        Assert.That(result.IsAlphaSatellite, Is.True);
+    }
+
+    [Test]
+    public void DetectAlphaSatellite_ReverseComplement_GivesTheSameCall()
+    {
+        string array = AlphaSatelliteSlices.Get("D7Z1");
+
+        var forward = ChromosomeAnalyzer.DetectAlphaSatellite(array);
+        var reverse = ChromosomeAnalyzer.DetectAlphaSatellite(DnaSequence.GetReverseComplementString(array));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reverse.IsAlphaSatellite, Is.True);
+            Assert.That(reverse.CenpBBoxCount, Is.EqualTo(forward.CenpBBoxCount));
+            Assert.That(reverse.MonomerCount, Is.EqualTo(forward.MonomerCount));
+            Assert.That(reverse.PeriodicityScore, Is.EqualTo(forward.PeriodicityScore));
+        });
+    }
+
+    // Coverage decides by the majority of the sequence: a 171-bp monomer in 171 + n bp of poly-A.
+    [TestCase(150, true)]
+    [TestCase(400, false)]
+    public void DetectAlphaSatellite_NeedsHalfOfTheSequence(int flank, bool expected)
+    {
+        string sequence = AlphaSatelliteSlices.Consensus("D1") + new string('A', flank);
+
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(sequence);
+
+        Assert.That(result.MonomerCount, Is.EqualTo(1));
+        Assert.That(result.IsAlphaSatellite, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DetectAlphaSatellite_AssemblyGap_IsNotCountedAsNonSatellite()
+    {
+        string sequence = AlphaSatelliteSlices.Get("D7Z1") + new string('N', 10_000);
+
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(sequence);
+
+        Assert.That(result.IsAlphaSatellite, Is.True);
+        Assert.That(result.MonomerCoverage, Is.GreaterThan(0.95).And.LessThanOrEqualTo(1.0));
+    }
+
+    [Test]
+    public void DetectAlphaSatellite_OnlyN_HasNoPeriodicity()
+    {
+        // N = N used to count as a match: periodicity 1.0 for an assembly gap.
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(new string('N', 1000));
+
+        Assert.That(result, Is.EqualTo(new ChromosomeAnalyzer.AlphaSatelliteResult(false, 0, 0, 0, 0)));
+    }
+
+    [Test]
+    public void DetectAlphaSatellite_SyntheticAtRich171bpTandem_IsPeriodicButNotAlphaSatellite()
+    {
+        // M-ALPHA-1: exact copies of an AT-rich 171-bp unit without homology to alpha satellite. Periodicity 1.0 at 171
+        // and AT content 100/171 describe the array; they do not make it alpha satellite.
+        var result = ChromosomeAnalyzer.DetectAlphaSatellite(TandemArray(BuildAtRichMonomer(), 20));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.PeriodicityScore, Is.EqualTo(1.0).Within(1e-10));
+            Assert.That(result.BestPeriod, Is.EqualTo(171));
+            Assert.That(result.AtContent, Is.EqualTo(100.0 / 171.0).Within(1e-10));
+            Assert.That(result.IsAlphaSatellite, Is.False);
         });
     }
 
@@ -158,8 +263,7 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsAlphaSatellite, Is.True,
-                "171-bp tandem AT-rich array with CENP-B boxes is alpha-satellite");
+            Assert.That(result.IsAlphaSatellite, Is.False, "boxes in a poly-A/poly-T unit are not alpha satellite");
             Assert.That(result.BestPeriod, Is.EqualTo(171));
             Assert.That(result.CenpBBoxCount, Is.EqualTo(copies),
                 "Exactly one CENP-B box per monomer => 10 boxes in 10 tandem copies");
@@ -192,7 +296,7 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
     [Test]
     public void DetectAlphaSatellite_TooShortToMeasurePeriod_ReturnsNoSignal()
     {
-        // Below 171 + tolerance + 1 bp the monomer period cannot be measured => no-signal result.
+        // Below 171 + tolerance + 1 bp the monomer period cannot be measured.
         string shortSeq = new string('A', 100);
 
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(shortSeq);
@@ -214,7 +318,7 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
         //   ACGT bases = 166 per monomer; AT = 100 per monomer.
         //   AtContent = 100/166 ≈ 0.6024 (NOT 100/171).
         //   Periodicity stays 1.0 because position i and i-171 are the identical monomer base
-        //   (including the N positions, which compare N == N).
+        //   (the N positions are not compared).
         string monomer = new string('A', 60) + new string('T', 40)
                        + new string('C', 36) + new string('G', 30) + new string('N', 5);
         Assert.That(monomer.Length, Is.EqualTo(171), "fixture sanity: monomer is 171 bp");
@@ -227,18 +331,15 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
             Assert.That(result.AtContent, Is.EqualTo(100.0 / 166.0).Within(1e-10),
                 "N bases are excluded from the ACGT denominator: 100 AT / 166 ACGT");
             Assert.That(result.PeriodicityScore, Is.EqualTo(1.0).Within(1e-10),
-                "Perfect tandem: every base (including N) equals the base 171 positions upstream");
+                "Perfect tandem: every base equals the base 171 positions upstream");
             Assert.That(result.BestPeriod, Is.EqualTo(171));
-            Assert.That(result.IsAlphaSatellite, Is.True,
-                "periodicity 1.0 >= 0.50 AND AT 100/166 > 0.50");
         });
     }
 
     [Test]
     public void DetectAlphaSatellite_MixedCaseInput_MatchesUppercase()
     {
-        string monomer = BuildAtRichMonomer();
-        string array = TandemArray(monomer, 15);
+        string array = AlphaSatelliteSlices.Get("hor_19_13");
 
         var upper = ChromosomeAnalyzer.DetectAlphaSatellite(array);
         var lower = ChromosomeAnalyzer.DetectAlphaSatellite(array.ToLowerInvariant());
@@ -348,7 +449,45 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
 
     #endregion
 
+    #region FindReverseCenpBBoxes
+
+    [Test]
+    public void FindReverseCenpBBoxes_MirrorsTheForwardScan()
+    {
+        string array = AlphaSatelliteSlices.Get("D22Z1");
+        string reversed = DnaSequence.GetReverseComplementString(array);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.FindCenpBBoxes(array), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.FindReverseCenpBBoxes(array), Has.Count.EqualTo(12));
+            Assert.That(ChromosomeAnalyzer.FindReverseCenpBBoxes(array),
+                Is.EqualTo(ChromosomeAnalyzer.FindCenpBBoxes(reversed).Select(p => array.Length - 17 - p).Reverse()));
+        });
+    }
+
+    [Test]
+    public void FindReverseCenpBBoxes_KnownInstance_IsAtItsForwardStart()
+    {
+        // Reverse complement of CTTCGTTGGAAACGGGA.
+        Assert.That(ChromosomeAnalyzer.FindReverseCenpBBoxes("AATCCCGTTTCCAACGAAGCC"), Is.EqualTo(new[] { 2 }));
+    }
+
+    #endregion
+
     #region Sourced Constants
+
+    [Test]
+    public void AlphaSatelliteConsensus_IsTheVisselAndChooMonomer()
+    {
+        // ENA X07685.1, "Human consensus alpha satellite DNA", 171 bp.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.AlphaSatelliteConsensus, Has.Length.EqualTo(171));
+            Assert.That(ChromosomeAnalyzer.AlphaSatelliteConsensus, Does.StartWith("CATTCTCAGAAACTTCTTTG").And.EndsWith("AAAAACTAGACAGAAG"));
+            Assert.That(ChromosomeAnalyzer.DetectAlphaSatellite(ChromosomeAnalyzer.AlphaSatelliteConsensus).IsAlphaSatellite, Is.True);
+        });
+    }
 
     [Test]
     public void AlphaSatelliteMonomerLength_Is171()

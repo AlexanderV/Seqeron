@@ -1,0 +1,16 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V11	narrow TextAt: no terminator beyond the end	MsNavigators.cs	killed	1	no	TheNarrowNavigator_AtItsEdges(banana);TheNarrowNavigator_AtItsEdges(a);TheNarrowNavigator_AtItsEdges(dna	105
+V20	narrow Link: the second bound reads PSI of the first rank	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention14_ContainersAndMemory_GiveTheSameEvents;Fill_EqualsOracle_Lengths_Counts_Positions (+3)	121
+V23	narrow Link: the verification of PSI compares with the position, not the position plus one	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention14_ContainersAndMemory_GiveTheSameEvents;Fill_EqualsOracle_Lengths_Counts_Positions (+3)	202
+V29	narrow Link: the parent depth is the smaller of the two borders	MsNavigators.cs	SURVIVED	2	-		264
+V34	narrow Link: a leaf has the depth of its suffix without the terminator	MsNavigators.cs	SURVIVED	2	-		206
+V43	narrow Link: the check of the PSI pair against its order is dropped	MsNavigators.cs	killed	1	no	ADamagedPyramidEntry_IsRefusedAtTheLevelStructure_AndWalkedAtTheLevelHeaderWithNothingButInvalidDataAsAnException(dna;ADamagedPyramidEntry_IsRefusedAtTheLevelStructure_AndWalkedAtTheLevelHeaderWithNothingButInvalidDataAsAnException((abcab)^80)	119
+W20	long Link: the second bound reads PSI of the first rank	MsNavigators.cs	killed	1	yes	Convention14_ContainersAndMemory_GiveTheSameEvents;Fill_EqualsOracle_Lengths_Counts_Positions	131
+N13	narrowing: the locus after a link (the depth)	MsEngine.cs	SURVIVED	3	-		484
+N20	narrowing: PSI of the first rank (long navigator)	MsNavigators.cs	killed	3	no	TheDeepStream_APowerN(2147483658L);TheDeepStream_PeriodicAbm(2147483658L)	501
+N25	narrowing: the depth of a leaf (long navigator)	MsNavigators.cs	SURVIVED	3	-		448
+S39	the anchors: a minimum of 0 is walked (< 0 for <= 0)	MatchingStatistics.cs	SURVIVED	2	-		182
+S44	the anchors with strands: the forward anchors are lost (the adapter is not taken back)	MatchingStatistics.cs	killed	1	yes	TheStrandAnchors_GiveTheSinkBack_WithEveryAnchorOfEveryStrand(Forward);TheStrandAnchors_GiveTheSinkBack_WithEveryAnchorOfEveryStrand(Both)	73
+A01	a minimum below 1 is walked	MatchingStatisticsAnchorSink.cs	killed	1	yes	TheSinkItself_WithAMinimumBelowOne_GivesNoAnchors	118
+A03	a start that does not advance the right end is a new segment (< for <=)	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		172
+A11	a new run keeps the peak of the old one	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		201

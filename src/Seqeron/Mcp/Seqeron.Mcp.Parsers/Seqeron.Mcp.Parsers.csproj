@@ -30,6 +30,12 @@
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Core\Seqeron.Genomics.Core.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.IO\Seqeron.Genomics.IO.csproj" />
+    <ProjectReference Include="..\Seqeron.Mcp.Workspace\Seqeron.Mcp.Workspace.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared source: passes the message of input errors to the client. -->
+    <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
   </ItemGroup>
 
   <ItemGroup>

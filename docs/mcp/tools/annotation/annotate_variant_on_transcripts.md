@@ -14,18 +14,7 @@ VEP-like annotation of a single variant against one or more transcript models.
 
 ## Description
 
-For a single variant, filters the supplied transcripts to those on the same chromosome that
-overlap or lie near the variant (5000 bp upstream / 500 bp downstream), then for each relevant
-transcript predicts:
-
-- the most severe **consequence** (e.g. `MissenseVariant`, `IntronVariant`, `SpliceAcceptorVariant`,
-  `FrameshiftVariant`, `UpstreamGeneVariant`, `FivePrimeUtrVariant`),
-- the corresponding **impact** level (`High` / `Moderate` / `Low` / `Modifier`),
-- for coding consequences with a CDS: the **codon change**, **amino-acid change**, protein position
-  and CDS position, and
-- for **missense** variants: heuristic **SIFT** and **PolyPhen** scores.
-
-If no transcript is relevant, a single `IntergenicVariant` / `Modifier` annotation is returned.
+VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/AA change for one variant against transcripts, both strands. SIFT/PolyPhen/CADD are not computed (null). `referenceSequence` starts at `sequenceStart` (default 1); without it coding substitutions are `CodingSequenceVariant`.
 
 ## Core Documentation Reference
 
@@ -36,7 +25,7 @@ If no transcript is relevant, a single `IntergenicVariant` / `Modifier` annotati
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variant` | object | Yes | `{ chromosome, position, reference, alternate, type, quality?, id? }` (1-based position) |
-| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd? }` (min 1) |
+| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound? }` (min 1). `cdsStart`/`cdsEnd` must lie in exons (or both be null); `cdsPhase` is the GFF3 phase of the first CDS segment in transcript order |
 | `referenceSequence` | string | No | Reference sequence used for codon/AA change prediction |
 | `populationFrequencies` | object | No | Map of population frequency labels to values |
 
@@ -54,27 +43,8 @@ If no transcript is relevant, a single `IntergenicVariant` / `Modifier` annotati
 | 1001 | Variant chromosome / reference / alternate cannot be empty |
 | 1001 | Transcripts cannot be null or empty |
 | 1002 | Unknown variant type |
+| 1001 | Reference allele does not match referenceSequence (as `bcftools norm -c e`) |
 
-## Examples
-
-### Example 1: Missense variant in a coding exon (Moderate impact)
-
-Variant `chr1:1450 A>G` (SNV) inside the coding exon `[1400,1500]` of a `+`-strand transcript
-`[1000,2000]` (CDS `1050..1900`).
-
-**Response:**
-```json
-{ "annotations": [ { "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "consequence": "MissenseVariant", "impact": "Moderate" } ] }
-```
-
-### Example 2: Intronic variant (Modifier impact)
-
-Variant `chr1:1250 A>G` (SNV) between exons `[1000,1100]` and `[1400,1500]` of the same transcript.
-
-**Response:**
-```json
-{ "annotations": [ { "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "consequence": "IntronVariant", "impact": "Modifier" } ] }
-```
 
 ## Performance
 

@@ -12,7 +12,7 @@ namespace Seqeron.Mcp.Analysis.Tests;
 [TestFixture]
 public class PredictSignalPeptideTests
 {
-    private const string Ach2Drome =
+    internal const string Ach2Drome =
         "MAPGCCTTRPRPIALLAHIWRHCKPLCLLLVLLLLCETVQANPDAKRLYDDLLSNYNRLI" +
         "RPVSNNTDTVLVKLGLRLSQLIDLNLKDQILTTNVWLEHEWQDHKFKWDPSEYGGVTELY" +
         "VPSEHIWLPDIVLYNNADGEYVVTTMTKAILHYTGKVVWTPPAIFKSSCEIDVRYFPFDQ" +
@@ -45,4 +45,54 @@ public class PredictSignalPeptideTests
             Assert.That(sp.IsLikelySignalPeptide, Is.True);
         });
     }
+
+    // sigcleave: 12.135 at mature start 39 is the best site within the first 40 positions (von Heijne 1986 range).
+    [Test]
+    public void PredictSignalPeptide_ForwardsThresholdAndSearchLength()
+    {
+        var sp = AnalysisTools.PredictSignalPeptide(Ach2Drome, minWeight: 13.0, searchLength: 40);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(39));
+            Assert.That(sp.Score, Is.EqualTo(12.135281025149874).Within(1e-9));
+            Assert.That(sp.IsLikelySignalPeptide, Is.False);
+            Assert.That(() => AnalysisTools.PredictSignalPeptide(Ach2Drome, searchLength: 0),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    // Zero count at -1 replaced by 1/N (von Heijne 1986) keeps site 23 best, 1e-10 (sigcleave) moves it to 29; values from
+    // ProteinMotifFinder_PredictSignalPeptide_Tests M14 (tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py).
+    [Test]
+    public void PredictSignalPeptide_ForwardsOriginalZeroCounts()
+    {
+        var sigcleave = AnalysisTools.PredictSignalPeptide(Rnas7, searchLength: 40);
+        var original = AnalysisTools.PredictSignalPeptide(Rnas7, searchLength: 40, originalZeroCounts: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sigcleave.CleavagePosition, Is.EqualTo(29));
+            Assert.That(sigcleave.Score, Is.EqualTo(6.0788413665411).Within(1e-9));
+            Assert.That(original.CleavagePosition, Is.EqualTo(23));
+            Assert.That(original.Score, Is.EqualTo(6.349596225633819).Within(1e-9));
+        });
+    }
+
+    // sigcleave: 5.635 for residues 1->3, a window cut at the N-terminus, scored only on request; nothing by default.
+    [Test]
+    public void PredictSignalPeptide_ForwardsTruncatedWindows()
+    {
+        const string protein = "LLLAADEKRSTNQGHPDEKR";
+        var sp = AnalysisTools.PredictSignalPeptide(protein, truncatedWindows: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(4));
+            Assert.That(sp.Score, Is.EqualTo(5.635).Within(5.1e-4));
+            Assert.That((sp.SignalSequence, sp.WindowSequence, sp.IsLikelySignalPeptide), Is.EqualTo(("LLL", "LLLAA", true)));
+            Assert.That(AnalysisTools.PredictSignalPeptide(protein).CleavagePosition, Is.GreaterThanOrEqualTo(14));
+        });
+    }
+
+    internal const string Rnas7 =
+        "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
+        "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";
 }

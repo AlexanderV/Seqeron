@@ -1,255 +1,181 @@
-# Alpha-Satellite Higher-Order Repeat (HOR) Detection
+# Alpha Satellite: Monomers, Higher-Order Repeats and Suprachromosomal Families
 
 | Field | Value |
 |-------|-------|
 | Algorithm Group | Chromosome Analysis |
-| Test Unit ID | CHROM-CENT-001 |
+| Test Unit ID | CHROM-ALPHASAT-001, CHROM-HOR-001 |
 | Related Projects | Seqeron.Genomics.Chromosome, Seqeron.Genomics.Alignment |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-24 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Human (and primate) centromeric alpha-satellite DNA is organised hierarchically: a block of *N*
-diverged ~171 bp monomers forms a **higher-order repeat (HOR) unit**, and that unit is itself tandemly
-repeated — hundreds to thousands of times — into near-identical, chromosome-specific arrays.[1][2]
-`DetectHigherOrderRepeat` recovers this structure from an alpha-satellite array: it splits the array
-into ~171 bp monomers, measures monomer-vs-monomer identity with the library aligner, and reports the
-HOR period (monomers per unit), the HOR unit length (bp), the HOR copy number, and the mean inter-HOR
-versus intra-HOR identity. It is a deterministic, alignment-based detector with source-derived
-identity thresholds and no external trained data. It is an **opt-in, additive** capability that does
-not change `AnalyzeCentromere`, `DetectAlphaSatellite`, or the Levan classification.
+Human centromeres are built from alpha satellite: ~171-bp monomers in tandem. In a **higher-order repeat (HOR)** a
+block of *n* different monomers is itself repeated, with nearly identical copies.[1][2] The monomer classes define
+the **suprachromosomal family (SF)** of an array.[1][3]
 
-## 2. Scientific / Formal Basis
+| Method | Question |
+|--------|----------|
+| `DetectAlphaSatellite` | Is this sequence alpha satellite? |
+| `DecomposeAlphaSatellite` | Where are the monomers, on which strand, and which class is each? |
+| `DetectHigherOrderRepeat` | What is the HOR period? |
+| `AnnotateHigherOrderRepeats` | Which HORs does the array hold, including nested repeats? |
+| `FindHigherOrderRepeatCopies` | Where are the copies of one HOR, and how does each differ from the canonical one? |
+| `AssignSuprachromosomalFamily` | Which family is the array? |
+| `FindCenpBBoxes`, `FindReverseCenpBBoxes` | Where are the CENP-B boxes on each strand? |
 
-### 2.1 Domain Context
+## 2. Scientific Basis
 
-Alpha satellite is the most abundant centromeric satellite DNA in primates; its fundamental unit is a
-~171 bp monomer.[1][2] Two organisational levels matter:[1][2][3]
+- Monomers within a HOR unit are 50-70 % identical ("differ in sequence by 10-40 %"); HOR copies in one array are
+  97-100 % identical, divergence "typically less than 5 %".[1][2]
+- "HOR unit length is determined by where the next monomer shows nearly total sequence identity to the first monomer in
+  the HOR."[1]
+- Monomers in human arrays are 167-172 bp long. An array cut every 171 bp drifts out of phase after a few units.
+- Families: SF1 = J1·J2, SF2 = D2·D1, SF3 = W1-W5, SF4 = M1, SF5 = R2/R1. J2, D1, W1-W3 and R1 are B-type (CENP-B box);
+  J1, D2, W4, W5, M1 and R2 are A-type.[1][3]
+- String decomposition: represent a sequence as a concatenation of monomer copies with the best global alignment.[4]
 
-- **Monomer level (intra-HOR):** the distinct monomers *within one HOR unit* are only **50–70%
-  identical** (they "differ in sequence by 10–40%"; "the degree of divergence between any two monomers
-  within each HOR copy … rang[es] from approximately 20% to 40%").[1][3]
-- **HOR level (inter-HOR):** copies of the *whole HOR unit* are highly homogeneous — "HOR within a
-  given array are **97–100% identical**", with "minimal divergence between HOR copies, typically
-  **less than 5%**", i.e. "mutual sequence divergence of **<5%**".[1][2][4]
+## 3. Algorithm
 
-A HOR made of *n* monomers is called an "*n*mer HOR".[2]
+### 3.1 Monomers
 
-### 2.2 Core Model
+`MonomerDecomposer` solves the string decomposition problem[4] exactly for all reference monomers on both strands (match
++1, mismatch, insertion and deletion −1; N never matches). Each block is then aligned to its monomer
+(`SequenceAligner.GlobalAlign`); a block at least **65 %** identical is an alpha-satellite monomer. Calibration: 7611
+blocks of HSat1-3, beta and gamma satellite, centromeric transition regions of CHM13v2.0 and random DNA reach at most
+62.3 %.
 
-Index the array's monomers `m[0], m[1], …, m[M-1]` (each ~171 bp). The **HOR period** `k` is the unit
-size such that monomers a full period apart are HOR copies of the same position and therefore
-near-identical, while monomers within one unit are divergent. The source defines the period
-operationally:[1]
+### 3.2 Detection
 
-> "the HOR unit length is determined by where the next monomer shows nearly total sequence identity to
-> the first monomer in the HOR."
+`IsAlphaSatellite` is true when these monomers cover at least half of the non-N sequence. `PeriodicityScore` (best
+ungapped self-similarity at 166-176 bp), `BestPeriod`, `AtContent` and `CenpBBoxCount` (both strands) describe the sequence
+and do not decide: HSat1A (42-bp unit, 4 × 42 = 168) and HSat3 (5-bp unit) are AT-rich and self-similar at these
+periods.
 
-Formally, the HOR period is the **smallest** `k ≥ 1` for which the *k*-periodic monomer pairs are
-inter-HOR identical consistently across the array:
+### 3.3 HOR period
 
-```text
-period = min { k ≥ 1 :  identity(m[i], m[i+k]) ≥ θ_inter  for (≥ ρ of) all valid i }
-```
+1. Take the monomers from the first to the last alpha-satellite monomer, on the strand of the majority. If the sequence is
+   not alpha satellite, or `monomerLength` is not 171, cut it into pieces of `monomerLength`.
+2. For each monomer *i* find the smallest *k* ≤ *M*/2 with identity(*i*, *i* + *k*) ≥ 95 %.
+3. The period is the most frequent *k*, provided that at least half of the monomers that could recur do.
+4. Report the unit length (median distance between monomers one period apart), copy number ⌊*M* / period⌋, mean inter-HOR
+   identity (recurring pairs), mean intra-HOR identity (monomers of the first unit) and `PeriodSupport`.
 
-with the inter-HOR identity threshold `θ_inter = 95%` (the <5%-divergence bound)[2][4] and a
-consistency fraction `ρ = 0.90` (arrays are highly homogeneous, so the periodicity must hold across
-essentially the whole array, not at a single pair).[1] Once `period = k` is found:
+Alignments that cannot reach 95 % are skipped with an exact q-gram bound.
 
-- HOR unit length = `k × 171` bp;
-- HOR copy number = `⌊M / k⌋`;
-- mean inter-HOR identity = mean of `identity(m[i], m[i+k])`;
-- mean intra-HOR identity = mean pairwise identity among the `k` distinct monomers of the first unit
-  (defined only when `k ≥ 2`).
+### 3.4 Family
 
-`period = 1` means adjacent monomers are already near-identical — a **homogeneous single-monomer
-(1-mer) array**, which is *not* a multi-monomer HOR.
+Every monomer gets the class of its closest consensus; the family is that of the most monomers (tie: `Unknown`).
+`FamilySupport` is their fraction. The default reference is `LoadSuprachromosomalFamilyReference()`, with 37
+classes of SF1-SF17, SF01 and SF02: the monomers of SF1-SF5, SF01 and SF02 are derived from the CC0 T2T-CHM13v2.0 assembly, those
+of the older layers are the published consensus monomers of Altemose et al. 2022 (PMC9233505; taken from the alignment
+doi:10.6084/m9.figshare.19299857, CC BY 4.0) (see `Resources/README.md` of the project).
 
-### 2.4 Properties and Invariants
+With reference monomers that carry no family, only the A/B types of the HOR unit are available: alternating A·B gives
+`Sf1OrSf2Dimeric` (guarded by the `CHROM-CENT-001` limitation policy), B B B A A gives SF3, anything else is `Unknown`.
 
-| ID | Invariant | Holds because |
-|----|-----------|---------------|
-| INV-HOR-01 | `MonomersPerUnit ≥ 1`; `HasHigherOrderStructure ⇔ MonomersPerUnit ≥ 2`. | The search starts at `k = 1`; a multi-monomer HOR requires a period of at least 2. |
-| INV-HOR-02 | `HorUnitLengthBp = MonomersPerUnit × monomerLength`. | Computed directly from the detected period. |
-| INV-HOR-03 | `HorCopyNumber = ⌊MonomerCount / MonomersPerUnit⌋`. | Number of complete units tiling the analysed monomers. |
-| INV-HOR-04 | For a detected HOR, `MeanInterHorIdentity ≥ 95%` and (when defined) `MeanInterHorIdentity > MeanIntraHorIdentity`. | The period is accepted only at ≥95% inter-HOR identity, while intra-HOR monomers are the divergent 50–70% set — the hallmark of HOR organisation.[1] |
-| INV-HOR-05 | Deterministic: identical input (case-insensitive) yields identical output. | Pure function of the sequence; the aligner is deterministic. |
+### 3.5 All HORs, nested repeats and variants
 
-### 2.5 Comparison with Related Methods
+`AnnotateHigherOrderRepeats` follows the method published for HiCAT[5] (paper and pseudocode; the GPL program was not used):
 
-| Aspect | `DetectHigherOrderRepeat` | `DetectAlphaSatellite` |
-|--------|---------------------------|------------------------|
-| Level detected | HOR hierarchy (multi-monomer unit + copy number) | monomer-level signal (171 bp period + AT-richness + CENP-B box) |
-| Output | period, unit length, copy number, inter/intra identity | IsAlphaSatellite, periodicity, best period, AT content, CENP-B count |
-| Identity measure | gapped global alignment of whole monomers | base-level self-similarity at the monomer period |
+1. **Types.** Two monomers are linked when 1 − edit distance / longer length exceeds a threshold. The Louvain communities[6] of this
+   graph are the monomer types (`LouvainCommunities`).
+2. **Mining.** Tandem repeats of the type sequence are searched from unit length 1 up to `maxUnitMonomers` (40). When one is found it is
+   replaced by a single unit and the search starts again at 1. A repeat inside a unit is thus folded first, and the longer HOR around it
+   becomes visible.
+3. **Merging.** Units that are rotations of each other are one HOR. Score = coverage × degree of nesting = units × unit length /
+   monomers.
+4. **Threshold.** Without `typeSimilarityPercent`, steps 1-2 run at 94, 94.5 ... 99.5 % and the threshold with the largest coverage is kept
+   (the lowest one on a tie).
 
-## 3. Contract
+`CanonicalUnit` is the most frequent copy written out in full. When a type recurs in it, the HOR is a *cascading* one.[2]
+`FindHigherOrderRepeatCopies` places every monomer on this unit with the fewest jumps and cuts the array into copies: `UnitPositions`
+such as `1 2 4 5` (deletion), `1 2 3 2 3 4 5` (duplication) or `1 2 3 0 4 5` (foreign monomer).
 
-### 3.1 Inputs and Parameters
+Choices made where the papers are silent: coverage counts only outermost runs with a unit of at least 2 types; runs of one
+type alone are not reported; a unit starts at its smallest rotation; the copies start at the unit position that gives the most
+canonical copies.
 
-| Name | Type | Default | Description | Constraints |
-|------|------|---------|-------------|-------------|
-| `sequence` | `string` | required | Alpha-satellite array. | `null`/empty or fewer than two full monomers → no-structure result. Case-insensitive (uppercased internally). |
-| `monomerLength` | `int` | `171` | Monomer length used to split the array. | Must be ≥ 1 (else `ArgumentOutOfRangeException`). 171 bp = the alphoid monomer.[1] |
+### 3.6 Complexity
 
-### 3.2 Output / Return Value
+Decomposition: time O(sequence length × total reference length), memory O(sequence length + total reference length).
+HOR period: up to O(*M*²) monomer comparisons when nothing recurs, about *M* × period otherwise.
+Annotation: O(*U*²) comparisons of the *U* distinct monomers, filtered by shared q-grams; measured 5 s for 1 Mb and 10-40 s for 2-4 Mb.
 
-`HorResult` (read-only record struct):
+## 4. Contract
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `HasHigherOrderStructure` | `bool` | True iff a HOR period ≥ 2 was detected. |
-| `MonomersPerUnit` | `int` | HOR period (monomers per unit); 1 when no multi-monomer HOR. |
-| `HorUnitLengthBp` | `int` | `MonomersPerUnit × monomerLength`. |
-| `HorCopyNumber` | `int` | `⌊MonomerCount / MonomersPerUnit⌋`. |
-| `MonomerCount` | `int` | Number of full monomers the array was split into. |
-| `MeanInterHorIdentity` | `double` | Mean percent identity between same-position monomers in different copies; `NaN` when undefined. |
-| `MeanIntraHorIdentity` | `double` | Mean percent identity between distinct monomers within one unit; `NaN` when the unit has a single monomer. |
+| Input | Result |
+|-------|--------|
+| `null` / empty | no signal; HOR `(false, 1, monomerLength, 0, 0, NaN, NaN)`; family `Unknown` |
+| fewer than two monomers | HOR period 1, `MonomerCount` set |
+| identical monomers only | HOR period 1, `HasHigherOrderStructure = false`, inter-HOR identity 100 |
+| no recurring monomers | HOR period 1, inter-HOR identity NaN, `PeriodSupport` 0 |
+| `monomerLength < 1` | `ArgumentOutOfRangeException` |
+| empty reference, or a reference monomer without sequence | `ArgumentException` |
 
-### 3.3 Preconditions and Validation
+`AnnotateHigherOrderRepeats`: no alpha satellite gives an empty annotation; `typeSimilarityPercent` outside [50, 100) or
+`maxUnitMonomers` < 1 throws `ArgumentOutOfRangeException`.
 
-`monomerLength < 1` throws `ArgumentOutOfRangeException`. `null`/empty sequence returns
-`(false, 1, monomerLength, 0, 0, NaN, NaN)`. A sequence with fewer than two full monomers returns a
-no-structure result with `MonomerCount` set accordingly. The input is uppercased before alignment; a
-trailing partial monomer (sequence length not a multiple of `monomerLength`) is ignored. Coordinates
-are monomer indices (0-based); identities are percentages in `[0, 100]`.
+Results do not depend on letter case.
 
-## 4. Algorithm
+| ID | Invariant |
+|----|-----------|
+| INV-HOR-01 | `HasHigherOrderStructure` ⇔ `MonomersPerUnit ≥ 2` |
+| INV-HOR-02 | for an array cut into fixed pieces `HorUnitLengthBp = MonomersPerUnit × monomerLength` |
+| INV-HOR-03 | `HorCopyNumber = ⌊MonomerCount / MonomersPerUnit⌋` |
+| INV-HOR-04 | a reported period has inter-HOR identity ≥ 95 % |
+| INV-HOR-05 | deterministic |
 
-### 4.1 High-Level Steps
+## 5. Results on T2T-CHM13v2.0
 
-1. Validate `monomerLength`; handle `null`/empty and `< 2` monomers up front.
-2. Split the uppercased array into `M = ⌊len / monomerLength⌋` consecutive monomers (drop the tail).
-3. Define `identity(i, j)` = percent identity of monomers `i, j` via `SequenceAligner.GlobalAlign`
-   (Needleman-Wunsch) + `SequenceAligner.CalculateStatistics` (EMBOSS-style identity), memoised.
-4. For `k = 1 … ⌊M/2⌋`, accept the first `k` where ≥ 90% of the *k*-periodic monomer pairs are ≥ 95%
-   identical. That `k` is the HOR period.
-5. If no `k` qualifies, report no structure (period 1, copy number = monomer count).
-6. Otherwise compute unit length, copy number, mean inter-HOR identity (i vs i+period), and mean
-   intra-HOR identity (distinct monomers of the first unit); set `HasHigherOrderStructure = (period ≥ 2)`.
+| Array | Period | Unit (bp) | Family |
+|-------|--------|-----------|--------|
+| D7Z1 (chr7) | 6 | 1022 | SF1 |
+| D11Z1 (chr11) | 5 | 850 | SF3 |
+| D17Z1 (chr17) | 16 | 2715 | SF3 |
+| D22Z1 (chr22) | 8 | 1364 | SF2 |
+| DXZ1 (chrX) | 12 | 2057 | SF3 |
+| DYZ3 (chrY) | 34 | 5785 | SF4 |
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+The unit tests hold these and further slices with values from an independent script
+(`tools/review/oracles/B19/alpha_satellite_oracle.py`).
 
-| Constant | Value | Origin |
-|----------|-------|--------|
-| `AlphaSatelliteMonomerLength` | 171 bp | Willard 1985; review PMC6121732[1] |
-| `InterHorMinIdentityPercent` | 95.0 | <5% inter-HOR divergence (PMC11050224[2]; Alkan 2007[4]; "97–100% identical" PMC6121732[1]) |
-| `HorPeriodConsistencyFraction` | 0.90 | Arrays are "homogenous" / "repeated hundreds to thousands of times"[1] |
+Whole arrays, `AnnotateHigherOrderRepeats` against published annotations of the same assembly:
 
-Monomer identities are cached in a dictionary keyed by the ordered pair `(min, max)` so each pair is
-aligned at most once.
+| Comparison | Result |
+|------------|--------|
+| chr15 cascading 15-mer[2] | 431 copies, 289 canonical; published 429 and 279. 271 of the 277 canonical copies located in the figure have exactly the canonical unit |
+| chr15 20-mer[2] | 168 copies; published 164 |
+| chr15 25-mer / 26-mer[2] | 46 / 14 canonical; published 51 / 14 copies |
+| First HOR of 23 live arrays, HiCAT Table S4[5] | same unit length and a number of units within 7 % for 20 arrays; chr5, chr9 and chr17 differ |
 
-### 4.3 Complexity
+## 6. Limits
 
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| `DetectHigherOrderRepeat` | `O(M² · L²)` worst case | `O(M² + L²)` | `M` = monomer count, `L` = monomer length (~171). Each of up to `O(M²)` monomer pairs is a Needleman-Wunsch alignment costing `O(L²)`; identities are memoised, so each pair is aligned once. |
+- `DetectHigherOrderRepeat` reports the dominant period only; use `AnnotateHigherOrderRepeats` for nested HORs and variants.
+- The annotation depends on the similarity threshold. The rule of step 4 can choose one that merges related monomers: in
+  chr5 it takes 94 % (8 types, 4-mer first) where the published HOR is a 12-mer, which appears from 96 % on. Set `typeSimilarityPercent`
+  when the types are known.
+- chr17: HiCAT lists a 14-mer with a nested duplicate; here it is a 15-mer whose canonical copy has 16 monomers, as D17Z1.
+- When the same monomers are duplicated in several copies, `FindHigherOrderRepeatCopies` can start the unit at them; the extra
+  duplicates are then short copies of their own.
+- The input should hold more than two HOR units: the period cannot exceed half of the monomers.
+- SF18 has no reference monomer. Archaic SF01/SF02 arrays contain SF5 classes, so pieces of a few monomers can be reported as SF5.
+- One family is reported per call; split a pericentromeric region into its layers first (`DecomposeAlphaSatellite` gives the class
+  of every monomer).
 
-A property/invariant test (INV-HOR-04: inter > intra) and the per-pair memoisation cover the O(n²)
-guidance; for typical multi-kb arrays the run completes in milliseconds (see §7.3 tests).
+## 7. Related Files
 
-## 5. Implementation Notes
-
-### 5.1 Location and Entry Points
-
-**Implementation location:** [ChromosomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs)
-
-- `ChromosomeAnalyzer.DetectHigherOrderRepeat(string, int)`: splits the array, builds the memoised
-  monomer-identity function, finds the smallest consistent HOR period, and returns a `HorResult`.
-- `ChromosomeAnalyzer.HorResult`: the result record struct.
-
-### 5.2 Current Behavior
-
-The detector reuses the repository aligner (`SequenceAligner.GlobalAlign` + `CalculateStatistics`)
-rather than a custom Hamming distance, so monomers that differ in length (167–171 bp in real arrays)[4]
-are compared by gapped global alignment. The search returns the **smallest** qualifying period, so a
-dimeric array is reported as period 2 (not 4 or 6). Period 1 is reported (with
-`HasHigherOrderStructure = false`) for homogeneous single-monomer arrays. A trailing partial monomer is
-silently dropped. The method does not re-test the alphoid signature; callers gate on
-`DetectAlphaSatellite` first if needed.
-
-### 5.3 Conformance to Theory / Spec
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- HOR period = smallest monomer block size at which the next copy shows near-total identity to the
-  first monomer of the unit — the source's operational period definition.[1]
-- Inter-HOR acceptance at ≥ 95% identity (< 5% divergence) and intra-HOR monomers in the divergent
-  50–70% band; reporting period, unit length, copy number, and both identities.[1][2][4]
-
-**Intentionally simplified:**
-
-- Period consistency is a fixed 0.90 fraction at a fixed 95% identity bar; **consequence:** arrays with
-  heavy monomer turnover or cascading/variant HORs may need the thresholds exposed/tuned (both are
-  named parameters in code with sourced defaults).
-
-**Not implemented:**
-
-- Suprachromosomal-family / specific α-satellite family (J1/J2/W/…) assignment; **users should rely
-  on:** curated reference HOR libraries / dedicated centromere tooling (data-blocked — see §6.2).
-- Cascading-HOR decomposition (nested HOR-of-HORs);[2] **users should rely on:** dedicated HOR tools
-  (HORmon, alpha-CENTAURI).
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Inter-HOR threshold fixed at 95% identity, consistency at 0.90. | Assumption | Borderline-homogeneous arrays could be classified differently under a stricter/looser bound. | accepted | Sourced defaults (<5% divergence); exposed as named constants for future parameterisation. |
-
-## 6. Edge Cases and Limitations
-
-### 6.1 Edge Cases
-
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| `null` / empty sequence | `(false, 1, monomerLength, 0, 0, NaN, NaN)` | No monomers to analyse. |
-| Fewer than two full monomers | No-structure result with `MonomerCount` set | A single monomer cannot show periodicity. |
-| Homogeneous single-monomer array | `MonomersPerUnit = 1`, `HasHigherOrderStructure = false`, `MeanInterHorIdentity = 100` | 1-mer array is not a multi-monomer HOR. |
-| Monomeric, mutually divergent array (no pair ≥95%) | `MonomersPerUnit = 1`, `HasHigherOrderStructure = false`, `MeanInterHorIdentity = NaN` | No period clears the inter-HOR bar. |
-| Trailing partial monomer | Ignored; period/copy number from full monomers only | The tail is not a complete monomer. |
-| `monomerLength < 1` | `ArgumentOutOfRangeException` | Invalid split width. |
-| Lowercase input | Same result as uppercase | Sequence is uppercased before alignment. |
-
-### 6.2 Limitations
-
-The detector recovers HOR *structure* (period, copy number, inter-/intra-HOR identity) but does **not**
-assign a **suprachromosomal family or specific α-satellite family label** (J1/J2/W/…): that requires
-curated chromosome-specific reference HOR libraries, which are external trained/curated data not
-embedded in the library (data-blocked). It also does not decompose cascading / nested HORs.[2] Inputs
-should already be alpha-satellite arrays; the method does not itself verify the alphoid signature.
-
-## 7. Examples and Related Material
-
-### 7.1 Worked Example
-
-**API usage example:**
-
-```csharp
-// array = a 3-monomer HOR unit (A,B,C ~58% mutually identical) repeated 5× with exact copies.
-var hor = ChromosomeAnalyzer.DetectHigherOrderRepeat(array);
-// hor.HasHigherOrderStructure == true
-// hor.MonomersPerUnit       == 3      (3-monomer HOR unit)
-// hor.HorCopyNumber         == 5      (15 monomers / 3)
-// hor.HorUnitLengthBp       == 513    (3 × 171)
-// hor.MeanInterHorIdentity  == 100.0  (exact copies)
-// hor.MeanIntraHorIdentity  ~= 57.9   (distinct monomers, 50–70% band)  < inter-HOR
-```
-
-### 7.2 Applications and Use Cases
-
-- **Centromere array characterisation:** distinguishing a true multi-monomer HOR array from a
-  homogeneous monomeric repeat, and estimating the HOR copy number of an assembled centromere.[1]
-
-### 7.3 Related Tests, Evidence, or Documents
-
-- Tests: [ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs) — covers `INV-HOR-01`..`INV-HOR-05`
+- Implementation: [ChromosomeAnalyzer.AlphaSatellite.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs), [MonomerDecomposer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/MonomerDecomposer.cs)
+- Implementation: [ChromosomeAnalyzer.HigherOrderRepeats.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs), [LouvainCommunities.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/LouvainCommunities.cs)
+- Tests: [HOR annotation](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests.cs), [alpha satellite](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_AlphaSatellite_Tests.cs), [HOR](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs), [family](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_SuprachromosomalFamily_Tests.cs)
 - Evidence: [CHROM-CENT-001-Evidence.md](../../../docs/Evidence/CHROM-CENT-001-Evidence.md)
-- Related algorithms: [Centromere_Analysis.md](Centromere_Analysis.md)
+- [Centromere_Analysis.md](Centromere_Analysis.md)
 
 ## 8. References
 
-1. McNulty SM, Sullivan BA. 2018. Alpha satellite DNA biology: finding function in the recesses of the genome. Chromosome Research 26:115–138. https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
-2. Rosandić M, Paar V, et al. 2024. Novel Concept of Alpha Satellite Cascading Higher-Order Repeats (HORs) … in the T2T-CHM13 Assembly of Human Chromosome 15. https://pmc.ncbi.nlm.nih.gov/articles/PMC11050224/
-3. Warburton PE, Willard HF. 1990. Genomic analysis of sequence variation in tandemly repeated DNA. Evidence for localized homogeneous sequence domains within arrays of alpha-satellite DNA. Journal of Molecular Biology 216(1):3–16. https://doi.org/10.1016/S0022-2836(05)80056-7
-4. Paar V, Pavin N, Rosandić M, et al. (ColorHOR); Alkan C, et al. 2007. Genome-wide characterization of centromeric satellites. Bioinformatics 21(7):846–852. https://academic.oup.com/bioinformatics/article/21/7/846/268781
+1. McNulty SM, Sullivan BA. 2018. Alpha satellite DNA biology: finding function in the recesses of the genome. Chromosome Research 26:115-138. https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
+2. Glunčić M, Vlahović I, Rosandić M, Paar V. 2024. Novel Concept of Alpha Satellite Cascading Higher-Order Repeats (HORs) in the T2T-CHM13 Assembly of Human Chromosome 15. https://pmc.ncbi.nlm.nih.gov/articles/PMC11050224/
+3. Shepelev VA, et al. 2009. The evolutionary origin of man can be traced in the layers of defunct ancestral alpha satellites flanking the active centromeres of human chromosomes. PLOS Genetics 5:e1000641.
+4. Dvorkina T, Bzikadze AV, Pevzner PA. 2020. The string decomposition problem and its applications to centromere analysis and assembly. Bioinformatics 36(Suppl_1):i93-i101. https://doi.org/10.1093/bioinformatics/btaa454
+5. Gao S, et al. 2023. HiCAT: a tool for automatic annotation of centromere structure. Genome Biology 24:58. https://doi.org/10.1186/s13059-023-02900-5 (CC BY 4.0)
+6. Blondel VD, Guillaume JL, Lambiotte R, Lefebvre E. 2008. Fast unfolding of communities in large networks. J Stat Mech P10008. https://doi.org/10.1088/1742-5468/2008/10/P10008

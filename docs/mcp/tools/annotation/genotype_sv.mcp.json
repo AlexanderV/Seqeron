@@ -5,23 +5,23 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.GenotypeSV",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1220",
-  "description": "Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1428",
+  "description": "Genotype a structural variant (0/0, 0/1, 1/1, ./.) with the SVTyper Bayesian model.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sv": { "type": "object", "description": "Structural variant to genotype" },
       "refReads": { "type": "integer", "description": "Reference-supporting reads", "minimum": 0 },
       "altReads": { "type": "integer", "description": "Alternate-supporting reads", "minimum": 0 },
-      "totalReads": { "type": "integer", "description": "Total reads spanning the variant locus", "minimum": 0 }
+      "totalReads": { "type": "integer", "description": "Depth at the locus; informational, not used by the genotype model", "minimum": 0, "default": 0 }
     },
-    "required": ["sv", "refReads", "altReads", "totalReads"]
+    "required": ["sv", "refReads", "altReads"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
       "genotype": { "type": "string", "description": "0/0, 0/1, 1/1, or ./." },
-      "quality": { "type": "number", "description": "Genotype quality (capped at 99)" }
+      "quality": { "type": "number", "description": "Genotype quality (capped at 200)" }
     },
     "required": ["genotype", "quality"]
   },
@@ -33,7 +33,7 @@
     {
       "name": "Heterozygous",
       "input": { "sv": { "id": "sv1", "chromosome": "chr1", "start": 1000, "end": 2000, "type": "Deletion", "length": 1000, "quality": 40, "supportingReads": 5 }, "refReads": 10, "altReads": 10, "totalReads": 20 },
-      "output": { "genotype": "0/1", "quality": 40 }
+      "output": { "genotype": "0/1", "quality": 44 }
     },
     {
       "name": "Homozygous reference",

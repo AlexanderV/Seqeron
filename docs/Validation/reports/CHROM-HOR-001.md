@@ -1,5 +1,31 @@
 # Validation Report: CHROM-HOR-001 — Higher-Order Repeat (HOR) Detection
 
+> **Superseded by the review of 2026-12-23 (campaign B19).** The CLEAN verdict below was reached on synthetic arrays of exact
+> 171-bp monomers.
+
+## Review 2026-12-23
+
+- **Stage A:** PASS with a correction: the source defines the period by the next near-identical monomer; "90 % of all pairs at a
+  fixed distance" was an addition that fails in arrays with deleted or duplicated monomers.
+- **Stage B:** FAIL before the review, PASS after.
+
+| Defect | Evidence (CHM13v2.0) | Fix |
+|--------|----------------------|-----|
+| No HOR found in real arrays | D7Z1, D11Z1, D17Z1, D22Z1, DXZ1, DYZ3: all "no HOR"; cut every 171 bp although monomers are 167-172 bp | cut at the monomer boundaries |
+| One deleted monomer hides the period | 90 % rule | most frequent distance to the next copy, majority must recur |
+
+After the fix: periods 6, 5, 16, 8, 12, 34 for these arrays; monomeric arrays have none.
+
+### Nested HORs and variants (item A32)
+
+`AnnotateHigherOrderRepeats` and `FindHigherOrderRepeatCopies` are new. Same results as an independent script on 36 CHM13 slices; chr15
+cascading 15-mer 431 copies / 289 canonical (published 429 / 279); first HOR of 20 of 23 live arrays within 7 % of HiCAT Table S4,
+chr5, chr9 and chr17 differ. Numbers and sources: `docs/Evidence/CHROM-CENT-001-Evidence.md`.
+
+---
+
+*Earlier report (2026-06-25), superseded:*
+
 - **Validated:** 2026-06-25   **Area:** Chromosome
 - **Canonical method(s):** `ChromosomeAnalyzer.DetectHigherOrderRepeat(string sequence, int monomerLength = 171)` → `HorResult`
 - **Stage A verdict:** ✅ PASS

@@ -66,29 +66,6 @@ public class VariantAnnotatorMutationTests
     #region CalculateConservation / FindConservedElements
 
     [Test]
-    public void CalculateConservation_ExactMetrics()
-    {
-        var rows = CalculateConservation(new[]
-        {
-            ("chr1", 10, (IReadOnlyList<char>)new[] { 'A', 'A', 'A', 'A' }),
-            ("chr1", 11, (IReadOnlyList<char>)new[] { 'A', 'T', 'A', 'T' }),
-            ("chr1", 12, (IReadOnlyList<char>)Array.Empty<char>()),
-        }).ToList();
-
-        // Fully conserved: fraction 1 ⇒ phyloP (1−0.5)·12 = 6, phastCons 1, GERP clamped to 6.
-        Assert.That(rows[0].PhyloP, Is.EqualTo(6.0).Within(Tol));
-        Assert.That(rows[0].PhastCons, Is.EqualTo(1.0).Within(Tol));
-        Assert.That(rows[0].Gerp, Is.EqualTo(6.0).Within(Tol));
-        Assert.That(rows[0].ConservedSpeciesCount, Is.EqualTo(4));
-        // Half conserved: phyloP 0, phastCons 0.5, GERP (2−1)/(4−1)·6 = 2.
-        Assert.That(rows[1].PhyloP, Is.EqualTo(0.0).Within(Tol));
-        Assert.That(rows[1].PhastCons, Is.EqualTo(0.5).Within(Tol));
-        Assert.That(rows[1].Gerp, Is.EqualTo(2.0).Within(Tol));
-        // Empty ⇒ all zero.
-        Assert.That(rows[2].PhastCons, Is.EqualTo(0.0).Within(Tol));
-    }
-
-    [Test]
     public void FindConservedElements_ContiguousHighScoreRun()
     {
         var scores = Enumerable.Range(1, 25)
@@ -127,7 +104,7 @@ public class VariantAnnotatorMutationTests
         var indel = new Variant("chr1", 100, "AT", "A", VariantType.Deletion);
         var result = PredictTfBindingChange(
             indel,
-            new[] { ("CTCF", "CCGCGNGGNGGCAG", 5.0) },
+            new[] { ("CTCF", MotifFinder.CreatePwm(["CCGCGAGGTGGCAG"]), 5.0) },
             "ACGTACGTACGTACGTACGTACGTACGT");
         Assert.That(result.ToList(), Is.Empty);
     }

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.ClassifyChromosomeByArmRatio",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1654",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1000",
   "description": "Classify a chromosome (Metacentric/Submetacentric/Subtelocentric/Acrocentric/Telocentric) from its arm ratio per Levan et al. (1964).",
   "inputSchema": {
     "type": "object",

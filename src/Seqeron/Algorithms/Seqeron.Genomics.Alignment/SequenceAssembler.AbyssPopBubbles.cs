@@ -238,8 +238,9 @@ public static partial class SequenceAssembler
         private void PopBubble(int v, int tail, List<int> adj)
         {
             if (adj.Count <= 1 || adj.Count != _g.InDegree(tail)) throw Assertion("nbranches > 1 && nbranches == in_degree(tail)");
-            // std::sort (an insertion sort below 16 elements: stable) by decreasing coverage
-            var sorted = adj.Select((b, i) => (b, i)).OrderByDescending(t => _g.Coverage[t.b]).ThenBy(t => t.i).Select(t => t.b).ToList();
+            // std::sort by decreasing coverage (libstdc++ introsort above 16 branches: ties are not stable there)
+            var sorted = adj.ToList();
+            LibstdcxxSort.Sort(sorted, (x, y) => _g.Coverage[x] > _g.Coverage[y]);
             if (_opt.BubbleGraph)
             {
                 _out.Append('"').Append(NodeName(v)).Append("\" -> {");

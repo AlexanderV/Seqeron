@@ -357,6 +357,7 @@ public static partial class SequenceAssembler
     /// a read, for which Velvet makes no node (F711), so a lone read still assembles to itself. Without the read-order graph both settings use the k-mer route.</para>
     /// <para><b>Hash length.</b> <c>velveth</c> accepts any k but works with <see cref="VelvethHashLength"/>(k): a k above 31 is reduced to 31 and an even k is decremented (<c>run.c</c>: "Velvet can't work with even length k-mers ... We'll use k-1 instead"), so Velvet's node graph exists for every requested k. With <paramref name="velvethHashLength"/> = true (default since R21a, as <c>velveth</c> always does) the requested k is replaced by that value before anything else runs, the default minimum contig length 2k − 1 included. false = k exactly as given (the earlier default: an even k on the k-mer route, k above 31 kept); the textbook k-mer-composition entry <see cref="AssembleDeBruijnFromKmerComposition"/>, the multi-k drivers and the unitig helpers always use k as given.</para>
     /// </summary>
+    /// <param name="emulatePackagedVelvetgUnguardedRead">Default true (R24a, F2203): the Tour Bus reads <c>slowToFastMapping[finish - 1]</c> unguarded as the packaged <c>velvetg</c> 1.2.10 binary does (F1190; it differs only for a slow node that is empty at the front, reads with an A^k stretch); false = the published guarded text.</param>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
     public static AssemblyResult AssembleDeBruijn(
@@ -375,7 +376,8 @@ public static partial class SequenceAssembler
         bool explicitTourBus = true,
         bool readOrderNodeNumbering = true,
         bool velvetNodeContigs = true,
-        bool velvethHashLength = true)
+        bool velvethHashLength = true,
+        bool emulatePackagedVelvetgUnguardedRead = true)
     {
         var resolved = parameters ?? DefaultParameters;
         if (velvethHashLength)
@@ -432,7 +434,7 @@ public static partial class SequenceAssembler
         }
 
         // (1b) Velvet graph cleaning: tip clipping, Tour Bus bubble removal and the coverage cut-off (see CleanDeBruijnKmers).
-        var nodeExport = velvetNodeContigs ? new VelvetNodeExport() : null;
+        var nodeExport = velvetNodeContigs ? new VelvetNodeExport { EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead } : null;
         if (cleaning)
         {
             kmers = CleanDeBruijnKmers(
@@ -1809,6 +1811,36 @@ public static partial class SequenceAssembler
         return (links, collector.ToStatistics());
     }
 
+    /// <summary>The two <c>startvalue|endvalue</c> tracks <c>pairContigs</c> receives (before the library orientation swaps): start &gt; end = reverse strand.</summary>
+    private readonly record struct SspaceHit(int Contig1, double Start1, double End1, int Contig2, double Start2, double End2, int ReadLength);
+
+    // StoreResults + readBowtieOneThread: start/end of each read ('-' reads have start > end), -z and duplicate-pair filters
+    private static IEnumerable<SspaceHit> SspaceHits(IEnumerable<ReadPairPlacement> placements, IReadOnlyList<int> contigLengths, int minContigLength)
+    {
+        var seenPairs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in placements)
+        {
+            CheckPlacement(p.Contig1, p.Start1, p.Length1, contigLengths, nameof(placements));
+            CheckPlacement(p.Contig2, p.Start2, p.Length2, contigLengths, nameof(placements));
+            if (contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
+                continue;
+
+            if (p.Read1 is not null && p.Read2 is not null)
+            {
+                string combined = p.Read1 + ":" + p.Read2;
+                if (seenPairs.Contains(combined) || seenPairs.Contains(SspaceReverseComplement(combined)))
+                    continue;
+                seenPairs.Add(combined);
+            }
+
+            double a1 = p.Start1 + p.Shift1, a2 = p.Start2 + p.Shift2;
+            yield return new SspaceHit(
+                p.Contig1, p.Reverse1 ? a1 + p.Length1 : a1, p.Reverse1 ? a1 : a1 + p.Length1,
+                p.Contig2, p.Reverse2 ? a2 + p.Length2 : a2, p.Reverse2 ? a2 : a2 + p.Length2,
+                Math.Min(p.Length1, p.Length2));
+        }
+    }
+
     private static IReadOnlyList<ScaffoldLink> BuildScaffoldLinksCore(
         IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
         double insertMean, double insertSd, int minLinks, double maxLinkRatio,
@@ -1817,6 +1849,16 @@ public static partial class SequenceAssembler
     {
         ArgumentNullException.ThrowIfNull(contigLengths);
         ArgumentNullException.ThrowIfNull(placements);
+        return BuildScaffoldLinksFromHits(contigLengths, SspaceHits(placements, contigLengths, minContigLength), insertMean, insertSd, minLinks, maxLinkRatio,
+            orientation, minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev, stats);
+    }
+
+    private static IReadOnlyList<ScaffoldLink> BuildScaffoldLinksFromHits(
+        IReadOnlyList<int> contigLengths, IEnumerable<SspaceHit> hits,
+        double insertMean, double insertSd, int minLinks, double maxLinkRatio,
+        LibraryOrientation orientation, int minContigLength,
+        double? insertSizeError, bool maximumLikelihoodGaps, bool reportStdDev, SspacePairingCollector? stats)
+    {
         if (!(insertMean > 0) || !double.IsFinite(insertMean))
             throw new ArgumentOutOfRangeException(nameof(insertMean), insertMean, "Insert size must be positive.");
         if (!(insertSd >= 0) || !double.IsFinite(insertSd))
@@ -1842,27 +1884,9 @@ public static partial class SequenceAssembler
         double minAllowed = -error * insertMean;
         bool swapA = orientation is LibraryOrientation.RF or LibraryOrientation.RR;
         bool swapB = orientation is LibraryOrientation.RF or LibraryOrientation.FF;
-        var seenPairs = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var p in placements)
+        foreach (var p in hits)
         {
-            CheckPlacement(p.Contig1, p.Start1, p.Length1, contigLengths, nameof(placements));
-            CheckPlacement(p.Contig2, p.Start2, p.Length2, contigLengths, nameof(placements));
-            if (contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
-                continue;
-
-            if (p.Read1 is not null && p.Read2 is not null)
-            {
-                string combined = p.Read1 + ":" + p.Read2;
-                if (seenPairs.Contains(combined) || seenPairs.Contains(SspaceReverseComplement(combined)))
-                    continue;
-                seenPairs.Add(combined);
-            }
-
-            // StoreResults: start/end of a read in the contig; '-' reads have start > end.
-            double a1 = p.Start1 + p.Shift1, a2 = p.Start2 + p.Shift2;
-            double aStart = p.Reverse1 ? a1 + p.Length1 : a1, aEnd = p.Reverse1 ? a1 : a1 + p.Length1;
-            double bStart = p.Reverse2 ? a2 + p.Length2 : a2, bEnd = p.Reverse2 ? a2 : a2 + p.Length2;
+            double aStart = p.Start1, aEnd = p.End1, bStart = p.Start2, bEnd = p.End2;
             if (swapA) (aStart, aEnd) = (aEnd, aStart);
             if (swapB) (bStart, bEnd) = (bEnd, bStart);
             if (stats is not null) stats.Both++;
@@ -1895,9 +1919,8 @@ public static partial class SequenceAssembler
             }
 
             if (stats is not null) stats.OkPairs++;
-            int readLength = Math.Min(p.Length1, p.Length2);
-            AddLink(pair, from, to, d, readLength);
-            AddLink(pair, to ^ 1, from ^ 1, d, readLength);
+            AddLink(pair, from, to, d, p.ReadLength);
+            AddLink(pair, to ^ 1, from ^ 1, d, p.ReadLength);
         }
 
         // contig order of the script: longest first (ties: lower index), contigs below -z removed.

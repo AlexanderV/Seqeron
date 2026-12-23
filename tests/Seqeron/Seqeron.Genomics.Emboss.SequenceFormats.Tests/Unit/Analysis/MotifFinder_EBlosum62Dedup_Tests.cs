@@ -21,9 +21,9 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 [TestFixture]
 public class MotifFinder_EBlosum62Dedup_Tests
 {
-    private const string EmbossLabels = "ARNDCQEGHILKMFPSTWYVBZX*";
+    internal const string EmbossLabels = "ARNDCQEGHILKMFPSTWYVBZX*";
 
-    private static readonly int[][] EmbossEBlosum62 =
+    internal static readonly int[][] EmbossEBlosum62 =
     {
         new[] {  4, -1, -2, -2,  0, -1, -1,  0, -2, -1, -1, -1, -1, -2, -1,  1,  0, -3, -2,  0, -2, -1,  0, -4 }, // A
         new[] { -1,  5,  0, -2, -3,  1,  0, -2,  0, -3, -2,  2, -1, -3, -2, -1, -1, -3, -2, -3, -1,  0, -1, -4 }, // R

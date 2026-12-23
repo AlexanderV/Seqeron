@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BedParser.MergeOverlapping",
   "docRef": "Seqeron.Genomics/BedParser.cs#L284",
-  "description": "Merge overlapping BED records into single intervals. Adjacent or overlapping features on the same chromosome are combined.",
+  "description": "Merge overlapping BED records into single intervals, like bedtools merge. Overlapping and book-ended (adjacent) features on the same chromosome are combined; results are BED3 intervals sorted by chromosome (ordinal) and start.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,24 @@
         "type": "string",
         "description": "BED format content to merge",
         "minLength": 1
-      }
+      },
+      "maxDistance": {
+        "type": "integer",
+        "description": "bedtools -d: merge features whose gap is at most this many bases (0 = overlapping or book-ended; -1 = only features that overlap)",
+        "default": 0
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "bedtools -s: merge only features on the same strand ('+' or '-'); features without a strand are left out",
+        "default": false
+      },
+      "format": {
+        "type": "string",
+        "description": "BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)",
+        "enum": ["bed3", "bed4", "bed5", "bed6", "bed12", "auto"],
+        "default": "auto"
+      },
+      "widenZeroLength": {"type": "boolean", "description": "bedtools 2.31.1 handling of zero-length features (widened by one base on each side)", "default": false}
     },
     "required": ["content"]
   },

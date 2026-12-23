@@ -18,7 +18,7 @@ The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text fro
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L203](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L203)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L212](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L212)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -56,5 +56,5 @@ The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text fro
 
 ## References
 
-- [SequenceAssembler.AssembleSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L203)
+- [SequenceAssembler.AssembleSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L212)
 - Sources: jts/sga v0.10.15 `src/SGA/assemble.cpp`, `src/StringGraph/SGVisitors.cpp` (`SGFastaVisitor`, `SGTrimVisitor`), `src/Bigraph/Bigraph.cpp` (`simplify`, `merge`, `renameVertices`, `sweepVertices`), `src/Bigraph/Bigraph.h` + `src/Util/HashMap.h` (`SparseHashMap<VertexID, Vertex*, StringHasher>`); sparsehash `sparsehashtable.h`, `hashtable-common.h`; libstdc++ `hash_bytes.cc`. Oracles `tools/review/oracles/B10/sga_hash_table_oracle.py` (table transcription, g++ 13 `std::hash<string>` constants) and `sga_assemble_real_oracle.py` (real sga 0.10.15, 23 assemblies byte-equal).

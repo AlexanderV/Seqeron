@@ -147,14 +147,21 @@ public class SequenceAssembler_DefaultPlacement_R21b_Tests
             int k = c.GetProperty("k").GetInt32(), z = c.GetProperty("z").GetInt32();
             double a = c.GetProperty("a").GetDouble();
             bool uniq = c.GetProperty("unique").GetBoolean();
-            var d = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
+            var d = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, placement: ReadPlacementOptions.EndToEnd, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
             var e = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, placement: ReadPlacementOptions.Exhaustive, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
             linkCases++;
             if (!d.SequenceEqual(e)) linkCasesDiffer++;
         }
 
         TestContext.Out.WriteLine($"MEASURE coverage: cases differ {casesDiffer}/40; reads {reads}: exhaustive-only {readsExhaustiveOnly}, default-only {readsDefaultOnly}, both {readsBoth} (same alignment {readsBothSameAlignment}); links: {linkCasesDiffer}/{linkCases} cases differ");
-        Assert.Pass();
+        // frozen corpora, deterministic: the heuristic never places a read the exhaustive model rejects, and where both place one the alignment is the same
+        Assert.Multiple(() =>
+        {
+            Assert.That((casesDiffer, reads), Is.EqualTo((34, 698)));
+            Assert.That((readsExhaustiveOnly, readsDefaultOnly), Is.EqualTo((78, 0)));
+            Assert.That((readsBoth, readsBothSameAlignment), Is.EqualTo((519, 519)));
+            Assert.That((linkCasesDiffer, linkCases), Is.EqualTo((15, 34)));
+        });
     }
 
     [Test]

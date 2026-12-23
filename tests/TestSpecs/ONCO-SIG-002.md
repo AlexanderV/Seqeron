@@ -111,6 +111,18 @@
 | R6 | Duplicate signature | cols [s0,s0,s1], d=[2,1,1] | x=[1.5,0,1] | LH independence test (FACTOR 0.01); scipy |
 | R7 | Full COSMIC v3.4 refit (+ ×1e6 regression F1) | 86 signatures, embedded TestData; 1345-mutation catalog | all 86 exposures = scipy (1e-9 rel), rnorm 21.901597834456467, cos 0.9953491259911486; terminates | scipy.optimize.nnls; MutationalPatterns fit_to_signatures |
 
+### 4.5 deconstructSigs `whichSignatures` port (`FitSignaturesGreedy`, campaign 2026-09, B23 WP7, F41)
+
+Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.0 R functions (`whichSignatures.R`, `internal.scripts.R`, `golden_section_search.R`, `normalize.data.R` sourced unchanged under R 4.3; data from the package `.rda`; COSMIC v3.4 from repo TestData). `FitSignatures` (NNLS) tests are untouched.
+
+| ID | Test Case | Description | Expected Outcome | Evidence |
+|----|-----------|-------------|------------------|----------|
+| G1 | Vector API vs R, 249 fits | 25 random COSMIC-v2 catalogs x 9 parameter sets (default, cutoff 0.02/0.1, exome/genome/exome2genome/genome2exome, limit 3, associated 9 sigs) + 8 COSMIC-v3.4 catalogs x 3 | weights, unknown, product, diff = R to 1e-9 given R's tumor vector | deconstructSigs R |
+| G2 | Counts API vs R | same 249 rows via raw counts + `NormalizeToTrinucleotideFrequencies` | tumor = R to 1e-15; weights to 1e-9 (default) / 1e-6 (tri rows: golden-section tolerance 1e-6 amplifies the 1-ulp F40 difference) | deconstructSigs R |
+| G3 | Catalog = one signature | seed error 0 -> loop break | weight 1, unknown 0 | `whichSignatures.R` trace |
+| G4 | Invalid input | not normalised, length mismatch, bad associated index, limit < 1, null, missing channel | Argument(Null)Exception | `stop()` in `whichSignatures` |
+| G5 | Strong-peak filter removes all | only signature peaks where tumor = 0 | InvalidOperationException (R: index error) | `whichSignatures.R` |
+
 ---
 
 ## 5. Audit of Existing Tests
@@ -301,7 +313,7 @@ COSMIC references").
 |--------|-------|------|-------|
 | `ExtractSignatures(countMatrix, rank, NmfObjective, …)` | OncologyAnalyzer | Canonical | KL/Poisson (Theorem 2) and Frobenius (Theorem 1) variants (Source 9) |
 | `SelectRank(countMatrix, minRank, maxRank, …)` | OncologyAnalyzer | Canonical | cophenetic + silhouette stability + error rank selection (Source 10/11) |
-| `MatchToReferenceSignatures(extracted, references)` | OncologyAnalyzer | Canonical | greedy best-cosine label per extracted signature (Source 11) |
+| `MatchToReferenceSignatures(extracted, references)` | OncologyAnalyzer | Canonical | nearest-reference (max cosine, first on ties) label per extracted signature (MutationalPatterns `rename_nmf_signatures`) |
 | `RankStability`, `RankSelectionResult`, `SignatureMatch` (records) | OncologyAnalyzer | Internal | diagnostics / outputs |
 
 ### B.4 Invariants (enhancement)
@@ -344,7 +356,7 @@ M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and p
 |---|-----------|---------|
 | 5 | Consensus clustering = argmax over H columns + average-linkage cophenetic distance (Brunet 2004 via nimfa/renozao-NMF) | M-RS1, M-RS2 |
 | 6 | Per-signature stability = average silhouette width with cosine distance (SigProfiler "silhouette of the cluster"; Rousseeuw 1987) | M-RS1 |
-| 7 | Matching = greedy best-cosine per extracted signature (per-signature reduction of SigProfiler Hungarian) | M-MT1, M-MT2 |
+| 7 | Matching = nearest reference by cosine per extracted signature (MutationalPatterns semantics) | M-MT1, M-MT2 |
 
 ### B.8 Open Questions / Decisions (enhancement)
 
@@ -354,3 +366,35 @@ M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and p
    average/minimum stability, and mean reconstruction error are all returned for auditability.
 3. The reference set for `MatchToReferenceSignatures` is caller-supplied (COSMIC not embedded), per the existing
    `FitSignatures` convention; "auto-matching" = labelling each extracted signature with its closest reference.
+
+
+## Review 2026-12 (B23, part 2) - reference-locked tests
+
+`SelectRank` was rebuilt on the SigProfilerExtractor 1.6.1 procedure (bootstrap replicates, GMM/100X/log2 normalisation,
+Hungarian partition clustering + silhouette stability, NNLS refit errors, `stabVsRError` rank walk with `ranksums`);
+the Brunet cophenetic correlation is a diagnostic (R `hclust` average-linkage port). New tests
+(`OncologyAnalyzer_NmfRankSelectionReference_Tests.cs`, 32 cases) lock each deterministic component to its reference
+tool: scikit-learn 1.10 `non_negative_factorization(solver="mu")` for both Lee & Seung updates, scipy
+`linear_sum_assignment`, sklearn `silhouette_samples(metric="cosine")`, R 4.3 `hclust`/`cophenetic`/`cor`, scipy
+`ranksums`, SigProfilerExtractor `get_normalization_cutoff` / `normalize_samples`, SigProfilerAssignment
+`fit_signatures_pool` + `calculate_similarities`, the `stabVsRError` selection block, scipy `cdist(cosine)`.
+
+
+## Review 2026-12 (B23, WP6) - leftovers
+
+New class `OncologyAnalyzer_SignatureLeftovers_Tests` (tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology). Each expected value comes from the
+cited tool (never from this code): numpy `corrcoef` (`StatisticsHelper.PearsonCorrelation`), scipy `rankdata`/`ranksums`
+(`AverageRanks`, `RankSumPValue` up to 500 x 700 with ties), scipy `linear_sum_assignment` on `cdist(cosine)`
+(`MatchToReferenceSignatures(oneToOne: true)`, 12 rectangular cases), the executed `stabVsRError` block (the two `ChooseRank`
+deviation branches), and R running deconstructSigs 1.9.0 `getTriContextFraction` (`NormalizeToTrinucleotideFrequencies`, 5 catalogs x 5 methods + custom table).
+Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shared Pearson helper.
+
+
+## Review 2026-12 (B23, WP14) - NumPy streams, GMM cutoff
+
+| Test | Expected value from |
+|------|---------------------|
+| `RankSelectionReplicate_Pcg64Dxsm_EqualsSigProfiler`, `RankSelectionStarts_Pcg64Dxsm_EqualSigProfiler` (`OncologyAnalyzer_NumPyStreams_Tests`) | SigProfilerExtractor 1.6.1 `prepare_replicate` and NumPy `PCG64DXSM`, root seed 77, ranks 2-4 |
+| `SelectRank_NumPyStream_IsDeterministicAndDiffersFromDefault`, `InvalidStreamOrSeed_Throws` | contract |
+| `GaussianMixtureCutoff_*` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`): exact cutoffs, dependence on the random state, equal components | SigProfilerExtractor `get_normalization_cutoff` with scikit-learn 1.10.0 |
+| `GaussianMixtureState_IsDerivedFromTheRootSeed_AsSigProfiler` | NumPy `SeedSequence(0).generate_state(1)[0]` = 2968811710 |

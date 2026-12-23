@@ -110,12 +110,11 @@ public class ChromosomeCombinatorialTests
     // Spec: tests/TestSpecs/CHROM-CENT-001.md (canonical AnalyzeCentromere).
     // Dimensions: windowSize(3) × threshold(3) × seqLen(3). Grid 3×3×3 = 27.
     //
-    // Model (alpha-satellite centromeres): a centromere is a long tandem-satellite array of
-    // high repeat content. AnalyzeCentromere slides a window, scoring repeatContent·(1−GC
-    // variability), and calls a centromere where repeat content exceeds minAlphaSatelliteContent.
+    // Model (satellite centromeres): the centromere is the largest region of the most abundant tandem repeat with a
+    // 100-200-bp monomer, at least windowSize long and covered by it to at least minAlphaSatelliteContent.
     //
     // The combinatorial point: window size, the satellite-content threshold and chromosome
-    // length interact during the scan, yet a strong planted satellite array is detected and
+    // length interact, yet a strong planted satellite array is detected and
     // localised to that array across all window sizes and lengths, for every threshold it clears.
     // ═══════════════════════════════════════════════════════════════════════
 
@@ -128,7 +127,7 @@ public class ChromosomeCombinatorialTests
         [Values(3000, 6000, 12000)] int seqLen)
     {
         int blockLen = seqLen - 2 * CentFlank;
-        string unit = DiverseDna(21, 0xA1u);
+        string unit = DiverseDna(171, 0xA1u);
         string block = Repeat(unit, blockLen / unit.Length + 1)[..blockLen];
         string seq = DiverseDna(CentFlank, 0x11u) + block + DiverseDna(CentFlank, 0x22u);
 
@@ -136,18 +135,15 @@ public class ChromosomeCombinatorialTests
 
         r.Start.Should().NotBeNull("a strong satellite array is a centromere");
         r.End.Should().NotBeNull();
-        r.Length.Should().BeGreaterThan(0);
-        r.AlphaSatelliteContent.Should().BeGreaterThan(0);
-
-        r.Start!.Value.Should().BeGreaterThanOrEqualTo(0);
-        r.End!.Value.Should().BeLessThanOrEqualTo(seqLen);
-        (r.Start!.Value < seqLen - CentFlank && r.End!.Value > CentFlank)
-            .Should().BeTrue("the detected region overlaps the planted satellite block");
+        r.TandemRepeatContent.Should().Be(1);
+        r.MonomerLength.Should().Be(171);
+        r.Start!.Value.Should().BeInRange(CentFlank - 15, CentFlank, "the region is the planted array");
+        r.End!.Value.Should().BeInRange(seqLen - CentFlank, seqLen - CentFlank + 15);
     }
 
     /// <summary>
-    /// Interaction witness: a non-repetitive chromosome has no centromere (repeat content is
-    /// below any reasonable satellite threshold).
+    /// Interaction witness: a non-repetitive chromosome has no centromere (it holds no
+    /// tandem array).
     /// </summary>
     [Test]
     public void ChromCent_UniqueSequence_NoCentromere()
@@ -164,10 +160,10 @@ public class ChromosomeCombinatorialTests
     [Test]
     public void ChromCent_ThresholdAboveContent_NoCentromere()
     {
-        string unit = DiverseDna(21, 0xA1u);
-        string seq = DiverseDna(CentFlank, 0x11u) + Repeat(unit, 100) + DiverseDna(CentFlank, 0x22u);
+        string unit = DiverseDna(171, 0xA1u);
+        string seq = DiverseDna(CentFlank, 0x11u) + Repeat(unit, 20) + DiverseDna(CentFlank, 0x22u);
         var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize: 400, minAlphaSatelliteContent: 1.5);
-        r.Start.Should().BeNull("no region exceeds an impossible threshold");
+        r.Start.Should().BeNull("no region reaches an impossible threshold");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -345,32 +341,29 @@ public class ChromosomeCombinatorialTests
     // Sources: Willard (1985); Masumoto et al. (1989) (171-bp AT-rich monomer carrying the CENP-B box).
     //
     // Model: a centromeric alpha-satellite array is a tandem array of ~171-bp AT-rich monomers, many
-    //   carrying the 17-bp CENP-B box. DetectAlphaSatellite CALLS an array alpha-satellite from two
-    //   necessary signals — 171-bp periodicity AND AT-richness — and additionally REPORTS the CENP-B box
-    //   count (CenpBBoxCount), which is informative but not required for the IsAlphaSatellite call.
+    //   carrying the 17-bp CENP-B box. DetectAlphaSatellite CALLS an array alpha-satellite from the homology of its
+    //   monomers and REPORTS the periodicity, AT content and CENP-B box count, which are not required for the call.
     //
     // Dimensions: period(3) × copies(3) × cenpB(2). Grid 3×3×2 = 18 (exhaustive).
     //
-    // Axis mapping (documented): the monomer is rigidly 171 bp, so the "period" axis is realised as three
-    // monomer variants (CENP-B box placed at the start / middle / end of the AT tract — all 171 bp,
-    // AT-rich). copies is the array length; cenpB toggles the box. Every cell is called alpha-satellite
-    // with BestPeriod 171 (periodicity + AT hold), while the cenpB axis flips the reported box count
-    // (one per monomer vs zero) — the box is detected exactly when present.
+    // Axis mapping (documented): the "period" axis is realised as three B-type consensus monomers of 171 bp (D1, W3, R1;
+    // one CENP-B box each). copies is the array length; cenpB toggles the box (one fixed position mutated). Every cell is
+    // called alpha-satellite with BestPeriod 171, while the cenpB axis flips the reported box count.
     // ═══════════════════════════════════════════════════════════════════════
 
-    private const string CenpBBox = "TTTCGTTGGAAGCGGGA"; // 17 bp; Y→T,R→G instance of YTTCGTTGGAARCGGGA
-
-    // 171-bp AT-rich monomer with the box at a variant position (or replaced by poly-A when no box).
+    /// <summary>171-bp B-type monomer; without its box the invariant CGGGA end of the box becomes CCGGA.</summary>
     private static string AlphaMonomer(int variant, bool withBox)
     {
-        string box = withBox ? CenpBBox : new string('A', CenpBBox.Length);
-        int left = variant switch { 0 => 77, 1 => 50, _ => 104 };
-        int right = 171 - CenpBBox.Length - left;
-        return new string('A', left) + box + new string('T', right);
+        string name = new[] { "D1", "W3", "R1" }[variant];
+        string monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == name).Sequence;
+        if (withBox) return monomer;
+
+        int box = ChromosomeAnalyzer.FindCenpBBoxes(monomer).Single();
+        return monomer.Remove(box + 13, 1).Insert(box + 13, "C");
     }
 
     [Test, Combinatorial]
-    public void AlphaSatellite_DetectionRequiresAllThreeSignals_AcrossPeriodCopiesAndCenpB(
+    public void AlphaSatellite_DetectedWithAndWithoutCenpB_AcrossMonomersAndCopies(
         [Values(0, 1, 2)] int periodVariant,
         [Values(5, 10, 20)] int copies,
         [Values(true, false)] bool cenpB)
@@ -382,25 +375,30 @@ public class ChromosomeCombinatorialTests
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(array);
 
         result.AtContent.Should().BeGreaterThan(0.5, "an alpha-satellite monomer is AT-rich");
-        result.IsAlphaSatellite.Should().BeTrue("171-bp periodicity + AT-richness call the array alpha-satellite");
+        result.IsAlphaSatellite.Should().BeTrue("the monomer is homologous to alpha satellite");
         result.BestPeriod.Should().Be(ChromosomeAnalyzer.AlphaSatelliteMonomerLength, "the recovered period is the 171-bp monomer");
         result.CenpBBoxCount.Should().Be(cenpB ? copies : 0,
             cenpB ? "exactly one CENP-B box per monomer when present" : "no CENP-B box is found when removed");
     }
 
     /// <summary>
-    /// Interaction witness: the two necessary signals genuinely gate the call — a non-periodic random
-    /// sequence and a GC-rich (non-AT) periodic array are both NOT called alpha-satellite.
+    /// Interaction witness: neither periodicity nor AT-richness makes a sequence alpha satellite.
     /// </summary>
     [Test]
-    public void AlphaSatellite_RequiresPeriodicityAndAtRichness()
+    public void AlphaSatellite_PeriodicityAndAtRichness_AreNotSufficient()
     {
-        // GC-rich but perfectly 171-periodic: AT-richness fails ⇒ not alpha-satellite.
+        // GC-rich but perfectly 171-periodic.
         string gcMonomer = string.Concat(Enumerable.Range(0, 171).Select(i => "GC"[i % 2]));
         ChromosomeAnalyzer.DetectAlphaSatellite(string.Concat(Enumerable.Repeat(gcMonomer, 10)))
-            .IsAlphaSatellite.Should().BeFalse("a GC-rich array fails the AT-richness signal");
+            .IsAlphaSatellite.Should().BeFalse("a GC-rich array is not homologous to alpha satellite");
 
-        // AT-rich but non-periodic (alternating AT): periodicity at 171 fails ⇒ not alpha-satellite.
+        // AT-rich and perfectly 171-periodic, unrelated sequence.
+        string atMonomer = new string('A', 100) + new string('T', 71);
+        var atRich = ChromosomeAnalyzer.DetectAlphaSatellite(string.Concat(Enumerable.Repeat(atMonomer, 10)));
+        atRich.PeriodicityScore.Should().Be(1.0);
+        atRich.IsAlphaSatellite.Should().BeFalse("poly-A/poly-T units are not homologous to alpha satellite");
+
+        // AT-rich but non-periodic (alternating AT): periodicity at 171 fails.
         string atNonPeriodic = string.Concat(Enumerable.Range(0, 1710).Select(i => "AT"[i % 2]));
         ChromosomeAnalyzer.DetectAlphaSatellite(atNonPeriodic)
             .BestPeriod.Should().NotBe(ChromosomeAnalyzer.AlphaSatelliteMonomerLength,

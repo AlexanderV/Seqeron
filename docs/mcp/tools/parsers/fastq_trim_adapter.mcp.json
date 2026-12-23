@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.TrimAdapter",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L297",
-  "description": "Trim adapter sequences from FASTQ reads.",
+  "docRef": "Seqeron.Genomics.IO/FastqParser.cs",
+  "description": "Remove a 3' adapter and everything after it from FASTQ reads (cutadapt -a semantics).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,8 +29,19 @@
       "encoding": {
         "type": "string",
         "description": "Quality encoding: 'phred33', 'phred64', or 'auto'",
-        "enum": ["phred33", "phred64", "auto"],
+        "enum": ["phred33", "phred64", "solexa", "auto"],
         "default": "auto"
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "Maximum error rate (cutadapt -e); a value >= 1 is a number of errors; 0 = exact",
+        "minimum": 0,
+        "default": 0.1
+      },
+      "indels": {
+        "type": "boolean",
+        "description": "Allow insertions and deletions (false = cutadapt --no-indels)",
+        "default": true
       }
     },
     "required": ["content", "adapter"]
@@ -49,7 +60,8 @@
   "errors": [
     { "code": 1001, "message": "Content cannot be null or empty" },
     { "code": 1002, "message": "Adapter cannot be null or empty" },
-    { "code": 1003, "message": "Minimum overlap must be at least 1" }
+    { "code": 1003, "message": "Minimum overlap must be at least 1" },
+    { "code": 1004, "message": "Error rate must not be negative" }
   ],
   "examples": [
     {

@@ -1,5 +1,6 @@
 using Seqeron.Genomics.Infrastructure;
 using System.Buffers.Binary;
+using System.Collections.ObjectModel;
 
 namespace Seqeron.Genomics.Oncology;
 
@@ -19,6 +20,15 @@ namespace Seqeron.Genomics.Oncology;
 /// <item><description>aggregate an ensemble of networks by the geometric mean of the per-network IC50s
 /// (the default <c>centrality_measure="mean"</c> applied in log space: <c>exp(mean(log(ic50)))</c>).</description></item>
 /// </list>
+/// <para>
+/// <b>Input contract.</b> The prediction entry points accept what <c>Class1AffinityPredictor.predict(throw=True)</c>
+/// accepts: a peptide of 5–15 standard amino acids (<see cref="IsSupportedPeptide"/>) and an allele under its
+/// canonical MHCflurry name (exact-key table lookup; <c>normalize_allele_name</c> is the job of the MHC-WEIGHTS-001
+/// model-directory entry point). <see cref="EncodePeptide"/> / <see cref="EncodePseudosequence"/> on their own are
+/// the lenient encoders (<c>allow_unsupported_amino_acids=True</c>: unknown letters become the X vector).
+/// The class holds no mutable state (the pseudosequence table is a thread-safe <see cref="Lazy{T}"/>), so every
+/// member may be called concurrently. Research-grade, not for clinical or diagnostic use.
+/// </para>
 /// <para>
 /// <b>Source.</b> MHCflurry (Apache License 2.0), github.com/openvax/mhcflurry — modules
 /// <c>amino_acid.py</c> (BLOSUM62, amino-acid order <c>ACDEFGHIKLMNPQRSTVWYX</c>),
@@ -108,8 +118,8 @@ public static class MhcflurryAffinityPredictor
     // the X column (per the source matrix).
     private static readonly sbyte[][] Blosum62 = BuildBlosum62();
 
-    // The 20 x 20 block is the canonical SubstitutionMatrix.Blosum62 (cell-for-cell pinned by Blosum62_CopiesInventory_WP97_Tests); the X row / column is
-    // mhcflurry's own one-hot padding, not the NCBI X scores.
+    // The 20 x 20 block is the canonical SubstitutionMatrix.Blosum62 (cell-for-cell pinned by Blosum62_CopiesInventory_WP97_Tests; 400/400 cells also
+    // against tools/review/oracles/B26/mhc_nn_oracle.py blosum); the X row / column is mhcflurry's own one-hot padding, not the NCBI X scores.
     private static sbyte[][] BuildBlosum62()
     {
         var table = new sbyte[AminoAcidOrder.Length][];
@@ -154,6 +164,86 @@ public static class MhcflurryAffinityPredictor
         return residue < 128 ? AminoAcidIndex[residue] : AminoAcidIndex[UnknownAminoAcid];
     }
 
+    /// <summary>The 20 standard amino acids the MHCflurry predictor accepts in a peptide (regex <c>^[ACDEFGHIKLMNPQRSTVWY]+$</c> after upper-casing).</summary>
+    private static bool IsStandardResidue(char residue) =>
+        residue < 128 && AminoAcidIndex[residue] != AminoAcidIndex[UnknownAminoAcid];
+
+    /// <summary>A letter of the 21-symbol alphabet <see cref="AminoAcidOrder"/> (20 amino acids + X), either case.</summary>
+    private static bool IsAlphabetResidue(char residue) =>
+        IsStandardResidue(residue) || char.ToUpperInvariant(residue) == UnknownAminoAcid;
+
+    /// <summary>
+    /// True when <paramref name="peptide"/> is accepted by the MHCflurry <c>Class1AffinityPredictor</c> pan-allele
+    /// models: length in [<see cref="PeptideMinLength"/>, <see cref="PeptideMaxLength"/>] (the intersection of the
+    /// networks' <c>supported_peptide_lengths</c>, (5, 15) for <c>models_class1_pan</c> 20200610) and only the 20
+    /// standard amino acids (either case). Source: <c>class1_affinity_predictor.predict_to_dataframe</c> — a
+    /// peptide outside the length range or matching anything but <c>^[ACDEFGHIKLMNPQRSTVWY]+$</c> after
+    /// <c>.str.upper()</c> raises <c>ValueError</c> (<c>throw=True</c>) or yields NaN (<c>throw=False</c>); in
+    /// particular <c>X</c>, <c>*</c>, <c>B</c>, <c>J</c>, <c>O</c>, <c>U</c>, <c>Z</c> are rejected.
+    /// </summary>
+    /// <param name="peptide">The peptide to test (null is not supported).</param>
+    public static bool IsSupportedPeptide(string? peptide)
+    {
+        if (peptide is null || peptide.Length < PeptideMinLength || peptide.Length > PeptideMaxLength)
+        {
+            return false;
+        }
+        foreach (char residue in peptide)
+        {
+            if (!IsStandardResidue(residue))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void RequireSupportedPeptide(string peptide, string paramName)
+    {
+        RequirePeptideLength(peptide);
+        for (int i = 0; i < peptide.Length; i++)
+        {
+            if (!IsStandardResidue(peptide[i]))
+            {
+                throw new ArgumentException(
+                    $"Peptide residue '{peptide[i]}' at position {i} is not one of the 20 standard amino acids " +
+                    "(ACDEFGHIKLMNPQRSTVWY). MHCflurry's Class1AffinityPredictor rejects non-standard residues " +
+                    "(ValueError / NaN) instead of scoring them; EncodePeptide alone is the lenient X-fallback encoder.",
+                    paramName);
+            }
+        }
+    }
+
+    private static void RequirePeptideLength(string peptide)
+    {
+        if (peptide.Length < PeptideMinLength || peptide.Length > PeptideMaxLength)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(peptide), peptide.Length,
+                $"Peptide length must be in [{PeptideMinLength}, {PeptideMaxLength}] for the MHCflurry pan-allele encoding.");
+        }
+    }
+
+    private static void RequireValidPseudosequence(string pseudosequence, string paramName)
+    {
+        if (pseudosequence.Length != PseudosequenceLength)
+        {
+            throw new ArgumentException(
+                $"An MHCflurry pseudosequence has exactly {PseudosequenceLength} residues (got {pseudosequence.Length}).",
+                paramName);
+        }
+        for (int i = 0; i < pseudosequence.Length; i++)
+        {
+            if (!IsAlphabetResidue(pseudosequence[i]))
+            {
+                throw new ArgumentException(
+                    $"Pseudosequence residue '{pseudosequence[i]}' at position {i} is not in the MHCflurry alphabet " +
+                    $"{AminoAcidOrder}.",
+                    paramName);
+            }
+        }
+    }
+
     #endregion
 
     #region Pseudosequence table (bundled, Apache-2.0)
@@ -172,7 +262,12 @@ public static class MhcflurryAffinityPredictor
     /// <summary>
     /// Gets the 37-residue MHC pseudosequence for <paramref name="allele"/> from the bundled table.
     /// </summary>
-    /// <param name="allele">MHCflurry allele name exactly as keyed in the table (e.g. <c>HLA-A*02:01</c>).</param>
+    /// <param name="allele">
+    /// MHCflurry allele name exactly as keyed in the table (e.g. <c>HLA-A*02:01</c>). This is an exact-key lookup:
+    /// MHCflurry's <c>normalize_allele_name</c> (<c>HLA-A0201</c>, <c>A*02:01</c>, <c>HLA-A*02:01:01</c> →
+    /// <c>HLA-A*02:01</c>) is a separate step that lives in the model-directory entry point
+    /// (MHC-WEIGHTS-001 <c>MhcflurryWeightPack.NormalizeAlleleName</c>), not in this table lookup.
+    /// </param>
     /// <returns>The 37-residue pseudosequence.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="allele"/> is null.</exception>
     /// <exception cref="KeyNotFoundException">The allele is not present in the bundled table.</exception>
@@ -223,7 +318,8 @@ public static class MhcflurryAffinityPredictor
             }
             table[key] = value;
         }
-        return table;
+        // A genuinely read-only view: the cached dictionary must not be mutable through a cast by a caller.
+        return new ReadOnlyDictionary<string, string>(table);
     }
 
     #endregion
@@ -236,7 +332,10 @@ public static class MhcflurryAffinityPredictor
     /// left-aligned, centred, right-aligned — each residue a 21-wide BLOSUM62 vector, in row-major
     /// (position, channel) order, giving <see cref="PeptideFlatLength"/> values. Padding positions use the X
     /// (all-but-X-zero) vector. Source: <c>encodable_sequences.py</c> (<c>left_pad_centered_right_pad</c>) +
-    /// <c>amino_acid.fixed_vectors_encoding</c>.
+    /// <c>amino_acid.fixed_vectors_encoding</c>. Residues are matched case-insensitively
+    /// (<c>AMINO_ACID_INDEX</c> holds both cases); any other character becomes the X vector, i.e. this is the
+    /// <c>allow_unsupported_amino_acids=True</c> encoder — it never rejects a letter. The prediction entry points
+    /// are stricter (<see cref="IsSupportedPeptide"/>).
     /// </summary>
     /// <param name="peptide">Peptide sequence (length in [<see cref="PeptideMinLength"/>, <see cref="PeptideMaxLength"/>]).</param>
     /// <returns>A <see cref="PeptideFlatLength"/>-length vector of BLOSUM62 values.</returns>
@@ -245,13 +344,8 @@ public static class MhcflurryAffinityPredictor
     public static double[] EncodePeptide(string peptide)
     {
         ArgumentNullException.ThrowIfNull(peptide);
+        RequirePeptideLength(peptide);
         int len = peptide.Length;
-        if (len < PeptideMinLength || len > PeptideMaxLength)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(peptide), len,
-                $"Peptide length must be in [{PeptideMinLength}, {PeptideMaxLength}] for the MHCflurry pan-allele encoding.");
-        }
 
         // Index-encode the peptide first.
         Span<int> idx = stackalloc int[len];
@@ -334,7 +428,11 @@ public static class MhcflurryAffinityPredictor
     /// A single MHCflurry feed-forward affinity network: an ordered list of dense layers operating on the
     /// 1722-wide peptide‖allele input. All hidden layers use <c>tanh</c>; the final (single-unit) layer uses
     /// <c>sigmoid</c>; the [0,1] output is converted to IC50(nM). Supports both MHCflurry topologies
-    /// (<c>feedforward</c> and <c>with-skip-connections</c>).
+    /// (<c>feedforward</c> and <c>with-skip-connections</c>). The activations are fixed because the weight pack does
+    /// not store them: all ten <c>models_class1_pan</c> (20200610) members have <c>activation = tanh</c>,
+    /// <c>output_activation = sigmoid</c>, no batch normalisation, no locally-connected / peptide-dense / allele-dense
+    /// layers and <c>Dropout(0.5)</c> layers, which Keras applies as the identity at inference (and which therefore
+    /// have no counterpart here). An instance is immutable after loading and safe to share between threads.
     /// </summary>
     public sealed class Network
     {
@@ -400,26 +498,42 @@ public static class MhcflurryAffinityPredictor
 
         /// <summary>
         /// Predicts the IC50 (nM) for the given peptide / allele-pseudosequence: encodes, runs the forward pass,
-        /// then applies <c>IC50 = 50000^(1 − output)</c> (<see cref="ToIc50"/>).
+        /// then applies <c>IC50 = 50000^(1 − output)</c> (<see cref="ToIc50"/>). The inputs are validated exactly as
+        /// in <see cref="PredictIc50WithPseudosequence"/>.
         /// </summary>
-        /// <param name="peptide">Peptide sequence.</param>
-        /// <param name="pseudosequence">Allele pseudosequence.</param>
+        /// <param name="peptide">Peptide sequence (20 standard residues, length 5–15).</param>
+        /// <param name="pseudosequence">Allele pseudosequence (37 residues of <see cref="AminoAcidOrder"/>).</param>
         /// <returns>The predicted IC50 in nM.</returns>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The peptide length is outside [5, 15].</exception>
+        /// <exception cref="ArgumentException">The peptide has a non-standard residue or the pseudosequence is malformed.</exception>
         public double PredictIc50(string peptide, string pseudosequence)
         {
-            double[] pep = EncodePeptide(peptide);
-            double[] allele = EncodePseudosequence(pseudosequence);
-            double[] merged = Concat(pep, allele);
-            return ToIc50(ForwardRaw(merged));
+            ArgumentNullException.ThrowIfNull(peptide);
+            ArgumentNullException.ThrowIfNull(pseudosequence);
+            return ToIc50(ForwardRaw(BuildNetworkInput(peptide, pseudosequence)));
         }
+    }
 
-        private static double[] Concat(double[] a, double[] b)
-        {
-            var result = new double[a.Length + b.Length];
-            Array.Copy(a, 0, result, 0, a.Length);
-            Array.Copy(b, 0, result, a.Length, b.Length);
-            return result;
-        }
+    private static double[] Concat(double[] a, double[] b)
+    {
+        var result = new double[a.Length + b.Length];
+        Array.Copy(a, 0, result, 0, a.Length);
+        Array.Copy(b, 0, result, a.Length, b.Length);
+        return result;
+    }
+
+    /// <summary>
+    /// Validates and encodes one (peptide, pseudosequence) pair into the 1722-wide network input
+    /// (<c>concatenate([peptide_flat, allele_flat])</c>). Prediction entry points accept only what
+    /// <c>Class1AffinityPredictor.predict</c> accepts: a peptide of 5–15 standard residues and a 37-residue allele
+    /// pseudosequence.
+    /// </summary>
+    private static double[] BuildNetworkInput(string peptide, string pseudosequence)
+    {
+        RequireSupportedPeptide(peptide, nameof(peptide));
+        RequireValidPseudosequence(pseudosequence, nameof(pseudosequence));
+        return Concat(EncodePeptide(peptide), EncodePseudosequence(pseudosequence));
     }
 
     internal enum Activation
@@ -444,8 +558,6 @@ public static class MhcflurryAffinityPredictor
             _inDim = inDim;
             _outDim = outDim;
         }
-
-        internal int InDim => _inDim;
 
         internal double[] Apply(double[] input, Activation activation)
         {
@@ -485,11 +597,19 @@ public static class MhcflurryAffinityPredictor
 
     /// <summary>
     /// Converts a network output in [0,1] to an IC50 in nM via the MHCflurry regression-target transform
-    /// <c>IC50 = 50000^(1 − x)</c>. Source: <c>regression_target.to_ic50</c>.
+    /// <c>IC50 = 50000^(1 − x)</c>. Source: <c>regression_target.to_ic50</c> (<c>max_ic50 ** (1.0 - x)</c>; unlike
+    /// its inverse <c>from_ic50</c> it does not clip).
     /// </summary>
     /// <param name="output">The raw sigmoid output in [0,1].</param>
     /// <returns>The IC50 in nM.</returns>
     public static double ToIc50(double output) => Math.Pow(MaxIc50Nm, 1.0 - output);
+
+    // Largest layer width accepted by the loader (real models: 1978 x 1024). Bounds the allocation a corrupt header
+    // can request; the data itself is read incrementally (see ReadFloats), so a lying header on a short stream never
+    // allocates more than about twice the bytes that were actually present.
+    private const int MaxDenseDimension = 1 << 20;
+    private const long MaxKernelElements = 1L << 28; // 1 GiB of float32; the largest real kernel is 1722 x 1024
+    private const int FloatsPerReadChunk = 1 << 16;
 
     /// <summary>
     /// Loads an MHCflurry weight pack (an ensemble of pan-allele affinity networks) from a binary stream.
@@ -501,6 +621,16 @@ public static class MhcflurryAffinityPredictor
     /// hidden layer must have <c>inDim == </c><see cref="NetworkInputLength"/>. This format is produced from the
     /// MHCflurry <c>models_class1_pan</c> <c>weights_*.npz</c> dense kernels/biases (the empty embedding array is
     /// dropped because the allele pseudosequence is supplied via <see cref="EncodePseudosequence"/>).
+    /// Bytes after the last network are not interpreted (the MHC-WEIGHTS-001 writer may append a checksum trailer).
+    /// </para>
+    /// <para>
+    /// <b>Validation</b> (every violation is an <see cref="InvalidDataException"/>; nothing is allocated from a
+    /// header field before it is checked): the layer chain must be shape-consistent for the topology
+    /// (feedforward: <c>inDim[i] = outDim[i-1]</c>; skip: <c>inDim[1] = inDim[0] + outDim[0]</c>,
+    /// <c>inDim[i] = outDim[i-2] + outDim[i-1]</c>, the output layer has no skip so its <c>inDim = outDim</c> of the
+    /// last hidden layer), the output layer has one unit, the first layer takes <see cref="NetworkInputLength"/>
+    /// inputs, no dimension exceeds 2<sup>20</sup> (nor a kernel 2<sup>28</sup> values), and every weight and bias is finite. Reads are exact
+    /// (<see cref="Stream.ReadExactly(Span{byte})"/>), so streams that return short reads (network, gzip) work.
     /// </para>
     /// </summary>
     /// <param name="stream">The weight-pack stream.</param>
@@ -510,86 +640,138 @@ public static class MhcflurryAffinityPredictor
     public static IReadOnlyList<Network> LoadWeightPack(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var reader = new BinaryReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+        try
+        {
+            return ReadWeightPack(stream);
+        }
+        catch (EndOfStreamException)
+        {
+            throw new InvalidDataException("Unexpected end of weight pack.");
+        }
+    }
 
+    private static List<Network> ReadWeightPack(Stream stream)
+    {
         Span<byte> magic = stackalloc byte[4];
-        if (reader.Read(magic) != 4 || !magic.SequenceEqual(WeightPackMagic))
+        stream.ReadExactly(magic);
+        if (!magic.SequenceEqual(WeightPackMagic))
         {
             throw new InvalidDataException("Not an MHCflurry weight pack (bad magic).");
         }
-        int version = ReadInt32(reader);
+        int version = ReadInt32(stream);
         if (version != WeightPackVersion)
         {
             throw new InvalidDataException($"Unsupported MHCflurry weight-pack version {version} (expected {WeightPackVersion}).");
         }
-        int networkCount = ReadInt32(reader);
+        int networkCount = ReadInt32(stream);
         if (networkCount <= 0)
         {
             throw new InvalidDataException("Weight pack contains no networks.");
         }
 
-        var networks = new Network[networkCount];
+        var networks = new List<Network>();
+        var scratch = new byte[FloatsPerReadChunk * sizeof(float)];
         for (int n = 0; n < networkCount; n++)
         {
-            int topology = ReadInt32(reader);
+            int topology = ReadInt32(stream);
             if (topology != TopologyFeedforward && topology != TopologyWithSkipConnections)
             {
                 throw new InvalidDataException($"Unknown topology code {topology} in weight pack.");
             }
-            int layerCount = ReadInt32(reader);
+            bool skip = topology == TopologyWithSkipConnections;
+            int layerCount = ReadInt32(stream);
             if (layerCount < 2)
             {
                 throw new InvalidDataException("A network must have at least one hidden layer plus an output layer.");
             }
-            var layers = new DenseLayer[layerCount];
+
+            var layers = new List<DenseLayer>();
+            var outDims = new List<int>();
             for (int li = 0; li < layerCount; li++)
             {
-                int inDim = ReadInt32(reader);
-                int outDim = ReadInt32(reader);
-                if (inDim <= 0 || outDim <= 0)
+                int inDim = ReadInt32(stream);
+                int outDim = ReadInt32(stream);
+                if (inDim <= 0 || outDim <= 0 || inDim > MaxDenseDimension || outDim > MaxDenseDimension
+                    || (long)inDim * outDim > MaxKernelElements)
                 {
-                    throw new InvalidDataException("Invalid dense-layer dimensions in weight pack.");
+                    throw new InvalidDataException(
+                        $"Invalid dense-layer dimensions {inDim}x{outDim} in weight pack " +
+                        $"(each in [1, {MaxDenseDimension}], at most {MaxKernelElements} kernel values).");
                 }
-                var kernel = new float[inDim * outDim];
-                for (int k = 0; k < kernel.Length; k++)
+                bool isOutput = li == layerCount - 1;
+                int expectedIn = ExpectedInputDimension(li, skip && !isOutput, outDims);
+                if (inDim != expectedIn)
                 {
-                    kernel[k] = ReadSingle(reader);
+                    throw new InvalidDataException(
+                        $"Layer {li} input dimension {inDim} != expected {expectedIn} for the " +
+                        $"{(skip ? "with-skip-connections" : "feedforward")} topology.");
                 }
-                var bias = new float[outDim];
-                for (int b = 0; b < outDim; b++)
+                if (isOutput && outDim != 1)
                 {
-                    bias[b] = ReadSingle(reader);
+                    throw new InvalidDataException($"The output layer must have one unit (got {outDim}).");
                 }
-                layers[li] = new DenseLayer(kernel, bias, inDim, outDim);
+
+                float[] kernel = ReadFloats(stream, (long)inDim * outDim, scratch);
+                float[] bias = ReadFloats(stream, outDim, scratch);
+                layers.Add(new DenseLayer(kernel, bias, inDim, outDim));
+                outDims.Add(outDim);
             }
-            if (layers[0].InDim != NetworkInputLength)
-            {
-                throw new InvalidDataException(
-                    $"First dense layer input dim {layers[0].InDim} != expected {NetworkInputLength}.");
-            }
-            networks[n] = new Network(layers, topology == TopologyWithSkipConnections);
+            networks.Add(new Network(layers.ToArray(), skip));
         }
         return networks;
     }
 
-    private static int ReadInt32(BinaryReader reader)
+    // Input width of dense layer `index` from the widths of the layers before it (make_network wiring):
+    // layer 0 reads the merged 1722-wide input; a skip hidden layer i >= 1 reads concat(input of layer i-1's
+    // predecessor, output of layer i-1) = (merged 1722 for i == 1, else out[i-2]) + out[i-1]; every other layer
+    // (feedforward layers, and the output layer of either topology) reads out[i-1] only.
+    private static int ExpectedInputDimension(int index, bool concatenatesPrevious, List<int> outDims)
     {
-        Span<byte> buf = stackalloc byte[4];
-        if (reader.Read(buf) != 4)
+        if (index == 0)
         {
-            throw new InvalidDataException("Unexpected end of weight pack.");
+            return NetworkInputLength;
         }
+        if (!concatenatesPrevious)
+        {
+            return outDims[index - 1];
+        }
+        int beforePrevious = index == 1 ? NetworkInputLength : outDims[index - 2];
+        return beforePrevious + outDims[index - 1];
+    }
+
+    private static int ReadInt32(Stream stream)
+    {
+        Span<byte> buf = stackalloc byte[sizeof(int)];
+        stream.ReadExactly(buf);
         return BinaryPrimitives.ReadInt32LittleEndian(buf);
     }
 
-    private static float ReadSingle(BinaryReader reader)
+    // Reads `count` little-endian float32 values. The destination grows geometrically only as bytes really arrive,
+    // so a header that claims far more data than the stream holds cannot trigger a huge allocation.
+    private static float[] ReadFloats(Stream stream, long count, byte[] scratch)
     {
-        Span<byte> buf = stackalloc byte[4];
-        if (reader.Read(buf) != 4)
+        var result = new float[Math.Min(count, FloatsPerReadChunk)];
+        long done = 0;
+        while (done < count)
         {
-            throw new InvalidDataException("Unexpected end of weight pack.");
+            int take = (int)Math.Min(FloatsPerReadChunk, count - done);
+            stream.ReadExactly(scratch.AsSpan(0, take * sizeof(float)));
+            if (done + take > result.Length)
+            {
+                Array.Resize(ref result, (int)Math.Min(count, Math.Max(result.Length * 2L, done + take)));
+            }
+            for (int k = 0; k < take; k++)
+            {
+                float value = BinaryPrimitives.ReadSingleLittleEndian(scratch.AsSpan(k * sizeof(float)));
+                if (!float.IsFinite(value))
+                {
+                    throw new InvalidDataException("Weight pack contains a non-finite (NaN/Infinity) weight.");
+                }
+                result[done + k] = value;
+            }
+            done += take;
         }
-        return BinaryPrimitives.ReadSingleLittleEndian(buf);
+        return result;
     }
 
     #endregion
@@ -600,15 +782,23 @@ public static class MhcflurryAffinityPredictor
     /// Predicts the ensemble IC50 (nM) for a peptide / allele pair using an MHCflurry network ensemble: each
     /// network predicts an IC50, and the ensemble value is the <b>geometric mean</b> of the per-network IC50s
     /// (<c>exp(mean(log(ic50)))</c>), exactly as MHCflurry combines models with the default
-    /// <c>centrality_measure="mean"</c> in log space. Source:
-    /// <c>class1_affinity_predictor.predict_to_dataframe</c> + <c>ensemble_centrality.py</c>.
+    /// <c>centrality_measure="mean"</c> in log space (equivalently <c>IC50 = 50000^(1 − mean(raw outputs))</c>).
+    /// Source: <c>class1_affinity_predictor.predict_to_dataframe</c> + <c>ensemble_centrality.py</c>.
+    /// <para>
+    /// Inputs are accepted exactly as <c>Class1AffinityPredictor.predict(throw=True)</c> accepts them: a peptide of
+    /// 5–15 standard amino acids (upper or lower case; <see cref="IsSupportedPeptide"/>) and an allele present in the
+    /// bundled table under its canonical MHCflurry name (<see cref="GetPseudosequence"/>). A peptide with a
+    /// non-standard residue (<c>X</c>, <c>*</c>, <c>B</c>, ...) is rejected rather than scored through the
+    /// <see cref="EncodePeptide"/> X fallback, because MHCflurry never returns a number for it.
+    /// </para>
     /// </summary>
     /// <param name="networks">The network ensemble (from <see cref="LoadWeightPack(Stream)"/>).</param>
     /// <param name="peptide">Peptide sequence.</param>
     /// <param name="allele">MHCflurry allele name (looked up in the bundled pseudosequence table).</param>
     /// <returns>The ensemble IC50 in nM.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentException">The ensemble is empty.</exception>
+    /// <exception cref="ArgumentException">The ensemble is empty, or the peptide has a non-standard residue.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The peptide length is outside [5, 15].</exception>
     /// <exception cref="KeyNotFoundException">The allele is not in the bundled pseudosequence table.</exception>
     public static double PredictIc50(IReadOnlyList<Network> networks, string peptide, string allele)
     {
@@ -621,12 +811,19 @@ public static class MhcflurryAffinityPredictor
 
     /// <summary>
     /// As <see cref="PredictIc50(IReadOnlyList{Network}, string, string)"/> but with a caller-supplied
-    /// pseudosequence (bypassing the bundled allele table), for alleles not in the table or for testing.
+    /// pseudosequence (bypassing the bundled allele table), for alleles not in the table or for testing. The
+    /// pseudosequence must have exactly <see cref="PseudosequenceLength"/> residues of <see cref="AminoAcidOrder"/>
+    /// (either case).
     /// </summary>
     /// <param name="networks">The network ensemble.</param>
-    /// <param name="peptide">Peptide sequence.</param>
+    /// <param name="peptide">Peptide sequence (20 standard residues, length 5–15).</param>
     /// <param name="pseudosequence">Allele pseudosequence.</param>
     /// <returns>The ensemble IC50 in nM (geometric mean of the per-network IC50s).</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The ensemble is empty, the peptide has a non-standard residue, or the pseudosequence is not 37 residues of the alphabet.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The peptide length is outside [5, 15].</exception>
     public static double PredictIc50WithPseudosequence(
         IReadOnlyList<Network> networks, string peptide, string pseudosequence)
     {
@@ -638,11 +835,7 @@ public static class MhcflurryAffinityPredictor
             throw new ArgumentException("The network ensemble is empty.", nameof(networks));
         }
 
-        double[] pep = EncodePeptide(peptide);
-        double[] allele = EncodePseudosequence(pseudosequence);
-        var merged = new double[pep.Length + allele.Length];
-        Array.Copy(pep, 0, merged, 0, pep.Length);
-        Array.Copy(allele, 0, merged, pep.Length, allele.Length);
+        double[] merged = BuildNetworkInput(peptide, pseudosequence);
 
         double logSum = 0.0;
         for (int i = 0; i < networks.Count; i++)
@@ -657,8 +850,9 @@ public static class MhcflurryAffinityPredictor
     /// End-to-end MHCflurry prediction → classification: predicts the ensemble IC50 with
     /// <see cref="PredictIc50(IReadOnlyList{Network}, string, string)"/> and classifies it into a
     /// <see cref="OncologyAnalyzer.BindingStrength"/> via the existing
-    /// <see cref="OncologyAnalyzer.ClassifyBindingAffinity(double)"/> (strong &lt; 50 nM, weak &lt; 500 nM).
-    /// The classification cutoffs and defaults are unchanged.
+    /// <see cref="OncologyAnalyzer.ClassifyBindingAffinity(double)"/> (strong &lt; 50 nM, weak &lt; 500 nM, both
+    /// strict: exactly 50 nM is Weak and exactly 500 nM is NonBinder). The classification cutoffs and defaults are
+    /// unchanged. The predicted IC50 is always inside [1, 50000] nM, so the classifier never rejects it.
     /// </summary>
     /// <param name="networks">The MHCflurry network ensemble.</param>
     /// <param name="peptide">Peptide sequence.</param>

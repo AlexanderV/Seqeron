@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "binarize_read_counts",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L583",
+  "description": "Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). Output 0/1, 2 for missing bins (count -1).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "counts": {
+        "description": "Read count per bin; -1 = missing",
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "control": {
+        "description": "Control read counts per bin (same length)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "default": null
+      },
+      "poissonThreshold": {
+        "description": "Poisson tail probability (-p, default 0.0001)",
+        "type": "number",
+        "default": 0.0001
+      },
+      "strictThreshold": {
+        "description": "Require a tail probability strictly below the threshold (-strictthresh)",
+        "type": "boolean",
+        "default": false
+      },
+      "pseudocountControl": {
+        "description": "Pseudocount added to every control bin (-u)",
+        "type": "integer",
+        "default": 1
+      },
+      "flankWidthControl": {
+        "description": "Half-width of the control smoothing window in bins (-w)",
+        "type": "integer",
+        "default": 5
+      },
+      "foldThreshold": {
+        "description": "Also require count >= fold x lambda (-f; 0 = off)",
+        "type": "number",
+        "default": 0
+      },
+      "signalThreshold": {
+        "description": "Also require count >= this value (-g; 0 = off)",
+        "type": "number",
+        "default": 0
+      }
+    },
+    "required": [
+      "counts"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A count must be >= 0, or -1 for a missing bin"
+    },
+    {
+      "code": 1001,
+      "message": "The Poisson tail probability must lie in (0, 1)"
+    },
+    {
+      "code": 1001,
+      "message": "The control track must have one count per bin"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One enriched bin",
+      "input": {
+        "counts": [
+          -1,
+          0,
+          20,
+          0
+        ]
+      },
+      "output": {
+        "calls": [
+          2,
+          0,
+          1,
+          0
+        ]
+      }
+    }
+  ]
+}

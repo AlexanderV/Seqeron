@@ -30,7 +30,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
+| `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
 | `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]). |
 | `libraries` | array<object> | Yes | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |

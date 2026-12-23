@@ -14,10 +14,10 @@ Detect only deletions between two DNA sequences.
 
 ## Description
 
-Globally aligns the query against the reference (via `call_variants`) and returns **only** the
-deletions — positions where the reference carries bases absent from the query. Each deletion uses the
-deleted base(s) as its `referenceAllele`, the gap sentinel `-` as its `alternateAllele`, a 0-based
-reference `position`, and `type` `Deletion`. Substitutions and insertions are filtered out.
+Globally aligns the query against the reference with affine gap costs (as `call_variants`) and returns
+the deletions. One variant per contiguous inserted or deleted block; insertions use `-` as
+`referenceAllele` and the whole inserted block as `alternateAllele`, deletions the reverse. `position`
+is 0-based.
 
 ## Core Documentation Reference
 

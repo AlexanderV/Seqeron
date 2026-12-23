@@ -7,8 +7,7 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class FindCenteredSitesTests
 {
-    private const string Let7aSeq = "UGAGGUAGUAGGUUGUAUAGUU";
-    private static readonly MiRnaDto Let7a = ToDto(MiRnaAnalyzer.CreateMiRna("let-7a", Let7aSeq));
+    private static readonly MiRnaDto Let7a = ToDto(MiRnaAnalyzer.CreateMiRna("let-7a", MiRnaTestSequences.Let7a));
 
     private static MiRnaDto ToDto(MiRnaAnalyzer.MiRna m) => new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
@@ -28,7 +27,7 @@ public class FindCenteredSitesTests
     public void FindCenteredSites_Binding_12ntRun_Nt4to15()
     {
         // Mirrors Seqeron.Genomics.Tests FindCenteredSites_12ntRun_Nt4to15_Found (Shin 2010: 11-12 contiguous pairs at nt 4-15).
-        string utr = "GGGGGGGGGG" + Rc(Let7aSeq.Substring(3, 12)) + "GGGGGGGGGG";
+        string utr = "GGGGGGGGGG" + Rc(MiRnaTestSequences.Let7a.Substring(3, 12)) + "GGGGGGGGGG";
         var site = AnnotationTools.FindCenteredSites(utr, Let7a).Sites.Single();
         Assert.Multiple(() =>
         {
@@ -43,16 +42,16 @@ public class FindCenteredSitesTests
     [Test]
     public void FindCenteredSites_10ntRun_AndCanonicalSeedSite_Empty()
     {
-        Assert.That(AnnotationTools.FindCenteredSites("AAAAAAAAAA" + Rc(Let7aSeq.Substring(4, 10)) + "AAAAAAAAAA", Let7a).Sites, Is.Empty);
-        Assert.That(AnnotationTools.FindCenteredSites("AAAAAAAAAA" + Rc(Let7aSeq.Substring(1, 14)) + "AAAAAAAAAA", Let7a).Sites, Is.Empty,
+        Assert.That(AnnotationTools.FindCenteredSites("AAAAAAAAAA" + Rc(MiRnaTestSequences.Let7a.Substring(4, 10)) + "AAAAAAAAAA", Let7a).Sites, Is.Empty);
+        Assert.That(AnnotationTools.FindCenteredSites("AAAAAAAAAA" + Rc(MiRnaTestSequences.Let7a.Substring(1, 14)) + "AAAAAAAAAA", Let7a).Sites, Is.Empty,
             "perfect seed pairing = canonical seed site, not centered");
     }
 
     [Test]
     public void FindCenteredSites_DelegatesToLibrary()
     {
-        string utr = "AAAAAAAAAA" + Rc(Let7aSeq.Substring(4, 11)) + "AAAAAAAAAA" + Rc(Let7aSeq.Substring(3, 12)) + "GGG";
-        var direct = MiRnaAnalyzer.FindCenteredSites(utr, MiRnaAnalyzer.CreateMiRna("let-7a", Let7aSeq)).ToList();
+        string utr = "AAAAAAAAAA" + Rc(MiRnaTestSequences.Let7a.Substring(4, 11)) + "AAAAAAAAAA" + Rc(MiRnaTestSequences.Let7a.Substring(3, 12)) + "GGG";
+        var direct = MiRnaAnalyzer.FindCenteredSites(utr, MiRnaAnalyzer.CreateMiRna("let-7a", MiRnaTestSequences.Let7a)).ToList();
         var wrapped = AnnotationTools.FindCenteredSites(utr, Let7a).Sites;
         Assert.That(direct, Is.Not.Empty);
         Assert.That(wrapped.Select(s => (s.Start, s.End, s.SeedMatchLength, s.TargetSequence, s.Alignment, s.FreeEnergy)),

@@ -37,7 +37,7 @@ public class BuildPhylogeneticTreeTests
         };
 
         var result = PhylogeneticsTools.BuildPhylogeneticTree(
-            sequences, distanceMethod: "JukesCantor", treeMethod: "UPGMA");
+            sequences, distanceMethod: "PDistance", treeMethod: "UPGMA");
 
         Assert.Multiple(() =>
         {
@@ -57,12 +57,40 @@ public class BuildPhylogeneticTreeTests
 
             // A,B identical → distance 0 (PHYLO-TREE-001 M12).
             Assert.That(result.DistanceMatrix[0][1], Is.EqualTo(0.0).Within(1e-10));
-            // A,C differ at every comparable site → JC saturates to +Infinity.
-            Assert.That(double.IsPositiveInfinity(result.DistanceMatrix[0][2]), Is.True);
+            // A,C differ at 6 of 8 sites → p = 0.75.
+            Assert.That(result.DistanceMatrix[0][2], Is.EqualTo(0.75).Within(1e-10));
         });
 
+        // p = 0.75 saturates JC69 (+Infinity): no tree is defined.
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BuildPhylogeneticTree(sequences));
+
         // NeighborJoining produces Method="NeighborJoining" (PHYLO-TREE-001 M04).
-        var nj = PhylogeneticsTools.BuildPhylogeneticTree(sequences, treeMethod: "NeighborJoining");
+        var nj = PhylogeneticsTools.BuildPhylogeneticTree(
+            sequences, distanceMethod: "PDistance", treeMethod: "NeighborJoining");
         Assert.That(nj.Method, Is.EqualTo("NeighborJoining"));
+    }
+
+    // ape 5.8: dist.dna(x, "JC69", gamma = 0.5, pairwise.deletion = FALSE).
+    [Test]
+    public void BuildPhylogeneticTree_GammaAndCompleteDeletion_MatchesApe()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["A"] = "ACGTACGTACGTACGTACGTACGTAC",
+            ["B"] = "ACGTACGTACGAACGTACGTTCGTAC",
+            ["C"] = "ACGAACGTTCGAACGTACATTCGTAC",
+            ["D"] = "TCGAACGTTCGAAC--ACATTCGAAC",
+            ["E"] = "TCGAAGGTTCGAACGAACATTCGAGC",
+        };
+
+        var result = PhylogeneticsTools.BuildPhylogeneticTree(
+            sequences, treeMethod: "NeighborJoining", completeDeletion: true, gammaShape: 0.5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.DistanceMatrix[0][1], Is.EqualTo(0.099609375).Within(1e-11));
+            Assert.That(result.DistanceMatrix[0][4], Is.EqualTo(1.125).Within(1e-11));
+            Assert.That(result.DistanceMatrix[2][4], Is.EqualTo(0.244897959184).Within(1e-11));
+        });
     }
 }

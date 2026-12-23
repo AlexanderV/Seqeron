@@ -22,11 +22,16 @@ Parses GenBank/EMBL feature location strings into structured components. Handles
 - **Join (multiple segments):** `join(100..200,300..400)`
 - **Complex locations:** `complement(join(100..200,300..400))`
 
-Returns the overall span, individual parts, and whether the location is on the complement strand or represents joined segments.
+- **Per-segment strands:** `join(complement(4918..5163),complement(2691..4571))`
+- **Between-site:** `123^124` (covers no base)
+- **Remote references:** `J00194.1:100..202`
+- **Fuzzy ends:** `<1..>200`, legacy `(9.10)..25`, `one-of(6,9)..101`
+
+Returns the overall span, individual parts (as written), and the segments in 5'-to-3' order with strand. A malformed location yields no parts and length 0.
 
 ## Core Documentation Reference
 
-- Source: [GenBankParser.cs#L471](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs#L471)
+- Source: [GenBankParser.ParseLocation](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs), [FeatureLocationHelper.TryParseLocation](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
 
 ## Input Schema
 
@@ -41,13 +46,15 @@ Returns the overall span, individual parts, and whether the location is on the c
 | `start` | integer | Overall start position (minimum of all parts) |
 | `end` | integer | Overall end position (maximum of all parts) |
 | `length` | integer | Total span length (end - start + 1) |
-| `isComplement` | boolean | True if on complement (reverse) strand |
+| `isComplement` | boolean | True if every segment is on the complement strand |
 | `isJoin` | boolean | True if location has multiple joined segments |
 | `parts` | array | Individual location segments |
 | `parts[].start` | integer | Segment start position |
 | `parts[].end` | integer | Segment end position |
 | `parts[].length` | integer | Segment length |
 | `rawLocation` | string | Original location string |
+| `isOrder`, `is5PrimePartial`, `is3PrimePartial` | boolean | `order(...)`, `<`, `>` |
+| `segments[]` | array | `start`, `end`, `isComplement`, `accession`, `version`, `isBetween`, in reading order |
 
 ## Errors
 

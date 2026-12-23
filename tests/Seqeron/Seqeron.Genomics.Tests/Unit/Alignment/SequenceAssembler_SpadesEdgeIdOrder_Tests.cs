@@ -103,13 +103,13 @@ public class SequenceAssembler_SpadesEdgeIdOrder_Tests
             string name = row.GetProperty("case").GetString()!;
 
             // F1220: the numbering of spades-core is the default (and the explicit KmerIndex mode gives the same contigs)
-            var faithful = AssembleDeBruijnSpades(reads, ks).Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var faithful = AssembleDeBruijnSpades(reads, ks, disableRepeatResolution: true).Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.That(faithful, Is.EqualTo(real), $"case {name}");
-            var explicitIndex = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex })
+            var explicitIndex = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex }, disableRepeatResolution: true)
                 .Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.That(explicitIndex, Is.EqualTo(faithful), $"case {name}");
 
-            var sorted = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence })
+            var sorted = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }, disableRepeatResolution: true)
                 .Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
             if (sorted.SequenceEqual(real)) sortedEqual++;
         }
@@ -125,8 +125,8 @@ public class SequenceAssembler_SpadesEdgeIdOrder_Tests
         Assert.That(o.EdgeIdOrder, Is.EqualTo(SpadesEdgeIdOrder.KmerIndex), "the published numbering is the default (F1220)");
         Assert.That(o.KmerIndexSegments, Is.EqualTo(10));
         var reads = new List<string> { "ACGTTGCAACGGTTAACCGGTTTAAACCCGGGTTTAC" };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, options: o with { KmerIndexSegments = 0 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 129 }, options: o with { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, options: o with { KmerIndexSegments = 0 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 129 }, options: o with { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex }, disableRepeatResolution: true));
     }
 
     [Test]

@@ -511,13 +511,14 @@ public class PopulationGeneticsMetamorphicTests
     //
     // API under test (PopulationGeneticsAnalyzer.CalculateLD):
     //   From diploid genotype pairs (0/1/2 dosage at each of two loci): r² = squared Pearson
-    //   correlation of the dosages; D = Cov(X₁,X₂)/2, normalised to D' = |D|/D_max ∈ [0,1].
+    //   correlation of the dosages; D from the maximum-likelihood haplotype frequencies,
+    //   normalised to D' = |D|/D_max ∈ [0,1].
     //
     // Relations (derived from the formula, NOT from output):
     //   • SYM (locus symmetry): covariance and correlation are symmetric, and D_max is a min
     //          over symmetric products, so swapping the two loci leaves D' and r² unchanged.
     //   • COMP (independent loci ⇒ D' ≈ 0): a full 3×3 factorial of genotype pairs makes the
-    //          two dosages statistically independent, so Cov = 0 exactly ⇒ D' = 0 and r² = 0.
+    //          two dosages statistically independent ⇒ D' = 0 and r² = 0.
     //   • MON/boundary (perfect linkage ⇒ D' = 1): HWE-proportioned, perfectly co-inherited
     //          genotypes give the maximal D' = 1 (and r² = 1) — the upper bound of the measure.
     // ───────────────────────────────────────────────────────────────────────────
@@ -560,7 +561,7 @@ public class PopulationGeneticsMetamorphicTests
         var ld = PopulationGeneticsAnalyzer.CalculateLD("a", "b", factorial, 100);
 
         ld.DPrime.Should().BeApproximately(0.0, 1e-12,
-            because: "in a full factorial the two dosages are independent, so their covariance — and hence D — is exactly 0");
+            because: "in a full factorial the two dosages are independent, so their covariance is exactly 0 and the likelihood peaks at D = 0");
         ld.RSquared.Should().BeApproximately(0.0, 1e-12,
             because: "zero covariance gives zero correlation, so r² = 0");
     }
@@ -675,7 +676,7 @@ public class PopulationGeneticsMetamorphicTests
     // Unit: POP-ROH-001 — runs of homozygosity detection (PopGen).
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 208.
     //
-    // API under test (PopulationGeneticsAnalyzer.FindROH):
+    // API under test (PopulationGeneticsAnalyzer.FindROHConsecutive):
     //   Window-free consecutive-runs method (Marras et al. 2015): SNPs are scanned in ascending
     //   position order, a run is extended while opposite (het) genotypes ≤ maxHeterozygotes and no
     //   inter-SNP gap exceeds maxGap, and a closed run is reported only if it has ≥ minSnps SNPs and
@@ -708,7 +709,7 @@ public class PopulationGeneticsMetamorphicTests
 
     private static List<(int Start, int End, int SnpCount)> FindRoh(
         List<(int Position, int Genotype)> genotypes, int minLength) =>
-        PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: RohMinSnps, minLength: minLength,
+        PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: RohMinSnps, minLength: minLength,
             maxHeterozygotes: 1, maxGap: RohMaxGap).ToList();
 
     #endregion
@@ -770,6 +771,8 @@ public class PopulationGeneticsMetamorphicTests
     //   a signal is emitted per test that crosses (TajimaD < τ_D, Fst > τ_Fst, |iHS| > τ_iHS), with
     //   Score = the statistic and PValue = a normal-approximation tail probability of |Score|.
     //
+    // (An Fst signal carries no P-value — NaN — as a bare Fst has no sourced null distribution.)
+    //
     // Relations (derived from the per-region threshold test, NOT from output):
     //   • INV  (locus order independent): each region is scored on its own, so permuting the region
     //          list yields the same multiset of signals.
@@ -813,19 +816,19 @@ public class PopulationGeneticsMetamorphicTests
     #region POP-SELECT-001 MON — a stronger statistic gives a stronger signal
 
     [Test]
-    [Description("MON: along the Fst test, a larger statistic yields a greater Score and a strictly smaller p-value — stronger evidence of selection.")]
+    [Description("MON: along the Tajima's D test, a more negative statistic yields a lower Score and a strictly smaller p-value (normal tail) — stronger evidence of selection.")]
     public void Selection_StrongerStatistic_StrongerSignal()
     {
-        double previousScore = double.MinValue;
+        double previousScore = double.MaxValue;
         double previousPValue = double.MaxValue;
 
-        foreach (double fst in new[] { 0.30, 0.40, 0.50, 0.60 }) // all above the 0.25 Fst threshold
+        foreach (double d in new[] { -2.5, -3.0, -4.0, -5.0 }) // all below the -2 Tajima's D threshold
         {
-            var region = new[] { ("r", 0, 100, 0.0, fst, 0.0) };
+            var region = new[] { ("r", 0, 100, d, 0.0, 0.0) };
             var signal = PopulationGeneticsAnalyzer.ScanForSelection(region).Single();
 
-            signal.TestType.Should().Be("Fst", because: "only the Fst statistic crosses its threshold");
-            signal.Score.Should().BeGreaterThan(previousScore, because: "a higher Fst is a stronger differentiation signal");
+            signal.TestType.Should().Be("TajimasD", because: "only Tajima's D crosses its threshold");
+            signal.Score.Should().BeLessThan(previousScore, because: "a more negative D is an excess of rare variants");
             signal.PValue.Should().BeLessThan(previousPValue, because: "a more extreme statistic has a smaller tail probability");
 
             previousScore = signal.Score;

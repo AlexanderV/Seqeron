@@ -1,6 +1,6 @@
 # sspace_scaffold
 
-SSPACE-Basic 2.1.1 as a whole (SSPACE_Basic_v2.0.pl, bin/ExtendOrFormatContigs.pl, readLibFiles.pl, PairingAndScaffolding.pl; verified against the real sspace + bowtie 1.3.1 on >= 80 runs per feature). Contigs are upper-cased; with extend (-x 1) the reads that bowtie -v maxMismatches (-g) does not align to the contigs (pairs with an N dropped, both strands stored) extend every contig of >= 16 bases and >= extensionMinOverlap (-m) to the right and, on the reverse complement, to the left: for each overlap length from the longest read - 1 down to -m the reads starting with the contig end vote for their overhang bases; the consensus runs while a position has >= extensionMinReads (-o) votes and its best base beats the second and holds >= extensionMinBaseRatio (-r) of the votes; the extension is kept when a read carrying it lies on the new end; when stuck the contig is trimmed one base up to maxTrim (-t) times (the trimmed bases stay trimmed). With minContigLength (-z) > 0 SSPACE scaffolds the filtered ORIGINAL contigs, not the extended ones. Then every library in turn: both mates are mapped with bowtie -v maxMismatches -m 1 onto the first and last insert*(1+error)+200 bases of the contigs (contigs longer than twice that + 100 are cut to those edges), a pair counts when both mates are unique (duplicate pairs once), links / repeat decisions (-k, -a) / layout are build_scaffold_links, the contigs of a link chain are merged as scaffold_contigs sspaceMinOverlap (-n) does, and the scaffolds (seed contig = longest first) are the contigs of the next library. Returns the final scaffolds, the extended-contig records and counters, and per library the mapping counters, the read-pair statistics of the SSPACE summary file (satisfied / unsatisfied pairs, mean and median insert size from the pairs inside one contig) and the links.
+SSPACE-Basic 2.1.1 as a whole (SSPACE_Basic_v2.0.pl, bin/ExtendOrFormatContigs.pl, readLibFiles.pl, PairingAndScaffolding.pl; verified against the real sspace + bowtie 1.3.1 on >= 80 runs per feature; TAB libraries, evidence and dot graph on 150 runs). A library may be a TAB library (tabFile = lines 'contig1 start1 end1 contig2 start2 end2', tab separated; start > end = reverse strand): no mapping and no duplicate filter, only reads within insert*(1+error)+200 of a contig end pair, positions are carried onto the scaffolds of the earlier libraries; not combinable with minContigLength. -T (threads) changes no result and has no parameter. Contigs are upper-cased; with extend (-x 1) the reads that bowtie -v maxMismatches (-g) does not align to the contigs (pairs with an N dropped, both strands stored) extend every contig of >= 16 bases and >= extensionMinOverlap (-m) to the right and, on the reverse complement, to the left: for each overlap length from the longest read - 1 down to -m the reads starting with the contig end vote for their overhang bases; the consensus runs while a position has >= extensionMinReads (-o) votes and its best base beats the second and holds >= extensionMinBaseRatio (-r) of the votes; the extension is kept when a read carrying it lies on the new end; when stuck the contig is trimmed one base up to maxTrim (-t) times (the trimmed bases stay trimmed). With minContigLength (-z) > 0 SSPACE scaffolds the filtered ORIGINAL contigs, not the extended ones. Then every library in turn: both mates are mapped with bowtie -v maxMismatches -m 1 onto the first and last insert*(1+error)+200 bases of the contigs (contigs longer than twice that + 100 are cut to those edges), a pair counts when both mates are unique (duplicate pairs once), links / repeat decisions (-k, -a) / layout are build_scaffold_links, the contigs of a link chain are merged as scaffold_contigs sspaceMinOverlap (-n) does, and the scaffolds (seed contig = longest first) are the contigs of the next library. Returns the final scaffolds, the extended-contig records and counters, and per library the mapping counters, the read-pair statistics of the SSPACE summary file (satisfied / unsatisfied pairs, mean and median insert size from the pairs inside one contig) and the links.
 
 ## Overview
 
@@ -20,7 +20,7 @@ Then each library: both mates are mapped with `bowtie -v maxMismatches -m 1` ont
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs#L57](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs#L57), [SequenceAssembler.SspaceExtend.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspaceExtend.cs), [SequenceAssembler.SspaceMapping.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspaceMapping.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs#L77](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs#L77), [SequenceAssembler.SspaceExtend.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspaceExtend.cs), [SequenceAssembler.SspaceMapping.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspaceMapping.cs)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.12)
 
 ## Input Schema
@@ -40,6 +40,8 @@ Then each library: both mates are mapped with `bowtie -v maxMismatches -m 1` ont
 | `maxLinkRatio` | number | No | SSPACE -a: maximum link ratio in [0, 1] (default 0.7). |
 | `minContigOverlap` | integer | No | SSPACE -n: minimum overlap to merge two joined contigs (default 15). |
 | `unpairedReads` | array<string> | No | SSPACE -u: unpaired reads for the extension (optional). |
+| `contigNames` | array | No | Names of the contigs (first word of their FASTA headers) used in TAB files; default contig0, contig1, ... |
+| `dotGraph` | boolean | No | SSPACE -p 1: also return the .dot graph of the final scaffolds (changes no result). (default: false) |
 
 ## Output Schema
 
@@ -51,6 +53,9 @@ Then each library: both mates are mapped with `bowtie -v maxMismatches -m 1` ont
 | `contigsWithN` | integer | Contigs containing N/X. |
 | `contigsExtended` | integer | Contigs that grew. |
 | `libraries` | array<object> | Per library: `library`, `readsAligned`, `pairsFound`, `pairsUsed`, the satisfied / unsatisfied pair counters of the SSPACE summary file, `insertSizePairs`, `meanInsertSize`, `medianInsertSize` and the `links`. |
+| `evidence` | string | The text of `.final.evidence`. |
+| `dotGraph` | string | With dotGraph: the `-p 1` .dot graph. |
+
 
 ## Errors
 

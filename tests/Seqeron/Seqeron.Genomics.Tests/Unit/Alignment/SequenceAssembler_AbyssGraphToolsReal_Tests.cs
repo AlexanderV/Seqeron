@@ -133,6 +133,9 @@ public class SequenceAssembler_AbyssPopBubblesReal_Tests
 
     [Test] public void Scaffold_EqualsRealBinary() => AbyssRealRows.Check(Corpus, r => r.GetProperty("scaffold").GetBoolean(), Compare, 100, "PopBubbles");
 
+    /// <summary>F2280: bubbles of 17-120 branches with equal coverages: std::sort (introsort) order, not a stable sort (--bubble-graph, popped list and -g graph).</summary>
+    [Test] public void MoreThan16Branches_TieOrder_EqualsRealBinary() => AbyssRealRows.Check("abyss_popbubbles_many_real_oracle.jsonl", _ => true, Compare, 80, "PopBubbles");
+
     [Test] public void StrandSpecific_EqualsRealBinary() => AbyssRealRows.Check(Corpus, r => r.GetProperty("ss").GetBoolean(), Compare, 100, "PopBubbles");
 
     [Test] public void MinimumCoverage_EqualsRealBinary() => AbyssRealRows.Check(Corpus, r => AbyssRealRows.S(r, "c") != "0", Compare, 100, "PopBubbles");

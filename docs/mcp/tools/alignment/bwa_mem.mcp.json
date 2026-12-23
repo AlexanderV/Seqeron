@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bwa_mem",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BwaMemIndex.AlignSingleEnd",
+  "docRef": "Seqeron.Genomics.Alignment/BwaMemSam.cs",
+  "description": "Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN). readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora (11,000 single reads, 300 long reads, 3,600 pairs; several option sets). No ALT contigs, no -p smart pairing. The index is built in memory on every call: intended for references up to a few megabases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference names (SN), one per sequence."
+      },
+      "referenceSequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference sequences."
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reads (mate 1 when reads2 is given)."
+      },
+      "reads2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Mate 2 of each read (paired-end mode); omit for single-end."
+      },
+      "readNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read names (a trailing /digit is removed); default read1, read2, ..."
+      },
+      "qualities": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *)."
+      },
+      "qualities2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of reads2."
+      },
+      "readType": {
+        "type": "string",
+        "description": "-x read type: omit, 'pacbio', 'ont2d' or 'intractg'."
+      },
+      "matchScore": {
+        "type": "integer",
+        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1.",
+        "default": 1
+      },
+      "allAlignments": {
+        "type": "boolean",
+        "description": "-a: also output secondary alignments as records.",
+        "default": false
+      },
+      "softClipSupplementary": {
+        "type": "boolean",
+        "description": "-Y: soft clipping for supplementary alignments (default hard clipping).",
+        "default": false
+      },
+      "markSplitAsSecondary": {
+        "type": "boolean",
+        "description": "-M: mark shorter split hits as secondary.",
+        "default": false
+      },
+      "primaryIsLeftmost": {
+        "type": "boolean",
+        "description": "-5: the split alignment with the smallest read coordinate is primary.",
+        "default": false
+      },
+      "noRescue": {
+        "type": "boolean",
+        "description": "-S: skip mate rescue.",
+        "default": false
+      },
+      "noPairing": {
+        "type": "boolean",
+        "description": "-P: skip pairing.",
+        "default": false
+      },
+      "minScore": {
+        "type": "integer",
+        "description": "-T minimum score to output (omit for 30 times the match score)."
+      },
+      "insertMean": {
+        "type": "number",
+        "description": "-I mean insert size (FR); omit to estimate it from the reads."
+      },
+      "insertStandardDeviation": {
+        "type": "number",
+        "description": "-I standard deviation (10 % of the mean if omitted)."
+      },
+      "batchBases": {
+        "type": "integer",
+        "description": "-K bases per batch for the insert-size estimate (default 10000000).",
+        "default": 10000000
+      },
+      "readGroupLine": {
+        "type": "string",
+        "description": "-R read group header line, e.g. '@RG\\tID:x'."
+      }
+    },
+    "required": [
+      "referenceNames",
+      "referenceSequences",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "header": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readIndex": {
+              "type": "integer"
+            },
+            "mate": {
+              "type": "integer"
+            },
+            "flag": {
+              "type": "integer"
+            },
+            "referenceName": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "mapq": {
+              "type": "integer"
+            },
+            "cigar": {
+              "type": "string"
+            },
+            "mateReferenceName": {
+              "type": "string"
+            },
+            "matePosition": {
+              "type": "integer"
+            },
+            "templateLength": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "quality": {
+              "type": "string"
+            },
+            "editDistance": {
+              "type": "integer"
+            },
+            "mismatchString": {
+              "type": "string"
+            },
+            "alignmentScore": {
+              "type": "integer"
+            },
+            "suboptimalScore": {
+              "type": "integer"
+            },
+            "sam": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "insertSizes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "batch": {
+              "type": "integer"
+            },
+            "orientation": {
+              "type": "string"
+            },
+            "failed": {
+              "type": "boolean"
+            },
+            "low": {
+              "type": "integer"
+            },
+            "high": {
+              "type": "integer"
+            },
+            "mean": {
+              "type": "number"
+            },
+            "standardDeviation": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "header",
+      "records"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, or unknown readType"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Unaligned read",
+      "input": {
+        "referenceNames": [
+          "r"
+        ],
+        "referenceSequences": [
+          "ACGTTGCAGGATCCAGTACGATTTACGCAGGACTAGCATCAG"
+        ],
+        "reads": [
+          "ACGTACGTNN"
+        ]
+      },
+      "output": {
+        "header": [
+          "@SQ\tSN:r\tLN:42"
+        ],
+        "records": [
+          {
+            "readIndex": 0,
+            "mate": 0,
+            "flag": 4,
+            "referenceName": "*",
+            "position": 0,
+            "mapq": 0,
+            "cigar": "*",
+            "mateReferenceName": "*",
+            "matePosition": 0,
+            "templateLength": 0,
+            "sequence": "ACGTACGTNN",
+            "quality": "*",
+            "alignmentScore": 0,
+            "suboptimalScore": 0,
+            "sam": "read1\t4\t*\t0\t0\t*\t*\t0\t0\tACGTACGTNN\t*\tAS:i:0\tXS:i:0"
+          }
+        ]
+      }
+    }
+  ]
+}

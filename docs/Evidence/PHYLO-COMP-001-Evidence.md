@@ -141,38 +141,25 @@ Patristic distance is the sum of branch lengths along the path connecting two ta
 
 ## 6. Implementation Notes
 
-### Current Implementation Analysis
-
-**RobinsonFouldsDistance:**
-- Uses split-based comparison
-- Canonical representation: smaller partition side
-- Returns count of symmetric difference
-
-**FindMRCA:**
-- Recursive tree traversal
-- Returns node when both taxa found in subtrees
-- Handles leaf nodes by name matching
-
-**PatristicDistance:**
-- Uses FindMRCA to locate common ancestor
-- Sums branch lengths from MRCA to each taxon
-- Returns NaN for non-existent taxa
+- RF (rooted and unrooted): linear-time interval method of Day (1985), doi:10.1007/BF01908061 (bibliographic record and abstract seen via search; the full text was not opened — the method is confirmed numerically against DendroPy).
+- `FindMRCA`: N-ary recursion; `PatristicDistance`: sum of branch lengths below the MRCA.
 
 ---
 
 ## 7. Resolved Design Decisions
 
-All items resolved based on external sources (Wikipedia RF metric, Robinson & Foulds 1981, Wikipedia LCA).
-
 | # | Question | Resolution | Source |
 |---|----------|------------|--------|
-| 1 | Multifurcating trees | Implementation scope: binary trees only. `PhyloNode` has `Left`/`Right` children by design. Binary trees are the standard case in phylogenetics. | Wikipedia: "Both rooted and unrooted trees can be either bifurcating or multifurcating." Scope limited to bifurcating. |
-| 2 | Unrooted trees | Implementation scope: rooted trees only. UPGMA and NJ produce rooted trees. RF distance is computed using the clade (rooted) approach, equivalent to the dummy-leaf approach described in Wikipedia. | Wikipedia RF: "Rooted trees can be examined by attaching a dummy leaf to the root node." |
-| 3 | Normalized RF | Raw count returned, consistent with Robinson & Foulds (1981) original definition. | Wikipedia RF: "some software implementations divide the RF metric by 2 and others scale the RF distance to have a maximum value of 1." Original paper uses raw count. |
-| 4 | Max RF formula | For rooted binary trees with n taxa: max RF = 2(n−2). This differs from the unrooted formula 2(n−3). | Derived from clade count: each rooted binary tree has n−2 non-trivial clades. Confirmed via dummy-leaf equivalence: unrooted tree with n+1 leaves gives max 2((n+1)−3) = 2(n−2). |
+| 1 | Multifurcating trees | Supported by all methods (`PhyloNode.Children`). | DendroPy `symmetric_difference` cross-check |
+| 2 | Unrooted trees | `CalculateUnrootedRobinsonFoulds` (splits); `RobinsonFouldsDistance` compares rooted clades. | Robinson & Foulds (1981) |
+| 3 | Normalized RF | Raw count by default; unrooted RF / (2n − 6) as a separate method. | binary trees have n − 3 internal edges |
+| 4 | Max rooted RF | 2(n − 2) for binary trees. | n − 2 non-trivial clades per tree |
+| 5 | Different leaf sets / repeated names | Rejected. | phangorn `R/treedist.R` (`stop("trees have different labels")`), ape `R/dist.topo.R` (`.compressTipLabel`: "one tree has different tip labels", duplicated labels stop), read on raw.githubusercontent.com |
 
 ---
 
-## 8. Summary
+## 8. Reference Cross-Check (review 2026-09)
 
-Evidence gathered from Wikipedia and original literature provides clear definitions and expected behaviors for all three tree comparison methods. Test cases are derived from documented properties and mathematical invariants of these metrics. All design decisions resolved with external source references; no assumptions remain.
+1500 random tree pairs (3–30 taxa, polytomies, unary nodes): rooted and unrooted RF equal DendroPy 5.1.3
+`symmetric_difference`; patristic distance equals Biopython 1.89 `Tree.distance` (max difference 3.6e-15)
+and MRCA leaf sets equal `common_ancestor`.

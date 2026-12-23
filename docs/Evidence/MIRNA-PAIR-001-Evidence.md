@@ -202,3 +202,4 @@ None. (The former ASSUMPTION 1 — Turner values not re-opened, sign-only tests 
 
 - **2026-06-13**: Initial documentation.
 - **2026-11-25** (B13 review F11–F14): full NNDB Turner 2004 duplex energy (NNDB pages opened), ViennaRNA 2.8.0 cross-check, `FoldMiRnaDuplex` (RNAduplex model), IUPAC reverse complement (Biopython oracle); ASSUMPTION 1 retired.
+- **2026-12-21** (B13 F51): `DuplexLoopEnergy` (stack / bulge / interior loop between two helices of the duplex) delegates to `RnaSecondaryStructure.CalculateLoopEnergy(s, k, lm+l, i, lm+j)` (B12 WP-I) on the concatenated complex; the private 1-nt-bulge state count and stack lookup are removed. Reference: the previous kernel composition, bit-identical (Int64 bits) on 20 000 random duplex fragments (49 loop shapes 0x0 … 6x6+, 1-nt bulges on both strands, special-C bulge, GGUC), 0 differences; the NNDB Turner 2004 pages opened for F11/F31 remain the source. No new external source.

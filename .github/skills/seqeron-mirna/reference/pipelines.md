@@ -6,9 +6,9 @@ Schemas: `docs/mcp/tools/annotation/<tool>.md`. Tool index: [`tool-map.md`](tool
 
 ## Parameter defaults (verify per tool doc)
 
-- `find_mirna_target_sites`: `minScore` = 0.5 (site type + pairing).
-- `analyze_target_context`: `contextWindow` = 30 nt each side; `contextScore = 0.5·auContent (+0.3 if mid-transcript)`, capped 1.
-- `site_accessibility`: fixed ±50 nt window; `accessibility = max(0, 1 − density·10)`.
+- `find_mirna_target_sites`: `minScore` = 0 (every site); `score = max(0, -ContextScore)` of the TargetScan 5.0 / Grimson 2007 model (site type + 3' pairing + local AU + position).
+- `analyze_target_context`: `contextWindow` = 30 nt each side; `contextScore` = UTR-context part (local-AU + position contributions) of the Grimson 2007 / TargetScan 5.0 score, log2 units, negative = repression, 0 when the site starts within the first 15 nt; the C# overload takes a `siteType` (default 7mer-m8).
+- `site_accessibility`: windowed RNAplfold (`-W 80 -L 40 -u` = site length; Turner-2004 McCaskill, Bernhart 2006); `accessibility` = P(site unpaired); sites > 80 nt use the whole-sequence partition function.
 - `find_similar_mirnas`: `maxMismatches` = 1 (seed Hamming).
 - `find_pre_mirna_hairpins`: `minHairpinLength` = 55, `maxHairpinLength` = 120, `matureLength` = 22; loop 3–25 nt.
 - Seed = positions 2–8 (0-based `Substring(1,7)`; `seedStart=1`, `seedEnd=7`). Site positions **0-based inclusive**.
@@ -19,7 +19,7 @@ Schemas: `docs/mcp/tools/annotation/<tool>.md`. Tool index: [`tool-map.md`](tool
 **Goal.** Turn a miRNA + an mRNA into scored canonical target sites.
 
 1. **[MCP]** `create_mirna`(name, sequence) → record with normalised sequence + seed 2–8.
-2. **[MCP]** `find_mirna_target_sites`(mRnaSequence, miRna, minScore=0.5) → `sites[{start,end,targetSequence,type,seedMatchLength,score,freeEnergy,alignment}]` (0-based).
+2. **[MCP]** `find_mirna_target_sites`(mRnaSequence, miRna, minScore=0) → `sites[{start,end,targetSequence,type,seedMatchLength,score,freeEnergy,alignment}]` (0-based).
 3. Cross-check: **[MCP]** `rna_reverse_complement`(miRna.seedSequence) should be present in a hit's `targetSequence` (the seed match is the seed's reverse complement).
 
 - **[C# API]** `MiRnaAnalyzer.CreateMiRna(...)` → `.FindTargetSites(...)` → `.GetReverseComplement(...)`.
@@ -28,7 +28,7 @@ Schemas: `docs/mcp/tools/annotation/<tool>.md`. Tool index: [`tool-map.md`](tool
 ```
 Provenance
 1) create_mirna(name,sequence) → miRna{sequence,seedSequence,seedStart=1,seedEnd=7}
-2) find_mirna_target_sites(mRnaSequence,miRna,minScore=0.5) → sites[{start,end,type,score,freeEnergy}] (0-based)
+2) find_mirna_target_sites(mRnaSequence,miRna,minScore=0) → sites[{start,end,type,score,freeEnergy}] (0-based)
 3) rna_reverse_complement(miRna.seedSequence) ≡ hit.targetSequence seed match (cross-check)
 Envelope: MIRNA-TARGET-001 — score is site-type+pairing, NOT context++ (supply 3'UTR set / PCT params or cite TargetScan).
 Caveat: alpha — validate before use.
@@ -38,18 +38,18 @@ Caveat: alpha — validate before use.
 
 **Goal.** Add favourability signals to a found site.
 
-1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow=30) → `auContent`, `nearStart`, `nearEnd`, `contextScore∈[0,1]`.
-2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (±50 nt window; higher = more open).
+1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow=30) → `auContent`, `nearStart`, `nearEnd`, `contextScore` (log2 units, negative = repression).
+2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (RNAplfold -W 80 -L 40 -u; higher = more open).
 3. Cross-check: an AU-rich (`auContent` high) mid-transcript site should also read as more accessible; a strongly structured region depresses `accessibility` independently of AU content.
 
 - **[C# API]** `MiRnaAnalyzer.AnalyzeTargetContext(...)` · `.CalculateSiteAccessibility(...)`.
-- ⚠ **MIRNA-TARGET-001:** `contextScore` is a **partial** proxy (AU + position), **not** context++.
+- ⚠ **MIRNA-TARGET-001:** `contextScore` is only the **UTR-context part** (local AU + position) of the Grimson 2007 / TargetScan 5.0 score, **not** context++ and not the full score.
 
 ```
 Provenance
 1) analyze_target_context(mRnaSequence,targetStart,targetEnd,contextWindow=30) → auContent,nearStart,nearEnd,contextScore
-2) site_accessibility(mRnaSequence,siteStart,siteEnd) → accessibility (±50 nt window)
-Envelope: MIRNA-TARGET-001 — contextScore is partial (AU+position), not TargetScan context++.
+2) site_accessibility(mRnaSequence,siteStart,siteEnd) → accessibility (RNAplfold -W 80 -L 40 -u)
+Envelope: MIRNA-TARGET-001 — contextScore is the UTR-context part (AU+position) of the Grimson/TargetScan 5.0 score, not TargetScan context++.
 Caveat: alpha.
 ```
 
@@ -133,5 +133,5 @@ Caveat: alpha.
 - **General RNA folding / MFE / stem-loops / pseudoknots / dot-bracket** → [`seqeron-rna-structure`](../../seqeron-rna-structure/SKILL.md).
   `MiRnaAnalyzer.CanPair` / `.IsWobblePair` here are the **miRNA** copies (distinct Method IDs).
 - **mRNA 3'UTR / ORFs / gene structure / splicing** → [`bio-annotation`](../../bio-annotation/SKILL.md).
-- **Full context++ / TargetScan tables / small-RNA-seq read support** → out of scope; supply the data
-  or use the named external tool (see the STOP rules above).
+- **PCT evidence and the ORF sequence** → caller inputs (TargetScan tables are bundled); **small-RNA-seq read support** → out of
+  scope; use the named external tool (see the STOP rules above).

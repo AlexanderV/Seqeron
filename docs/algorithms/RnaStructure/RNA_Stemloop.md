@@ -29,7 +29,7 @@ $$
 G(k,l) = \min\Big\{\,\mathrm{AU/GU}(k,l),\ \min_{(i,j)} G(i,j) + I(i,j;k,l),\ G(k-3,l+3) + \mathrm{GGUC}\Big\}
 $$
 
-  (I = the shared `InteriorTerm`: Turner 2004 stacks, bulges, int11/int21/int22 and generic internal loops); the stem of hairpin (p,q) is the argmin chain of G(p,q) (the hairpin term is fixed by (p,q)). Dropped if it has fewer than `minStemLength` pairs.
+  (I = the shared `InteriorTerm`: Turner 2004 stacks, bulges, int11/int21/int22 and generic internal loops); the stem of hairpin (p,q) is the argmin chain of G(p,q) (the hairpin term is fixed by (p,q)). One term is not fixed by (p,q): the special G·U closure (G·U closing pair after GG) applies to the isolated motif only when the stem reaches p−2. For such hairpins the best chain ending at p or p−1 (no bonus) is compared with the best chain reaching p−2 or further (bonus; a penalty above ≈ 364 K), at the cost of one extra DP cell per such hairpin. Dropped if it has fewer than `minStemLength` pairs.
 
 `TotalFreeEnergy` is the free energy of the motif as an isolated structure — the sub-sequence [Start..End] with its own dot-bracket — evaluated by the shared structure evaluator (`EvaluateStructureEnergy`, the ViennaRNA `eval_structure` counterpart): stacks, bulge/internal loops, hairpin loop (`HairpinTerm`) and the terminal AU/GU penalty of both helix ends (no dangles: the motif has no neighbours). For a perfect stem this is the NNDB worked-example sum ΔG = ΔG(helix) + ΔG(hairpin loop), with `Stem.FreeEnergy` = `CalculateStemEnergy` (stacks + per-end AU/GU penalty), except for the four A-U-closed special hexaloops whose measured value already contains the closure penalty (ViennaRNA `vrna_E_hairpin` returns `Hexaloop_E`). For an unbranched stem `Stem.FreeEnergy` = total − hairpin-loop term.
 
@@ -49,7 +49,7 @@ $$
 | INV-03 | Returned loop type is always `Hairpin` | The constructor uses `LoopType.Hairpin` for this API |
 | INV-04 | `DotBracketNotation.Length = End - Start + 1` | The dot-bracket helper allocates exactly the detected span length |
 | INV-05 | `TotalFreeEnergy = EvaluateStructureEnergy(seq[Start..End], DotBracketNotation)` | The total is computed by the shared evaluator |
-| INV-06 | With `maxInternalLoopSize = M > 0`, `TotalFreeEnergy` ≤ the energy of any other unbranched stem closing the same hairpin loop | Outside DP minimum (exact; checked vs ViennaRNA loop functions) |
+| INV-06 | With `maxInternalLoopSize = M > 0`, `TotalFreeEnergy` ≤ the energy of any other unbranched stem closing the same hairpin loop | Outside DP minimum (exact; checked vs ViennaRNA loop functions, and by brute force over every unbranched chain including special G·U closures) |
 
 ## 3. Contract
 
@@ -58,11 +58,11 @@ $$
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `rnaSequence` | `string` | required | RNA sequence to analyze | Empty or too-short input yields no results |
-| `minStemLength` | `int` | `3` | Minimum number of paired bases in a returned stem | Candidates below this threshold are rejected |
+| `minStemLength` | `int` | `3` | Minimum number of paired bases in a returned stem | Candidates below this threshold are rejected; < 1 → `ArgumentOutOfRangeException` (also in `PredictStructure`) |
 | `minLoopSize` | `int` | `3` | Minimum hairpin loop size | Values below `3` are clamped to `3` |
 | `maxLoopSize` | `int` | `10` | Maximum scanned loop size | Restricts candidate enumeration |
 | `allowWobble` | `bool` | `true` | Whether `G-U` / `U-G` wobble pairs may be stem pairs | When `false`, wobble pairs stop extension / are excluded from chains |
-| `maxInternalLoopSize` | `int` | `0` | 0 = perfect stems; M > 0 = MFE unbranched stems with bulges/internal loops of ≤ M unpaired nt | Negative → `ArgumentOutOfRangeException` |
+| `maxInternalLoopSize` | `int` | `0` | 0 = perfect stems; M > 0 = MFE unbranched stems with bulges/internal loops of ≤ M unpaired nt | Negative → `ArgumentOutOfRangeException`; > 0 with more than 46340 nt → `ArgumentException` |
 
 ### 3.2 Output / Return Value
 

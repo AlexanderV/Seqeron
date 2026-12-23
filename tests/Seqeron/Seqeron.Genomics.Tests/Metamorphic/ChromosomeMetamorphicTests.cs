@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
+
 namespace Seqeron.Genomics.Tests.Metamorphic;
 
 /// <summary>
@@ -151,60 +153,45 @@ public class ChromosomeMetamorphicTests
     // Unit: CHROM-CENT-001 — centromere analysis (Chromosome).
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 49.
     //
-    // API under test (ChromosomeAnalyzer.AnalyzeCentromere):
-    //   Scans fixed-width windows for the centromeric signal score = repeatContent·(1−gcVariability)
-    //   and reports the best-scoring region (Start/End) and its score as AlphaSatelliteContent.
-    //   repeatContent = fraction of window positions whose 15-mer recurs; for windows below the
-    //   1000-bp GC sub-window the gcVariability term is 0, so the score reduces to repeatContent.
+    // API under test (ChromosomeAnalyzer.AnalyzeCentromere): the largest region of the most abundant tandem repeat with a
+    //   monomer of 100-200 bp (Melters et al. 2013; CentroMiner limits), at least windowSize long.
     //
-    // Relations (derived from the actual scoring, NOT from output):
-    //   • MON (more satellite-repeat content ⇒ higher score): embedding a longer tandem array
-    //          raises the window's repeat content, so AlphaSatelliteContent is non-decreasing in
-    //          the array length, and a long array is detected while pure-random sequence is not.
-    //          ── Reconciliation: the checklist says "more AT-rich → higher score", but the
-    //          implementation scores TANDEM-REPEAT content (and GC uniformity), NOT base
-    //          composition — a GC-only tandem array scores just as high as an AT-only one. The
-    //          rigorous monotone driver (repeat content, the alpha-satellite array signal) is
-    //          therefore what is tested, rather than a composition relation the code does not compute.
-    //   • INV (non-centromeric flank append ⇒ same position): appending non-repetitive sequence
-    //          AFTER the satellite array leaves the detected Start/End unchanged.
-    //   • SHIFT (prepended flank shifts the position): prepending p bases of non-repetitive
-    //          sequence (p on the scan grid) shifts both Start and End by exactly p.
+    // Relations (from the definition of the region, NOT from output):
+    //   • MON (longer array ⇒ longer region): the region is the array, so its length does not decrease with the array
+    //          length, and random sequence has none.
+    //   • INV (non-centromeric flank append ⇒ same position).
+    //   • SHIFT (prepended flank shifts the position): prepending p bases shifts Start and End by exactly p.
+    // The bases next to the array stay the same in each relation: a chance match there can extend the array by a few bases.
     // ───────────────────────────────────────────────────────────────────────────
 
     #region Centromere helpers
 
-    private const int CentWindow = 400;   // < 1000 ⇒ gcVariability term is 0 ⇒ score = repeatContent
-    private static string Satellite(int length) => Repeat("AT", length / 2);
+    private const int CentWindow = 400;
+
+    /// <summary>An array of a 171-bp monomer inside fixed 100-bp flanks.</summary>
+    private static string FlankedSatellite(int length) =>
+        SyntheticSatellite.Random(100, 7) + SyntheticSatellite.Array(length) + SyntheticSatellite.Random(100, 8);
 
     #endregion
 
-    #region MON — a longer satellite array gives a non-decreasing centromere score
+    #region MON — a longer satellite array gives a longer region
 
     [Test]
-    [Description("MON: embedding a longer tandem (alpha-satellite-like) array raises the repeat-content score, so AlphaSatelliteContent is non-decreasing in array length; a long array is detected while random sequence is not.")]
-    public void AnalyzeCentromere_MoreRepeatContent_IncreasesScore()
+    [Description("MON: the length of the centromeric region does not decrease with the length of the embedded array; random sequence has no region.")]
+    public void AnalyzeCentromere_LongerArray_GivesLongerRegion()
     {
-        double previous = double.NegativeInfinity;
-        ChromosomeAnalyzer.CentromereResult? smallest = null, largest = null;
-
-        foreach (int arrayLen in new[] { 0, 100, 300, 800 })
+        int previous = 0;
+        foreach (int arrayLen in new[] { 0, 800, 1600, 3200 })
         {
-            string seq = RandomDna(400) + Satellite(arrayLen) + RandomDna(400);
-            var result = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize: CentWindow);
+            var result = ChromosomeAnalyzer.AnalyzeCentromere(
+                "chr", RandomDna(400) + FlankedSatellite(arrayLen) + RandomDna(400), windowSize: CentWindow);
 
-            result.AlphaSatelliteContent.Should().BeGreaterThanOrEqualTo(previous - 1e-12,
-                because: "a longer tandem array raises the window's repeat content, so the centromere score does not decrease");
-            previous = result.AlphaSatelliteContent;
-
-            smallest ??= result;
-            largest = result;
+            result.Length.Should().BeGreaterThanOrEqualTo(previous + (arrayLen > 0 ? 1 : 0),
+                because: "the region is the array");
+            previous = result.Length;
         }
 
-        largest!.Value.AlphaSatelliteContent.Should().BeGreaterThan(smallest!.Value.AlphaSatelliteContent,
-            because: "an 800-bp satellite array carries far more repeat content than pure-random sequence");
-        largest.Value.Start.Should().NotBeNull(
-            because: "a long satellite array exceeds the alpha-satellite content threshold and is detected as a centromere");
+        previous.Should().BeInRange(3200, 3230);
     }
 
     #endregion
@@ -215,7 +202,7 @@ public class ChromosomeMetamorphicTests
     [Description("INV: appending non-repetitive sequence after the satellite array leaves the detected centromere Start/End unchanged.")]
     public void AnalyzeCentromere_AppendNonCentromericFlank_PreservesPosition()
     {
-        string core = Satellite(800);
+        string core = FlankedSatellite(800);
         var baseline = ChromosomeAnalyzer.AnalyzeCentromere("chr", core + RandomDna(800), windowSize: CentWindow);
         baseline.Start.Should().NotBeNull(because: "the 800-bp satellite array is detected as a centromere");
 
@@ -223,10 +210,8 @@ public class ChromosomeMetamorphicTests
         {
             var grown = ChromosomeAnalyzer.AnalyzeCentromere("chr", core + RandomDna(800 + extra), windowSize: CentWindow);
 
-            grown.Start.Should().Be(baseline.Start,
-                because: "the satellite array stays at the front, so appending non-repetitive sequence cannot move the centromere start");
-            grown.End.Should().Be(baseline.End,
-                because: "right-extension stops at the array/flank boundary regardless of how much non-repetitive sequence follows");
+            (grown.Start, grown.End).Should().Be((baseline.Start, baseline.End),
+                because: "non-repetitive sequence after the array does not belong to it");
         }
     }
 
@@ -235,20 +220,18 @@ public class ChromosomeMetamorphicTests
     #region SHIFT — prepending non-centromeric sequence shifts the centromere position
 
     [Test]
-    [Description("SHIFT: prepending p bases of non-repetitive sequence (p on the scan grid) shifts both the centromere Start and End by exactly p.")]
+    [Description("SHIFT: prepending p bases of non-repetitive sequence shifts both the centromere Start and End by exactly p.")]
     public void AnalyzeCentromere_PrependFlank_ShiftsPosition()
     {
-        string core = Satellite(800);
-        var baseline = ChromosomeAnalyzer.AnalyzeCentromere("chr", core + RandomDna(800), windowSize: CentWindow);
+        string core = FlankedSatellite(800) + RandomDna(800);
+        var baseline = ChromosomeAnalyzer.AnalyzeCentromere("chr", core, windowSize: CentWindow);
         baseline.Start.Should().NotBeNull();
 
-        foreach (int p in new[] { 100, 200, 400 })   // multiples of the scan step (windowSize / 4 = 100)
+        foreach (int p in new[] { 1, 137, 400 })
         {
-            var shifted = ChromosomeAnalyzer.AnalyzeCentromere("chr", RandomDna(p) + core + RandomDna(800), windowSize: CentWindow);
+            var shifted = ChromosomeAnalyzer.AnalyzeCentromere("chr", RandomDna(p) + core, windowSize: CentWindow);
 
-            shifted.Start.Should().Be(baseline.Start + p,
-                because: $"prepending {p} non-repetitive bases moves the satellite array — and the detected start — right by {p}");
-            shifted.End.Should().Be(baseline.End + p,
+            (shifted.Start, shifted.End).Should().Be((baseline.Start + p, baseline.End + p),
                 because: $"the whole detected region is translated right by the {p}-base prefix");
         }
     }
@@ -554,27 +537,17 @@ public class ChromosomeMetamorphicTests
     #region CHROM-ALPHASAT-001 / CHROM-HOR-001 — alpha-satellite & HOR
 
     private const int AlphaMonomerLen = ChromosomeAnalyzer.AlphaSatelliteMonomerLength; // 171
-    private const string CenpBBox = "CTTCGTTGGAAACGGGA"; // a valid CENP-B box (Y=C, R=A), 17 bp
-
-    private static string AtRichFiller(int length, int seed)
-    {
-        var rng = new Random(seed);
-        char[] atRich = { 'A', 'A', 'T', 'T', 'A', 'T', 'G', 'C', 'A', 'T' }; // 70% AT
-        var chars = new char[length];
-        for (int i = 0; i < length; i++) chars[i] = atRich[rng.Next(atRich.Length)];
-        return new string(chars);
-    }
 
     [Test]
-    [Description("INV: an AT-rich 171-bp monomer tandem is detected as alpha-satellite with a monomer period ≈ 171 bp.")]
+    [Description("INV: a tandem of a 171-bp alpha-satellite monomer is detected as alpha-satellite with a monomer period ≈ 171 bp.")]
     public void AlphaSat_Tandem171bpArray_DetectedAsAlphaSatellite()
     {
-        string monomer = CenpBBox + AtRichFiller(AlphaMonomerLen - CenpBBox.Length, seed: 7);
+        string monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == "D1").Sequence;
         string array = string.Concat(Enumerable.Repeat(monomer, 5));
 
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(array);
 
-        result.IsAlphaSatellite.Should().BeTrue(because: "a tandem AT-rich 171-bp monomer array is alpha-satellite");
+        result.IsAlphaSatellite.Should().BeTrue(because: "the array repeats an alpha-satellite monomer");
         result.BestPeriod.Should().BeInRange(AlphaMonomerLen - 5, AlphaMonomerLen + 5,
             because: "the detected monomer period is ≈ 171 bp");
     }
@@ -583,10 +556,9 @@ public class ChromosomeMetamorphicTests
     [Description("MON: adding a CENP-B box to more monomers raises the reported CENP-B box count while the AT-rich array stays alpha-satellite.")]
     public void AlphaSat_MoreCenpBBoxes_StrengthensCall()
     {
-        string tail = AtRichFiller(AlphaMonomerLen - CenpBBox.Length, seed: 11); // shared 154-bp tail
-        string plainHead = AtRichFiller(CenpBBox.Length, seed: 23);              // AT-rich, non-box head
-        string boxMonomer = CenpBBox + tail;
-        string plainMonomer = plainHead + tail;
+        string boxMonomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == "D1").Sequence;
+        int box = ChromosomeAnalyzer.FindCenpBBoxes(boxMonomer).Single();
+        string plainMonomer = boxMonomer.Remove(box + 13, 1).Insert(box + 13, "C"); // invariant CGGGA -> CCGGA
         const int total = 6;
 
         int previous = -1;

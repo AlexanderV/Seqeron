@@ -14,17 +14,18 @@ Parse a Newick-format tree string and report a structural summary.
 
 ## Description
 
-Parses a Newick tree and returns: a canonical re-serialization (round-trip), the leaf/taxon list (in pre-order), the leaf count, the tree depth (height in edges), and the total branch length. A trailing `;` is stripped and an optional root branch length is supported. Malformed input (unbalanced parentheses, trailing garbage) is rejected with a format error; an empty/whitespace string is rejected as an argument error.
+Parses a Newick tree and returns: a canonical re-serialization (round-trip), the leaf/taxon list (in pre-order), the leaf count, the tree depth (height in edges), and the total branch length. A trailing `;` is stripped and an optional root branch length is supported. Whitespace (space, tab, CR, LF) is accepted between tokens, as are `[...]` comments (nested allowed), so multi-line trees (e.g. TargetScan `Tree.generic.txt`) parse as is, and single-quoted labels (`'a b'`, `''` = quote) are read as one label (B13 F52). Underscores in unquoted labels are kept unless `convertUnderscores` is true (PHYLIP: underscore = blank). Malformed input (unbalanced parentheses, trailing garbage, unterminated quote or comment, a `:` not followed by a finite number) is rejected with a format error; an empty/whitespace string is rejected as an argument error.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L657](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L657)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `newick` | string | Yes | Tree in Newick format (min length 1) |
+| `convertUnderscores` | boolean | No | Read underscores in unquoted labels as blanks (PHYLIP convention). Default `false` (kept, as Biopython) |
 
 ## Returns
 
@@ -34,14 +35,14 @@ Parses a Newick tree and returns: a canonical re-serialization (round-trip), the
 | `taxa` | array of string | Leaf names in pre-order |
 | `leafCount` | integer | Number of leaves |
 | `depth` | integer | Tree height in edges (single leaf = 0) |
-| `totalLength` | number | Sum of all branch lengths |
+| `totalLength` | number \| null | Sum of all branch lengths; `null` if the sum exceeds the double range |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 2001 | Newick string is empty |
-| 2002 | Malformed Newick string (unbalanced parentheses or trailing garbage) |
+| 2002 | Malformed Newick string (unbalanced parentheses, trailing input, unterminated quote/comment, invalid branch length) |
 
 ## Example
 
@@ -63,7 +64,7 @@ Four leaf edges (1 each) plus two internal edges (1 each) sum to a total length 
 ## References
 
 - Olsen (1990); Wikipedia: Newick format.
-- [PhylogeneticAnalyzer.ParseNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L657)
+- [PhylogeneticAnalyzer.ParseNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

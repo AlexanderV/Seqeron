@@ -5,7 +5,7 @@
 **Algorithm:** Comprehensive two-genome comparison — core/dispensable (conserved vs genome-specific) gene partition and syntenic-gene fraction
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -165,3 +165,15 @@
 ## 7. Open Questions / Decisions
 
 1. None. `CompareGenomes` is an aggregator over already-validated sub-units; this unit verifies the core/dispensable partition and the syntenic-gene fraction, all source-derived.
+
+> **2026-12-23 (B18, COMPGEN-SYNTENY-001):** blocks now also require the MCScanX E-value < 1e-5, so the
+> "5 collinear" positive cases use 7 shared genes (block of 7, `OverallSynteny` = 7/8); 5 pairs have
+> E = 0.0037 and are not reported by MCScanX.
+
+## Addendum 2026-12-23 (B18 code review) — supersedes Source 4, §6 and INV-3 where they differ
+
+- `OverallSynteny` = distinct genes of both genomes in MCScanX blocks / all genes of both genomes (MCScanX
+  `out_utils.cc`); no clamp is needed.
+- Added MUST cases (canonical test file): blocks sharing a gene (26/30), unequal genome sizes (14/107), co-orthologs
+  are core (groups counted), circular chromosomes forwarded, unknown pair / repeated id throw, chance 5-mer
+  similarity of unrelated 900-nt genes is not an ortholog (BLAST+ 2.12.0 reference). MCP: `orthologMethod`.

@@ -25,38 +25,39 @@ guessing a number. Same math as the C# API; the tool call is just a different fr
 - **Auditable** — each answer comes with the exact tools called, in order (see the worked workflows).
 
 > **New here?** If you use Claude Code or Copilot, you usually don't touch MCP directly — the
-> [Agent Skills](../../.claude/skills) attach the right server *on demand* and keep the 853 tool
+> [Agent Skills](../../.claude/skills) attach the right server *on demand* and keep the 1027 tool
 > schemas out of the model's context. This guide is for wiring the servers into any MCP client
 > yourself, or understanding what runs underneath.
 
 ## The servers
 
 Tools are split into focused, per-domain servers so you attach only what a task needs — a smaller
-tool surface loads faster and is easier for the model to reason about. **853 tools across 22 servers:**
+tool surface loads faster and is easier for the model to reason about. **1027 tools across 22 servers (and the shared Workspace library):**
 
 | Server | What it's for | Tools |
 |--------|---------------|------:|
 | [`Seqeron.Mcp.Sequence`](../../src/Seqeron/Mcp/Seqeron.Mcp.Sequence) | DNA/RNA/Protein models, composition, complexity, k-mers, Tm | 35 |
-| [`Seqeron.Mcp.Parsers`](../../src/Seqeron/Mcp/Seqeron.Mcp.Parsers) | FASTA/FASTQ/GenBank/GFF/VCF/BED/EMBL parsing & utilities | 41 |
-| [`Seqeron.Mcp.Alignment`](../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment) | Pairwise & multiple sequence alignment | 130 |
+| [`Seqeron.Mcp.Parsers`](../../src/Seqeron/Mcp/Seqeron.Mcp.Parsers) | FASTA/FASTQ/GenBank/GFF/VCF/BED/EMBL parsing & utilities | 62 |
+| [`Seqeron.Mcp.Alignment`](../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment) | Pairwise & multiple sequence alignment | 138 |
 | [`Seqeron.Mcp.OligoThermodynamics`](../../src/Seqeron/Mcp/Seqeron.Mcp.OligoThermodynamics) | Primer3-style primer and probe design and ntthal thermodynamic structure analysis (port of Primer3 thal.c, dpal.c, masker.c, libprimer3) - separately licensed (GPL-2.0-or-later) | 11 |
 | [`Seqeron.Mcp.OverrepresentedWords`](../../src/Seqeron/Mcp/Seqeron.Mcp.OverrepresentedWords) | Over-represented words and spaced dyads (RSAT oligo-analysis / dyad-analysis port) - separately licensed (AGPL-3.0-only) | 3 |
 | [`Seqeron.Mcp.EmbossOpenReadingFrames`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossOpenReadingFrames) | EMBOSS open reading frame programs (getorf, plotorf, tcode, checktrans) - separately licensed (GPL-2.0-or-later) | 5 |
-| [`Seqeron.Mcp.EmbossMotifs`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossMotifs) | EMBOSS pattern and motif programs (fuzzpro, fuzztran, patmatmotifs, patmatdb, prosextract, marscan, consambig) - separately licensed (GPL-2.0-or-later) | 17 |
+| [`Seqeron.Mcp.EmbossMotifs`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossMotifs) | EMBOSS pattern and motif programs (fuzzpro, fuzztran, patmatmotifs, patmatdb, prosextract, marscan, consambig) - separately licensed (GPL-2.0-or-later) | 19 |
 | [`Seqeron.Mcp.EmbossPairwiseAlignment`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossPairwiseAlignment) | EMBOSS pairwise alignment programs (needle, water, stretcher, matcher, supermatcher, merger, est2genome, diffseq, ...) - separately licensed (GPL-2.0-or-later) | 27 |
-| [`Seqeron.Mcp.EmbossRepeats`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossRepeats) | EMBOSS word-match, tandem-repeat, inverted-repeat and dot-plot programs (wordmatch, seqmatchall, etandem, equicktandem, palindrome, einverted, dottup, dotpath, polydot) - separately licensed (GPL-2.0-or-later) | 8 |
-| [`Seqeron.Mcp.EmbossFeatureTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossFeatureTools) | EMBOSS feature programs (showfeat, extractfeat, twofeat, featcopy, ...) - separately licensed (GPL-2.0-or-later) | 9 |
-| [`Seqeron.Mcp.EmbossSequenceFormats`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossSequenceFormats) | EMBOSS sequence, format-conversion and sequence-database programs (seqret, union, revseq, transeq, infoseq, ...) - separately licensed (GPL-2.0-or-later) | 46 |
+| [`Seqeron.Mcp.EmbossRepeats`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossRepeats) | EMBOSS word-match, tandem-repeat, inverted-repeat and dot-plot programs (wordmatch, seqmatchall, etandem, equicktandem, palindrome, einverted, dottup, dotpath, polydot) - separately licensed (GPL-2.0-or-later) | 9 |
+| [`Seqeron.Mcp.EmbossFeatureTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossFeatureTools) | EMBOSS feature programs (showfeat, extractfeat, twofeat, featcopy, ...) - separately licensed (GPL-2.0-or-later) | 10 |
+| [`Seqeron.Mcp.EmbossSequenceFormats`](../../src/Seqeron/Mcp/Seqeron.Mcp.EmbossSequenceFormats) | EMBOSS sequence, format-conversion and sequence-database programs (seqret, union, revseq, transeq, infoseq, ...) - separately licensed (GPL-2.0-or-later) | 47 |
 | [`Seqeron.Mcp.AlignmentConsensus`](../../src/Seqeron/Mcp/Seqeron.Mcp.AlignmentConsensus) | Alignment consensus (DECIPHER ConsensusSequence port) - separately licensed (GPL-3.0-only) | 1 |
 | [`Seqeron.Mcp.Last`](../../src/Seqeron/Mcp/Seqeron.Mcp.Last) | The script mafft with the LAST 1256 programs (`--lastpair`) and the programs `lastdb` / `lastal` themselves - separately licensed (GPL-3.0-or-later) | 3 |
 | [`Seqeron.Mcp.MultipleAlignment`](../../src/Seqeron/Mcp/Seqeron.Mcp.MultipleAlignment) | Multiple sequence alignment programs (Kalign, POA, ClustalW, T-Coffee, ProbCons) - separately licensed (GPL / LGPL) | 26 |
-| [`Seqeron.Mcp.Analysis`](../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis) | K-mer, motif, repeat, complexity, comparative & structural genomics | 169 |
-| [`Seqeron.Mcp.Annotation`](../../src/Seqeron/Mcp/Seqeron.Mcp.Annotation) | Genes/ORFs/promoters, variants, epigenetics, miRNA, splicing, SVs, transcriptomics | 131 |
-| [`Seqeron.Mcp.Phylogenetics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Phylogenetics) | Distances, tree building, phylogenetic statistics | 13 |
-| [`Seqeron.Mcp.Population`](../../src/Seqeron/Mcp/Seqeron.Mcp.Population) | Population genetics (Fst, diversity, LD, selection) | 18 |
+| [`Seqeron.Mcp.Analysis`](../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis) | K-mer, motif, repeat, complexity, comparative & structural genomics | 190 |
+| [`Seqeron.Mcp.Annotation`](../../src/Seqeron/Mcp/Seqeron.Mcp.Annotation) | Genes/ORFs/promoters, variants, epigenetics, miRNA, splicing, SVs, transcriptomics | 170 |
+| [`Seqeron.Mcp.Phylogenetics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Phylogenetics) | Distances, tree building, phylogenetic statistics, rooted and unrooted tree comparison, bootstrap support, consensus trees, node depths | 18 |
+| [`Seqeron.Mcp.Population`](../../src/Seqeron/Mcp/Seqeron.Mcp.Population) | Population genetics (frequencies, Hardy-Weinberg, Fst, diversity, LD, selection scans, ancestry, ROH) | 37 |
 | [`Seqeron.Mcp.Metagenomics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Metagenomics) | Taxonomic classification & community profiling | 19 |
-| [`Seqeron.Mcp.Chromosome`](../../src/Seqeron/Mcp/Seqeron.Mcp.Chromosome) | Chromosome-scale analysis (karyotype, centromere, synteny) | 70 |
-| [`Seqeron.Mcp.MolTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.MolTools) | Primer/probe/CRISPR design, codon optimization, restriction | 48 |
+| [`Seqeron.Mcp.Chromosome`](../../src/Seqeron/Mcp/Seqeron.Mcp.Chromosome) | Chromosome-scale analysis (karyotype, centromere, satellite repeats, synteny) | 86 |
+| [`Seqeron.Mcp.MolTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.MolTools) | Primer/probe/CRISPR design, codon optimization, restriction | 83 |
+| [`Seqeron.Mcp.Workspace`](../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace) | Shared library, not a server: workspace file handles (path containment + SHA-256), long-running jobs, per-call provenance (exposed by the Parsers server) | 10 |
 | [`SuffixTree.Mcp.Core`](../../src/SuffixTree/Mcp/SuffixTree.Mcp.Core) | Suffix-tree search, edit/Hamming distance, k-mer similarity | 18 |
 
 Per-server rollout status lives in [`MCP_STATUS.md`](MCP_STATUS.md).
@@ -170,7 +171,7 @@ tm_diff_c = 4.1
 
 ## Tool catalog & schemas
 
-Every one of the 853 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
+Every one of the 1027 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
 (`{tool}.mcp.json`) under [`tools/<server>/`](tools), and each server's own `README.md` lists its
 full tool table.
 

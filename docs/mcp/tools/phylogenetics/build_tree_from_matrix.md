@@ -14,11 +14,11 @@ Build a phylogenetic tree directly from a precomputed symmetric distance matrix.
 
 ## Description
 
-Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square distance matrix, bypassing sequence-to-distance computation. Useful for verifying tree-construction algorithms against reference matrices (e.g. the Wikipedia worked examples). The matrix must be square with size equal to the number of taxa, and the taxa order must match the matrix rows/columns.
+Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square distance matrix, bypassing sequence-to-distance computation. Useful for verifying tree-construction algorithms against reference matrices (e.g. the Wikipedia worked examples). The matrix must be finite, symmetric with a zero diagonal, square with size equal to the number of taxa (taxon names unique), and the taxa order must match the matrix rows/columns.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L174](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -45,6 +45,9 @@ Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square d
 | 1002 | Distance matrix is required |
 | 1003 | Distance matrix dimensions must match the number of taxa |
 | 1004 | Unknown tree method |
+| 1005 | Taxon names must be unique |
+| 1006 | Distance is not finite (NaN / Infinity) |
+| 1007 | Distance matrix must be symmetric with a zero diagonal |
 
 ## Example
 
@@ -72,17 +75,17 @@ Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square d
 **Response (excerpt):**
 ```json
 {
-  "newick": "(((a:8.5000,b:8.5000):2.5000,e:11.0000):5.5000,(c:14.0000,d:14.0000):2.5000);",
+  "newick": "(((a:8.5,b:8.5):2.5,e:11):5.5,(c:14,d:14):2.5);",
   "method": "UPGMA"
 }
 ```
 
-This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working example (all tips 16.5 from the root). With `NeighborJoining` on the additive NJ example the result is a trifurcation: `(((a:2.0000,b:3.0000):3.0000,c:4.0000):2.0000,d:2.0000,e:1.0000);`.
+This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working example (all tips 16.5 from the root). With `NeighborJoining` on the additive NJ example the result is a trifurcation: `(((a:2,b:3):3,c:4):2,d:2,e:1);`.
 
 ## References
 
 - Wikipedia: UPGMA — Neighbor joining (worked examples).
-- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174)
+- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

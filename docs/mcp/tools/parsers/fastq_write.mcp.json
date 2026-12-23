@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.WriteToFile",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L437",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L473",
   "description": "Write FASTQ records to a file.",
   "inputSchema": {
     "type": "object",
@@ -23,7 +23,7 @@
       "encoding": {
         "type": "string",
         "description": "Quality encoding for parsing: 'phred33', 'phred64', or 'auto'",
-        "enum": ["phred33", "phred64", "auto"],
+        "enum": ["phred33", "phred64", "solexa", "auto"],
         "default": "auto"
       }
     },
@@ -41,7 +41,7 @@
   "errors": [
     { "code": 1001, "message": "File path cannot be null or empty" },
     { "code": 1002, "message": "Content cannot be null or empty" },
-    { "code": 1003, "message": "Invalid encoding. Use 'phred33', 'phred64', or 'auto'" }
+    { "code": 1003, "message": "Invalid encoding. Use 'phred33', 'phred64', 'solexa', or 'auto'" }
   ],
   "examples": [
     {

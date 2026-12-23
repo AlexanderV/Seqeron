@@ -58,8 +58,8 @@ entries**.
 ## Core Documentation Reference
 
 - Source: [RestrictionAnalyzer.cs#L123](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/RestrictionAnalyzer.cs#L123)
-- Overhang (`GetOverhangSequence`): [RestrictionAnalyzer.cs#L1758](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/RestrictionAnalyzer.cs#L1758)
-- Isoschizomers (`FindIsoschizomers`): [RestrictionAnalyzer.cs#L2043](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/RestrictionAnalyzer.cs#L2043)
+- Overhang (`GetOverhangSequence`): [RestrictionAnalyzer.cs#L1751](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/RestrictionAnalyzer.cs#L1751)
+- Isoschizomers (`FindIsoschizomers`): [RestrictionAnalyzer.cs#L2036](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/RestrictionAnalyzer.cs#L2036)
 
 ## Input Schema
 

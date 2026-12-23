@@ -70,14 +70,14 @@ public class PopGenCombinatorialTests
 
     private static double Theta(int s, int n, int len)
     {
-        if (n < 2 || len <= 0) return 0;
+        if (n < 2 || len <= 0) return double.NaN;
         double a1 = 0; for (int i = 1; i < n; i++) a1 += 1.0 / i;
         return (double)s / (a1 * len);
     }
 
     private static double TajimaD(double kHat, int s, int n)
     {
-        if (s == 0 || n < 3) return 0;
+        if (s == 0 || n < 4) return double.NaN;
         double a1 = 0, a2 = 0; for (int i = 1; i < n; i++) { a1 += 1.0 / i; a2 += 1.0 / (i * i); }
         double watterson = (double)s / a1;
         double b1 = (n + 1.0) / (3 * (n - 1));
@@ -86,7 +86,7 @@ public class PopGenCombinatorialTests
         double c2 = b2 - (n + 2.0) / (a1 * n) + a2 / (a1 * a1);
         double e1 = c1 / a1, e2 = c2 / (a1 * a1 + a2);
         double variance = e1 * s + e2 * s * (s - 1);
-        return variance <= 0 ? 0 : (kHat - watterson) / Math.Sqrt(variance);
+        return (kHat - watterson) / Math.Sqrt(variance);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -133,19 +133,20 @@ public class PopGenCombinatorialTests
                 break;
             default:
                 double kHat = Pi(pop) * seqLen;
-                stats.TajimasD.Should().BeApproximately(TajimaD(kHat, s, nSeqs), 1e-9);
-                stats.TajimasD.Should().Be(
-                    PopulationGeneticsAnalyzer.CalculateTajimasD(stats.NucleotideDiversity * seqLen, s, nSeqs));
+                Assert.That(stats.TajimasD, Is.EqualTo(TajimaD(kHat, s, nSeqs)).Within(1e-9));
+                Assert.That(stats.TajimasD, Is.EqualTo(
+                    PopulationGeneticsAnalyzer.CalculateTajimasD(stats.NucleotideDiversity * seqLen, s, nSeqs))
+                    .Within(1e-9));
                 break;
         }
     }
 
     /// <summary>
-    /// Interaction witness: a monomorphic sample has zero segregating sites, so π, θ and
-    /// Tajima's D are all zero regardless of sample size or length.
+    /// Interaction witness: a monomorphic sample has zero segregating sites, so π and θ
+    /// are zero and Tajima's D is undefined (0/0) regardless of sample size or length.
     /// </summary>
     [Test]
-    public void PopDiv_MonomorphicSample_AllZero()
+    public void PopDiv_MonomorphicSample_ZeroDiversity_UndefinedD()
     {
         var pop = Enumerable.Range(0, 5).Select(_ => new string('A', 30).ToCharArray()).ToList();
         var stats = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(pop);
@@ -153,7 +154,7 @@ public class PopGenCombinatorialTests
         stats.SegregratingSites.Should().Be(0);
         stats.NucleotideDiversity.Should().Be(0);
         stats.WattersonTheta.Should().Be(0);
-        stats.TajimasD.Should().Be(0);
+        double.IsNaN(stats.TajimasD).Should().BeTrue();
     }
 
     /// <summary>
@@ -212,7 +213,11 @@ public class PopGenCombinatorialTests
     private static readonly double[] BaseFreqs = { 0.5, 0.2, 0.8, 0.4, 0.6 };
 
     private static (double Freq, int N)[] PopProfile(int popIndex, int nSamples) =>
-        BaseFreqs.Select(b => (Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples)).ToArray();
+        BaseFreqs.Select(b => (AlleleFraction(Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples), nSamples)).ToArray();
+
+    /// <summary>Nearest frequency a sample of n diploids can show: c/(2n) with integer c.</summary>
+    private static double AlleleFraction(double frequency, int nSamples) =>
+        Math.Round(2 * nSamples * frequency) / (2 * nSamples);
 
     private static double IndepWrightFst((double Freq, int N)[] a, (double Freq, int N)[] b)
     {
@@ -231,10 +236,18 @@ public class PopGenCombinatorialTests
     {
         for (int i = 0; i < a.Length; i++)
         {
-            int h1 = (int)Math.Round(2 * a[i].Freq * (1 - a[i].Freq) * a[i].N);
-            int h2 = (int)Math.Round(2 * b[i].Freq * (1 - b[i].Freq) * b[i].N);
+            int h1 = Heterozygotes(a[i].Freq, a[i].N);
+            int h2 = Heterozygotes(b[i].Freq, b[i].N);
             yield return (h1, a[i].N, h2, b[i].N, a[i].Freq, b[i].Freq);
         }
+    }
+
+    /// <summary>Hardy-Weinberg heterozygote count, lowered to the parity of the allele count c (n(AA) integral).</summary>
+    private static int Heterozygotes(double p, int n)
+    {
+        int c = (int)Math.Round(2 * n * p);
+        int h = Math.Min((int)Math.Round(2 * p * (1 - p) * n), Math.Min(c, 2 * n - c));
+        return (c - h) % 2 == 0 ? h : h - 1;
     }
 
     private static double IndepHetFst((double Freq, int N)[] a, (double Freq, int N)[] b)
@@ -324,8 +337,9 @@ public class PopGenCombinatorialTests
     // Dimensions: nLoci(3) × nSamples(3) × metric(2: D'/r²). Grid 3×3×2 = 18.
     //
     // Model (Lewontin 1964 D'; Hill & Robertson 1968 r²): from diploid genotypes (0/1/2)
-    // CalculateLD reports r² = Cor(X₁,X₂)² and D' = |Cov/2| / D_max, both in [0,1]. They are
-    // distinct measures — D' can be 1 (complete LD) while r² < 1 when allele frequencies differ.
+    // CalculateLD reports r² = Cor(X₁,X₂)² and D' = |D| / D_max with D from the maximum-likelihood
+    // haplotype frequencies, both in [0,1]. They are distinct measures — D' can be 1 (complete LD)
+    // while r² < 1 when allele frequencies differ.
     //
     // The combinatorial point: number of loci, sample size and metric choice interact, yet
     // each reported statistic stays in [0,1] and equals its closed-form definition for every
@@ -344,18 +358,8 @@ public class PopGenCombinatorialTests
         return Math.Clamp(r2, 0, 1);
     }
 
-    private static double IndepDPrime(int[] x, int[] y)
-    {
-        int n = x.Length;
-        double p1 = x.Sum() / (2.0 * n), p2 = y.Sum() / (2.0 * n), q1 = 1 - p1, q2 = 1 - p2;
-        double mx = x.Average(), my = y.Average();
-        double cov = 0; for (int i = 0; i < n; i++) cov += (x[i] - mx) * (y[i] - my);
-        cov /= n;
-        double d = cov / 2;
-        double dMax = d >= 0 ? Math.Min(p1 * q2, q1 * p2) : Math.Min(p1 * p2, q1 * q2);
-        double dp = dMax > 1e-10 ? Math.Abs(d) / dMax : 0;
-        return Math.Min(dp, 1.0);
-    }
+    // PLINK --r2 dprime: the loci (i + l) mod 3 are either identical (D' = 1) or shifted (D' = 1/3).
+    private static double PlinkDPrime(int offset) => offset % 3 == 0 ? 1.0 : 1.0 / 3.0;
 
     [Test, Combinatorial]
     public void PopLd_StatisticsInRangeAndMatchFormula(
@@ -381,7 +385,7 @@ public class PopGenCombinatorialTests
                 else
                 {
                     ld.DPrime.Should().BeInRange(0.0, 1.0);
-                    ld.DPrime.Should().BeApproximately(IndepDPrime(loci[a], loci[b]), 1e-9);
+                    ld.DPrime.Should().BeApproximately(PlinkDPrime(b - a), 1e-9);
                 }
                 ld.Distance.Should().Be(b - a);
             }
@@ -407,16 +411,17 @@ public class PopGenCombinatorialTests
 
     /// <summary>
     /// Interaction witness: D' and r² are distinct metrics — complete LD with unequal allele
-    /// frequencies gives D' = 1 but r² = 0.5.
+    /// frequencies gives D' = 1 but r² < 1 (PLINK: D' = 1, --r2 = 0.470588, haplotype r² = 0.28).
     /// </summary>
     [Test]
     public void PopLd_DPrimeAndRSquared_Differ()
     {
-        int[] x = { 0, 1, 2, 1 }, y = { 0, 2, 2, 0 };
+        int[] x = { 0, 0, 0, 0, 1, 1 }, y = { 0, 0, 1, 1, 2, 1 };
         var ld = PopulationGeneticsAnalyzer.CalculateLD("a", "b", x.Zip(y, (g1, g2) => (g1, g2)), 1);
 
         ld.DPrime.Should().BeApproximately(1.0, 1e-9, "complete LD");
-        ld.RSquared.Should().BeApproximately(0.5, 1e-9, "but r² < 1 under unequal frequencies");
+        ld.RSquared.Should().BeApproximately(0.470588, 1e-6, "but r² < 1 under unequal frequencies");
+        ld.HaplotypeRSquared.Should().BeApproximately(0.28, 1e-9);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -486,7 +491,7 @@ public class PopGenCombinatorialTests
     // ═══════════════════════════════════════════════════════════════════════
     // Unit: POP-ROH-001 — Runs of homozygosity (PopGen)
     // Checklist: docs/checklists/09_COMBINATORIAL_TESTING.md, row 208.
-    // Spec: tests/TestSpecs/POP-ROH-001.md (canonical FindROH / CalculateInbreedingFromROH). ADVANCED §10.
+    // Spec: tests/TestSpecs/POP-ROH-001.md (FindROHConsecutive / CalculateInbreedingFromROH). ADVANCED §10.
     // Dimensions: minLen(3) × density(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
     //
     // Model (Marras 2015; PLINK --homozyg): a run of consecutive homozygous SNPs is reported when it
@@ -506,7 +511,7 @@ public class PopGenCombinatorialTests
         var genotypes = Enumerable.Range(0, 10).Select(i => (i * spacing, 0)).ToList(); // 10 homozygous SNPs
         int span = 9 * spacing;
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: 5, minLength: minLen,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: 5, minLength: minLen,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
 
         bool expectReported = span >= minLen;
@@ -538,7 +543,7 @@ public class PopGenCombinatorialTests
         genos.Add((7 * 10_000, 1));
         for (int i = 8; i < 14; i++) genos.Add((i * 10_000, 0));
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genos, minSnps: 5, minLength: 10_000,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genos, minSnps: 5, minLength: 10_000,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
         roh.Should().HaveCount(2, "the heterozygote stretch splits the ROH into two");
 

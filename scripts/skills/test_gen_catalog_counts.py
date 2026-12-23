@@ -30,6 +30,16 @@ class ProseTotalMentions(unittest.TestCase):
         ])
         self.assertEqual(self.numbers(text), [483, 483, 504, 504, 474, 486, 642, 483])
 
+    def test_four_digit_total_is_found_and_not_cut_to_three_digits(self):
+        text = "\n".join([
+            "[![MCP](https://img.shields.io/badge/MCP-1027%20tools-6f42c1)](#3)",
+            "chain **1027 strict-schema tools** on demand",
+            "without loading all 1027 MCP tool schemas.",
+            "(find the right tool among 1027 without loading schemas)",
+            "the ledger of the 1027 MCP tools",
+        ])
+        self.assertEqual(self.numbers(text), [1027, 1027, 1027, 1027, 1027])
+
     def test_unrelated_numbers_are_not_counts(self):
         text = "11 servers, 247 algorithm docs, 170,370 source lines (~483x less), 21 skills, 427 reports, 25 339 tests"
         self.assertEqual(self.numbers(text), [])

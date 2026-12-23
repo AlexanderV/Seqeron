@@ -45,4 +45,14 @@ public class FindSkippedExonEventsTests
         var data = new List<SkippedExonInputDto> { new SkippedExonInputDto("G", 1, 2, 0, 0) };
         Assert.That(AnnotationTools.FindSkippedExonEvents(data).Events, Is.Empty);
     }
+
+    [Test]
+    public void FindSkippedExonEvents_EffectiveLengths_NormalizePsi()
+    {
+        // rMATS: (80/2) / (80/2 + 40/1) = 0.5.
+        var data = new List<SkippedExonInputDto> { new("G", 1, 2, 80, 40, 2, 1) };
+        Assert.That(AnnotationTools.FindSkippedExonEvents(data).Events.Single().InclusionLevel, Is.EqualTo(0.5));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => AnnotationTools.FindSkippedExonEvents(new List<SkippedExonInputDto> { new("G", 1, 2, 120, -20) }));
+    }
 }

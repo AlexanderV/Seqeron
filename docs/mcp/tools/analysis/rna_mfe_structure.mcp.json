@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructureMfe",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1335",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1546",
   "description": "Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy).",
   "inputSchema": {
     "type": "object",
@@ -57,10 +57,9 @@
     ]
   },
   "errors": [
-    {
-      "code": 1001,
-      "message": "Sequence cannot be null or empty"
-    }
+    {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"},
+    {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table)"}
   ],
   "examples": [
     {

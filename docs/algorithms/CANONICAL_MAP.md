@@ -41,7 +41,7 @@ Each doc carries a short baseline note linking back here.
 |---|---|---|---|
 | UPGMA | [Tree_Construction.md](Phylogenetics/Tree_Construction.md) | Standard educational baseline for distance trees | Assumes a molecular clock; can bias topology/branch lengths (prefer Neighbor-Joining) |
 | Jukes-Cantor / Kimura-2P | [Distance_Matrix.md](Phylogenetics/Distance_Matrix.md) | Canonical substitution corrections for distance matrices | Simplifying assumptions; not always best for real datasets |
-| Chi-square Hardy-Weinberg | [Hardy_Weinberg_Test.md](Population_Genetics/Hardy_Weinberg_Test.md) | Fast, deterministic QC screen | Exact tests can be preferable for sparse counts |
+| Chi-square Hardy-Weinberg | [Hardy_Weinberg_Test.md](Population_Genetics/Hardy_Weinberg_Test.md) | Fast, deterministic QC screen | For sparse counts use `method: Exact` / `ExactMidP` of the same method |
 | Nussinov-style classic RNA baseline | [Minimum_Free_Energy.md](RnaStructure/Minimum_Free_Energy.md) | Useful comparator for performance and behavior | Simplified energy model, not full thermodynamic fidelity |
 | OLC assembly | [Overlap_Layout_Consensus.md](Assembly/Overlap_Layout_Consensus.md) | Important classical assembler paradigm | Often less practical than de Bruijn for many read regimes |
 

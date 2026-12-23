@@ -73,7 +73,9 @@ public class VariantProperties
     }
 
     /// <summary>
-    /// INV-3 (P, coding effects): in coding mode, indels are Frameshift and SNPs map to a coding effect.
+    /// INV-3 (P, coding effects, Ensembl VEP rules): an indel is Frameshift only if its length is not a multiple
+    /// of three, and away from both ends of the coding sequence and from any stop codon such an indel is
+    /// Frameshift or, when it creates a stop, the more severe Nonsense; SNPs map to a substitution effect.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Annotate_CodingMode_EffectsAreConsistent()
@@ -82,14 +84,31 @@ public class VariantProperties
         {
             var (r, q) = input;
             var annotated = VariantCaller.AnnotateVariants(new DnaSequence(r), new DnaSequence(q), isCodingSequence: true).ToList();
+            int lastCodonStart = r.Length / 3 * 3 - 3;
+            // stop_retained_variant: a change at a (premature) stop codon that keeps the stop.
+            bool TouchesStop(int position, int referenceBases) =>
+                Enumerable.Range(0, r.Length / 3)
+                    .Any(c => 3 * c <= position + referenceBases && 3 * c + 3 >= position
+                              && r.Substring(3 * c, 3) is "TAA" or "TAG" or "TGA");
+            bool Indel(AnnotatedVariant a, string allele, int referenceBases)
+            {
+                if (allele.Length % 3 == 0)
+                    return a.Effect != VariantEffect.Frameshift;
+                bool interior = a.Variant.Position >= 3 && a.Variant.Position + referenceBases <= lastCodonStart;
+                return !interior || TouchesStop(a.Variant.Position, referenceBases)
+                       || a.Effect is VariantEffect.Frameshift or VariantEffect.Nonsense;
+            }
+
             bool ok = annotated.All(a => a.Variant.Type switch
             {
-                VariantType.Insertion or VariantType.Deletion => a.Effect == VariantEffect.Frameshift,
+                VariantType.Insertion => Indel(a, a.Variant.AlternateAllele, 0),
+                VariantType.Deletion => Indel(a, a.Variant.ReferenceAllele, a.Variant.ReferenceAllele.Length),
                 VariantType.SNP => a.Effect is VariantEffect.Synonymous or VariantEffect.Missense
-                    or VariantEffect.Nonsense or VariantEffect.StopLoss or VariantEffect.Unknown,
+                    or VariantEffect.Nonsense or VariantEffect.StopLoss or VariantEffect.StartLost or VariantEffect.Unknown,
                 _ => true,
             });
-            return ok.Label("a coding-mode effect was inconsistent with the variant type");
+            var bad = annotated.Select(a => $"{a.Variant.Type} {a.Variant.Position} {a.Variant.ReferenceAllele}>{a.Variant.AlternateAllele} {a.Effect}");
+            return ok.Label($"a coding-mode effect was inconsistent with the variant type: {string.Join('|', bad)}");
         });
     }
 
@@ -204,8 +223,8 @@ public class VariantProperties
 
     private static bool IsWellFormedIndel(Variant v) => v.Type switch
     {
-        VariantType.Insertion => v.ReferenceAllele == "-" && v.AlternateAllele.Length == 1 && v.AlternateAllele != "-",
-        VariantType.Deletion => v.AlternateAllele == "-" && v.ReferenceAllele.Length == 1 && v.ReferenceAllele != "-",
+        VariantType.Insertion => v.ReferenceAllele == "-" && v.AlternateAllele.Length >= 1 && !v.AlternateAllele.Contains('-'),
+        VariantType.Deletion => v.AlternateAllele == "-" && v.ReferenceAllele.Length >= 1 && !v.ReferenceAllele.Contains('-'),
         _ => false,
     };
 
@@ -245,6 +264,35 @@ public class VariantProperties
             Assert.That(dels.Any(v => v.Type == VariantType.Deletion), Is.True, "deletion expected");
             Assert.That(ins.Any(v => v.Type == VariantType.Insertion), Is.True, "insertion expected");
             Assert.That(dels.Concat(ins).All(IsWellFormedIndel), Is.True, "indels well-formed");
+        });
+    }
+
+    /// <summary>
+    /// INV-2b (round trip): applying the padded VCF records of the called variants to the reference
+    /// rebuilds the query (what <c>bcftools consensus</c> does).
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Vcf_AppliedToReference_RebuildsQuery()
+    {
+        return Prop.ForAll(SeqPairArbitrary(), input =>
+        {
+            var reference = new DnaSequence(input.Item1);
+            var query = new DnaSequence(input.Item2);
+            var rebuilt = new System.Text.StringBuilder();
+            int cursor = 0;
+            foreach (var line in VariantCaller.ToVcfLines(VariantCaller.CallVariants(reference, query), reference)
+                         .Where(l => l[0] != '#'))
+            {
+                var columns = line.Split('\t');
+                int start = int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture) - 1;
+                if (start < cursor || reference.Sequence.Substring(start, columns[3].Length) != columns[3])
+                    return false.Label("overlapping record or REF mismatch");
+                rebuilt.Append(reference.Sequence, cursor, start - cursor).Append(columns[4]);
+                cursor = start + columns[3].Length;
+            }
+
+            rebuilt.Append(reference.Sequence, cursor, reference.Length - cursor);
+            return (rebuilt.ToString() == query.Sequence).Label("VCF records do not rebuild the query");
         });
     }
 

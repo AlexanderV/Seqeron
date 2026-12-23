@@ -14,9 +14,9 @@ Detect SNPs and indels between two DNA sequences using global alignment.
 
 ## Description
 
-Globally aligns the query against the reference and reports every difference as a variant. Column
+Globally aligns the query against the reference (affine gaps, GATK haplotype-to-reference parameters) and reports every difference as a variant. Column
 mismatches become `SNP`s; reference-side gaps become `Insertion`s (query has extra bases) and
-query-side gaps become `Deletion`s. Each variant carries its 0-based reference `position`, the
+query-side gaps become `Deletion`s; a contiguous gap run is one variant holding all its bases. Each variant carries its 0-based reference `position`, the
 `referenceAllele`/`alternateAllele`, its `type`, and the corresponding `queryPosition`. Identical
 sequences yield no variants.
 

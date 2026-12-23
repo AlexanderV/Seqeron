@@ -38,10 +38,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       (§2.2). A gap–gap column, a substitution column (mismatch, length
 ///       preserving), and an all-match alignment all carry NO length change ⇒
 ///       NO indel must be emitted — never a zero-length / phantom indel record
-///       (INV-01, §6.1). Each emitted indel is exactly one base (one gap column),
+///       (INV-01, §6.1). Each emitted indel is one non-empty block (a contiguous gap run),
 ///       so a "length-0" record is impossible by construction; the tests pin it.
 ///   • "indel at edge" → an insertion / deletion at the very FIRST or very LAST
-///       reference column. The single-base allele slice at the boundary must not
+///       reference column. The allele slice at the boundary must not
 ///       throw IndexOutOfRange / produce a negative-length substring, and the
 ///       reported 0-based Position must be the correct edge coordinate ∈
 ///       [0, reference.Length] (INV-06, §3.2).
@@ -102,19 +102,19 @@ public sealed class VariantIndelFuzzTests
 
         if (v.Type == VariantType.Insertion)
         {
-            // Insertion ⇒ ALT longer than REF: ref-side gap, one inserted base (§2.2, INV-03).
+            // Insertion ⇒ ALT longer than REF: ref-side gap, the inserted block (§2.2, INV-03).
             v.ReferenceAllele.Should().Be(GapAllele, "an insertion has a ref-side gap (§2.2)");
-            v.AlternateAllele.Should().HaveLength(1).And.NotBe(GapAllele,
-                "an insertion carries exactly one inserted base — never a length-0 record (INV-03)");
+            v.AlternateAllele.Should().NotBeEmpty().And.NotContain(GapAllele,
+                "an insertion carries the whole inserted block — never a length-0 record (INV-03)");
             v.AlternateAllele.Length.Should().BeGreaterThan(v.ReferenceAllele.TrimEnd('-').Length,
                 "insertion ⇒ ALT longer than REF (real length change, not length-0)");
         }
         else
         {
-            // Deletion ⇒ REF longer than ALT: query-side gap, one deleted base (§2.2, INV-04).
+            // Deletion ⇒ REF longer than ALT: query-side gap, the deleted block (§2.2, INV-04).
             v.AlternateAllele.Should().Be(GapAllele, "a deletion has a query-side gap (§2.2)");
-            v.ReferenceAllele.Should().HaveLength(1).And.NotBe(GapAllele,
-                "a deletion carries exactly one deleted base — never a length-0 record (INV-04)");
+            v.ReferenceAllele.Should().NotBeEmpty().And.NotContain(GapAllele,
+                "a deletion carries the whole deleted block — never a length-0 record (INV-04)");
             v.ReferenceAllele.Length.Should().BeGreaterThan(v.AlternateAllele.TrimEnd('-').Length,
                 "deletion ⇒ REF longer than ALT (real length change, not length-0)");
         }
@@ -246,7 +246,7 @@ public sealed class VariantIndelFuzzTests
         AssertWellFormedIndel(v, refLen: RefLen("A--C"));
     }
 
-    // Every emitted indel is, by construction, exactly one base on one side and a
+    // Every emitted indel is, by construction, a non-empty block on one side and a
     // gap on the other — a real length change. Fuzz a wide range of pairs and pin
     // that NO indel is ever a length-0 phantom record.
     [Test]

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.AnnotateSVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1149",
-  "description": "Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW).",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262",
+  "description": "Annotate structural variants with genes, exons, VEP consequences and IMPACT (HIGH/MODIFIER); pathogenicity is not assessed.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -58,9 +58,10 @@
             "svId": { "type": "string" },
             "affectedGenes": { "type": "array", "items": { "type": "string" } },
             "affectedExons": { "type": "array", "items": { "type": "string" } },
-            "functionalImpact": { "type": "string", "enum": ["HIGH", "MODERATE", "MODIFIER", "LOW"] },
+            "functionalImpact": { "type": "string", "enum": ["HIGH", "MODIFIER"] },
             "populationFrequency": { "type": "number" },
-            "isPathogenic": { "type": "boolean" }
+            "isPathogenic": { "type": "boolean" },
+            "consequences": { "type": "array", "items": { "type": "string" } }
           },
           "required": ["svId", "affectedGenes", "affectedExons", "functionalImpact", "populationFrequency", "isPathogenic"]
         }
@@ -79,15 +80,15 @@
         "variants": [ { "id": "sv1", "chromosome": "chr1", "start": 100, "end": 500, "type": "Deletion", "length": 401, "quality": 60, "supportingReads": 10 } ],
         "genes": [ { "geneId": "GENE1", "chromosome": "chr1", "start": 200, "end": 400, "exons": [ { "start": 250, "end": 300 } ] } ]
       },
-      "output": { "annotations": [ { "svId": "sv1", "affectedGenes": ["GENE1"], "affectedExons": ["GENE1:exon1"], "functionalImpact": "HIGH", "isPathogenic": true } ] }
+      "output": { "annotations": [ { "svId": "sv1", "affectedGenes": ["GENE1"], "affectedExons": ["GENE1:exon1"], "functionalImpact": "HIGH", "isPathogenic": false } ] }
     },
     {
-      "name": "No gene overlap (LOW)",
+      "name": "No gene overlap (intergenic)",
       "input": {
         "variants": [ { "id": "sv1", "chromosome": "chr1", "start": 1000, "end": 2000, "type": "Deletion", "length": 1001, "quality": 60, "supportingReads": 10 } ],
         "genes": [ { "geneId": "GENE1", "chromosome": "chr1", "start": 200, "end": 400, "exons": [ { "start": 250, "end": 300 } ] } ]
       },
-      "output": { "annotations": [ { "svId": "sv1", "affectedGenes": [], "affectedExons": [], "functionalImpact": "LOW", "isPathogenic": false } ] }
+      "output": { "annotations": [ { "svId": "sv1", "affectedGenes": [], "affectedExons": [], "functionalImpact": "MODIFIER", "isPathogenic": false } ] }
     }
   ]
 }

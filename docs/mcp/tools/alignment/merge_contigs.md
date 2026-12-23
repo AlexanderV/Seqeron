@@ -18,7 +18,7 @@ Merges two contigs over a known suffix/prefix overlap: contig1 + contig2 without
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1597](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1597)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1599](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1599)
 
 ## Input Schema
 
@@ -115,5 +115,5 @@ Example 3: the overlap column 6 holds `G` (contig1, 3 bases from its end) vs `T`
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1597](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1597)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1599](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1599)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

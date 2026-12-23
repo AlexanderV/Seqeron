@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "phylip_parse",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceIO.ParsePhylip",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L46",
+  "description": "Parse a PHYLIP alignment (Biopython 'phylip', 'phylip-sequential', 'phylip-relaxed' layouts). The header's sequence and site counts are enforced.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "description": "PHYLIP format content to parse",
+        "type": "string"
+      },
+      "format": {
+        "description": "Layout: 'interleaved' (default; 10-character names, also one line per sequence), 'sequential' (10-character names, wrapped sequences), or 'relaxed' (name = first word)",
+        "type": "string",
+        "default": "interleaved"
+      }
+    },
+    "required": [
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "entries": {
+        "type": "array",
+        "description": "name, sequence, length"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of sequences"
+      }
+    },
+    "required": [
+      "entries",
+      "count"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Invalid format"
+    },
+    {
+      "code": 1003,
+      "message": "PHYLIP: <violation>"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "content": " 2 12\nHuman     ACGTACGTAC GT\nChimp     ACGTACGAAC AT\n"
+      },
+      "output": {
+        "entries": [
+          {
+            "name": "Human",
+            "sequence": "ACGTACGTACGT",
+            "length": 12
+          },
+          {
+            "name": "Chimp",
+            "sequence": "ACGTACGAACAT",
+            "length": 12
+          }
+        ],
+        "count": 2
+      }
+    }
+  ]
+}

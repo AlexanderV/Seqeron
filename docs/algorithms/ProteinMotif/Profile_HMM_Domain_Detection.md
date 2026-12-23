@@ -3,10 +3,10 @@
 | Field | Value |
 |-------|-------|
 | Algorithm Group | ProteinMotif |
-| Test Unit ID | PROTMOTIF-DOMAIN-001 |
+| Test Unit ID | PROTMOTIF-HMM-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-25 |
+| Implementation Status | Production |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -14,13 +14,12 @@ A faithful Plan7 profile hidden Markov model (the HMMER3 architecture) scorer th
 protein domains lacking any deterministic PROSITE pattern — SH3 (Pfam PF00018), PDZ (PF00595)
 and WD40 (PF00400) — by scoring a query against bundled, CC0-licensed Pfam profile HMMs. It is
 an **opt-in** path: the existing exact PROSITE-pattern `FindDomains` and its defaults are
-unchanged. Scoring is the log-odds Viterbi (optimal-path) and Forward (full-likelihood)
-recurrences in log space against a null (background) model; it is exact for the modelled
-glocal path. An additional **opt-in** layer reproduces HMMER's `hmmsearch` bit-score pipeline —
-the local-multihit Forward score and the null2 biased-composition correction — verified against
-pyhmmer/HMMER3 ground truth to single-precision rounding (see §5.3, §6.2).
-An **opt-in** P-value / E-value layer reads the profile's `STATS LOCAL` calibration lines and
-applies the HMMER significance statistics — a Gumbel survival function for MSV/Viterbi bit scores
+unchanged. The bundled-profile methods (`FindDomainsByHmm`, `FindDomainHitsByHmm`, `ScoreDomainHmm`,
+`ScoreDomainHmmEValue`, `FindDomainEnvelopes`) report what `hmmsearch` 3.4 reports: one hit per domain
+envelope, null2-corrected bit scores, i-Evalues and the Pfam gathering thresholds. The engine also
+exposes the glocal core-model Viterbi / Forward log-odds (`ViterbiScore`, `ForwardScore`) for an
+already excised domain. The P-value / E-value layer reads the profile's `STATS LOCAL` calibration lines
+and applies the HMMER significance statistics — a Gumbel survival function for MSV/Viterbi bit scores
 and an exponential-tail survival function for Forward bit scores, with `E = P·Z` — exactly as the
 Easel/HMMER survival functions compute them (see §2.3).
 
@@ -39,8 +38,10 @@ between consensus columns, and a Delete (D) state for skipped columns; a mute Be
 **HMMER3/f file storage** [2, "HMMER profile HMM files"]: all probability parameters are stored
 as **negative natural-log probabilities** to five decimals (e.g. probability 0.25 → −ln 0.25 =
 1.38629); a zero probability is stored as `*`. For `ALPH amino` the alphabet size K = 20 in order
-`ACDEFGHIKLMNPQRSTVWY`. The `COMPO` line holds the model's mean match-state composition, used as
-the background residue composition of the null model. Each node has three lines: match emissions
+`ACDEFGHIKLMNPQRSTVWY`. The optional `COMPO` line holds the model's mean match-state composition; HMMER uses
+it only for the *filter null* model of the bias filter [2, "COMPO"]. It is **not** the null1
+background, which is the fixed `p7_AminoFrequencies`. Without the line the composition is computed from
+the model (`p7_hmm_SetComposition`). Each node has three lines: match emissions
 (prefixed by node number), insert emissions, and 7 state transitions in the order
 `Mk→Mk+1, Mk→Ik, Mk→Dk+1, Ik→Mk+1, Ik→Ik, Dk→Mk+1, Dk→Dk+1` [2, "State transition line"]. The
 first two body lines after the optional `COMPO` are the BEGIN node: insert-0 emissions, then the
@@ -52,22 +53,23 @@ probability under the profile (homology hypothesis) over its probability under t
 into odds ratios against it. Match log-odds for residue `x` at state `k` is `log(p_k(x) / f_x)`
 where `f_x` is the background frequency [3, "Scoring system for Profile HMM"].
 
-**Viterbi log-odds recurrence** (Durbin et al. 1998, §5.4; reproduced verbatim in Stanford CS273
-lecture 7 [3]), with emissions as log-odds against background `q`:
+**Viterbi log-odds recurrence** (Durbin et al. 1998, §5.4; Stanford CS273 lecture 7 [3]), with
+emissions as log-odds against background `q`. Durbin's general profile HMM also has I→D and D→I
+transitions; Plan7 has neither (7 transitions per node), so those two terms are absent:
 
 ```
 V^M_j(i) = log(e_Mj(x_i)/q_xi) + max{ V^M_{j-1}(i-1) + log a_{M(j-1)M(j)},
                                        V^I_{j-1}(i-1) + log a_{I(j-1)M(j)},
                                        V^D_{j-1}(i-1) + log a_{D(j-1)M(j)} }
 V^I_j(i) = log(e_Ij(x_i)/q_xi) + max{ V^M_j(i-1) + log a_{M(j)I(j)},
-                                       V^I_j(i-1) + log a_{I(j)I(j)},
-                                       V^D_j(i-1) + log a_{D(j)I(j)} }
+                                       V^I_j(i-1) + log a_{I(j)I(j)} }
 V^D_j(i) =                       max{ V^M_{j-1}(i)  + log a_{M(j-1)D(j)},
-                                       V^I_{j-1}(i)  + log a_{I(j-1)D(j)},
                                        V^D_{j-1}(i)  + log a_{D(j-1)D(j)} }
 ```
 
 The Forward recurrence is identical with `max` replaced by log-sum-exp [3, Durbin §3.6/§5.4].
+Boundary: BEGIN has score 0 before the first residue only, so every residue is emitted by the core
+model (`generic_viterbi.c` on a `p7_UNIGLOCAL` profile of target length 0).
 
 ### 2.3 E-value / P-value statistics
 
@@ -108,8 +110,8 @@ Exponential  P(S ≥ x) = exp(−λ(x − τ))   (= 1 for x < τ)  [esl_exp_surv
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `proteinSequence` | `string` | required | Amino-acid sequence | Case-insensitive; non-amino characters treated as background-odds (neutral) |
-| `minBitScore` | `double` | 10.0 | Minimum Viterbi bit score to report a domain | bits |
+| `proteinSequence` | `string` | required | Amino-acid sequence | Case-insensitive; U = C, O = K, B/J/Z/X = expected log-odds over their members (Easel); other symbols neutral |
+| `minBitScore` | `double` | Pfam GA1 / GA2 when omitted | Minimum sequence **and** domain bit score (`hmmsearch -T x --domT x`); omitted = `--cut_ga` | bits |
 | `accession` | `string` | required (`ScoreDomainHmm`) | Bundled Pfam accession | `PF00018`, `PF00595`, or `PF00400` |
 | `databaseSize` (Z) | `double` | 1.0 | Number of target sequences searched (E-value scaling) | ≥ 0 |
 
@@ -117,31 +119,33 @@ Exponential  P(S ≥ x) = exp(−λ(x − τ))   (= 1 for x < τ)  [esl_exp_surv
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `ProteinDomain.Score` | `double` | Viterbi log-odds score in **bits** (nats / ln 2) |
-| `ProteinDomain.Start/End` | `int` | 0-based, whole-sequence span (glocal score is a whole-sequence quantity) |
-| `ProteinDomainHit.EValue` | `double` | Viterbi E-value (`E = P·Z`) from the profile's Gumbel `STATS` |
-| `ScoreDomainHmm` return | `double` | Viterbi bit score for the one profile |
-| `ScoreDomainHmmEValue` return | `(double BitScore, double EValue)` | bit score + Viterbi E-value |
+| `ProteinDomain.Score` | `double` | `hmmsearch` domain bit score |
+| `ProteinDomain.Start/End` | `int` | domain envelope, 0-based inclusive (`hmmsearch` env from/to minus 1) |
+| `ProteinDomainHit.EValue` | `double` | i-Evalue of the domain (`P·Z`, Forward exponential tail) |
+| `ScoreDomainHmm` return | `double` | `hmmsearch --max` full-sequence bit score for the one profile |
+| `ScoreDomainHmmEValue` return | `(double BitScore, double EValue)` | full-sequence bit score + E-value |
 | `Plan7ProfileHmm.Statistics` | `ScoreStatistics?` | parsed `STATS LOCAL` µ/λ/τ (null if uncalibrated) |
 
 ### 3.3 Preconditions and Validation
 
 Null/empty sequence → empty result (`FindDomainsByHmm`) or `ArgumentNullException`
 (`ScoreDomainHmm`/`Plan7ProfileHmm.Parse`). Unknown accession → `ArgumentException`. A profile
-that is not HMMER3 or not `ALPH amino`, or is truncated, → `FormatException`. Residues are matched
-case-insensitively; characters outside the 20 canonical amino acids contribute neutral (zero)
-log-odds.
+that `hmmsearch` 3.4 rejects as "bad file format" → `FormatException`: not HMMER3/a-f, not `ALPH amino`,
+no NAME / LENG, a GA/TC/NC line without two numbers, an incomplete or non-LOCAL `STATS` block,
+more or fewer nodes than LENG. Also rejected, although `hmmsearch` runs such files: λ ≤ 0 (the guide requires
+positive values) and negative or NaN −ln p fields (P > 1). A missing `COMPO` line or final `//` is accepted, as in `hmmsearch`.
+Negative or NaN Z → `ArgumentOutOfRangeException`.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Parse the HMMER3/f profile: header (NAME/ACC/LENG/ALPH/GA), `COMPO` background, BEGIN node,
+1. Parse the HMMER3/f profile: header (NAME/ACC/LENG/ALPH/GA/TC/NC/STATS), `COMPO`, BEGIN node,
    then per-node match/insert emissions and 7 transitions. Convert stored −ln probabilities to ln.
-2. For the query, run the glocal Viterbi (or Forward) DP over nodes 1..M and residues 1..n with the
-   recurrence in §2.2, using match/insert log-odds against the `COMPO` background.
-3. The score at E (from M_M / D_M) is the natural-log log-odds; divide by ln 2 for bits.
-4. `FindDomainsByHmm` scores all three bundled profiles and reports those at/above `minBitScore`.
+2. `FindDomainsByHmm` / `FindDomainHitsByHmm` run `HmmSearch` (filter cascade, local multihit Forward,
+   envelope decomposition, null2, thresholds; §5.3) for each bundled profile and report the envelopes.
+3. `ViterbiScore` / `ForwardScore` run the glocal DP of §2.2 over nodes 1..M and residues 1..n with
+   log-odds against `p7_AminoFrequencies`; the score at E (from M_M / D_M) is in nats.
 
 ### 4.3 Complexity
 
@@ -156,19 +160,20 @@ log-odds.
 **Implementation location:** [Plan7ProfileHmm.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Plan7ProfileHmm.cs),
 [ProteinMotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs)
 
-- `Plan7ProfileHmm.Parse(...)`: parses a HMMER3/f ASCII profile.
-- `Plan7ProfileHmm.ViterbiScore(seq)` / `ForwardScore(seq)`: glocal log-odds score in nats (default mode).
-- `Plan7ProfileHmm.LocalForwardScore(seq)`: **opt-in** HMMER local-multihit Forward score (nats).
+- `Plan7ProfileHmm.Parse(...)`: parses the first HMMER3 ASCII profile of a text; `ParseAll(reader)`: every profile of a multi-profile file.
+- `Plan7ProfileHmm.ViterbiScore(seq)` / `ForwardScore(seq)`: glocal log-odds score in nats of an excised domain (the flanks of a longer protein are charged as insertions, so it does not find domains).
+- `Plan7ProfileHmm.LocalForwardScore(seq)`: HMMER local-multihit Forward score (nats).
 - `Plan7ProfileHmm.LocalForwardBitScore(seq)`: local-multihit Forward bit score = HMMER `pre_score`.
 - `Plan7ProfileHmm.Null2BiasBits(seq)`: the null2 biased-composition correction in bits (HMMER `bias`).
 - `Plan7ProfileHmm.HmmSearchBitScore(seq)`: null2-corrected per-sequence bit score = `pre_score − bias`.
   Whole-sequence-null2 approximation (within 0.1 bit of real hmmsearch 3.4 on 101 of 163 sequences). The score `hmmsearch` reports - and the one the BUSCO / profile-completeness callers use - is `SearchSequence(seq).BitScore` = `max(seq_score, sum_score)` with the null2 of the domain envelopes (`HmmSearchSequenceBitScore` and `SearchSequence`: 163 of 163 within 0.05 bit since R13, F1090-F1092; 153 of 163 before: the 10 residual rows of F983 were the null2 of multi-domain regions, see the ensemble null2 below).
 - `Plan7ProfileHmm.ViterbiPValue/MsvPValue/ForwardPValue(bits)`, `ViterbiEValue/ForwardEValue(bits, Z)`,
   and static `GumbelSurvival/ExponentialSurvival/EValue`: STATS-based significance (opt-in).
-- `ProteinMotifFinder.FindDomainsByHmm(seq, minBitScore)`: detect SH3/PDZ/WD40 (opt-in, bit-score only).
-- `ProteinMotifFinder.FindDomainHitsByHmm(seq, Z, minBitScore)`: detect with bit score **and** E-value.
-- `ProteinMotifFinder.ScoreDomainHmm(seq, accession)`: Viterbi bit score for one bundled profile.
-- `ProteinMotifFinder.ScoreDomainHmmEValue(seq, accession, Z)`: bit score + Viterbi E-value.
+- `ProteinMotifFinder.FindDomainsByHmm(seq)`: SH3/PDZ/WD40 domains = `hmmsearch --cut_ga`; `(seq, minBitScore)` = `-T x --domT x`.
+- `ProteinMotifFinder.FindDomainHitsByHmm(seq, Z)` / `(seq, Z, minBitScore)`: the same domains with i-Evalues.
+- `ProteinMotifFinder.ScoreDomainHmm(seq, accession)`: full-sequence bit score for one bundled profile.
+- `ProteinMotifFinder.ScoreDomainHmmEValue(seq, accession, Z)`: full-sequence bit score + E-value.
+- `ProteinMotifFinder.GetBundledDomainProfile(accession)`: the parsed bundled profile.
 - `Plan7ProfileHmm.FindDomains(seq[, clusterOverlapping])`: **opt-in** HMMER `p7_domaindef`
   multi-domain envelope decomposition — returns one `DomainEnvelope` (env coords + null2-corrected
   bit score + i-Evalue) per domain. `clusterOverlapping` (default `true`) resolves a region flagged
@@ -192,8 +197,15 @@ exact-substring search, so the repository suffix tree does not apply.
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- HMMER3/f ASCII parsing: −ln-probability storage, `*` → −∞, K=20 `ACDEFGHIKLMNPQRSTVWY`, COMPO
-  background, BEGIN node, 7-transition node layout [2].
+- HMMER3 ASCII parsing (revisions a-f): −ln-probability storage, `*` → −∞, K=20 `ACDEFGHIKLMNPQRSTVWY`,
+  BEGIN node, 7-transition node layout, multi-profile files; the ten malformed variants of
+  `Parse_FormatViolation_ThrowsFormatException` also stop `hmmsearch` 3.4 [2].
+- **Bundled-profile facade = `hmmsearch` 3.4:** 69 proteins × 3 profiles, 135 domains with `--cut_ga`, 141 with
+  `-T 10 --domT 10`, 270 with `--max`: same domains, envelopes, scores and E-values
+  (`hmmer_bundled_domains_oracle.py`, `ProteinMotifFinder_BundledHmmsearchReal_Tests`).
+- Glocal scores = `p7_GViterbi` / `p7_GForward` on the uniglocal core profile for the same 207 pairs, within
+  HMMER's float rounding (`hmmer_glocal_oracle.c`; `p7_ProfileConfig` replaces two parameters, which the
+  oracle puts back to the values of the file: insert emissions and B→M1).
 - Plan7 glocal Viterbi and Forward log-odds recurrences with match/insert/delete states [3].
 - Bit score = log-odds (nats) / ln 2 against the null background [2][3].
 - `STATS LOCAL MSV/VITERBI/FORWARD` parsing into µ/λ/τ; Gumbel survival for MSV/Viterbi and
@@ -217,7 +229,7 @@ exact-substring search, so the repository suffix tree does not apply.
   Oracle `hmmer_default_oracle.py` (real hmmsearch 3.4, no `--max`, bias filter on, default filter cascade): 8 families x 80 targets (homologs, fragments, flanked, 2- and 3-domain,
   biased composition) x 12 option sets = 96 runs: **4517 reported sequences and 7108 reported domains, 0 differences** in the reported set, sequence score / bias / E-value, domain
   score / bias / c-Evalue / i-Evalue / envelope / alignment / HMM coordinates, '!'/'?' flag and domZ (`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests`).
-- **Opt-in HMMER `hmmsearch`-parity layer** (defaults unchanged): the **local-multihit** Forward
+- **HMMER `hmmsearch` scoring layer**: the **local-multihit** Forward
   score (occupancy-weighted local entry `t(B→M_k)=occ[k]/Σ occ[i]·(M−i+1)`, local exit `esc=0` for
   all k, multihit E→{C,J} split `−ln 2`, length config `pmove=(2+nj)/(L+2+nj)`), scored against
   HMMER's standard amino background (`p7_AminoFrequencies`, not COMPO), and the **null2
@@ -237,13 +249,12 @@ exact-substring search, so the repository suffix tree does not apply.
   [31][32][13][22]. **Verified to hmmsearch (pyhmmer 0.12.1):** the GBB1_HUMAN 7-blade WD40
   β-propeller (PF00400, L=340) decomposes into the **same 7 envelopes** (env 45-83, 87-125, 133-170,
   174-212, 216-254, 259-298, 303-340) with per-domain scores matching to ≈1e-3 bits and i-Evalues to
-  ≥3 sig figs; a single SH3 domain gives one envelope (3-50, 68.54 bits) — HMMER uses float32, this
-  engine float64.
+  ≥3 sig figs; a single SH3 domain gives one envelope (3-50, 68.54 bits).
 - **Opt-in stochastic-traceback clustering of closely-overlapping multi-domain regions**
   (`region_trace_ensemble` → `p7_spensemble_Cluster`; default `clusterOverlapping=true`): for a region
   the `rt3` test flags multi-domain, sample `nsamples=200` stochastic tracebacks of the region's
-  multihit Forward matrix (`p7_GStochasticTrace`: backward walk normalising predecessor log-scores with
-  `esl_vec_FLogNorm` and sampling via `esl_rnd_FChoose` over a verbatim port of Easel's fixed-seed LCG
+  multihit Forward matrix (`impl_sse/stotrace.c` `p7_StochasticTrace`: backward walk normalising the predecessor
+  probabilities with `esl_vec_FNorm` and sampling via `esl_rnd_FChoose` over a verbatim port of Easel's fixed-seed LCG
   RNG, `--seed 42`), index each into `B..E` segment pairs (`p7_trace_Index`), single-linkage-cluster the
   ensemble (`link_spsamples`: ≥0.8 overlap of the smaller segment in seq+hmm, start/end within 4
   diagonals), keep clusters with posterior ≥0.25, take consensus endpoints (widest with frequency ≥
@@ -254,34 +265,37 @@ exact-substring search, so the repository suffix tree does not apply.
   trim=16 → 1-33 / 33-80 — envelope coordinates **exact**, per-domain scores within ~0.06 bits; the
   ensemble is deterministic (fixed-seed LCG, reproducible across runs).
 
+- **Single-precision domain definition** (`Plan7ProfileHmm.SseProfile.cs`): the search path (`FindDomains`, `FindDomainHits`,
+  `SearchSequence`, `HmmSearch`) computes `p7_ForwardParser` / `p7_BackwardParser` / `p7_DomainDecoding`, `p7_Forward`, `p7_Backward`,
+  `p7_Decoding`, `p7_StochasticTrace`, `p7_Null2_ByTrace`, `p7_Null2_ByExpectation`, `p7_OptimalAccuracy` and `p7_OATrace` in the
+  operation order of `impl_sse` (striped `float` vectors, row scale factors, `esl_sse_expf`). This is necessary, not a speed-up only: a random
+  roll within one rounding error of a path boundary changes every later sampled trace. **Measured (F2193):** against `hmmer-3.4` instrumented to print
+  its matrices and traces (`tools/review/oracles/B14/hmmer_region_trace_oracle.py`), two corpora of 3,200 repeat-rich targets each (one with
+  B, J, Z, X, O, U) give the same Forward matrix bytes and sampled segments in all 2,554 multi-domain regions, and the same envelope,
+  envelope score, bias sum and alignment in all 23,198 envelopes. The stand-alone scores (`LocalForwardScore`, `HmmSearchBitScore`, the glocal scores)
+  stay in double precision.
+- **Single-precision filter cascade** (`RunHmmerFilters`, `MsvFilterScore`, `BiasFilterScore`, `ViterbiFilterScore`): all scores are the `float`
+  values of `p7_pipeline.c`; the Forward stage is `p7_ForwardParser` in the operation order above. The threshold decision therefore equals
+  `hmmsearch` 3.4 also for a P-value next to `--F1` or `--F3`. **Measured:** 537 (profile, target) pairs give the same filter score floats
+  as the HMMER 3.4 functions, and in 1,422 checks with the `hmmsearch` binary the target passes with `--F1` or `--F3` set to its P-value and fails
+  at the next smaller `double` (`tools/review/oracles/B14/hmmer_filter_thresholds_oracle.py`).
+
 **Intentionally simplified:**
 
-- **Default** alignment mode remains **glocal full-profile** (`ViterbiScore`/`ForwardScore`,
-  B→1..M→E spanning the whole query); the local-multihit parity path is opt-in via the
-  `LocalForward*`/`HmmSearchBitScore` methods. The glocal `FindDomainsByHmm`/`ScoreDomainHmm` path is
-  unchanged: it reports whole-sequence spans, not sub-envelopes.
+- None in the search path. `HmmSearchBitScore` is a whole-sequence-null2 approximation (§5.1); the facade
+  does not use it when a domain is defined.
 
 **Not implemented:**
 
-- **Exact RNG-bit parity** of the stochastic-traceback ensemble: the clustering reproduces the
-  domain **count** and envelope **coordinates** of `hmmsearch` exactly with a verbatim port of Easel's
-  fixed-seed LCG, but bit-for-bit identity of every sampled trace would additionally require HMMER's
-  single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose` float arithmetic
-  (this engine computes the Forward matrix in `double`). The consensus endpoints (a tally over 200
-  samples) are robust to that difference, so coordinates match; per-sample trace-by-trace bit parity
-  is the residual. Measured (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
-  outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
-  has no observable effect on this corpus.
-- **MSV / bias prefilters** (gate only; see the R22c note above for the integer filters now used by `RunHmmerFilters`): they only gate which sequences reach the Forward
-  stage; they do not change a reported hit's bit score, so they are not needed for score parity.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Default mode is glocal; local-multihit is opt-in | Design | `FindDomainsByHmm` spans whole query; `LocalForward*` give hmmsearch-mode scores | accepted | §5.3 |
-| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); stochastic clustering of overlapping-domain regions is implemented (default `clusterOverlapping=true`) but not RNG-bit-exact | Design | Well-separated AND closely-overlapping domains decompose with hmmsearch envelope-coordinate parity; only per-sample trace-by-trace bit parity (float32 RNG/DP) is unreached | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
+| 1 | `ViterbiScore` / `ForwardScore` are glocal; HMMER3 programs score locally only | Design | valid for excised domains; GA thresholds and `STATS LOCAL` do not apply to them | accepted | §5.1 |
+| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); clustering of overlapping-domain regions is on by default (`clusterOverlapping=true`) | Design | same envelopes, alignments and scores as x86-64 `hmmsearch` 3.4 | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
+| 3 | Bias filter of a profile without a `COMPO` line | Deviation from `hmmsearch` 3.4 | bias filter score, only for such files (`hmmbuild` always writes the line) | accepted | here the composition `p7_hmm_SetComposition` would store; `hmmsearch` does not call it on reading and uses the unset placeholder −1 as the probability of every residue |
 
 ## 6. Edge Cases and Limitations
 
@@ -290,7 +304,7 @@ exact-substring search, so the repository suffix tree does not apply.
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Null / empty sequence | empty result / `ArgumentNullException` | contract §3.3 |
-| Non-domain sequence | bit score well below threshold; not reported | log-odds negative [2] |
+| Non-domain sequence | not reported; `ScoreDomainHmm` near or below 0 bits | below GA [2] |
 | Unknown accession | `ArgumentException` | only 3 profiles bundled |
 | `*` parameter on the optimal path | path forbidden (−∞) | −ln 0 [2] |
 | Lower-case / mixed-case input | matched case-insensitively | implementation contract |
@@ -309,12 +323,8 @@ envelope. The **stochastic-traceback clustering** of *closely-overlapping* domai
 (`region_trace_ensemble` → `p7_spensemble_Cluster`, the path a region the `rt3` test flags as
 multi-domain takes) is now also reproduced (opt-in, default on) and **verified against pyhmmer
 0.12.1**: a closely-overlapping tandem-SH3 construct splits into the same overlapping envelopes
-(coordinates exact, scores within ~0.06 bits, deterministic). The only remaining residual is exact
-RNG-bit parity of the per-sample trace ensemble (HMMER samples in float32 with a fixed-seed LCG; this
-engine ports the LCG verbatim but computes the Forward matrix in float64 — the consensus endpoints are
-robust to this, so envelope coordinates match). The MSV/bias prefilters are not reimplemented (they gate which sequences reach
-Forward; they do not change a reported hit's score). The default `FindDomainsByHmm`/glocal path
-reports whole-sequence spans, not per-domain envelopes.
+(coordinates exact, deterministic). The domain definition runs in HMMER's single-precision arithmetic, so the
+sampled traces are those of `hmmsearch` (§5.3); no difference is known.
 
 ## 7. Examples and Related Material
 
@@ -355,7 +365,7 @@ over the domain envelope (positions 3–50) `= 0.02554` bits (hmmsearch `bias` 0
 scores `31.139467 / 19.004278 / 25.053679 / 35.552242 / 40.454269 / 23.443121 / 27.824228` and
 i-Evalues `1.21e-11 / 8.41e-08 / 1.02e-09 / 4.85e-13 / 1.36e-14 / 3.31e-09 / 1.36e-10`.
 `Plan7ProfileHmm.FindDomains` reproduces the envelope bounds **exactly** and the scores/i-Evalues to
-single precision (HMMER float32 vs this engine's float64). A single SH3 (P12931, L=55) vs `PF00018`
+the printed digits. A single SH3 (P12931, L=55) vs `PF00018`
 gives **1** envelope `3-50`, score `68.540695`, i-Evalue `1.45e-23`.
 
 ```csharp

@@ -22,6 +22,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_open_reading_frames` | X | ORFs in all six frames (analysis path) | `GenomicAnalyzer.FindOpenReadingFrames` |
 | `predict_genes` | A | ORF-based gene prediction | `GenomeAnnotator.PredictGenes` |
 | `coding_potential` | A | CPAT hexamer coding-potential score | `GenomeAnnotator.CalculateCodingPotential` |
+| `fickett_score` | A | Fickett TESTCODE coding statistic (whole sequence) | `GenomeAnnotator.CalculateFickettScore` |
+| `fickett_scan` | A | Windowed Fickett TESTCODE (EMBOSS tcode) | `GenomeAnnotator.ScanFickettScore` |
+| `cpat_coding_probability` | A | CPAT logistic coding probability (built-in human / mouse / fly models or user model) | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` |
+| `cpat_train` | A | Train a CPAT model from caller-supplied sequences | `GenomeAnnotator.CpatModel.Train` |
+| `pooled_rscu` | A | Pooled relative synonymous codon usage over many CDSs | `GenomeAnnotator.GetCodonUsage` |
 | `find_promoter_motifs` | A | −10 (Pribnow/TATA) + −35 boxes | `GenomeAnnotator.FindPromoterMotifs` |
 | `find_ribosome_binding_sites` | A | Shine–Dalgarno upstream of ORFs | `GenomeAnnotator.FindRibosomeBindingSites` |
 | `find_repetitive_elements` | A | Tandem + inverted repeats | `GenomeAnnotator.FindRepetitiveElements` |
@@ -49,7 +54,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
-| `calculate_conservation` | A | PhyloP/PhastCons/GERP-like scores | `VariantAnnotator.CalculateConservation` |
+| `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
 | `find_conserved_elements` | A | Conserved element runs from scores | `VariantAnnotator.FindConservedElements` |
 | `annotate_regulatory_elements` | A | Regulatory regions overlapping a variant | `VariantAnnotator.AnnotateRegulatoryElements` |
 | `predict_tf_binding_change` | A | TF-binding score change from a SNV | `VariantAnnotator.PredictTfBindingChange` |
@@ -67,10 +72,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |
-| `segment_copy_number` | A | Segment CN probes → plateaus | `StructuralVariantAnalyzer.SegmentCopyNumber` |
+| `segment_copy_number` | A | Segment CN probes (CBS) | `StructuralVariantAnalyzer.SegmentCopyNumber` |
 | `genotype_sv` | A | Genotype SV from support counts | `StructuralVariantAnalyzer.GenotypeSV` |
 | `filter_svs` | A | Filter SVs by quality/support/length | `StructuralVariantAnalyzer.FilterSVs` |
 | `merge_overlapping_svs` | A | Merge overlapping same-type SVs | `StructuralVariantAnalyzer.MergeOverlappingSVs` |
@@ -155,7 +161,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_motif_by_pattern` | X | Regex match in a protein | `ProteinMotifFinder.FindMotifByPattern` |
 | `find_motif_by_prosite` | X | PROSITE-pattern match in a protein | `ProteinMotifFinder.FindMotifByProsite` |
 | `find_protein_domains` | X | Domains via exact PROSITE patterns | `ProteinMotifFinder.FindDomains` |
+| `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
+| `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
+| `scan_prosite_database` | X | All patterns and profiles of a local prosite.dat file | `ProteinMotifFinder.FindPrositeEntryMatches` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
+| `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 
 ## 5. Repeat analysis
 
@@ -180,6 +190,8 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `mask_approximate_tandem_repeats` | X | TRF -m masked sequence (N or soft mask) | `RepeatFinder.MaskApproximateTandemRepeats` |
 | `tandem_repeat_bernoulli_statistics` | X | TRF Bernoulli PM/PI between adjacent copies of a tract | `RepeatFinder.ComputeBernoulliStatistics` |
 | `standardize_repeat_motif` | X | MISA repeat-type class + Krait standard motif of a unit | `RepeatFinder.GetStandardMotif` |
+| `classify_repeat` | A | Classify a repeat against a library, both strands (RepeatMasker convention) | `GenomeAnnotator.ClassifyRepeat` |
+| `annotate_repeats_with_library` | A | Annotate repeats against a user-supplied Dfam-RepeatMasker.lib / Dfam EMBL (nothing bundled) | `RepeatLibraryAnnotator.AnnotateRepeats` |
 
 ## 6. Complexity / low-complexity masking
 
@@ -231,12 +243,13 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_donor_sites` | A | 5′ (donor) splice sites | `SpliceSitePredictor.FindDonorSites` |
 | `find_acceptor_sites` | A | 3′ (acceptor) splice sites | `SpliceSitePredictor.FindAcceptorSites` |
 | `find_branch_points` | A | Intron branch-point candidates | `SpliceSitePredictor.FindBranchPoints` |
-| `predict_introns` | A | Pair donor+acceptor → introns | `SpliceSitePredictor.PredictIntrons` |
-| `predict_gene_structure` | A | Exon/intron structure | `SpliceSitePredictor.PredictGeneStructure` |
-| `detect_alternative_splicing` | A | Candidate AS patterns | `SpliceSitePredictor.DetectAlternativeSplicing` |
+| `find_acceptor_branch_point` | A | Best branch point upstream of an acceptor AG (human yUnAy) | `SpliceSitePredictor.FindAcceptorBranchPoint` |
+| `predict_introns` | A | Pair donor+acceptor → introns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictIntrons` |
+| `predict_gene_structure` | A | Exon/intron structure (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictGeneStructure` |
+| `detect_alternative_splicing` | A | Candidate AS patterns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.DetectAlternativeSplicing` |
 | `find_retained_intron_candidates` | A | Likely retained introns | `SpliceSitePredictor.FindRetainedIntronCandidates` |
 | `is_within_coding_region` | A | Heuristic coding-region check | `SpliceSitePredictor.IsWithinCodingRegion` |
-| `maxent_score` | A | MaxEntScan-like splice-site score | `SpliceSitePredictor.CalculateMaxEntScore` |
+| `maxent_score` | A | MaxEntScan score5/score3 (bit-exact vs maxentpy; F19/F21) | `SpliceSitePredictor.CalculateMaxEntScore` |
 
 ## 9. Epigenetics / methylation — owned by **seqeron-epigenetics** (see [../../seqeron-epigenetics/SKILL.md](../../seqeron-epigenetics/SKILL.md))
 
@@ -251,12 +264,31 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `methylation_profile` | A | Aggregate global/CpG/CHG/CHH profile | `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | `find_dmrs` | A | Differentially methylated regions | `EpigeneticsAnalyzer.FindDMRs` |
 | `epigenetic_age` | A | Horvath-style epigenetic age | `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
+| `phenotypic_age` | A | Clinical (blood-chemistry) Phenotypic Age of Levine et al. | `EpigeneticsAnalyzer.CalculatePhenotypicAge` |
+| `horvath_anti_transform` | A | Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20. | `EpigeneticsAnalyzer.HorvathAntiTransform` |
+| `hybrid_impute_clock_matrix` | A | Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). | `EpigeneticsAnalyzer.HybridImputeClockMatrix` |
+| `bmiq_calibrate` | A | Beta-mixture quantile calibration of one methylation profile to a gold-standard profile of the same probes (Horvath's BMIQcalibration, NORMALIZATION.R, default arguments). | `EpigeneticsAnalyzer.BmiqCalibrate` |
+| `predict_roadmap_chromatin_state` | A | Decode one locus without genomic context with a ChromHMM model: P(state \| marks) ∝ prior · Π P(mark \| state). | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` |
+| `segment_chromatin_states` | A | Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. | `EpigeneticsAnalyzer.SegmentChromatinStates` |
+| `binarize_read_counts` | A | Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). | `EpigeneticsAnalyzer.BinarizeReadCounts` |
+| `predict_imprinted_genes_from_allele_counts` | A | Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and \|maternal - paternal fraction\| > minDifference (defaults 0.001 and 0.20, Akbari et al. | `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts` |
+| `annotate_dmrs` | A | Replace the annotation of every DMR (e.g. | `EpigeneticsAnalyzer.AnnotateDMRs` |
+| `fisher_exact_test` | A | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. | `EpigeneticsAnalyzer.FisherExactProbability` |
+| `get_methylation_context` | A | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. | `EpigeneticsAnalyzer.GetMethylationContext` |
+| `merge_methylation_strands` | A | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). | `EpigeneticsAnalyzer.MergeStrands` |
+| `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
+| `align_bisulfite_reads` | A | Bismark-style alignment of single-end bisulfite reads | `EpigeneticsAnalyzer.AlignBisulfiteReads` |
+| `methylation_from_bisulfite_reads` | A | Align bisulfite reads (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
+| `aimer_get_bin` | A | AIMER per-bin EM split of reads into hyper-/hypo-methylated groups | `EpigeneticsAnalyzer.CallAimerBin` |
+| `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
+| `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
+| `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
 | `find_accessible_regions` | A | ATAC-like accessible peaks | `EpigeneticsAnalyzer.FindAccessibleRegions` |
 
-## 10. miRNA ⚠ — owned by **seqeron-mirna** (see [../../seqeron-mirna/SKILL.md](../../seqeron-mirna/SKILL.md)) (MIRNA-TARGET-001 / MIRNA-CLEAVAGE-001 / MIRNA-PRECURSOR-001 guarded)
+## 10. miRNA ⚠ — owned by **seqeron-mirna** (see [../../seqeron-mirna/SKILL.md](../../seqeron-mirna/SKILL.md)) (MIRNA-TARGET-001 guarded; MIRNA-PRECURSOR-001 documented-only)
 
 | Tool | Srv | Purpose | Method ID |
 |---|---|---|---|
@@ -275,6 +307,8 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `is_wobble_pair` | A | G-U wobble test | `MiRnaAnalyzer.IsWobblePair` |
 | `rna_reverse_complement` | A | RNA reverse complement | `MiRnaAnalyzer.GetReverseComplement` |
 
++26 more MiRNA tools (context++, TargetScan conservation, classifiers, cleavage): see seqeron-mirna tool-map.
+
 ## 11. Transcriptome / RNA-seq — owned by **seqeron-transcriptome** (see [../../seqeron-transcriptome/SKILL.md](../../seqeron-transcriptome/SKILL.md))
 
 | Tool | Srv | Purpose | Method ID |
@@ -287,7 +321,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `perform_pca` | A | Project onto first 2 PCs | `TranscriptomeAnalyzer.PerformPCA` |
 | `cluster_genes_by_expression` | A | Cluster by profile correlation | `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | `build_coexpression_network` | A | Co-expression network | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` |
-| `enrichment_score` | A | GSEA-like running-sum score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
+| `enrichment_score` | A | GSEA enrichment score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
 | `over_representation_analysis` | A | Pathway/gene-set ORA | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` |
 | `rnaseq_quality_metrics` | A | Basic RNA-seq QC metrics | `TranscriptomeAnalyzer.CalculateQualityMetrics` |
 | `detect_differential_splicing` | A | Differential splicing (2 conditions) | `TranscriptomeAnalyzer.DetectDifferentialSplicing` |
@@ -315,9 +349,16 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `disorder_propensity` | X | Per-residue TOP-IDP propensity | `DisorderPredictor.GetDisorderPropensity` |
 | `is_disorder_promoting` | X | Dunker disorder-promoting set | `DisorderPredictor.IsDisorderPromoting` |
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
+| `classify_disorder_flavor` | X | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` |
+| `disorder_flavor_subregions` | X | MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` |
+| `predict_iupred2_long` | X | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). | `DisorderPredictor.PredictIupred2Long` |
+| `predict_anchor2` | X | ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. | `DisorderPredictor.PredictAnchor2` |
+| `predict_morfs_anchor2` | X | Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). | `DisorderPredictor.PredictMoRFsAnchor2` |
 | `predict_signal_peptide` | X | von Heijne cleavage-site | `ProteinMotifFinder.PredictSignalPeptide` |
+| `find_signal_peptide_cleavage_sites` | X | All sites above a score (sigcleave) | `ProteinMotifFinder.FindSignalPeptideCleavageSites` |
 | `predict_transmembrane_helices` | X | Hydropathy TM-helix prediction | `ProteinMotifFinder.PredictTransmembraneHelices` |
-| `predict_coiled_coils` | X | Heptad-repeat coiled coils | `ProteinMotifFinder.PredictCoiledCoils` |
+| `predict_coiled_coils` | X | Coiled coils (COILS probability) | `ProteinMotifFinder.PredictCoiledCoils` |
+| `coiled_coil_profile` | X | COILS values per residue | `ProteinMotifFinder.PredictCoiledCoilProfile` |
 | `predict_chou_fasman` | X | Chou-Fasman windowed helix/sheet/turn propensity profile | `SequenceStatistics.PredictSecondaryStructure` |
 | `chou_fasman_assign` | X | Chou-Fasman per-residue H/E/T/C assignment (Standard / Graded1978) | `SequenceStatistics.PredictSecondaryStructureChouFasman` |
 | `hydrophobicity_profile` | X | Kyte-Doolittle hydropathy — owned by **seqeron-protein-features** | `SequenceStatistics.CalculateHydrophobicityProfile` |
@@ -331,9 +372,9 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_orthologs` | X | Best-hit ortholog pairs | `ComparativeGenomics.FindOrthologs` |
 | `find_reciprocal_best_hits` | X | RBH pairs | `ComparativeGenomics.FindReciprocalBestHits` |
 | `find_syntenic_blocks` | X | Collinear ortholog runs | `ComparativeGenomics.FindSyntenicBlocks` |
-| `find_conserved_clusters` | X | Common-interval gene clusters | `ComparativeGenomics.FindConservedClusters` |
+| `find_conserved_clusters` | X | Common-interval gene clusters; gene teams (maxGap > 0) | `ComparativeGenomics.FindConservedClusters` |
 | `generate_dot_plot` | X | Matching k-mer coordinates | `ComparativeGenomics.GenerateDotPlot` |
-| `reversal_distance` | X | Lower-bound reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
+| `reversal_distance` | X | Exact reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
 
 ---
 

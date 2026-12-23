@@ -13,7 +13,7 @@ public class MiRnaSnapshotTests
     [Test]
     public Task CreateMiRna_Snapshot()
     {
-        var mirna = MiRnaAnalyzer.CreateMiRna("hsa-miR-21-5p", "UAGCUUAUCAGACUGAUGUUGA");
+        var mirna = MiRnaAnalyzer.CreateMiRna("hsa-miR-21-5p", B13HeavyData.MiR21_5p);
 
         return Verify(new
         {
@@ -29,7 +29,7 @@ public class MiRnaSnapshotTests
     public Task FindTargetSites_Snapshot()
     {
         string mRna = "AUGCCAUUUUAGCUUAUCAGACAACUAUGAAUCCAAUUAGCUUAUCAGACAACUAUUU";
-        var mirna = MiRnaAnalyzer.CreateMiRna("miR-test", "UAGCUUAUCAGACUGAUGUUGA");
+        var mirna = MiRnaAnalyzer.CreateMiRna("miR-test", B13HeavyData.MiR21_5p);
         var sites = MiRnaAnalyzer.FindTargetSites(mRna, mirna, minScore: 0.1)
             .Select(s => new { s.Start, s.End, s.TargetSequence, s.Type, s.Score })
             .ToList();
@@ -41,7 +41,7 @@ public class MiRnaSnapshotTests
     public Task AlignMiRnaToTarget_Snapshot()
     {
         var duplex = MiRnaAnalyzer.AlignMiRnaToTarget(
-            "UAGCUUAUCAGACUGAUGUUGA",
+            B13HeavyData.MiR21_5p,
             "UCAACAUCAGUCUGAUAAGCUA");
 
         return Verify(new

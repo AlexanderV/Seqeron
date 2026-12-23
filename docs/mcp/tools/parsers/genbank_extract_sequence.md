@@ -24,6 +24,8 @@ Extracts a subsequence from a GenBank record using a feature location string. Ha
 
 Returns the extracted sequence along with metadata about the location.
 
+Per-segment strands are honoured and, on circular records, a span across the origin ("2644..159") is read through it. A malformed location, or one referring to another entry, is an error.
+
 ## Core Documentation Reference
 
 - Source: [GenBankParser.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs)
