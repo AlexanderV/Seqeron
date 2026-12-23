@@ -274,4 +274,159 @@ public static partial class OncologyAnalyzer
     }
 
     #endregion
+
+    #region INVAR fragment sizes matched to the pileup depth (ONCO-MRD-001)
+
+    /// <summary>
+    /// A tracked locus of one sample with the lengths of the fragments read at it. The lengths come from a separate pass over the
+    /// alignments (INVAR2 <c>getFragmentSize.py</c>), so their number may differ from the read counts of the pileup.
+    /// </summary>
+    /// <param name="Chromosome">Contig name.</param>
+    /// <param name="Position">1-based position.</param>
+    /// <param name="Locus">Pileup counts, tumour AF, background and filter flags of the locus.</param>
+    /// <param name="MutantFragmentLengths">Fragment lengths (bp) of the reads with the tracked alternate base.</param>
+    /// <param name="WildTypeFragmentLengths">
+    /// Fragment lengths of all other reads (INVAR2: <c>MUTANT = ALT == SNV_BASE</c>, so a third base counts as wild type).
+    /// </param>
+    public readonly record struct InvarLocusFragments(
+        string Chromosome,
+        int Position,
+        InvarLocus Locus,
+        IReadOnlyList<int> MutantFragmentLengths,
+        IReadOnlyList<int> WildTypeFragmentLengths);
+
+    /// <summary>
+    /// One read at a tracked locus with its fragment length. For the cohort size table, add the sample and patient labels of
+    /// <see cref="InvarSizedRead"/>.
+    /// </summary>
+    /// <param name="Chromosome">Contig name of the locus.</param>
+    /// <param name="Position">1-based position of the locus.</param>
+    /// <param name="Locus">The locus the read belongs to.</param>
+    /// <param name="IsMutant">Whether the read has the tracked alternate base.</param>
+    /// <param name="FragmentLength">Fragment length in bp.</param>
+    public readonly record struct InvarLocusRead(
+        string Chromosome, int Position, InvarLocus Locus, bool IsMutant, int FragmentLength);
+
+    /// <summary>The molecules of one sample that enter the INVAR likelihood.</summary>
+    /// <param name="Molecules">One entry per molecule, for <see cref="EstimateInvarSignalWithSize"/> and <see cref="ScoreInvarControl"/>.</param>
+    /// <param name="InformativeReads">
+    /// Number of reads they were taken from, about two per molecule: the <c>DP</c> of the INVAR2 scores table
+    /// (<see cref="InvarSampleScore.InformativeReads"/>).
+    /// </param>
+    public readonly record struct InvarMoleculeSelection(IReadOnlyList<InvarMolecule> Molecules, long InformativeReads);
+
+    /// <summary>
+    /// Gives every read of the pileup a fragment length: at each locus, separately for mutant and wild-type reads, the lengths are
+    /// resampled to the read count of the pileup. Source: INVAR2 <c>equaliseSizeCounts</c>, <c>sampleFragments</c> and
+    /// <c>resample</c> (R/2_size_annotation/sizeAnnotation.R): equal numbers are taken as they are, too many lengths are
+    /// sampled without replacement, too few with replacement. Lengths outside the window are left out first
+    /// (<c>getFragmentSize.py --min-length --max-length</c>).
+    /// </summary>
+    /// <param name="loci">The loci of one sample, each position once.</param>
+    /// <param name="seed">
+    /// Seed of the sampling. INVAR2 sets none, so sampled reads agree with it in distribution only; loci whose numbers match agree exactly.
+    /// </param>
+    /// <param name="minLength">Shortest fragment used (default 60).</param>
+    /// <param name="maxLength">Longest fragment used (default 300).</param>
+    /// <returns>
+    /// The reads, locus by locus in input order, mutant reads first. Reads of a kind for which the locus has no length in the
+    /// window are missing, as in INVAR2.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
+    /// <exception cref="ArgumentException">A repeated position, a missing contig name or length list, or invalid read counts.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The length window is not positive, or a rate of a locus is out of range.</exception>
+    public static IReadOnlyList<InvarLocusRead> MatchFragmentSizesToPileup(
+        IEnumerable<InvarLocusFragments> loci,
+        int seed = 0,
+        int minLength = InvarDefaultMinFragmentLength,
+        int maxLength = InvarDefaultMaxFragmentLength)
+    {
+        ArgumentNullException.ThrowIfNull(loci);
+        FragmentSizeProfile.ValidateWindow(minLength, maxLength);
+
+        var random = new Random(seed);
+        var positions = new HashSet<(string, int)>();
+        var reads = new List<InvarLocusRead>();
+        foreach (InvarLocusFragments site in loci)
+        {
+            if (string.IsNullOrEmpty(site.Chromosome) || site.MutantFragmentLengths is null || site.WildTypeFragmentLengths is null)
+            {
+                throw new ArgumentException("A locus needs a contig name and both lists of fragment lengths.", nameof(loci));
+            }
+
+            if (!positions.Add((site.Chromosome, site.Position)))
+            {
+                throw new ArgumentException($"Position {site.Chromosome}:{site.Position} occurs more than once.", nameof(loci));
+            }
+
+            ValidateInvarLocus(site.Locus, nameof(loci));
+            AddReads(site, isMutant: true, site.Locus.PlasmaAltReads);
+            AddReads(site, isMutant: false, site.Locus.PlasmaTotalReads - site.Locus.PlasmaAltReads);
+        }
+
+        return reads;
+
+        void AddReads(InvarLocusFragments site, bool isMutant, int depth)
+        {
+            int[] lengths = (isMutant ? site.MutantFragmentLengths : site.WildTypeFragmentLengths)
+                .Where(l => l >= minLength && l <= maxLength)
+                .ToArray();
+            foreach (int length in Resample(lengths, depth, random))
+            {
+                reads.Add(new InvarLocusRead(site.Chromosome, site.Position, site.Locus, isMutant, length));
+            }
+        }
+    }
+
+    /// <summary>INVAR2 <c>resample</c>, called only for a kind of read that has fragments.</summary>
+    private static ReadOnlySpan<int> Resample(int[] lengths, int count, Random random)
+    {
+        if (lengths.Length == 0 || lengths.Length == count)
+        {
+            return lengths;
+        }
+
+        if (count > lengths.Length)
+        {
+            return random.GetItems(lengths, count);
+        }
+
+        random.Shuffle(lengths);
+        return lengths.AsSpan(0, count);
+    }
+
+    /// <summary>
+    /// Reduces the sized reads of one sample to one read per molecule. Source: INVAR2 <c>doMain</c>
+    /// (R/4_detection/generalisedLikelihoodRatioTest.R): the reads of the loci that pass the filters and have tumour AF &gt; 0 are
+    /// sorted by position and fragment length and every second one is kept, because the two reads of a pair cover a molecule twice.
+    /// Reads of equal length at a position are ordered wild type first (INVAR2 <c>arrangeMutationTableForExport</c>).
+    /// </summary>
+    /// <param name="reads">Sized reads of one sample at the loci of one patient, from <see cref="MatchFragmentSizesToPileup"/>.</param>
+    /// <returns>The molecules and the number of informative reads behind them.</returns>
+    /// <remarks>
+    /// As in INVAR2 the reads are not matched by name: sorting puts reads of equal length side by side, and the alternation runs on
+    /// from one locus to the next. Positions sort as text (<c>chr10:…</c> before <c>chr1:…</c>), as in R's C locale.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
+    public static InvarMoleculeSelection SelectInvarMolecules(IEnumerable<InvarLocusRead> reads)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+
+        List<InvarLocusRead> informative = reads
+            .Where(r => r.Locus.PassesInvarFilters && r.Locus.TumorAlleleFraction > 0.0)
+            .OrderBy(r => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.Chromosome}:{r.Position}"), StringComparer.Ordinal)
+            .ThenBy(r => r.FragmentLength)
+            .ThenBy(r => r.IsMutant)
+            .ToList();
+        InvarMolecule[] molecules = informative
+            .Where((_, i) => i % 2 == 0)
+            .Select(r => new InvarMolecule(r.IsMutant, r.FragmentLength, r.Locus.TumorAlleleFraction, r.Locus.BackgroundErrorRate)
+            {
+                BackgroundDepth = r.Locus.BackgroundDepth,
+            })
+            .ToArray();
+        return new InvarMoleculeSelection(molecules, informative.Count);
+    }
+
+    #endregion
 }
