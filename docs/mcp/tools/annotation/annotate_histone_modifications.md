@@ -32,7 +32,7 @@ canonical state:
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1286](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1286)
+- Source: [EpigeneticsAnalyzer.cs#L1230](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1230)
 
 ## Input Schema
 

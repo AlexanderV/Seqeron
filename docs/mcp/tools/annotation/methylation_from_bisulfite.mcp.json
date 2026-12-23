@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L629",
-  "description": "Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L32",
+  "description": "Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,11 +18,16 @@
           "type": "object",
           "properties": {
             "readSequence": { "type": "string" },
-            "startPosition": { "type": "integer", "description": "0-based start on the reference" }
+            "startPosition": { "type": "integer", "description": "0-based start on the reference" },
+            "reverseStrand": { "type": "boolean", "default": false, "description": "Read of the original bottom strand (G→A in forward orientation)" }
           },
           "required": ["readSequence", "startPosition"]
         }
-      }
+      },
+      "contexts": { "type": ["array", "null"], "items": { "type": "string", "enum": ["CpG", "CHG", "CHH"] }, "description": "Contexts to report (default [\"CpG\"])" },
+      "mergeStrands": { "type": "boolean", "default": false, "description": "Pool the top- and bottom-strand counts of every CpG into one unit" },
+      "mergeChg": { "type": "boolean", "default": false, "description": "With mergeStrands: also pair CHG sites" },
+      "maxStrandDiscordance": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "With mergeStrands: CpGs whose strands differ by more than this fraction are left out" }
     },
     "required": ["referenceSequence", "bisulfiteReads"]
   },
@@ -35,10 +40,11 @@
           "type": "object",
           "properties": {
             "position": { "type": "integer" },
-            "type": { "type": "string", "description": "Always CpG" },
+            "type": { "type": "string", "description": "CpG, CHG or CHH" },
             "context": { "type": "string" },
             "methylationLevel": { "type": "number", "description": "methylated / (methylated + unmethylated)" },
-            "coverage": { "type": "integer", "description": "number of valid C/T calls" }
+            "coverage": { "type": "integer", "description": "number of valid calls" },
+            "reverseStrand": { "type": "boolean", "description": "true for a bottom-strand cytosine (position of the opposite G)" }
           },
           "required": ["position", "type", "context", "methylationLevel", "coverage"]
         }
@@ -48,7 +54,8 @@
   },
   "errors": [
     { "code": 1001, "message": "Reference sequence cannot be null or empty" },
-    { "code": 1001, "message": "Bisulfite reads cannot be null or empty" }
+    { "code": 1001, "message": "Bisulfite reads cannot be null or empty" },
+    { "code": 1003, "message": "Unknown context (expected CpG, CHG or CHH) or maxStrandDiscordance outside [0, 1]" }
   ],
   "examples": [
     {

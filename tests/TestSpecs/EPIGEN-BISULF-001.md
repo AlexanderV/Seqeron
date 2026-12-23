@@ -3,9 +3,9 @@
 **Test Unit ID:** EPIGEN-BISULF-001
 **Area:** Epigenetics
 **Algorithm:** Bisulfite Sequencing Analysis (conversion simulation, methylation calling, profile aggregation)
-**Status:** ☐ In Progress
+**Status:** ✅ Complete (campaign review B15, 2026-12-23: §8)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -48,6 +48,11 @@
 | `SimulateBisulfiteConversion(sequence, methylatedPositions)` | EpigeneticsAnalyzer | Canonical | C→T conversion; protected positions stay C; non-C unchanged. |
 | `CalculateMethylationFromBisulfite(referenceSequence, bisulfiteReads)` | EpigeneticsAnalyzer | Canonical | Per-CpG level = meth/(meth+unmeth); coverage = valid calls. |
 | `GenerateMethylationProfile(sites)` | EpigeneticsAnalyzer | Canonical | Per-context weighted methylation (Schultz). |
+| `CalculateMethylationFromBisulfite(reference, IEnumerable<BisulfiteRead>, contexts)` | EpigeneticsAnalyzer | Canonical (Bismark) | Every context, both strands; = Bismark `methylation_call`. |
+| `SimulateBisulfiteConversion(seq, positions, reverseStrand)` / `(…, nonConversionRate, seed\|random, reverseStrand)` | EpigeneticsAnalyzer | Canonical | Bottom strand G→A; seeded incomplete conversion (contract in the algorithm doc §4.2). |
+| `EstimateNonConversionRate(sites)` / `(controlReference, controlReads, contexts)` | EpigeneticsAnalyzer | Canonical (methylpy) | Σ methylated / Σ coverage of an unmethylated control. |
+| `SubtractNonConversionRate(profile, rate)` | EpigeneticsAnalyzer | Canonical (Schultz) | Level − rate, clamped at 0. |
+| `MergeStrands(sites, includeChg, maxDiscordance[, out discordant])` | EpigeneticsAnalyzer | Canonical (Bismark `coverage2cytosine`) | Pools top/bottom CpG counts. |
 
 <!-- Registry lists CalculateMethylationFromBisulfite(bsSeq, refSeq). The implemented
 signature is (referenceSequence, bisulfiteReads): a single converted string cannot yield
@@ -66,6 +71,9 @@ implemented signature is retained as the correct contract; conflict noted in §7
 | INV-4 | Every reported methylation level ∈ [0,1]; coverage ≥ 1 | Yes | Bismark (meth/(meth+unmeth)) |
 | INV-5 | Profile per-context level = Σ(level·coverage)/Σ(coverage) over that context | Yes | Schultz 2012 |
 | INV-6 | Sites with zero coverage are excluded from `CalculateMethylationFromBisulfite` output | Yes | Bismark (undefined percentage) |
+| INV-7 | Bottom-strand conversion of s = reverse complement of top-strand conversion of revcomp(s) (protected indices mirrored) | Yes | Frommer 1992 (complementary strands) |
+| INV-8 | Seeded simulation: one `NextDouble` per unprotected cytosine in index order, escape iff u < rate; escaped set monotone in rate | Yes | Seeding contract (algorithm doc §4.2) |
+| INV-9 | Merged unit = pooled counts of the two strands (coverage ≥ 1), unpaired strand keeps its counts | Yes | Bismark `coverage2cytosine --merge_CpG`; Schultz 2012 |
 
 ---
 
@@ -94,6 +102,25 @@ implemented signature is retained as the correct contract; conflict noted in §7
 | S3 | Zero-coverage site excluded | ref with CpG but no reads covering it | site absent from output | INV-6 / Bismark |
 | S4 | Empty profile | no sites | all-zero `MethylationProfile` | Validation |
 | S5 | Non-C/T read base ignored | read has `A` at CpG C position | that call not counted | Krueger 2011 |
+
+### 4.2b Campaign-review tests (B15, Evidence rows: Bismark / methylpy oracles)
+
+Class `EpigeneticsAnalyzer_BisulfiteCalling_Tests` (+ MCP tests):
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| R1 | Both-strand, all-context calls on 300 random genomes | = Bismark v0.24.2 `methylation_call` (perl), 16,364 calls, per (position, strand, context, methylated, coverage) | Krueger & Andrews 2011; Bismark source |
+| R2 | Tuple overload | = CpG / top-strand case of R1 | – |
+| R3 | Bottom-strand worked example, CHG/CHH + contexts filter, mismatch/N not called, reads outside the reference, huge/negative starts | exact values | Bismark `CT`/`GA` |
+| R4 | U+017F in the reference | context shows `ſ`, not `S` (ASCII-only folding) | library convention (`SequenceCase`) |
+| R5 | Null reads / null read sequence | thrown eagerly | – |
+| R6 | CpG pairing offset +1, CHG +2 (CCG partner is CpG) | holds on the 400-sequence Bismark context corpus | Bismark `CT`/`GA` |
+| R7 | `EstimateNonConversionRate` | = methylpy `calculate_non_conversion_rate` on 10 control sets (1e-15); reads overload exact examples; round trip on a simulated control = escape fraction exactly and inside the scipy 99.99 % band | methylpy 1.4.7; Schultz 2012 |
+| R8 | `SubtractNonConversionRate` | level − rate clamped at 0 | Schultz 2012 |
+| R9 | `MergeStrands` on 60 genomes (incl. `--discordance` 10/25/50) | merged counts and the 106 discordant pairs = Bismark `coverage2cytosine --merge_CpG` (perl) | Bismark source; Schultz 2012 |
+| R10 | `MergeStrands` worked examples, CHG option, validation | exact values | – |
+| R11 | Bottom-strand conversion, strand symmetry (200 random cases), seeding contract (3 seeds/rates), rate 0/1 and monotonicity, empirical escape counts inside scipy `binom.ppf` 99.99 % bands (0.01 → [148, 257], 0.1 → [1837, 2167] of 20,000), invariants (300 random), simulate→call round trip | exact / banded | Frommer 1992; contract |
+| R12 | MCP wrappers delegate (reverse reads, contexts, merge, control sites, seeded simulation) | 7 tests in `Seqeron.Mcp.Annotation.Tests` | – |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -165,7 +192,7 @@ implemented signature is retained as the correct contract; conflict noted in §7
 | 15 | C1 | ❌ Missing | Implemented | ✅ Done |
 | 16 | C2 | ❌ Missing | Implemented | ✅ Done |
 
-**Total items:** 16
+**Total items:** 16 (+ R1–R12 above)
 **✅ Done:** 16 | **⛔ Blocked:** 0 | **Remaining:** must be 0
 
 ### 5.6 Post-Implementation Coverage
@@ -198,7 +225,7 @@ implemented signature is retained as the correct contract; conflict noted in §7
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Positions are 0-based offsets into the supplied sequence (API convention) | All methods |
-| 2 | `SimulateBisulfiteConversion` converts only the supplied strand (no complementary-strand merge) | M1–M4 |
+| 2 | `SimulateBisulfiteConversion` converts one strand per call (top by default, bottom with `reverseStrand`); there is no two-strand merge | M1–M4 |
 
 ---
 
@@ -206,3 +233,10 @@ implemented signature is retained as the correct contract; conflict noted in §7
 
 1. **Registry signature conflict:** the Registry lists `CalculateMethylationFromBisulfite(bsSeq, refSeq)`. The implemented and correct contract is `(referenceSequence, bisulfiteReads)`, because per-site coverage and methylation fraction require per-read input (a single converted string carries no read multiplicity). Decision: retain the implemented signature; record the conflict here.
 2. No correctness-affecting assumptions remain; both assumptions are API-shape conventions.
+
+## 8. Campaign review B15 (2026-12-23)
+
+Doable items implemented (no BLOCKED leftovers): bottom strand and all contexts in calling (Bismark oracle), seeded incomplete conversion
+with a documented determinism contract, non-conversion-rate estimation from an unmethylated control (methylpy oracle) and subtraction (Schultz),
+strand merging (Bismark `coverage2cytosine --merge_CpG` oracle). Oracle data: `TestData/Epigenetics/bismark_bisulfite_oracle.tsv`,
+`bismark_merge_oracle.tsv`, `methylpy_non_conversion_oracle.tsv`. Defect fixed: `ToUpperInvariant` in the calling path (context showed `S` for U+017F).

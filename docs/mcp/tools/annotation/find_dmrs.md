@@ -27,7 +27,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1002](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1002)
+- Source: [EpigeneticsAnalyzer.cs#L946](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L946)
 
 ## Input Schema
 

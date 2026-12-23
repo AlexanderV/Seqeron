@@ -25,11 +25,17 @@ least one methylated read (round(level·coverage)) is tested with a binomial tes
 each context are corrected by Benjamini–Hochberg and a site is methylated when its adjusted p ≤ `fdr` (default 0.01). Weighted
 level = Σ methylated reads of passing sites / Σ coverage of all sites (failing sites stay in the denominator and contribute no
 methylated reads); `methylatedCpGSites` is the number of CpG sites that passed. Core call:
-[EpigeneticsAnalyzer.cs#L780](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L780).
+[EpigeneticsAnalyzer.cs#L724](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L724).
+
+`controlSites` (measured cytosines of an unmethylated control: lambda spike-in, chloroplast, chrM) supplies the rate instead:
+`nonConversionRate = Σ methylated reads / Σ coverage` over the control (methylpy `calculate_non_conversion_rate`; checked on 10 control
+sets); give either `nonConversionRate` or `controlSites`. `subtractNonConversionRate` additionally subtracts the rate from every
+level of the profile (Schultz 2012: "the estimated non-conversion rate can be subtracted from the mean or weighted methylation
+levels"), clamped at 0.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L714](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L714)
+- Source: [EpigeneticsAnalyzer.cs#L658](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L658)
 
 ## Input Schema
 
@@ -37,7 +43,9 @@ methylated reads); `methylatedCpGSites` is the number of CpG sites that passed. 
 |-----------|------|----------|-------------|
 | `sites` | array | Yes | Methylation sites (`position`, `type`, `context`, `methylationLevel`, `coverage`) |
 | `nonConversionRate` | number | No | Background rate in [0, 1]; enables the binomial gate (omit for the ungated profile) |
-| `fdr` | number | No (default 0.01) | Benjamini–Hochberg cutoff in (0, 1]; used only with `nonConversionRate` |
+| `fdr` | number | No (default 0.01) | Benjamini–Hochberg cutoff in (0, 1]; used only with a non-conversion rate |
+| `controlSites` | array | No | Unmethylated-control sites; the non-conversion rate is estimated from them (not together with `nonConversionRate`) |
+| `subtractNonConversionRate` | boolean | No (default false) | Subtract the rate from every level (needs `nonConversionRate` or `controlSites`) |
 
 ## Output Schema
 
@@ -57,7 +65,7 @@ methylated reads); `methylatedCpGSites` is the number of CpG sites that passed. 
 |------|---------|
 | 1001 | sites cannot be null |
 | 1002 | Unknown methylation type '&lt;value&gt;'. |
-| 1003 | Methylation level outside [0, 1], negative coverage, `nonConversionRate` outside [0, 1], or `fdr` outside (0, 1] |
+| 1003 | Methylation level outside [0, 1], negative coverage, `nonConversionRate` outside [0, 1], `fdr` outside (0, 1], control without coverage, both `nonConversionRate` and `controlSites`, or `subtractNonConversionRate` without a rate |
 
 ## Examples
 

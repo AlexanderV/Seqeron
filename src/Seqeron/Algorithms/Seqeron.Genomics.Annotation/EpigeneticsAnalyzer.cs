@@ -262,7 +262,7 @@ public static partial class EpigeneticsAnalyzer
     /// position. <see cref="MethylationSite.MethylationLevel"/> and
     /// <see cref="MethylationSite.Coverage"/> are 0 here because sequence-only input
     /// carries no bisulfite read evidence; measured levels come from
-    /// <see cref="CalculateMethylationFromBisulfite"/> or caller-supplied sites.
+    /// <see cref="CalculateMethylationFromBisulfite(string,IEnumerable{BisulfiteRead},IReadOnlySet{MethylationType})"/> or caller-supplied sites.
     /// Only the supplied strand is scanned; use <see cref="FindMethylationSites(string,bool)"/> to include
     /// the cytosines of the complementary strand.
     /// </remarks>
@@ -295,12 +295,10 @@ public static partial class EpigeneticsAnalyzer
             MethylationType? context = GetMethylationContext(sequence, i, reverseStrand: false);
             if (context is not null)
             {
-                // Context window: 3 bases when available, otherwise the terminal CpG pair.
-                int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
                 yield return new MethylationSite(
                     Position: i,
                     Type: context.Value,
-                    Context: SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize)),
+                    Context: ContextString(sequence, i, reverseStrand: false),
                     MethylationLevel: 0, // Unknown without bisulfite data
                     Coverage: 0);
                 continue;
@@ -313,12 +311,10 @@ public static partial class EpigeneticsAnalyzer
             if (context is null)
                 continue;
 
-            int start = Math.Max(0, i - (MethylationContextWindow - 1));
             yield return new MethylationSite(
                 Position: i,
                 Type: context.Value,
-                Context: SequenceExtensions.ReverseComplementAcgt(
-                    sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true),
+                Context: ContextString(sequence, i, reverseStrand: true),
                 MethylationLevel: 0,
                 Coverage: 0,
                 ReverseStrand: true);
@@ -327,6 +323,22 @@ public static partial class EpigeneticsAnalyzer
 
     // CpG/CHG/CHH context spans the cytosine plus up to two downstream bases.
     private const int MethylationContextWindow = 3;
+
+    // Context string of the cytosine at forward index i, read 5'→3' on the strand that carries it: the cytosine and up to two
+    // downstream bases (the terminal CpG pair at the end of the sequence); for the bottom strand the reverse complement of the
+    // forward G and its (up to) two upstream bases.
+    private static string ContextString(string sequence, int i, bool reverseStrand)
+    {
+        if (!reverseStrand)
+        {
+            int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
+            return SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize));
+        }
+
+        int start = Math.Max(0, i - (MethylationContextWindow - 1));
+        return SequenceExtensions.ReverseComplementAcgt(
+            sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true);
+    }
 
     // Marks a context position that lies beyond the end of the sequence.
     private const char NoBase = '\0';
@@ -590,7 +602,10 @@ public static partial class EpigeneticsAnalyzer
     /// leaves cytosines whose 0-based index is in <paramref name="methylatedPositions"/>
     /// as cytosines, and returns every non-cytosine base unchanged. Only the supplied
     /// strand is converted; the complementary strand is a separate molecule and is not
-    /// synthesized or merged (Frommer's protocol is strand-specific).
+    /// synthesized or merged (Frommer's protocol is strand-specific). The bottom strand
+    /// (<c>G</c>→<c>A</c> in forward orientation) and incomplete, seeded conversion are the additive overloads
+    /// <see cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},bool)"/> and
+    /// <see cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},double,int,bool)"/>.
     /// </remarks>
     /// <param name="sequence">DNA sequence to convert. Null or empty yields an empty string.</param>
     /// <param name="methylatedPositions">
@@ -599,39 +614,8 @@ public static partial class EpigeneticsAnalyzer
     /// <returns>The bisulfite-converted strand; same length as <paramref name="sequence"/>.</returns>
     public static string SimulateBisulfiteConversion(
         string sequence,
-        IReadOnlySet<int>? methylatedPositions = null)
-    {
-        if (string.IsNullOrEmpty(sequence))
-            return "";
-
-        methylatedPositions ??= new HashSet<int>();
-        var result = new StringBuilder(sequence.Length);
-
-        for (int i = 0; i < sequence.Length; i++)
-        {
-            char c = sequence[i];
-
-            if (c == 'C' || c == 'c')
-            {
-                // Methylated cytosines are protected from conversion
-                if (methylatedPositions.Contains(i))
-                {
-                    result.Append(c);
-                }
-                else
-                {
-                    // Unmethylated C converts to T (U in bisulfite chemistry)
-                    result.Append(c == 'C' ? 'T' : 't');
-                }
-            }
-            else
-            {
-                result.Append(c);
-            }
-        }
-
-        return result.ToString();
-    }
+        IReadOnlySet<int>? methylatedPositions = null) =>
+        ConvertStrand(sequence, methylatedPositions, reverseStrand: false, nonConversionRate: 0.0, random: null);
 
     /// <summary>
     /// Calls per-CpG methylation levels from aligned bisulfite reads against a reference.
@@ -645,69 +629,29 @@ public static partial class EpigeneticsAnalyzer
     /// <c>methylated / (methylated + unmethylated)</c> and <c>Coverage</c> is the number of
     /// valid C/T calls. CpG sites with zero coverage have an undefined percentage and are
     /// excluded from the result. Read bases falling outside the reference are ignored.
+    /// Top-strand CpG only; every context on both strands is
+    /// <see cref="CalculateMethylationFromBisulfite(string,IEnumerable{BisulfiteRead},IReadOnlySet{MethylationType})"/>
+    /// (this method is its CpG / top-strand case). Case is folded with the ASCII rule
+    /// (<see cref="SequenceCase.ToUpperAscii(string)"/>), so a non-ASCII letter is never read as a base; exceptions for null
+    /// arguments are thrown eagerly.
     /// </remarks>
     /// <param name="referenceSequence">Reference DNA sequence (case-insensitive).</param>
     /// <param name="bisulfiteReads">Aligned reads as (read sequence, 0-based start position) pairs.</param>
     /// <returns>One <see cref="MethylationSite"/> per covered CpG site, in reference order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="bisulfiteReads"/> is null.</exception>
+    /// <exception cref="ArgumentException">A read sequence is null.</exception>
     public static IEnumerable<MethylationSite> CalculateMethylationFromBisulfite(
         string referenceSequence,
         IEnumerable<(string ReadSequence, int StartPosition)> bisulfiteReads)
     {
-        if (string.IsNullOrEmpty(referenceSequence))
-            yield break;
-
-        referenceSequence = referenceSequence.ToUpperInvariant();
-
-        // Find all CpG sites
-        var cpgSites = FindCpGSites(referenceSequence).ToList();
-        var siteData = cpgSites.ToDictionary(
-            site => site,
-            site => (Methylated: 0, Total: 0));
-
-        foreach (var (readSeq, startPos) in bisulfiteReads)
-        {
-            string read = readSeq.ToUpperInvariant();
-
-            for (int i = 0; i < read.Length && startPos + i < referenceSequence.Length - 1; i++)
-            {
-                int refPos = startPos + i;
-
-                if (siteData.TryGetValue(refPos, out (int Methylated, int Total) value))
-                {
-                    var (meth, total) = value;
-
-                    // C in read at CpG site means methylated (protected from conversion)
-                    // T in read means unmethylated (C converted to T)
-                    if (read[i] == 'C')
-                    {
-                        siteData[refPos] = (meth + 1, total + 1);
-                    }
-                    else if (read[i] == 'T')
-                    {
-                        siteData[refPos] = (meth, total + 1);
-                    }
-                }
-            }
-        }
-
-        foreach (var site in cpgSites)
-        {
-            var (meth, total) = siteData[site];
-            if (total == 0)
-                continue;
-
-            string context = site + 2 < referenceSequence.Length
-                ? referenceSequence.Substring(site, 3)
-                : referenceSequence.Substring(site);
-
-            yield return new MethylationSite(
-                Position: site,
-                Type: MethylationType.CpG,
-                Context: context,
-                MethylationLevel: (double)meth / total,
-                Coverage: total);
-        }
+        ArgumentNullException.ThrowIfNull(bisulfiteReads);
+        return CalculateMethylationFromBisulfite(
+            referenceSequence,
+            bisulfiteReads.Select(r => new BisulfiteRead(r.ReadSequence, r.StartPosition)),
+            CpGOnly);
     }
+
+    private static readonly HashSet<MethylationType> CpGOnly = new() { MethylationType.CpG };
 
     /// <summary>
     /// Generates a methylation profile (per-context weighted methylation levels and

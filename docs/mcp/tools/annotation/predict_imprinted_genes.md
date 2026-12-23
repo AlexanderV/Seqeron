@@ -24,7 +24,7 @@ hit records:
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1427](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1427)
+- Source: [EpigeneticsAnalyzer.cs#L1371](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1371)
 
 ## Input Schema
 

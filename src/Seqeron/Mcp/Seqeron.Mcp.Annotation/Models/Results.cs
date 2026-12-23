@@ -347,8 +347,8 @@ public record MethylationProfileDto(
 /// <summary>CpG island record.</summary>
 public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio);
 
-/// <summary>Bisulfite read input.</summary>
-public record BisulfiteReadDto(string ReadSequence, int StartPosition);
+/// <summary>Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation).</summary>
+public record BisulfiteReadDto(string ReadSequence, int StartPosition, bool ReverseStrand = false);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(

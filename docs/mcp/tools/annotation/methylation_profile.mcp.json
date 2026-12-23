@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L714",
-  "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate, only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L658",
+  "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -27,7 +27,13 @@
         }
       },
       "nonConversionRate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Background (non-conversion + sequencing error) rate; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count" },
-      "fdr": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.01, "description": "Benjamini-Hochberg FDR cutoff of the binomial test; used only with nonConversionRate" }
+      "fdr": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.01, "description": "Benjamini-Hochberg FDR cutoff of the binomial test; used only with a non-conversion rate" },
+      "controlSites": {
+        "type": ["array", "null"],
+        "description": "Measured cytosines of an unmethylated control (lambda, chloroplast, ...); nonConversionRate = sum methylated reads / sum coverage. Not together with nonConversionRate",
+        "items": { "type": "object", "properties": { "position": { "type": "integer" }, "type": { "type": "string" }, "context": { "type": "string" }, "methylationLevel": { "type": "number" }, "coverage": { "type": "integer" }, "reverseStrand": { "type": "boolean", "default": false } }, "required": ["position", "type", "context", "methylationLevel", "coverage"] }
+      },
+      "subtractNonConversionRate": { "type": "boolean", "default": false, "description": "Subtract the non-conversion rate from every level (clamped at 0); needs nonConversionRate or controlSites" }
     },
     "required": ["sites"]
   },
@@ -57,7 +63,7 @@
   "errors": [
     { "code": 1001, "message": "sites cannot be null" },
     { "code": 1002, "message": "Unknown methylation type '<value>'." },
-    { "code": 1003, "message": "Methylation level must be in [0, 1], coverage non-negative, nonConversionRate in [0, 1], fdr in (0, 1]." }
+    { "code": 1003, "message": "Methylation level must be in [0, 1], coverage non-negative, nonConversionRate in [0, 1], fdr in (0, 1]; controlSites need coverage and exclude nonConversionRate; subtractNonConversionRate needs a rate." }
   ],
   "examples": [
     {
