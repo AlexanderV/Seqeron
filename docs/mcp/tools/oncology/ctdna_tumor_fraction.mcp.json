@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ctdna_tumor_fraction",
+  "title": "Oncology — ctDNA Tumour Fraction",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CtDnaTumorFraction",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Tumour fraction of a plasma sample estimated from the tracked reporters: twice the mean plasma variant allele fraction, the diploid heterozygous expectation (Antonello et al. 2024, Genome Biology 25:38, CNAqc). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "tumorAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in the plasma (tumour) sample."
+            },
+            "tumorTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in the plasma (tumour) sample."
+            },
+            "normalAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in the matched normal sample."
+            },
+            "normalTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in the matched normal sample."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "tumorAltReads",
+            "tumorTotalReads",
+            "normalAltReads",
+            "normalTotalReads"
+          ]
+        },
+        "description": "Plasma observations of the tracked reporters; at least one is required, the fraction is undefined without one."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tumorFraction": {
+        "type": "number",
+        "description": "Twice the mean plasma variant allele fraction."
+      }
+    },
+    "required": [
+      "tumorFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No reporter was supplied."
+    },
+    {
+      "code": 1001,
+      "message": "An observation has more mutant reads than covering reads."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two reporters at VAF 0.10 and 0.20",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "chr1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "tumorAltReads": 10,
+            "tumorTotalReads": 100,
+            "normalAltReads": 0,
+            "normalTotalReads": 100
+          },
+          {
+            "chromosome": "chr2",
+            "position": 200,
+            "referenceAllele": "C",
+            "alternateAllele": "G",
+            "tumorAltReads": 20,
+            "tumorTotalReads": 100,
+            "normalAltReads": 0,
+            "normalTotalReads": 100
+          }
+        ]
+      },
+      "output": {
+        "tumorFraction": 0.30000000000000004
+      }
+    }
+  ]
+}

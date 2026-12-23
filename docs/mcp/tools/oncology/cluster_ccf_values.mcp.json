@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "cluster_ccf_values",
+  "title": "Oncology — Cluster CCF Values",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ClusterCcfValues",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Clonality.cs",
+  "description": "Group cancer cell fractions into mutation clusters, the candidate clones of the sample: either an exact cluster count or the best count of a search range is fitted, and the cluster with the highest centroid is reported as the clonal one (Roth et al. 2014, Nature Methods 11(4):396-398, PyClone). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ccfValues": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Cancer cell fractions to cluster; each must be a finite, non-negative value."
+      },
+      "clusterCount": {
+        "type": "integer",
+        "description": "Exact number of clusters (>= 1, <= the number of values). Give this OR the min/max range, not both."
+      },
+      "minClusters": {
+        "type": "integer",
+        "description": "Smallest cluster count of the search range (>= 1). Give minClusters AND maxClusters, or clusterCount."
+      },
+      "maxClusters": {
+        "type": "integer",
+        "description": "Largest cluster count of the search range (>= minClusters, <= the number of values)."
+      }
+    },
+    "required": [
+      "ccfValues"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "centroids": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Cluster centroids, in cluster-index order."
+      },
+      "assignments": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Cluster index of each input value, in input order."
+      },
+      "clonalClusterIndex": {
+        "type": "integer",
+        "description": "Index of the cluster with the highest centroid."
+      }
+    },
+    "required": [
+      "centroids",
+      "assignments",
+      "clonalClusterIndex"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Both clusterCount and the min/max range were given, or only one end of the range."
+    },
+    {
+      "code": 1001,
+      "message": "The cluster count is below 1 or above the number of values."
+    },
+    {
+      "code": 1001,
+      "message": "A value is not finite, or is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two clusters: a clonal one near 0.98 and a subclone near 0.50",
+      "input": {
+        "ccfValues": [
+          1.0,
+          0.98,
+          0.96,
+          0.5,
+          0.48,
+          0.52
+        ],
+        "clusterCount": 2
+      },
+      "output": {
+        "centroids": [
+          0.98,
+          0.5
+        ],
+        "assignments": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          1
+        ],
+        "clonalClusterIndex": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "track_variants_over_time",
+  "title": "Oncology — Track MRD over Time",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.TrackVariantsOverTime",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "MRD status of a series of plasma timepoints: the same positivity rule is applied to each timepoint in chronological order and the index of the first Positive one is reported, or -1 when the patient never converts (Reinert et al. 2019, JAMA Oncology 5(8):1124-1131). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "timepoints": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chromosome": {
+                "type": "string",
+                "description": "Contig / chromosome identifier of the locus."
+              },
+              "position": {
+                "type": "integer",
+                "description": "1-based reference position."
+              },
+              "referenceAllele": {
+                "type": "string",
+                "description": "Reference allele."
+              },
+              "alternateAllele": {
+                "type": "string",
+                "description": "Alternate (mutant) allele."
+              },
+              "plasmaAltReads": {
+                "type": "integer",
+                "description": "Mutant supporting reads in plasma (>= 0, <= plasmaTotalReads)."
+              },
+              "plasmaTotalReads": {
+                "type": "integer",
+                "description": "Total covering reads in plasma (>= 0)."
+              }
+            },
+            "required": [
+              "chromosome",
+              "position",
+              "referenceAllele",
+              "alternateAllele",
+              "plasmaAltReads",
+              "plasmaTotalReads"
+            ]
+          }
+        },
+        "description": "One list of tracked markers per timepoint, in chronological order."
+      },
+      "positivityThreshold": {
+        "type": "integer",
+        "default": 2,
+        "description": "Detected markers needed for a Positive timepoint (>= 1); library default 2."
+      },
+      "minSupportingReads": {
+        "type": "integer",
+        "default": 1,
+        "description": "Minimum plasma mutant reads for a detected locus (>= 1); library default 1."
+      },
+      "genomeEquivalents": {
+        "type": "integer",
+        "default": 0,
+        "description": "Sequenced haploid genome equivalents of each sample (>= 0); library default 0."
+      }
+    },
+    "required": [
+      "timepoints"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "timepoints": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "timepointIndex": {
+              "type": "integer",
+              "description": "0-based index of the timepoint."
+            },
+            "result": {
+              "type": "object",
+              "description": "The MRD result of that timepoint.",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "MRD status name: Positive or Negative."
+                },
+                "detectedVariantCount": {
+                  "type": "integer",
+                  "description": "Markers that reached the supporting-read cut-off."
+                },
+                "trackedVariantCount": {
+                  "type": "integer",
+                  "description": "Markers supplied."
+                },
+                "integratedMutantAlleleFraction": {
+                  "type": "number",
+                  "description": "Depth-weighted aggregate mutant fraction over the markers."
+                },
+                "detectionProbability": {
+                  "type": "number",
+                  "description": "Poisson detection probability at the supplied genome equivalents."
+                }
+              },
+              "required": [
+                "status",
+                "detectedVariantCount",
+                "trackedVariantCount",
+                "integratedMutantAlleleFraction",
+                "detectionProbability"
+              ]
+            }
+          },
+          "required": [
+            "timepointIndex",
+            "result"
+          ]
+        },
+        "description": "One MRD result per timepoint, in input order."
+      },
+      "firstPositiveIndex": {
+        "type": "integer",
+        "description": "Index of the first Positive timepoint, or -1 when none is positive."
+      }
+    },
+    "required": [
+      "timepoints",
+      "firstPositiveIndex"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A timepoint holds no marker, or a marker has more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "The positivity threshold or the minimum supporting reads is below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four timepoints, converting at the third",
+      "input": {
+        "timepoints": [
+          [
+            {
+              "chromosome": "chr1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr2",
+              "position": 200,
+              "referenceAllele": "C",
+              "alternateAllele": "G",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr3",
+              "position": 300,
+              "referenceAllele": "G",
+              "alternateAllele": "A",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            }
+          ],
+          [
+            {
+              "chromosome": "chr1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "plasmaAltReads": 4,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr2",
+              "position": 200,
+              "referenceAllele": "C",
+              "alternateAllele": "G",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr3",
+              "position": 300,
+              "referenceAllele": "G",
+              "alternateAllele": "A",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            }
+          ],
+          [
+            {
+              "chromosome": "chr1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "plasmaAltReads": 4,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr2",
+              "position": 200,
+              "referenceAllele": "C",
+              "alternateAllele": "G",
+              "plasmaAltReads": 3,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr3",
+              "position": 300,
+              "referenceAllele": "G",
+              "alternateAllele": "A",
+              "plasmaAltReads": 0,
+              "plasmaTotalReads": 200
+            }
+          ],
+          [
+            {
+              "chromosome": "chr1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "plasmaAltReads": 4,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr2",
+              "position": 200,
+              "referenceAllele": "C",
+              "alternateAllele": "G",
+              "plasmaAltReads": 3,
+              "plasmaTotalReads": 200
+            },
+            {
+              "chromosome": "chr3",
+              "position": 300,
+              "referenceAllele": "G",
+              "alternateAllele": "A",
+              "plasmaAltReads": 2,
+              "plasmaTotalReads": 200
+            }
+          ]
+        ]
+      },
+      "output": {
+        "timepoints": [
+          {
+            "timepointIndex": 0,
+            "result": {
+              "status": "Negative",
+              "detectedVariantCount": 0,
+              "trackedVariantCount": 3,
+              "integratedMutantAlleleFraction": 0.0,
+              "detectionProbability": 0.0
+            }
+          },
+          {
+            "timepointIndex": 1,
+            "result": {
+              "status": "Negative",
+              "detectedVariantCount": 1,
+              "trackedVariantCount": 3,
+              "integratedMutantAlleleFraction": 0.006666666666666667,
+              "detectionProbability": 0.0
+            }
+          },
+          {
+            "timepointIndex": 2,
+            "result": {
+              "status": "Positive",
+              "detectedVariantCount": 2,
+              "trackedVariantCount": 3,
+              "integratedMutantAlleleFraction": 0.011666666666666667,
+              "detectionProbability": 0.0
+            }
+          },
+          {
+            "timepointIndex": 3,
+            "result": {
+              "status": "Positive",
+              "detectedVariantCount": 3,
+              "trackedVariantCount": 3,
+              "integratedMutantAlleleFraction": 0.015,
+              "detectionProbability": 0.0
+            }
+          }
+        ],
+        "firstPositiveIndex": 2
+      }
+    }
+  ]
+}

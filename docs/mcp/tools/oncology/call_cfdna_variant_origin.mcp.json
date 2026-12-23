@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_cfdna_variant_origin",
+  "title": "Oncology — Call cfDNA Variant Origin",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CallCfDnaVariantOrigin",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Source of origin of plasma cfDNA variants after Razavi et al. (2019): paired plasma and white-blood-cell counts are run through the low-depth, germline, joint-model, allele-fraction-ratio and somatic rules in order, giving one labelled call per variant (Razavi et al. 2019, Nature Medicine 25(12):1928-1937). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "gene": {
+              "type": "string",
+              "description": "HGNC gene symbol (not used by the origin rule; reported back)."
+            },
+            "cfDnaAltReads": {
+              "type": "integer",
+              "description": "Mutant reads in plasma (>= 0, <= cfDnaDepth)."
+            },
+            "cfDnaDepth": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            },
+            "wbcAltReads": {
+              "type": "integer",
+              "description": "Mutant reads in the matched WBC sample (>= 0, <= wbcDepth)."
+            },
+            "wbcDepth": {
+              "type": "integer",
+              "description": "Total covering reads in the matched WBC sample (>= 0)."
+            },
+            "annotation": {
+              "type": "object",
+              "description": "Optional quality / read-edge / synonymous / biopsy annotation.",
+              "properties": {
+                "quality": {
+                  "type": "number",
+                  "description": "Variant quality score; omit when not reported."
+                },
+                "isReadEdge": {
+                  "type": "boolean",
+                  "description": "Whether the support sits at a read edge (default false)."
+                },
+                "isSynonymous": {
+                  "type": "boolean",
+                  "description": "Whether the change is synonymous (default false)."
+                },
+                "calledInBiopsy": {
+                  "type": "boolean",
+                  "description": "Whether the variant was also called in the matched biopsy (default false)."
+                },
+                "calledInCfDna": {
+                  "type": "boolean",
+                  "description": "Whether the variant was called in cfDNA (default true)."
+                },
+                "biopsyAltReads": {
+                  "type": "integer",
+                  "description": "Mutant reads in the biopsy; omit when not reported."
+                }
+              }
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "gene",
+            "cfDnaAltReads",
+            "cfDnaDepth",
+            "wbcAltReads",
+            "wbcDepth"
+          ]
+        },
+        "description": "Paired plasma and matched white-blood-cell read counts per variant; no mutant count may exceed its depth."
+      },
+      "cfDnaOriginModel": {
+        "type": "string",
+        "enum": [
+          "breast_prostate",
+          "lung"
+        ],
+        "description": "Origin-model preset, case-insensitive: breast_prostate (library default, fold 1.9 at allele frequency 0) or lung (fold 1.7)."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "counts": {
+              "type": "object",
+              "description": "The read counts, carried through unchanged.",
+              "properties": {
+                "chromosome": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "referenceAllele": {
+                  "type": "string"
+                },
+                "alternateAllele": {
+                  "type": "string"
+                },
+                "gene": {
+                  "type": "string"
+                },
+                "cfDnaAltReads": {
+                  "type": "integer"
+                },
+                "cfDnaDepth": {
+                  "type": "integer"
+                },
+                "wbcAltReads": {
+                  "type": "integer"
+                },
+                "wbcDepth": {
+                  "type": "integer"
+                },
+                "annotation": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "quality": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Variant quality score; absent when not reported."
+                    },
+                    "isReadEdge": {
+                      "type": "boolean",
+                      "description": "Whether the support sits at a read edge."
+                    },
+                    "isSynonymous": {
+                      "type": "boolean",
+                      "description": "Whether the change is synonymous."
+                    },
+                    "calledInBiopsy": {
+                      "type": "boolean",
+                      "description": "Whether the variant was also called in the matched biopsy."
+                    },
+                    "calledInCfDna": {
+                      "type": "boolean",
+                      "description": "Whether the variant was called in cfDNA."
+                    },
+                    "biopsyAltReads": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Mutant reads in the biopsy; absent when not reported."
+                    }
+                  }
+                }
+              },
+              "required": [
+                "chromosome",
+                "position",
+                "referenceAllele",
+                "alternateAllele",
+                "gene",
+                "cfDnaAltReads",
+                "cfDnaDepth",
+                "wbcAltReads",
+                "wbcDepth"
+              ]
+            },
+            "origin": {
+              "type": "string",
+              "description": "Origin name: LowDepth, Germline, WbcMatchedJoint, WbcMatchedRatio, Somatic or Ambiguous."
+            },
+            "posterior": {
+              "type": "number",
+              "description": "Joint-model posterior P(AF_cfDNA >= k x AF_WBC | counts)."
+            },
+            "smoothedRatio": {
+              "type": "number",
+              "description": "Smoothed plasma-to-blood allele-fraction ratio."
+            },
+            "wbcScore": {
+              "type": "number",
+              "description": "Blood support AD_wbc / sqrt(AD_wbc + 2)."
+            },
+            "source": {
+              "type": "string",
+              "description": "bio_source label: Noise, Germline, WbcMatched, BiopsyMatched, BiopsyOnly, BiopsyReads, UnknownSource or Other."
+            },
+            "isWbcMatched": {
+              "type": "boolean",
+              "description": "Whether the variant is attributed to white blood cells."
+            }
+          },
+          "required": [
+            "counts",
+            "origin",
+            "posterior",
+            "smoothedRatio",
+            "wbcScore",
+            "source",
+            "isWbcMatched"
+          ]
+        },
+        "description": "One call per input count row, in input order."
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown cfDNA origin model; allowed names: breast_prostate, lung."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Equal plasma and blood signal is WBC-matched",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "2",
+            "position": 25234374,
+            "referenceAllele": "C",
+            "alternateAllele": "T",
+            "gene": "DNMT3A",
+            "cfDnaAltReads": 250,
+            "cfDnaDepth": 5000,
+            "wbcAltReads": 240,
+            "wbcDepth": 5000
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "counts": {
+              "chromosome": "2",
+              "position": 25234374,
+              "referenceAllele": "C",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "cfDnaAltReads": 250,
+              "cfDnaDepth": 5000,
+              "wbcAltReads": 240,
+              "wbcDepth": 5000
+            },
+            "origin": "WbcMatchedJoint",
+            "posterior": 0.0,
+            "smoothedRatio": 1.04132231404959,
+            "wbcScore": 15.427784316797402,
+            "source": "WbcMatched",
+            "isWbcMatched": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "A plasma-only variant is somatic",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "2",
+            "position": 25234374,
+            "referenceAllele": "C",
+            "alternateAllele": "T",
+            "gene": "DNMT3A",
+            "cfDnaAltReads": 250,
+            "cfDnaDepth": 5000,
+            "wbcAltReads": 1,
+            "wbcDepth": 5000
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "counts": {
+              "chromosome": "2",
+              "position": 25234374,
+              "referenceAllele": "C",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "cfDnaAltReads": 250,
+              "cfDnaDepth": 5000,
+              "wbcAltReads": 1,
+              "wbcDepth": 5000
+            },
+            "origin": "Somatic",
+            "posterior": 1.0,
+            "smoothedRatio": 84.0,
+            "wbcScore": 0.5773502691896258,
+            "source": "UnknownSource",
+            "isWbcMatched": false
+          }
+        ]
+      }
+    }
+  ]
+}

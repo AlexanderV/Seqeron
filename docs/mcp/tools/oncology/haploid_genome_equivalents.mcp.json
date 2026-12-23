@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "haploid_genome_equivalents",
+  "title": "Oncology — Haploid Genome Equivalents",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.HaploidGenomeEquivalents",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Convert a cfDNA input mass into haploid genome equivalents: one haploid human genome weighs 3.3 pg, so n = nanograms x 1000 / 3.3, the n of the ctDNA detection model (Diehl et al. 2008, Nature Medicine 14(9):985-990). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cfDnaNanograms": {
+        "type": "number",
+        "description": "cfDNA input mass in nanograms (finite, >= 0)."
+      }
+    },
+    "required": [
+      "cfDnaNanograms"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "genomeEquivalents": {
+        "type": "number",
+        "description": "Haploid genome equivalents of the input mass."
+      }
+    },
+    "required": [
+      "genomeEquivalents"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The input mass is not finite, or is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One nanogram of cfDNA",
+      "input": {
+        "cfDnaNanograms": 1.0
+      },
+      "output": {
+        "genomeEquivalents": 303.03030303030306
+      }
+    },
+    {
+      "name": "No input",
+      "input": {
+        "cfDnaNanograms": 0
+      },
+      "output": {
+        "genomeEquivalents": 0.0
+      }
+    }
+  ]
+}

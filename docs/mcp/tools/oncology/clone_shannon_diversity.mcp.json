@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "clone_shannon_diversity",
+  "title": "Oncology — Clone Shannon Diversity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CloneShannonDiversity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Shannon diversity of the clone fractions of a tumour: -sum(p x ln p) over the clones, with the fractions renormalised to sum to 1 and zero-fraction clones skipped (Martinez et al. 2017, Annals of Oncology 28(2):288-294). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cloneFractions": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Clone fractions, each in [0, 1]; they need not sum to 1, but at least one must be positive."
+      }
+    },
+    "required": [
+      "cloneFractions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "shannonDiversity": {
+        "type": "number",
+        "description": "The Shannon diversity in nats."
+      }
+    },
+    "required": [
+      "shannonDiversity"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A fraction is outside [0, 1], or no fraction is positive."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three clones at 0.6, 0.3 and 0.1",
+      "input": {
+        "cloneFractions": [
+          0.6,
+          0.3,
+          0.1
+        ]
+      },
+      "output": {
+        "shannonDiversity": 0.8979457248567798
+      }
+    },
+    {
+      "name": "Unnormalised fractions are renormalised",
+      "input": {
+        "cloneFractions": [
+          0.2,
+          0.1,
+          0.05
+        ]
+      },
+      "output": {
+        "shannonDiversity": 0.9556998911125343
+      }
+    },
+    {
+      "name": "A single clone has no diversity",
+      "input": {
+        "cloneFractions": [
+          1.0
+        ]
+      },
+      "output": {
+        "shannonDiversity": 0.0
+      }
+    }
+  ]
+}

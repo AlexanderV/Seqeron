@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_ith",
+  "title": "Oncology — Calculate ITH (MATH, filtered)",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CalculateITH",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Intratumour heterogeneity as the maftools MATH score: drops the variant allele fractions at or below the cut-off (default 0.075), then reports 100 x 1.4826 x MAD / median of the rest, or null when fewer than minMutations (default 5) survive, which is maftools' NA (Mroz and Rocco 2013, Oral Oncology 49(3):211-215). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variantAlleleFractions": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Variant allele fractions of the sample, each in [0, 1]."
+      },
+      "vafCutOff": {
+        "type": "number",
+        "description": "Allele-fraction cut-off, in [0, 1]; maftools uses 0.075."
+      },
+      "minMutations": {
+        "type": "integer",
+        "default": 5,
+        "description": "Retained mutations needed for a defined score (>= 1); library default 5."
+      }
+    },
+    "required": [
+      "variantAlleleFractions",
+      "vafCutOff"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mathScore": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The MATH score, or null when fewer than minMutations survive the cut-off (maftools NA)."
+      }
+    },
+    "required": [
+      "mathScore"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "An allele fraction is outside [0, 1], or the cut-off is."
+    },
+    {
+      "code": 1001,
+      "message": "minMutations is below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Five VAFs above the cut-off",
+      "input": {
+        "variantAlleleFractions": [
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5
+        ],
+        "vafCutOff": 0.075
+      },
+      "output": {
+        "mathScore": 49.420000000000016
+      }
+    },
+    {
+      "name": "Too few survive the cut-off, so the score is null",
+      "input": {
+        "variantAlleleFractions": [
+          0.05,
+          0.1,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "vafCutOff": 0.075
+      },
+      "output": {
+        "mathScore": null
+      }
+    }
+  ]
+}

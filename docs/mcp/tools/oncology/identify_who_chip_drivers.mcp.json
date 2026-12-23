@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_who_chip_drivers",
+  "title": "Oncology — Identify WHO CHIP Drivers",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IdentifyWhoChipDrivers",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Select the clonal-haematopoiesis drivers of a candidate list under the WHO 2022 criteria: the mutation must be a driver of its gene and its allele fraction must reach 2 %, or 4 % for an X-linked gene in a male sample (Khoury et al. 2022, Leukemia 36(7):1703-1719). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "object",
+              "description": "The variant with its gene symbol and allele fraction.",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Contig / chromosome identifier of the locus."
+                },
+                "position": {
+                  "type": "integer",
+                  "description": "1-based reference position."
+                },
+                "referenceAllele": {
+                  "type": "string",
+                  "description": "Reference allele."
+                },
+                "alternateAllele": {
+                  "type": "string",
+                  "description": "Alternate (mutant) allele."
+                },
+                "gene": {
+                  "type": "string",
+                  "description": "HGNC gene symbol the variant falls in (compared case-insensitively)."
+                },
+                "vaf": {
+                  "type": "number",
+                  "description": "Variant allele fraction in the sequenced sample, in [0, 1]."
+                },
+                "altReads": {
+                  "type": "integer",
+                  "description": "Mutant supporting reads at the locus (>= 0); used as matched-WBC evidence (default 0)."
+                }
+              },
+              "required": [
+                "chromosome",
+                "position",
+                "referenceAllele",
+                "alternateAllele",
+                "gene",
+                "vaf"
+              ]
+            },
+            "mutation": {
+              "type": "object",
+              "description": "The protein-level mutation it encodes.",
+              "properties": {
+                "class": {
+                  "type": "string",
+                  "description": "Mutation-class name (case-insensitive): Frameshift, Nonsense, SpliceSite, Missense, InFrameDeletion, InFrameInsertion, InFrameDelins or Other."
+                },
+                "firstResidue": {
+                  "type": "integer",
+                  "description": "First affected residue (1-based); omit when unknown."
+                },
+                "lastResidue": {
+                  "type": "integer",
+                  "description": "Last affected residue (1-based, >= firstResidue); omit for a single residue or when unknown."
+                },
+                "referenceResidue": {
+                  "type": "string",
+                  "description": "Reference amino acid of a substitution; omit when none."
+                },
+                "alternateResidues": {
+                  "type": "string",
+                  "description": "Alternate amino acid(s) of a substitution; omit when none."
+                },
+                "exon": {
+                  "type": "integer",
+                  "description": "Exon the change falls in; omit when unknown."
+                }
+              },
+              "required": [
+                "class"
+              ]
+            }
+          },
+          "required": [
+            "variant",
+            "mutation"
+          ]
+        },
+        "description": "The candidates, each a variant with its allele fraction and the protein-level mutation it encodes."
+      },
+      "isMale": {
+        "type": "boolean",
+        "description": "true applies the 4 % threshold to X-linked genes; false applies 2 % to every gene."
+      }
+    },
+    "required": [
+      "variants",
+      "isMale"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "gene": {
+              "type": "string",
+              "description": "HGNC gene symbol the variant falls in."
+            },
+            "vaf": {
+              "type": "number",
+              "description": "Variant allele fraction in the sequenced sample."
+            },
+            "altReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads at the locus."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "gene",
+            "vaf",
+            "altReads"
+          ]
+        },
+        "description": "The WHO driver variants above the threshold, in input order."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown mutation-class name; the allowed names are listed in the message."
+    },
+    {
+      "code": 1001,
+      "message": "A fraction in [0, 1] is required."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A male sample: the X-linked 3 % clone drops out",
+      "input": {
+        "variants": [
+          {
+            "variant": {
+              "chromosome": "chr2",
+              "position": 1,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "vaf": 0.02
+            },
+            "mutation": {
+              "class": "Missense",
+              "firstResidue": 882,
+              "referenceResidue": "R",
+              "alternateResidues": "H"
+            }
+          },
+          {
+            "variant": {
+              "chromosome": "chr2",
+              "position": 2,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "vaf": 0.019
+            },
+            "mutation": {
+              "class": "Missense",
+              "firstResidue": 882,
+              "referenceResidue": "R",
+              "alternateResidues": "H"
+            }
+          },
+          {
+            "variant": {
+              "chromosome": "chr2",
+              "position": 3,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "vaf": 0.3
+            },
+            "mutation": {
+              "class": "Missense",
+              "firstResidue": 351,
+              "referenceResidue": "A",
+              "alternateResidues": "V"
+            }
+          },
+          {
+            "variant": {
+              "chromosome": "chrX",
+              "position": 4,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "BCOR",
+              "vaf": 0.03
+            },
+            "mutation": {
+              "class": "Frameshift"
+            }
+          },
+          {
+            "variant": {
+              "chromosome": "X",
+              "position": 5,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "STAG2",
+              "vaf": 0.04
+            },
+            "mutation": {
+              "class": "Frameshift"
+            }
+          }
+        ],
+        "isMale": true
+      },
+      "output": {
+        "variants": [
+          {
+            "chromosome": "chr2",
+            "position": 1,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "gene": "DNMT3A",
+            "vaf": 0.02,
+            "altReads": 0
+          },
+          {
+            "chromosome": "X",
+            "position": 5,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "gene": "STAG2",
+            "vaf": 0.04,
+            "altReads": 0
+          }
+        ]
+      }
+    }
+  ]
+}

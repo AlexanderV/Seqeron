@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_amplified_oncogenes_by_region",
+  "title": "Oncology — Identify Amplified Oncogenes by Region",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IdentifyAmplifiedOncogenes",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Oncogenes whose gene locus overlaps one of the supplied amplified regions, from the bundled oncogene panel or a caller-supplied one (Beroukhim et al. 2010, Nature 463(7283):899-905). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "amplifiedRegions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome the region falls on, e.g. 17 (no arm letter; a chr prefix is accepted)."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Start coordinate of the region."
+            },
+            "end": {
+              "type": "integer",
+              "description": "End coordinate of the region (>= start)."
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        },
+        "description": "The amplified regions, each with chromosome, start and end in reference coordinates."
+      },
+      "genePanel": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "symbol": {
+              "type": "string",
+              "description": "HGNC gene symbol; non-empty."
+            },
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome the gene falls on."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Start coordinate of the gene."
+            },
+            "end": {
+              "type": "integer",
+              "description": "End coordinate of the gene (>= start)."
+            }
+          },
+          "required": [
+            "symbol",
+            "chromosome",
+            "start",
+            "end"
+          ]
+        },
+        "description": "Optional gene panel that REPLACES the bundled one; omit for the bundled oncogene panel. An empty panel is rejected."
+      }
+    },
+    "required": [
+      "amplifiedRegions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The symbols of the overlapped oncogenes."
+      }
+    },
+    "required": [
+      "genes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A region end is below its start, or a chromosome name is empty."
+    },
+    {
+      "code": 1001,
+      "message": "A replacement gene panel was given but holds no gene."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A region covering the ERBB2 locus",
+      "input": {
+        "amplifiedRegions": [
+          {
+            "chromosome": "17",
+            "start": 39730426,
+            "end": 39800000
+          }
+        ]
+      },
+      "output": {
+        "genes": [
+          "ERBB2"
+        ]
+      }
+    },
+    {
+      "name": "One base past the gene end",
+      "input": {
+        "amplifiedRegions": [
+          {
+            "chromosome": "17",
+            "start": 39730427,
+            "end": 39800000
+          }
+        ]
+      },
+      "output": {
+        "genes": []
+      }
+    },
+    {
+      "name": "A wide 12q region hits two oncogenes",
+      "input": {
+        "amplifiedRegions": [
+          {
+            "chromosome": "12",
+            "start": 57756013,
+            "end": 68808172
+          }
+        ]
+      },
+      "output": {
+        "genes": [
+          "MDM2",
+          "CDK4"
+        ]
+      }
+    }
+  ]
+}

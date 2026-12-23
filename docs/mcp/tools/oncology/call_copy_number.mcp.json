@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_copy_number",
+  "title": "Oncology — Call Copy Number",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CallCopyNumber",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Integer copy-number state of a segment: the log2 ratio is placed on an ascending threshold ladder, by default the CNVkit -1.1, -0.25, 0.2, 0.7 of cnvkit call --method threshold (Talevich et al. 2016, PLoS Computational Biology 12(4):e1004873). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "log2Ratio": {
+        "type": "number",
+        "description": "Mean log2 copy-ratio of the segment (finite)."
+      },
+      "thresholds": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Ascending log2 thresholds; omit for the CNVkit ladder -1.1, -0.25, 0.2, 0.7."
+      },
+      "ploidy": {
+        "type": "number",
+        "default": 2.0,
+        "description": "Reference ploidy of the sample (> 0); library default 2.0."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Optional tumour purity in (0, 1]; omit for the uncorrected call."
+      }
+    },
+    "required": [
+      "log2Ratio"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "integerCopyNumber": {
+        "type": "integer",
+        "description": "The integer copy-number state of the segment."
+      }
+    },
+    "required": [
+      "integerCopyNumber"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The log2 ratio or a threshold is not finite, or the thresholds are not ascending."
+    },
+    {
+      "code": 1001,
+      "message": "The ploidy is not positive, or the purity is outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A homozygous deletion",
+      "input": {
+        "log2Ratio": -2.0
+      },
+      "output": {
+        "integerCopyNumber": 0
+      }
+    },
+    {
+      "name": "A single-copy loss",
+      "input": {
+        "log2Ratio": -1.0
+      },
+      "output": {
+        "integerCopyNumber": 1
+      }
+    },
+    {
+      "name": "A gain",
+      "input": {
+        "log2Ratio": 0.5849625
+      },
+      "output": {
+        "integerCopyNumber": 3
+      }
+    }
+  ]
+}

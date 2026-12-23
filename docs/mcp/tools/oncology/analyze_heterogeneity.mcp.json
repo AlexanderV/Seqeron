@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_heterogeneity",
+  "title": "Oncology — Analyze Heterogeneity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.AnalyzeHeterogeneity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Intratumour-heterogeneity profile of one sample: the MATH score of the variant allele fractions, the Shannon diversity and richness of the CCF clusters, and the share of cancer cell fractions at or below the clonal threshold 0.95 (Mroz and Rocco 2013, Oral Oncology 49(3):211-215; Martinez et al. 2017, Annals of Oncology 28(2):288-294; Landau et al. 2013, Cell 152(4):714-726). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variantAlleleFractions": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Variant allele fractions of the sample, each in [0, 1]."
+      },
+      "ccfValues": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Cancer cell fractions of the sample, each a finite non-negative value."
+      },
+      "clusterCount": {
+        "type": "integer",
+        "description": "Number of CCF clusters to fit (>= 1, <= the number of CCF values)."
+      }
+    },
+    "required": [
+      "variantAlleleFractions",
+      "ccfValues",
+      "clusterCount"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mathScore": {
+        "type": "number",
+        "description": "MATH score of the variant allele fractions."
+      },
+      "shannonDiversity": {
+        "type": "number",
+        "description": "Shannon diversity of the fitted CCF clusters."
+      },
+      "subcloneCount": {
+        "type": "integer",
+        "description": "Distinct clusters the CCFs were assigned to."
+      },
+      "subclonalFraction": {
+        "type": "number",
+        "description": "Share of the CCFs at or below the clonal threshold 0.95."
+      }
+    },
+    "required": [
+      "mathScore",
+      "shannonDiversity",
+      "subcloneCount",
+      "subclonalFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "An allele fraction is outside [0, 1], or a CCF is not finite or negative."
+    },
+    {
+      "code": 1001,
+      "message": "The cluster count is below 1 or above the number of CCF values."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A sample with a clonal and a subclonal CCF cluster",
+      "input": {
+        "variantAlleleFractions": [
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5
+        ],
+        "ccfValues": [
+          0.2,
+          0.22,
+          0.9,
+          0.92,
+          0.95
+        ],
+        "clusterCount": 2
+      },
+      "output": {
+        "mathScore": 49.420000000000016,
+        "shannonDiversity": 0.6730116670092565,
+        "subcloneCount": 2,
+        "subclonalFraction": 1.0
+      }
+    },
+    {
+      "name": "A dominant clone with one small subclone",
+      "input": {
+        "variantAlleleFractions": [
+          0.1,
+          0.11,
+          0.12,
+          0.45
+        ],
+        "ccfValues": [
+          0.2,
+          0.21,
+          0.22,
+          0.9
+        ],
+        "clusterCount": 2
+      },
+      "output": {
+        "mathScore": 12.892173913043473,
+        "shannonDiversity": 0.5623351446188083,
+        "subcloneCount": 2,
+        "subclonalFraction": 1.0
+      }
+    }
+  ]
+}

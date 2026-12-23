@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "reconstruct_phylogeny",
+  "title": "Oncology — Reconstruct Clonal Phylogeny",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ReconstructPhylogeny",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Reconstruct the clonal lineage tree of a tumour from its mutation clusters: a parent cluster's cancer cell fraction must be at least the sum of its children's in every sample (LICHeE Eq. 5), and the search fails when no spanning tree satisfies that rule (Popic et al. 2015, Genome Biology 16:91). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "clusters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "Cluster identifier, distinct within a tree and different from the root id."
+            },
+            "ccfPerSample": {
+              "type": "array",
+              "description": "Cancer cell fraction in each sample, in [0, 1]; one value per sample.",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "ccfPerSample"
+          ]
+        },
+        "description": "The mutation clusters: a distinct id and one cancer cell fraction per sample, the same number of samples for every cluster."
+      },
+      "tolerance": {
+        "type": "number",
+        "default": 0.1,
+        "description": "LICHeE error margin on the sum rule (>= 0); library default 0.1."
+      }
+    },
+    "required": [
+      "clusters"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "rootId": {
+        "type": "integer",
+        "description": "Id of the synthetic germline root, which is no cluster of its own."
+      },
+      "clusters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "Cluster identifier, distinct within a tree and different from the root id."
+            },
+            "ccfPerSample": {
+              "type": "array",
+              "description": "Cancer cell fraction in each sample, in [0, 1]; one value per sample.",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "ccfPerSample"
+          ]
+        },
+        "description": "The clusters of the tree."
+      },
+      "edges": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "parentId": {
+              "type": "integer",
+              "description": "Cluster id of the parent, or the root id."
+            },
+            "childId": {
+              "type": "integer",
+              "description": "Cluster id of the child."
+            }
+          },
+          "required": [
+            "parentId",
+            "childId"
+          ]
+        },
+        "description": "The parent-to-child edges of the tree."
+      },
+      "sampleCount": {
+        "type": "integer",
+        "description": "Samples each cluster carries a CCF for."
+      },
+      "tolerance": {
+        "type": "number",
+        "description": "The error margin the tree was built with."
+      },
+      "errorScore": {
+        "type": "number",
+        "description": "LICHeE error score of the tree."
+      },
+      "validTreeCount": {
+        "type": "integer",
+        "description": "Valid spanning trees the search found."
+      },
+      "usedCompleteNetwork": {
+        "type": "boolean",
+        "description": "Whether the complete-constraint-network fallback was used."
+      },
+      "removedClusterIds": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Ids of the clusters removed as not robust."
+      }
+    },
+    "required": [
+      "rootId",
+      "clusters",
+      "edges",
+      "sampleCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The tolerance is negative, a cluster id repeats, or the clusters do not all carry the same number of samples."
+    },
+    {
+      "code": 1001,
+      "message": "A cancer cell fraction is outside [0, 1]."
+    },
+    {
+      "code": 1002,
+      "message": "No lineage tree satisfies the sum rule (LICHeE Eq. 5) for these CCF clusters at the given tolerance; increase the tolerance or re-cluster the CCFs."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One clonal cluster with two subclonal children",
+      "input": {
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              1.0
+            ]
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.6
+            ]
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.3
+            ]
+          }
+        ]
+      },
+      "output": {
+        "rootId": -1,
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              1.0
+            ]
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.6
+            ]
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.3
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "parentId": -1,
+            "childId": 1
+          },
+          {
+            "parentId": 1,
+            "childId": 2
+          },
+          {
+            "parentId": 1,
+            "childId": 3
+          }
+        ],
+        "sampleCount": 1
+      }
+    }
+  ]
+}

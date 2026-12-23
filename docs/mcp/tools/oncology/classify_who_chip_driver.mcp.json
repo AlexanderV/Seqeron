@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_who_chip_driver",
+  "title": "Oncology — Classify WHO CHIP Driver",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ClassifyWhoChipDriver",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Whether a protein-level mutation is a clonal-haematopoiesis driver under the WHO 2022 classification: the per-gene criteria cover hotspot residues, truncating changes and exon ranges, and a variant whose criterion cannot be evaluated is Undetermined (Khoury et al. 2022, Leukemia 36(7):1703-1719). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "gene": {
+        "type": "string",
+        "description": "HGNC gene symbol the mutation falls in; a variant without a gene cannot meet any per-gene criterion."
+      },
+      "mutation": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "Mutation-class name (case-insensitive): Frameshift, Nonsense, SpliceSite, Missense, InFrameDeletion, InFrameInsertion, InFrameDelins or Other."
+          },
+          "firstResidue": {
+            "type": "integer",
+            "description": "First affected residue (1-based); omit when unknown."
+          },
+          "lastResidue": {
+            "type": "integer",
+            "description": "Last affected residue (1-based, >= firstResidue); omit for a single residue or when unknown."
+          },
+          "referenceResidue": {
+            "type": "string",
+            "description": "Reference amino acid of a substitution; omit when none."
+          },
+          "alternateResidues": {
+            "type": "string",
+            "description": "Alternate amino acid(s) of a substitution; omit when none."
+          },
+          "exon": {
+            "type": "integer",
+            "description": "Exon the change falls in; omit when unknown."
+          }
+        },
+        "required": [
+          "class"
+        ],
+        "description": "The protein-level mutation: class, residue range, substitution residues and exon."
+      }
+    },
+    "required": [
+      "gene",
+      "mutation"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "WHO driver status: Driver, NotDriver or Undetermined."
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown mutation-class name; the allowed names are listed in the message."
+    },
+    {
+      "code": 1001,
+      "message": "The last residue is below the first, or a residue index is not positive."
+    }
+  ],
+  "examples": [
+    {
+      "name": "DNMT3A R882H is a hotspot driver",
+      "input": {
+        "gene": "DNMT3A",
+        "mutation": {
+          "class": "Missense",
+          "firstResidue": 882,
+          "referenceResidue": "R",
+          "alternateResidues": "H"
+        }
+      },
+      "output": {
+        "status": "Driver"
+      }
+    },
+    {
+      "name": "An ASXL1 frameshift in exon 12",
+      "input": {
+        "gene": "ASXL1",
+        "mutation": {
+          "class": "Frameshift",
+          "firstResidue": 646,
+          "exon": 12
+        }
+      },
+      "output": {
+        "status": "Driver"
+      }
+    },
+    {
+      "name": "A criterion that cannot be evaluated",
+      "input": {
+        "gene": "ASXL1",
+        "mutation": {
+          "class": "Frameshift",
+          "firstResidue": 646
+        }
+      },
+      "output": {
+        "status": "Undetermined"
+      }
+    }
+  ]
+}

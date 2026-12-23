@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "summarize_ccf_cluster",
+  "title": "Oncology — Summarize CCF Cluster",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CcfClusterSummary.FromMembers",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "LICHeE summary of one mutation cluster: the per-sample mean of the member cancer cell fractions and the per-sample POPULATION standard deviation (divisor n, not n-1), as LICHeE's recomputeCentroidAndStdDev computes them (Popic et al. 2015, Genome Biology 16:91). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "memberCcfs": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "One cancer-cell-fraction vector per member mutation; at least one member, and every member carries one value per sample."
+      },
+      "id": {
+        "type": "integer",
+        "default": 0,
+        "description": "Cluster identifier to label the summary with; default 0."
+      }
+    },
+    "required": [
+      "memberCcfs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "description": "The cluster identifier the summary is labelled with."
+      },
+      "centroid": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Per-sample mean of the member CCFs."
+      },
+      "standardDeviation": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Per-sample population standard deviation (divisor n)."
+      },
+      "memberCount": {
+        "type": "integer",
+        "description": "Members the summary was computed from."
+      }
+    },
+    "required": [
+      "id",
+      "centroid",
+      "standardDeviation",
+      "memberCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No member was given, or a member vector is missing."
+    },
+    {
+      "code": 1001,
+      "message": "The members do not all carry the same number of samples."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three members in two samples",
+      "input": {
+        "memberCcfs": [
+          [
+            0.9,
+            0.3
+          ],
+          [
+            1.0,
+            0.2
+          ],
+          [
+            0.8,
+            0.4
+          ]
+        ]
+      },
+      "output": {
+        "id": 0,
+        "centroid": [
+          0.9,
+          0.30000000000000004
+        ],
+        "standardDeviation": [
+          0.0816496580927726,
+          0.0816496580927726
+        ],
+        "memberCount": 3
+      }
+    }
+  ]
+}

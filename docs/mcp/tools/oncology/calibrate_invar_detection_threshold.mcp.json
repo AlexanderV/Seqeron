@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calibrate_invar_detection_threshold",
+  "title": "Oncology — Calibrate INVAR Detection Threshold",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CalibrateInvarDetectionThreshold",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 detection cut-off: the INVAR scores of a patient and a control cohort are turned into the score threshold that maximises specificity and sensitivity (OptimalCutpoints MaxSpSe), reported with the specificity it achieves on the controls (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2 cutPointGLRT). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "patientScores": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number",
+              "description": "The sample's INVAR_SCORE."
+            },
+            "mutantReadsPresent": {
+              "type": "boolean",
+              "description": "Whether the sample carries at least one mutant read."
+            },
+            "informativeReads": {
+              "type": "integer",
+              "description": "Informative reads behind the score."
+            }
+          },
+          "required": [
+            "score",
+            "mutantReadsPresent",
+            "informativeReads"
+          ]
+        },
+        "description": "INVAR scores of the patient samples; at least one is required."
+      },
+      "controlScores": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number",
+              "description": "The sample's INVAR_SCORE."
+            },
+            "mutantReadsPresent": {
+              "type": "boolean",
+              "description": "Whether the sample carries at least one mutant read."
+            },
+            "informativeReads": {
+              "type": "integer",
+              "description": "Informative reads behind the score."
+            }
+          },
+          "required": [
+            "score",
+            "mutantReadsPresent",
+            "informativeReads"
+          ]
+        },
+        "description": "INVAR scores of the control samples."
+      },
+      "minimumInformativeReads": {
+        "type": "integer",
+        "default": 20000,
+        "description": "Informative reads a sample needs to enter the calibration (>= 0); library default 20000."
+      }
+    },
+    "required": [
+      "patientScores",
+      "controlScores"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scoreThreshold": {
+        "type": "number",
+        "description": "The calibrated INVAR score cut-off."
+      },
+      "specificity": {
+        "type": "number",
+        "description": "Share of control samples below the cut-off."
+      }
+    },
+    "required": [
+      "scoreThreshold",
+      "specificity"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No patient score was supplied, or a score list is missing."
+    },
+    {
+      "code": 1001,
+      "message": "A score is not finite or is negative, the informative reads are negative, or the minimum is."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Five patients against ten controls",
+      "input": {
+        "patientScores": [
+          {
+            "score": 0.002,
+            "mutantReadsPresent": true,
+            "informativeReads": 50000
+          },
+          {
+            "score": 0.01,
+            "mutantReadsPresent": true,
+            "informativeReads": 50000
+          },
+          {
+            "score": 0.0004,
+            "mutantReadsPresent": true,
+            "informativeReads": 50000
+          },
+          {
+            "score": 0.03,
+            "mutantReadsPresent": true,
+            "informativeReads": 50000
+          },
+          {
+            "score": 0.0008,
+            "mutantReadsPresent": true,
+            "informativeReads": 50000
+          }
+        ],
+        "controlScores": [
+          {
+            "score": 0,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.001,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.0002,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.003,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.0005,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.0009,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          },
+          {
+            "score": 0.004,
+            "mutantReadsPresent": true,
+            "informativeReads": 60000
+          }
+        ]
+      },
+      "output": {
+        "scoreThreshold": 0.0013999999999999985,
+        "specificity": 0.8
+      }
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_clonality",
+  "title": "Oncology — Classify Clonality",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ClassifyClonality",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Clonality.cs",
+  "description": "Classify each variant as clonal or subclonal: the cancer cell fraction is estimated from the read counts, purity and local copy number, and a variant counts as clonal when the posterior probability that its CCF is at least 0.95 reaches 0.5 (Landau et al. 2013, Cell 152(4):714-726; Nik-Zainal et al. 2012, Cell 149(5):994-1007). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "altReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads (>= 0, <= totalReads)."
+            },
+            "totalReads": {
+              "type": "integer",
+              "description": "Total covering reads (>= 1)."
+            },
+            "localCopyNumber": {
+              "type": "integer",
+              "description": "Total tumour copy number at the locus (>= 1)."
+            },
+            "multiplicity": {
+              "type": "integer",
+              "description": "Copies of the chromosome that carry the mutation (1 to localCopyNumber)."
+            }
+          },
+          "required": [
+            "altReads",
+            "totalReads",
+            "localCopyNumber",
+            "multiplicity"
+          ]
+        },
+        "description": "The variants, each with mutant reads, total reads, local copy number and mutation multiplicity."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity of the sample, in (0, 1]."
+      }
+    },
+    "required": [
+      "variants",
+      "purity"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "object",
+              "description": "The variant, carried through unchanged.",
+              "properties": {
+                "altReads": {
+                  "type": "integer",
+                  "description": "Mutant supporting reads (>= 0, <= totalReads)."
+                },
+                "totalReads": {
+                  "type": "integer",
+                  "description": "Total covering reads (>= 1)."
+                },
+                "localCopyNumber": {
+                  "type": "integer",
+                  "description": "Total tumour copy number at the locus (>= 1)."
+                },
+                "multiplicity": {
+                  "type": "integer",
+                  "description": "Copies of the chromosome that carry the mutation (1 to localCopyNumber)."
+                }
+              },
+              "required": [
+                "altReads",
+                "totalReads",
+                "localCopyNumber",
+                "multiplicity"
+              ]
+            },
+            "ccf": {
+              "type": "number",
+              "description": "Estimated cancer cell fraction."
+            },
+            "probabilityClonal": {
+              "type": "number",
+              "description": "Posterior probability that the CCF is at least 0.95."
+            },
+            "status": {
+              "type": "string",
+              "description": "Clonality status: Clonal or Subclonal."
+            }
+          },
+          "required": [
+            "variant",
+            "ccf",
+            "probabilityClonal",
+            "status"
+          ]
+        },
+        "description": "One call per input variant, in input order."
+      },
+      "clonalCount": {
+        "type": "integer",
+        "description": "Variants called clonal."
+      },
+      "subclonalCount": {
+        "type": "integer",
+        "description": "Variants called subclonal."
+      },
+      "clonalFraction": {
+        "type": "number",
+        "description": "Share of the variants called clonal."
+      }
+    },
+    "required": [
+      "calls",
+      "clonalCount",
+      "subclonalCount",
+      "clonalFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The purity is outside (0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "A variant has more mutant reads than covering reads, no covering read, or a multiplicity outside 1 to the local copy number."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A fully supported variant in a pure sample is clonal",
+      "input": {
+        "variants": [
+          {
+            "altReads": 300,
+            "totalReads": 300,
+            "localCopyNumber": 2,
+            "multiplicity": 1
+          }
+        ],
+        "purity": 1.0
+      },
+      "output": {
+        "calls": [
+          {
+            "variant": {
+              "altReads": 300,
+              "totalReads": 300,
+              "localCopyNumber": 2,
+              "multiplicity": 1
+            },
+            "ccf": 0.9994866529774126,
+            "probabilityClonal": 1.0,
+            "status": "Clonal"
+          }
+        ],
+        "clonalCount": 1,
+        "subclonalCount": 0,
+        "clonalFraction": 1.0
+      }
+    },
+    {
+      "name": "A variant at VAF 0.24 in a sample of purity 0.8 is subclonal",
+      "input": {
+        "variants": [
+          {
+            "altReads": 240,
+            "totalReads": 1000,
+            "localCopyNumber": 2,
+            "multiplicity": 1
+          }
+        ],
+        "purity": 0.8
+      },
+      "output": {
+        "calls": [
+          {
+            "variant": {
+              "altReads": 240,
+              "totalReads": 1000,
+              "localCopyNumber": 2,
+              "multiplicity": 1
+            },
+            "ccf": 0.6012974051896207,
+            "probabilityClonal": 0.0,
+            "status": "Subclonal"
+          }
+        ],
+        "clonalCount": 0,
+        "subclonalCount": 1,
+        "clonalFraction": 0.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,442 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_invar_signal",
+  "title": "Oncology — Estimate INVAR Signal",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.EstimateInvarSignal",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 detection statistic of a sample: the maximum-likelihood ctDNA fraction p-hat estimated over the tracked loci by expectation maximisation and the generalised likelihood-ratio statistic that compares it with the background-only model (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "plasmaAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads observed in plasma (>= 0, <= plasmaTotalReads)."
+            },
+            "plasmaTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction TUMOUR_AF of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate e, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth the background rate was estimated from (INVAR BACKGROUND_DP); 0 = not known."
+            },
+            "mutationContext": {
+              "type": "string",
+              "description": "Mutation class and trinucleotide context pooled by IMAFv2; omit for a group of its own."
+            },
+            "locusNoisePass": {
+              "type": "boolean",
+              "description": "INVAR LOCUS_NOISE.PASS; default true."
+            },
+            "bothStrandsPass": {
+              "type": "boolean",
+              "description": "INVAR BOTH_STRANDS.PASS; default true."
+            },
+            "outlierPass": {
+              "type": "boolean",
+              "description": "INVAR OUTLIER.PASS; default true."
+            }
+          },
+          "required": [
+            "plasmaAltReads",
+            "plasmaTotalReads",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "Tracked patient-specific loci; at least one must carry a tumour allele fraction above 0."
+      },
+      "detectionThreshold": {
+        "type": "number",
+        "default": 0.0,
+        "description": "Minimum likelihood-ratio statistic for a detection (>= 0); library default 0."
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "integratedMutantAlleleFractionV2": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The IMAFv2 of the same loci, or null when it is undefined."
+      },
+      "estimatedTumorFraction": {
+        "type": "number",
+        "description": "Maximum-likelihood ctDNA fraction p-hat."
+      },
+      "likelihoodRatio": {
+        "type": "number",
+        "description": "Generalised likelihood-ratio statistic against the background-only model."
+      },
+      "detected": {
+        "type": "boolean",
+        "description": "Whether the statistic reaches the detection threshold."
+      },
+      "locusCount": {
+        "type": "integer",
+        "description": "Loci the estimate was computed from."
+      }
+    },
+    "required": [
+      "integratedMutantAlleleFractionV2",
+      "estimatedTumorFraction",
+      "likelihoodRatio",
+      "detected",
+      "locusCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No locus carries a tumour allele fraction above 0."
+    },
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads, or a background error rate is outside [0, 1)."
+    },
+    {
+      "code": 1001,
+      "message": "The detection threshold is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fifty loci at 0.5 % plasma signal",
+      "input": {
+        "loci": [
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          }
+        ]
+      },
+      "output": {
+        "integratedMutantAlleleFractionV2": 0.01,
+        "estimatedTumorFraction": 0.010020040080160301,
+        "likelihoodRatio": 0.004055208279659564,
+        "detected": true,
+        "locusCount": 50
+      }
+    }
+  ]
+}

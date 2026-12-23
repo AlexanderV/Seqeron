@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_clonal_mutations",
+  "title": "Oncology — Identify Clonal Mutations",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IdentifyClonalMutations",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Clonality.cs",
+  "description": "Indices of the mutations whose cancer cell fraction reaches the clonal threshold 0.95, i.e. the ones present in essentially every tumour cell (Landau et al. 2013, Cell 152(4):714-726). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ccfValues": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Cancer cell fractions, one per mutation; each must be a finite, non-negative value."
+      }
+    },
+    "required": [
+      "ccfValues"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "indices": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "0-based indices of the clonal mutations, ascending."
+      }
+    },
+    "required": [
+      "indices"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A value is not finite, or is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three of five CCFs are clonal",
+      "input": {
+        "ccfValues": [
+          0.96,
+          0.95,
+          1.0,
+          0.5,
+          0.951
+        ]
+      },
+      "output": {
+        "indices": [
+          0,
+          2,
+          4
+        ]
+      }
+    }
+  ]
+}

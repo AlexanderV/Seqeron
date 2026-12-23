@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_ccf",
+  "title": "Oncology — Estimate Cancer Cell Fraction",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.EstimateCcf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Clonality.cs",
+  "description": "Cancer cell fraction of one mutation: VAF x (purity x tumour copy number + 2 x (1 - purity)) / (purity x multiplicity), reported both capped at 1 and raw, since sampling noise can push the raw estimate above 1 (Landau et al. 2013, Cell 152(4):714-726; Carter et al. 2012, Nature Biotechnology 30(5):413-421). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "vaf": {
+        "type": "number",
+        "description": "Variant allele fraction of the mutation, in [0, 1]."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity of the sample, in (0, 1]."
+      },
+      "tumorCopyNumber": {
+        "type": "integer",
+        "description": "Total tumour copy number at the locus (>= 1)."
+      },
+      "multiplicity": {
+        "type": "integer",
+        "description": "Copies of the chromosome carrying the mutation (1 to tumorCopyNumber)."
+      }
+    },
+    "required": [
+      "vaf",
+      "purity",
+      "tumorCopyNumber",
+      "multiplicity"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ccf": {
+        "type": "number",
+        "description": "Cancer cell fraction, capped at 1."
+      },
+      "rawCcf": {
+        "type": "number",
+        "description": "Uncapped cancer cell fraction; above 1 means noise or a wrong multiplicity."
+      }
+    },
+    "required": [
+      "ccf",
+      "rawCcf"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The VAF is outside [0, 1], or the purity outside (0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "The copy number is below 1, or the multiplicity outside 1 to the copy number."
+    }
+  ],
+  "examples": [
+    {
+      "name": "VAF 0.40 at purity 0.80, diploid, one copy",
+      "input": {
+        "vaf": 0.4,
+        "purity": 0.8,
+        "tumorCopyNumber": 2,
+        "multiplicity": 1
+      },
+      "output": {
+        "ccf": 1.0,
+        "rawCcf": 1.0
+      }
+    },
+    {
+      "name": "Half that allele fraction is half the CCF",
+      "input": {
+        "vaf": 0.2,
+        "purity": 0.8,
+        "tumorCopyNumber": 2,
+        "multiplicity": 1
+      },
+      "output": {
+        "ccf": 0.5,
+        "rawCcf": 0.5
+      }
+    },
+    {
+      "name": "A raw estimate above 1 is reported as well",
+      "input": {
+        "vaf": 0.6,
+        "purity": 0.8,
+        "tumorCopyNumber": 2,
+        "multiplicity": 1
+      },
+      "output": {
+        "ccf": 1.0,
+        "rawCcf": 1.5
+      }
+    }
+  ]
+}

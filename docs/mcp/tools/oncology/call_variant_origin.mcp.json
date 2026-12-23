@@ -1,0 +1,293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_variant_origin",
+  "title": "Oncology — Call Variant Origin from Matched WBC",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CallVariantOrigin",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Call the origin of each tumour-biopsy variant against the matched white-blood-cell sample: a variant whose WBC allele fraction is high enough relative to the tumour's is clonal haematopoiesis rather than a tumour mutation (Bolton et al. 2020, Nature Genetics 52(11):1219-1226). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "gene": {
+              "type": "string",
+              "description": "HGNC gene symbol the variant falls in (compared case-insensitively)."
+            },
+            "vaf": {
+              "type": "number",
+              "description": "Variant allele fraction in the sequenced sample, in [0, 1]."
+            },
+            "altReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads at the locus (>= 0); used as matched-WBC evidence (default 0)."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "gene",
+            "vaf"
+          ]
+        },
+        "description": "The tumour-biopsy variants; their vaf is the tumour allele fraction."
+      },
+      "whiteBloodCellObservations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "vaf": {
+              "type": "number",
+              "description": "White-blood-cell variant allele fraction, in [0, 1]."
+            },
+            "altReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in the WBC sample (>= 0; default 0)."
+            },
+            "maxPopulationFrequency": {
+              "type": "number",
+              "description": "Highest gnomAD frequency in any population; 0 = not reported (default 0)."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "vaf"
+          ]
+        },
+        "description": "The matched white-blood-cell observations, one per locus; a locus that is absent is tumour-derived."
+      },
+      "wbcVafFold": {
+        "type": "number",
+        "default": 2.0,
+        "description": "Minimum white-blood-cell to tumour allele-fraction ratio (>= 1); library default 2.0, use 1.5 for a lymph-node biopsy site."
+      },
+      "chipMinWbcVaf": {
+        "type": "number",
+        "default": 0.02,
+        "description": "Minimum white-blood-cell allele fraction for a CH call, in (0, 1]; library default 0.02."
+      },
+      "minWbcAltReads": {
+        "type": "integer",
+        "default": 10,
+        "description": "Minimum white-blood-cell mutant reads for a CH call (>= 1); library default 10."
+      }
+    },
+    "required": [
+      "variants",
+      "whiteBloodCellObservations"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "object",
+              "description": "The biopsy variant, carried through unchanged.",
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "description": "Contig / chromosome identifier of the locus."
+                },
+                "position": {
+                  "type": "integer",
+                  "description": "1-based reference position."
+                },
+                "referenceAllele": {
+                  "type": "string",
+                  "description": "Reference allele."
+                },
+                "alternateAllele": {
+                  "type": "string",
+                  "description": "Alternate (mutant) allele."
+                },
+                "gene": {
+                  "type": "string",
+                  "description": "HGNC gene symbol the variant falls in."
+                },
+                "vaf": {
+                  "type": "number",
+                  "description": "Variant allele fraction in the sequenced sample."
+                },
+                "altReads": {
+                  "type": "integer",
+                  "description": "Mutant supporting reads at the locus."
+                }
+              },
+              "required": [
+                "chromosome",
+                "position",
+                "referenceAllele",
+                "alternateAllele",
+                "gene",
+                "vaf",
+                "altReads"
+              ]
+            },
+            "origin": {
+              "type": "string",
+              "description": "Origin name: Tumor, Chip or Germline."
+            },
+            "wbcVaf": {
+              "type": "number",
+              "description": "White-blood-cell allele fraction used for the call; 0 when none was found."
+            },
+            "wbcAltReads": {
+              "type": "integer",
+              "description": "White-blood-cell mutant reads used for the call."
+            }
+          },
+          "required": [
+            "variant",
+            "origin",
+            "wbcVaf",
+            "wbcAltReads"
+          ]
+        },
+        "description": "One call per input variant, in input order."
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A fraction in [0, 1] is required, or a read count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "The allele-fraction fold is below 1, the minimum WBC allele fraction is outside (0, 1], or the minimum WBC reads is below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A DNMT3A variant three times higher in white blood cells",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "gene": "DNMT3A",
+            "vaf": 0.1
+          }
+        ],
+        "whiteBloodCellObservations": [
+          {
+            "chromosome": "1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "vaf": 0.3,
+            "altReads": 40
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "variant": {
+              "chromosome": "1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "vaf": 0.1,
+              "altReads": 0
+            },
+            "origin": "Chip",
+            "wbcVaf": 0.3,
+            "wbcAltReads": 40
+          }
+        ]
+      }
+    },
+    {
+      "name": "No matched WBC observation",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "gene": "DNMT3A",
+            "vaf": 0.1
+          }
+        ],
+        "whiteBloodCellObservations": []
+      },
+      "output": {
+        "calls": [
+          {
+            "variant": {
+              "chromosome": "1",
+              "position": 100,
+              "referenceAllele": "A",
+              "alternateAllele": "T",
+              "gene": "DNMT3A",
+              "vaf": 0.1,
+              "altReads": 0
+            },
+            "origin": "Tumor",
+            "wbcVaf": 0.0,
+            "wbcAltReads": 0
+          }
+        ]
+      }
+    }
+  ]
+}

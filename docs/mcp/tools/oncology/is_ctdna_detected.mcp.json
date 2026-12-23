@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "is_ctdna_detected",
+  "title": "Oncology — Is ctDNA Detected",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IsCtDnaDetected",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Whether a cfDNA sample reaches the required ctDNA detection confidence: the Poisson detection probability must reach minDetectionProbability (default 0.95), optionally with at least one expected mutant molecule as well (US Patent 11,085,084 B2; Newman et al. 2014, Nature Medicine 20(5):548-554). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genomeEquivalents": {
+        "type": "integer",
+        "description": "Sequenced haploid genome equivalents n (>= 0)."
+      },
+      "mutantAlleleFraction": {
+        "type": "number",
+        "description": "Mutant allele fraction d in [0, 1] (finite)."
+      },
+      "reporterCount": {
+        "type": "integer",
+        "default": 1,
+        "description": "Number of independent tumour reporters k (>= 1); library default 1."
+      },
+      "minDetectionProbability": {
+        "type": "number",
+        "default": 0.95,
+        "description": "Minimum detection probability in (0, 1]; library default 0.95."
+      },
+      "requireExpectedMolecule": {
+        "type": "boolean",
+        "default": false,
+        "description": "true also requires at least one expected mutant molecule (lambda >= 1), a stricter caller rule that is not part of the published model; library default false."
+      }
+    },
+    "required": [
+      "genomeEquivalents",
+      "mutantAlleleFraction"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isDetected": {
+        "type": "boolean",
+        "description": "Whether the detection probability reaches the threshold."
+      }
+    },
+    "required": [
+      "isDetected"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The genome equivalents are negative, or the reporter count is below 1."
+    },
+    {
+      "code": 1001,
+      "message": "The mutant allele fraction is outside [0, 1], or the minimum detection probability is outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A well-powered library",
+      "input": {
+        "genomeEquivalents": 15000,
+        "mutantAlleleFraction": 0.001,
+        "reporterCount": 1,
+        "minDetectionProbability": 0.95
+      },
+      "output": {
+        "isDetected": true
+      }
+    },
+    {
+      "name": "An underpowered library",
+      "input": {
+        "genomeEquivalents": 1000,
+        "mutantAlleleFraction": 0.001,
+        "reporterCount": 1,
+        "minDetectionProbability": 0.95
+      },
+      "output": {
+        "isDetected": false
+      }
+    }
+  ]
+}

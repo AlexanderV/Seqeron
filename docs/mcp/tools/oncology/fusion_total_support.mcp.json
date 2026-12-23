@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fusion_total_support",
+  "title": "Oncology — Fusion Total Support",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ComputeTotalSupport",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Total read support of a fusion candidate: split_reads1 + split_reads2 + discordant_mates, the three support columns of the Arriba output file (Uhrig et al. 2021, Genome Research 31(3):448-460). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "candidate": {
+        "type": "object",
+        "properties": {
+          "gene5Prime": {
+            "type": "string",
+            "description": "5' (upstream) partner gene symbol; non-empty."
+          },
+          "gene3Prime": {
+            "type": "string",
+            "description": "3' (downstream) partner gene symbol; non-empty."
+          },
+          "splitReads5Prime": {
+            "type": "integer",
+            "description": "Arriba split_reads1: split reads anchored in the 5' partner (>= 0)."
+          },
+          "splitReads3Prime": {
+            "type": "integer",
+            "description": "Arriba split_reads2: split reads anchored in the 3' partner (>= 0)."
+          },
+          "discordantMates": {
+            "type": "integer",
+            "description": "Arriba discordant_mates: spanning fragments without a junction read (>= 0)."
+          }
+        },
+        "required": [
+          "gene5Prime",
+          "gene3Prime",
+          "splitReads5Prime",
+          "splitReads3Prime",
+          "discordantMates"
+        ],
+        "description": "The fusion candidate with its two partner genes and three supporting-read counts."
+      }
+    },
+    "required": [
+      "candidate"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "totalSupport": {
+        "type": "integer",
+        "description": "split_reads1 + split_reads2 + discordant_mates."
+      }
+    },
+    "required": [
+      "totalSupport"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A partner gene symbol is empty, or a supporting-read count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "The candidate is missing."
+    }
+  ],
+  "examples": [
+    {
+      "name": "EML4::ALK with 3 + 2 split reads and 4 discordant mates",
+      "input": {
+        "candidate": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "splitReads5Prime": 3,
+          "splitReads3Prime": 2,
+          "discordantMates": 4
+        }
+      },
+      "output": {
+        "totalSupport": 9
+      }
+    },
+    {
+      "name": "Spanning fragments only",
+      "input": {
+        "candidate": {
+          "gene5Prime": "NCOA4",
+          "gene3Prime": "RET",
+          "splitReads5Prime": 0,
+          "splitReads3Prime": 0,
+          "discordantMates": 4
+        }
+      },
+      "output": {
+        "totalSupport": 4
+      }
+    }
+  ]
+}

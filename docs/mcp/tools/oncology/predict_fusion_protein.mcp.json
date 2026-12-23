@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_fusion_protein",
+  "title": "Oncology — Predict Fusion Protein",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.PredictFusionProtein",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Predict the chimeric protein of a fusion: the 5' coding prefix is joined to the 3' coding suffix and translated with NCBI table 1, reporting the peptide, the frame effect and whether a premature stop codon appears (AGFusion model.py; Murphy and Elemento 2016). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fusion": {
+        "type": "object",
+        "properties": {
+          "gene5Prime": {
+            "type": "string",
+            "description": "5' partner gene symbol; non-empty."
+          },
+          "gene3Prime": {
+            "type": "string",
+            "description": "3' partner gene symbol; non-empty."
+          },
+          "site5Prime": {
+            "type": "string",
+            "description": "Breakpoint-site name in the 5' partner (Arriba site vocabulary), case-insensitive."
+          },
+          "site3Prime": {
+            "type": "string",
+            "description": "Breakpoint-site name in the 3' partner, case-insensitive."
+          },
+          "fivePrimeCodingBases": {
+            "type": "integer",
+            "description": "Coding bases the 5' partner contributes upstream of the breakpoint (>= 0)."
+          },
+          "threePrimeStartPhase": {
+            "type": "integer",
+            "description": "Coding-start phase of the 3' partner: 0, 1 or 2."
+          },
+          "fivePrimeStopCodonRetained": {
+            "type": "boolean",
+            "description": "Whether the 5' partner retains its complete stop codon (default false)."
+          },
+          "threePrimeCodingBases": {
+            "type": "integer",
+            "description": "Coding bases retained by the 3' partner; -1 = unknown (default -1)."
+          }
+        },
+        "required": [
+          "gene5Prime",
+          "gene3Prime",
+          "site5Prime",
+          "site3Prime",
+          "fivePrimeCodingBases",
+          "threePrimeStartPhase"
+        ],
+        "description": "The fusion junction; its 5' coding-base count is the prefix length and its 3' start phase the suffix start."
+      },
+      "fivePrimeCds": {
+        "type": "string",
+        "description": "Coding sequence of the 5' partner: A, C, G and T only."
+      },
+      "threePrimeCds": {
+        "type": "string",
+        "description": "Coding sequence of the 3' partner: A, C, G and T only."
+      }
+    },
+    "required": [
+      "fusion",
+      "fivePrimeCds",
+      "threePrimeCds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "chimericCds": {
+        "type": "string",
+        "description": "The chimeric coding sequence: the 5' prefix joined to the 3' suffix."
+      },
+      "peptide": {
+        "type": "string",
+        "description": "The translated peptide, truncated at the first stop codon."
+      },
+      "effect": {
+        "type": "string",
+        "description": "Frame-effect name (`BreakpointFrameStatus`): InFrame, OutOfFrame, StopCodon or NotPredicted."
+      },
+      "hasPrematureStop": {
+        "type": "boolean",
+        "description": "Whether a stop codon occurs before the end of the open reading frame."
+      },
+      "inFrameWithMutation": {
+        "type": "boolean",
+        "description": "Whether the junction is in frame but carries a mutated codon."
+      }
+    },
+    "required": [
+      "chimericCds",
+      "peptide",
+      "effect",
+      "hasPrematureStop",
+      "inFrameWithMutation"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A coding sequence carries a character other than A, C, G or T."
+    },
+    {
+      "code": 1001,
+      "message": "The 5' coding-base count exceeds the supplied 5' coding sequence."
+    },
+    {
+      "code": 1001,
+      "message": "A coding-start phase is a codon offset of 0, 1 or 2, or a breakpoint-site name is unknown."
+    }
+  ],
+  "examples": [
+    {
+      "name": "ATGAAA | GATGGT translates to MKDG",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "site5Prime": "Cds",
+          "site3Prime": "Cds",
+          "fivePrimeCodingBases": 6,
+          "threePrimeStartPhase": 0
+        },
+        "fivePrimeCds": "ATGAAA",
+        "threePrimeCds": "GATGGT"
+      },
+      "output": {
+        "chimericCds": "ATGAAAGATGGT",
+        "peptide": "MKDG",
+        "effect": "InFrame",
+        "hasPrematureStop": false,
+        "inFrameWithMutation": false
+      }
+    },
+    {
+      "name": "A stop codon in the 3' partner truncates the peptide",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "site5Prime": "Cds",
+          "site3Prime": "Cds",
+          "fivePrimeCodingBases": 6,
+          "threePrimeStartPhase": 0
+        },
+        "fivePrimeCds": "ATGAAA",
+        "threePrimeCds": "GATTAAGGT"
+      },
+      "output": {
+        "chimericCds": "ATGAAAGATTAAGGT",
+        "peptide": "MKD",
+        "effect": "InFrame",
+        "hasPrematureStop": true,
+        "inFrameWithMutation": false
+      }
+    },
+    {
+      "name": "A mid-codon junction is out of frame",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "site5Prime": "Cds",
+          "site3Prime": "Cds",
+          "fivePrimeCodingBases": 4,
+          "threePrimeStartPhase": 0
+        },
+        "fivePrimeCds": "ATGA",
+        "threePrimeCds": "AAGGT"
+      },
+      "output": {
+        "chimericCds": "ATGAAAGGT",
+        "peptide": "MKG",
+        "effect": "OutOfFrame",
+        "hasPrematureStop": false,
+        "inFrameWithMutation": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_fusion_breakpoint",
+  "title": "Oncology — Analyze Fusion Breakpoint",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.AnalyzeBreakpoint",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Analyse a fusion junction: whether both breakpoints fall in coding sequence and whether the junction is InFrame, OutOfFrame, StopCodon or NotPredicted (AGFusion model.py; Arriba breakpoint-site vocabulary). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fusion": {
+        "type": "object",
+        "properties": {
+          "gene5Prime": {
+            "type": "string",
+            "description": "5' partner gene symbol; non-empty."
+          },
+          "gene3Prime": {
+            "type": "string",
+            "description": "3' partner gene symbol; non-empty."
+          },
+          "site5Prime": {
+            "type": "string",
+            "description": "Breakpoint-site name in the 5' partner (Arriba site vocabulary), case-insensitive."
+          },
+          "site3Prime": {
+            "type": "string",
+            "description": "Breakpoint-site name in the 3' partner, case-insensitive."
+          },
+          "fivePrimeCodingBases": {
+            "type": "integer",
+            "description": "Coding bases the 5' partner contributes upstream of the breakpoint (>= 0)."
+          },
+          "threePrimeStartPhase": {
+            "type": "integer",
+            "description": "Coding-start phase of the 3' partner: 0, 1 or 2."
+          },
+          "fivePrimeStopCodonRetained": {
+            "type": "boolean",
+            "description": "Whether the 5' partner retains its complete stop codon (default false)."
+          },
+          "threePrimeCodingBases": {
+            "type": "integer",
+            "description": "Coding bases retained by the 3' partner; -1 = unknown (default -1)."
+          }
+        },
+        "required": [
+          "gene5Prime",
+          "gene3Prime",
+          "site5Prime",
+          "site3Prime",
+          "fivePrimeCodingBases",
+          "threePrimeStartPhase"
+        ],
+        "description": "The fusion junction with its partner genes, breakpoint sites and coding-frame inputs."
+      }
+    },
+    "required": [
+      "fusion"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "gene5Prime": {
+        "type": "string",
+        "description": "5' partner, carried through unchanged."
+      },
+      "gene3Prime": {
+        "type": "string",
+        "description": "3' partner, carried through unchanged."
+      },
+      "site5Prime": {
+        "type": "string",
+        "description": "Breakpoint-site name in the 5' partner."
+      },
+      "site3Prime": {
+        "type": "string",
+        "description": "Breakpoint-site name in the 3' partner."
+      },
+      "breakpointInCoding": {
+        "type": "boolean",
+        "description": "Whether both breakpoints fall in coding sequence."
+      },
+      "frameStatus": {
+        "type": "string",
+        "description": "Frame-status name (`BreakpointFrameStatus`): InFrame, OutOfFrame, StopCodon or NotPredicted."
+      }
+    },
+    "required": [
+      "gene5Prime",
+      "gene3Prime",
+      "site5Prime",
+      "site3Prime",
+      "breakpointInCoding",
+      "frameStatus"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown breakpoint-site name; the allowed names are listed in the message."
+    },
+    {
+      "code": 1001,
+      "message": "A coding-start phase is a codon offset of 0, 1 or 2."
+    },
+    {
+      "code": 1001,
+      "message": "A partner gene symbol is empty, or the 5' coding-base count is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Coding-to-coding junction, in frame",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "site5Prime": "Cds",
+          "site3Prime": "Cds",
+          "fivePrimeCodingBases": 10,
+          "threePrimeStartPhase": 1
+        }
+      },
+      "output": {
+        "gene5Prime": "EML4",
+        "gene3Prime": "ALK",
+        "site5Prime": "Cds",
+        "site3Prime": "Cds",
+        "breakpointInCoding": true,
+        "frameStatus": "InFrame"
+      }
+    },
+    {
+      "name": "Same junction at phase 0, out of frame",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "site5Prime": "Cds",
+          "site3Prime": "Cds",
+          "fivePrimeCodingBases": 10,
+          "threePrimeStartPhase": 0
+        }
+      },
+      "output": {
+        "gene5Prime": "EML4",
+        "gene3Prime": "ALK",
+        "site5Prime": "Cds",
+        "site3Prime": "Cds",
+        "breakpointInCoding": true,
+        "frameStatus": "OutOfFrame"
+      }
+    }
+  ]
+}

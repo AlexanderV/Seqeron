@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "match_known_fusions",
+  "title": "Oncology — Match Known Fusions",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.MatchKnownFusions",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Look a called fusion up in a caller-supplied catalogue of known fusions by its HGNC designation; the reciprocal designation is a different fusion and does not match unless the orientation is declared ambiguous (Bruford et al. 2021, Leukemia 35(11):3040-3043). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fusion": {
+        "type": "object",
+        "properties": {
+          "gene5Prime": {
+            "type": "string",
+            "description": "5' partner gene symbol."
+          },
+          "gene3Prime": {
+            "type": "string",
+            "description": "3' partner gene symbol."
+          },
+          "junctionReads": {
+            "type": "integer",
+            "description": "Junction (split) reads: split_reads1 + split_reads2."
+          },
+          "discordantMates": {
+            "type": "integer",
+            "description": "Spanning fragments without a junction read."
+          },
+          "totalSupport": {
+            "type": "integer",
+            "description": "Junction reads plus discordant mates."
+          },
+          "readingFrame": {
+            "type": "string",
+            "description": "Reading-frame name: InFrame, OutOfFrame, Unknown or StopCodon."
+          },
+          "isReadThrough": {
+            "type": "boolean",
+            "description": "Whether the call is a read-through transcript (default false)."
+          }
+        },
+        "required": [
+          "gene5Prime",
+          "gene3Prime",
+          "junctionReads",
+          "discordantMates",
+          "totalSupport",
+          "readingFrame"
+        ],
+        "description": "The called fusion; its partner genes, order and read-through flag determine the designation."
+      },
+      "knownFusions": {
+        "type": "object",
+        "description": "The caller's catalogue: each key an HGNC designation such as \"EML4::ALK\", each value its annotation."
+      },
+      "orientationAmbiguous": {
+        "type": "boolean",
+        "default": false,
+        "description": "true: the sequencing could not resolve which partner is 5', so the reciprocal designation is tried as well and a match there is reported as reciprocal. false (default): the orientation is trusted."
+      }
+    },
+    "required": [
+      "fusion",
+      "knownFusions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "designation": {
+        "type": "string",
+        "description": "The HGNC designation of the call."
+      },
+      "isKnown": {
+        "type": "boolean",
+        "description": "Whether the designation is in the supplied catalogue."
+      },
+      "annotation": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The catalogue annotation, or null when there is no match."
+      },
+      "isReciprocalMatch": {
+        "type": "boolean",
+        "description": "Whether the match was found only under the reciprocal orientation."
+      }
+    },
+    "required": [
+      "designation",
+      "isKnown",
+      "annotation",
+      "isReciprocalMatch"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The call or the catalogue is missing, a partner gene symbol is empty, or a read count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown reading-frame name; the allowed names are listed in the message."
+    }
+  ],
+  "examples": [
+    {
+      "name": "EML4::ALK is in the catalogue",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "junctionReads": 5,
+          "discordantMates": 4,
+          "totalSupport": 9,
+          "readingFrame": "InFrame"
+        },
+        "knownFusions": {
+          "EML4::ALK": "NSCLC driver"
+        }
+      },
+      "output": {
+        "designation": "EML4::ALK",
+        "isKnown": true,
+        "annotation": "NSCLC driver",
+        "isReciprocalMatch": false
+      }
+    },
+    {
+      "name": "The reciprocal key does not match",
+      "input": {
+        "fusion": {
+          "gene5Prime": "EML4",
+          "gene3Prime": "ALK",
+          "junctionReads": 5,
+          "discordantMates": 4,
+          "totalSupport": 9,
+          "readingFrame": "InFrame"
+        },
+        "knownFusions": {
+          "ALK::EML4": "reciprocal"
+        }
+      },
+      "output": {
+        "designation": "EML4::ALK",
+        "isKnown": false,
+        "annotation": null,
+        "isReciprocalMatch": false
+      }
+    }
+  ]
+}

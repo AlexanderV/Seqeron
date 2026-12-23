@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ctdna_mean_vaf",
+  "title": "Oncology — ctDNA Mean VAF",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CtDnaMeanVaf",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Unweighted mean plasma variant allele fraction of the tracked reporters: each reporter's VAF is alt reads / total reads and the mean gives every reporter the same weight, whatever its depth (Newman et al. 2014, Nature Medicine 20(5):548-554). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "tumorAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in the plasma (tumour) sample."
+            },
+            "tumorTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in the plasma (tumour) sample."
+            },
+            "normalAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in the matched normal sample."
+            },
+            "normalTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in the matched normal sample."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "tumorAltReads",
+            "tumorTotalReads",
+            "normalAltReads",
+            "normalTotalReads"
+          ]
+        },
+        "description": "Plasma observations of the tracked reporters; at least one is required, the mean is undefined without one."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "meanVaf": {
+        "type": "number",
+        "description": "Mean of the per-reporter plasma variant allele fractions."
+      }
+    },
+    "required": [
+      "meanVaf"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No reporter was supplied."
+    },
+    {
+      "code": 1001,
+      "message": "An observation has more mutant reads than covering reads."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three reporters at 0.05, 0.30 and 0.01",
+      "input": {
+        "variants": [
+          {
+            "chromosome": "chr1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "tumorAltReads": 5,
+            "tumorTotalReads": 100,
+            "normalAltReads": 0,
+            "normalTotalReads": 100
+          },
+          {
+            "chromosome": "chr2",
+            "position": 200,
+            "referenceAllele": "C",
+            "alternateAllele": "G",
+            "tumorAltReads": 30,
+            "tumorTotalReads": 100,
+            "normalAltReads": 0,
+            "normalTotalReads": 100
+          },
+          {
+            "chromosome": "chr3",
+            "position": 300,
+            "referenceAllele": "G",
+            "alternateAllele": "A",
+            "tumorAltReads": 1,
+            "tumorTotalReads": 100,
+            "normalAltReads": 0,
+            "normalTotalReads": 100
+          }
+        ]
+      },
+      "output": {
+        "meanVaf": 0.12
+      }
+    }
+  ]
+}

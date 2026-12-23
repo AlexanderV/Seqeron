@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_mrd",
+  "title": "Oncology — Detect MRD",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.DetectMRD",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Minimal residual disease status of a plasma sample against a tumour-informed marker panel: the sample is Positive when at least positivityThreshold markers (default 2) reach the supporting-read cut-off (Reinert et al. 2019, JAMA Oncology 5(8):1124-1131). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tumorMarkers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Contig / chromosome identifier of the locus."
+            },
+            "position": {
+              "type": "integer",
+              "description": "1-based reference position."
+            },
+            "referenceAllele": {
+              "type": "string",
+              "description": "Reference allele."
+            },
+            "alternateAllele": {
+              "type": "string",
+              "description": "Alternate (mutant) allele."
+            },
+            "plasmaAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads in plasma (>= 0, <= plasmaTotalReads)."
+            },
+            "plasmaTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            }
+          },
+          "required": [
+            "chromosome",
+            "position",
+            "referenceAllele",
+            "alternateAllele",
+            "plasmaAltReads",
+            "plasmaTotalReads"
+          ]
+        },
+        "description": "Tracked markers with their plasma mutant and total read counts."
+      },
+      "positivityThreshold": {
+        "type": "integer",
+        "default": 2,
+        "description": "Detected markers needed for a Positive call (>= 1); library default 2."
+      },
+      "minSupportingReads": {
+        "type": "integer",
+        "default": 1,
+        "description": "Minimum plasma mutant reads for a detected locus (>= 1); library default 1."
+      },
+      "genomeEquivalents": {
+        "type": "integer",
+        "default": 0,
+        "description": "Sequenced haploid genome equivalents of the sample (>= 0), used for the Poisson detection probability; library default 0."
+      }
+    },
+    "required": [
+      "tumorMarkers"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "description": "MRD status name: Positive or Negative."
+      },
+      "detectedVariantCount": {
+        "type": "integer",
+        "description": "Markers that reached the supporting-read cut-off."
+      },
+      "trackedVariantCount": {
+        "type": "integer",
+        "description": "Markers supplied."
+      },
+      "integratedMutantAlleleFraction": {
+        "type": "number",
+        "description": "Depth-weighted mutant fraction over the panel (pooled mutant reads / pooled covering reads)."
+      },
+      "detectionProbability": {
+        "type": "number",
+        "description": "Poisson detection probability at the supplied genome equivalents; 0 when none was supplied."
+      }
+    },
+    "required": [
+      "status",
+      "detectedVariantCount",
+      "trackedVariantCount",
+      "integratedMutantAlleleFraction",
+      "detectionProbability"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Cannot assess MRD against an empty marker panel."
+    },
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "The positivity threshold or the minimum supporting reads is below 1, or the genome equivalents are negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two of three markers detected",
+      "input": {
+        "tumorMarkers": [
+          {
+            "chromosome": "chr1",
+            "position": 100,
+            "referenceAllele": "A",
+            "alternateAllele": "T",
+            "plasmaAltReads": 5,
+            "plasmaTotalReads": 10000
+          },
+          {
+            "chromosome": "chr2",
+            "position": 200,
+            "referenceAllele": "C",
+            "alternateAllele": "G",
+            "plasmaAltReads": 4,
+            "plasmaTotalReads": 10000
+          },
+          {
+            "chromosome": "chr3",
+            "position": 300,
+            "referenceAllele": "G",
+            "alternateAllele": "A",
+            "plasmaAltReads": 0,
+            "plasmaTotalReads": 10000
+          }
+        ]
+      },
+      "output": {
+        "status": "Positive",
+        "detectedVariantCount": 2,
+        "trackedVariantCount": 3,
+        "integratedMutantAlleleFraction": 0.0003,
+        "detectionProbability": 0.0
+      }
+    }
+  ]
+}

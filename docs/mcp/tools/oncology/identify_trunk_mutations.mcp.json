@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_trunk_mutations",
+  "title": "Oncology — Identify Trunk Mutations",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IdentifyTrunkMutations",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Trunk clusters of a clonal phylogeny: the unbranched path from the germline root down to the first cluster that splits, i.e. the mutations every tumour cell carries (Popic et al. 2015, Genome Biology 16:91; Gerlinger et al. 2012, NEJM 366(10):883-892). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "phylogeny": {
+        "type": "object",
+        "properties": {
+          "rootId": {
+            "type": "integer",
+            "description": "Id of the germline (normal) root node, which is no cluster of its own."
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Cluster identifier, distinct within a tree and different from the root id."
+                },
+                "ccfPerSample": {
+                  "type": "array",
+                  "description": "Cancer cell fraction in each sample, in [0, 1]; one value per sample.",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "ccfPerSample"
+              ]
+            },
+            "description": "The mutation clusters of the tree."
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "parentId": {
+                  "type": "integer",
+                  "description": "Cluster id of the parent, or the root id."
+                },
+                "childId": {
+                  "type": "integer",
+                  "description": "Cluster id of the child."
+                }
+              },
+              "required": [
+                "parentId",
+                "childId"
+              ]
+            },
+            "description": "The parent-to-child edges of the tree."
+          },
+          "sampleCount": {
+            "type": "integer",
+            "description": "Samples each cluster carries a cancer cell fraction for."
+          },
+          "tolerance": {
+            "type": "number",
+            "description": "The LICHeE error margin the tree was built with."
+          },
+          "errorScore": {
+            "type": "number",
+            "description": "LICHeE error score of the tree; 0 when every sum rule holds without the margin."
+          },
+          "validTreeCount": {
+            "type": "integer",
+            "description": "Valid spanning trees the LICHeE search found; 0 when the search was not run."
+          },
+          "usedCompleteNetwork": {
+            "type": "boolean",
+            "description": "Whether LICHeE fell back to the complete constraint network (ALL_EDGES)."
+          },
+          "removedClusterIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Ids of the clusters LICHeE removed as not robust."
+          }
+        },
+        "required": [
+          "rootId",
+          "clusters",
+          "edges",
+          "sampleCount"
+        ],
+        "description": "A clonal phylogeny, e.g. the result of reconstruct_phylogeny."
+      }
+    },
+    "required": [
+      "phylogeny"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "clusterIds": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Ids of the trunk clusters, from the root downwards."
+      }
+    },
+    "required": [
+      "clusterIds"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The phylogeny is missing, a cluster id repeats, or an edge names a cluster the tree does not hold."
+    },
+    {
+      "code": 1001,
+      "message": "A cancer cell fraction is outside [0, 1], or the clusters do not all carry the same number of samples."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One truncal cluster above two branches",
+      "input": {
+        "phylogeny": {
+          "rootId": 0,
+          "clusters": [
+            {
+              "id": 1,
+              "ccfPerSample": [
+                1.0,
+                1.0
+              ]
+            },
+            {
+              "id": 2,
+              "ccfPerSample": [
+                0.6,
+                0.0
+              ]
+            },
+            {
+              "id": 3,
+              "ccfPerSample": [
+                0.0,
+                0.7
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "parentId": 0,
+              "childId": 1
+            },
+            {
+              "parentId": 1,
+              "childId": 2
+            },
+            {
+              "parentId": 1,
+              "childId": 3
+            }
+          ],
+          "sampleCount": 2
+        }
+      },
+      "output": {
+        "clusterIds": [
+          1
+        ]
+      }
+    }
+  ]
+}

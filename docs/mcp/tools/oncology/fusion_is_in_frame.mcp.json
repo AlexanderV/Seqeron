@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fusion_is_in_frame",
+  "title": "Oncology — Fusion Is In Frame",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IsInFrame",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Whether a fusion junction preserves the reading frame: the 5' coding length minus the 3' coding-start phase must be a whole number of codons (AGFusion model.py; Murphy and Elemento 2016). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fivePrimeCodingBases": {
+        "type": "integer",
+        "description": "Coding bases the 5' partner contributes upstream of the breakpoint (>= 0)."
+      },
+      "threePrimeStartPhase": {
+        "type": "integer",
+        "description": "Coding-start phase of the 3' partner: 0, 1 or 2."
+      }
+    },
+    "required": [
+      "fivePrimeCodingBases",
+      "threePrimeStartPhase"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isInFrame": {
+        "type": "boolean",
+        "description": "Whether the junction preserves the reading frame."
+      }
+    },
+    "required": [
+      "isInFrame"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The 5' coding-base count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "A coding-start phase is a codon offset of 0, 1 or 2."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Nine coding bases at phase 0 (in frame)",
+      "input": {
+        "fivePrimeCodingBases": 9,
+        "threePrimeStartPhase": 0
+      },
+      "output": {
+        "isInFrame": true
+      }
+    },
+    {
+      "name": "Ten coding bases at phase 0 (out of frame)",
+      "input": {
+        "fivePrimeCodingBases": 10,
+        "threePrimeStartPhase": 0
+      },
+      "output": {
+        "isInFrame": false
+      }
+    }
+  ]
+}

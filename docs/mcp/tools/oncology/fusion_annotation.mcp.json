@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fusion_annotation",
+  "title": "Oncology — Fusion Annotation",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.GetFusionAnnotation",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "HGNC designation of a gene fusion, e.g. BCR::ABL1: the 5' partner comes first and the order is part of the identity, while a read-through transcript keeps the hyphen form (Bruford et al. 2021, Leukemia 35(11):3040-3043). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "gene5Prime": {
+        "type": "string",
+        "description": "5' (upstream) partner gene symbol; non-empty."
+      },
+      "gene3Prime": {
+        "type": "string",
+        "description": "3' (downstream) partner gene symbol; non-empty."
+      },
+      "isReadThrough": {
+        "type": "boolean",
+        "default": false,
+        "description": "true: the transcript is a read-through, so the hyphen designation is used (INS-IGF2); false (default): a fusion gene, designated with a double colon."
+      }
+    },
+    "required": [
+      "gene5Prime",
+      "gene3Prime"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "designation": {
+        "type": "string",
+        "description": "The HGNC fusion designation, e.g. BCR::ABL1."
+      }
+    },
+    "required": [
+      "designation"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A partner gene symbol is null, empty or whitespace."
+    }
+  ],
+  "examples": [
+    {
+      "name": "BCR::ABL1",
+      "input": {
+        "gene5Prime": "BCR",
+        "gene3Prime": "ABL1"
+      },
+      "output": {
+        "designation": "BCR::ABL1"
+      }
+    },
+    {
+      "name": "The reciprocal orientation is a different designation",
+      "input": {
+        "gene5Prime": "ABL1",
+        "gene3Prime": "BCR"
+      },
+      "output": {
+        "designation": "ABL1::BCR"
+      }
+    }
+  ]
+}

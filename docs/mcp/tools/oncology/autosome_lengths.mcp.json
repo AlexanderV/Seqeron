@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "autosome_lengths",
+  "title": "Oncology — Autosome Lengths",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.GetAutosomeLengths",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Reference lengths of the autosomes 1 to 22, in chromosome order, for GRCh38 or GRCh37 (NCBI / Genome Reference Consortium assembly reports). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genome": {
+        "type": "string",
+        "enum": [
+          "GRCh38",
+          "GRCh37"
+        ],
+        "description": "Reference assembly, case-insensitive: GRCh38 or GRCh37."
+      }
+    },
+    "required": [
+      "genome"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "lengths": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "The 22 autosome lengths in base pairs, in chromosome order 1 to 22."
+      }
+    },
+    "required": [
+      "lengths"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown reference assembly; the allowed names are listed in the message."
+    }
+  ],
+  "examples": [
+    {
+      "name": "GRCh38 autosomes",
+      "input": {
+        "genome": "GRCh38"
+      },
+      "output": {
+        "lengths": [
+          248956422,
+          242193529,
+          198295559,
+          190214555,
+          181538259,
+          170805979,
+          159345973,
+          145138636,
+          138394717,
+          133797422,
+          135086622,
+          133275309,
+          114364328,
+          107043718,
+          101991189,
+          90338345,
+          83257441,
+          80373285,
+          58617616,
+          64444167,
+          46709983,
+          50818468
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "autosomal_genome_length",
+  "title": "Oncology — Autosomal Genome Length",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.GetAutosomalGenomeLength",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Total length of the autosomes 1 to 22 of the named assembly, the denominator of a genome-wide ploidy average (NCBI / Genome Reference Consortium assembly reports). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genome": {
+        "type": "string",
+        "enum": [
+          "GRCh38",
+          "GRCh37"
+        ],
+        "description": "Reference assembly, case-insensitive: GRCh38 or GRCh37."
+      }
+    },
+    "required": [
+      "genome"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "Total autosomal length in base pairs."
+      }
+    },
+    "required": [
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown reference assembly; the allowed names are listed in the message."
+    }
+  ],
+  "examples": [
+    {
+      "name": "GRCh38",
+      "input": {
+        "genome": "GRCh38"
+      },
+      "output": {
+        "length": 2875001522
+      }
+    },
+    {
+      "name": "GRCh37",
+      "input": {
+        "genome": "GRCh37"
+      },
+      "output": {
+        "length": 2881033286
+      }
+    }
+  ]
+}

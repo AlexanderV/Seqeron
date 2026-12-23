@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "log2_ratio_to_copy_number",
+  "title": "Oncology — Log2 Ratio to Copy Number",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.Log2RatioToCopyNumber",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Convert a segment's log2 copy-ratio into an absolute copy number: ploidy x 2^log2, or the purity-corrected form when a tumour purity is supplied (Talevich et al. 2016, PLoS Computational Biology 12(4):e1004873, CNVkit). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "log2Ratio": {
+        "type": "number",
+        "description": "Mean log2 copy-ratio of the segment (finite)."
+      },
+      "ploidy": {
+        "type": "number",
+        "default": 2.0,
+        "description": "Reference ploidy of the sample (> 0); library default 2.0."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Optional tumour purity in (0, 1]; omit for the uncorrected conversion."
+      }
+    },
+    "required": [
+      "log2Ratio"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "absoluteCopyNumber": {
+        "type": "number",
+        "description": "The continuous absolute copy number of the segment."
+      }
+    },
+    "required": [
+      "absoluteCopyNumber"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The log2 ratio is not finite."
+    },
+    {
+      "code": 1001,
+      "message": "The ploidy is not positive, or the purity is outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A log2 ratio of 1.0 in a diploid sample",
+      "input": {
+        "log2Ratio": 1.0,
+        "ploidy": 2
+      },
+      "output": {
+        "absoluteCopyNumber": 4.0
+      }
+    },
+    {
+      "name": "A neutral segment",
+      "input": {
+        "log2Ratio": 0.0,
+        "ploidy": 2
+      },
+      "output": {
+        "absoluteCopyNumber": 2.0
+      }
+    },
+    {
+      "name": "A single-copy loss",
+      "input": {
+        "log2Ratio": -1.0,
+        "ploidy": 2
+      },
+      "output": {
+        "absoluteCopyNumber": 1.0
+      }
+    }
+  ]
+}

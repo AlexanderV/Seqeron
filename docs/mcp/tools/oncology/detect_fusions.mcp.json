@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_fusions",
+  "title": "Oncology — Detect Fusions",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.DetectFusions",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs",
+  "description": "Select the fusion candidates that pass the STAR-Fusion support thresholds: enough junction reads and total fragments, and, when there is no junction read at all, enough spanning fragments on their own (Haas et al. 2019, Genome Biology 20:213). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "candidates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene5Prime": {
+              "type": "string",
+              "description": "5' (upstream) partner gene symbol; non-empty."
+            },
+            "gene3Prime": {
+              "type": "string",
+              "description": "3' (downstream) partner gene symbol; non-empty."
+            },
+            "splitReads5Prime": {
+              "type": "integer",
+              "description": "Arriba split_reads1: split reads anchored in the 5' partner (>= 0)."
+            },
+            "splitReads3Prime": {
+              "type": "integer",
+              "description": "Arriba split_reads2: split reads anchored in the 3' partner (>= 0)."
+            },
+            "discordantMates": {
+              "type": "integer",
+              "description": "Arriba discordant_mates: spanning fragments without a junction read (>= 0)."
+            }
+          },
+          "required": [
+            "gene5Prime",
+            "gene3Prime",
+            "splitReads5Prime",
+            "splitReads3Prime",
+            "discordantMates"
+          ]
+        },
+        "description": "The fusion candidates with their partner genes and supporting-read counts."
+      },
+      "minJunctionReads": {
+        "type": "integer",
+        "default": 1,
+        "description": "Junction (split) reads a call needs (>= 0); library default 1 (STAR-Fusion MIN_JUNCTION_READS)."
+      },
+      "minSumFrags": {
+        "type": "integer",
+        "default": 2,
+        "description": "Total supporting fragments a call needs (>= 0); library default 2 (STAR-Fusion MIN_SUM_FRAGS)."
+      },
+      "minSpanningFragsOnly": {
+        "type": "integer",
+        "default": 5,
+        "description": "Spanning fragments a call with no junction read needs (>= 0); library default 5 (STAR-Fusion MIN_SPANNING_FRAGS_ONLY)."
+      }
+    },
+    "required": [
+      "candidates"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene5Prime": {
+              "type": "string",
+              "description": "5' partner gene symbol."
+            },
+            "gene3Prime": {
+              "type": "string",
+              "description": "3' partner gene symbol."
+            },
+            "junctionReads": {
+              "type": "integer",
+              "description": "Junction (split) reads: split_reads1 + split_reads2."
+            },
+            "discordantMates": {
+              "type": "integer",
+              "description": "Spanning fragments without a junction read."
+            },
+            "totalSupport": {
+              "type": "integer",
+              "description": "Junction reads plus discordant mates."
+            },
+            "readingFrame": {
+              "type": "string",
+              "description": "Reading-frame name: InFrame, OutOfFrame, Unknown or StopCodon."
+            },
+            "isReadThrough": {
+              "type": "boolean",
+              "description": "Whether the call is a read-through transcript."
+            }
+          },
+          "required": [
+            "gene5Prime",
+            "gene3Prime",
+            "junctionReads",
+            "discordantMates",
+            "totalSupport",
+            "readingFrame",
+            "isReadThrough"
+          ]
+        },
+        "description": "The candidates that pass the detection thresholds, in input order."
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A threshold is negative, a partner gene symbol is empty, or a supporting-read count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "The candidate list is missing."
+    }
+  ],
+  "examples": [
+    {
+      "name": "EML4::ALK detected, NCOA4::RET rejected",
+      "input": {
+        "candidates": [
+          {
+            "gene5Prime": "EML4",
+            "gene3Prime": "ALK",
+            "splitReads5Prime": 3,
+            "splitReads3Prime": 2,
+            "discordantMates": 4
+          },
+          {
+            "gene5Prime": "NCOA4",
+            "gene3Prime": "RET",
+            "splitReads5Prime": 0,
+            "splitReads3Prime": 0,
+            "discordantMates": 4
+          }
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "gene5Prime": "EML4",
+            "gene3Prime": "ALK",
+            "junctionReads": 5,
+            "discordantMates": 4,
+            "totalSupport": 9,
+            "readingFrame": "Unknown",
+            "isReadThrough": false
+          }
+        ]
+      }
+    }
+  ]
+}

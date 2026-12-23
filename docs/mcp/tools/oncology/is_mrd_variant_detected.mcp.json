@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "is_mrd_variant_detected",
+  "title": "Oncology — Is MRD Variant Detected",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IsVariantDetected",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Whether one tracked marker counts as detected in plasma: its mutant read count must reach minSupportingReads, by default a single read (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "marker": {
+        "type": "object",
+        "properties": {
+          "chromosome": {
+            "type": "string",
+            "description": "Contig / chromosome identifier of the locus."
+          },
+          "position": {
+            "type": "integer",
+            "description": "1-based reference position."
+          },
+          "referenceAllele": {
+            "type": "string",
+            "description": "Reference allele."
+          },
+          "alternateAllele": {
+            "type": "string",
+            "description": "Alternate (mutant) allele."
+          },
+          "plasmaAltReads": {
+            "type": "integer",
+            "description": "Mutant supporting reads in plasma (>= 0, <= plasmaTotalReads)."
+          },
+          "plasmaTotalReads": {
+            "type": "integer",
+            "description": "Total covering reads in plasma (>= 0)."
+          }
+        },
+        "required": [
+          "chromosome",
+          "position",
+          "referenceAllele",
+          "alternateAllele",
+          "plasmaAltReads",
+          "plasmaTotalReads"
+        ],
+        "description": "The tracked marker with its plasma mutant and total read counts."
+      },
+      "minSupportingReads": {
+        "type": "integer",
+        "default": 1,
+        "description": "Minimum plasma mutant reads for a detected locus (>= 1); library default 1."
+      }
+    },
+    "required": [
+      "marker"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isDetected": {
+        "type": "boolean",
+        "description": "Whether the marker reaches the supporting-read cut-off."
+      }
+    },
+    "required": [
+      "isDetected"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "The minimum supporting reads is below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A single mutant read at the default cut-off",
+      "input": {
+        "marker": {
+          "chromosome": "chr1",
+          "position": 100,
+          "referenceAllele": "A",
+          "alternateAllele": "T",
+          "plasmaAltReads": 1,
+          "plasmaTotalReads": 200
+        }
+      },
+      "output": {
+        "isDetected": true
+      }
+    },
+    {
+      "name": "Two reads against a cut-off of three",
+      "input": {
+        "marker": {
+          "chromosome": "chr1",
+          "position": 100,
+          "referenceAllele": "A",
+          "alternateAllele": "T",
+          "plasmaAltReads": 2,
+          "plasmaTotalReads": 200
+        },
+        "minSupportingReads": 3
+      },
+      "output": {
+        "isDetected": false
+      }
+    }
+  ]
+}

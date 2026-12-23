@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "exclude_sample_mutant_molecules",
+  "title": "Oncology — Exclude Sample Mutant Molecules",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ExcludeSampleMutantMolecules",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Remove a sample's own mutant molecules from the pooled mutant fragment-size distribution, so the size profile used to score that sample is built from the other samples only (INVAR2 leave-one-out size profile; Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pooledMutantCounts": {
+        "type": "object",
+        "description": "Mutant molecule counts per fragment length (bp) pooled over all samples, this one included; counts are >= 0."
+      },
+      "sampleMolecules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "isMutant": {
+              "type": "boolean",
+              "description": "Whether the molecule supports the tumour (alternate) allele."
+            },
+            "fragmentLength": {
+              "type": "integer",
+              "description": "cfDNA fragment length in bp (>= 0), inside the size window of the profile."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth behind the background rate (INVAR BACKGROUND_DP); 0 = not known."
+            }
+          },
+          "required": [
+            "isMutant",
+            "fragmentLength",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "The (filtered) molecules of the sample under test; only the mutant ones are subtracted."
+      }
+    },
+    "required": [
+      "pooledMutantCounts",
+      "sampleMolecules"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "counts": {
+        "type": "object",
+        "description": "The pooled counts with the sample's mutant molecules removed."
+      }
+    },
+    "required": [
+      "counts"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A fragment-length count is negative, or the subtraction would drive a count below zero."
+    },
+    {
+      "code": 1001,
+      "message": "A background error rate is outside [0, 1), or a tumour allele fraction is outside [0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ten 120 bp and two 170 bp mutant molecules removed",
+      "input": {
+        "pooledMutantCounts": {
+          "120": 25,
+          "170": 1,
+          "180": 7
+        },
+        "sampleMolecules": [
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          }
+        ]
+      },
+      "output": {
+        "counts": {
+          "120": 15,
+          "170": 0,
+          "180": 7
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_copy_numbers",
+  "title": "Oncology — Classify Copy Numbers",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ClassifyCopyNumbers",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Classify segment log2 ratios into absolute and integer copy numbers and a named state (DeepDeletion, Loss, Neutral, Gain or Amplification), using the CNVkit threshold ladder by default (Talevich et al. 2016, PLoS Computational Biology 12(4):e1004873). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "log2Ratios": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Mean log2 copy-ratios of the segments; every value must be a finite measurement."
+      },
+      "thresholds": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Ascending log2 thresholds; omit for the CNVkit ladder -1.1, -0.25, 0.2, 0.7."
+      },
+      "ploidy": {
+        "type": "number",
+        "default": 2.0,
+        "description": "Reference ploidy of the sample (> 0); library default 2.0."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Optional tumour purity in (0, 1]; omit for the uncorrected calls."
+      }
+    },
+    "required": [
+      "log2Ratios"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "log2Ratio": {
+              "type": "number",
+              "description": "The input log2 ratio."
+            },
+            "absoluteCopyNumber": {
+              "type": "number",
+              "description": "The continuous absolute copy number."
+            },
+            "integerCopyNumber": {
+              "type": "integer",
+              "description": "The integer copy-number state."
+            },
+            "state": {
+              "type": "string",
+              "description": "State name: DeepDeletion, Loss, Neutral, Gain or Amplification."
+            }
+          },
+          "required": [
+            "log2Ratio",
+            "absoluteCopyNumber",
+            "integerCopyNumber",
+            "state"
+          ]
+        },
+        "description": "One call per input ratio, in input order."
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A log2 ratio or a threshold is not finite, or the thresholds are not ascending."
+    },
+    {
+      "code": 1001,
+      "message": "The ploidy is not positive, or the purity is outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A deletion, a loss, a neutral segment and a gain",
+      "input": {
+        "log2Ratios": [
+          -2.0,
+          -1.0,
+          0.0,
+          0.5849625
+        ]
+      },
+      "output": {
+        "calls": [
+          {
+            "log2Ratio": -2.0,
+            "absoluteCopyNumber": 0.5,
+            "integerCopyNumber": 0,
+            "state": "DeepDeletion"
+          },
+          {
+            "log2Ratio": -1.0,
+            "absoluteCopyNumber": 1.0,
+            "integerCopyNumber": 1,
+            "state": "Loss"
+          },
+          {
+            "log2Ratio": 0.0,
+            "absoluteCopyNumber": 2.0,
+            "integerCopyNumber": 2,
+            "state": "Neutral"
+          },
+          {
+            "log2Ratio": 0.5849625,
+            "absoluteCopyNumber": 2.999999998500398,
+            "integerCopyNumber": 3,
+            "state": "Gain"
+          }
+        ]
+      }
+    }
+  ]
+}

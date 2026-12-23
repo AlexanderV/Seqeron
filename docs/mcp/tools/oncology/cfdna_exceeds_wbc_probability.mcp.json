@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "cfdna_exceeds_wbc_probability",
+  "title": "Oncology — cfDNA Exceeds WBC Probability",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CfDnaExceedsWbcProbability",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Posterior probability that a variant's plasma allele fraction exceeds the white-blood-cell one by the model's fold factor, the joint-model statistic behind the WBC-matched calls (Razavi et al. 2019, Nature Medicine 25(12):1928-1937). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cfDnaAltReads": {
+        "type": "integer",
+        "description": "Mutant reads in plasma (>= 0, <= cfDnaDepth)."
+      },
+      "cfDnaDepth": {
+        "type": "integer",
+        "description": "Total covering reads in plasma (>= 0)."
+      },
+      "wbcAltReads": {
+        "type": "integer",
+        "description": "Mutant reads in the matched white-blood-cell sample (>= 0, <= wbcDepth)."
+      },
+      "wbcDepth": {
+        "type": "integer",
+        "description": "Total covering reads in the matched white-blood-cell sample (>= 0)."
+      },
+      "cfDnaOriginModel": {
+        "type": "string",
+        "enum": [
+          "breast_prostate",
+          "lung"
+        ],
+        "description": "Origin-model preset, case-insensitive: breast_prostate (library default, fold 1.9) or lung (fold 1.7)."
+      }
+    },
+    "required": [
+      "cfDnaAltReads",
+      "cfDnaDepth",
+      "wbcAltReads",
+      "wbcDepth"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "probability": {
+        "type": "number",
+        "description": "Posterior probability that the plasma allele fraction exceeds the blood's by the model's fold factor."
+      }
+    },
+    "required": [
+      "probability"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads, or a count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown cfDNA origin model; allowed names: breast_prostate, lung."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Plasma 20/4000 against blood 6/4000, lung preset",
+      "input": {
+        "cfDnaAltReads": 20,
+        "cfDnaDepth": 4000,
+        "wbcAltReads": 6,
+        "wbcDepth": 4000,
+        "cfDnaOriginModel": "lung"
+      },
+      "output": {
+        "probability": 0.920591872356
+      }
+    },
+    {
+      "name": "A single plasma read",
+      "input": {
+        "cfDnaAltReads": 1,
+        "cfDnaDepth": 300,
+        "wbcAltReads": 0,
+        "wbcDepth": 0
+      },
+      "output": {
+        "probability": 0.00350877193
+      }
+    }
+  ]
+}

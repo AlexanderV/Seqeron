@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "infer_subclones",
+  "title": "Oncology — Infer Subclones",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.InferSubclones",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Clone richness of a CCF clustering: the number of distinct clusters mutations were actually assigned to, which can be fewer than the clusters that were fitted (Roth et al. 2014, Nature Methods 11(4):396-398). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ccfClusters": {
+        "type": "object",
+        "properties": {
+          "centroids": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Cluster centroids, in cluster-index order."
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Cluster index of each input value, in input order."
+          },
+          "clonalClusterIndex": {
+            "type": "integer",
+            "description": "Index of the cluster with the highest centroid, i.e. the clonal cluster."
+          }
+        },
+        "required": [
+          "centroids",
+          "assignments",
+          "clonalClusterIndex"
+        ],
+        "description": "A CCF clustering, e.g. the result of cluster_ccf_values."
+      }
+    },
+    "required": [
+      "ccfClusters"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "subcloneCount": {
+        "type": "integer",
+        "description": "Distinct clusters the mutations were assigned to."
+      }
+    },
+    "required": [
+      "subcloneCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The clustering is missing, or an assignment names a cluster the centroid list does not hold."
+    },
+    {
+      "code": 1001,
+      "message": "A centroid is not finite, or is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three occupied clusters",
+      "input": {
+        "ccfClusters": {
+          "centroids": [
+            0.2,
+            0.5,
+            0.9
+          ],
+          "assignments": [
+            0,
+            1,
+            2
+          ],
+          "clonalClusterIndex": 2
+        }
+      },
+      "output": {
+        "subcloneCount": 3
+      }
+    },
+    {
+      "name": "An empty cluster does not count",
+      "input": {
+        "ccfClusters": {
+          "centroids": [
+            0.2,
+            0.5,
+            0.9
+          ],
+          "assignments": [
+            0,
+            0,
+            2
+          ],
+          "clonalClusterIndex": 2
+        }
+      },
+      "output": {
+        "subcloneCount": 2
+      }
+    }
+  ]
+}

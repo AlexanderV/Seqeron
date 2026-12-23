@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "passes_both_strands_filter",
+  "title": "Oncology — Both-Strands Filter",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.PassesBothStrandsFilter",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR BOTH_STRANDS.PASS filter: a locus with mutant reads must carry them on both strands, since one-sided support is the signature of a strand-specific artefact; a locus with no mutant read passes trivially (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "altForwardReads": {
+        "type": "integer",
+        "description": "Mutant reads on the forward strand (>= 0)."
+      },
+      "altReverseReads": {
+        "type": "integer",
+        "description": "Mutant reads on the reverse strand (>= 0)."
+      }
+    },
+    "required": [
+      "altForwardReads",
+      "altReverseReads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "passesFilter": {
+        "type": "boolean",
+        "description": "INVAR BOTH_STRANDS.PASS verdict."
+      }
+    },
+    "required": [
+      "passesFilter"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A count cannot be negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Support on both strands",
+      "input": {
+        "altForwardReads": 3,
+        "altReverseReads": 2
+      },
+      "output": {
+        "passesFilter": true
+      }
+    },
+    {
+      "name": "Forward-only support",
+      "input": {
+        "altForwardReads": 3,
+        "altReverseReads": 0
+      },
+      "output": {
+        "passesFilter": false
+      }
+    },
+    {
+      "name": "No mutant read at all",
+      "input": {
+        "altForwardReads": 0,
+        "altReverseReads": 0
+      },
+      "output": {
+        "passesFilter": true
+      }
+    }
+  ]
+}

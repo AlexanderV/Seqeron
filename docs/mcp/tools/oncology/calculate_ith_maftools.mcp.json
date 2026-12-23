@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_ith_maftools",
+  "title": "Oncology — Calculate ITH (MATH)",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.CalculateITHMaftools",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Intratumour heterogeneity as the unfiltered maftools MATH score of a distribution: 100 x 1.4826 x MAD / median, with no allele-fraction cut-off and no minimum mutation count (Mroz and Rocco 2013, Oral Oncology 49(3):211-215; maftools math.score). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ccfDistribution": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "The distribution to score (variant allele fractions or cancer cell fractions), each in [0, 1]; at least one value, the score is undefined without one."
+      }
+    },
+    "required": [
+      "ccfDistribution"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mathScore": {
+        "type": "number",
+        "description": "100 x 1.4826 x MAD / median of the distribution."
+      }
+    },
+    "required": [
+      "mathScore"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The distribution is empty."
+    },
+    {
+      "code": 1001,
+      "message": "A value is outside [0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Five evenly spaced allele fractions",
+      "input": {
+        "ccfDistribution": [
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5
+        ]
+      },
+      "output": {
+        "mathScore": 49.420000000000016
+      }
+    },
+    {
+      "name": "A distribution with no spread scores 0",
+      "input": {
+        "ccfDistribution": [
+          0.3,
+          0.3,
+          0.3
+        ]
+      },
+      "output": {
+        "mathScore": 0.0
+      }
+    }
+  ]
+}

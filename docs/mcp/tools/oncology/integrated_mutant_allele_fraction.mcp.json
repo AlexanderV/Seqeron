@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "integrated_mutant_allele_fraction",
+  "title": "Oncology — Integrated Mutant Allele Fraction",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IntegratedMutantAlleleFraction",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 integrated mutant allele fraction (IMAFv2): the depth-weighted plasma mutant fraction of the tracked loci with the per-locus background error rate subtracted and the tumour allele fractions divided out (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "plasmaAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads observed in plasma (>= 0, <= plasmaTotalReads)."
+            },
+            "plasmaTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction TUMOUR_AF of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate e, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth the background rate was estimated from (INVAR BACKGROUND_DP); 0 = not known."
+            },
+            "mutationContext": {
+              "type": "string",
+              "description": "Mutation class and trinucleotide context pooled by IMAFv2; omit for a group of its own."
+            },
+            "locusNoisePass": {
+              "type": "boolean",
+              "description": "INVAR LOCUS_NOISE.PASS; default true."
+            },
+            "bothStrandsPass": {
+              "type": "boolean",
+              "description": "INVAR BOTH_STRANDS.PASS; default true."
+            },
+            "outlierPass": {
+              "type": "boolean",
+              "description": "INVAR OUTLIER.PASS; default true."
+            }
+          },
+          "required": [
+            "plasmaAltReads",
+            "plasmaTotalReads",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "Tracked patient-specific loci with plasma reads, tumour allele fraction and background error rate."
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "integratedMutantAlleleFraction": {
+        "type": "number",
+        "description": "The IMAFv2 estimate of the sample."
+      }
+    },
+    "required": [
+      "integratedMutantAlleleFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "A fraction in [0, 1] is required, or a background error rate must be a finite value in [0, 1)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two loci at 5 % and 2 % plasma signal",
+      "input": {
+        "loci": [
+          {
+            "plasmaAltReads": 50,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.5,
+            "backgroundErrorRate": 0.01
+          },
+          {
+            "plasmaAltReads": 20,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.5,
+            "backgroundErrorRate": 0.01
+          }
+        ]
+      },
+      "output": {
+        "integratedMutantAlleleFraction": 0.025
+      }
+    }
+  ]
+}

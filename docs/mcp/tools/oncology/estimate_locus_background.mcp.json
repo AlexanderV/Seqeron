@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_locus_background",
+  "title": "Oncology — Estimate INVAR Locus Background",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.EstimateLocusBackground",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR locus background: the background error rate of one tracked locus is pooled over the control samples, and the locus is called noisy when more than controlProportion of them carry signal or the pooled rate exceeds the ceiling (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "controlObservations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "controlSampleId": {
+              "type": "string",
+              "description": "Identifier of the control sample (non-empty)."
+            },
+            "altForwardReads": {
+              "type": "integer",
+              "description": "Mutant reads on the forward strand (>= 0)."
+            },
+            "altReverseReads": {
+              "type": "integer",
+              "description": "Mutant reads on the reverse strand (>= 0)."
+            },
+            "totalReads": {
+              "type": "integer",
+              "description": "Total covering reads (>= the mutant reads)."
+            }
+          },
+          "required": [
+            "controlSampleId",
+            "altForwardReads",
+            "altReverseReads",
+            "totalReads"
+          ]
+        },
+        "description": "One observation per control sample at this locus; at least one is required and each must name its sample."
+      },
+      "controlProportion": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Share of control samples that may carry signal before the locus is called noisy, in (0, 1]; library default 0.1."
+      },
+      "maxBackgroundAlleleFrequency": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Pooled background allele frequency that still passes, in (0, 1]; library default 0.01."
+      }
+    },
+    "required": [
+      "controlObservations"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "backgroundErrorRate": {
+        "type": "number",
+        "description": "Pooled mutant reads over pooled depth of the control cohort."
+      },
+      "controlSampleCount": {
+        "type": "integer",
+        "description": "Control samples behind the estimate."
+      },
+      "controlSamplesWithSignal": {
+        "type": "integer",
+        "description": "Control samples that carry at least one mutant read."
+      },
+      "locusNoisePass": {
+        "type": "boolean",
+        "description": "INVAR LOCUS_NOISE.PASS verdict of the locus."
+      },
+      "backgroundDepth": {
+        "type": "integer",
+        "description": "Pooled depth the rate was estimated from (INVAR BACKGROUND_DP)."
+      }
+    },
+    "required": [
+      "backgroundErrorRate",
+      "controlSampleCount",
+      "controlSamplesWithSignal",
+      "locusNoisePass",
+      "backgroundDepth"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No control observation was supplied, or one does not name its sample."
+    },
+    {
+      "code": 1001,
+      "message": "A mutant-read count exceeds the covering reads, or a count is negative."
+    },
+    {
+      "code": 1001,
+      "message": "The control proportion or the background ceiling is outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One of twenty controls carries a single read",
+      "input": {
+        "controlObservations": [
+          {
+            "controlSampleId": "C0",
+            "altForwardReads": 0,
+            "altReverseReads": 1,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C1",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C2",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C3",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C4",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C5",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C6",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C7",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C8",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C9",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C10",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C11",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C12",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C13",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C14",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C15",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C16",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C17",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C18",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "controlSampleId": "C19",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          }
+        ]
+      },
+      "output": {
+        "backgroundErrorRate": 5e-05,
+        "controlSampleCount": 20,
+        "controlSamplesWithSignal": 1,
+        "locusNoisePass": true,
+        "backgroundDepth": 20000
+      }
+    }
+  ]
+}

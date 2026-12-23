@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "suppress_outlier_loci",
+  "title": "Oncology — Suppress INVAR Outlier Loci",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.SuppressOutlierLoci",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 outlier suppression: each tracked locus is tested against the pooled tumour-fraction estimate with a Bonferroni-corrected binomial test, and a locus whose signal is too high to come from that fraction is flagged as an outlier (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2 outlierSuppression.R). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "plasmaAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads observed in plasma (>= 0, <= plasmaTotalReads)."
+            },
+            "plasmaTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction TUMOUR_AF of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate e, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth the background rate was estimated from (INVAR BACKGROUND_DP); 0 = not known."
+            },
+            "mutationContext": {
+              "type": "string",
+              "description": "Mutation class and trinucleotide context pooled by IMAFv2; omit for a group of its own."
+            },
+            "locusNoisePass": {
+              "type": "boolean",
+              "description": "INVAR LOCUS_NOISE.PASS; default true."
+            },
+            "bothStrandsPass": {
+              "type": "boolean",
+              "description": "INVAR BOTH_STRANDS.PASS; default true."
+            },
+            "outlierPass": {
+              "type": "boolean",
+              "description": "INVAR OUTLIER.PASS; default true."
+            }
+          },
+          "required": [
+            "plasmaAltReads",
+            "plasmaTotalReads",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "Tracked patient-specific loci; at least one is required."
+      },
+      "outlierSuppression": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Significance level of the binomial outlier test, in (0, 1); library default 0.05."
+      },
+      "alleleFrequencyThreshold": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Allele-frequency ceiling above which a locus is not pooled into the null estimate, in (0, 1]; library default 0.01."
+      },
+      "maximumMutantReads": {
+        "type": "integer",
+        "default": 10,
+        "description": "Mutant-read ceiling above which a locus is not pooled into the null estimate (>= 0); library default 10."
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "locus": {
+              "type": "object",
+              "description": "The locus, carried through unchanged.",
+              "properties": {
+                "plasmaAltReads": {
+                  "type": "integer",
+                  "description": "Mutant supporting reads observed in plasma."
+                },
+                "plasmaTotalReads": {
+                  "type": "integer",
+                  "description": "Total covering reads in plasma."
+                },
+                "tumorAlleleFraction": {
+                  "type": "number",
+                  "description": "Tumour allele fraction of the tracked variant."
+                },
+                "backgroundErrorRate": {
+                  "type": "number",
+                  "description": "Background (non-reference) error rate."
+                },
+                "backgroundDepth": {
+                  "type": "integer",
+                  "description": "Read depth the background rate was estimated from."
+                },
+                "mutationContext": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mutation class and trinucleotide context; absent when none was given."
+                },
+                "locusNoisePass": {
+                  "type": "boolean",
+                  "description": "INVAR LOCUS_NOISE.PASS."
+                },
+                "bothStrandsPass": {
+                  "type": "boolean",
+                  "description": "INVAR BOTH_STRANDS.PASS."
+                },
+                "outlierPass": {
+                  "type": "boolean",
+                  "description": "INVAR OUTLIER.PASS."
+                }
+              },
+              "required": [
+                "plasmaAltReads",
+                "plasmaTotalReads",
+                "tumorAlleleFraction",
+                "backgroundErrorRate",
+                "backgroundDepth",
+                "locusNoisePass",
+                "bothStrandsPass",
+                "outlierPass"
+              ]
+            },
+            "isOutlier": {
+              "type": "boolean",
+              "description": "Whether the locus is flagged as an outlier."
+            },
+            "binomialTailProbability": {
+              "type": "number",
+              "description": "Bonferroni-scaled binomial tail probability of the locus's signal under the pooled null."
+            }
+          },
+          "required": [
+            "locus",
+            "isOutlier",
+            "binomialTailProbability"
+          ]
+        },
+        "description": "One verdict per input locus, in input order."
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No locus was supplied, or there are more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "The significance level is outside (0, 1), the allele-frequency threshold outside (0, 1], or the mutant-read ceiling negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Nine quiet loci and one hot locus",
+      "input": {
+        "loci": [
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 1,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 50,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          }
+        ]
+      },
+      "output": {
+        "loci": [
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 1,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": false,
+            "binomialTailProbability": 0.6323045752290356
+          },
+          {
+            "locus": {
+              "plasmaAltReads": 50,
+              "plasmaTotalReads": 1000,
+              "tumorAlleleFraction": 0.4,
+              "backgroundErrorRate": 0.001,
+              "backgroundDepth": 0,
+              "locusNoisePass": true,
+              "bothStrandsPass": true,
+              "outlierPass": true
+            },
+            "isOutlier": true,
+            "binomialTailProbability": 3.7264670792676273e-66
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_context_backgrounds",
+  "title": "Oncology — Estimate INVAR Context Backgrounds",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.EstimateContextBackgrounds",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 context background rates: off-target observations are pooled by mutation class and trinucleotide context, with reverse-complement contexts merged and strand-biased or noisy records dropped, giving one background error rate per context (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2 calculateBackgroundError). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "observations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "referenceBase": {
+              "type": "string",
+              "description": "Reference base: a single A, C, G or T."
+            },
+            "alternateBase": {
+              "type": "string",
+              "description": "Alternate base: a single A, C, G or T other than the reference; omit for a reference-only depth row."
+            },
+            "trinucleotide": {
+              "type": "string",
+              "description": "Trinucleotide context; three bases whose middle base is the reference base."
+            },
+            "altForwardReads": {
+              "type": "integer",
+              "description": "Mutant reads on the forward strand (>= 0)."
+            },
+            "altReverseReads": {
+              "type": "integer",
+              "description": "Mutant reads on the reverse strand (>= 0)."
+            },
+            "totalReads": {
+              "type": "integer",
+              "description": "Total covering reads (>= the mutant reads)."
+            },
+            "locusNoisePass": {
+              "type": "boolean",
+              "description": "INVAR LOCUS_NOISE.PASS of the record; default true."
+            }
+          },
+          "required": [
+            "referenceBase",
+            "trinucleotide",
+            "altForwardReads",
+            "altReverseReads",
+            "totalReads"
+          ]
+        },
+        "description": "Off-target observations: reference base, alternate base (omit for a reference-only depth row), trinucleotide context whose middle base is the reference base, strand-wise mutant reads and depth."
+      }
+    },
+    "required": [
+      "observations"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "backgrounds": {
+        "type": "object",
+        "description": "One entry per mutation class and trinucleotide context, keyed by the context (e.g. A[C>T]G), each with its mutationContext, mutantReads, depth and backgroundErrorRate."
+      }
+    },
+    "required": [
+      "backgrounds"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A base is not a single A, C, G or T, or the trinucleotide's middle base is not the reference base."
+    },
+    {
+      "code": 1001,
+      "message": "A mutant-read count exceeds the covering reads, or a count is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A class whose only record is strand-biased",
+      "input": {
+        "observations": [
+          {
+            "referenceBase": "C",
+            "alternateBase": "T",
+            "trinucleotide": "ACG",
+            "altForwardReads": 4,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          }
+        ]
+      },
+      "output": {
+        "backgrounds": {}
+      }
+    },
+    {
+      "name": "The INVAR2 oracle cohort",
+      "input": {
+        "observations": [
+          {
+            "referenceBase": "C",
+            "trinucleotide": "ACG",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 10000
+          },
+          {
+            "referenceBase": "C",
+            "alternateBase": "T",
+            "trinucleotide": "ACG",
+            "altForwardReads": 3,
+            "altReverseReads": 2,
+            "totalReads": 5000
+          },
+          {
+            "referenceBase": "C",
+            "alternateBase": "T",
+            "trinucleotide": "ACG",
+            "altForwardReads": 4,
+            "altReverseReads": 0,
+            "totalReads": 1000
+          },
+          {
+            "referenceBase": "G",
+            "alternateBase": "A",
+            "trinucleotide": "CGT",
+            "altForwardReads": 1,
+            "altReverseReads": 1,
+            "totalReads": 3000
+          },
+          {
+            "referenceBase": "G",
+            "trinucleotide": "CGT",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 7000
+          },
+          {
+            "referenceBase": "C",
+            "alternateBase": "A",
+            "trinucleotide": "ACG",
+            "altForwardReads": 2,
+            "altReverseReads": 2,
+            "totalReads": 800,
+            "locusNoisePass": false
+          },
+          {
+            "referenceBase": "T",
+            "trinucleotide": "ATA",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 900
+          },
+          {
+            "referenceBase": "T",
+            "alternateBase": "G",
+            "trinucleotide": "ATA",
+            "altForwardReads": 1,
+            "altReverseReads": 2,
+            "totalReads": 100
+          },
+          {
+            "referenceBase": "A",
+            "alternateBase": "C",
+            "trinucleotide": "TAT",
+            "altForwardReads": 5,
+            "altReverseReads": 0,
+            "totalReads": 50
+          },
+          {
+            "referenceBase": "A",
+            "trinucleotide": "TAT",
+            "altForwardReads": 0,
+            "altReverseReads": 0,
+            "totalReads": 450
+          }
+        ]
+      },
+      "output": {
+        "backgrounds": {
+          "A[C>T]G": {
+            "mutationContext": "A[C>T]G",
+            "mutantReads": 7,
+            "depth": 25000,
+            "backgroundErrorRate": 0.00028
+          },
+          "A[T>G]A": {
+            "mutationContext": "A[T>G]A",
+            "mutantReads": 3,
+            "depth": 1450,
+            "backgroundErrorRate": 0.0020689655172413794
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_fragment_size_profile",
+  "title": "Oncology — Build Fragment-Size Profile",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.BuildFragmentSizeProfile",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR2 fragment-size profile: the mutant and wild-type fragment-length counts are smoothed with a Gaussian kernel over the size window and returned as per-length probabilities, the size weights of the size-informed detection statistic (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mutantCounts": {
+        "type": "object",
+        "description": "Molecule counts per fragment length (bp) for tumour-derived (mutant) reads; counts are >= 0."
+      },
+      "normalCounts": {
+        "type": "object",
+        "description": "Molecule counts per fragment length (bp) for wild-type (normal) reads; counts are >= 0."
+      },
+      "bandwidth": {
+        "type": "number",
+        "description": "Explicit Gaussian-kernel bandwidth in bp (> 0), or omit for bandwidthAdjust x bw.nrd0 of the distinct lengths."
+      },
+      "bandwidthAdjust": {
+        "type": "number",
+        "default": 0.03,
+        "description": "Multiplier of the automatic bandwidth (> 0); library default 0.03."
+      },
+      "minLength": {
+        "type": "integer",
+        "default": 60,
+        "description": "Minimum fragment length of the size window in bp; library default 60."
+      },
+      "maxLength": {
+        "type": "integer",
+        "default": 300,
+        "description": "Maximum fragment length of the size window in bp (>= minLength); library default 300."
+      }
+    },
+    "required": [
+      "mutantCounts",
+      "normalCounts"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "minLength": {
+        "type": "integer",
+        "description": "Minimum fragment length of the size window."
+      },
+      "maxLength": {
+        "type": "integer",
+        "description": "Maximum fragment length of the size window."
+      },
+      "mutantProbabilities": {
+        "type": "object",
+        "description": "Fragment length to probability for tumour-derived molecules."
+      },
+      "normalProbabilities": {
+        "type": "object",
+        "description": "Fragment length to probability for wild-type molecules."
+      }
+    },
+    "required": [
+      "minLength",
+      "maxLength",
+      "mutantProbabilities",
+      "normalProbabilities"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A fragment-length count is negative, or a length is negative."
+    },
+    {
+      "code": 1001,
+      "message": "The bandwidth or the bandwidth multiplier is not positive, or the window maximum is below its minimum."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two observed lengths smoothed over a narrow window",
+      "input": {
+        "mutantCounts": {
+          "100": 1,
+          "200": 1
+        },
+        "normalCounts": {
+          "100": 1,
+          "200": 1
+        },
+        "bandwidth": 0.5,
+        "minLength": 99,
+        "maxLength": 101
+      },
+      "output": {
+        "minLength": 99,
+        "maxLength": 101,
+        "mutantProbabilities": {
+          "99": 0.07867102840907997,
+          "100": 0.3413051052268021,
+          "101": 0.07867102840907987
+        },
+        "normalProbabilities": {
+          "99": 0.07867102840907997,
+          "100": 0.3413051052268021,
+          "101": 0.07867102840907987
+        }
+      }
+    }
+  ]
+}

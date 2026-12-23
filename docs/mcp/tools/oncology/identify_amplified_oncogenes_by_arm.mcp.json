@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_amplified_oncogenes_by_arm",
+  "title": "Oncology — Identify Amplified Oncogenes by Arm",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IdentifyAmplifiedOncogenes",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Oncogenes the bundled arm-level table assigns to the chromosome arms of the supplied amplifications, e.g. ERBB2 on 17q and MYC on 8q (Beroukhim et al. 2010, Nature 463(7283):899-905). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "amplifications": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "arm": {
+              "type": "string",
+              "description": "Chromosome arm the segment falls on, e.g. 17q (matched case-insensitively)."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Start coordinate of the segment."
+            },
+            "end": {
+              "type": "integer",
+              "description": "End coordinate of the segment (> start)."
+            },
+            "armLength": {
+              "type": "integer",
+              "description": "Length of the arm the segment falls on (> 0)."
+            },
+            "log2Ratio": {
+              "type": "number",
+              "description": "Mean log2 copy-ratio of the segment (finite)."
+            },
+            "markerCount": {
+              "type": "integer",
+              "description": "Markers inside the segment (>= 0), or omitted when unknown."
+            },
+            "armMarkerCount": {
+              "type": "integer",
+              "description": "Markers on the whole arm (> 0), or omitted when unknown."
+            }
+          },
+          "required": [
+            "arm",
+            "start",
+            "end",
+            "armLength",
+            "log2Ratio"
+          ]
+        },
+        "description": "The amplified segments, each naming the chromosome arm it falls on, e.g. 17q."
+      }
+    },
+    "required": [
+      "amplifications"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The oncogene symbols of the arms concerned."
+      }
+    },
+    "required": [
+      "genes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A segment end is not above its start, or an arm length is not positive."
+    },
+    {
+      "code": 1001,
+      "message": "The segment list is missing."
+    }
+  ],
+  "examples": [
+    {
+      "name": "17q carries ERBB2",
+      "input": {
+        "amplifications": [
+          {
+            "arm": "17q",
+            "start": 0,
+            "end": 500000,
+            "armLength": 1000000,
+            "log2Ratio": 1.0
+          }
+        ]
+      },
+      "output": {
+        "genes": [
+          "ERBB2"
+        ]
+      }
+    },
+    {
+      "name": "12q carries two oncogenes",
+      "input": {
+        "amplifications": [
+          {
+            "arm": "12q",
+            "start": 0,
+            "end": 500000,
+            "armLength": 1000000,
+            "log2Ratio": 1.0
+          }
+        ]
+      },
+      "output": {
+        "genes": [
+          "MDM2",
+          "CDK4"
+        ]
+      }
+    },
+    {
+      "name": "An arm with no listed oncogene",
+      "input": {
+        "amplifications": [
+          {
+            "arm": "5q",
+            "start": 0,
+            "end": 500000,
+            "armLength": 1000000,
+            "log2Ratio": 1.0
+          }
+        ]
+      },
+      "output": {
+        "genes": []
+      }
+    }
+  ]
+}

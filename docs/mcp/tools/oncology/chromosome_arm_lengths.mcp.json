@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "chromosome_arm_lengths",
+  "title": "Oncology — Chromosome Arm Lengths",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.GetChromosomeArms",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Centromere boundaries and p-arm / q-arm lengths of every chromosome of the named assembly, the arm lengths the focal-versus-broad test measures segments against (UCSC cytoBand / centromeres tracks; GRC assembly reports). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genome": {
+        "type": "string",
+        "enum": [
+          "GRCh38",
+          "GRCh37"
+        ],
+        "description": "Reference assembly, case-insensitive: GRCh38 or GRCh37."
+      }
+    },
+    "required": [
+      "genome"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "arms": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome identifier."
+            },
+            "centromereStart": {
+              "type": "integer",
+              "description": "First base of the centromere interval."
+            },
+            "pArmEnd": {
+              "type": "integer",
+              "description": "Last base of the p arm."
+            },
+            "centromereEnd": {
+              "type": "integer",
+              "description": "First base after the centromere interval."
+            },
+            "length": {
+              "type": "integer",
+              "description": "Total sequence length of the chromosome."
+            },
+            "pArmLength": {
+              "type": "integer",
+              "description": "Length of the p arm."
+            },
+            "qArmLength": {
+              "type": "integer",
+              "description": "Length of the q arm."
+            }
+          },
+          "required": [
+            "chromosome",
+            "centromereStart",
+            "pArmEnd",
+            "centromereEnd",
+            "length",
+            "pArmLength",
+            "qArmLength"
+          ]
+        },
+        "description": "One entry per chromosome, in assembly order 1 to 22, X, Y."
+      }
+    },
+    "required": [
+      "arms"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown reference assembly; the allowed names are listed in the message."
+    }
+  ],
+  "examples": [
+    {
+      "name": "GRCh38 arms (first entry shown)",
+      "input": {
+        "genome": "GRCh38"
+      },
+      "output": {
+        "arms": [
+          {
+            "chromosome": "1",
+            "centromereStart": 121700000,
+            "pArmEnd": 123400000,
+            "centromereEnd": 125100000,
+            "length": 248956422,
+            "pArmLength": 123400000,
+            "qArmLength": 125556422
+          }
+        ]
+      }
+    }
+  ]
+}

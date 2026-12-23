@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "is_invar_contamination_risk",
+  "title": "Oncology — INVAR Contamination Risk",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.IsInvarContaminationRisk",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "INVAR contamination check: a sample whose pooled patient-specific allele frequency exceeds the threshold carries more signal than the assay's own loci should show and is flagged as a contamination risk; loci that fail the locus-noise filter are excluded (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "patientSpecificLoci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "plasmaAltReads": {
+              "type": "integer",
+              "description": "Mutant supporting reads observed in plasma (>= 0, <= plasmaTotalReads)."
+            },
+            "plasmaTotalReads": {
+              "type": "integer",
+              "description": "Total covering reads in plasma (>= 0)."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction TUMOUR_AF of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate e, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth the background rate was estimated from (INVAR BACKGROUND_DP); 0 = not known."
+            },
+            "mutationContext": {
+              "type": "string",
+              "description": "Mutation class and trinucleotide context pooled by IMAFv2; omit for a group of its own."
+            },
+            "locusNoisePass": {
+              "type": "boolean",
+              "description": "INVAR LOCUS_NOISE.PASS; default true."
+            },
+            "bothStrandsPass": {
+              "type": "boolean",
+              "description": "INVAR BOTH_STRANDS.PASS; default true."
+            },
+            "outlierPass": {
+              "type": "boolean",
+              "description": "INVAR OUTLIER.PASS; default true."
+            }
+          },
+          "required": [
+            "plasmaAltReads",
+            "plasmaTotalReads",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "The patient-specific loci observed in the sample; loci that fail the locus-noise filter are excluded."
+      },
+      "alleleFrequencyThreshold": {
+        "type": "number",
+        "default": 0.01,
+        "description": "Pooled allele frequency above which the sample is flagged, in [0, 1]; library default 0.01."
+      }
+    },
+    "required": [
+      "patientSpecificLoci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isContaminationRisk": {
+        "type": "boolean",
+        "description": "Whether the sample is flagged as a contamination risk."
+      }
+    },
+    "required": [
+      "isContaminationRisk"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "There cannot be more mutant reads than covering reads."
+    },
+    {
+      "code": 1001,
+      "message": "The threshold is outside [0, 1], or a background error rate is outside [0, 1)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pooled frequency just above the threshold",
+      "input": {
+        "patientSpecificLoci": [
+          {
+            "plasmaAltReads": 21,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          },
+          {
+            "plasmaAltReads": 0,
+            "plasmaTotalReads": 1000,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.001
+          }
+        ]
+      },
+      "output": {
+        "isContaminationRisk": true
+      }
+    },
+    {
+      "name": "No locus at all",
+      "input": {
+        "patientSpecificLoci": []
+      },
+      "output": {
+        "isContaminationRisk": false
+      }
+    }
+  ]
+}

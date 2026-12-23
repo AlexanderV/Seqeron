@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "reconstruct_phylogeny_from_cluster_summaries",
+  "title": "Oncology — Reconstruct Phylogeny from Cluster Summaries",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.ReconstructPhylogeny",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs",
+  "description": "Reconstruct the clonal lineage tree from cluster summaries: the per-sample standard deviations enter the sum rule as standard errors, clusters without robust support are dropped first, and the search reports its error score and how many valid trees it found (Popic et al. 2015, Genome Biology 16:91). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "clusters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "Cluster identifier, distinct within the input."
+            },
+            "ccfPerSample": {
+              "type": "array",
+              "description": "Per-sample centroid (mean member CCF), in [0, 1].",
+              "items": {
+                "type": "number"
+              }
+            },
+            "stdDevPerSample": {
+              "type": "array",
+              "description": "Per-sample population standard deviation; one value per sample.",
+              "items": {
+                "type": "number"
+              }
+            },
+            "memberCount": {
+              "type": "integer",
+              "description": "Mutations in the cluster (>= 1)."
+            },
+            "robustMemberCount": {
+              "type": "integer",
+              "description": "Members present in enough samples to count as robust support; omit when not known."
+            }
+          },
+          "required": [
+            "id",
+            "ccfPerSample",
+            "stdDevPerSample",
+            "memberCount"
+          ]
+        },
+        "description": "The cluster summaries: a distinct id, one centroid and one standard deviation per sample, and the member count."
+      },
+      "tolerance": {
+        "type": "number",
+        "default": 0.1,
+        "description": "LICHeE error margin on the sum rule (>= 0); library default 0.1."
+      },
+      "removeNonRobustClusters": {
+        "type": "boolean",
+        "default": true,
+        "description": "true drops the clusters without robust support before the search (LICHeE default); library default true."
+      }
+    },
+    "required": [
+      "clusters"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "rootId": {
+        "type": "integer",
+        "description": "Id of the synthetic germline root."
+      },
+      "clusters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "Cluster identifier, distinct within a tree and different from the root id."
+            },
+            "ccfPerSample": {
+              "type": "array",
+              "description": "Cancer cell fraction in each sample, in [0, 1]; one value per sample.",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "ccfPerSample"
+          ]
+        },
+        "description": "The clusters of the tree."
+      },
+      "edges": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "parentId": {
+              "type": "integer",
+              "description": "Cluster id of the parent, or the root id."
+            },
+            "childId": {
+              "type": "integer",
+              "description": "Cluster id of the child."
+            }
+          },
+          "required": [
+            "parentId",
+            "childId"
+          ]
+        },
+        "description": "The parent-to-child edges of the tree."
+      },
+      "sampleCount": {
+        "type": "integer",
+        "description": "Samples each cluster carries a CCF for."
+      },
+      "tolerance": {
+        "type": "number",
+        "description": "The error margin the tree was built with."
+      },
+      "errorScore": {
+        "type": "number",
+        "description": "LICHeE error score of the chosen tree."
+      },
+      "validTreeCount": {
+        "type": "integer",
+        "description": "Valid spanning trees the search found."
+      },
+      "usedCompleteNetwork": {
+        "type": "boolean",
+        "description": "Whether the complete-constraint-network fallback was used."
+      },
+      "removedClusterIds": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Ids of the clusters dropped as not robust."
+      }
+    },
+    "required": [
+      "rootId",
+      "clusters",
+      "edges",
+      "sampleCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The tolerance is negative, a cluster id repeats, or the summaries do not all carry the same number of samples."
+    },
+    {
+      "code": 1001,
+      "message": "A member count is below 1, or a standard deviation is negative."
+    },
+    {
+      "code": 1002,
+      "message": "No lineage tree satisfies the sum rule (LICHeE Eq. 5) for these CCF clusters at the given tolerance; increase the tolerance or re-cluster the CCFs."
+    }
+  ],
+  "examples": [
+    {
+      "name": "LICHeE T2 patient (default tolerance 0.1)",
+      "input": {
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              0.3748,
+              0.0
+            ],
+            "stdDevPerSample": [
+              0.09695854784391114,
+              0.0
+            ],
+            "memberCount": 5
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.5379999999999999,
+              0.44599999999999995
+            ],
+            "stdDevPerSample": [
+              0.02654555832275271,
+              0.01920069443188622
+            ],
+            "memberCount": 3
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.0,
+              0.46199999999999997
+            ],
+            "stdDevPerSample": [
+              0.0,
+              0.053
+            ],
+            "memberCount": 2
+          }
+        ]
+      },
+      "output": {
+        "rootId": -1,
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              0.3748,
+              0.0
+            ]
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.5379999999999999,
+              0.44599999999999995
+            ]
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.0,
+              0.46199999999999997
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "parentId": -1,
+            "childId": 2
+          },
+          {
+            "parentId": 2,
+            "childId": 1
+          },
+          {
+            "parentId": 2,
+            "childId": 3
+          }
+        ],
+        "sampleCount": 2,
+        "tolerance": 0.1,
+        "errorScore": 0.016000000000000014,
+        "validTreeCount": 1,
+        "usedCompleteNetwork": false,
+        "removedClusterIds": []
+      }
+    },
+    {
+      "name": "The same summaries at tolerance 0",
+      "input": {
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              0.3748,
+              0.0
+            ],
+            "stdDevPerSample": [
+              0.09695854784391114,
+              0.0
+            ],
+            "memberCount": 5
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.5379999999999999,
+              0.44599999999999995
+            ],
+            "stdDevPerSample": [
+              0.02654555832275271,
+              0.01920069443188622
+            ],
+            "memberCount": 3
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.0,
+              0.46199999999999997
+            ],
+            "stdDevPerSample": [
+              0.0,
+              0.053
+            ],
+            "memberCount": 2
+          }
+        ],
+        "tolerance": 0.0
+      },
+      "output": {
+        "rootId": -1,
+        "clusters": [
+          {
+            "id": 1,
+            "ccfPerSample": [
+              0.3748,
+              0.0
+            ]
+          },
+          {
+            "id": 2,
+            "ccfPerSample": [
+              0.5379999999999999,
+              0.44599999999999995
+            ]
+          },
+          {
+            "id": 3,
+            "ccfPerSample": [
+              0.0,
+              0.46199999999999997
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "parentId": -1,
+            "childId": 1
+          },
+          {
+            "parentId": -1,
+            "childId": 2
+          },
+          {
+            "parentId": -1,
+            "childId": 3
+          }
+        ],
+        "sampleCount": 2,
+        "tolerance": 0.0,
+        "errorScore": 0.0,
+        "validTreeCount": 2,
+        "usedCompleteNetwork": true,
+        "removedClusterIds": []
+      }
+    }
+  ]
+}

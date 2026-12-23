@@ -1,0 +1,1372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_invar_signal_with_size",
+  "title": "Oncology — Estimate INVAR Signal with Fragment Size",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.EstimateInvarSignalWithSize",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaMrdChip.cs",
+  "description": "Size-weighted INVAR2 detection statistic: each molecule's likelihood is weighted by the mutant and wild-type probability of its fragment length, which exploits the shorter fragments of tumour-derived cfDNA (Wan et al. 2020, Science Translational Medicine 12(548):eaaz8084, INVAR2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "molecules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "isMutant": {
+              "type": "boolean",
+              "description": "Whether the molecule supports the tumour (alternate) allele."
+            },
+            "fragmentLength": {
+              "type": "integer",
+              "description": "cfDNA fragment length in bp (>= 0), inside the size window of the profile."
+            },
+            "tumorAlleleFraction": {
+              "type": "number",
+              "description": "Tumour allele fraction of the tracked variant, in [0, 1]."
+            },
+            "backgroundErrorRate": {
+              "type": "number",
+              "description": "Background (non-reference) error rate, in [0, 1)."
+            },
+            "backgroundDepth": {
+              "type": "integer",
+              "description": "Read depth behind the background rate (INVAR BACKGROUND_DP); 0 = not known."
+            }
+          },
+          "required": [
+            "isMutant",
+            "fragmentLength",
+            "tumorAlleleFraction",
+            "backgroundErrorRate"
+          ]
+        },
+        "description": "Per-molecule observations of the tracked loci; at least one must carry a tumour allele fraction above 0, and every fragment length must lie inside the profile's size window."
+      },
+      "sizeProfile": {
+        "type": "object",
+        "properties": {
+          "minLength": {
+            "type": "integer",
+            "description": "Minimum fragment length of the size window."
+          },
+          "maxLength": {
+            "type": "integer",
+            "description": "Maximum fragment length of the size window."
+          },
+          "mutantProbabilities": {
+            "type": "object",
+            "description": "Fragment length to probability for tumour-derived molecules; a missing length takes 1/(max-min+1)."
+          },
+          "normalProbabilities": {
+            "type": "object",
+            "description": "Fragment length to probability for wild-type molecules; a missing length takes 1/(max-min+1)."
+          }
+        },
+        "required": [
+          "minLength",
+          "maxLength",
+          "mutantProbabilities",
+          "normalProbabilities"
+        ],
+        "description": "The mutant and wild-type fragment-size profile, e.g. the result of build_fragment_size_profile."
+      },
+      "detectionThreshold": {
+        "type": "number",
+        "default": 0.0,
+        "description": "Minimum likelihood-ratio statistic for a detection (>= 0); library default 0."
+      },
+      "onlyWeighMutants": {
+        "type": "boolean",
+        "default": false,
+        "description": "true weights only mutant molecules by size and gives wild-type molecules the uniform length probability (INVAR2 --only-weigh-mutants); library default false."
+      }
+    },
+    "required": [
+      "molecules",
+      "sizeProfile"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "integratedMutantAlleleFractionV2": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The IMAFv2 of the molecules, or null when it is undefined."
+      },
+      "estimatedTumorFraction": {
+        "type": "number",
+        "description": "Maximum-likelihood ctDNA fraction p-hat."
+      },
+      "likelihoodRatio": {
+        "type": "number",
+        "description": "Size-weighted generalised likelihood-ratio statistic."
+      },
+      "detected": {
+        "type": "boolean",
+        "description": "Whether the statistic reaches the detection threshold."
+      },
+      "locusCount": {
+        "type": "integer",
+        "description": "Molecules the estimate was computed from."
+      }
+    },
+    "required": [
+      "integratedMutantAlleleFractionV2",
+      "estimatedTumorFraction",
+      "likelihoodRatio",
+      "detected",
+      "locusCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A fragment length lies outside the profile's size window."
+    },
+    {
+      "code": 1001,
+      "message": "No molecule carries a tumour allele fraction above 0, or a background error rate is outside [0, 1)."
+    },
+    {
+      "code": 1001,
+      "message": "The detection threshold is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "200 molecules against a short-mutant size profile",
+      "input": {
+        "molecules": [
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": true,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 120,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          },
+          {
+            "isMutant": false,
+            "fragmentLength": 170,
+            "tumorAlleleFraction": 0.4,
+            "backgroundErrorRate": 0.002
+          }
+        ],
+        "sizeProfile": {
+          "minLength": 60,
+          "maxLength": 300,
+          "mutantProbabilities": {
+            "120": 0.8,
+            "170": 0.2
+          },
+          "normalProbabilities": {
+            "120": 0.2,
+            "170": 0.8
+          }
+        }
+      },
+      "output": {
+        "integratedMutantAlleleFractionV2": 0.145,
+        "estimatedTumorFraction": 0.12042621132507245,
+        "likelihoodRatio": 0.19691792427890276,
+        "detected": true,
+        "locusCount": 200
+      }
+    }
+  ]
+}

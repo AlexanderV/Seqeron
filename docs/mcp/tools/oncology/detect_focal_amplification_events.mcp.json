@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_focal_amplification_events",
+  "title": "Oncology — Detect Focal Amplification Events",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.DetectFocalAmplificationEvents",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Select the focal amplification events of a ziggurat deconstruction: the amplification steps whose amplitude reaches t_amp and whose arm fraction stays below the broad-length cut-off (Mermel et al. 2011, Genome Biology 12(4):R41, GISTIC2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "deconstruction": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Event-type name: Amplification, Deletion, AmplificationOverDeletion or DeletionOverAmplification."
+                },
+                "sample": {
+                  "type": "integer",
+                  "description": "0-based index of the sample the event belongs to."
+                },
+                "chromosome": {
+                  "type": "string",
+                  "description": "Chromosome the event falls on."
+                },
+                "startMarker": {
+                  "type": "integer",
+                  "description": "1-based index of the first marker of the event."
+                },
+                "endMarker": {
+                  "type": "integer",
+                  "description": "1-based index of the last marker of the event."
+                },
+                "amplitude": {
+                  "type": "number",
+                  "description": "Signed step height of the event."
+                },
+                "startLevel": {
+                  "type": "number",
+                  "description": "Copy-number level the step starts from."
+                },
+                "endLevel": {
+                  "type": "number",
+                  "description": "Copy-number level the step reaches."
+                },
+                "armFraction": {
+                  "type": "number",
+                  "description": "Share of the arm's markers the event covers, in [0, 1]."
+                },
+                "score": {
+                  "type": "number",
+                  "description": "GISTIC2 event score."
+                },
+                "armLevel": {
+                  "type": "number",
+                  "description": "Broad arm level assigned to the event, or 0 when none is."
+                }
+              },
+              "required": [
+                "type",
+                "sample",
+                "chromosome",
+                "startMarker",
+                "endMarker",
+                "amplitude",
+                "startLevel",
+                "endLevel",
+                "armFraction",
+                "score",
+                "armLevel"
+              ]
+            },
+            "description": "Every event of every sample, in the library's order."
+          },
+          "segmentCounts": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Segments retained per sample, in sample order."
+          },
+          "removedSamples": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "0-based indices of the samples dropped for exceeding the segment ceiling."
+          }
+        },
+        "required": [
+          "events",
+          "segmentCounts"
+        ],
+        "description": "A ziggurat deconstruction, e.g. the result of deconstruct_ziggurat."
+      },
+      "minLog2Ratio": {
+        "type": "number",
+        "default": 0.1,
+        "description": "GISTIC2 amplitude threshold t_amp (finite); library default 0.1."
+      },
+      "broadLengthCutoff": {
+        "type": "number",
+        "default": 0.98,
+        "description": "GISTIC2 broad-length cut-off as a fraction of the arm, in (0, 1]; library default 0.98."
+      }
+    },
+    "required": [
+      "deconstruction"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "description": "Event-type name: Amplification, Deletion, AmplificationOverDeletion or DeletionOverAmplification."
+            },
+            "sample": {
+              "type": "integer",
+              "description": "0-based index of the sample the event belongs to."
+            },
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome the event falls on."
+            },
+            "startMarker": {
+              "type": "integer",
+              "description": "1-based index of the first marker of the event."
+            },
+            "endMarker": {
+              "type": "integer",
+              "description": "1-based index of the last marker of the event."
+            },
+            "amplitude": {
+              "type": "number",
+              "description": "Signed step height of the event."
+            },
+            "startLevel": {
+              "type": "number",
+              "description": "Copy-number level the step starts from."
+            },
+            "endLevel": {
+              "type": "number",
+              "description": "Copy-number level the step reaches."
+            },
+            "armFraction": {
+              "type": "number",
+              "description": "Share of the arm's markers the event covers, in [0, 1]."
+            },
+            "score": {
+              "type": "number",
+              "description": "GISTIC2 event score."
+            },
+            "armLevel": {
+              "type": "number",
+              "description": "Broad arm level assigned to the event, or 0 when none is."
+            }
+          },
+          "required": [
+            "type",
+            "sample",
+            "chromosome",
+            "startMarker",
+            "endMarker",
+            "amplitude",
+            "startLevel",
+            "endLevel",
+            "armFraction",
+            "score",
+            "armLevel"
+          ]
+        },
+        "description": "The events that are focal amplifications, in input order."
+      }
+    },
+    "required": [
+      "events"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The deconstruction is missing, or an event arm fraction is outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "The broad-length cut-off is outside (0, 1], or a threshold is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One of two steps is focal",
+      "input": {
+        "deconstruction": {
+          "events": [
+            {
+              "type": "Amplification",
+              "sample": 0,
+              "chromosome": "1",
+              "startMarker": 4,
+              "endMarker": 6,
+              "amplitude": 1.0,
+              "startLevel": 0.5,
+              "endLevel": 1.5,
+              "armFraction": 0.3,
+              "score": -0.9241382834507913,
+              "armLevel": 0.0
+            },
+            {
+              "type": "Amplification",
+              "sample": 0,
+              "chromosome": "1",
+              "startMarker": 1,
+              "endMarker": 10,
+              "amplitude": 0.5,
+              "startLevel": 0.0,
+              "endLevel": 0.5,
+              "armFraction": 1.0,
+              "score": -9.441531454869695,
+              "armLevel": 0.0
+            }
+          ],
+          "segmentCounts": [
+            5
+          ]
+        }
+      },
+      "output": {
+        "events": [
+          {
+            "type": "Amplification",
+            "sample": 0,
+            "chromosome": "1",
+            "startMarker": 4,
+            "endMarker": 6,
+            "amplitude": 1.0,
+            "startLevel": 0.5,
+            "endLevel": 1.5,
+            "armFraction": 0.3,
+            "score": -0.9241382834507913,
+            "armLevel": 0.0
+          }
+        ]
+      }
+    }
+  ]
+}

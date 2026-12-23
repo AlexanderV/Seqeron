@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_focal_amplifications",
+  "title": "Oncology — Detect Focal Amplifications",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "readOnlyHint": true,
+  "openWorldHint": false,
+  "methodId": "OncologyAnalyzer.DetectFocalAmplifications",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.CopyNumberPloidy.cs",
+  "description": "Select the focal amplifications of a segmentation: the segments whose mean log2 ratio reaches t_amp and that cover less than the broad-length cut-off of their arm (Mermel et al. 2011, Genome Biology 12(4):R41, GISTIC2). The result is research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "arm": {
+              "type": "string",
+              "description": "Chromosome arm the segment falls on, e.g. 17q (matched case-insensitively)."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Start coordinate of the segment."
+            },
+            "end": {
+              "type": "integer",
+              "description": "End coordinate of the segment (> start)."
+            },
+            "armLength": {
+              "type": "integer",
+              "description": "Length of the arm the segment falls on (> 0)."
+            },
+            "log2Ratio": {
+              "type": "number",
+              "description": "Mean log2 copy-ratio of the segment (finite)."
+            },
+            "markerCount": {
+              "type": "integer",
+              "description": "Markers inside the segment (>= 0), or omitted when unknown."
+            },
+            "armMarkerCount": {
+              "type": "integer",
+              "description": "Markers on the whole arm (> 0), or omitted when unknown."
+            }
+          },
+          "required": [
+            "arm",
+            "start",
+            "end",
+            "armLength",
+            "log2Ratio"
+          ]
+        },
+        "description": "The copy-number segments to screen, each with its arm, coordinates, arm length and mean log2 ratio."
+      },
+      "minLog2Ratio": {
+        "type": "number",
+        "default": 0.1,
+        "description": "GISTIC2 amplification threshold t_amp (finite); library default 0.1."
+      },
+      "broadLengthCutoff": {
+        "type": "number",
+        "default": 0.98,
+        "description": "GISTIC2 broad-length cut-off as a fraction of the arm, in (0, 1]; library default 0.98."
+      }
+    },
+    "required": [
+      "segments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "arm": {
+              "type": "string",
+              "description": "Chromosome arm the segment falls on."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Start coordinate of the segment."
+            },
+            "end": {
+              "type": "integer",
+              "description": "End coordinate of the segment."
+            },
+            "armLength": {
+              "type": "integer",
+              "description": "Length of the arm the segment falls on."
+            },
+            "log2Ratio": {
+              "type": "number",
+              "description": "Mean log2 copy-ratio of the segment."
+            },
+            "markerCount": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Markers inside the segment; absent when unknown."
+            },
+            "armMarkerCount": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Markers on the whole arm; absent when unknown."
+            }
+          },
+          "required": [
+            "arm",
+            "start",
+            "end",
+            "armLength",
+            "log2Ratio"
+          ]
+        },
+        "description": "The segments that are focal amplifications, in input order."
+      }
+    },
+    "required": [
+      "segments"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A segment end is not above its start, or an arm length is not positive."
+    },
+    {
+      "code": 1001,
+      "message": "The broad-length cut-off is outside (0, 1], or a threshold is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One focal amplification among four segments",
+      "input": {
+        "segments": [
+          {
+            "arm": "17q",
+            "start": 0,
+            "end": 500000,
+            "armLength": 1000000,
+            "log2Ratio": 1.0
+          },
+          {
+            "arm": "8q",
+            "start": 0,
+            "end": 1500000,
+            "armLength": 1500000,
+            "log2Ratio": 0.99
+          },
+          {
+            "arm": "11q",
+            "start": 0,
+            "end": 980000,
+            "armLength": 1000000,
+            "log2Ratio": 0.98
+          },
+          {
+            "arm": "7p",
+            "start": 0,
+            "end": 300000,
+            "armLength": 1000000,
+            "log2Ratio": 0.05
+          }
+        ]
+      },
+      "output": {
+        "segments": [
+          {
+            "arm": "17q",
+            "start": 0,
+            "end": 500000,
+            "armLength": 1000000,
+            "log2Ratio": 1.0
+          }
+        ]
+      }
+    }
+  ]
+}
