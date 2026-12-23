@@ -64,12 +64,18 @@ public static class MrnaSignal
         if (epitopeString.Length == 0)
             throw new ArgumentException("The payload must not be empty.", nameof(epitopeString));
 
-        string payload = epitopeString.ToUpperInvariant();
-        foreach (char c in payload)
+        // ASCII-only case folding: ToUpperInvariant would map e.g. U+017F (long s) to 'S' and accept a non-amino-acid letter.
+        var upper = new char[epitopeString.Length];
+        for (int i = 0; i < epitopeString.Length; i++)
         {
-            if (StandardAminoAcids.IndexOf(c) < 0)
+            char c = epitopeString[i];
+            char u = c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
+            if (StandardAminoAcids.IndexOf(u) < 0)
                 throw new ArgumentException($"Residue '{c}' is outside the 20 standard amino acids.", nameof(epitopeString));
+            upper[i] = u;
         }
+
+        string payload = new(upper);
 
         int signalLength = signalPeptide.AminoAcids.Length;
         int payloadEnd = signalLength + payload.Length;

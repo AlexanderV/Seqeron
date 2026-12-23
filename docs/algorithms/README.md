@@ -93,6 +93,10 @@ canonical ID and one canonical folder; see [Canonicalization](#canonicalization)
 
 - [File I/O](FileIO) — format parsers/writers (FASTA, FASTQ, GenBank, GFF, VCF, BED, EMBL).
 
+## MCP infrastructure
+
+- [Mcp](Mcp) — workspace file handles (path containment, SHA-256 content identity), long-running jobs, provenance records.
+
 ---
 
 ## Canonicalization
