@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.ScanForSelection(regions,thresholds)",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L882",
-  "description": "Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1884",
+  "description": "Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -45,7 +45,7 @@
             "end": { "type": "integer" },
             "score": { "type": "number" },
             "testType": { "type": "string", "description": "TajimasD, Fst, or iHS" },
-            "pValue": { "type": "number" },
+            "pValue": { "type": ["number", "null"], "description": "2Φ(−|z|) for TajimasD and iHS; null for Fst (no sourced null distribution)." },
             "interpretation": { "type": "string" }
           },
           "required": ["region", "start", "end", "score", "testType", "pValue", "interpretation"]

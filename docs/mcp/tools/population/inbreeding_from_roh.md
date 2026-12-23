@@ -14,11 +14,11 @@ Estimate the genomic inbreeding coefficient F_ROH from runs of homozygosity.
 
 ## Description
 
-Computes `F_ROH = (Σ L_ROH) / L_AUTO` — the total length of an individual's runs of homozygosity divided by the assayed autosomal genome length (McQuillan et al. 2008). Each segment `[start, end)` contributes length `end − start`. A non-positive `genomeLength` has no defined denominator and returns 0.
+Computes `F_ROH = (Σ L_ROH) / L_AUTO` — the total length of an individual's runs of homozygosity divided by the assayed autosomal genome length (McQuillan et al. 2008). Each segment `[start, end)` contributes length `end − start`. A non-positive `genomeLength` has no defined denominator: the result is `null`. Segment positions from `runs_of_homozygosity` give the PLINK 1.07 length; pass `end + 1` for the PLINK 1.9 length.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L1441](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1441)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Runs_Of_Homozygosity.md](../../../algorithms/Population_Genetics/Runs_Of_Homozygosity.md)
 
 ## Input Schema
@@ -32,11 +32,13 @@ Computes `F_ROH = (Σ L_ROH) / L_AUTO` — the total length of an individual's r
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `inbreedingCoefficient` | number | F_ROH = ΣL_ROH / L_AUTO, in [0, 1] |
+| `inbreedingCoefficient` | number or null | F_ROH = ΣL_ROH / L_AUTO; null when `genomeLength` ≤ 0 |
 
 ## Errors
 
-None (non-positive `genomeLength` returns 0).
+| Code | Message |
+|------|---------|
+| 1001 | A segment ends before it starts. |
 
 ## Examples
 

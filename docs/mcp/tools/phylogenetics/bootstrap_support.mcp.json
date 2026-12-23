@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.Bootstrap",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265",
-  "description": "Non-parametric bootstrap support for the branches of a reference tree built from aligned sequences: clades for UPGMA, bipartitions for NeighborJoining (as ape boot.phylo), with randomized taxon order per replicate.",
+  "description": "Non-parametric bootstrap support for the branches of a reference tree built from aligned sequences: clades for UPGMA, bipartitions for NeighborJoining (as ape boot.phylo), with randomized taxon order per replicate. U (RNA) is read as T.",
   "inputSchema": {
     "type": "object",
     "properties": {

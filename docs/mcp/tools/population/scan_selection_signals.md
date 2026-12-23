@@ -20,11 +20,13 @@ For each region with precomputed Tajima's D, Fst, and iHS scores, emits a signal
 - `fst > fstThreshold` → an `Fst` signal (high differentiation / local adaptation),
 - `|iHS| > ihsThreshold` → an `iHS` signal (haplotype-based selection; direction from the sign of iHS).
 
-A region may yield zero, one, or several signals. Each carries an approximate p-value and an interpretation string.
+A region may yield zero, one, or several signals. Each carries an interpretation string and a p-value where one is sourced: the two-sided normal tail 2·Φ(−|z|) for `TajimasD` (normal approximation, pegas `tajima.test` `P.normal`; the beta-distribution P-value needs n and S, see `tajimas_d`) and for `iHS` (rehh `ihh2ihs` `LOGPVALUE`; meaningful for frequency-standardized iHS). `Fst` signals have `pValue = null`: a bare Fst value has no sourced null distribution (the former z = 10·Fst "p-value" was fabricated).
+
+The `iHS` sign follows `integrated_haplotype_score` (positive = derived allele; selscan / scikit-allel), the opposite of Voight et al.'s ln(iHH_A/iHH_D).
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L882](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L882)
+- Source: [PopulationGeneticsAnalyzer.cs#L1884](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L882)
 - Algorithm doc: [Integrated_Haplotype_Score.md](../../../algorithms/Population_Genetics/Integrated_Haplotype_Score.md)
 
 ## Input Schema
@@ -45,7 +47,7 @@ A region may yield zero, one, or several signals. Each carries an approximate p-
 | `items[].start` / `items[].end` | integer | Region bounds |
 | `items[].score` | number | The score that crossed the threshold |
 | `items[].testType` | string | `TajimasD`, `Fst`, or `iHS` |
-| `items[].pValue` | number | Approximate p-value |
+| `items[].pValue` | number \| null | Two-sided normal-tail p-value for `TajimasD` / `iHS`; null for `Fst` |
 | `items[].interpretation` | string | Human-readable interpretation |
 
 ## Errors

@@ -18,13 +18,40 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "newick": { "type": "string", "description": "Canonical re-serialization of the parsed tree." },
-      "taxa": { "type": "array", "items": { "type": "string" }, "description": "Leaf names in pre-order." },
-      "leafCount": { "type": "integer", "description": "Number of leaves (taxa)." },
-      "depth": { "type": "integer", "description": "Tree height in edges (single leaf = 0)." },
-      "totalLength": { "type": "number", "description": "Sum of all branch lengths." }
+      "newick": {
+        "type": "string",
+        "description": "Canonical re-serialization of the parsed tree."
+      },
+      "taxa": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Leaf names in pre-order."
+      },
+      "leafCount": {
+        "type": "integer",
+        "description": "Number of leaves (taxa)."
+      },
+      "depth": {
+        "type": "integer",
+        "description": "Tree height in edges (single leaf = 0)."
+      },
+      "totalLength": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Sum of all branch lengths; null if the sum exceeds the double range."
+      }
     },
-    "required": ["newick", "taxa", "leafCount", "depth", "totalLength"]
+    "required": [
+      "newick",
+      "taxa",
+      "leafCount",
+      "depth",
+      "totalLength"
+    ]
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" },

@@ -1,9 +1,8 @@
-// POP-ROH-001 — Runs of Homozygosity (consecutive-runs detection + F_ROH)
+// POP-ROH-001 — Runs of Homozygosity (PLINK --homozyg scanning window, consecutive runs) and F_ROH
 // Evidence: docs/Evidence/POP-ROH-001-Evidence.md
 // TestSpec: tests/TestSpecs/POP-ROH-001.md
-// Source: McQuillan R, et al. (2008). Am J Hum Genet 83(3):359-372 (F_ROH = ΣL_roh / L_auto).
-//         Marras G, et al. (2015). Anim Genet 46(2):110-121 (consecutive-runs method).
-//         Chang CC, et al. (2015). GigaScience 4:7 — PLINK 1.9 --homozyg defaults.
+// Expected runs: FindROH from PLINK 1.90b7.2 (--homozyg); FindROHConsecutive from detectRUNS
+// consecutiveRUNS.run (Marras et al. 2015). F_ROH = ΣL_roh / L_auto (McQuillan et al. 2008).
 
 using static Seqeron.Genomics.Population.PopulationGeneticsAnalyzer;
 
@@ -12,242 +11,203 @@ namespace Seqeron.Genomics.Tests.Unit.Population;
 [TestFixture]
 public class PopulationGeneticsAnalyzer_FindROH_Tests
 {
-    private const double Tol = 1e-10;
+    private const double Tol = 1e-12;
 
-    // Builds n consecutive SNPs at the given spacing (bp) with a homozygous genotype,
-    // optionally inserting heterozygous (genotype 1) calls at the listed indices.
-    private static List<(int Position, int Genotype)> Snps(
-        int n, int spacing, params int[] hetIndices)
+    // n SNPs at positions 0, spacing, 2·spacing, …; heterozygous at the listed indices.
+    private static List<(int Position, int Genotype)> Snps(int n, int spacing, params int[] hetIndices)
     {
         var het = new HashSet<int>(hetIndices);
-        var list = new List<(int, int)>(n);
-        for (int i = 0; i < n; i++)
-            list.Add((i * spacing, het.Contains(i) ? 1 : 0));
-        return list;
+        return Enumerable.Range(0, n).Select(i => (i * spacing, het.Contains(i) ? 1 : 0)).ToList();
     }
 
-    #region FindROH
+    // '.' homozygous, 'h' heterozygous, 'm' missing; positions first, first + spacing, …
+    private static List<(int Position, int Genotype)> Track(string calls, int first, int spacing) =>
+        calls.Select((c, i) => (first + i * spacing, c == 'h' ? 1 : c == 'm' ? -1 : 0)).ToList();
 
-    // M1 — A single uninterrupted homozygous run is reported once with exact bounds and count.
-    // 100 SNPs spaced 20 kb apart span [0, 1,980,000] bp = 1.98 Mb ≥ 1 Mb (PLINK --homozyg-kb),
-    // 100 SNPs ≥ 100 (PLINK --homozyg-snp); zero opposite genotypes (Marras et al. 2015).
+    private const string Mixed =
+        "hh.h.hh.hhhhh.hh.m.hmh.hhhh.h................h....m................m..mm.m................h.......m" +
+        "...........m....h....hhh.hhhhhhhhhhh..hhhhh.m..hhhh.hhm.h.h.m";
+
+    #region FindROH — PLINK scanning window
+
     [Test]
     public void FindROH_SingleHomozygousRun_ReportsExactBoundsAndCount()
     {
-        var snps = Snps(100, 20_000);
+        var roh = FindROH(Snps(100, 20_000)).ToList();
 
-        var roh = FindROH(snps).ToList();
+        Assert.That(roh, Is.EqualTo(new[] { (0, 1_980_000, 100) }));
+    }
 
-        Assert.That(roh, Has.Count.EqualTo(1), "One uninterrupted homozygous run must yield exactly one segment.");
+    // Three adjacent hets: PLINK leaves runs of 99 and 96 SNPs, both below --homozyg-snp 100.
+    [Test]
+    public void FindROH_HetCluster_MatchesPlinkAtTwoSnpThresholds()
+    {
+        var snps = Snps(200, 20_000, 100, 101, 102);
+
         Assert.Multiple(() =>
         {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "Run starts at the first homozygous SNP position.");
-            Assert.That(roh[0].End, Is.EqualTo(1_980_000), "Run ends at the last homozygous SNP position (99 × 20 kb).");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(100), "All 100 homozygous SNPs are in the run.");
+            Assert.That(FindROH(snps), Is.Empty);
+            Assert.That(FindROH(snps, minSnps: 50),
+                Is.EqualTo(new[] { (0, 1_960_000, 99), (2_080_000, 3_980_000, 96) }));
         });
     }
 
-    // M2 — One tolerated interior heterozygote (maxHeterozygotes = 1) does NOT break the run.
-    // Marras et al. (2015): up to maxOppRun opposite genotypes are allowed inside a run.
+    // Without --homozyg-het the final run keeps the het that the window tolerates.
     [Test]
-    public void FindROH_OneToleratedHeterozygote_KeepsSingleRun()
+    public void FindROH_IsolatedHeterozygote_IsInsideRunByDefault()
     {
-        // 101 SNPs, the SNP at index 50 is heterozygous; one het ≤ maxHeterozygotes = 1.
-        var snps = Snps(101, 20_000, 50);
+        var roh = FindROH(Snps(120, 20_000, 60)).ToList();
 
-        var roh = FindROH(snps, maxHeterozygotes: 1).ToList();
+        Assert.That(roh, Is.EqualTo(new[] { (0, 2_380_000, 120) }));
+    }
 
-        Assert.That(roh, Has.Count.EqualTo(1), "A single tolerated heterozygote must not split the run.");
+    // Window scanning, --homozyg-het splitting, threshold and missing limits on one mixed track.
+    [TestCase(null, 1, 5, 0.05, "300000-1200000:91")]
+    [TestCase(0, 1, 5, 0.05, "300000-450000:16;470000-900000:44;920000-1150000:24")]
+    [TestCase(1, 1, 5, 0.05, "300000-900000:61;910000-1150000:25")]
+    [TestCase(null, 0, 5, 0.05, "470000-900000:44;920000-1150000:24")]
+    [TestCase(null, 1, 5, 0.5, "390000-1110000:73")]
+    [TestCase(null, 1, 0, 0.05, "300000-500000:21;750000-980000:24")]
+    public void FindROH_MixedTrack_MatchesPlink(int? maxHet, int windowHet, int windowMissing, double threshold, string expected)
+    {
+        var roh = FindROH(Track(Mixed, 10_000, 10_000), minSnps: 10, minLength: 100_000,
+            maxHeterozygotes: maxHet, windowSnps: 20, windowMaxHeterozygotes: windowHet,
+            windowMaxMissing: windowMissing, windowThreshold: threshold);
+
+        Assert.That(string.Join(";", roh.Select(r => $"{r.Start}-{r.End}:{r.SnpCount}")), Is.EqualTo(expected));
+    }
+
+    // PLINK: no ROH on a chromosome with fewer SNPs than the window; with exactly 50 SNPs its
+    // hit-rate denominator leaves only SNPs 30..49 eligible.
+    [Test]
+    public void FindROH_ChromosomeAroundWindowSize_MatchesPlink()
+    {
         Assert.Multiple(() =>
         {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "Run still starts at the first SNP.");
-            Assert.That(roh[0].End, Is.EqualTo(2_000_000), "Run ends at the last homozygous SNP (index 100 × 20 kb).");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(101), "Run spans all 101 SNPs including the one tolerated het.");
+            Assert.That(FindROH(Snps(49, 20_000), minSnps: 10, minLength: 1_000), Is.Empty);
+            Assert.That(FindROH(Snps(50, 20_000), minSnps: 10, minLength: 1_000),
+                Is.EqualTo(new[] { (600_000, 980_000, 20) }));
         });
     }
 
-    // M3 — A second heterozygote beyond the tolerance splits the run into two segments,
-    // each closed at its last homozygous SNP and started after the breaking het.
+    // --homozyg-gap splits only when the distance exceeds the limit.
     [Test]
-    public void FindROH_HeterozygoteBeyondTolerance_SplitsIntoTwoRuns()
+    public void FindROH_Gap_SplitsOnlyWhenExceeded()
     {
-        // 201 SNPs; hets at indices 50 (tolerated) and 100 (the breaker). With maxHet = 1 the
-        // first run is [0..99] (the het at 100 breaks it; last hom = index 99), second run
-        // restarts at index 101 and ends at index 200.
-        var snps = Snps(201, 20_000, 50, 100);
+        var atLimit = Enumerable.Range(0, 10).Select(i => (i < 5 ? i * 1_000 : 999_000 + i * 1_000, 0)).ToList();
+        var above = atLimit.Select((s, i) => (i < 5 ? s.Item1 : s.Item1 + 1, 0)).ToList();
 
-        var roh = FindROH(snps, minSnps: 50, minLength: 500_000, maxHeterozygotes: 1).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(2), "A heterozygote beyond the tolerance must split the run.");
         Assert.Multiple(() =>
         {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "First run starts at SNP 0.");
-            Assert.That(roh[0].End, Is.EqualTo(99 * 20_000), "First run ends at the last homozygous SNP before the breaker (index 99).");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(100), "First run holds SNPs 0..99 (incl. tolerated het at 50).");
-            Assert.That(roh[1].Start, Is.EqualTo(101 * 20_000), "Second run restarts at the first homozygous SNP after the breaker.");
-            Assert.That(roh[1].End, Is.EqualTo(200 * 20_000), "Second run ends at the final SNP.");
-            Assert.That(roh[1].SnpCount, Is.EqualTo(100), "Second run holds SNPs 101..200.");
+            Assert.That(FindROH(atLimit, minSnps: 2, minLength: 1, windowSnps: 3, maxBpPerSnp: 1_000_000_000),
+                Is.EqualTo(new[] { (0, 1_008_000, 10) }));
+            Assert.That(FindROH(above, minSnps: 2, minLength: 1, windowSnps: 3),
+                Is.EqualTo(new[] { (0, 4_000, 5), (1_004_001, 1_008_001, 5) }));
         });
     }
 
-    // M4 — A physical gap larger than maxGap breaks the run even with all-homozygous SNPs
-    // (PLINK --homozyg-gap default 1000 kb; Chang et al. 2015).
+    // PLINK length is End − Start + 1 = 9001 bp: passes --homozyg-kb 9.001, not 9.002;
+    // passes a density of 901 bp/SNP, not 900.
     [Test]
-    public void FindROH_GapExceedsMaxGap_BreaksRun()
+    public void FindROH_LengthAndDensity_UsePlinkInclusiveLength()
     {
-        // Two blocks of 60 homozygous SNPs at 20 kb spacing, separated by a 2 Mb jump > maxGap.
-        var block1 = Enumerable.Range(0, 60).Select(i => (i * 20_000, 0));
-        var block2 = Enumerable.Range(0, 60).Select(i => (60 * 20_000 + 2_000_000 + i * 20_000, 0));
-        var snps = block1.Concat(block2).ToList();
+        var snps = Snps(10, 1_000);
 
-        var roh = FindROH(snps, minSnps: 50, minLength: 500_000, maxGap: 1_000_000).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(2), "A gap larger than maxGap must terminate the run and start a new one.");
         Assert.Multiple(() =>
         {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "First run starts at SNP 0.");
-            Assert.That(roh[0].End, Is.EqualTo(59 * 20_000), "First run ends before the gap.");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(60), "First block holds 60 SNPs.");
-            Assert.That(roh[1].SnpCount, Is.EqualTo(60), "Second block holds 60 SNPs.");
+            Assert.That(FindROH(snps, minSnps: 2, minLength: 9_001, windowSnps: 5), Has.Exactly(1).Items);
+            Assert.That(FindROH(snps, minSnps: 2, minLength: 9_002, windowSnps: 5), Is.Empty);
+            Assert.That(FindROH(snps, minSnps: 2, minLength: 1, windowSnps: 5, maxBpPerSnp: 901), Has.Exactly(1).Items);
+            Assert.That(FindROH(snps, minSnps: 2, minLength: 1, windowSnps: 5, maxBpPerSnp: 900), Is.Empty);
+            Assert.That(FindROH(snps, minSnps: 11, minLength: 1, windowSnps: 5), Is.Empty);
         });
     }
 
-    // M5 — A run shorter than minSnps is discarded (PLINK --homozyg-snp; Marras minSNP).
     [Test]
-    public void FindROH_FewerThanMinSnps_NotReported()
+    public void FindROH_UnsortedInputAndHomozygousAlternate_GiveTheSameRun()
     {
-        var snps = Snps(20, 20_000); // 20 homozygous SNPs, < default minSnps = 100
+        var snps = Snps(100, 20_000).Select((s, i) => (s.Position, Genotype: i % 2 == 0 ? 0 : 2))
+            .Reverse().ToList();
 
-        var roh = FindROH(snps).ToList();
-
-        Assert.That(roh, Is.Empty, "A run with fewer than minSnps SNPs must not be reported.");
+        Assert.That(FindROH(snps), Is.EqualTo(new[] { (0, 1_980_000, 100) }));
     }
 
-    // M6 — A run shorter than minLength is discarded even when SNP count passes
-    // (PLINK --homozyg-kb 1000; Chang et al. 2015).
-    [Test]
-    public void FindROH_ShorterThanMinLength_NotReported()
-    {
-        // 120 SNPs at 1 kb spacing span only 119 kb < 1 Mb default minLength.
-        var snps = Snps(120, 1_000);
-
-        var roh = FindROH(snps, minSnps: 100, minLength: 1_000_000).ToList();
-
-        Assert.That(roh, Is.Empty, "A run shorter than minLength must not be reported even if SNP count passes.");
-    }
-
-    // S1 — Inputs need not be pre-sorted; positions are ordered ascending internally.
-    [Test]
-    public void FindROH_UnsortedInput_OrdersByPosition()
-    {
-        var sorted = Snps(100, 20_000);
-        var shuffled = sorted.AsEnumerable().Reverse().ToList();
-
-        var roh = FindROH(shuffled).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(1), "Unsorted input must yield the same single run.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "Start is the minimum position after internal sort.");
-            Assert.That(roh[0].End, Is.EqualTo(1_980_000), "End is the maximum position after internal sort.");
-        });
-    }
-
-    // S2 — Empty input yields no runs.
     [Test]
     public void FindROH_EmptyInput_ReturnsEmpty()
     {
-        var roh = FindROH(new List<(int, int)>()).ToList();
-
-        Assert.That(roh, Is.Empty, "No genotypes means no runs.");
+        Assert.That(FindROH(new List<(int, int)>()), Is.Empty);
     }
 
-    // S3 — Homozygous-alternate genotype (2) is homozygous and counts toward a run, like 0.
-    [Test]
-    public void FindROH_HomozygousAlternateGenotype_CountsAsHomozygous()
-    {
-        // All genotype 2 (homozygous alt): a valid ROH per the same rule as genotype 0.
-        var snps = Enumerable.Range(0, 100).Select(i => (i * 20_000, 2)).ToList();
-
-        var roh = FindROH(snps).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(1), "Homozygous-alternate SNPs form a run just like homozygous-reference SNPs.");
-        Assert.That(roh[0].SnpCount, Is.EqualTo(100), "All 100 homozygous-alt SNPs are in the run.");
-    }
-
-    // S4 — Leading heterozygotes are skipped; the run starts at the first homozygous SNP.
-    [Test]
-    public void FindROH_LeadingHeterozygotes_RunStartsAtFirstHomozygous()
-    {
-        var snps = Snps(102, 20_000, 0, 1); // first two SNPs heterozygous
-
-        var roh = FindROH(snps, maxHeterozygotes: 1, minSnps: 100, minLength: 1_000_000).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(1), "Run forms from the first homozygous SNP onward.");
-        Assert.That(roh[0].Start, Is.EqualTo(2 * 20_000), "Leading heterozygotes are skipped; run starts at index 2.");
-    }
-
-    // S6 — A run ends at its last homozygous SNP; a trailing tolerated heterozygote is NOT part
-    // of the emitted run. A ROH is by definition bounded by homozygous markers (Marras et al.
-    // 2015: a run is a stretch of homozygous SNPs; opposite genotypes are only tolerated to
-    // bridge interior error, not to extend the run past its last homozygous locus). With a het
-    // at the FINAL index (100), the run must close at index 99 with SnpCount = 100, End =
-    // 1,980,000 — i.e. the trailing het is excluded from both End and SnpCount.
-    [Test]
-    public void FindROH_TrailingHeterozygote_RunEndsAtLastHomozygousSnp()
-    {
-        var snps = Snps(101, 20_000, 100); // 100 hom SNPs followed by one trailing het
-
-        var roh = FindROH(snps, maxHeterozygotes: 1, minSnps: 100, minLength: 1_000_000).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(1), "The trailing het does not start a new run.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "Run starts at the first homozygous SNP.");
-            Assert.That(roh[0].End, Is.EqualTo(1_980_000), "Run ends at the last homozygous SNP (index 99), excluding the trailing het.");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(100), "The trailing het is excluded from the run's SNP count.");
-        });
-    }
-
-    // S7 — With zero tolerance (maxHeterozygotes = 0) any heterozygote breaks the run; this is
-    // the strict consecutive-homozygous-run case. A het at index 50 splits 100 homozygous SNPs
-    // into [0..49] (50 SNPs) and [51..99] (49 SNPs) — Marras et al. (2015) maxOppRun = 0.
-    [Test]
-    public void FindROH_ZeroToleranceHeterozygote_BreaksRunImmediately()
-    {
-        var snps = Snps(100, 20_000, 50); // het at the midpoint
-
-        var roh = FindROH(snps, minSnps: 40, minLength: 500_000, maxHeterozygotes: 0).ToList();
-
-        Assert.That(roh, Has.Count.EqualTo(2), "With zero tolerance, a single het splits the run.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(roh[0].Start, Is.EqualTo(0), "First run starts at SNP 0.");
-            Assert.That(roh[0].End, Is.EqualTo(49 * 20_000), "First run ends at the last homozygous SNP before the het.");
-            Assert.That(roh[0].SnpCount, Is.EqualTo(50), "First run holds the 50 homozygous SNPs 0..49.");
-            Assert.That(roh[1].Start, Is.EqualTo(51 * 20_000), "Second run restarts after the breaking het.");
-            Assert.That(roh[1].End, Is.EqualTo(99 * 20_000), "Second run ends at the final SNP.");
-            Assert.That(roh[1].SnpCount, Is.EqualTo(49), "Second run holds the 49 homozygous SNPs 51..99.");
-        });
-    }
-
-    // C1 — Invalid arguments raise ArgumentOutOfRangeException / ArgumentNullException.
     [Test]
     public void FindROH_InvalidArguments_Throw()
     {
         var snps = Snps(10, 20_000);
+
         Assert.Multiple(() =>
         {
-            Assert.Throws<System.ArgumentNullException>(() => FindROH(null!).ToList(),
-                "Null genotypes must throw ArgumentNullException.");
-            Assert.Throws<System.ArgumentOutOfRangeException>(() => FindROH(snps, minSnps: 0).ToList(),
-                "minSnps < 1 must throw.");
-            Assert.Throws<System.ArgumentOutOfRangeException>(() => FindROH(snps, minLength: -1).ToList(),
-                "Negative minLength must throw.");
-            Assert.Throws<System.ArgumentOutOfRangeException>(() => FindROH(snps, maxHeterozygotes: -1).ToList(),
-                "Negative maxHeterozygotes must throw.");
-            Assert.Throws<System.ArgumentOutOfRangeException>(() => FindROH(snps, maxGap: -1).ToList(),
-                "Negative maxGap must throw.");
+            Assert.Throws<ArgumentNullException>(() => FindROH(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, minSnps: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, minLength: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, maxHeterozygotes: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, maxGap: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowSnps: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowMaxHeterozygotes: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowMaxMissing: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowThreshold: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowThreshold: 1.01));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, windowThreshold: double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROH(snps, maxBpPerSnp: 0));
+            Assert.Throws<ArgumentException>(() => FindROH(new[] { (1, 3) }).ToList());
+        });
+    }
+
+    #endregion
+
+    #region FindROHConsecutive — detectRUNS consecutiveRUNS.run
+
+    [TestCase("h.........h", 1, 0, "2000-11000:10")]
+    [TestCase("....h....h....", 0, 0, "1000-4000:4;6000-9000:4;11000-14000:4")]
+    [TestCase("....h....h....", 1, 0, "1000-9000:9;11000-14000:4")]
+    [TestCase(".....hhh.....", 1, 0, "1000-6000:6;9000-13000:5")]
+    [TestCase("hh......hh", 1, 0, "3000-9000:7")]
+    [TestCase("...mm...mmm...", 0, 2, "1000-8000:8;12000-14000:3")]
+    public void FindROHConsecutive_MatchesDetectRuns(string calls, int maxHet, int maxMissing, string expected)
+    {
+        var roh = FindROHConsecutive(Track(calls, 1_000, 1_000), minSnps: 2, minLength: 1,
+            maxHeterozygotes: maxHet, maxMissing: maxMissing);
+
+        Assert.That(string.Join(";", roh.Select(r => $"{r.Start}-{r.End}:{r.SnpCount}")), Is.EqualTo(expected));
+    }
+
+    // detectRUNS ends a run when the distance reaches maxGap; length is End − Start.
+    [Test]
+    public void FindROHConsecutive_GapAndMinimumLength()
+    {
+        var snps = Snps(10, 1_000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindROHConsecutive(snps, minSnps: 2, minLength: 9_000, maxGap: 1_001),
+                Is.EqualTo(new[] { (0, 9_000, 10) }));
+            Assert.That(FindROHConsecutive(snps, minSnps: 2, minLength: 9_001), Is.Empty);
+            Assert.That(FindROHConsecutive(snps, minSnps: 2, minLength: 1, maxGap: 1_000), Is.Empty);
+            Assert.That(FindROHConsecutive(snps, minSnps: 11, minLength: 1), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void FindROHConsecutive_InvalidArguments_Throw()
+    {
+        var snps = Snps(10, 20_000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => FindROHConsecutive(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROHConsecutive(snps, minSnps: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROHConsecutive(snps, minLength: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROHConsecutive(snps, maxHeterozygotes: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROHConsecutive(snps, maxGap: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindROHConsecutive(snps, maxMissing: -1));
         });
     }
 
@@ -255,56 +215,48 @@ public class PopulationGeneticsAnalyzer_FindROH_Tests
 
     #region CalculateInbreedingFromROH
 
-    // M7 — F_ROH = ΣL_roh / L_auto (McQuillan et al. 2008). Two segments of 10 Mb each over a
-    // 100 Mb genome: (10M + 10M) / 100M = 0.20.
     [Test]
     public void CalculateInbreedingFromROH_TwoSegments_MatchesFRohFormula()
     {
-        var segments = new List<(int Start, int End)>
-        {
-            (0, 10_000_000),
-            (50_000_000, 60_000_000),
-        };
+        var segments = new List<(int, int)> { (0, 10_000_000), (50_000_000, 60_000_000) };
 
-        double f = CalculateInbreedingFromROH(segments, 100_000_000);
-
-        Assert.That(f, Is.EqualTo(0.20).Within(Tol),
-            "F_ROH = (10M + 10M) / 100M = 0.20 per McQuillan et al. (2008) ΣL_roh / L_auto.");
+        Assert.That(CalculateInbreedingFromROH(segments, 100_000_000), Is.EqualTo(0.20).Within(Tol));
     }
 
-    // M8 — A single ROH covering the whole genome gives F_ROH = 1 (full autozygosity bound).
+    // PLINK .hom for this track: 2760.001 kb + 2560.001 kb. McQuillan's L_auto (2,673,768 kb) does not fit Int32.
     [Test]
-    public void CalculateInbreedingFromROH_WholeGenomeROH_ReturnsOne()
+    public void CalculateInbreedingFromROH_PlinkRunsOverHumanAutosome()
     {
-        var segments = new List<(int Start, int End)> { (0, 2_673_768) };
+        var runs = FindROH(Enumerable.Range(1, 300)
+            .Select(i => (i * 20_000, i > 140 && i <= 170 ? 1 : 0))).ToList();
 
-        double f = CalculateInbreedingFromROH(segments, 2_673_768);
-
-        Assert.That(f, Is.EqualTo(1.0).Within(Tol), "A ROH spanning all of L_auto yields F_ROH = 1.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(runs, Is.EqualTo(new[] { (20_000, 2_780_000, 139), (3_440_000, 6_000_000, 129) }));
+            Assert.That(CalculateInbreedingFromROH(runs.Select(r => (r.Start, r.End)), 2_673_768_000L),
+                Is.EqualTo(5_320_000.0 / 2_673_768_000.0).Within(Tol));
+            Assert.That(CalculateInbreedingFromROH(runs.Select(r => (r.Start, r.End + 1)), 2_673_768_000L),
+                Is.EqualTo(5_320_002.0 / 2_673_768_000.0).Within(Tol));
+        });
     }
 
-    // S5 — No ROH segments gives F_ROH = 0.
     [Test]
     public void CalculateInbreedingFromROH_NoSegments_ReturnsZero()
     {
-        double f = CalculateInbreedingFromROH(new List<(int, int)>(), 300_000_000);
-
-        Assert.That(f, Is.EqualTo(0.0).Within(Tol), "No ROH means ΣL_roh = 0, so F_ROH = 0.");
+        Assert.That(CalculateInbreedingFromROH(new List<(int, int)>(), 300_000_000), Is.Zero);
     }
 
-    // C2 — Non-positive genome length returns 0 (no defined denominator); null segments throw.
     [Test]
     public void CalculateInbreedingFromROH_InvalidInput_HandledPerContract()
     {
         var segments = new List<(int, int)> { (0, 1_000_000) };
+
         Assert.Multiple(() =>
         {
-            Assert.That(CalculateInbreedingFromROH(segments, 0), Is.EqualTo(0.0).Within(Tol),
-                "genomeLength = 0 has no denominator; result is 0.");
-            Assert.That(CalculateInbreedingFromROH(segments, -1), Is.EqualTo(0.0).Within(Tol),
-                "Negative genomeLength has no denominator; result is 0.");
-            Assert.Throws<System.ArgumentNullException>(() => CalculateInbreedingFromROH(null!, 100),
-                "Null segments must throw ArgumentNullException.");
+            Assert.That(CalculateInbreedingFromROH(segments, 0), Is.NaN);
+            Assert.That(CalculateInbreedingFromROH(segments, -1), Is.NaN);
+            Assert.Throws<ArgumentNullException>(() => CalculateInbreedingFromROH(null!, 100));
+            Assert.Throws<ArgumentException>(() => CalculateInbreedingFromROH(new[] { (10, 5) }, 100));
         });
     }
 
