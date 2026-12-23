@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model, optionally with block-bootstrap standard errors.",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model, optionally with block-bootstrap standard errors. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
   "inputSchema": {
     "type": "object",
     "properties": {

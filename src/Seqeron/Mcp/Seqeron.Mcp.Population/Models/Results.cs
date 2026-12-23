@@ -31,6 +31,12 @@ public record VariantItem(
 /// <summary>Result of filter_variants_by_maf operation.</summary>
 public record FilterVariantsByMafResult(IReadOnlyList<VariantItem> Items);
 
+/// <summary>Result of multiallelic_allele_frequencies operation; element i is the frequency of allele i.</summary>
+public record MultiallelicAlleleFrequenciesResult(IReadOnlyList<double> Frequencies);
+
+/// <summary>Result of observed_heterozygosity operation.</summary>
+public record ObservedHeterozygosityResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityObserved);
+
 // ================================
 // Diversity Statistics
 // ================================
@@ -392,3 +398,18 @@ public record RohRegionItem(int Start, int End, int SnpCount);
 
 /// <summary>Result of runs_of_homozygosity operation.</summary>
 public record RunsOfHomozygosityResult(IReadOnlyList<RohRegionItem> Items);
+
+/// <summary>Result of ehh operation.</summary>
+public record EhhResult([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ehh);
+
+/// <summary>One SNP of standardize_ihs input.</summary>
+public record IhsScoreItem(double? Unstandardized, double DerivedAlleleFrequency);
+
+/// <summary>Result of standardize_ihs operation, aligned with the input.</summary>
+public record StandardizeIhsResult(IReadOnlyList<double?> Standardized);
+
+/// <summary>One window of scan_ihs_windows.</summary>
+public record IhsWindowItem(int WindowIndex, int SnpCount, int ExtremeCount, double ProportionExtreme);
+
+/// <summary>Result of scan_ihs_windows operation.</summary>
+public record IhsWindowScanResult(IReadOnlyList<IhsWindowItem> Windows);

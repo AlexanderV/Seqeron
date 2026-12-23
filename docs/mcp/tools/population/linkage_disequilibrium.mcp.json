@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateLD",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1158",
-  "description": "Pairwise linkage disequilibrium from unphased diploid genotypes (0/1/2, negative = missing): D, |D'| and haplotype r² from maximum-likelihood haplotype frequencies, rSquared as the squared allele-count correlation.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Pairwise linkage disequilibrium from unphased diploid genotypes (0/1/2, negative = missing). D, |D'| and haplotypeRSquared use maximum-likelihood haplotype frequencies; rSquared is the squared allele-count correlation (PLINK --r2). Undefined values (monomorphic variant, no data) are null.",
   "inputSchema": {
     "type": "object",
     "properties": {

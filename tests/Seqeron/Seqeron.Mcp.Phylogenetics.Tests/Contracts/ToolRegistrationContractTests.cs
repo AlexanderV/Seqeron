@@ -26,8 +26,10 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "patristic_distance",
         "robinson_foulds_distance",
         "to_newick",
+        "transfer_bootstrap_support",
         "tree_depth",
         "tree_leaves",
         "tree_length",
+        "unrooted_robinson_foulds_distance",
     };
 }

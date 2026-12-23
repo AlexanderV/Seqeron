@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNsl",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "nSL (number of segregating sites by length) at a focal SNP from phased haplotypes. As scikit-allel `nsl` (Ferrer-Admetlla et al.",
+  "description": "Number of segregating sites by length (nSL; Ferrer-Admetlla et al. 2014) at a focal SNP from phased haplotype strings, as scikit-allel nsl: SL = mean number of consecutive SNPs shared by pairs of chromosomes carrying a core allele (no EHH cutoff or gap handling; the core counts once per direction); score = ln(SL_derived / SL_ancestral), the opposite sign to iHS. Missing alleles ('.' and '?' by default) keep a pair sharing. Null when fewer than two chromosomes carry an allele or the MAF filter rejects the SNP.",
   "inputSchema": {
     "type": "object",
     "properties": {

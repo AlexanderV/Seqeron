@@ -77,8 +77,8 @@ EXPECTED_COUNTS = {
     "chromosome": 69,
     "metagenomics": 19,
     "moltools": 59,
-    "phylogenetics": 13,
-    "population": 20,
+    "phylogenetics": 15,
+    "population": 37,
 }
 EXPECTED_TOTAL = 650
 
