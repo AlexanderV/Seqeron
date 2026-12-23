@@ -28,7 +28,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 
 ### 2.2 Core Model
 
-`AnalyzeKaryotype` uses absolute chromosome-copy counts per chromosome group and labels any non-expected autosome count with standard cytogenetic terminology. Sex chromosomes are judged by their total number, as sex-chromosome aneuploidies are named: 45,X is a monosomy, 47,XXX / 47,XXY / 47,XYY are trisomies, 48,XXYY a tetrasomy, 49,XXXXY a pentasomy.[6] `DetectPloidy` uses the ratio between the median normalized depth and an expected diploid depth to estimate the most likely ploidy level, with a confidence score that decreases as the observed ratio moves away from an integer copy-state boundary.[2][3]
+`AnalyzeKaryotype` uses absolute chromosome-copy counts per chromosome group and labels any non-expected autosome count with standard cytogenetic terminology. Sex chromosomes are judged by their total number, as sex-chromosome aneuploidies are named: 45,X is a monosomy, 47,XXX / 47,XXY / 47,XYY are trisomies, 48,XXYY a tetrasomy, 49,XXXXY a pentasomy.[6] A Y without an X (46,YY) has a normal total, but such embryos "are presumed to be non-viable"[7]: the X is missing, and this is reported as `Nullisomy chrX` (for W without Z, `Nullisomy chrZ`). `DetectPloidy` uses the ratio between the median normalized depth and an expected diploid depth to estimate the most likely ploidy level, with a confidence score that decreases as the observed ratio moves away from an integer copy-state boundary.[2][3]
 
 ### 2.3 Modeling Assumptions
 
@@ -91,7 +91,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 1. Materialize the chromosome list or normalized-depth sequence.
 2. For `AnalyzeKaryotype`, partition chromosomes into sex chromosomes and autosomes.
 3. Group autosomes by base chromosome name and mark any group whose count differs from `expectedPloidyLevel` with an absolute cytogenetic term.
-   Compare the total number of sex chromosomes with its expectation in the same way.
+   Compare the total number of sex chromosomes with its expectation in the same way. For ploidy 2 or more, add a nullisomy of X when Y is present without X, and of Z when W is present without Z.
 4. Compute total chromosome count, total genome size, and mean chromosome length, then return a `Karyotype` summary.
 5. For `DetectPloidy`, sort the depth values and compute the true median.
 6. Convert the median-depth ratio into a rounded ploidy estimate, clamp it to `[1, maxPloidy]`, compute confidence from the distance to the nearest integer copy state, and return the result.
@@ -156,7 +156,7 @@ Autosome group counts are labeled with the following absolute terms: `0 -> Nulli
 
 - `AnalyzeKaryotype` treats chromosome abnormality detection as a count-comparison problem; **consequence:** morphology, centromere position, and banding-pattern information are outside the result contract.
 - `DetectPloidy` uses only the median depth; **consequence:** copy-number heterogeneity is collapsed into a single global estimate. **users should rely on:** `EstimatePloidyFromSegmentedDepth` for a segmented profile, and the oncology ASCAT-style methods for tumour/normal mixtures.
-- The sex-chromosome composition is not judged: 46,YY has the expected number and is not reported.
+- The composition check knows only the names X, Y, Z and W, with or without `chr`; **consequence:** other names (X1, Y2, scaffolds) are assessed by their total only.
 
 **Not implemented:**
 
@@ -203,3 +203,4 @@ The repository implementation provides count-based karyotype summaries and a dep
 4. Tjio JH, Levan A. 1956. The chromosome number of man. Hereditas. N/A
 5. Garvin T, Aboukhalil R, Kendall J, et al. 2015. Interactive analysis and assessment of single-cell copy-number variations. Nat Methods 12:1058-1060. Code: https://github.com/robertaboukhalil/ginkgo (`scripts/process.R`)
 6. Sex chromosome aneuploidies, review. PMC10491423. https://pmc.ncbi.nlm.nih.gov/articles/PMC10491423
+7. Advances in diagnostics and management of gestational trophoblastic disease. 2022. Radiol Oncol. https://doi.org/10.2478/raon-2022-0038 (PMC9784364)

@@ -99,6 +99,21 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 | z-scores | 5.2e-9 | 3.1e-9 | 1.3e-8 |
 | events with FDR ≤ 0.05 | 108 = 108 | 116 = 116 | 3 = 3 |
 
+**OUTRIDER, control for confounders.**
+
+- `StatisticsHelper.MinimizeLbfgsb` against R `optim(method = "L-BFGS-B")`: 120 random problems with several minima (`lbfgsb_oracle.R`, 2 to 30 variables, bounds active at the solution in 84): 104 agree within 1e-8. Three deviate because the original program reuses an outdated matrix after an iteration that puts all variables at a bound (its trace prints "Nonpositive definiteness"; found in these three and in none of the agreeing cases). For the other 13: in 8 R itself changes by a similar amount when the data rows are reordered; in one (seed 84) repeated reordering moved both programs between the same end points; in 4 the difference is below 4e-7, larger than that of R after reordering, and was not studied further.
+- First decoder step of the 770 x 119 table, gene by gene: 768 of 770 fits agree to rounding, with the same number of evaluations. The other two also change in R when the start moves by 3e-16.
+- 16 x 12 table of the tests, q = 2: autoencoder θ within 2.8e-6 (relative), log10 p within 5.2e-6; principal components θ within 1.9e-6, log10 p within 2.2e-6. With 2 samples excluded: autoencoder θ within 0.5 %, principal components as before.
+- 89 x 50 table, q = 5, principal components: log10 p within 2.1e-5.
+- Autoencoder on the larger tables, compared with the reproducibility of the package (samples reordered, 4 times):
+
+| | median difference of log10 p | 99th percentile | events of the package found again |
+|---|---|---|---|
+| 770 x 119, q = 10: package, reordered | 0.014-0.025 | 0.17-0.32 | 25, 21, 22, 18 of 28 |
+| same: C#, reordered | 0.017-0.024 | 0.21-0.31 | 20, 23, 22, 22 of 28 |
+| 89 x 50, q = 5: package, reordered | 0.003-0.006 | 0.04-0.08 | 2 of 2 |
+| same: C#, reordered | 0.001-0.007 | 0.02-0.11 | 2 of 2 |
+
 With the default settings of the package 55 of 770 genes differ in θ by more than 1e-4 (θ above 1000, or fits that stopped early) and p by up to 0.024; the 108 events are the same.
 
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).
