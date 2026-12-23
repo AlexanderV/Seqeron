@@ -389,22 +389,31 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
     public void CalculateStrandOddsRatio_NegativeCount_Throws()
         => Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateStrandOddsRatio(1, 1, 1, -1));
 
-    // StatisticsHelper.FisherExactTwoSided vs scipy.stats.fisher_exact 1.18.
+    // The GATK tie rule (FisherExactTest REL_ERR) shares the R/SciPy core; on tables without near-ties both rules
+    // give scipy.stats.fisher_exact 1.18.
     [TestCase(3, 1, 1, 3, 0.48571428571428565)]
     [TestCase(10, 2, 3, 15, 0.0005367241191434357)]
     [TestCase(1000, 900, 30, 70, 1.2333751773876754e-05)]
     [TestCase(7, 0, 0, 9, 8.741258741258743e-05)]
-    public void StatisticsHelperFisherExactTwoSided_MatchesScipy(int a, int b, int c, int d, double expected)
-        => Assert.That(StatisticsHelper.FisherExactTwoSided(a, b, c, d), Is.EqualTo(expected).Within(expected * 1e-9));
+    public void FisherExactTwoSidedPValue_BothTieRules_MatchScipy(int a, int b, int c, int d, double expected)
+        => Assert.Multiple(() =>
+        {
+            Assert.That(StatisticsHelper.FisherExactTwoSidedPValue(a, b, c, d),
+                Is.EqualTo(expected).Within(expected * 1e-9));
+            Assert.That(StatisticsHelper.FisherExactTwoSidedPValue(a, b, c, d, static observed => observed * (1 - 10e-7)),
+                Is.EqualTo(expected).Within(expected * 1e-9));
+        });
 
     [Test]
-    public void StatisticsHelperFisherExactTwoSided_SingleTableOrNegativeCell()
+    public void FisherExactTwoSidedPValue_WithTieRule_SingleTableNegativeCellOrNullRule()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(StatisticsHelper.FisherExactTwoSided(0, 0, 0, 0), Is.EqualTo(1.0));
-            Assert.That(StatisticsHelper.FisherExactTwoSided(10, 0, 10, 0), Is.EqualTo(1.0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.FisherExactTwoSided(-1, 0, 0, 0));
+            Assert.That(StatisticsHelper.FisherExactTwoSidedPValue(10, 0, 10, 0, static o => o), Is.EqualTo(1.0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => StatisticsHelper.FisherExactTwoSidedPValue(-1, 0, 0, 0, static o => o));
+            Assert.Throws<ArgumentNullException>(
+                () => StatisticsHelper.FisherExactTwoSidedPValue(1, 1, 1, 1, null!));
         });
     }
 

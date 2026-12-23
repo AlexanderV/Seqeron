@@ -153,7 +153,7 @@ Constants: `DamagedGivThreshold = 1.5` [3]; `UndamagedGivScore = 1.0` [3]; `MinF
 
 ### 5.2 Current Behavior
 
-The Fisher test, log-binomial-coefficient and beta-binomial terms are the canonical `StatisticsHelper.FisherExactTwoSided`, `LogChoose`, `LogGamma` and `BetaBinomialLogPmf`. No substring search / matching is involved, so the repository suffix tree is **not used** (N/A — this is a substitution-class and statistical-test unit, not an occurrence-enumeration unit).
+The Fisher test, log-binomial-coefficient and beta-binomial terms are the canonical `StatisticsHelper.FisherExactTwoSidedPValue` (overload with GATK's tie rule), `LogChoose`, `LogGamma` and `BetaBinomialLogPmf`. No substring search / matching is involved, so the repository suffix tree is **not used** (N/A — this is a substitution-class and statistical-test unit, not an occurrence-enumeration unit).
 
 ### 5.3 Conformance to Theory / Spec
 

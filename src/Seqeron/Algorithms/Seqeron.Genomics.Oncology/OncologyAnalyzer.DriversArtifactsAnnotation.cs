@@ -212,7 +212,7 @@ public static partial class OncologyAnalyzer
         double recurrentFraction = (double)recurrent / total;
 
         DriverGeneRole role;
-        if (recurrentFraction > DriverGeneFractionThreshold && recurrent >= options.MinOncogeneRecurrentMutations)
+        if (MeetsOncogeneCriterion(recurrentFraction, recurrent, options))
         {
             if (truncatingFraction <= OncogeneMaxTruncatingFraction)
             {
@@ -277,7 +277,9 @@ public static partial class OncologyAnalyzer
     /// <list type="bullet">
     /// <item>oncogene — recurrent missense / in-frame mutations;</item>
     /// <item>tumor suppressor — inactivating mutations; also the recurrent ones when the gene passes the
-    /// oncogene criterion too (the TP53 pattern, Pereira et al. 2016);</item>
+    /// oncogene criterion too, i.e. its recurrent fraction is above 0.20 and the
+    /// <see cref="DriverGeneRuleOptions.MinOncogeneRecurrentMutations"/> floor is reached (the TP53 pattern,
+    /// Pereira et al. 2016);</item>
     /// <item>any gene — a mutation at a caller-supplied known hotspot, unless its consequence is
     /// <see cref="MutationConsequence.Other"/>.</item>
     /// </list>
@@ -312,7 +314,7 @@ public static partial class OncologyAnalyzer
         var list = mutations as IReadOnlyList<GeneMutation> ?? mutations.ToList();
 
         // Classify each gene once from its full mutation spectrum.
-        var driverGenes = new Dictionary<string, (DriverGeneClassification Call, HashSet<int> Recurrent)>(
+        var driverGenes = new Dictionary<string, (DriverGeneRole Role, bool RecurrentAreDrivers, HashSet<int> Recurrent)>(
             StringComparer.Ordinal);
         foreach (var byGene in list.GroupBy(m => m.Gene, StringComparer.Ordinal))
         {
@@ -320,7 +322,10 @@ public static partial class OncologyAnalyzer
             var call = ClassifyGene(geneMutations, options);
             if (call.Role != DriverGeneRole.Ambiguous)
             {
-                driverGenes[byGene.Key] = (call, FindRecurrentPositions(geneMutations, options.RecurrentPositionMinCount));
+                var positions = FindRecurrentPositions(geneMutations, options.RecurrentPositionMinCount);
+                bool meetsOncogeneCriterion = MeetsOncogeneCriterion(
+                    call.RecurrentMissenseFraction, geneMutations.Count(m => IsRecurrent(m, positions)), options);
+                driverGenes[byGene.Key] = (call.Role, meetsOncogeneCriterion, positions);
             }
         }
 
@@ -333,11 +338,8 @@ public static partial class OncologyAnalyzer
 
             if (!isDriver && driverGenes.TryGetValue(mutation.Gene, out var gene))
             {
-                isDriver = gene.Call.Role == DriverGeneRole.Oncogene
-                    ? IsRecurrent(mutation, gene.Recurrent)
-                    : IsTruncating(mutation)
-                      || (gene.Call.RecurrentMissenseFraction > DriverGeneFractionThreshold
-                          && IsRecurrent(mutation, gene.Recurrent));
+                isDriver = (gene.Role == DriverGeneRole.TumorSuppressor && IsTruncating(mutation))
+                    || (gene.RecurrentAreDrivers && IsRecurrent(mutation, gene.Recurrent));
             }
 
             if (isDriver)
@@ -348,6 +350,10 @@ public static partial class OncologyAnalyzer
 
         return drivers;
     }
+
+    // The oncogene side of the 20/20 rule: recurrent fraction above 0.20 and the count floor reached.
+    private static bool MeetsOncogeneCriterion(double recurrentFraction, int recurrent, DriverGeneRuleOptions options) =>
+        recurrentFraction > DriverGeneFractionThreshold && recurrent >= options.MinOncogeneRecurrentMutations;
 
     private static bool IsTruncating(GeneMutation mutation) =>
         mutation.Consequence is MutationConsequence.Nonsense
@@ -535,7 +541,7 @@ public static partial class OncologyAnalyzer
             altReverse = (int)(altReverse / factor);
         }
 
-        double pValue = StatisticsHelper.FisherExactTwoSided(
+        double pValue = StatisticsHelper.FisherExactTwoSidedPValue(
             refForward, refReverse, altForward, altReverse, static observed => observed * (1 - 10e-7));
         double floored = Math.Max(pValue, MinFisherPValue);
 
@@ -740,7 +746,8 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            var reverse = (Ref: ComplementDnaBase(type.Ref), Read: ComplementDnaBase(type.Read));
+            // The script's %RC table: A/C/G/T complemented, the indel symbols '+' and '-' their own complement.
+            var reverse = (Ref: SequenceExtensions.ComplementAcgt(type.Ref), Read: SequenceExtensions.ComplementAcgt(type.Read));
             bool reverseSeen = types2.TryGetValue(reverse, out long reverseCount);
             long count = count1 + reverseCount;
             long total = nucleotides1[type.Ref] + (reverseSeen ? nucleotides2[reverse.Ref] : 0);
@@ -750,7 +757,7 @@ public static partial class OncologyAnalyzer
         var result = new List<GivEstimate>();
         foreach (var (type, value) in frequencies)
         {
-            var reverse = (ComplementDnaBase(type.Ref), ComplementDnaBase(type.Read));
+            var reverse = (SequenceExtensions.ComplementAcgt(type.Ref), SequenceExtensions.ComplementAcgt(type.Read));
             if (frequencies.TryGetValue(reverse, out var reverseValue))
             {
                 result.Add(new GivEstimate(
@@ -761,16 +768,6 @@ public static partial class OncologyAnalyzer
         result.Sort((x, y) => string.CompareOrdinal(x.VariantType, y.VariantType));
         return result;
     }
-
-    // Complement of A/C/G/T; the indel symbols '+' and '-' are their own complement (the script's %RC table).
-    private static char ComplementDnaBase(char symbol) => symbol switch
-    {
-        'A' => 'T',
-        'T' => 'A',
-        'C' => 'G',
-        'G' => 'C',
-        _ => symbol
-    };
 
     // estimate_damage.pl get_relative_count: (reference, read symbol) counts and per-reference-base totals.
     private static (Dictionary<(char Ref, char Read), long> Types, Dictionary<char, long> Nucleotides) CountPileupBases(
@@ -983,12 +980,12 @@ public static partial class OncologyAnalyzer
             }
 
             string context = s.ReferenceContext;
-            string reverse = ReverseComplementContext(context);
+            string reverse = SequenceExtensions.ReverseComplementAcgt(context);
             if (string.CompareOrdinal(reverse, context) < 0)
             {
                 s = s with
                 {
-                    AlternateAllele = ComplementDnaBase(s.AlternateAllele),
+                    AlternateAllele = SequenceExtensions.ComplementAcgt(s.AlternateAllele),
                     RefF1R2 = s.RefF2R1,
                     RefF2R1 = s.RefF1R2,
                     AltF1R2 = s.AltF2R1,
@@ -1047,7 +1044,7 @@ public static partial class OncologyAnalyzer
                 reversed[k] = prior[(int)ReverseComplementState((ReadOrientationState)k)];
             }
 
-            string reverse = ReverseComplementContext(context);
+            string reverse = SequenceExtensions.ReverseComplementAcgt(context);
             priors[reverse] = new ReadOrientationPrior(reverse, reversed, examples, altExamples);
         }
 
@@ -1136,9 +1133,6 @@ public static partial class OncologyAnalyzer
 
         return true;
     }
-
-    private static string ReverseComplementContext(string context)
-        => new([ComplementDnaBase(context[2]), ComplementDnaBase(context[1]), ComplementDnaBase(context[0])]);
 
     // GATK ArtifactState.getRevCompState: orientation exchanged and alternate base complemented (A↔T, C↔G).
     private static ReadOrientationState ReverseComplementState(ReadOrientationState state)
