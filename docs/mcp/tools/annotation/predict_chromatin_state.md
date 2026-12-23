@@ -35,7 +35,7 @@ available in the C# API: `PredictRoadmapChromatinState`, `SegmentChromatinStates
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#PredictChromatinState)
+- Source: [EpigeneticsAnalyzer.cs#L1186#PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1186#PredictChromatinState)
 
 ## Input Schema
 

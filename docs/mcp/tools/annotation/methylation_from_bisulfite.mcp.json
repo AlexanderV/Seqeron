@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L32",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L59",
   "description": "Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG).",
   "inputSchema": {
     "type": "object",

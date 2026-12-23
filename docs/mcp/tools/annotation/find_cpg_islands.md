@@ -28,7 +28,7 @@ Defaults follow the standard definition: `minLength = 200`, `minGc = 0.5`, `minC
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L453](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L453)
+- Source: [EpigeneticsAnalyzer.cs#L494](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L494)
 
 ## Input Schema
 

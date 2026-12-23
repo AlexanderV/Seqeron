@@ -25,12 +25,18 @@ antiTransform(x) = (1 + 20)·x + 20            for x ≥ 0
 ```
 
 The caller provides the published clock coefficient table, keeping the wrapper independent of any specific
-built-in clock.
+built-in clock. The wrapper delegates to the caller-table overload
+`CalculateEpigeneticAge(methylation, coefficients, intercept)`, which is a sparse dot product: a clock CpG without a
+methylation value contributes 0 (`ClockMissingCpGHandling.Skip`), so supply a complete profile for a published clock.
+The embedded clocks with reference missing-CpG handling (Horvath 2013 353-CpG with gold-standard imputation,
+Horvath 2018 skin & blood, Levine 2018 PhenoAge, clinical Phenotypic Age) are C# API only
+(`CalculateEpigeneticAge(methylation)`, `CalculateSkinBloodAge`, `CalculatePhenoAge`, `CalculatePhenotypicAge`);
+see [Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1422](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1422)
-- Inverse transform: [EpigeneticsAnalyzer.cs#L1481](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1481)
+- Source: [EpigeneticsAnalyzer.cs#L1672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1672)
+- Inverse transform: [EpigeneticsAnalyzer.cs#L1788](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1788)
 
 ## Input Schema
 

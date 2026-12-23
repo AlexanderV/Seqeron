@@ -32,7 +32,7 @@ genomes; methylKit `destrand`): position of the top-strand `C`, context `CG`, co
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L32](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L32)
+- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L59](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L59)
 
 ## Input Schema
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindDMRs",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L946",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L963",
   "description": "Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.",
   "inputSchema": {
     "type": "object",

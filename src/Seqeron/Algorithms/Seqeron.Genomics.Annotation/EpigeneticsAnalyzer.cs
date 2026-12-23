@@ -1579,29 +1579,74 @@ public static partial class EpigeneticsAnalyzer
     private const double HorvathAdultAge = 20.0;
 
     /// <summary>
+    /// How a clock CpG that has no usable methylation value (absent from the supplied map, or
+    /// <see cref="double.NaN"/>) is treated by the epigenetic-clock calculators.
+    /// </summary>
+    public enum ClockMissingCpGHandling
+    {
+        /// <summary>
+        /// Replace the missing β by the CpG's reference mean (the "gold standard" of the Horvath 2013 clock,
+        /// or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
+        /// (<c>StepwiseAnalysis.R</c>: <c>datMethUsed[i, NA] = probeAnnotation21kdatMethUsed$goldstandard2</c>).
+        /// Throws <see cref="ArgumentException"/> if a missing CpG has no reference mean.
+        /// </summary>
+        ImputeReferenceMeans = 0,
+
+        /// <summary>
+        /// Throw <see cref="ArgumentException"/> naming the missing CpGs. The reference scripts stop with an
+        /// error when clock CpGs are not in the input, and biolearn raises "Missing required CpG sites".
+        /// </summary>
+        Throw = 1,
+
+        /// <summary>
+        /// Skip missing CpGs: they contribute 0 to the linear predictor (a partial sum over the supplied
+        /// CpGs). This is <b>not</b> a published procedure — it equals imputing β = 0 — and yields a
+        /// meaningful age only for a complete profile or a deliberately sparse, caller-defined clock.
+        /// </summary>
+        Skip = 2,
+    }
+
+    /// <summary>
     /// Estimates DNA methylation (epigenetic) age from methylation β-values using the
     /// <b>published Horvath (2013) 353-CpG multi-tissue clock</b> embedded in this library.
     /// </summary>
     /// <remarks>
     /// Computes DNAmAge = anti.trafo(<see cref="HorvathMultiTissueIntercept"/> + Σ coef_i · β_i)
-    /// over the clock CpGs present in <paramref name="methylationAtClockCpGs"/>, using the
-    /// built-in <see cref="HorvathMultiTissueCoefficients"/> table (intercept 0.695507258 and the
-    /// 353 <c>CoefficientTraining</c> weights from Additional file 3 of the paper). CpGs absent
-    /// from the supplied map contribute nothing to the sum, exactly as in the reference R code
-    /// where the clock vector is multiplied only by the methylation matrix columns provided
-    /// (Horvath 2013, StepwiseAnalysis.R). The inverse calibration F⁻¹ is
-    /// <see cref="HorvathAntiTransform"/> with adult.age = 20.
+    /// over all 353 clock CpGs, using the built-in <see cref="HorvathMultiTissueCoefficients"/> table
+    /// (intercept 0.695507258 and the 353 <c>CoefficientTraining</c> weights from Additional file 3 of the
+    /// paper; Horvath 2013, <c>StepwiseAnalysis.R</c>). The inverse calibration F⁻¹ is
+    /// <see cref="HorvathAntiTransform"/> with adult.age = 20. CpGs that are not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> A clock CpG that is absent from the map or NaN is "missing". By default
+    /// (<see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>) it takes the gold-standard mean β of
+    /// <see cref="HorvathMultiTissueGoldStandard"/>, exactly as the reference script does for NA values
+    /// (the script itself stops when a clock probe is not in the input at all; use
+    /// <see cref="ClockMissingCpGHandling.Throw"/> for that behaviour). A sample with many missing CpGs is
+    /// dominated by the gold-standard profile — check coverage before trusting the age.
+    /// </para>
+    /// <para>
+    /// The reference web calculator may additionally BMIQ-normalise the whole 27K/450K array before
+    /// prediction; that step needs the complete array and is not performed here — supply already
+    /// normalised β-values.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: gold-standard imputation).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath multi-tissue clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="missingHandling"/> is <see cref="ClockMissingCpGHandling.Throw"/> and a clock CpG is missing.
+    /// </exception>
     public static double CalculateEpigeneticAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathMultiTissueCoefficientsTable,
-            HorvathMultiTissueIntercept);
+            HorvathMultiTissueIntercept,
+            missingHandling,
+            HorvathMultiTissueGoldStandardTable);
     }
 
     /// <summary>
@@ -1610,10 +1655,13 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes the linear predictor Y = intercept + Σ(coefficient_i · β_i) over the CpGs present in
-    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/>, then maps it
-    /// to age with the Horvath (2013) inverse calibration F⁻¹ (<see cref="HorvathAntiTransform"/>).
-    /// Clock coefficients (e.g. the 353-CpG Horvath set) are large published tables and are NOT bundled;
-    /// the caller MUST supply the coefficient table and intercept for the clock they intend to use.
+    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/> — a sparse dot
+    /// product: clock CpGs without a value are skipped (<see cref="ClockMissingCpGHandling.Skip"/>), i.e.
+    /// contribute 0. Use the overload with a <see cref="ClockMissingCpGHandling"/> argument to impute or
+    /// reject missing CpGs. Y is mapped to age with the Horvath (2013) inverse calibration F⁻¹
+    /// (<see cref="HorvathAntiTransform"/>). Published clock tables are available as the built-in clocks
+    /// (<see cref="CalculateEpigeneticAge(IReadOnlyDictionary{string,double},ClockMissingCpGHandling)"/>,
+    /// <see cref="CalculateSkinBloodAge"/>); for any other clock the caller supplies the table and intercept.
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="coefficients">Clock coefficients keyed by CpG identifier. Required.</param>
@@ -1626,25 +1674,108 @@ public static partial class EpigeneticsAnalyzer
         IReadOnlyDictionary<string, double> coefficients,
         double intercept = 0.0)
     {
+        return CalculateEpigeneticAge(
+            methylationAtClockCpGs, coefficients, intercept, ClockMissingCpGHandling.Skip);
+    }
+
+    /// <summary>
+    /// Epigenetic age from a caller-supplied clock with explicit treatment of missing clock CpGs.
+    /// </summary>
+    /// <remarks>
+    /// Y = intercept + Σ coef_i · β_i over <b>all</b> CpGs of <paramref name="coefficients"/>, where a CpG
+    /// absent from <paramref name="methylationAtClockCpGs"/> (or NaN) is handled per
+    /// <paramref name="missingHandling"/>; then age = <see cref="HorvathAntiTransform"/>(Y).
+    /// </remarks>
+    /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="coefficients">Clock coefficients keyed by CpG identifier. Required, non-empty.</param>
+    /// <param name="intercept">Model intercept added before the inverse transform.</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs.</param>
+    /// <param name="referenceMeans">
+    /// Reference mean β per CpG, used by <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>
+    /// (e.g. cohort means of the clock's training data).
+    /// </param>
+    /// <returns>Estimated DNAm age in years.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> or <paramref name="coefficients"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="coefficients"/> is empty, or a clock CpG is missing and cannot be imputed.
+    /// </exception>
+    public static double CalculateEpigeneticAge(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
+    {
+        double linearPredictor = ClockLinearPredictor(
+            methylationAtClockCpGs, coefficients, intercept, missingHandling, referenceMeans);
+        return HorvathAntiTransform(linearPredictor);
+    }
+
+    // Linear predictor Y = intercept + Σ coef_i · β_i shared by every clock.
+    // Source: Horvath (2013) reference R code — predictedAge = anti.trafo(
+    //   CoefficientTraining[1] + datMethClock %*% CoefficientTraining[-1]).
+    private static double ClockLinearPredictor(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans)
+    {
         ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
         ArgumentNullException.ThrowIfNull(coefficients);
         if (coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
+        if (!Enum.IsDefined(missingHandling))
+            throw new ArgumentOutOfRangeException(nameof(missingHandling), missingHandling, "Unknown missing-CpG handling.");
 
-        // Linear predictor: Y = intercept + Σ coef_i · β_i over the clock CpGs.
-        // Source: Horvath (2013) reference R code — predictedAge = anti.trafo(
-        //   CoefficientTraining[1] + datMethClock %*% CoefficientTraining[-1]).
         double linearPredictor = intercept;
 
-        foreach (var (cpg, methylation) in methylationAtClockCpGs)
+        if (missingHandling == ClockMissingCpGHandling.Skip)
         {
-            if (coefficients.TryGetValue(cpg, out double coef))
+            foreach (var (cpg, beta) in methylationAtClockCpGs)
             {
-                linearPredictor += coef * methylation;
+                if (coefficients.TryGetValue(cpg, out double coef))
+                    linearPredictor += coef * beta;
             }
+
+            return linearPredictor;
         }
 
-        return HorvathAntiTransform(linearPredictor);
+        List<string>? unresolved = null;
+        foreach (var (cpg, coef) in coefficients)
+        {
+            double beta;
+            if (methylationAtClockCpGs.TryGetValue(cpg, out beta) && !double.IsNaN(beta))
+            {
+                // measured value
+            }
+            else if (missingHandling == ClockMissingCpGHandling.ImputeReferenceMeans
+                     && referenceMeans is not null
+                     && referenceMeans.TryGetValue(cpg, out beta))
+            {
+                // imputed from the reference mean
+            }
+            else
+            {
+                (unresolved ??= []).Add(cpg);
+                continue;
+            }
+
+            linearPredictor += coef * beta;
+        }
+
+        if (unresolved is not null)
+        {
+            string reason = missingHandling == ClockMissingCpGHandling.Throw
+                ? "have no methylation value"
+                : "have no methylation value and no reference mean to impute from (supply referenceMeans)";
+            throw new ArgumentException(
+                $"{unresolved.Count} of {coefficients.Count} clock CpGs {reason}, e.g. " +
+                string.Join(", ", unresolved.Take(5)) + ".",
+                nameof(methylationAtClockCpGs));
+        }
+
+        return linearPredictor;
     }
 
     /// <summary>
@@ -1667,22 +1798,34 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes DNAmAge = anti.trafo(<see cref="HorvathSkinBloodIntercept"/> + Σ coef_i · β_i)
-    /// over the clock CpGs present in <paramref name="methylationAtClockCpGs"/>, using the built-in
-    /// <see cref="HorvathSkinBloodCoefficients"/> table (intercept -0.447119319 and the 391 weights
-    /// from Supplementary Dataset 2 of the paper). The skin &amp; blood clock uses the SAME inverse
-    /// calibration F⁻¹ as the 2013 multi-tissue clock (<see cref="HorvathAntiTransform"/>, adult.age = 20).
-    /// CpGs absent from the supplied map contribute nothing to the sum.
+    /// over all 391 clock CpGs, using the built-in <see cref="HorvathSkinBloodCoefficients"/> table
+    /// (intercept -0.447119319 and the 391 weights from Supplementary Dataset 2 of the paper). The skin
+    /// &amp; blood clock uses the SAME inverse calibration F⁻¹ as the 2013 multi-tissue clock
+    /// (<see cref="HorvathAntiTransform"/>, adult.age = 20). CpGs that are not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, so the default is
+    /// <see cref="ClockMissingCpGHandling.Throw"/> (as biolearn does). Pass
+    /// <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with <paramref name="referenceMeans"/>
+    /// (e.g. cohort means) to impute, or <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathSkinBloodCoefficientsTable,
-            HorvathSkinBloodIntercept);
+            HorvathSkinBloodIntercept,
+            missingHandling,
+            referenceMeans);
     }
 
     /// <summary>
@@ -1690,23 +1833,35 @@ public static partial class EpigeneticsAnalyzer
     /// 513-CpG PhenoAge clock</b> embedded in this library.
     /// </summary>
     /// <remarks>
-    /// Computes DNAm PhenoAge = <see cref="PhenoAgeIntercept"/> + Σ weight_i · β_i over the clock CpGs
-    /// present in <paramref name="methylationAtClockCpGs"/>, using the built-in
-    /// <see cref="PhenoAgeCoefficients"/> table (intercept 60.664 and the 513 weights from
+    /// Computes DNAm PhenoAge = <see cref="PhenoAgeIntercept"/> + Σ weight_i · β_i over all 513 clock CpGs,
+    /// using the built-in <see cref="PhenoAgeCoefficients"/> table (intercept 60.664 and the 513 weights from
     /// Supplementary Dataset 2). Unlike the Horvath clocks, PhenoAge applies <b>no</b> log/anti-log
-    /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs absent
-    /// from the supplied map contribute nothing to the sum.
+    /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs that are
+    /// not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> The paper publishes no reference means, so the default is
+    /// <see cref="ClockMissingCpGHandling.Throw"/>; see <see cref="CalculateSkinBloodAge"/> for the options.
+    /// This is the <i>DNA-methylation</i> estimator; the blood-chemistry Phenotypic Age it was trained to
+    /// predict is <see cref="CalculatePhenotypicAge"/>.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculatePhenoAge(
             methylationAtClockCpGs,
             PhenoAgeCoefficientsTable,
-            PhenoAgeIntercept);
+            PhenoAgeIntercept,
+            missingHandling,
+            referenceMeans);
     }
 
     /// <summary>
@@ -1715,7 +1870,8 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes age = <paramref name="intercept"/> + Σ(coefficient_i · β_i) over the CpGs present in
-    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/>, and returns it
+    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/> (clock CpGs without
+    /// a value are skipped — <see cref="ClockMissingCpGHandling.Skip"/>), and returns it
     /// directly (no anti.trafo). This matches the Levine et al. (2018) PhenoAge formula, where the
     /// linear predictor is already in years. For Horvath-style clocks that require the inverse log
     /// transform, use <see cref="CalculateEpigeneticAge(IReadOnlyDictionary{string,double},IReadOnlyDictionary{string,double},double)"/> instead.
@@ -1731,24 +1887,39 @@ public static partial class EpigeneticsAnalyzer
         IReadOnlyDictionary<string, double> coefficients,
         double intercept = 0.0)
     {
-        ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
-        ArgumentNullException.ThrowIfNull(coefficients);
-        if (coefficients.Count == 0)
-            throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
+        return CalculatePhenoAge(
+            methylationAtClockCpGs, coefficients, intercept, ClockMissingCpGHandling.Skip);
+    }
 
+    /// <summary>
+    /// DNAm PhenoAge-style linear clock (no transform) from a caller-supplied table with explicit
+    /// treatment of missing clock CpGs.
+    /// </summary>
+    /// <remarks>
+    /// age = intercept + Σ weight_i · β_i over <b>all</b> CpGs of <paramref name="coefficients"/>; a CpG that
+    /// is absent from the map (or NaN) is handled per <paramref name="missingHandling"/>.
+    /// </remarks>
+    /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="coefficients">Clock weights keyed by CpG identifier. Required, non-empty.</param>
+    /// <param name="intercept">Model intercept; the result is returned untransformed.</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs.</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>.</param>
+    /// <returns>Estimated age in years.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> or <paramref name="coefficients"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="coefficients"/> is empty, or a clock CpG is missing and cannot be imputed.
+    /// </exception>
+    public static double CalculatePhenoAge(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
+    {
         // Linear predictor in years (no transform): age = intercept + Σ weight_i · β_i.
         // Source: Levine et al. (2018) — "DNAm PhenoAge = intercept + CpG1×β1 + … CpG513×β513".
-        double age = intercept;
-
-        foreach (var (cpg, methylation) in methylationAtClockCpGs)
-        {
-            if (coefficients.TryGetValue(cpg, out double coef))
-            {
-                age += coef * methylation;
-            }
-        }
-
-        return age;
+        return ClockLinearPredictor(
+            methylationAtClockCpGs, coefficients, intercept, missingHandling, referenceMeans);
     }
 
     #endregion

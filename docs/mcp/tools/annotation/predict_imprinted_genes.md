@@ -31,7 +31,7 @@ al. 2005/2007) are trained models whose parameters are not published and are not
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#PredictImprintedGenes](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1371)
+- Source: [EpigeneticsAnalyzer.cs#L1463](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1463)
 
 ## Input Schema
 
