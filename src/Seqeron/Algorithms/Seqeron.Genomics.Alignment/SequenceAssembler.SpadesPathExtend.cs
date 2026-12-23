@@ -135,6 +135,9 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>long_reads.contigs</c> of <c>pe_params.info</c> (trusted contigs): <c>filtering</c> 0.0, <c>weight_priority</c> 1.5, <c>unique_edge_priority</c> 2.0, <c>min_significant_overlap</c> 0.</summary>
     public SpadesLongReadsOptions ContigsLongReads { get; init; } = new(0.0, 1.5, 2.0, 0);
 
+    /// <summary><c>long_reads.single_reads</c> of <c>pe_params.info</c> (the single-read library, <c>-s</c>): <c>filtering</c> 1.25, <c>weight_priority</c> 5.0, <c>unique_edge_priority</c> 10000, <c>min_significant_overlap</c> 0.</summary>
+    public SpadesLongReadsOptions SingleReadsLongReads { get; init; } = new(1.25, 5.0, 10000.0, 0);
+
     /// <summary><c>scaffolding2015.relative_weight_cutoff</c> (2.0): <c>ExtensionChooser2015</c> keeps the next-best unique edge only when twice its weight exceeds the weight of the better one.</summary>
     public double RelativeWeightCutoff { get; init; } = 2.0;
 
@@ -212,7 +215,7 @@ public static partial class SequenceAssembler
     /// loop-resolving <b>SimpleExtender</b> (<c>investigate_short_loops</c>); then <c>Deduplicate</c>, <c>OverlapRemover</c> (<c>MarkOverlaps</c> + <c>PathSplitter</c>), interstrand-bulge filtering, uncovered edges,
     /// the <c>PathPolisher</c> (<c>DijkstraGapCloser</c>), <c>LoopTraverser</c>, the same finalisation again; the contigs are the scaffolds broken at gaps (<c>ScaffoldBreaker</c>) and deduplicated.
     /// <para><b>Declared deviations:</b> edge ids are those of <see cref="SpadesGraphEdge"/> (SPAdes: ids of its own numbering), so ties SPAdes resolves by id (path order of equal length, the canonical edge of a pair, the order of the outgoing edges of a vertex,
-    /// the vertex order of the loop traverser) follow this numbering; the coverage check of <c>CombinedLoopEstimator</c> (flanking coverage of the edge ends, <c>CoverageLoopEstimator</c>) is not available, the paired-info cycle count stands;
+    /// the vertex order of the loop traverser) follow this numbering; a dataset of mate-pair libraries only, without unpaired reads (<c>HasOnlyMP</c>), is not ported;
     /// the RNA / meta / plasmid / moleculo pipelines, strand-specific selection and path filtration (<c>path_cleaning_presets ""</c> in base mode) are not part of the stage;
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
@@ -225,11 +228,15 @@ public static partial class SequenceAssembler
         options ??= new SpadesPathExtendOptions();
         var pairInfo = distances.PairInfo;
         bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
-        if (hasMatePairs && !pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.PairedEnd))
-            throw new NotSupportedException("A mate-pair library without a paired-end library: SPAdes then maps the single reads of the library and adds the long-read extender (HasOnlyMP, ShouldObtainSingleReadsPaths), which is not ported.");
+        if (hasMatePairs && pairInfo.SingleReads == null && !pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.PairedEnd))
+            throw new NotSupportedException("A dataset of mate-pair libraries only (no paired-end library, no unpaired read): SPAdes then maps the mates as single reads and adds the long-read extender (HasOnlyMP), which is not ported; --disable-rr (disableRepeatResolution) assembles it.");
         var contigLibs = pairInfo.ContigLibraries.Where(l => l.Type == SpadesContigLibraryType.Trusted).ToList();
-        if (pairInfo.Edges.Count == 0 || (distances.Libraries.Count == 0 && contigLibs.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type))))
+        var singles = pairInfo.SingleReads;
+        if (pairInfo.Edges.Count == 0)
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
+        // RepeatResolution::run: without a library with an estimated insert size (or a contig library) and without single reads the stage does not run: contigs.fasta is before_rr.fasta
+        if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && singles == null && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
+            return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), BeforeRepeatResolutionContigs(pairInfo));
 
         var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges));
         double covSum = 0.0, lenSum = 0.0;
@@ -237,7 +244,12 @@ public static partial class SequenceAssembler
         double avgCoverage = covSum / lenSum;
         // TotalNuclsInGraph / dataset RL: the graph-constructable libraries (mate-pair libraries `--mp` are not)
         long totalNucl = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Sum(l => l.TotalNucleotides);
-        int datasetReadLength = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Max(l => l.ReadLength);
+        int datasetReadLength = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Select(l => l.ReadLength).DefaultIfEmpty(0).Max();
+        if (singles != null)
+        {
+            totalNucl += singles.TotalNucleotides;
+            datasetReadLength = Math.Max(datasetReadLength, singles.ReadLength);
+        }
 
         var libs = new List<(PeLib Clustered, PeLib Scaffolding)>();
         foreach (var d in distances.Libraries)
@@ -375,8 +387,17 @@ public static partial class SequenceAssembler
             coordinated.Add(new SimpleExtender(g, map, joint, false, long.MaxValue, options.WeightThreshold));
         }
 
+        // the single-read library (MakeLongReadsExtender; its priority is above the paired-end ones): with only single reads (HasOnlySingleReads) it resolves short loops by coverage
+        var singleBasic = new List<LoopDetectingExtender>();
+        if (singles != null)
+        {
+            bool onlySingle = pairInfo.Libraries.Count == 0 && contigLibs.Count == 0;
+            var chooser = new PeSingle.LongReadsChooser(g, PeSingle.BuildCoverageMap(g, singles), options.SingleReadsLongReads, options.MaxRepeatLength, options.UnevenDepth);
+            singleBasic.Add(new SimpleExtender(g, map, chooser, onlySingle, Math.Max(10000, singles.ReadLength), 0.0, onlySingle));
+        }
+
         var used = new PeMate.UsedUniqueStorage(mainStorage, g);
-        var all = longBasic.Concat(basic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
+        var all = longBasic.Concat(singleBasic).Concat(basic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
         foreach (var ex in all) ex.Used = used;
         var composite = new CompositeExtender(map, all, used);
         var paths = new PeContainer();
@@ -445,6 +466,11 @@ public static partial class SequenceAssembler
         return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered };
     }
 
+    /// <summary><c>before_rr.fasta</c>: one single-edge path per canonical edge.</summary>
+    private static List<SpadesPathExtendPath> BeforeRepeatResolutionContigs(SpadesPairInfoResult info)
+        => info.Edges.Where(e => e.Id <= e.Conjugate)
+            .Select(e => new SpadesPathExtendPath(new[] { e.Id }, new[] { 0 }, e.Sequence, e.Coverage)).ToList();
+
     private static List<SpadesPathExtendPath> SortOutput(PeGraph g, PeContainer paths, Func<PePath, SpadesPathExtendPath> describe)
     {
         var list = new List<SpadesPathExtendPath>();
@@ -462,7 +488,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// <see cref="AssembleDeBruijnSpadesDistances"/> followed by <see cref="ExtendSpadesPaths"/>: reads to the contigs and scaffolds of the SPAdes <c>RepeatResolution</c> stage (opt-in; <see cref="AssembleDeBruijnSpades"/> is unchanged).
+    /// <see cref="AssembleDeBruijnSpadesDistances"/> followed by <see cref="ExtendSpadesPaths"/>: reads to the contigs and scaffolds of the SPAdes <c>RepeatResolution</c> stage (<see cref="AssembleDeBruijnSpades"/> returns these contigs). Reads in no library are unpaired reads (<c>-s</c>, <see cref="SpadesPairedLibrary.SingleReadIndices"/>); <paramref name="libraries"/> may be empty.
     /// <paramref name="disableRepeatResolution"/> is <c>spades.py --disable-rr</c> (<c>rr_enable false</c>): the pair info, distance estimation and path extension stages do not run, <c>contigs.fasta</c> is <c>before_rr.fasta</c> (the
     /// canonical edges of the simplified graph, one single-edge path each, in edge id order) and there is no <c>scaffolds.fasta</c>; the extension options are then not used.
     /// </summary>
@@ -480,8 +506,7 @@ public static partial class SequenceAssembler
         if (disableRepeatResolution)
         {
             var info = AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff, contigLibraries);
-            var contigs = info.Edges.Where(e => e.Id <= e.Conjugate)
-                .Select(e => new SpadesPathExtendPath(new[] { e.Id }, new[] { 0 }, e.Sequence, e.Coverage)).ToList();
+            var contigs = BeforeRepeatResolutionContigs(info);
             return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(info, Array.Empty<SpadesLibraryDistances>()), Array.Empty<SpadesPathExtendPath>(), contigs);
         }
 

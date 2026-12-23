@@ -18,6 +18,9 @@
 - `ClassifyAmplicons` finds high-level amplicons and classifies them as **breakage–fusion–bridge, tyfonas, double minute or complex double
   minute** with the rules of gGnome `amp()` [5].
 - `DetectSimpleRearrangements` finds simple **inversions, inverted duplications and translocations** with the rules of gGnome `simple()` [5].
+- `ClassifyDeletions` and `ClassifyDuplications` find simple deletions / tandem duplications and the clusters **rigma** (deletions) and
+  **pyrgo** (duplications) with the method of gGnome `del()` and `dup()` [5, 7].
+- `FindReciprocalPairs` finds **reciprocal pairs** (rDup, rDel, rDelDup), described for BRCA1/2-deficient tumours, with the rules of gGnome `qrp()` [8].
 - `ClassifyComplexRearrangement` and `TestBreakpointClustering` are first-pass screens for callers that only have a copy-number
   profile, an SV count or breakpoint positions.
 
@@ -118,6 +121,32 @@ Clusters below JCN 8 with ≥ 3 segments and ≥ 2 junctions are reported as `Un
    20,001 bp apart, i.e. their ±10 kb windows touch). Neither chromosome may have another interchromosomal breakend, and no
    intrachromosomal junction may span or end within 1 Mb of the breakends.
 
+### 2.3e Deletions and rigma, duplications and pyrgo (gGnome, fishHook) [5, 7]
+
+The two methods differ only in the junction type and in the segment copy-number rule.
+
+1. **Low-copy junctions:** deletion-like (or duplication-like), junction copy number ≤ 1 × ploidy; a deletion also joins segments of at most
+   2 × ploidy. Ploidy is the width-weighted mean copy number, rounded up.
+2. **Other junctions:** all inversion-like and interchromosomal ones, and those of the opposite type longer than 10 kb.
+3. **Candidates:** low-copy junctions of 10 kb – 10 Mb that overlap no other junction. Where at least two overlap at one base, all
+   candidates within 1 Mb form a cluster; clusters merge when their 1 Mb margins touch.
+4. **Background:** 1 Mb windows over the genome, and the same windows shifted by 0.5 Mb. Poisson regression of the number of candidates per
+   window, `ln E[n] = β₀ + β₁·x + ln(width)`, where x is the window mean of ln(1 + depth of other junctions). The p-value is drawn uniformly between
+   P(X > n) and P(X ≥ n), then Benjamini–Hochberg. A window is enriched when its FDR is < 0.5.
+5. A cluster that overlaps an enriched window is a **rigma / pyrgo**. A low-copy junction of any length is a **simple** event when no breakend
+   lies in an enriched window with two or more candidates or within 1 Mb of another junction.
+
+### 2.3f Reciprocal pairs (gGnome) [8]
+
+1. A **gap segment** lies between two breakends of different junctions with opposite orientation and fewer than 1 Mb between them. It is gained (+)
+   when the junctions attach to the segment itself and lost (−) when they attach to its two neighbours.
+2. The two breakends must be nearest to each other. `Strict` (default) also counts breakends of the wrong orientation, `OneToOne` does not;
+   `Loose` asks for "nearest" in one direction only.
+3. Left out first: deletions and duplications up to 100 kb, inversion-like junctions below 100 kb without a foreign breakend inside, and
+   duplications that hold nothing, or only complete smaller duplications.
+4. A **reciprocal pair** is a cluster of exactly two junctions whose four breakends all delimit a gap segment. Two gained gaps: **rDup**; two lost:
+   **rDel**; one of each: **rDelDup**.
+
 ### 2.4 First-pass screens
 
 - `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [4] over 2–3 states [1], a
@@ -153,7 +182,7 @@ Clusters below JCN 8 with ≥ 3 segments and ≥ 2 junctions are reported as `Un
 | `CopyNumberLevelSegment` | Segment with a level on any monotone scale (log2 ratio or copies); only comparisons are used. |
 | `ChainFinderOptions` | Published thresholds; `ProbePositions` or `BoundaryToleranceBp` is required with a copy-number profile; lengths GRCh37 by default. |
 | `otherTumors` | The rest of the cohort, for ρ. Without it ρ is uniform. |
-| `TemplatedInsertionOptions`, `AmpliconOptions`, `SimpleRearrangementOptions` | gGnome function defaults. `ClassifyAmplicons` needs a profile of the whole genome; it and `DetectSimpleRearrangements` need a copy number for every junction. |
+| `TemplatedInsertionOptions`, `AmpliconOptions`, `SimpleRearrangementOptions`, `JunctionClusterOptions`, `ReciprocalPairOptions` | gGnome function defaults. `ClassifyAmplicons`, `ClassifyDeletions` and `ClassifyDuplications` need a profile of the whole genome; they and `DetectSimpleRearrangements` need a copy number for every junction. |
 | `ComplexRearrangementInput` | Copy numbers in genomic order and the number of clustered SVs. |
 
 ### 3.2 Outputs
@@ -186,6 +215,8 @@ then not made). 1,000 SVs: about 0.1 s spread over the genome, about 1.5 s in th
 - [OncologyAnalyzer.TemplatedInsertions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TemplatedInsertions.cs): `DetectTemplatedInsertions`
 - [OncologyAnalyzer.Amplicons.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Amplicons.cs): `ClassifyAmplicons`
 - [OncologyAnalyzer.SimpleRearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SimpleRearrangements.cs): `DetectSimpleRearrangements`
+- [OncologyAnalyzer.DeletionDuplicationClusters.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.DeletionDuplicationClusters.cs): `ClassifyDeletions`, `ClassifyDuplications`; regression in [StatisticsHelper.PoissonGlm.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.PoissonGlm.cs)
+- [OncologyAnalyzer.ReciprocalPairs.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ReciprocalPairs.cs): `FindReciprocalPairs`
 - [OncologyAnalyzer.ClinicalMisc.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs): `ClassifyComplexRearrangement`, `TestBreakpointClustering`, `CountCopyNumberStateOscillations`
 - [StatisticsHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.cs): the three tests and the FDR correction
 
@@ -263,6 +294,30 @@ published method does; this makes it conservative.
   duplication. That base is then present twice, so only the inverted duplication is reported here.
 - The paper also excludes pairs with a loose end in the region. The program does not check it, and loose ends are no input here.
 
+### 5.9 Rigma and pyrgo: notes and differences from gGnome `del()` and `dup()`
+
+- **An FDR of 0.5 is loose.** It is the default of the program. Half of the enriched windows may be chance; a cluster also needs overlapping
+  junctions, but it stays a candidate.
+- **The p-values are randomised.** fishHook does this so that discrete counts give uniform p-values, always with seed 42. `Seed` = 42
+  reproduces the program, including its order of chromosomes. Windows near the threshold can change with another seed.
+- **Poisson, not negative binomial.** The main text says "gamma-Poisson"; the methods ("fishHook as a Poisson model") and the code
+  (`nb = FALSE`) say Poisson.
+- **No junction of 10 kb – 10 Mb left:** the program returns before it looks for simple events. The paper has no such condition, so they are
+  reported here.
+- `ChromosomeLengths` should be given when the profile does not reach the chromosome ends: it sets the number of windows.
+- From 100,000 windows on, the program fits a random sample of them. This is ported from its code and not compared with it (a human genome has about 6,200).
+
+### 5.10 Reciprocal pairs: notes and differences from gGnome `qrp()`
+
+- **Duplication around a deletion.** By the paper this is an rDup (two + gaps). The program drops it: a step meant for "dups that have only
+  other nested dups" compares the duplication with its own class, so any nested junction counts. The stated rule is followed.
+- **Strict mode without any strict link.** When a genome has no link that passes the strict test, the program silently uses all
+  links. A result would then depend on unrelated junctions elsewhere, so this is not copied.
+- The program also requires that the two breakends are connected in the reference part of the graph. There is no graph here; a complete reference
+  is assumed.
+- rDup and rDelDup do not tell a translocation or inversion from a templated insertion; the paper needed long reads for that.
+- The events overlap with other classes (a balanced translocation is also reported by `DetectSimpleRearrangements`).
+
 ## 6. Edge Cases
 
 | Case | Behaviour |
@@ -292,7 +347,7 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 // Chromothripsis, High, 10 changes, 11 oscillating segments, 2 states
 ```
 
-- Tests: [DetectSimpleRearrangements](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectSimpleRearrangements_Tests.cs), [ClassifyAmplicons](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyAmplicons_Tests.cs), [DetectTemplatedInsertions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectTemplatedInsertions_Tests.cs), [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
+- Tests: [FindReciprocalPairs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindReciprocalPairs_Tests.cs), [ClassifyDeletions, ClassifyDuplications](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyJunctionClusters_Tests.cs), [Poisson regression](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_PoissonGlm_Tests.cs), [DetectSimpleRearrangements](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectSimpleRearrangements_Tests.cs), [ClassifyAmplicons](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyAmplicons_Tests.cs), [DetectTemplatedInsertions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectTemplatedInsertions_Tests.cs), [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
 - Evidence: [ONCO-SV-001-Evidence.md](../../Evidence/ONCO-SV-001-Evidence.md); TestSpec: [ONCO-SV-001.md](../../../tests/TestSpecs/ONCO-SV-001.md)
 - Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_gGnome_tic_oracle.R`, `sv_gGnome_amp_oracle.R`, `sv_gGnome_simple_oracle.R`, `sv_chainfinder_oracle.py`
 
@@ -304,3 +359,5 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
 5. Hadi K, et al. 2020. Distinct Classes of Complex Structural Variation Uncovered across Thousands of Cancer Genome Graphs. Cell 183:197–210 (PMC7912537); detailed methods in the preprint, bioRxiv 836296v2. Code: https://github.com/mskilab-org/gGnome
 6. Baca SC, et al. 2013. Punctuated Evolution of Prostate Cancer Genomes. Cell 153:666–677, with Extended Experimental Procedures. https://doi.org/10.1016/j.cell.2013.03.021
+7. Imielinski M, Guo G, Meyerson M. 2017. Insertions and Deletions Target Lineage-Defining Genes in Human Cancers. Cell 168:460–472. https://doi.org/10.1016/j.cell.2016.12.025 (PMC5564321, opened via NCBI BioC: Gamma-Poisson regression of counts per interval, eligible width as territory, p = P(Y ≥ y), shape θ; gGnome instead calls fishHook with `nb = FALSE` and randomised p-values — the two differences declared in §5.9. The code was read from fishHook: https://github.com/mskilab-org/fishHook)
+8. Setton J, Hadi K, Choo Z-N, et al. 2023. Long-molecule scars of backup DNA repair in BRCA1- and BRCA2-deficient cancers. Nature 621:129–137. https://pmc.ncbi.nlm.nih.gov/articles/PMC10482687/

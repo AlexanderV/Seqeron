@@ -1,6 +1,6 @@
 # ONCO-SV-001 oracle: runs the ORIGINAL gGnome simple(), del(), dup() and qrp() (mskilab-org/gGnome 0.1.1) on tables of segments and
 # junctions. Needs the gGnome, gUtils and (for del / dup) fishHook packages (GitHub mskilab-org); no code or data of them is stored here.
-# usage: Rscript sv_gGnome_simple_oracle.R <simple|tra|del|dup|qrp> <case dir>       every <n>.seg / <n>.jun -> <n>.<mode>.exp (existing files are kept)
+# usage: Rscript sv_gGnome_simple_oracle.R <simple|tra|del|dup|delw|dupw|qrp> <case dir>       every <n>.seg / <n>.jun -> <n>.<mode>.exp (existing files are kept)
 #        Rscript sv_gGnome_simple_oracle.R random <case dir> <cases> <seed>          random genomes with planted events
 #        Rscript sv_gGnome_simple_oracle.R export <case dir> <*.jabba.simple.rds ..> JaBbA graphs, chromosomes 1-22, X, Y
 # <n>.seg: chrom start end cn (NA = unknown)   <n>.jun: c1 p1 s1 c2 p2 s2 cn (strands PCAWG)   junction ids are 0-based rows
@@ -70,6 +70,10 @@ if (mode == "export") { k <- 0
     if (is.character(r)) out <- paste("ERROR", r) else { e <- alt(r, k)
       if (NROW(r$meta[[mode]])) out <- paste(mode, sort(e$jid[!is.na(e[[mode]])]), sep = "\t")
       m <- r$meta[[cl]]; if (NROW(m)) out <- c(out, sprintf("%s\t%s\t%d\t%g\t%g\t%s", cl, sapply(m[[cl]], function(i) paste(sort(e$jid[which(e[[cl]] == i)]), collapse = " ")), as.integer(m$depth), m$min.cn, m$max.cn, m$footprint)) }
+  } else if (mode %in% c("delw", "dupw")) {  # the windows of the fishHook model below the false discovery rate
+    r <- tryCatch(suppressMessages(suppressWarnings(get(substr(mode, 1, 3), asNamespace("gGnome"))(gg, return.fish = TRUE))), error = function(e) conditionMessage(e))
+    if (is.character(r)) out <- paste("ERROR", r) else if (inherits(r, "FishHook")) { w <- as.data.table(r$res)[fdr < 0.5]
+      if (nrow(w)) out <- w[, sprintf("%s:%.0f-%.0f\t%d\t%.3E\t%s\t%s", seqnames, start, end, as.integer(count), as.numeric(count.pred), format(p, scientific = TRUE, trim = TRUE), fdr), by = seq_len(nrow(w))]$V1 }
   } else if (mode == "qrp") {
     for (p in c("strict", "one_to_one", "loose")) { r <- tryCatch(suppressMessages(suppressWarnings(qrp(gg$copy, breakend_pairing = p, mark = FALSE))), error = function(e) conditionMessage(e))
       if (is.character(r)) { out <- c(out, paste(p, "ERROR", r)); next }

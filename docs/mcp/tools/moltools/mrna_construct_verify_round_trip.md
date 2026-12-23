@@ -18,7 +18,7 @@ Translates a coding sequence (DNA or RNA, including its stop codons) and compare
 
 ## Core Documentation Reference
 
-- Source: [MrnaConstructAssembler.cs#L506](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L506)
+- Source: [MrnaConstructAssembler.cs#L512](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512)
 - Algorithm doc: [Mrna_Construct_Assembly](../../../algorithms/MolTools/Mrna_Construct_Assembly.md)
 
 ## Input Schema

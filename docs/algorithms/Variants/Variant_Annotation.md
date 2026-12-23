@@ -21,6 +21,9 @@ release/115 predicates (`VariationEffect.pm`, `BaseTranscriptVariationAllele::_i
 - `referenceSequence[0]` is genomic position `sequenceStart`; bases outside it read as N. Without a reference,
   coding substitutions are `coding_sequence_variant` and indels are classified by length.
 - Genetic code is a parameter (default NCBI table 1).
+- A REF allele that disagrees with the supplied reference throws (VEP `--check_ref`, `bcftools norm -c e`). One
+  `referenceSequence` serves one chromosome; `AnnotateByChromosome` / `AnnotateVariantsByChromosome` take a
+  `ReferenceWindow` per chromosome.
 - Incomplete CDS: `Transcript.CdsPhase` (GFF3 phase of the first CDS segment) pads the CDS with N as
   `translateable_seq` does; `CdsStartNotFound` / `CdsEndNotFound` (`cds_start_NF` / `cds_end_NF`) switch off the
   start / stop codon predicates. CDS bounds outside the exons throw.
@@ -57,19 +60,21 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
   strengths as in Brnich et al. 2019); PP5 / BP6 are opt-in (`useReputableSourceCriteria`) and match exact ClinVar
   germline terms: ClinGen SVI recommends not using them (Biesecker & Harrison 2018) while InterVar still does.
   `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
-- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`).
+- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`). A window
+  starting above position 1 throws when the alignment reaches its first base.
 - `ClassifyVariant`, `ParseVcfVariant`, `FormatAsVcfInfo` (VCF 4.3 percent-encoding).
 - `PredictTfBindingChange`: best PWM log-odds score (bits) over the windows of both strands covering the SNV,
   reference vs alternate, scored by `MotifFinder.CalculatePwmScores` (motifbreakR `method="log"`; checked against
   Biopython).
-- `AnnotateRegulatoryElements`: interval overlap.
+- `AnnotateRegulatoryElements`: interval overlap; VEP `regulatory_region_*` / `TFBS_*` / `TF_binding_site_variant` terms.
+- `Transcript.Biotype` / `MatureMirnaRegions`: `NMD_transcript_variant`, `mature_miRNA_variant` (tier 2: replaces the other transcript terms), and the protein_coding restrictions of the non_coding / coding_transcript terms.
 
 ## 4. Deviations and limitations
 
 | Item | Detail |
 |------|--------|
 | SIFT, PolyPhen-2, CADD | Not computed (null): they need homology search and trained models. Supply them on the annotation. |
-| Biotype-dependent VEP terms | NMD transcript, mature miRNA, regulatory feature terms are not emitted: `Transcript` has no biotype. |
+| Regulatory features | `AnnotateRegulatoryElements` reports the ensembl-variation terms; which regions are motif features is taken from the region type (`motif_feature`, `MotifFeature`, `TFBS`). Because alleles are fully minimised, an unanchored duplication representation (`X` > `XX`) is read as an insertion for overlap (VEP keeps the `X` span). |
 | splice_region | Reported whenever any intron of the transcript satisfies SO:0001630; VEP's flag is overwritten by the last intron visited, so VEP omits it in some multi-intron cases. |
 | Overlap with no predicate | `sequence_variant` (VEP prints `intergenic_variant`). |
 | VEP GFF mode | Its minus-strand UTR sequence is wrong, so minus-strand start/stop retained/lost calls can differ from a GFF run. |
@@ -89,3 +94,14 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
 
 - Tests: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/VariantAnnotator*_Tests.cs`
 - [Evidence](../../../docs/Evidence/VARIANT-ANNOT-001-Evidence.md)
+
+## HGVS descriptions
+
+`CodonChange` holds the c. (coding) or n. (non-coding transcript) description and `AminoAcidChange` the p.
+description with one-letter amino acids (HGVS nomenclature, hgvs-nomenclature.org).
+
+- c. numbering: CDS from the initiator A; `c.-N` 5' UTR, `c.*N` 3' UTR, `c.N+M` / `c.N-M` intronic.
+- Deletions, duplications and insertions are moved to the most 3' position in transcript orientation; this
+  needs the reference sequence, and no description is returned when it is missing or ends inside the repeat.
+- No description for upstream / downstream variants or whole-transcript ablation; no p. outside the CDS.
+- Oracle and the departures from Ensembl VEP `--hgvs`: `docs/Validation/review-2026-09/B21.md` F66.

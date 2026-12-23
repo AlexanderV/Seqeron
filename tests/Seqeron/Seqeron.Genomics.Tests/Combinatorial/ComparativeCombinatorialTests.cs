@@ -19,20 +19,18 @@ public class ComparativeCombinatorialTests
     // Spec: tests/TestSpecs/COMPGEN-ANI-001.md (ComparativeGenomics.CalculateANI).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Goris et al. (2007) ANIb — the query is cut into consecutive non-overlapping fragments of
-    // fragmentLength nt; each is ungapped-aligned to the reference for its best match; fragments with
-    // identity > minIdentity (0.30) and alignable fraction ≥ minAlignableFraction (0.70) contribute; ANI is
-    // the mean of qualifying fragment identities.
+    // Sources: Goris et al. (2007) ANIb as run by pyani — the query is cut into consecutive fragments (the
+    // trailing remainder included); each is searched with BLASTN; matches with identity (over the fragment)
+    // > 0.30 and alignable fraction ≥ 0.70 contribute; ANI is the mean of their BLAST identities.
     //
     // Checklist axes kmerSize(3) × genomeLen(3) × divergence(3) map onto the real knobs:
-    //   • kmerSize   → fragmentLength ∈ {5, 10, 20}.
-    //   • genomeLen  → sequence length ∈ {40, 80, 120}.
-    //   • divergence → the fraction of query bases mutated from the reference ∈ {0.0, 0.1, 0.3}.
+    //   • kmerSize   → fragmentLength ∈ {200, 500, 1000}.
+    //   • genomeLen  → sequence length ∈ {1000, 1700, 2400}.
+    //   • divergence → the fraction of query bases substituted ∈ {0.0, 0.02, 0.05}.
     // Grid = 3³ = 27 = the checklist's "Full Combos" for this row.
     //
-    // The combinatorial point: ANI is a JOINT function of fragment size, genome length and divergence. Each
-    // cell re-derives the ANIb procedure independently from the constructed sequences and checks production
-    // matches, plus the structural bounds (ANI ∈ [0,1], identical → 1.0).
+    // Each cell re-derives the expected value independently: with evenly spaced substitutions the BLASTN match
+    // of a fragment is the maximum-scoring (+2/−3) segment on the main diagonal.
     // ═══════════════════════════════════════════════════════════════════════
 
     private const string Bases = "ACGT";
@@ -43,18 +41,18 @@ public class ComparativeCombinatorialTests
     /// </summary>
     [Test, Combinatorial]
     public void CalculateANI_FragmentLengthGenomeDivergenceGrid_MatchesAnibProcedure(
-        [Values(5, 10, 20)] int fragmentLength,
-        [Values(40, 80, 120)] int genomeLen,
-        [Values(0.0, 0.1, 0.3)] double divergence)
+        [Values(200, 500, 1000)] int fragmentLength,
+        [Values(1000, 1700, 2400)] int genomeLen,
+        [Values(0.0, 0.02, 0.05)] double divergence)
     {
-        string reference = BuildVariedDna(genomeLen);
+        string reference = BuildRandomDna(genomeLen);
         string query = MutateAtDensity(reference, divergence);
 
         double expected = GroundTruthAni(query, reference, fragmentLength, 0.30, 0.70);
 
         double ani = ComparativeGenomics.CalculateANI(query, reference, fragmentLength, 0.30, 0.70);
 
-        ani.Should().BeApproximately(expected, 1e-9, "ANI = mean qualifying-fragment identity (Goris ANIb)");
+        ani.Should().BeApproximately(expected, 1e-9, "ANI = mean qualifying-match identity (Goris ANIb)");
         ani.Should().BeInRange(0.0, 1.0, "[INV-1] ANI ∈ [0, 1]");
         if (divergence == 0.0)
             ani.Should().BeApproximately(1.0, 1e-9, "[INV-2] identical sequences → ANI = 1.0");
@@ -62,41 +60,44 @@ public class ComparativeCombinatorialTests
 
     /// <summary>
     /// Interaction witness (divergence axis monotonicity): at fixed fragment and genome length, higher
-    /// query–reference divergence gives a lower (or equal) ANI. Source: Goris et al. (2007).
+    /// query–reference divergence gives a lower ANI. Source: Goris et al. (2007).
     /// </summary>
     [Test]
     public void CalculateANI_DivergenceAxis_IsMonotoneDecreasing()
     {
-        string reference = BuildVariedDna(80);
+        string reference = BuildRandomDna(1000);
 
-        double identical = ComparativeGenomics.CalculateANI(reference, reference, 10);
-        double low = ComparativeGenomics.CalculateANI(MutateAtDensity(reference, 0.1), reference, 10);
-        double high = ComparativeGenomics.CalculateANI(MutateAtDensity(reference, 0.3), reference, 10);
+        double identical = ComparativeGenomics.CalculateANI(reference, reference, 500);
+        double low = ComparativeGenomics.CalculateANI(MutateAtDensity(reference, 0.02), reference, 500);
+        double high = ComparativeGenomics.CalculateANI(MutateAtDensity(reference, 0.05), reference, 500);
 
         identical.Should().Be(1.0);
-        identical.Should().BeGreaterThanOrEqualTo(low);
-        low.Should().BeGreaterThanOrEqualTo(high);
+        low.Should().BeLessThan(identical);
+        high.Should().BeLessThan(low);
     }
 
     /// <summary>
-    /// Interaction witness (fragmentation, INV-4): the query is cut into floor(N / fragmentLength)
-    /// consecutive non-overlapping fragments; a trailing partial fragment is ignored. With an identical
-    /// reference every fragment is perfect so ANI = 1.0 regardless of the trailing remainder. Source:
-    /// Goris et al. (2007) "consecutive fragments".
+    /// Interaction witness (fragmentation): the trailing remainder is a fragment of its own (pyani
+    /// <c>fragment_fasta_files</c>), so differences confined to it lower ANI.
     /// </summary>
     [Test]
-    public void CalculateANI_TrailingPartialFragment_IsIgnored()
+    public void CalculateANI_TrailingPartialFragment_IsCounted()
     {
-        string reference = BuildVariedDna(45); // 45 = 4×10 + 5 (trailing partial)
-        ComparativeGenomics.CalculateANI(reference, reference, 10).Should().Be(1.0, "4 full fragments, partial ignored");
+        string reference = BuildRandomDna(1250); // 1250 = 2×500 + 250
+        string query = reference[..1000] + MutateAtDensity(reference[1000..], 0.02);
+
+        double expected = GroundTruthAni(query, reference, 500, 0.30, 0.70);
+
+        expected.Should().BeLessThan(1.0);
+        ComparativeGenomics.CalculateANI(query, reference, 500).Should().BeApproximately(expected, 1e-9);
     }
 
     /// <summary>Witness (INV-5): empty input yields ANI 0.</summary>
     [Test]
     public void CalculateANI_EmptyInput_IsZero()
     {
-        ComparativeGenomics.CalculateANI("", BuildVariedDna(40), 10).Should().Be(0.0);
-        ComparativeGenomics.CalculateANI(BuildVariedDna(40), "", 10).Should().Be(0.0);
+        ComparativeGenomics.CalculateANI("", BuildRandomDna(400), 100).Should().Be(0.0);
+        ComparativeGenomics.CalculateANI(BuildRandomDna(400), "", 100).Should().Be(0.0);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -752,32 +753,53 @@ public class ComparativeCombinatorialTests
         return new string(chars);
     }
 
-    /// <summary>Mutates every (1/divergence)-th base to a different base; divergence 0 returns the input unchanged.</summary>
+    /// <summary>Linear congruential generator DNA (seed 11).</summary>
+    private static string BuildRandomDna(int length)
+    {
+        uint x = 11;
+        var chars = new char[length];
+        for (int i = 0; i < length; i++)
+        {
+            x = unchecked(x * 1103515245u + 12345u) & 0x7FFFFFFF;
+            chars[i] = Bases[(int)((x >> 16) & 3)];
+        }
+        return new string(chars);
+    }
+
+    /// <summary>Substitutes every (1/divergence)-th base, starting half a stride in; 0 returns the input.</summary>
     private static string MutateAtDensity(string sequence, double divergence)
     {
         if (divergence <= 0.0) return sequence;
         int stride = (int)Math.Round(1.0 / divergence);
         var chars = sequence.ToCharArray();
-        for (int i = 0; i < chars.Length; i += stride)
-            chars[i] = Bases[(Array.IndexOf(Bases.ToCharArray(), chars[i]) + 1) % 4]; // flip to next base
+        for (int i = stride / 2; i < chars.Length; i += stride)
+            chars[i] = Bases[(Bases.IndexOf(chars[i]) + 1) % 4];
         return new string(chars);
     }
 
-    /// <summary>Independent ANIb ground truth (Goris et al. 2007): mean identity of qualifying fragments.</summary>
+    /// <summary>Independent ground truth for substitution-only pairs: best +2/−3 segment per fragment.</summary>
     private static double GroundTruthAni(string query, string reference, int fragLen, double minId, double minFrac)
     {
-        if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(reference)) return 0.0;
-        string q = query.ToUpperInvariant();
-        string r = reference.ToUpperInvariant();
-
-        var qualifying = new List<double>();
-        for (int start = 0; start + fragLen <= q.Length; start += fragLen)
+        var identities = new List<double>();
+        for (int start = 0; start < query.Length; start += fragLen)
         {
-            (double id, double frac) = BestUngappedMatch(q.Substring(start, fragLen), r);
-            if (id > minId && frac >= minFrac)
-                qualifying.Add(id);
+            int length = Math.Min(fragLen, query.Length - start);
+            int best = 0, bestMatches = 0, bestColumns = 0, score = 0, matches = 0, columns = 0;
+            for (int k = start; k < start + length; k++)
+            {
+                bool same = query[k] == reference[k];
+                score += same ? 2 : -3;
+                matches += same ? 1 : 0;
+                columns++;
+                if (score <= 0) { score = 0; matches = 0; columns = 0; }
+                if (score > best) { best = score; bestMatches = matches; bestColumns = columns; }
+            }
+
+            if (bestMatches / (double)length > minId && bestColumns / (double)length >= minFrac)
+                identities.Add(bestMatches / (double)bestColumns);
         }
-        return qualifying.Count > 0 ? qualifying.Average() : 0.0;
+
+        return identities.Count > 0 ? identities.Average() : 0.0;
     }
 
     private static (double identity, double alignableFraction) BestUngappedMatch(string fragment, string reference)

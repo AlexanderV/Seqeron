@@ -1,0 +1,34 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+I04	the stream source never gives its collection	IndexInputs.cs	killed	1	no	TheStreamInput_GivesTheContainerOfTheFile	80
+C07	ELEM_WIDTH is not checked as 0	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	78
+C09	PARAM1 is not checked	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	68
+C11	DEL is a valid separator letter in the entry	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	67
+C13	a REQUIRED section is accepted	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	67
+C15	a payload with flags is accepted	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	66
+C17	a payload with more documents than the entry is the only one refused	CollectionSection.cs	SURVIVED	2	-		116
+C19	DOCMAP may list more documents than the section	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	71
+C21	two documents without a separator letter in the alphabet are accepted	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	72
+C23	the start of document 1 is not compared with the start of document 0	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	70
+C25	equal starts are accepted	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	68
+C27	the letter is looked for at start, not at start - 1	CollectionSection.cs	killed	1	yes	Generated120Collections_RoundTrip;ASectionOf12_NeedsAVersionWordOf12_AndALaterMinorIsOpened;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel (+16)	51
+C29	more separators than documents - 1 are accepted	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	74
+C31	the scan counts one more	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	71
+C33	the scan skips the first block	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	70
+D02	a collection is given no separator	DocumentMap.cs	BUILD-FAIL	-	-	S1481	26
+D04	the last document runs to the end of the text plus its start	DocumentMap.cs	killed	1	yes	ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last (+5)	58
+D06	the separator is counted twice in a length	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader (+6)	55
+D08	a legacy length loses a letter	DocumentMap.cs	killed	1	yes	DocumentOfAndPositionOf_EqualTheOracle;TheLegacyContainer_AnswersTheMapAsBefore;TheMapOfAContainer_EqualsTheOracle_InBothForms (+1)	58
+D10	the search never looks at the last document	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter_TheSeparator_TheFirstLetterOfTheNext (+6)	54
+D12	a position equal to a start goes to the document before	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter_TheSeparator_TheFirstLetterOfTheNext (+6)	52
+D14	a position before the first start is the first document	DocumentMap.cs	SURVIVED	2	-		108
+D16	the position of an offset is start minus offset	DocumentMap.cs	killed	1	yes	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle;TheLegacyContainer_AnswersTheMapAsBefore (+1)	61
+D18	the offset of a document is returned from the start of the text	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter_TheSeparator_TheFirstLetterOfTheNext (+5)	56
+D20	a position that has no document gives the document before it	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt;AnEmptyDocument_OwnsNoPosition_First_Middle_Last (+5)	58
+R01	a member of the map does not register with the reader gate (occurrence 1)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	29
+R03	a member of the map does not register with the reader gate (occurrence 3)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	27
+R05	a member of the map does not register with the reader gate (occurrence 5)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	25
+R07	a member of the map does not register with the reader gate (occurrence 7)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	25
+D22	the name is the name of the next document	DocumentMap.cs	killed	1	yes	PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle (+3)	53
+D24	Length is not checked for the document	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader (+5)	56
+S02	the CRC of a damaged section is reported with another name	SesaVerifier.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	66
+S04	the entry check of the file does nothing	SesaFile.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	64

@@ -40,6 +40,9 @@ public static partial class OncologyAnalyzer
 
         /// <summary><c>coding_region_end</c>.</summary>
         public int CodingRegionEnd { get; init; } = -1;
+
+        /// <summary><c>transcript</c> and the position of the exon in <see cref="FusionTranscript.Exons"/>; <c>null</c> for exons made by the caller.</summary>
+        internal (FusionTranscript Transcript, int Number)? Source { get; init; }
     }
 
     /// <summary>
@@ -221,6 +224,9 @@ public static partial class OncologyAnalyzer
 
         /// <summary>The exons in the order of the annotation.</summary>
         public IReadOnlyList<ArribaExon> Exons => _exons;
+
+        /// <summary><c>exon_annotation_index[contig]</c>: last position of a region and the numbers of its exons in <see cref="Exons"/>.</summary>
+        internal SortedList<int, List<int>> Regions(int contig) => _index.Regions(contig);
 
         /// <summary>
         /// <c>get_annotation_by_coordinate</c> on the exon index: for a single position the exons of the index bucket; for a range the intersection of the exons
@@ -438,6 +444,9 @@ public static partial class OncologyAnalyzer
         /// <summary>Positions of the genes in the list instead of the genes.</summary>
         internal IReadOnlyList<int> Find(int contig, int start, int end) => _index.Find(contig, start, end);
 
+        /// <summary><c>gene_annotation_index[contig]</c>: last position of a region and the genes there, as positions in the list of genes.</summary>
+        internal SortedList<int, List<int>> Regions(int contig) => _index.Regions(contig);
+
         /// <summary><c>lower_bound(position)-&gt;first</c>: the next coordinate at which the set of genes changes, <c>null</c> at the end of the contig's index.</summary>
         internal int? NextBoundary(int contig, int position)
         {
@@ -603,7 +612,7 @@ public static partial class OncologyAnalyzer
             return new ArribaExon
             {
                 Gene = genes[r.Gene], Start = (int)exon.Start - 1, End = (int)exon.End - 1, HasPreviousExon = r.Exon > 0,
-                NextExonStart = r.Exon + 1 < exons.Count ? (int)exons[r.Exon + 1].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1
+                NextExonStart = r.Exon + 1 < exons.Count ? (int)exons[r.Exon + 1].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1, Source = (r.Transcript, r.Exon)
             };
         }).ToArray();
         return new ArribaGeneAnnotation(genes, new ArribaExonIndex(exonRecords, index), contigs);

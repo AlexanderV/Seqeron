@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 777 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 780 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 777 | 777 |
-| Schema+Binding tests | 777 | 777 |
-| Docs (.md + .mcp.json) | 777 | 777 |
+| Gold-standard binding | 780 | 780 |
+| Schema+Binding tests | 780 | 780 |
+| Docs (.md + .mcp.json) | 780 | 780 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 170 | 170/170 | 170/170 | 170/170 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 173 | 173/173 | 173/173 | 173/173 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -408,8 +408,7 @@
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
 | 161 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 170 tools
-| 161 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 173 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -583,6 +582,9 @@
 | 156 | `aimer_get_bin` | ☑ | ☑ | ☑ |
 | 157 | `aimer_bin_extension` | ☑ | ☑ | ☑ |
 | 158 | `aimer_get_amr` | ☑ | ☑ | ☑ |
+| 171 | `parse_alignment_reads` | ☑ | ☑ | ☑ |
+| 172 | `compare_bedgraphs` | ☑ | ☑ | ☑ |
+| 173 | `refine_peak_summits` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
 

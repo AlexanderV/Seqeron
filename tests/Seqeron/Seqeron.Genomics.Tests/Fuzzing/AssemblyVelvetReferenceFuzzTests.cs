@@ -94,7 +94,7 @@ public class AssemblyVelvetReferenceFuzzTests
     private static IReadOnlyList<string> Run(Case c, int k, bool conserve, double? maxCoverage, int mask, bool auto, double? exp, bool withRefs = true)
     {
         var longLibrary = c.LongPairs.Count > 0 ? new PebbleLongReadLibrary(c.LongPairs, null, null) : null;
-        return SequenceAssembler.ResolveRepeatsWithLibraries(c.Reads, [], k, exp, cleanGraph: true, autoCoverageCutoff: auto, coverageMask: mask,
+        return SequenceAssembler.ResolveRepeatsWithLibraries(c.Reads, [], k, exp, autoCoverageCutoff: auto, coverageMask: mask,
             longReads: c.Longs.Count > 0 ? c.Longs : null, references: withRefs && c.References.Count > 0 ? c.References : null,
             longReadLibrary: longLibrary, maxCoverage: maxCoverage, conserveLong: conserve);
     }
@@ -158,7 +158,7 @@ public class AssemblyVelvetReferenceFuzzTests
             var c = MakeCase(rng);
             int k = new[] { 15, 21, 25 }[rng.Next(3)];
             var none = Run(c, k, false, null, 0, true, null, withRefs: false);
-            var empty = SequenceAssembler.ResolveRepeatsWithLibraries(c.Reads, [], k, null, cleanGraph: true, autoCoverageCutoff: true,
+            var empty = SequenceAssembler.ResolveRepeatsWithLibraries(c.Reads, [], k, null, autoCoverageCutoff: true, coverageMask: 0,
                 longReads: c.Longs.Count > 0 ? c.Longs : null, references: [],
                 longReadLibrary: c.LongPairs.Count > 0 ? new PebbleLongReadLibrary(c.LongPairs, null, null) : null);
             Assert.That(empty, Is.EqualTo(none), $"seed {seed}");
@@ -171,6 +171,6 @@ public class AssemblyVelvetReferenceFuzzTests
         Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries([], [], 15, null, references: ["ACGTACGTACGTACGTACGTAC"]));
         Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(["ACGTTGCAAGCTTGCAAGGCTTAG"], [], 15, null, references: [""]));
         Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(["ACGTTGCAAGCTTGCAAGGCTTAG"], [], 15, null, references: ["ACG", "NNNNNNNNNNNNNNNNNNNNNNN"]));
-        Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(["AAAAAAAAAAAAAAAAAAAAAAAAAAAA"], [], 15, null, references: ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], cleanGraph: true));
+        Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(["AAAAAAAAAAAAAAAAAAAAAAAAAAAA"], [], 15, null, references: ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]));
     }
 }
