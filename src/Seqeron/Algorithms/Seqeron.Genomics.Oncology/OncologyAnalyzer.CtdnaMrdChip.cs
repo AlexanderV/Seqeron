@@ -363,6 +363,8 @@ public static partial class OncologyAnalyzer
     /// <param name="marker">The tracked marker with its plasma read evidence.</param>
     /// <param name="minSupportingReads">Minimum alt reads to count as detected (default <see cref="DefaultMrdMinSupportingReads"/>).</param>
     /// <returns><c>true</c> if <c>PlasmaAltReads ≥ minSupportingReads</c>; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentException">The alternate reads are negative or exceed the total reads.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minSupportingReads"/> is below 1.</exception>
     public static bool IsVariantDetected(TumorMarker marker, int minSupportingReads = DefaultMrdMinSupportingReads)
     {
         if (minSupportingReads < 1)
@@ -371,6 +373,7 @@ public static partial class OncologyAnalyzer
                 nameof(minSupportingReads), minSupportingReads, "Minimum supporting reads must be at least 1.");
         }
 
+        ValidateReadCounts(marker.PlasmaAltReads, marker.PlasmaTotalReads, nameof(marker));
         return marker.PlasmaAltReads >= minSupportingReads;
     }
 
@@ -392,7 +395,10 @@ public static partial class OncologyAnalyzer
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n for the panel Poisson p (≥ 0; default 0 ⇒ p = 0).</param>
     /// <returns>The MRD call with detected count, tracked count, IMAF, and panel detection probability.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tumorMarkers"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="tumorMarkers"/> is empty (no panel to interrogate).</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="tumorMarkers"/> is empty (no panel to interrogate), or the alternate reads of a marker are negative or
+    /// exceed its total reads.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold or <paramref name="genomeEquivalents"/> is out of range.</exception>
     public static MrdResult DetectMRD(
         IEnumerable<TumorMarker> tumorMarkers,
@@ -426,13 +432,15 @@ public static partial class OncologyAnalyzer
         long totalReadSum = 0;
         foreach (TumorMarker marker in tumorMarkers)
         {
-            trackedCount++;
-            altReadSum += Math.Max(0, marker.PlasmaAltReads);
-            totalReadSum += Math.Max(0, marker.PlasmaTotalReads);
+            ValidateReadCounts(marker.PlasmaAltReads, marker.PlasmaTotalReads, nameof(tumorMarkers));
             if (IsVariantDetected(marker, minSupportingReads))
             {
                 detectedCount++;
             }
+
+            trackedCount++;
+            altReadSum += marker.PlasmaAltReads;
+            totalReadSum += marker.PlasmaTotalReads;
         }
 
         if (trackedCount == 0)
@@ -463,7 +471,7 @@ public static partial class OncologyAnalyzer
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n for the panel Poisson p (≥ 0; default 0).</param>
     /// <returns>Per-timepoint MRD results and the 0-based index of the first positive timepoint (−1 if none).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="timepoints"/> is null, or a timepoint panel is null.</exception>
-    /// <exception cref="ArgumentException">A timepoint panel is empty.</exception>
+    /// <exception cref="ArgumentException">A timepoint panel is empty, or a marker has invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold or <paramref name="genomeEquivalents"/> is out of range.</exception>
     public static MrdLongitudinalResult TrackVariantsOverTime(
         IEnumerable<IEnumerable<TumorMarker>> timepoints,
@@ -615,6 +623,7 @@ public static partial class OncologyAnalyzer
     /// <param name="loci">The tracked loci (non-null). Loci with 0 total reads or a failed filter do not contribute.</param>
     /// <returns>The background-subtracted depth-weighted mutant fraction (≥ 0); 0 when no covering reads.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
+    /// <exception cref="ArgumentException">The alternate reads of a locus are negative or exceed its total reads.</exception>
     public static double IntegratedMutantAlleleFractionV2(IEnumerable<InvarLocus> loci)
     {
         ArgumentNullException.ThrowIfNull(loci);
@@ -624,13 +633,14 @@ public static partial class OncologyAnalyzer
         var contexts = new Dictionary<string, (long Alt, long Depth, double Background)>(StringComparer.Ordinal);
         foreach (InvarLocus locus in loci)
         {
-            int total = Math.Max(0, locus.PlasmaTotalReads);
+            ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, nameof(loci));
+            int total = locus.PlasmaTotalReads;
             if (total == 0 || !locus.PassesInvarFilters)
             {
                 continue;
             }
 
-            int alt = Math.Max(0, locus.PlasmaAltReads);
+            int alt = locus.PlasmaAltReads;
             totalDepth += total;
             if (locus.MutationContext is null)
             {
@@ -673,7 +683,7 @@ public static partial class OncologyAnalyzer
     /// <returns>The INVAR signal estimate: IMAFv2, ML ctDNA fraction, likelihood-ratio statistic and detection call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// No informative locus (tumour AF &gt; 0, covered, filters passed), or a zero background rate whose depth is unknown or 1
+    /// Invalid read counts, no informative locus (tumour AF &gt; 0, covered, filters passed), or a zero background rate whose depth is unknown or 1
     /// in a sample with a single informative read.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -733,8 +743,11 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    private static void ValidateInvarLocus(InvarLocus locus, string paramName) =>
+    private static void ValidateInvarLocus(InvarLocus locus, string paramName)
+    {
+        ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, paramName);
         ValidateInvarRates(locus.TumorAlleleFraction, locus.BackgroundErrorRate, locus.BackgroundDepth, paramName);
+    }
 
     private static void ValidateInvarRates(double tumorAf, double background, long backgroundDepth, string paramName)
     {
@@ -754,7 +767,7 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary>Builds one likelihood row per locus (alt reads clamped to the depth) with zero background rates replaced.</summary>
+    /// <summary>Builds one likelihood row per locus with zero background rates replaced.</summary>
     private static List<InvarRow> BuildInvarRows(IEnumerable<InvarLocus> informativeLoci, string paramName)
     {
         List<InvarLocus> kept = informativeLoci.ToList();
@@ -762,7 +775,7 @@ public static partial class OncologyAnalyzer
         var rows = new List<InvarRow>(kept.Count);
         foreach (InvarLocus locus in kept)
         {
-            int alt = Math.Clamp(locus.PlasmaAltReads, 0, locus.PlasmaTotalReads);
+            int alt = locus.PlasmaAltReads;
             double e = NonZeroInvarBackground(locus.BackgroundErrorRate, locus.BackgroundDepth, sampleDepth, paramName);
             rows.Add(InvarRow.Create(alt, locus.PlasmaTotalReads - alt, locus.TumorAlleleFraction, e));
         }
@@ -1332,7 +1345,7 @@ public static partial class OncologyAnalyzer
     /// <param name="maximumMutantReads">Max mutant reads for a locus in the ctDNA estimate (default 10).</param>
     /// <returns>Per-locus outlier verdicts in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="loci"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="loci"/> is empty, or a locus has invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold, tumour AF or background rate is out of range.</exception>
     public static IReadOnlyList<InvarOutlierResult> SuppressOutlierLoci(
         IEnumerable<InvarLocus> loci,
@@ -1380,9 +1393,9 @@ public static partial class OncologyAnalyzer
         var results = new List<InvarOutlierResult>(materialised.Count);
         foreach (InvarLocus locus in materialised)
         {
-            int total = Math.Max(0, locus.PlasmaTotalReads);
+            int total = locus.PlasmaTotalReads;
             double tail = Infrastructure.StatisticsHelper.BinomialUpperTail(
-                Math.Clamp(locus.PlasmaAltReads, 0, total), total, pEstimate);
+                locus.PlasmaAltReads, total, pEstimate);
             bool isOutlier = total > 0 && tail <= pThreshold;
             results.Add(new InvarOutlierResult(locus with { OutlierPass = !isOutlier }, isOutlier, tail));
         }
@@ -1466,7 +1479,7 @@ public static partial class OncologyAnalyzer
     /// <param name="maxBackgroundAlleleFrequency">Max pooled control background AF (default 0.01; INVAR2 uses 1 for blood spots).</param>
     /// <returns>The estimated background rate and locus-noise verdict.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlObservations"/> is null.</exception>
-    /// <exception cref="ArgumentException">No control observation supplied, or one without a sample identifier.</exception>
+    /// <exception cref="ArgumentException">No control observation supplied, or one without a sample identifier or with invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold is out of range.</exception>
     public static LocusErrorRate EstimateLocusBackground(
         IEnumerable<ControlLocusObservation> controlObservations,
@@ -1499,9 +1512,9 @@ public static partial class OncologyAnalyzer
                 throw new ArgumentException("A control observation has no sample identifier.", nameof(controlObservations));
             }
 
-            long alt = (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads);
+            long alt = ValidatedStrandReads(obs.AltForwardReads, obs.AltReverseReads, obs.TotalReads, nameof(controlObservations));
             altSum += alt;
-            depthSum += Math.Max(0, obs.TotalReads);
+            depthSum += obs.TotalReads;
             samples.Add(obs.ControlSampleId);
             if (alt > 0)
             {
@@ -1582,7 +1595,8 @@ public static partial class OncologyAnalyzer
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="observations"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// A base is not A, C, G or T, reference and alternate are equal, or the trinucleotide is not centred on the reference base.
+    /// A base is not A, C, G or T, reference and alternate are equal, the trinucleotide is not centred on the reference base, or
+    /// the alternate reads are negative or exceed the depth.
     /// </exception>
     public static IReadOnlyDictionary<string, InvarContextBackground> EstimateContextBackgrounds(
         IEnumerable<OffTargetObservation> observations)
@@ -1594,17 +1608,18 @@ public static partial class OncologyAnalyzer
         foreach (OffTargetObservation obs in observations)
         {
             string trinucleotide = ValidatedTrinucleotide(obs);
+            long altReads = ValidatedStrandReads(obs.AltForwardReads, obs.AltReverseReads, obs.TotalReads, nameof(observations));
             bool passes = obs.LocusNoisePass && PassesBothStrandsFilter(obs.AltForwardReads, obs.AltReverseReads);
             if (passes)
             {
                 trinucleotideDepth[trinucleotide] =
-                    trinucleotideDepth.GetValueOrDefault(trinucleotide) + Math.Max(0, obs.TotalReads);
+                    trinucleotideDepth.GetValueOrDefault(trinucleotide) + obs.TotalReads;
             }
 
             if (obs.AlternateBase is { } alternate)
             {
                 var key = (trinucleotide, char.ToUpperInvariant(alternate));
-                long reads = passes ? (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads) : 0L;
+                long reads = passes ? altReads : 0L;
                 classReads[key] = classReads.GetValueOrDefault(key) + reads;
             }
         }
@@ -1655,6 +1670,7 @@ public static partial class OncologyAnalyzer
     /// <param name="alleleFrequencyThreshold">Allele-fraction threshold (default 0.01; the Nextflow pipeline passes 0.1).</param>
     /// <returns><c>true</c> when the sample is a contamination risk.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="patientSpecificLoci"/> is null.</exception>
+    /// <exception cref="ArgumentException">The alternate reads of a locus are negative or exceed its total reads.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="alleleFrequencyThreshold"/> is outside [0, 1].</exception>
     public static bool IsInvarContaminationRisk(
         IEnumerable<InvarLocus> patientSpecificLoci,
@@ -1671,10 +1687,11 @@ public static partial class OncologyAnalyzer
         long depth = 0;
         foreach (InvarLocus locus in patientSpecificLoci)
         {
+            ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, nameof(patientSpecificLoci));
             if (locus.LocusNoisePass && locus.BothStrandsPass)
             {
-                alt += Math.Max(0, locus.PlasmaAltReads);
-                depth += Math.Max(0, locus.PlasmaTotalReads);
+                alt += locus.PlasmaAltReads;
+                depth += locus.PlasmaTotalReads;
             }
         }
 
@@ -2382,6 +2399,14 @@ public static partial class OncologyAnalyzer
         model ??= new CfDnaOriginModel();
         model.Validate(nameof(model));
         return CfDnaExceedsWbcProbabilityCore(cfDnaAltReads, cfDnaDepth, wbcAltReads, wbcDepth, model);
+    }
+
+    /// <summary>Alternate reads of both strands, checked against the depth of the record.</summary>
+    private static int ValidatedStrandReads(int altForwardReads, int altReverseReads, int depth, string parameterName)
+    {
+        ValidateReadCounts(altForwardReads, depth, parameterName);
+        ValidateReadCounts(altReverseReads, depth - altForwardReads, parameterName);
+        return altForwardReads + altReverseReads;
     }
 
     private static void ValidateReadCounts(int altReads, int depth, string parameterName)
