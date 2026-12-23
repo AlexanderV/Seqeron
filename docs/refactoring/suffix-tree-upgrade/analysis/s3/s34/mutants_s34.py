@@ -195,7 +195,7 @@ m('R17', 'the data are not forced to storage before the header is written (durab
 m('R18', 'a header page that does not parse is not put back from the copy', RMQ, 'if (parsed is null)\n            {\n                parsed = Restore(', 'if (parsed is null && length < 0)\n            {\n                parsed = Restore(')
 m('R19', 'the copy of the old page is not deleted after a restore', RMQ, '            File.Delete(backup);\n            length = RandomAccess.GetLength(file);', '            length = RandomAccess.GetLength(file);')
 m('R20', 'a copy that is not one page long is used', RMQ, 'if (old.Length != SesaFormat.PageBytes) return null;', 'if (old.Length > SesaFormat.PageBytes) return null;')
-m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);\n        if (fsync) RandomAccess.FlushToDisk(file);\n        old.CopyTo(page, 0);', '        RandomAccess.Write(file, old.AsSpan(0, 0), 0);\n        old.CopyTo(page, 0);')
+m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);', '        RandomAccess.Write(file, old.AsSpan(0, 0), 0);')
 m('R22', 'a table that does not end at FILE_SIZE is accepted (> for !=)', RMQ, 'if (end != fileSize) throw', 'if (end > fileSize) throw')
 m('R23', 'a section inside the header page is accepted', RMQ, 's.Offset < SesaFormat.PageBytes || s.Length < 0', 's.Offset < 0 || s.Length < 0')
 m('R24', 'a section that ends past FILE_SIZE is accepted', RMQ, '|| s.Offset > fileSize - s.Length) throw', '|| s.Offset > fileSize) throw')
@@ -218,23 +218,21 @@ m('R40', 'a pair for a higher rank is accepted for the escape', RMQ, 'if (r != r
 m('R41', 'the pairs are read from the start of the overflow section, not from the pairs loaded so far', RMQ, 'ReadExactly(_file, _block.AsSpan(0, 8 * take), _offset + (8 * _loaded));', 'ReadExactly(_file, _block.AsSpan(0, 8 * take), _offset);', cells='rmqscale')
 m('R42', 'the buffer of level 0 is written at the start of the section whenever it is full', RMQ, 'RandomAccess.Write(file, output.AsSpan(0, outputUsed), offset + written);', 'RandomAccess.Write(file, output.AsSpan(0, outputUsed), offset);', cells='rmqscale')
 m('R43', 'the buffer of level 0 is not flushed when it is full', RMQ, 'if (outputUsed == output.Length) FlushOutput();', 'if (outputUsed == output.Length + 1) FlushOutput();', cells='rmqscale')
-m('R44', 'the CRC-32C is not advanced over the bytes of level 0', RMQ, 'crc = Crc32C.Append(crc, output.AsSpan(0, outputUsed));', '')
-m('R45', 'the CRC-32C is not advanced over the upper levels', RMQ, 'crc = Crc32C.Append(crc, bytes);', '')
+m('R44', 'the CRC-32C is not advanced over the bytes of level 0', RMQ, 'crc = Crc32C.Append(crc, output.AsSpan(0, outputUsed));', 'crc = Crc32C.Append(crc, ReadOnlySpan<byte>.Empty);')
+m('R45', 'the CRC-32C is not advanced over the upper levels', RMQ, 'crc = Crc32C.Append(crc, bytes);', 'crc = Crc32C.Append(crc, ReadOnlySpan<byte>.Empty);')
 m('R46', 'the upper levels are written at the start of the section', RMQ, 'RandomAccess.Write(file, bytes, offset + written);', 'RandomAccess.Write(file, bytes, offset);')
 m('R47', 'the table entry has the REQUIRED flag', RMQ, 'new(SesaFormat.KindRmq, SesaFormat.FlagHasCrc, offset,', 'new(SesaFormat.KindRmq, SesaFormat.FlagHasCrc | SesaFormat.FlagRequired, offset,')
 m('R48', 'the table entry has the wrong fanout', RMQ, 'sectionLength / 4, 4, 1, Fanout, 0, crc);', 'sectionLength / 4, 4, 1, Fanout / 2, 0, crc);')
 m('R49', 'FILE_SIZE of the new page is the start of the section', RMQ, 'header with { FileSize = offset + sectionLength }', 'header with { FileSize = offset }')
 m('R50', 'the new section is put first in the table', RMQ, '[.. sections, added]', '[added, .. sections]')
 m('R51', 'the read of the LCP section starts one entry late', RMQ, 'lcp.Offset + (first * width)', 'lcp.Offset + (first * width) + width')
-m('R52', 'the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)', RMQ, '            WriteZeros(file, header.FileSize, offset - header.FileSize);\n', '')
-m('R53', 'the cancellation is not checked', RMQ, 'cancellation.ThrowIfCancellationRequested();', '')
+m('R52', 'the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)', RMQ, '            WriteZeros(file, header.FileSize, offset - header.FileSize);\n', '            WriteZeros(file, header.FileSize, 0);\n')
+m('R53', 'the cancellation is not checked', RMQ, 'cancellation.ThrowIfCancellationRequested();', '_ = cancellation.IsCancellationRequested;')
 
 MUTANTS = M
 
 # The mutants that no test can kill, and why (an argument for each: a survivor that is not listed here is a finding).
 EQUIVALENT = {
-    'E09': 'a start is left undecided only when s + length == n; s + length can never exceed n, so == n + 1 is never true and a start is never held back: the chunked test fails (it is NOT equivalent for a stream); listed here only if the chunk test did not kill it',
-    'E31': 'the offset of a stream starts at 0 in the tests of the default stage only through Create; Begin(…, offset + 1) with the offset 0 changes every start by one: not equivalent (it is killed); listed only if it survives',
     'A17': 'the guard `if (!_inRun) return;` of Complete only avoids registering with the gate when no run is in progress: Flush does nothing then; the observable behaviour is the same',
     'T23': 'the guard `if (chunk.IsEmpty) return;` only avoids a call of the walk that has no symbol to read: the walk of an empty chunk decides nothing and changes no state, so the result is the same (an empty chunk of the reverse strand reverse-complements nothing)',
     'R12': 'SetLength to the size that the file has is a no-op: >= and > cut off the same bytes (none)',
@@ -242,5 +240,12 @@ EQUIVALENT = {
     'R17': 'durability only: the data are forced to storage before the header page is written; a test that does not lose power cannot see whether the flush ran',
     'R36': 'a 32-bit LCP array has no overflow section and PARAM0 0, so overflow is null and its count 0 either way',
     'R52': 'the write of the section past the end of the file zero-fills the gap in the file system (a hole): the bytes of the gap are zero either way (the builder test compares whole files)',
-    'S25': 'a Locate over an interval with hi = lo: `hi <= lo` returns 0 where the correct code returns the one position; not equivalent (listed only if it survives)',
+    'R20': 'the length of the copy is checked twice: TryParse accepts a page only if its re-encoding equals it byte for byte, and the re-encoding is one page long, so a copy of another length is refused there with the same result (null)',
+    'R31': 'the LCP array starts with the entry of rank 0, which is 0: the first block of level 0 has the minimum 0, and so has the first group of every level above it (it contains that block); the initial value of an accumulator matters only for that first group, and 0 is its true minimum; every later group starts from the reset to uint.MaxValue',
+    'V34': 'the depth of a leaf decides only whether the next symbol is read from the text (length < depth) or asked of the children (length == depth): at length = n - pos the text read gives -1 (the terminator) and the child lookup of a leaf finds no child, so both end the match at the same length',
+    'N09': 'ChunkQuery.At computes the chunk index as (int)(index - start): a start narrowed to int first is the start minus 2^32 and the difference narrowed to int is the same number (two\'s complement); every other query type holds at most 2^31 - 1 symbols',
+    'S39': 'the guard of the sink (_minLength <= 0) stops the walk at the first event: the guard of the entry point is the same test in front of it',
+    'A02': 'the first event is at the query start that the right end is initialized with: for a start that does not extend (length 0) the original returns and the mutant sets the same end; for a match both are below the end',
+    'A03': 'a start whose end is the previous end ends the run at the same event as the next advancing start does (the run test reads previousEnd + 1 - start, which only grows with the start), and it changes no peak (only advancing starts set one)',
+    'A11': 'EmitPeak resets the peak length, as does the initialization: the reset at the start of a run is a second one',
 }

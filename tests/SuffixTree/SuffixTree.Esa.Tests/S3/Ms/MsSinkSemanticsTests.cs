@@ -101,6 +101,33 @@ public class MsSinkSemanticsTests
         Assert.That(lengths[0], Is.GreaterThan(0));
     }
 
+    private readonly struct StrandCollector(List<StrandMatchingStatistic> list) : IStrandMatchingStatisticsSink
+    {
+        public void Add(in StrandMatchingStatistic value) => list.Add(value);
+    }
+
+    [Test]
+    public void FillWithTheReverseStrand_WalksTheComplementOfTheAlphabetGiven_AsTheStreamDoes()
+    {
+        using EsaSuffixTree tree = MsRun.Memory("ACGUUGCAUGGACCUAGCUA");
+        string query = "UGCAUCGAUCCGAUGCAUGG";
+        var lengths = new long[query.Length];
+        var counts = new long[query.Length];
+        MatchingStatistics.Fill(tree, query, Strand.Reverse, StrandAlphabet.Rna, lengths, counts);
+        var events = new List<StrandMatchingStatistic>();
+        var collector = new StrandCollector(events);
+        MatchingStatistics.Stream(tree, query, StrandMode.Reverse, StrandAlphabet.Rna, ref collector);
+        Assert.That(events, Has.Count.EqualTo(query.Length));
+        foreach (StrandMatchingStatistic e in events)
+        {
+            Assert.That(lengths[e.QueryStart], Is.EqualTo(e.Length), $"start {e.QueryStart}");
+            Assert.That(counts[e.QueryStart], Is.EqualTo(e.Length == 0 ? 0 : e.Count), $"start {e.QueryStart}");
+        }
+
+        Assert.That(lengths.Max(), Is.GreaterThan(2), "the reverse complement of the query occurs in the text");
+        Assert.Throws<ArgumentException>(() => MatchingStatistics.Fill(tree, query, Strand.Reverse, StrandAlphabet.Dna, lengths, counts), "the DNA alphabet has no complement for U");
+    }
+
     [Test]
     public void Locate_WritesWhatTheIntervalAndTheSpanAllow_AndNothingBeyond()
     {
