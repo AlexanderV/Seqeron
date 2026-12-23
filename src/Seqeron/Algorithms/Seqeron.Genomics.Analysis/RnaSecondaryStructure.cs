@@ -228,8 +228,10 @@ public static partial class RnaSecondaryStructure
     /// (<paramref name="maxInternalLoopSize"/> &gt; 0) and to report <see cref="StemLoop.TotalFreeEnergy"/> /
     /// <see cref="Stem.FreeEnergy"/>; the candidate set of perfect stems does not depend on it.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxInternalLoopSize"/> is negative, or
-    /// <paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minStemLength"/> is less than 1,
+    /// <paramref name="maxInternalLoopSize"/> is negative, or <paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="ArgumentException"><paramref name="maxInternalLoopSize"/> &gt; 0 and the sequence is longer than
+    /// 46340 nt (the O(n²) stem table would exceed the largest array).</exception>
     /// <remarks>Null-argument contract: a null or empty <paramref name="rnaSequence"/> yields no stem-loops (no throw);
     /// see <see cref="CalculateMinimumFreeEnergy"/>.</remarks>
     public static IEnumerable<StemLoop> FindStemLoops(
@@ -241,9 +243,12 @@ public static partial class RnaSecondaryStructure
         int maxInternalLoopSize = 0,
         double temperature = DefaultTemperatureKelvin)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minStemLength);
         ArgumentOutOfRangeException.ThrowIfNegative(maxInternalLoopSize);
         var model = ModelFor(temperature);
-        return FindStemLoopsIterator(rnaSequence, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize, model);
+        if (maxInternalLoopSize > 0 && rnaSequence is not null)
+            TableSize(rnaSequence.Length, rnaSequence.Length); // fail at the call, not at enumeration
+        return FindStemLoopsIterator(rnaSequence!, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize, model);
     }
 
     private static IEnumerable<StemLoop> FindStemLoopsIterator(
@@ -256,7 +261,7 @@ public static partial class RnaSecondaryStructure
         // impossible and thus do not form."
         minLoopSize = ClampMinLoop(minLoopSize);
 
-        if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minStemLength * 2 + minLoopSize)
+        if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < 2L * minStemLength + minLoopSize)
             yield break;
 
         // Read DNA thymine as uracil (as the MFE engines do): the Turner stacking / loop tables are
@@ -327,8 +332,8 @@ public static partial class RnaSecondaryStructure
     {
         int n = seq.Length;
         byte[] sc = TurnerModel.Encode(seq);
-        var g = new double[n * n];
-        var pred = new int[n * n];
+        var g = new double[TableSize(n, n)];
+        var pred = new int[g.Length];
         Array.Fill(pred, int.MinValue);
         const double tieEps = 1e-9;
 
@@ -645,7 +650,9 @@ public static partial class RnaSecondaryStructure
     /// case-insensitive, T is read as U, and any other character is ViennaRNA's unknown base 'N'
     /// (table index 0). A non-canonical closing pair uses ViennaRNA's non-standard pair type.
     /// </remarks>
-    /// <param name="n1">Number of unpaired bases on the 5' side (between i and p).</param>
+    /// <param name="n1">Number of unpaired bases on the 5' side (between i and p). Any non-negative int: sizes beyond the
+    /// tables use the NNDB logarithmic initiation ΔG(6) + lxc·ln(n/6), lxc = 1.08 for interior loops and 1.75·R·T for bulges
+    /// (n = n1 + n2, summed without overflow).</param>
     /// <param name="n2">Number of unpaired bases on the 3' side (between q and j).</param>
     /// <param name="closingBase5_1">5' base of closing pair 1 (outer, position i).</param>
     /// <param name="closingBase3_1">3' base of closing pair 1 (outer, position j).</param>
@@ -706,7 +713,7 @@ public static partial class RnaSecondaryStructure
     /// their ViennaRNA enthalpies, the degeneracy term is −RT·ln(states), the special-C bonus −0.9 is rescaled with its
     /// NNDB enthalpy 0 kcal/mol (<see cref="TurnerModel"/>).
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bulgeSize"/> is less than 1, or
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bulgeSize"/> or <paramref name="numStates"/> is less than 1, or
     /// <paramref name="temperature"/> is not a positive finite number.</exception>
     /// <remarks>Bases are case-insensitive and DNA T is read as U.</remarks>
     public static double CalculateBulgeLoopEnergy(
@@ -897,7 +904,7 @@ public static partial class RnaSecondaryStructure
             throw new ArgumentException("A multibranch loop has at least 3 helices (the closing helix included).",
                 nameof(unpairedBetweenHelices));
 
-        int total = 0;
+        long total = 0; // long: each count is only bounded by int
         double asymmetrySum = 0;
         for (int k = 0; k < h; k++)
         {
@@ -1012,14 +1019,23 @@ public static partial class RnaSecondaryStructure
         // No two bases that can pair at a hairpin-admissible distance: V ≡ ∞, W ≡ 0 (exact, and skips the n×n tables).
         if (!HasPairablePositions(s, minLoopSize)) return 0;
 
+        return MinimumEnergy(model, s, n, minLoopSize, ct: cancellationToken);
+    }
+
+    // W(n−1) of the Zuker fill on pooled tables (no traceback). forbiddenStart..forbiddenEnd: positions that must stay
+    // unpaired (the constrained MFE used to scale, and in the T → 0 limit to evaluate, region accessibility).
+    private static double MinimumEnergy(TurnerModel model, byte[] s, int n, int minLoopSize,
+        int forbiddenStart = -1, int forbiddenEnd = -2, CancellationToken ct = default)
+    {
+        int size = TableSize(n, n);
         var pool = ArrayPool<double>.Shared;
-        double[] vBuf = pool.Rent(n * n);  // V(i,j)
-        double[] wmBuf = pool.Rent(n * n); // WM(i,j)
-        double[] w = pool.Rent(n);          // W(j)
+        double[] vBuf = pool.Rent(size);  // V(i,j)
+        double[] wmBuf = pool.Rent(size); // WM(i,j)
+        double[] w = pool.Rent(n);        // W(j)
 
         try
         {
-            FillDp(model, s, n, minLoopSize, vBuf, wmBuf, w, ct: cancellationToken);
+            FillDp(model, s, n, minLoopSize, vBuf, wmBuf, w, ct: ct, forbiddenStart: forbiddenStart, forbiddenEnd: forbiddenEnd);
             return RoundEnergy(model, w[n - 1]);
         }
         finally
@@ -1104,8 +1120,26 @@ public static partial class RnaSecondaryStructure
     // Minimum number of unpaired bases enclosed by a hairpin loop (NNDB Turner 2004: hairpin loops < 3 nt are prohibited).
     private const int MinHairpinLoop = 3;
 
-    /// <summary>Raises a requested minimum hairpin-loop size to the NNDB floor (<see cref="MinHairpinLoop"/>).</summary>
-    private static int ClampMinLoop(int minLoopSize) => Math.Max(minLoopSize, MinHairpinLoop);
+    // Upper bound of the effective minimum loop size: far above any sequence length (so the result is the open chain, as
+    // for every value >= length - 1), and small enough that i + minLoopSize + 2 cannot leave the int range.
+    private const int MaxMinLoop = int.MaxValue / 4;
+
+    /// <summary>
+    /// Raises a requested minimum hairpin-loop size to the NNDB floor (<see cref="MinHairpinLoop"/>) and caps it at
+    /// <see cref="MaxMinLoop"/> (no observable difference: no pair fits a loop that long).
+    /// </summary>
+    private static int ClampMinLoop(int minLoopSize) => Math.Clamp(minLoopSize, MinHairpinLoop, MaxMinLoop);
+
+    // Length of a rows × width DP table; the one guard of every quadratic engine (n·n wraps int from n = 46341).
+    private static int TableSize(long rows, long width)
+    {
+        long size = rows * width;
+        if (size > Array.MaxLength)
+            throw new ArgumentException(
+                $"The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the " +
+                $"largest array ({Array.MaxLength} elements).");
+        return (int)size;
+    }
 
     // DP constants shared by the matrix fill, the scalar MFE, the traceback and the partition function.
     private const double Dp_INF = TurnerModel.Inf;
@@ -1134,10 +1168,11 @@ public static partial class RnaSecondaryStructure
     /// The traceback (<see cref="TracebackMfe"/>) and the scalar MFE reuse the SAME fill.
     /// </summary>
     private static void FillDp(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wmBuf, double[] w,
-        KnotLayer? knots = null, CancellationToken ct = default)
+        KnotLayer? knots = null, CancellationToken ct = default,
+        int forbiddenStart = -1, int forbiddenEnd = -2)
     {
         Array.Fill(w, 0.0, 0, n);
-        FillPairTables(m, s, n, minLoopSize, vBuf, wmBuf, n, knots, ct);
+        FillPairTables(m, s, n, minLoopSize, vBuf, wmBuf, n, knots, ct, forbiddenStart, forbiddenEnd);
         FillExterior(m, s, n, minLoopSize, vBuf, w, 0, n - 1, n - 1, knots);
     }
 
@@ -1148,7 +1183,8 @@ public static partial class RnaSecondaryStructure
     /// (<see cref="CalculateWindowMfe"/>).
     /// </summary>
     private static void FillPairTables(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wmBuf,
-        int maxSpan, KnotLayer? knots, CancellationToken ct = default)
+        int maxSpan, KnotLayer? knots, CancellationToken ct = default,
+        int forbiddenStart = -1, int forbiddenEnd = -2)
     {
         Array.Fill(vBuf, Dp_INF, 0, n * n);
         Array.Fill(wmBuf, Dp_INF, 0, n * n);
@@ -1161,7 +1197,9 @@ public static partial class RnaSecondaryStructure
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
-                FillVCell(m, s, n, vBuf, wmBuf, i, j, 0, wb);
+                // A forbidden position never pairs: V stays ∞.
+                if (!(i >= forbiddenStart && i <= forbiddenEnd) && !(j >= forbiddenStart && j <= forbiddenEnd))
+                    FillVCell(m, s, n, vBuf, wmBuf, i, j, 0, wb);
 
                 // Pseudoknot layer (pknotsRG grammar): K(i,j) and the knot-loop segment C(i,j) of this cell.
                 if (knots is not null)
@@ -1360,8 +1398,8 @@ public static partial class RnaSecondaryStructure
             return OpenChain(seq);
 
         // Non-pooled arrays: they must survive past the fill so the traceback can read them.
-        double[] vBuf = new double[n * n];
-        double[] wmBuf = new double[n * n];
+        double[] vBuf = new double[TableSize(n, n)];
+        double[] wmBuf = new double[vBuf.Length];
         double[] w = new double[n];
 
         FillDp(model, s, n, minLoopSize, vBuf, wmBuf, w, ct: cancellationToken);
@@ -1725,7 +1763,8 @@ public static partial class RnaSecondaryStructure
     /// stem-loop energies, the selection and <see cref="SecondaryStructure.MinimumFreeEnergy"/> use the Turner 2004 set
     /// rescaled to it (<see cref="TurnerModel"/>).
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minStemLength"/> is less than 1, or
+    /// <paramref name="temperature"/> is not a positive finite number.</exception>
     public static SecondaryStructure PredictStructure(
         string rnaSequence,
         int minStemLength = 3,
@@ -1733,6 +1772,7 @@ public static partial class RnaSecondaryStructure
         int maxLoopSize = 10,
         double temperature = DefaultTemperatureKelvin)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minStemLength);
         var model = ModelFor(temperature);
         if (string.IsNullOrEmpty(rnaSequence))
         {
@@ -1992,13 +2032,9 @@ public static partial class RnaSecondaryStructure
     {
         ArgumentNullException.ThrowIfNull(basePairs);
         var tuples = new (int, int)[basePairs.Count];
-        int maxPos = -1;
         for (int t = 0; t < basePairs.Count; t++)
-        {
             tuples[t] = (basePairs[t].Position1, basePairs[t].Position2);
-            maxPos = Math.Max(maxPos, Math.Max(basePairs[t].Position1, basePairs[t].Position2));
-        }
-        BuildPartnerTable(maxPos + 1, tuples, nameof(basePairs)); // validation only
+        ValidatePairs(tuples, nameof(basePairs));
 
         var orders = new int[basePairs.Count];
         var remaining = Enumerable.Range(0, basePairs.Count).ToList();
@@ -2053,18 +2089,38 @@ public static partial class RnaSecondaryStructure
         Array.Fill(partner, -1);
         foreach (var (p1, p2) in basePairs)
         {
-            if (p1 == p2)
-                throw new ArgumentException($"Base pair ({p1},{p2}) pairs a position with itself.", paramName);
-            if (p1 < 0 || p2 < 0 || p1 >= length || p2 >= length)
-                throw new ArgumentException($"Base pair ({p1},{p2}) lies outside [0, {length}).", paramName);
+            CheckPairEnds(p1, p2, length, paramName);
             if (partner[p1] != -1 || partner[p2] != -1)
-                throw new ArgumentException(
-                    $"Base pair ({p1},{p2}) reuses a position that is already paired; a secondary structure pairs each base at most once.",
-                    paramName);
+                throw ReusedPosition(p1, p2, paramName);
             partner[p1] = p2;
             partner[p2] = p1;
         }
         return partner;
+    }
+
+    private static void CheckPairEnds(int p1, int p2, long length, string paramName)
+    {
+        if (p1 == p2)
+            throw new ArgumentException($"Base pair ({p1},{p2}) pairs a position with itself.", paramName);
+        if (p1 < 0 || p2 < 0 || p1 >= length || p2 >= length)
+            throw new ArgumentException($"Base pair ({p1},{p2}) lies outside [0, {length}).", paramName);
+    }
+
+    private static ArgumentException ReusedPosition(int p1, int p2, string paramName) =>
+        new($"Base pair ({p1},{p2}) reuses a position that is already paired; a secondary structure pairs each base at most once.",
+            paramName);
+
+    // The checks of BuildPartnerTable for a pair list with no stated structure length: memory is O(pairs), not O(largest
+    // position), and every non-negative int is a position.
+    private static void ValidatePairs(IEnumerable<(int Position1, int Position2)> basePairs, string paramName)
+    {
+        var used = new HashSet<int>();
+        foreach (var (p1, p2) in basePairs)
+        {
+            CheckPairEnds(p1, p2, int.MaxValue + 1L, paramName);
+            if (!used.Add(p1) || !used.Add(p2))
+                throw ReusedPosition(p1, p2, paramName);
+        }
     }
 
     // Maximum-cardinality nested subset of a valid pair set (no shared positions). Interval DP over the sorted
@@ -2079,6 +2135,7 @@ public static partial class RnaSecondaryStructure
         if (p == 0) return keep;
 
         int m = 2 * p;
+        int tableSize = TableSize(m, m);
         var ends = new (int Pos, int Pair)[m];
         for (int t = 0; t < p; t++)
         {
@@ -2097,7 +2154,7 @@ public static partial class RnaSecondaryStructure
         }
 
         // n[a, b] for 0 ≤ a ≤ b < m, row-major; empty intervals (b < a) read as 0.
-        var n = new int[m * m];
+        var n = new int[tableSize];
         int N(int a, int b) => b < a ? 0 : n[a * m + b];
         for (int a = m - 1; a >= 0; a--)
         {

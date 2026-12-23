@@ -54,6 +54,7 @@ than the true MFE fold — use [rna_mfe_structure](rna_mfe_structure.md) for tha
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| 1001 | `minStemLength` is less than 1 |
 
 ## Examples
 
