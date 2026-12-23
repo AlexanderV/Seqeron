@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_utr_design_mirna_sites",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaUtrDesign.DesignTargetSites",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L250",
+  "description": "Designs perfectly complementary miRNA target sites for the 3'UTR (detargeting): the reverse complement of the whole mature miRNA repeated copies times, joined by an optional spacer; RNA alphabet (Brown 2006 Nat Med 12:585; Jain 2018 Nucleic Acid Ther 28:285). Copies and spacer are caller choices. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mirna_name": {
+        "type": "string",
+        "description": "miRNA name, e.g. hsa-miR-122-5p."
+      },
+      "mirna_sequence": {
+        "type": "string",
+        "description": "Mature miRNA sequence (RNA or DNA alphabet)."
+      },
+      "copies": {
+        "type": "integer",
+        "description": "Number of site copies (>= 1)."
+      },
+      "spacer": {
+        "type": "string",
+        "description": "Spacer between copies (ACGU/T; default none).",
+        "default": ""
+      }
+    },
+    "required": [
+      "mirna_name",
+      "mirna_sequence",
+      "copies"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Designed sites, RNA alphabet."
+      },
+      "copies": {
+        "type": "integer",
+        "description": "Number of copies."
+      },
+      "length": {
+        "type": "integer",
+        "description": "Length of the design in nt."
+      }
+    },
+    "required": [
+      "sequence",
+      "copies",
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "miRNA sequence cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "copies must be at least 1."
+    },
+    {
+      "code": 1003,
+      "message": "Spacer outside ACGTU."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two miR-122 sites separated by AAAA",
+      "input": {
+        "mirna_name": "hsa-miR-122-5p",
+        "mirna_sequence": "UGGAGUGUGACAAUGGUGUUUG",
+        "copies": 2,
+        "spacer": "AAAA"
+      },
+      "output": {
+        "sequence": "CAAACACCAUUGUCACACUCCAAAAACAAACACCAUUGUCACACUCCA",
+        "copies": 2,
+        "length": 48
+      }
+    }
+  ]
+}

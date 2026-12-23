@@ -1,6 +1,6 @@
 # workspace_info
 
-Describe this server's workspace: server identity, the reserved directory name and the read cap.
+Describe this server's workspace: server identity, the reserved directory name and the two read caps.
 
 ## Overview
 
@@ -17,8 +17,9 @@ Describe this server's workspace: server identity, the reserved directory name a
 
 Returns the identity of the MCP server that owns the workspace (`server`, `version`), the name of the reserved
 top-level directory that holds the provenance log and that no handle can address (`reservedDirectory`, `.seqeron`),
-the largest number of bytes `workspace_read_text` accepts (`maxReadBytes`, 1,048,576 — the *default* of that tool is
-65,536), and the research-grade `disclaimer` that every provenance record also carries. The workspace root itself is
+the largest number of bytes `workspace_read_text` accepts (`maxReadBytes`, 1,048,576), what that tool reads when
+`maxBytes` is omitted (`defaultReadBytes`, 65,536 — both are reported because the maximum alone over-states the
+default by a factor of 16), and the research-grade `disclaimer` that every provenance record also carries. The workspace root itself is
 server configuration (environment variable `SEQERON_WORKSPACE_ROOT`) and is deliberately **not** part of the result:
 no tool result or error message of this server reveals an absolute path. MCP Roots are deprecated and were
 informational only, so the root is never a tool parameter. Takes no arguments.
@@ -42,6 +43,7 @@ informational only, so the root is never a tool parameter. Takes no arguments.
 | `version` | string | Version of that server |
 | `reservedDirectory` | string | Reserved top-level directory (`.seqeron`); not addressable by any handle |
 | `maxReadBytes` | integer | Largest `maxBytes` accepted by `workspace_read_text` (1,048,576) |
+| `defaultReadBytes` | integer | Bytes `workspace_read_text` reads when `maxBytes` is omitted (65,536) |
 | `disclaimer` | string | Research-grade, alpha, not for clinical or diagnostic use. |
 
 ## Errors
@@ -73,6 +75,7 @@ informational only, so the root is never a tool parameter. Takes no arguments.
   "version": "1.0.0",
   "reservedDirectory": ".seqeron",
   "maxReadBytes": 1048576,
+  "defaultReadBytes": 65536,
   "disclaimer": "Research-grade, alpha, not for clinical or diagnostic use."
 }
 ```

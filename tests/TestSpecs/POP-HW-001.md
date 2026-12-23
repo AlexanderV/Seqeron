@@ -84,6 +84,8 @@
 | HW-M20 | Mid-p, including tied configurations | PLINK 1.9 `--hardy midp` | (3,2,1) and (2,4,0) give 17/33 |
 | HW-M21 | Large samples (n up to about 10^6) | PLINK 1.9 (4 digits) | same value |
 | HW-M22 | Negative counts, alpha outside [0,1], undefined method | Wigginton `SNPHWE` argument check | `ArgumentOutOfRangeException` |
+| HW-M23 | Multi-allelic exact, k = 2000 alleles | work bound (review 2026-09, R3-WP-A) | `InvalidOperationException` (table or step limit), no stack overflow |
+| HW-M24 | Multi-allelic work budgets: Monte Carlo `permutations × (2N + k)` > 1e9; `maxTables` > 2e8 | documented budget | `ArgumentException` / `ArgumentOutOfRangeException` |
 | HW-S04 | Sample size above `int.MaxValue` | exact 1:2:1 | no overflow |
 
 ### SHOULD Tests (Recommended)

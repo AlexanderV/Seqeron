@@ -110,12 +110,11 @@ public class ChromosomeCombinatorialTests
     // Spec: tests/TestSpecs/CHROM-CENT-001.md (canonical AnalyzeCentromere).
     // Dimensions: windowSize(3) × threshold(3) × seqLen(3). Grid 3×3×3 = 27.
     //
-    // Model (alpha-satellite centromeres): a centromere is a long tandem-satellite array of
-    // high repeat content. AnalyzeCentromere slides a window, scoring repeatContent·(1−GC
-    // variability), and calls a centromere where repeat content exceeds minAlphaSatelliteContent.
+    // Model (satellite centromeres): the centromere is the largest region of the most abundant tandem repeat with a
+    // 100-200-bp monomer, at least windowSize long and covered by it to at least minAlphaSatelliteContent.
     //
     // The combinatorial point: window size, the satellite-content threshold and chromosome
-    // length interact during the scan, yet a strong planted satellite array is detected and
+    // length interact, yet a strong planted satellite array is detected and
     // localised to that array across all window sizes and lengths, for every threshold it clears.
     // ═══════════════════════════════════════════════════════════════════════
 
@@ -128,7 +127,7 @@ public class ChromosomeCombinatorialTests
         [Values(3000, 6000, 12000)] int seqLen)
     {
         int blockLen = seqLen - 2 * CentFlank;
-        string unit = DiverseDna(21, 0xA1u);
+        string unit = DiverseDna(171, 0xA1u);
         string block = Repeat(unit, blockLen / unit.Length + 1)[..blockLen];
         string seq = DiverseDna(CentFlank, 0x11u) + block + DiverseDna(CentFlank, 0x22u);
 
@@ -136,18 +135,15 @@ public class ChromosomeCombinatorialTests
 
         r.Start.Should().NotBeNull("a strong satellite array is a centromere");
         r.End.Should().NotBeNull();
-        r.Length.Should().BeGreaterThan(0);
-        r.AlphaSatelliteContent.Should().BeGreaterThan(0);
-
-        r.Start!.Value.Should().BeGreaterThanOrEqualTo(0);
-        r.End!.Value.Should().BeLessThanOrEqualTo(seqLen);
-        (r.Start!.Value < seqLen - CentFlank && r.End!.Value > CentFlank)
-            .Should().BeTrue("the detected region overlaps the planted satellite block");
+        r.TandemRepeatContent.Should().Be(1);
+        r.MonomerLength.Should().Be(171);
+        r.Start!.Value.Should().BeInRange(CentFlank - 15, CentFlank, "the region is the planted array");
+        r.End!.Value.Should().BeInRange(seqLen - CentFlank, seqLen - CentFlank + 15);
     }
 
     /// <summary>
-    /// Interaction witness: a non-repetitive chromosome has no centromere (repeat content is
-    /// below any reasonable satellite threshold).
+    /// Interaction witness: a non-repetitive chromosome has no centromere (it holds no
+    /// tandem array).
     /// </summary>
     [Test]
     public void ChromCent_UniqueSequence_NoCentromere()
@@ -164,10 +160,10 @@ public class ChromosomeCombinatorialTests
     [Test]
     public void ChromCent_ThresholdAboveContent_NoCentromere()
     {
-        string unit = DiverseDna(21, 0xA1u);
-        string seq = DiverseDna(CentFlank, 0x11u) + Repeat(unit, 100) + DiverseDna(CentFlank, 0x22u);
+        string unit = DiverseDna(171, 0xA1u);
+        string seq = DiverseDna(CentFlank, 0x11u) + Repeat(unit, 20) + DiverseDna(CentFlank, 0x22u);
         var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize: 400, minAlphaSatelliteContent: 1.5);
-        r.Start.Should().BeNull("no region exceeds an impossible threshold");
+        r.Start.Should().BeNull("no region reaches an impossible threshold");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
