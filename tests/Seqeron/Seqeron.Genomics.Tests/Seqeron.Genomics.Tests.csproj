@@ -589,5 +589,5 @@
     <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Oncology\Seqeron.Genomics.Oncology.csproj" />
   </ItemGroup>
 
-  <ItemGroup><Compile Remove="Unit\MolTools\MrnaStab*.cs;Unit\Annotation\MrnaConstructAssembler*.cs;Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="Unit\MolTools\MrnaStab*.cs;Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
 </Project>
