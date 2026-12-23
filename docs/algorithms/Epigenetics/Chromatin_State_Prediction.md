@@ -171,8 +171,21 @@ fragment intervals: duplicate filtering (`--keep-dup` N/auto/all), the paired-pe
 (`--shift`, BEDPE fragments), treatment pileup, local λ = max(background, d, slocal, llocal control windows), Poisson −log10 p,
 Benjamini–Hochberg −log10 q over the genome, narrow peaks with fold enrichment and summit; `IncludeTrack` returns the pileup/λ/p/q
 segments (`-B`). Float32 and the integer truncations of MACS are reproduced. Verified against `macs3 callpeak` on 21 parameter
-sets (peaks, d, tag totals, alternative d, and the two `-B` tracks of three cases). Not provided: `--broad`, `--call-summits`,
-`--down-sample`, `--cutoff-analysis`, and file parsing.
+sets (peaks, d, tag totals, alternative d, and the two `-B` tracks of three cases).
+
+*Remaining `callpeak` modes (R2-A3).* `CallSummits` splits a region at the maxima of its Savitzky-Golay smoothed pileup
+(`__close_peak_with_subpeaks`; names `4a`, `4b`, ... with a shared start/end). `Broad` (+ `BroadCutoff`) is `bdgbroadcall`: strong
+regions at the −log10 q (or p) cut-off, weak regions at `-log10(broad-cutoff)` with 4 × the max-gap, linked as in MACS3 and returned
+as `BroadPeak` (broadPeak fields; `ThickStart/ThickEnd`, `BlockSizes/BlockStarts` = gappedPeak). `CutoffAnalysis` returns the table
+of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale the larger library down with numpy `RandomState` parity
+(`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
+zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
+text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
+cutoff_analysis files) and 6 parser runs. Not provided: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
+
+*Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
+scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
+against the macs3 3.1.0 output files.
 
 **Imprinting.** `PredictImprintedGenesByCriterion` applies a published allelic-DMR criterion to maternal/paternal
 methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions

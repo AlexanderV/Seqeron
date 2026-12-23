@@ -17,12 +17,15 @@ Call ATAC-/ChIP-seq narrow peaks from aligned reads (MACS3 callpeak).
 Runs MACS3 3.1.0 `callpeak` (Zhang 2008) on aligned reads or fragments: duplicate filtering, the paired-peak fragment-size model
 (or `noModel` extension), treatment pileup, local lambda (d, slocal, llocal and background), Poisson `-log10 p`, Benjamini-Hochberg
 `-log10 q` and narrow peaks with summits, in single precision where MACS3 uses float32. Checked against `macs3 callpeak` on 21
-parameter sets of simulated single-end and paired-end reads. `--broad`, `--call-summits`, `--down-sample` and file parsing are not
-provided.
+parameter sets of simulated single-end and paired-end reads. `--call-summits` (sub-peaks `4a`, `4b`, ...), `--broad` with
+`--broad-cutoff` (bdgbroadcall: broadPeak and gappedPeak fields), `--cutoff-analysis` and `--down-sample` with `--seed` (numpy
+`RandomState` parity) are checked against 27 further `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak and cutoff_analysis
+files, field by field). BED, BEDPE and SAM text is parsed by `parse_alignment_reads`. Not provided: `--ratio`, `--SPMR`,
+ELAND/Bowtie/FRAG input and binary BAM.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151)
+- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L229](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229)
 
 ## Input Schema
 
@@ -53,16 +56,25 @@ provided.
 | `scaleToLarge` | boolean | No (default false) | Scale the smaller dataset to the larger (--scale-to large); default false |
 | `foldEnrichmentCutoff` | number | No (default 1.0) | Minimum fold enrichment (--fe-cutoff); default 1.0 |
 | `includeTrack` | boolean | No (default false) | Also return the pileup, lambda, p and q score tracks; default false |
+| `callSummits` | boolean | No (default false) | Split regions at their pileup sub-summits (--call-summits); not with broad; default false |
+| `broad` | boolean | No (default false) | Call broad regions (--broad: strong regions linked through weak ones; broadPeak and gappedPeak fields); default false |
+| `broadCutoff` | number | No (default 0.1) | Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1 |
+| `cutoffAnalysis` | boolean | No (default false) | Return the cutoff analysis table (--cutoff-analysis); default false |
+| `downSample` | boolean | No (default false) | Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false |
+| `seed` | integer | No | Random seed of the down-sampling (--seed); default none (0) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `peaks[]` | object | `chromosome`, `start`, `end`, `summit` (absolute), `pileup`, `foldEnrichment`, `pValueScore`, `qValueScore` |
+| `peaks[]` | object | `chromosome`, `start`, `end`, `summit` (absolute), `pileup`, `foldEnrichment`, `pValueScore`, `qValueScore`, `peakId` (narrowPeak name suffix, `4a` for a sub-peak) |
 | `fragmentSize` | number | d used to extend reads (mean fragment length for paired-end) |
 | `tagSize`, `treatmentTotal`, `controlTotal` | integer | Tag size and tags after duplicate filtering |
 | `alternativeFragmentSizes` | integer[] | Other candidate d of the model |
 | `track` | object[] or null | With `includeTrack`: pileup, lambda, p and q score segments |
+| `broadPeaks[]` | object or null | With `broad`: `chromosome`, `start`, `end`, `peakNumber`, `pileup`, `foldEnrichment`, `pValueScore`, `qValueScore`, `score`, `thickStart`, `thickEnd`, `blockSizes`, `blockStarts` (gappedPeak) |
+| `cutoffAnalysis[]` | object or null | With `cutoffAnalysis`: `pValueScore`, `qValueScore`, `peakCount`, `totalLength`, `averageLength` (descending, as MACS3 writes) |
+| `usedTreatmentTotal`, `usedControlTotal` | integer | Tags used after down-sampling (equal to the totals otherwise) |
 
 ## Errors
 
@@ -82,5 +94,16 @@ provided.
 
 **Response:**
 ```json
-{"peaks": [{"chromosome": "chr1", "start": 1000, "end": 1100, "summit": 1050, "pileup": 3, "foldEnrichment": 3.6363637447357178, "pValueScore": 5.414899826049805, "qValueScore": 2.373507022857666}], "fragmentSize": 100, "tagSize": 36, "treatmentTotal": 3, "controlTotal": 0, "alternativeFragmentSizes": [], "track": null}
+{"peaks": [{"chromosome": "chr1", "start": 1000, "end": 1100, "summit": 1050, "pileup": 3, "foldEnrichment": 3.6363637447357178, "pValueScore": 5.414899826049805, "qValueScore": 2.373507022857666, "peakId": "1"}], "fragmentSize": 100, "tagSize": 36, "treatmentTotal": 3, "controlTotal": 0, "alternativeFragmentSizes": [], "usedTreatmentTotal": 3, "usedControlTotal": 0}
+```
+
+### Example 2: Broad calling (three identical reads, no model)
+
+```json
+{"tool": "call_peaks", "arguments": {"treatment": [{"chromosome": "chr1", "start": 1000, "end": 1036, "reverseStrand": false}, {"chromosome": "chr1", "start": 1000, "end": 1036, "reverseStrand": false}, {"chromosome": "chr1", "start": 1000, "end": 1036, "reverseStrand": false}], "effectiveGenomeSize": 3000, "noModel": true, "extensionSize": 100, "noLambda": true, "keepAllDuplicates": true, "broad": true, "broadCutoff": 0.5}}
+```
+
+**Response:**
+```json
+{"peaks": [], "fragmentSize": 100, "tagSize": 36, "treatmentTotal": 3, "controlTotal": 0, "alternativeFragmentSizes": [], "broadPeaks": [{"chromosome": "chr1", "start": 1000, "end": 1100, "peakNumber": 1, "pileup": 3, "foldEnrichment": 3.6363635063171387, "pValueScore": 5.414899826049805, "qValueScore": 2.373507022857666, "score": 23, "thickStart": 1000, "thickEnd": 1100, "blockSizes": [100], "blockStarts": [0]}], "usedTreatmentTotal": 3, "usedControlTotal": 0}
 ```

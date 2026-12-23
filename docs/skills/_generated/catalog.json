@@ -1992,7 +1992,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CallPeaks",
     "docPath": "docs/mcp/tools/annotation/call_peaks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229"
   },
   {
     "tool": "call_variants",
@@ -2119,6 +2119,13 @@
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/codon_usage.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2272"
+  },
+  {
+    "tool": "compare_bedgraphs",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CompareBedGraphs",
+    "docPath": "docs/mcp/tools/annotation/compare_bedgraphs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99"
   },
   {
     "tool": "compare_chromatin_models",
@@ -2716,6 +2723,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L688"
   },
   {
+    "tool": "parse_alignment_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ParseBedReads",
+    "docPath": "docs/mcp/tools/annotation/parse_alignment_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40"
+  },
+  {
     "tool": "parse_gff3",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ParseGff3",
@@ -2847,6 +2861,13 @@
     "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
     "docPath": "docs/mcp/tools/annotation/quantile_normalize.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L296"
+  },
+  {
+    "tool": "refine_peak_summits",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.RefinePeakSummits",
+    "docPath": "docs/mcp/tools/annotation/refine_peak_summits.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326"
   },
   {
     "tool": "reorder_chromatin_model",
@@ -4204,28 +4225,28 @@
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.Assemble",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_assemble.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L151"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153"
   },
   {
     "tool": "mrna_construct_gc_report",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.AnalyzeGc",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_gc_report.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L599"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L608"
   },
   {
     "tool": "mrna_construct_junction_screen",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.ScreenJunctions",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_junction_screen.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L566"
   },
   {
     "tool": "mrna_construct_verify_round_trip",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L506"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512"
   },
   {
     "tool": "mrna_degscore",

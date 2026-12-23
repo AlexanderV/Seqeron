@@ -340,7 +340,7 @@ public partial class AnnotationTools
 
     /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
     [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
-    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Broad peaks and summit splitting are not provided.")]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).")]
     public static CallPeaksResult CallPeaks(
         [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
         [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
@@ -366,7 +366,13 @@ public partial class AnnotationTools
         [Description("Use the background lambda only (--nolambda); default false")] bool noLambda = false,
         [Description("Scale the smaller dataset to the larger (--scale-to large); default false")] bool scaleToLarge = false,
         [Description("Minimum fold enrichment (--fe-cutoff); default 1.0")] double foldEnrichmentCutoff = 1.0,
-        [Description("Also return the pileup, lambda, p and q score tracks; default false")] bool includeTrack = false)
+        [Description("Also return the pileup, lambda, p and q score tracks; default false")] bool includeTrack = false,
+        [Description("Split regions at their pileup sub-summits (--call-summits); not with broad; default false")] bool callSummits = false,
+        [Description("Call broad regions (--broad: strong regions linked through weak ones; broadPeak and gappedPeak fields); default false")] bool broad = false,
+        [Description("Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1")] double broadCutoff = 0.1,
+        [Description("Return the cutoff analysis table (--cutoff-analysis); default false")] bool cutoffAnalysis = false,
+        [Description("Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false")] bool downSample = false,
+        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null)
     {
         ArgumentNullException.ThrowIfNull(treatment);
 
@@ -394,18 +400,94 @@ public partial class AnnotationTools
             ScaleToLarge = scaleToLarge,
             FoldEnrichmentCutoff = foldEnrichmentCutoff,
             IncludeTrack = includeTrack,
+            CallSummits = callSummits,
+            Broad = broad,
+            BroadCutoff = broadCutoff,
+            CutoffAnalysis = cutoffAnalysis,
+            DownSample = downSample,
+            Seed = seed,
         };
 
         var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
 
         return new CallPeaksResult(
             result.Peaks.Select(p => new CalledPeakDto(
-                p.Chromosome, p.Start, p.End, p.Summit, p.Pileup, p.FoldEnrichment, p.PValueScore, p.QValueScore)).ToList(),
+                p.Chromosome, p.Start, p.End, p.Summit, p.Pileup, p.FoldEnrichment, p.PValueScore, p.QValueScore, p.PeakId)).ToList(),
             result.FragmentSize, result.TagSize, result.TreatmentTotal, result.ControlTotal, result.AlternativeFragmentSizes,
             includeTrack
                 ? result.Track.Select(s => new PeakTrackSegmentDto(
                     s.Chromosome, s.Start, s.End, s.Treatment, s.Lambda, s.PValueScore, s.QValueScore)).ToList()
-                : null);
+                : null,
+            broad ? result.BroadPeaks.Select(b => new BroadPeakDto(
+                b.Chromosome, b.Start, b.End, b.PeakNumber, b.Pileup, b.FoldEnrichment, b.PValueScore, b.QValueScore,
+                b.Score, b.ThickStart, b.ThickEnd, b.BlockSizes, b.BlockStarts)).ToList() : null,
+            cutoffAnalysis ? result.CutoffAnalysis.Select(r => new CutoffAnalysisRowDto(
+                r.PValueScore, r.QValueScore, r.PeakCount, r.TotalLength, r.AverageLength)).ToList() : null,
+            result.UsedTreatmentTotal, result.UsedControlTotal);
+    }
+
+    /// <summary>Parse BED / BEDPE / SAM text into call_peaks intervals (MACS3 parsers).</summary>
+    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse BED/BEDPE/SAM Reads (MACS3)", ReadOnly = true)]
+    [Description("Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.")]
+    public static ParsedAlignmentReadsResult ParseAlignmentReads(
+        [Description("File text (BED, BEDPE or SAM)")] string text,
+        [Description("Format: BED, BEDPE or SAM")] string format = "BED")
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var parsed = (format ?? "").ToUpperInvariant() switch
+        {
+            "BED" => EpigeneticsAnalyzer.ParseBedReads(text),
+            "BEDPE" => EpigeneticsAnalyzer.ParseBedpeFragments(text),
+            "SAM" => EpigeneticsAnalyzer.ParseSamReads(text),
+            _ => throw new ArgumentException("format must be BED, BEDPE or SAM.", nameof(format)),
+        };
+        return new ParsedAlignmentReadsResult(
+            parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList(),
+            parsed.TagSize, parsed.PairedEnd, parsed.Reads.Count);
+    }
+
+    /// <summary>Compare two bedGraph tracks (MACS3 bdgcmp).</summary>
+    [McpServerTool(Name = "compare_bedgraphs", Title = "Epigenetics — Compare bedGraphs (MACS3 bdgcmp)", ReadOnly = true)]
+    [Description("Combine a treatment and a control bedGraph over their common chromosomes like macs3 bdgcmp: method ppois / qpois (-log10 Poisson p / BH q), subtract, logFE, FE, logLR, slogLR or max, with pseudocount (-p) and scaling factor (-S). Segments are the union of both tracks' breakpoints; output rows merge neighbours whose scores differ by <= 1e-5. Verified against macs3 3.1.0 output files.")]
+    public static IReadOnlyList<BedGraphRecordDto> CompareBedGraphs(
+        [Description("Treatment bedGraph text (chrom start end value; track/#/browse lines skipped)")] string treatment,
+        [Description("Control bedGraph text")] string control,
+        [Description("Method: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max")] string method = "ppois",
+        [Description("Pseudocount added to both tracks (-p); default 0")] double pseudocount = 0.0,
+        [Description("Scaling factor (-S); default 1")] double scalingFactor = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(treatment);
+        ArgumentNullException.ThrowIfNull(control);
+        var m = method switch
+        {
+            "ppois" => EpigeneticsAnalyzer.BedGraphComparison.PoissonPValue,
+            "qpois" => EpigeneticsAnalyzer.BedGraphComparison.PoissonQValue,
+            "subtract" => EpigeneticsAnalyzer.BedGraphComparison.Subtract,
+            "logFE" => EpigeneticsAnalyzer.BedGraphComparison.LogFoldEnrichment,
+            "FE" => EpigeneticsAnalyzer.BedGraphComparison.FoldEnrichment,
+            "logLR" => EpigeneticsAnalyzer.BedGraphComparison.LogLikelihoodRatio,
+            "slogLR" => EpigeneticsAnalyzer.BedGraphComparison.SymmetricLogLikelihoodRatio,
+            "max" => EpigeneticsAnalyzer.BedGraphComparison.Max,
+            _ => throw new ArgumentException("method must be one of ppois, qpois, subtract, logFE, FE, logLR, slogLR, max.", nameof(method)),
+        };
+        return EpigeneticsAnalyzer.CompareBedGraphs(
+                EpigeneticsAnalyzer.ParseBedGraph(treatment), EpigeneticsAnalyzer.ParseBedGraph(control), m, pseudocount, scalingFactor)
+            .Select(r => new BedGraphRecordDto(r.Chromosome, r.Start, r.End, r.Value)).ToList();
+    }
+
+    /// <summary>Refine peak summits from strand-specific tag counts (MACS3 refinepeak).</summary>
+    [McpServerTool(Name = "refine_peak_summits", Title = "Epigenetics — Refine Peak Summits (MACS3 refinepeak)", ReadOnly = true)]
+    [Description("Move each peak summit to the position that maximises the SPP-style strand-balance score 2*sqrt(Wleft*Cright) - Wright - Cleft over the 5' ends of + and - reads within windowSize bp, scanning the peak extended by windowSize on both sides (macs3 refinepeak). Peaks scoring above the cutoff are named *_R, others *_F. Verified against macs3 3.1.0 output.")]
+    public static IReadOnlyList<RefinedSummitDto> RefinePeakSummits(
+        [Description("Single-end reads (0-based half-open, with strand)")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("Peak rows: 'chrom start end name' per line")] string peaks,
+        [Description("Scan window on both sides (-w); default 100")] int windowSize = 100,
+        [Description("Score cutoff for _R (-c); default 5")] double cutoff = 5.0)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(peaks);
+        return EpigeneticsAnalyzer.RefinePeakSummits(reads.Select(ToInterval), EpigeneticsAnalyzer.ParsePeakRegions(peaks), windowSize, cutoff)
+            .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
     }
 
     /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
