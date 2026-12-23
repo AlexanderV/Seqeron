@@ -74,3 +74,8 @@ No algorithm or description defect. One test-coverage gap (partial validation-br
 - **Stage B: PASS** — code realises the validated spec exactly; the directional lookup and case-insensitive fallback are correct; tests strengthened to cover all documented validation branches.
 - **End-state: CLEAN** — fully functional; full suite green (6648/0); working tree committed in one `validate(ONCO-FUSION-002)` commit.
 - **Test-quality gate: PASS** (after adding 4 missing edge/error-case tests; no green-washing).
+
+## Round-1 audit update (2026-12, B23 F18 + WP5 A1-15)
+- F57 (A1-32): the "no curated database" limitation is lifted: `GetBundledMitelmanFusions()` (545 pairs) and `GetBundledArribaKnownFusionLines` from the Arriba v2.5.1 release (MIT; Mitelman content CC BY 4.0).
+- F18: `orientationAmbiguous` reciprocal rescue (Arriba `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`. The "directional, no reciprocal" statements above hold for the default (`orientationAmbiguous = false`).
+- A1-15: read-through events use the HGNC hyphen designation (`INS-IGF2`; Bruford 2021 re-read: "The HGNC has approved the use of the hyphen separator" for "denoting readthrough transcripts"; `::` for all fusions): `GetFusionAnnotation(..., isReadThrough)` and `MatchKnownFusions` for `FusionCall.IsReadThrough`.

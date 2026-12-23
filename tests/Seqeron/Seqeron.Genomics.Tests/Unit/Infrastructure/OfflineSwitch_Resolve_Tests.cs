@@ -40,7 +40,7 @@ public class OfflineSwitch_Resolve_Tests
     [Test]
     public void Resolve_InvalidValue_ThrowsArgumentException([Values("OPENVAX_OFFLINE", "DATACACHE_OFFLINE", "SEQERON_OFFLINE")] string key)
     {
-        Assert.That(() => OfflineSwitch.Resolve(null, Env(key, "maybe")), Throws.InstanceOf<ArgumentException>(), "datacache offline.py: anything else raises (S11.4)");
+        Assert.That(() => OfflineSwitch.Resolve(null, Env(key, "maybe")), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "datacache offline.py: anything else raises (S11.4)");
     }
 
     // M22 - an explicit false wins over the environment; an explicit true needs no environment.

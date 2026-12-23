@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "annotate_dmrs",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.AnnotateDMRs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L915",
+  "description": "Replace the annotation of every DMR (e.g. from find_dmrs) that overlaps a feature with the id of the first overlapping feature; features are half-open [start, end), DMRs inclusive [start, end]. Other regions are returned unchanged.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "description": "Differentially methylated regions",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "meanDifference": {
+              "type": "number"
+            },
+            "pValue": {
+              "type": "number"
+            },
+            "cpGCount": {
+              "type": "integer"
+            },
+            "annotation": {
+              "type": "string"
+            },
+            "qValue": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "meanDifference",
+            "pValue",
+            "cpGCount",
+            "annotation"
+          ]
+        }
+      },
+      "genes": {
+        "description": "Feature intervals (id, start, end; half-open)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "regions",
+      "genes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "meanDifference": {
+              "type": "number"
+            },
+            "pValue": {
+              "type": "number"
+            },
+            "cpGCount": {
+              "type": "integer"
+            },
+            "annotation": {
+              "type": "string"
+            },
+            "qValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "meanDifference",
+            "pValue",
+            "cpGCount",
+            "annotation"
+          ]
+        }
+      }
+    },
+    "required": [
+      "regions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "regions and genes are required"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One overlapping gene",
+      "input": {
+        "regions": [
+          {
+            "start": 100,
+            "end": 200,
+            "meanDifference": 0.5,
+            "pValue": 0.001,
+            "cpGCount": 4,
+            "annotation": "Hypermethylated",
+            "qValue": 0.002
+          }
+        ],
+        "genes": [
+          {
+            "id": "TP53",
+            "start": 150,
+            "end": 400
+          }
+        ]
+      },
+      "output": {
+        "regions": [
+          {
+            "start": 100,
+            "end": 200,
+            "meanDifference": 0.5,
+            "pValue": 0.001,
+            "cpGCount": 4,
+            "annotation": "TP53",
+            "qValue": 0.002
+          }
+        ]
+      }
+    }
+  ]
+}

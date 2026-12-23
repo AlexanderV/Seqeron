@@ -20,14 +20,14 @@ TOP-IDP disorder score (21-residue window, Campen 2008) is below 0.5, flanked by
 residue (score ≥ 0.5) on both sides (Cheng/Oldfield dip definition, PMC2570644), with length in
 `[minLength, maxLength]` (default 10–70, Mohan et al. 2006). `score` = (0.5 − mean dip disorder) / 0.5.
 This is a single-scale heuristic, not a trained predictor; the library also offers the published
-ANCHOR2 method (`DisorderPredictor.PredictMoRFsAnchor2`) for callers holding the licensed
-IUPred2A parameter tables (not exposed as an MCP tool because the tables cannot be bundled).
+ANCHOR2 method (`DisorderPredictor.PredictMoRFsAnchor2`) as the separate tool
+[predict_morfs_anchor2](predict_morfs_anchor2.md) for callers holding the licensed IUPred2A parameter tables.
 
 > Not gated: the tool uses only per-residue scores and runs under every LimitationPolicy mode.
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#PredictMoRFs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
+- Source: [DisorderPredictor.cs#L947](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L947)
 
 ## Input Schema
 

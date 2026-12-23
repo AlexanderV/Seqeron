@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-LOH-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -48,6 +48,43 @@ scarHRD `calc.hrd` realises this as: `segLOH <- segSamp[segSamp[,nB] == 0 & segS
 | INV-05 | No counted region lies on a whole-chromosome-LOH chromosome | `chrDel` exclusion [2]; Abkevich "< whole chromosome" [1] |
 | INV-06 | The score is independent of input segment order | per-chromosome aggregation is set-based |
 
+### 2.5 LOH classes and arm-level calls (PureCN `callLOH`)
+
+With total copy number C = major + minor and minor-allele copy number M [6][7]:
+
+| State | Rule |
+|-------|------|
+| Heterozygosity retained | M > 0 |
+| Copy-neutral LOH | M = 0, C = 2 (PureCN "COPY-NEUTRAL LOH") |
+| Hemizygous (copy-loss) LOH | M = 0, C = 1 |
+| Amplified (copy-gain) LOH | M = 0, C ≥ 3 |
+| Homozygous deletion | C = 0 (PureCN labels it "LOH"; reported separately here, `Ci ≠ 0` in [8]) |
+
+PureCN names only "COPY-NEUTRAL LOH" and "LOH"; hemizygous / amplified split its "LOH" by C.
+
+Arm calls (`R/callLOH.R` [6]): consecutive segments of equal (C, M) are merged; p = first position … centromere start,
+q = centromere end … last position (an arm exists only when data reach it); each segment is clipped to each arm it
+overlaps (closed intervals, size `end − start + 1`); `fraction.arm = round(size / arm size, 2)`; a row with M = 0 and
+`fraction.arm > 0.9` (`arm.cutoff`) is "WHOLE ARM".
+
+### 2.6 Percent genomic LOH (gLOH)
+
+FoundationOne CDx definition [8][9] (the assay used by Swisher et al. 2017 [10]): over the 22 autosomes,
+
+`gLOH = 100 × Σ length(non-excluded LOH) / Σ length(non-excluded regions of the genome)`
+
+LOH is `Ci ≠ 0 and Mi = 0`. Excluded: (1) LOH segments spanning ≥ 90% of a whole chromosome or chromosome arm;
+(2) regions where LOH inference is ambiguous (too few heterozygous SNPs). The labelled "LOH high" cut-off is ≥ 16 [8]
+(ARIEL2 prespecified ≥ 14 [10]); the method returns the percentage only.
+
+Conventions the sources do not fix (choices of this implementation):
+
+- An LOH "segment" is a run of consecutive LOH segments of one chromosome (any copy number, across unassessed gaps, as
+  scarHRD merges LOH states), so an arm loss split by segmentation is one event; a homozygous deletion or heterozygous
+  segment ends the run. A run reaching the threshold on either arm or on the chromosome is excluded as a whole.
+- Arm / chromosome extents are those covered by the input (as in PureCN), lengths are `end − start`.
+- Ambiguous regions are expressed by leaving them out of the input.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -66,6 +103,9 @@ scarHRD `calc.hrd` realises this as: `segLOH <- segSamp[segSamp[,nB] == 0 & segS
 | `LohResult.Score` | `int` | HRD-LOH score = number of qualifying regions |
 | `CalculateHrdLohScore` | `int` | The HRD-LOH score directly |
 | `CalculateLOHFraction` | `double` | Covered-length-weighted fraction (minor == 0) of one chromosome ∈ [0,1] |
+| `ClassifyLohSegment` | `LohCopyState` | LOH class of one segment (§2.5) |
+| `CallLoh` | `IReadOnlyList<LohSegmentCall>` | Arm-clipped rows (chromosome, start, end, arm, C, M, state, arm fraction, whole-arm), ordered 1…22, X; p before q |
+| `CalculateGenomicLoh` | `GenomicLohResult` | gLOH percent (`null` = unknown, nothing assessable), LOH and assessed lengths, excluded events |
 
 ### 3.3 Preconditions and Validation
 
@@ -108,6 +148,14 @@ Coordinates are in base pairs; segment length = `End − Start` (per scarHRD `se
 - `OncologyAnalyzer.DetectLOH(IEnumerable<AlleleSpecificSegment>)`: returns the qualifying LOH regions and the HRD-LOH score.
 - `OncologyAnalyzer.CalculateHrdLohScore(IEnumerable<AlleleSpecificSegment>)`: returns the HRD-LOH score directly.
 - `OncologyAnalyzer.CalculateLOHFraction(IEnumerable<AlleleSpecificSegment>, string)`: per-chromosome length-weighted LOH fraction ∈ [0,1]; a three-argument overload takes `includeHomozygousDeletions`.
+- `OncologyAnalyzer.ClassifyLohSegment(AlleleSpecificSegment)`, `OncologyAnalyzer.CallLoh(segments, genome, armCutoff)`: LOH classes and arm-level calls (§2.5).
+- `OncologyAnalyzer.CalculateGenomicLoh(segments, genome)`: percent genomic LOH (§2.6).
+
+`CallLoh` and `CalculateGenomicLoh` need the full segmentation (heterozygous segments included). Centromeres are the
+UCSC cytoBand `acen` bounds of the class (autosomes), plus chrX for `CallLoh` only (GRCh38 58.1–63.8 Mb, GRCh37
+58.1–63.0 Mb). chrX is reported as in PureCN; omit it for male samples. Other sequences are dropped. `CallLoh` matches
+`callLOH.R` (R 4.3.3) row for row on 88,955 rows from random segmentations; `CalculateGenomicLoh` matches an
+independent Python implementation of §2.6 on 8,972 samples.
 
 ### 5.2 Current Behavior
 
@@ -175,3 +223,8 @@ double frac = OncologyAnalyzer.CalculateLOHFraction(segments, "1"); // 20M / 60M
 3. Christinat Y. oncoscanR `score_loh` documentation. https://rdrr.io/github/yannchristinat/oncoscanR/man/score_loh.html
 4. ASCAT `R/ascat.metrics.R`. https://github.com/VanLoo-lab/ascat/blob/master/ASCAT/R/ascat.metrics.R
 5. facets-suite `R/copy-number-scores.R` (`calculate_loh`). https://github.com/mskcc/facets-suite/blob/master/R/copy-number-scores.R
+6. Riester M, et al. PureCN `R/callLOH.R`. https://github.com/lima1/PureCN/blob/master/R/callLOH.R
+7. Ryland GL, et al. 2015. Loss of heterozygosity: what is it good for? BMC Med Genomics 8:45 (copy-loss vs copy-neutral LOH). https://doi.org/10.1186/s12920-015-0123-z
+8. FDA PMA P160018/S001, Summary of Safety and Effectiveness Data. https://www.accessdata.fda.gov/cdrh_docs/pdf16/P160018S001b.pdf
+9. FoundationOne CDx Technical Information (P170019/S043). https://www.accessdata.fda.gov/cdrh_docs/pdf17/P170019S043C.pdf
+10. Swisher EM, et al. 2017. Rucaparib in relapsed, platinum-sensitive high-grade ovarian carcinoma (ARIEL2 Part 1). Lancet Oncol 18(1):75–87. https://doi.org/10.1016/S1470-2045(16)30559-9

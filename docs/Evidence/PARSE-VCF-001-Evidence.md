@@ -366,3 +366,34 @@ bcftools 1.24), EBI vcf-validator 0.10.2, vcftools 0.1.16 `vcf-validator`, vcfpy
   empty values in FORMAT, `0/`). The spec's example file has no diagnostics.
 - Percent decoding: pysam keeps the text; vcfpy decodes the same table but turns `%253A` into `:` (sequential
   replacement); a single pass gives `%3A`.
+
+## Audit R1-WP7 (B20, 2026-12-23): BGZF, BCF2, tabix / CSI
+
+Sources opened: hts-specs `VCFv4.3.tex` §6 (BCF2), `SAMv1.tex` (BGZF, virtual offsets, EOF marker), `tabix.tex`,
+`CSIv1.tex`; htslib 1.24 `vcf.c` (`bcf_hdr_parse`, `bcf_hdr_register_hrec`, `bcf_read1_core`,
+`bcf_record_check`, `vcf_format`, `bcf_fmt_array`, `bcf_format_gt_v2`, `get_rlen`), `kstring.c` (`kputd`),
+`tbx.c` (`tbx_parse1`, `tbx_readrec`), `hts.c` (`hts_itr_query`), `hts_internal.h`.
+
+Differential runs on random files (random typed INFO/FORMAT of every Number, extreme integers and floats, 0-30
+samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31-2):
+
+- BCF text (header and records) vs pysam: 460 BCF files (about 117,000 records), 0 differences; further 180 files
+  (BGZF, uncompressed, `annotate -x` with IDX gaps; 46 sources written by bcftools 1.19), 0 differences.
+- `IndexedVcfReader` vs `bcftools view -r` 1.24: with at most 6 ALT alleles, 220 files x 2 formats x 60 regions,
+  0 differences on BCF; VCF.gz differs only where the region starts at the last base of a `SVLEN` allele (22 cases).
+  With up to 17 ALTs, 200 files: BCF 0 differences; all VCF.gz differences are that case (23) or htslib's
+  allele-bitmap error for ALT >= 8 (496 extra records of this reader).
+- `TabixReader` vs pysam `TabixFile.fetch` (BED, GFF, VCF, SAM, generic, skip lines, tbi and csi with
+  min_shift 12/14/16): 310 files, 24,800 queries, 0 differences; indexes built by `tabix` 1.19: 100 files,
+  8,000 queries, 0 differences.
+- 4,000 mutated or truncated BCF / CSI / TBI inputs: each run either succeeded or threw `InvalidDataException`.
+
+## Audit R2-WP3 addendum: header validation (A2-14)
+
+- VCF 4.3 LaTeX §1.4 (meta-information: "All structured lines require an ID which must be unique within their type"; optional fields quoted; Flag Number 0; contig md5 "32 character lowercase hexadecimal"), §1.5 (header line), reserved key tables.
+- EBI vcf-validator 0.10.2 (run): 70 single-violation probes and its own `test/input_files/v4.3` meta/header corpus; vcftools `vcf-validator` and pysam (run) for `RejectedByHtslib`. Of 122 invalid header files in the corpus 13 are not flagged: empty file, ALT SV prefix, assembly/pedigreeDB URL syntax, contig `1.*` (allowed by the specification regex), META/PEDIGREE/SAMPLE value rules.
+- Reserved keys: INFO `SB`, `MQ` and FORMAT `PP` are not enforced (vcf-validator accepts other definitions).
+
+## Audit R2-WP4 (A2-15): BGZF, tabix/CSI and BCF writing
+
+Sources: SAMv1 §4.1, `tabix.tex`, `CSIv1.tex`, htslib 1.24 `bgzf.c`, `hts.c`, `tbx.c`, `vcf.c`. Oracle: `tools/review/oracles/B20/writers_crosscheck.py bgzf tabix bcf` (pysam 0.24.1 / htslib 1.24, `bgzip`, `bcftools`): 7 BGZF files (block sizes, EOF marker, decompressed by bgzip, pysam, gzip); 80 TBI/CSI indexes (BED, GFF, SAM, VCF, generic; min_shift 9, 14, 17) with equal content and region queries; 20 BCF files (VCF 4.2-4.5, 0-130 samples, 25,920 records) byte-identical to `bcftools view -Ob` after decompression, CSI equal to `bcftools index`. 0 differences.

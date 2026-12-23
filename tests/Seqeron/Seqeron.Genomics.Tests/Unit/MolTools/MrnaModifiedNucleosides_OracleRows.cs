@@ -29,9 +29,8 @@ internal static class MrnaModifiedNucleosides_OracleRows
     internal static List<NucleosideModification> PsiMods(params int[] sites) =>
         sites.Select(s => new NucleosideModification(s, ModifiedNucleoside.Pseudouridine)).ToList();
 
-    /// <summary>The structure rows whose engine terminal rule equals the exterior/multiloop rule of the unit (assumption A3).</summary>
-    internal static List<JsonElement> ComparableStructureRows() =>
-        OfKind("structure").Where(r => r.GetProperty("engine_rule_equals_exml_rule").GetBoolean()).ToList();
+    /// <summary>All structure rows: since the U8 check every row has the same terminal rule as the engine (hairpin / interior-loop ends included).</summary>
+    internal static List<JsonElement> ComparableStructureRows() => OfKind("structure");
 
     internal static string RowName(JsonElement r) =>
         $"{Str(r, "seq")}[{string.Join(",", r.GetProperty("sites").EnumerateArray().Select(s => s.GetInt32()))}]";

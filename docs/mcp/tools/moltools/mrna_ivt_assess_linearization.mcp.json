@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_assess_linearization",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.AssessLinearization",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L266",
+  "description": "Site count (equal to Biopython search), run-off end = top-strand cut - ovhg, extra non-poly(A) bases (0 = scarless; BspQI/SapI in reverse orientation one base after the poly(A) give 0), overhang class and dsRNA risk of a 3' overhang (Mu 2018; NEB; Grier 2016). The transcript direction is that of the sole T7 promoter. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "plasmid": {
+        "type": "string",
+        "description": "Plasmid DNA, top strand."
+      },
+      "poly_a_end": {
+        "type": "integer",
+        "description": "0-based exclusive poly(A) end (0..length)."
+      },
+      "enzyme": {
+        "type": "string",
+        "description": "Enzyme name (754 REBASE enzymes; case-insensitive)."
+      },
+      "circular": {
+        "type": "boolean",
+        "description": "Circular plasmid (default true)."
+      }
+    },
+    "required": [
+      "plasmid",
+      "poly_a_end",
+      "enzyme"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "enzyme": {
+        "type": "string",
+        "description": "Canonical enzyme name."
+      },
+      "status": {
+        "type": "string",
+        "description": "Eligible | NoSite | MultipleSites | SiteInsideTranscript | TruncatesPolyA."
+      },
+      "siteCount": {
+        "type": "integer",
+        "description": "Sites as counted by Biopython search."
+      },
+      "runOffEnd": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Exclusive end of the run-off template in the supplied coordinates."
+      },
+      "extraBases": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "runOffEnd - polyAEnd (0 = scarless; negative = truncated)."
+      },
+      "overhang": {
+        "type": "string",
+        "description": "Blunt | FivePrime | ThreePrime."
+      },
+      "isTypeIIS": {
+        "type": "boolean",
+        "description": "Cuts outside its recognition site."
+      },
+      "dsrna3PrimeOverhangRisk": {
+        "type": "boolean",
+        "description": "3' overhang (Mu 2018)."
+      }
+    },
+    "required": [
+      "enzyme",
+      "status",
+      "siteCount",
+      "runOffEnd",
+      "extraBases",
+      "overhang",
+      "isTypeIIS",
+      "dsrna3PrimeOverhangRisk"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Plasmid cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Enzyme cannot be null or empty."
+    },
+    {
+      "code": 1003,
+      "message": "Unknown restriction enzyme 'X'."
+    },
+    {
+      "code": 1004,
+      "message": "poly_a_end outside 0..length."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Assess linearising a plasmid with one enzyme.",
+      "input": {
+        "plasmid": "(plasmid sequence)",
+        "poly_a_end": 376,
+        "enzyme": "BspQI"
+      },
+      "output": {
+        "enzyme": "BspQI",
+        "status": "Eligible",
+        "siteCount": 1,
+        "runOffEnd": 376,
+        "extraBases": 0,
+        "overhang": "FivePrime",
+        "isTypeIIS": true,
+        "dsrna3PrimeOverhangRisk": false
+      }
+    }
+  ]
+}

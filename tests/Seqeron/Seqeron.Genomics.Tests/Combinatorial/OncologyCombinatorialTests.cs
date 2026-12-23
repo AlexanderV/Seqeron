@@ -520,6 +520,16 @@ public class OncologyCombinatorialTests
     /// expected values. The grid checks that FFPE ignores GIV while OxoG flips on it, and that FS = 0 only
     /// for the balanced strand table; FilterArtifacts keeps a variant iff it is not flagged (INV-1 subset).
     /// </summary>
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static OncologyAnalyzer.ArtifactCall ClassifyByScreen(OncologyAnalyzer.ArtifactObservation v) =>
+        OncologyAnalyzer.ClassifyArtifact(v, ArtifactScreen);
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactObservation> FilterByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
     [Test, Combinatorial]
     public void ClassifyArtifact_StrandGivFamilyGrid_MatchesArtifactRule(
         [Values] StrandSegregation strand,
@@ -534,7 +544,7 @@ public class OncologyCombinatorialTests
             : OncologyAnalyzer.ArtifactType.OxoG;
         bool expectedIsArtifact = family == ArtifactFamily.FfpeDeamination || expectedGiv > 1.5;
 
-        var call = OncologyAnalyzer.ClassifyArtifact(obs);
+        var call = ClassifyByScreen(obs);
 
         call.Type.Should().Be(expectedType, "substitution maps to its disjoint artifact class (INV-4)");
         call.GivScore.Should().BeApproximately(expectedGiv, 1e-12);
@@ -544,7 +554,7 @@ public class OncologyCombinatorialTests
         if (strand == StrandSegregation.Balanced)
             call.StrandBiasPhred.Should().Be(0.0, "[INV-3] a balanced table has Fisher p = 1 → FS = 0");
 
-        var kept = OncologyAnalyzer.FilterArtifacts(new[] { obs });
+        var kept = FilterByScreen(new[] { obs });
         kept.Should().BeSubsetOf(new[] { obs }, "[INV-1] FilterArtifacts ⊆ input");
         kept.Should().HaveCount(expectedIsArtifact ? 0 : 1, "a variant is kept iff it is not flagged");
     }
@@ -561,9 +571,9 @@ public class OncologyCombinatorialTests
         var oxoDamaged = BuildArtifactObservation(ArtifactFamily.OxoG, GivLevel.Damaged, StrandSegregation.Balanced);
         var ffpeBoundary = BuildArtifactObservation(ArtifactFamily.FfpeDeamination, GivLevel.Boundary, StrandSegregation.Balanced);
 
-        OncologyAnalyzer.FilterArtifacts(new[] { oxoBoundary }).Should().ContainSingle("GIV 1.5 is not > 1.5 → OxoG kept");
-        OncologyAnalyzer.FilterArtifacts(new[] { oxoDamaged }).Should().BeEmpty("GIV 2.0 > 1.5 → OxoG removed");
-        OncologyAnalyzer.FilterArtifacts(new[] { ffpeBoundary }).Should().BeEmpty("FFPE is removed regardless of GIV");
+        FilterByScreen(new[] { oxoBoundary }).Should().ContainSingle("GIV 1.5 is not > 1.5 → OxoG kept");
+        FilterByScreen(new[] { oxoDamaged }).Should().BeEmpty("GIV 2.0 > 1.5 → OxoG removed");
+        FilterByScreen(new[] { ffpeBoundary }).Should().BeEmpty("FFPE is removed regardless of GIV");
     }
 
     /// <summary>
@@ -593,8 +603,8 @@ public class OncologyCombinatorialTests
     {
         var realVariant = new OncologyAnalyzer.ArtifactObservation('A', 'G', 30, 0, 0, 30, 200, 100);
 
-        OncologyAnalyzer.ClassifyArtifact(realVariant).Type.Should().Be(OncologyAnalyzer.ArtifactType.None);
-        OncologyAnalyzer.FilterArtifacts(new[] { realVariant }).Should().ContainSingle("A>G is a candidate true variant");
+        ClassifyByScreen(realVariant).Type.Should().Be(OncologyAnalyzer.ArtifactType.None);
+        FilterByScreen(new[] { realVariant }).Should().ContainSingle("A>G is a candidate true variant");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1164,16 +1174,18 @@ public class OncologyCombinatorialTests
         [Values(0, 4, 5)] int discordantMates,
         [Values] FusionStringency stringency)
     {
-        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates);
-        OncologyAnalyzer.FusionDetectionThresholds? thresholds = stringency == FusionStringency.Relaxed
-            ? new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3)
-            : null; // STAR-Fusion defaults
+        // LargeAnchorSupport: true so that the require_LDAS rule (S = 0 without LDAS) does not mask the min-support rule under test.
+        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates, LargeAnchorSupport: true);
+        // min_junction_reads=0 so that the spanning-only floor is reachable (default min_junction_reads=1 drops J=0).
+        var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(
+            MinJunctionReads: 0, MinSpanningFragsOnly: stringency == FusionStringency.Relaxed ? 3 : 5);
 
         // Independent ground truth.
         int spanningOnlyFloor = stringency == FusionStringency.Relaxed ? 3 : 5;
         int junction = splitReads;
         int totalSupport = splitReads + discordantMates;
-        bool expectedDetected = junction >= 1 ? totalSupport >= 2 : discordantMates >= spanningOnlyFloor;
+        // STAR-Fusion.filter: J+S >= 2 AND (J >= 1 OR S >= min_spanning_frags_only).
+        bool expectedDetected = totalSupport >= 2 && (junction >= 1 || discordantMates >= spanningOnlyFloor);
 
         var calls = OncologyAnalyzer.DetectFusions(new[] { candidate }, thresholds);
 
@@ -1198,8 +1210,9 @@ public class OncologyCombinatorialTests
     {
         var candidate = new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 4);
 
-        OncologyAnalyzer.DetectFusions(new[] { candidate }).Should().BeEmpty("4 < default spanning floor 5");
-        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3))
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0))
+            .Should().BeEmpty("4 < default spanning floor 5");
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0, MinSpanningFragsOnly: 3))
             .Should().ContainSingle("4 ≥ relaxed spanning floor 3");
     }
 
@@ -1221,7 +1234,7 @@ public class OncologyCombinatorialTests
         var calls = OncologyAnalyzer.DetectFusions(candidates);
 
         calls.Should().HaveCount(2, "[INV-1] the ALK-ALK self-fusion is excluded");
-        calls.Select(c => c.TotalSupport).Should().BeInDescendingOrder("[INV-4] ordered by descending support");
+        calls.Select(c => c.Score).Should().BeInDescendingOrder("[INV-4] ordered by descending STAR-Fusion score J*4+S");
         calls[0].TotalSupport.Should().Be(9);
     }
 
@@ -2012,7 +2025,7 @@ public class OncologyCombinatorialTests
     // Sources: US Patent 11,085,084 B2 / Avanzini (2020) — Poisson λ = n·d·k, p = 1 − e^(−λ); Newman et al.
     // (2014) CAPP-Seq detection range; Pessoa et al. (2023) worked example (n=15000, d=0.001 → λ=15).
     //
-    // IsCtDnaDetected ⟺ λ = n·d·k ≥ 1 AND p = 1 − e^(−λ) ≥ minDetectionProbability (default 0.95).
+    // IsCtDnaDetected ⟺ p = 1 − e^(−n·d·k) ≥ minDetectionProbability (default 0.95).
     //
     // Checklist axes tumorFraction(3) × depth(3) × errorRate(2) map onto the real knobs:
     //   • tumorFraction → mutant allele fraction d ∈ {0.0005, 0.001, 0.01}.
@@ -2030,7 +2043,7 @@ public class OncologyCombinatorialTests
     /// <summary>
     /// For every (mutant allele fraction, genome equivalents, reporter count) the expected mutant-molecule
     /// count, the Poisson detection probability and the detection decision match the closed forms
-    /// λ = n·d·k, p = 1 − e^(−λ), detected ⟺ λ ≥ 1 ∧ p ≥ 0.95.
+    /// λ = n·d·k, p = 1 − e^(−λ), detected ⟺ p ≥ 0.95.
     /// </summary>
     [Test, Combinatorial]
     public void CtDnaDetection_FractionDepthReporterGrid_MatchesPoissonModel(
@@ -2040,14 +2053,14 @@ public class OncologyCombinatorialTests
     {
         double lambda = (double)genomeEquivalents * mutantAlleleFraction * reporterCount;
         double expectedProbability = 1.0 - Math.Exp(-lambda);
-        bool expectedDetected = lambda >= 1.0 && expectedProbability >= 0.95;
+        bool expectedDetected = expectedProbability >= 0.95;
 
         OncologyAnalyzer.ExpectedMutantMolecules(genomeEquivalents, mutantAlleleFraction, reporterCount)
             .Should().BeApproximately(lambda, 1e-9, "λ = n·d·k");
         OncologyAnalyzer.CtDnaDetectionProbability(genomeEquivalents, mutantAlleleFraction, reporterCount)
             .Should().BeApproximately(expectedProbability, 1e-12, "p = 1 − e^(−λ)");
         OncologyAnalyzer.IsCtDnaDetected(genomeEquivalents, mutantAlleleFraction, reporterCount)
-            .Should().Be(expectedDetected, "detected ⟺ λ ≥ 1 ∧ p ≥ 0.95");
+            .Should().Be(expectedDetected, "detected ⟺ p ≥ 0.95");
     }
 
     /// <summary>
@@ -2066,19 +2079,19 @@ public class OncologyCombinatorialTests
     }
 
     /// <summary>
-    /// Interaction witness (λ ≥ 1 physical gate): even when the probability clears a permissive threshold,
-    /// detection requires at least one expected mutant molecule — a sample with λ = 0.5 is undetectable
-    /// (no molecule expected) while λ = 1.2 is detected. Source: Poisson physical limit (US Patent 11,085,084).
+    /// Interaction witness (audit A2): the Poisson model has no λ ≥ 1 gate. λ = 0.5 gives p = 0.3935, which clears a
+    /// 0.3 threshold; the λ ≥ 1 rule applies only when the caller asks for it. Source: p = 1 − e^(−n·d·k)
+    /// (US Patent 11,085,084).
     /// </summary>
     [Test]
-    public void IsCtDnaDetected_LambdaBelowOne_IsUndetectableDespiteProbabilityThreshold()
+    public void IsCtDnaDetected_LambdaBelowOne_DependsOnOptionalMoleculeFloor()
     {
-        // λ = 1000·0.0005·1 = 0.5 → p ≈ 0.393 ≥ 0.3 threshold, but λ < 1 → not detected.
         OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, minDetectionProbability: 0.3)
-            .Should().BeFalse("fewer than one expected mutant molecule cannot be detected");
-        // λ = 1200·0.001·1 = 1.2 → p ≈ 0.699 ≥ 0.3 and λ ≥ 1 → detected.
-        OncologyAnalyzer.IsCtDnaDetected(1200, 0.001, 1, minDetectionProbability: 0.3)
-            .Should().BeTrue("λ ≥ 1 and p clears the threshold");
+            .Should().BeTrue("λ = 0.5 ⇒ p = 0.3935 ≥ 0.3");
+        OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, minDetectionProbability: 0.3, requireExpectedMolecule: true)
+            .Should().BeFalse("λ = 0.5 < 1 with the opt-in floor");
+        OncologyAnalyzer.IsCtDnaDetected(1200, 0.001, 1, minDetectionProbability: 0.3, requireExpectedMolecule: true)
+            .Should().BeTrue("λ = 1.2 ≥ 1 and p clears the threshold");
     }
 
     /// <summary>
@@ -2884,7 +2897,7 @@ public class OncologyCombinatorialTests
     // Spec: tests/TestSpecs/ONCO-SV-001.md (OncologyAnalyzer.ClassifyComplexRearrangement / TestBreakpointClustering).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Korbel & Campbell (2013); Cortés-Ciriano et al. (2020); Magrangeas et al. (2011) —
+    // Sources: Korbel & Campbell (2013); Cortés-Ciriano et al. (2020); Zhang et al. (2013) —
     // chromothripsis ⟺ copy number oscillates between 2-3 states AND ≥ 10 oscillations AND ≥ 6 clustered SVs.
     //
     // Checklist axes nBreakpoints(3) × clustering(3) × svType(3) map onto the three AND-gates of the call:
@@ -2928,7 +2941,7 @@ public class OncologyCombinatorialTests
             for (int length = 2; from + length <= profile.Count; length++)
                 if (profile.Skip(from).Take(length).Distinct().Count() == 2)
                     oscillatingSegments = Math.Max(oscillatingSegments, length);
-        bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && svBurden >= 6;
+        bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && oscillatingSegments >= 4 && svBurden >= 6;
         var expectedConfidence = oscillatingSegments >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
             : oscillatingSegments >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low
             : OncologyAnalyzer.ChromothripsisConfidence.None;
@@ -3582,7 +3595,8 @@ public class OncologyCombinatorialTests
     // Spec: tests/TestSpecs/MHC-MATRIX-001.md
     //       (OncologyAnalyzer.PredictIc50Smm / PredictBindingHalfLifeBimas). ADVANCED §10.
     //
-    // Sources: Peters & Sette (2005) SMM (IC50 = 50000^(1−score)); Parker et al. (1994) BIMAS
+    // Sources: Peters & Sette (2005) SMM + IEDB mhc_i SMMMatrix (IC50 = 10^score, score = offset + Σ matrix);
+    //   Parker et al. (1994) BIMAS
     //   (half-life = FinalConstant·∏ position coefficients).
     //
     // Dimensions: matrixLen(3) × method(SMM/BIMAS) × threshold(2). Grid 3×2×2 = 12 (exhaustive).
@@ -3610,13 +3624,13 @@ public class OncologyCombinatorialTests
 
         if (method == PmhcMethod.Smm)
         {
-            // Strong: score 0.8 ⇒ IC50 = 50000^0.2 ≈ 8.7 nM (< 50). Weak: score 0.1 ⇒ ≈ 21 000 nM (NonBinder).
-            double score = strong ? 0.8 : 0.1;
+            // Strong: score 1.0 ⇒ IC50 = 10^1 = 10 nM (< 50). Non-binder: score 3.0 ⇒ 10^3 = 1000 nM (≥ 500).
+            double score = strong ? 1.0 : 3.0;
             var matrix = UniformPmhcMatrix(matrixLen, score / matrixLen, finalConstant: 0.0);
 
             double ic50 = OncologyAnalyzer.PredictIc50Smm(peptide, matrix);
-            ic50.Should().BeApproximately(Math.Pow(OncologyAnalyzer.SmmIc50Base, 1.0 - score), 1e-6,
-                "SMM IC50 = 50000^(1 − score)");
+            ic50.Should().BeApproximately(Math.Pow(10.0, score), 1e-6,
+                "SMM (IEDB) IC50 = 10^score, score = Σ position contributions + offset");
             OncologyAnalyzer.ClassifyBindingAffinity(ic50).Should().Be(
                 strong ? OncologyAnalyzer.BindingStrength.Strong : OncologyAnalyzer.BindingStrength.NonBinder,
                 "the SMM IC50 lands in the expected NetMHC binding class");

@@ -119,6 +119,16 @@ internal sealed class TurnerModel
     /// <summary>Special 5'GGUC/3'CUGG three-stack total ΔG(T): −4.12 at 37 °C, ΔH −30.80 (NNDB GU pairs, note b).</summary>
     public double GgucCugg3Stack { get; }
 
+    /// <summary>Sum of the three individual stacks of the 5'GGUC/3'CUGG motif at T, which <see cref="GgucCugg3Stack"/> replaces.</summary>
+    public double GgucCuggSeparateStacks { get; private set; }
+
+    /// <summary>
+    /// True when the special total is LESS stable than the separate stacks (below ≈ 45 K). The NNDB rule still applies —
+    /// the total replaces the three stacks — so the folding recursions must then not offer the separate-stack path (a
+    /// minimum or a sum over both would take it); above the crossover they need no such care.
+    /// </summary>
+    public bool SeparateGgucCuggStacksExcluded { get; private set; }
+
     /// <summary>NNDB efn2 multibranch initiation term a at T (9.25 at 37 °C, ΔH 38.9).</summary>
     public double Efn2MultibranchA { get; }
 
@@ -219,6 +229,11 @@ internal sealed class TurnerModel
         BuildDangleTables();
         BuildInteriorTables();
         BuildSpecialHairpins();
+
+        // The motif's own three stacks (they depend on the pairs only), to compare with the total that replaces them.
+        byte[] motif = Encode("GGUCGAAAGGUC");
+        GgucCuggSeparateStacks = InteriorTerm(motif, 0, 11, 1, 10) + InteriorTerm(motif, 1, 10, 2, 9) + InteriorTerm(motif, 2, 9, 3, 8);
+        SeparateGgucCuggStacksExcluded = GgucCugg3Stack > GgucCuggSeparateStacks;
     }
 
     /// <summary>The model at <paramref name="kelvin"/> (cached; exactly the 37 °C model at 310.15 K).</summary>

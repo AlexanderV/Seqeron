@@ -20,7 +20,7 @@ difference between the two best genotypes)). `totalReads` = 0 or `refReads + alt
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1718](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1718)
+- Source: [StructuralVariantAnalyzer.cs#L1428](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1428)
 
 ## Input Schema
 

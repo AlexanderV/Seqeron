@@ -29,6 +29,8 @@ Computes a pairwise distance matrix using the chosen substitution model (`PDista
 | `sequences` | object (map string→string) | Yes | Aligned sequences keyed by taxon name (≥2, equal length) |
 | `distanceMethod` | string | No | `PDistance` \| `JukesCantor` \| `Kimura2Parameter` \| `Hamming` (default `JukesCantor`) |
 | `treeMethod` | string | No | `UPGMA` \| `NeighborJoining` (default `UPGMA`) |
+| `completeDeletion` | boolean | No | ape `pairwise.deletion = FALSE`. Default false |
+| `gammaShape` | number | No | Gamma shape of rates among sites (JukesCantor / Kimura2Parameter). Default: equal rates |
 
 ## Returns
 

@@ -52,7 +52,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The documented contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// HLA_Nomenclature_And_Allele_Specific_LOH.md (docs/algorithms/Oncology/HLA_Nomenclature_And_Allele_Specific_LOH.md):
-///   • Grammar (§2.2): name = "HLA-" + gene + '*' + 2–4 colon-separated numeric fields + optional N/L/S/C/A/Q suffix.
+///   • Grammar (§2.2): name = ["HLA-"] + gene + '*' + 2–4 colon-separated numeric fields + optional N/L/S/C/A/Q suffix.
 ///   • INV-01 (§2.4): a parsed allele has 2 ≤ field count ≤ 4 (validator rejects <2 or >4 fields).
 ///   • INV-02 (§2.4): the normalized `Name` round-trips the parsed gene/fields/suffix.
 ///   • INV-03 (§2.4): HLA LOH called ⇔ (exactly one allele CN &lt; 0.5) ∧ (imbalance p &lt; 0.01).
@@ -64,7 +64,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       FormatException(grammar). TryParseHlaAllele returns false for those. DetectHlaLoh throws
 ///       ArgumentException for a non-finite CN or p ∉ [0, 1] (raw LOHHLA copy numbers may be negative).
 ///   • §6.1 edge cases: "HLA-A*02" → FormatException; "HLA-A*02:01:01:01:01" → FormatException;
-///       "HLA-A*02:01X" → FormatException; "A*02:01" → FormatException; CN exactly 0.5 → not lost;
+///       "HLA-A*02:01X" → FormatException; "CYP2D6*04:01" (no prefix, not an HLA gene) → FormatException; CN exactly 0.5 → not lost;
 ///       p exactly 0.01 → not significant; low CN but p ≥ 0.01 → no LOH.
 ///   • §6.2: a homozygous locus (two identical alleles) cannot be assessed for allele-specific loss.
 ///   • §7.1 worked example: ParseHlaAllele("HLA-A*24:02:01:02L") ⇒ Gene A, Fields [24,02,01,02], Suffix Low;
@@ -223,7 +223,7 @@ public sealed class OncologyHlaFuzzTests
 
     // §6.1 / §3.3: each malformed or ambiguous allele string is rejected with a DOCUMENTED FormatException —
     // NEVER a KeyNotFoundException, NullReferenceException, IndexOutOfRangeException or unhandled crash.
-    [TestCase("A*02:01")]                 // §6.1: missing 'HLA-' prefix
+    [TestCase("CYP2D6*04:01")]           // §6.1: no 'HLA-' prefix and not a gene of the database
     [TestCase("HLA-A02:01")]              // missing '*' gene/field separator
     [TestCase("HLA-A*02")]               // §6.1: single field (below 2-field minimum, INV-01)
     [TestCase("HLA-A*02:01:01:01:01")]   // §6.1: five fields (above 4-field maximum, INV-01)
@@ -268,7 +268,7 @@ public sealed class OncologyHlaFuzzTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("   ")]
-    [TestCase("A*02:01")]
+    [TestCase("CYP2D6*04:01")]
     [TestCase("HLA-A*02")]
     [TestCase("HLA-A*02:01X")]
     [TestCase("HLA-A*02:0Z")]

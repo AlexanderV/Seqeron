@@ -84,7 +84,8 @@ public static partial class VcfParser
     #region Parsing Methods
 
     /// <summary>
-    /// Parses VCF records from a file. Plain text and gzip/BGZF compressed (<c>.vcf.gz</c>) input are read.
+    /// Parses VCF records from a file. Plain text, gzip/BGZF compressed (<c>.vcf.gz</c>) and BCF2 input are read
+    /// (BCF as <see cref="BcfReader"/>; indexed region queries: <see cref="IndexedVcfReader"/>).
     /// </summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IEnumerable<VcfRecord> ParseFile(string filePath)
@@ -101,18 +102,38 @@ public static partial class VcfParser
         return ParseWithHeader(ReadText(filePath));
     }
 
-    // htslib detects compression from the gzip magic bytes, not from the file name.
+    // htslib detects compression and format from the content, not from the file name.
     private static string ReadText(string filePath)
+    {
+        // BCF: its VCF text.
+        if (IsBcfContent(filePath))
+        {
+            using var bcf = BcfReader.Open(filePath);
+            var text = new StringBuilder(bcf.HeaderText);
+            foreach (var line in bcf.ReadVcfLines())
+                text.Append(line).Append('\n');
+            return text.ToString();
+        }
+
+        using var reader = new StreamReader(OpenDecompressed(filePath));
+        return reader.ReadToEnd();
+    }
+
+    private static bool IsBcfContent(string filePath)
+    {
+        using var stream = OpenDecompressed(filePath);
+        Span<byte> magic = stackalloc byte[3];
+        return stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length
+            && magic.SequenceEqual("BCF"u8);
+    }
+
+    private static Stream OpenDecompressed(string filePath)
     {
         Stream stream = File.OpenRead(filePath);
         int first = stream.ReadByte();
         int second = stream.ReadByte();
         stream.Position = 0;
-        if (first == 0x1f && second == 0x8b)
-            stream = new GZipStream(stream, CompressionMode.Decompress);
-
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        return first == 0x1f && second == 0x8b ? new GZipStream(stream, CompressionMode.Decompress) : stream;
     }
 
     /// <summary>
@@ -266,7 +287,7 @@ public static partial class VcfParser
         };
     }
 
-    private static Dictionary<string, string>? ParseMetadataLine(string content)
+    internal static Dictionary<string, string>? ParseMetadataLine(string content)
     {
         if (!content.StartsWith('<') || !content.EndsWith('>'))
             return null;
@@ -656,7 +677,7 @@ public static partial class VcfParser
     }
 
     // htslib svlen_on_ref_for_vcf_alt: <DEL>, <DUP>, <CNV>, <INV> and their subtypes (<DUP:TANDEM>).
-    private static bool SpansReference(string alt) =>
+    internal static bool SpansReference(string alt) =>
         alt.Length >= 5 && alt[^1] == '>' && alt[4] is '>' or ':' &&
         alt.AsSpan(0, 4) is "<DEL" or "<DUP" or "<CNV" or "<INV";
 
@@ -1096,7 +1117,7 @@ public static partial class VcfParser
         return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
+    internal static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
     {
         var parts = new List<string>
         {

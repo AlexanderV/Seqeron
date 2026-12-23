@@ -120,8 +120,9 @@ No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` 
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (ungapped fragment placement, ≥70% fragment coverage); orthology is
 **5-mer Jaccard**, not full alignment; `reversal_distance` is a **lower bound** (unsigned breakpoint
-bound), not the exact sorting distance; `detect_rearrangements` here classifies only **Inversion /
-Transposition** (del/dup/translocation → `bio-chromosome`).
+bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
+Transposition** (plus **Translocation** across chromosomes; `genomeId` = chromosome) and does not report
+del/dup (→ `bio-chromosome`).
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
 

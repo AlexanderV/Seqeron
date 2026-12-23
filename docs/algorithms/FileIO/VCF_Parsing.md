@@ -171,13 +171,25 @@ and then decode `%3A %3B %3D %25 %2C %0D %0A %09` (VCF 4.3 §1.2; other `%` sequ
 ### 4.5 Validation
 
 `Validate(content)` / `ValidateFile(path)` return `VcfDiagnostic(Line, Kind, Field, SampleIndex,
-RejectedByHtslib, Message)` for the data lines; parsing itself is unchanged. Checked: column count; CHROM, POS,
+RejectedByHtslib, Message)`; parsing itself is unchanged.
+
+Header (VCF 4.3 §1.4-1.5): `##fileformat=VCFvX.Y` first and once; `##key=value` lines, structured `<...>` lists
+for INFO/FORMAT/FILTER/ALT/contig/META/SAMPLE/PEDIGREE (`##pedigreeDB` / `##assembly` take a URL); ID required,
+unique per key and first; INFO/FORMAT start with ID, Number, Type, Description; Number, Type, Flag=0, quoted
+Description and extra fields, FILTER/ALT/contig ID rules, contig length and md5; reserved key definitions (files
+declaring VCFv4.3); one tab-delimited `#CHROM` line before the data, FORMAT plus unique sample names, no trailing
+tab. EBI vcf-validator 0.10.2 accepts some of what the specification text forbids (repeated IDs, non-zero Flag
+Number, contig length/md5, custom structured lines without ID, a second `##fileformat`); these are reported. It
+checks META attribute values and PEDIGREE/SAMPLE value characters, which the specification does not define; they
+are not checked.
+
+Data lines: column count; CHROM, POS,
 QUAL; ID and FILTER (white space, repeats, reserved `0`); REF `[ACGTNacgtn]+`; ALT bases, `*`, lone `.`,
 `<ID>`, mate and single breakends; INFO/FORMAT key syntax, repeats, GT first; declaration in the header; value
 count for `Number` = integer, `A`, `R`, `G` (ploidy from GT; without it, haploid or diploid count) and Flag;
 value `Type` (32-bit Integer without the 8 reserved values, Float syntax of §1.3, single Character after
 decoding); GT syntax and allele index (a leading phasing indicator only from VCF 4.4). A single `.` satisfies
-any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted. Header lines are not validated.
+any `Number`. Other `Number` codes (`.`, 4.4+ `P`, `LA`, ...) are not counted.
 `RejectedByHtslib` marks the lines htslib 1.24 refuses (FORMAT number or GT it cannot read, more sample values
 than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, bad POS).
 
@@ -207,7 +219,8 @@ than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, ba
 
 ### 5.2 Current Behavior
 
-- `ParseFile` / `ParseFileWithHeader` read plain and gzip/BGZF (`.vcf.gz`) text (detected by magic bytes).
+- `ParseFile` / `ParseFileWithHeader` / `ValidateFile` read plain and gzip/BGZF (`.vcf.gz`) text and BCF2 (all
+  detected from the content; a BCF is read as the VCF text of 5.4).
 - Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
 - `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
 - INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
@@ -230,8 +243,43 @@ lines flagged `RejectedByHtslib` (other than those it skips, 5.2). Region modes 
 against bcftools/pysam 1.24, validation against EBI vcf-validator 0.10.2 and htslib 1.24. Callers must not put
 tab or newline characters into record fields they write (encode them, 4.4).
 
-**Out of scope:** the BCF2 binary format and tabix/CSI indexed access are separate formats, not part of this
-text parser.
+### 5.4 Binary and indexed access (BGZF, BCF2, tabix, CSI)
+
+| Type | Purpose |
+|------|---------|
+| `BgzfReader` | BGZF stream (SAM specification): per-block CRC-32/length check, virtual offsets (`VirtualPosition`, `SeekVirtual`), `ReadLine`, `HasEofMarker` |
+| `BcfReader` | sequential BCF2.2 (BGZF, gzip or uncompressed): `Header`, `HeaderText`, `Contigs`, `ReadRecords`, `ReadVcfLines` |
+| `TabixIndex` | `.tbi` and `.csi` (tabix.tex, CSIv1.tex): layout, names, `GetChunks` |
+| `TabixReader` | region queries returning the lines of a BGZF VCF, BED, GFF, SAM or generic file, as `tabix` (htslib 1.24 `tbx.c`) |
+| `IndexedVcfReader` | region queries returning `VcfRecord`s from `.vcf.gz` (tbi/csi) or `.bcf` (csi), as `bcftools view -r` |
+
+- **BCF decoding** turns each record into the VCF line htslib 1.24 `vcf_format` writes (number formatting of
+  `kputd`, missing / END_OF_VECTOR values, GT including the VCF 4.4 prefixed phasing) and parses it with
+  `VcfParser`; the header is the stored text without `IDX`, parsed by `VcfParser`. Records therefore equal those
+  of the `bcftools view` text. They need not equal those of the VCF the BCF was made from: BCF keeps floats in
+  single precision (printed with 6 significant digits). A header `Flag` written with a value (the specification's
+  recommended INT8 1) is read as a flag.
+- **Region queries** are 1-based inclusive. `IndexedVcfReader` selects by record overlap: `GetRecordEnd` for
+  VCF.gz, the stored `rlen` for BCF. A `POS=0` record is in no region (htslib).
+- **Differences from htslib 1.24, both for symbolic alleles with `SVLEN`** (VCF.gz only):
+  `tbx.c` ends a `SVLEN`-only allele one base early; `vcf.c` `get_rlen` tests the wrong byte of its allele bitmap
+  for `ALT` numbers 8 and above (`SVLEN=.,.,.,.,.,.,.,500` with `<DEL>` as the eighth ALT gives `rlen` 1, seven
+  ALTs give 501). `IndexedVcfReader` follows the specification on VCF.gz. A BCF carries htslib's `rlen`, which
+  is used as stored (as `bcftools` does), and the index is built from it.
+- A record can only be found through the bins its indexer put it in: an index written by an older htslib that
+  ignores `SVLEN` (e.g. `tabix` 1.19) does not reach such a record beyond its `REF`/`END` span.
+- **MCP:** `bcf_read`, `vcf_query_region`, `tabix_query` (file paths); writers `bgzf_compress`, `tabix_index`,
+  `bcf_write`.
+- **BGZF writing** (`BgzfWriter`, SAMv1 §4.1): blocks of 0xff00 input bytes with the `BC` subfield and the
+  28-byte EOF marker, as `bgzip`; the deflate bytes differ from zlib's.
+- **Index writing** (`TabixIndexWriter.Build` / `BuildBcf`): a port of htslib `hts_idx_push` / `hts_idx_finish`
+  and `tbx_index` / `bcf_index` (TBI and CSI). Contents equal htslib's (htslib writes bins in hash order). The
+  input must be BGZF, each sequence contiguous and sorted; TBI is limited to positions below 2^29.
+- **BCF writing** (`BcfWriter`): the encoding of htslib `vcf_parse` (header with `PASS` first and `IDX`, smallest
+  integer types, missing / END_OF_VECTOR, GT with VCF 4.4 phasing, `rlen` of `get_rlen`); uncompressed bytes equal
+  `bcftools view -Ob/-Ou` for valid input. Undeclared contig, FILTER, INFO or FORMAT names are errors (htslib
+  adds them to the header with a warning). Writing from `VcfRecord` cannot keep a value-less non-Flag INFO key
+  (the record model stores it as `true`); `WriteVcfLine` keeps the text.
 
 ## 6. Edge Cases and Limitations
 
@@ -253,6 +301,8 @@ text parser.
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [VcfParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/VcfParserTests.cs)
+- Binary/indexed readers: [BinaryVariantReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryVariantReaderTests.cs)
+- Binary/index writers: [BinaryWriterTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryWriterTests.cs)
 - Related tests: [VcfParseTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfParseTests.cs), [VcfUtilityTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfUtilityTests.cs)
 - Test specification: [PARSE-VCF-001.md](../../../tests/TestSpecs/PARSE-VCF-001.md)
 

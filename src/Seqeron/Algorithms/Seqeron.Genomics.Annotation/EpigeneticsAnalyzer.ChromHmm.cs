@@ -35,7 +35,7 @@ public static partial class EpigeneticsAnalyzer
     /// <see cref="Roadmap18CoreK27ac"/> (adds H3K27ac). Observations are 0 (absent), 1 (present) or
     /// <see cref="MissingObservation"/> (2, the ChromHMM missing-data code, which contributes probability 1).
     /// </remarks>
-    public sealed class ChromHmmModel
+    public sealed partial class ChromHmmModel
     {
         /// <summary>The ChromHMM code for a missing observation.</summary>
         public const int MissingObservation = 2;
@@ -261,6 +261,22 @@ public static partial class EpigeneticsAnalyzer
                 if (b == null || b.Count != _markNames.Length)
                     throw new ArgumentException($"Every bin must hold exactly {_markNames.Length} mark observations ({string.Join(",", _markNames)}).", nameof(bins));
             }
+        }
+
+        /// <summary>
+        /// The most probable state of one locus without genomic context: the arg max (lowest index on ties) of
+        /// <see cref="LocusPosterior"/> and its posterior probability.
+        /// </summary>
+        /// <param name="observation">One 0/1/2 observation per mark, in <see cref="MarkNames"/> order.</param>
+        /// <param name="prior">The context-free state prior (default: <see cref="ChromHmmPrior.Stationary"/>).</param>
+        public (int StateIndex, double Posterior) DecodeLocus(
+            IReadOnlyList<int> observation, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        {
+            double[] post = LocusPosterior(observation, prior);
+            int best = 0;
+            for (int s = 1; s < post.Length; s++)
+                if (post[s] > post[best]) best = s;
+            return (best, post[best]);
         }
 
         /// <summary>
@@ -537,12 +553,9 @@ public static partial class EpigeneticsAnalyzer
         var obs = new int[model.MarkNames.Count];
         for (int k = 0; k < obs.Length; k++)
             obs[k] = signal[model.MarkNames[k]] >= presenceThreshold ? 1 : 0;
-        double[] post = model.LocusPosterior(obs, prior);
-        int best = 0;
-        for (int s = 1; s < post.Length; s++)
-            if (post[s] > post[best]) best = s;
+        var (best, posterior) = model.DecodeLocus(obs, prior);
         string name = model.StateNames[best];
-        return new RoadmapStateCall(best, name, post[best], collapse(name));
+        return new RoadmapStateCall(best, name, posterior, collapse(name));
     }
 
     #endregion

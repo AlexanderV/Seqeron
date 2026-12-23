@@ -64,8 +64,9 @@ Alignments that cannot reach 95 % are skipped with an exact q-gram bound.
 ### 3.4 Family
 
 Every monomer gets the class of its closest consensus; the family is that of the most monomers (tie: `Unknown`).
-`FamilySupport` is their fraction. The default reference is `LoadSuprachromosomalFamilyReference()`, derived from the CC0
-T2T-CHM13v2.0 assembly (see `Resources/README.md` of the project).
+`FamilySupport` is their fraction. The default reference is `LoadSuprachromosomalFamilyReference()`, with 37
+classes of SF1-SF17, SF01 and SF02: the monomers of SF1-SF5, SF01 and SF02 are derived from the CC0 T2T-CHM13v2.0 assembly, those
+of the older layers are the published consensus monomers of Altemose et al. 2022 (PMC9233505; CC BY 4.0) (see `Resources/README.md` of the project).
 
 With reference monomers that carry no family, only the A/B types of the HOR unit are available: alternating A·B gives
 `Sf1OrSf2Dimeric` (guarded by the `CHROM-CENT-001` limitation policy), B B B A A gives SF3, anything else is `Unknown`.
@@ -114,7 +115,9 @@ The unit tests hold these and further slices with values from an independent scr
 
 - Only the dominant HOR variant is reported; nested (cascading) HORs[2] are not decomposed.
 - The input should hold more than two HOR units: the period cannot exceed half of the monomers.
-- SF7 and older layers are reported as `Sf6OrOlder`; the archaic SF01/SF02 as SF5 or SF1/SF2, whichever class prevails.
+- SF18 has no reference monomer. Archaic SF01/SF02 arrays contain SF5 classes, so pieces of a few monomers can be reported as SF5.
+- One family is reported per call; split a pericentromeric region into its layers first (`DecomposeAlphaSatellite` gives the class
+  of every monomer).
 
 ## 7. Related Files
 

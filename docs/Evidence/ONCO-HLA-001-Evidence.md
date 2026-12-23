@@ -68,7 +68,7 @@
 
 1. **Padding:** "a single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are allowed" (Marsh 2010, snippet). Site: "It will be mandatory to include the leading zeros currently included in the alleles … but no further leading zeros will be added". Release 3.66.0: 47 424 names; no one-digit field; no extra leading zero except the three-digit first field of MICA, MICB, HFE (1153 names, 312 of them with one field); no zero-valued field.
 2. **Group codes:** `P` "follows the 2 field allele designation"; `G` "follows the first 3 fields". Files: 1580 P codes, all two fields; 793 G codes, all three fields.
-3. **Parser check:** all 47 424 allele names (prefix `HLA-` added except for MICA, MICB, TAP1, TAP2, HFE) and all 2373 group codes parse and round-trip.
+3. **Parser check:** all 47 424 allele names (prefix `HLA-` added except for MICA, MICB, TAP1, TAP2, HFE) and all 2373 group codes parse and round-trip. The release files themselves never write the prefix (0 of 47 424 names, 0 of 2373 codes), so names of their 41 `HLA-` genes are accepted without it and normalised (audit A17): all 47 424 names and 2373 codes read verbatim give the same result as with the prefix.
 4. **LOHHLA step 5 (paper):** "For each bin, the median Allele 1 and Allele 2 copy number is then determined. To estimate copy number of Allele 1, the median value across bins is calculated." The code takes the first mismatch site of a bin (`combinedTable[!duplicated(combinedTable$binNum),]`).
 5. **Negative copy numbers are regular LOHHLA output:** (ρ − 1)/ρ for BAF = 0. The site table of LOHHLA's published example contains e.g. −0.0216, −0.1608, −0.1648.
 6. **LOHHLA's published example** (A\*01:01:01:01 / A\*24:02:01:01, 92 mismatch sites) recomputed with `EstimateHlaAlleleLoss` from the site coverages of `example.10.DNA.IntegerCPN_CI.xls`, minimum normal depth 10. The table solves to ρ = 0.8, ψ = 1.8 (the repository's `solutions.txt` now lists ploidy 2, which does not reproduce it).
@@ -118,7 +118,7 @@ The binned columns need the coverage of the non-mismatch positions, which the ex
 | `HLA-C*07:02:01:03` | yes | C | 07 | 02 | 01 | 03 | — |
 | `HLA-A*24:02:01:02L` | yes | A | 24 | 02 | 01 | 02 | L |
 | `HLA-A*02` | no (only one field; min is two) | — | — | — | — | — | — |
-| `A*02:01` | no (missing `HLA-` prefix) | — | — | — | — | — | — |
+| `A*02:01` (as in `Allelelist.txt`) | yes, `HLA-A*02:01` | A | 02 | 01 | — | — | — |
 | `HLA-A*02:01:01:01:01` | no (five fields; max is four) | — | — | — | — | — | — |
 | `HLA-A*02:01X` | no (X is not a valid expression suffix) | — | — | — | — | — | — |
 
@@ -139,17 +139,17 @@ The binned columns need the coverage of the non-mismatch positions, which the ex
 
 ## Assumptions
 
-1. **ASSUMPTION: lost-allele tie-break** — McGranahan 2017 defines a *lost* allele by copy number < 0.5 but does not specify behaviour if both alleles were < 0.5 with significant imbalance (biologically a homozygous deletion, not allele-specific LOH). We classify LOH only when exactly one allele is < 0.5; if both are < 0.5 we report it as `HomozygousLoss` (not allele-specific LOH). Only the label is affected; the two source-exact thresholds (0.5, 0.01) are unchanged.
+1. **ASSUMPTION: lost-allele tie-break** — McGranahan 2017 defines a *lost* allele by copy number < 0.5 but does not specify behaviour if both alleles were < 0.5 (biologically a homozygous deletion, not allele-specific LOH). We classify LOH only when exactly one allele is < 0.5; if both are < 0.5 we report `HlaLostAllele.Both` (not allele-specific LOH). This holds at any p value: the p < 0.01 test exists "to avoid over-calling LOH", no LOH is called here, and two alleles lost alike give no imbalance (requiring significance would label such a locus as retained). `AllelicImbalanceSignificant` still reports the test. Only the label is affected; the two source-exact thresholds (0.5, 0.01) are unchanged.
 
 ---
 
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** Parse each valid nomenclature example into the correct gene + field tuple + suffix. — Evidence: hla.alleles.org "Naming Alleles"; Marsh 2010.
-2. **MUST Test:** Reject malformed names (missing `HLA-` prefix, single field, five fields, invalid suffix letter, non-numeric field). — Evidence: hla.alleles.org two-field minimum / four-field maximum / suffix set.
+2. **MUST Test:** Reject malformed names (no `HLA-` prefix and not a gene of the database, single field, five fields, invalid suffix letter, non-numeric field). — Evidence: hla.alleles.org two-field minimum / four-field maximum / suffix set.
 3. **MUST Test:** Call HLA LOH iff one allele CN < 0.5 AND imbalance p < 0.01; verify the lost allele and the two boundary cases (CN = 0.5, p = 0.01). — Evidence: McGranahan 2017 verbatim thresholds.
 4. **SHOULD Test:** Both-retained and no-significant-imbalance cases return no LOH. — Rationale: the explicit over-calling guard.
-5. **COULD Test:** Both alleles < 0.5 → HomozygousLoss label. — Rationale: documented assumption boundary.
+5. **COULD Test:** Both alleles < 0.5 → `Both` label, also at p ≥ 0.01. — Rationale: documented assumption boundary.
 
 ---
 

@@ -24,16 +24,52 @@ public static partial class PopulationGeneticsAnalyzer
         double SlDerived,
         double DerivedAlleleFrequency);
 
+    /// <summary>Which published program's nSL definition <see cref="CalculateNsl(IReadOnlyList{string}, int, NslOptions?)"/> follows.</summary>
+    public enum NslConvention
+    {
+        /// <summary>scikit-allel <c>nsl</c>: SL = mean number of consecutive SNPs shared by the pairs of core-allele chromosomes,
+        /// no cutoff, no gap handling, to the chromosome ends (SL = 2 + Σ EHH over the SNPs on each side).</summary>
+        ScikitAllel,
+
+        /// <summary>selscan <c>--nsl</c> (3.2.0): the trapezoid integral of the EHH curve against the SNP index (step 1, scaled
+        /// by GapScale/gap across wide gaps), no EHH cutoff, up to <see cref="NslOptions.MaxExtend"/> SNPs or until every
+        /// chromosome is unique; sites below the MAF filter are removed from the panel first. Needs marker positions.</summary>
+        Selscan,
+    }
+
     /// <summary>Parameters of the nSL computation.</summary>
     public sealed record NslOptions
     {
         /// <summary>The nSL is NaN unless the focal SNP's minor allele frequency exceeds this value
-        /// (selscan default 0.05, kept at MAF = 0.05 there; scikit-allel leaves filtering to the caller, i.e. 0).</summary>
+        /// (selscan default 0.05, kept at MAF = 0.05 there; scikit-allel leaves filtering to the caller, i.e. 0).
+        /// With <see cref="NslConvention.Selscan"/> the filter is selscan's: a SNP is rejected only when its minor allele
+        /// count is below MinMaf · N · (1 − 1e-9), i.e. MAF = MinMaf is kept.</summary>
         public double MinMaf { get; init; } = 0.05;
 
         /// <summary>Characters read as missing alleles; as in scikit-allel <c>nsl</c> a pair keeps sharing across a missing allele.
-        /// Must not contain '0' or '1'.</summary>
+        /// Must not contain '0' or '1'. Not allowed in the data with <see cref="NslConvention.Selscan"/>.</summary>
         public string MissingAlleles { get; init; } = DefaultMissingAlleles;
+
+        /// <summary>Definition of nSL (default scikit-allel).</summary>
+        public NslConvention Convention { get; init; } = NslConvention.ScikitAllel;
+
+        /// <summary>Selscan only (<c>--trunc-ok</c>): true integrates up to the chromosome end when neither
+        /// <see cref="MaxExtend"/> nor uniqueness stopped the integration earlier; false gives NaN there.</summary>
+        public bool IncludeEdges { get; init; }
+
+        /// <summary>Selscan only (<c>--keep-low-freq</c>): true keeps SNPs below <see cref="MinMaf"/> in the haplotype panel
+        /// (the focal SNP is still tested against <see cref="MinMaf"/>).</summary>
+        public bool KeepLowFreq { get; init; }
+
+        /// <summary>Selscan only (<c>--gap-scale</c>, default 20000): a step across a gap wider than this counts GapScale/gap instead of 1; null = off.</summary>
+        public double? GapScale { get; init; } = 20000;
+
+        /// <summary>Selscan only (<c>--max-gap</c>, default 200000): NaN when the integration crosses a wider gap; null = off.</summary>
+        public double? MaxGap { get; init; } = 200000;
+
+        /// <summary>Selscan only (<c>--max-extend-nsl</c>, default 100): the integration stops after this many SNPs on each side of
+        /// the core (SNPs left after the MAF filter); null = off.</summary>
+        public int? MaxExtend { get; init; } = 100;
     }
 
     /// <summary>
@@ -58,6 +94,8 @@ public static partial class PopulationGeneticsAnalyzer
         if (!(options.MinMaf is >= 0 and <= 0.5))
             throw new ArgumentOutOfRangeException(nameof(options), "MinMaf must be in [0, 0.5].");
         ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
+        if (options.Convention == NslConvention.Selscan)
+            throw new ArgumentException("The selscan convention needs marker positions: use the overload with positions.", nameof(options));
 
         int length = ValidateHaplotypeStrings(haplotypes);
         if (coreIndex < 0 || coreIndex >= length)
@@ -73,6 +111,124 @@ public static partial class PopulationGeneticsAnalyzer
         double sl1 = SharedSiteLength(haplotypes, derived, coreIndex, length, options.MissingAlleles);
         double score = sl0 > 0 && sl1 > 0 ? Math.Log(sl1 / sl0) : double.NaN;
         return new NslResult(score, sl0, sl1, derivedFreq);
+    }
+
+    /// <summary>
+    /// nSL at a focal SNP, as <see cref="CalculateNsl(IReadOnlyList{string}, int, NslOptions?)"/> but with marker positions, which
+    /// the selscan convention (<see cref="NslOptions.Convention"/>) needs for its gap rules; with the scikit-allel convention the
+    /// positions are validated and otherwise unused.
+    /// </summary>
+    /// <param name="haplotypes">Phased haplotypes, one string per chromosome. With the selscan convention every character is '0' or '1'
+    /// (selscan reads complete data).</param>
+    /// <param name="positions">Marker positions, strictly increasing, one per character.</param>
+    /// <param name="coreIndex">Index of the focal SNP.</param>
+    /// <param name="options">See <see cref="NslOptions"/>; null = scikit-allel convention, MinMaf 0.05.</param>
+    /// <returns>With the selscan convention <see cref="NslResult.SlAncestral"/> and <see cref="NslResult.SlDerived"/> are the integrated EHH
+    /// areas (selscan ihh0, ihh1) and the score is their natural-log ratio ln(ihh1/ihh0) (selscan prints log10); NaN when the SNP is
+    /// removed by the MAF filter, either allele has a single chromosome, the integration crosses MaxGap or reaches the chromosome end
+    /// without IncludeEdges, or an area is zero.</returns>
+    /// <exception cref="ArgumentException">Inconsistent input; selscan convention: a character other than '0'/'1'; monomorphic core.</exception>
+    public static NslResult CalculateNsl(
+        IReadOnlyList<string> haplotypes, IReadOnlyList<int> positions, int coreIndex, NslOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(haplotypes);
+        ArgumentNullException.ThrowIfNull(positions);
+        options ??= new NslOptions();
+        if (options.Convention == NslConvention.ScikitAllel)
+        {
+            ValidateScanPanel(haplotypes, positions, coreIndex, null);
+            return CalculateNsl(haplotypes, coreIndex, options);
+        }
+
+        if (!(options.MinMaf is >= 0 and <= 0.5) || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
+            || double.IsNaN(options.GapScale ?? 0) || double.IsNaN(options.MaxGap ?? 0))
+            throw new ArgumentOutOfRangeException(nameof(options), "MinMaf must be in [0, 0.5] and the limits positive.");
+        ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
+        ValidateScanPanel(haplotypes, positions, coreIndex, null);
+        RejectMissingAlleles(haplotypes, options.MissingAlleles);
+        foreach (string h in haplotypes)
+            foreach (char c in h)
+                if (c is not ('0' or '1'))
+                    throw new ArgumentException("The selscan convention reads alleles '0' and '1' only.", nameof(haplotypes));
+
+        int n = haplotypes.Count;
+        int markers = positions.Count;
+        var ones = new int[markers];
+        foreach (string h in haplotypes)
+            for (int m = 0; m < markers; m++)
+                if (h[m] == '1') ones[m]++;
+        if (ones[coreIndex] == 0 || ones[coreIndex] == n)
+            throw new ArgumentException("The focal SNP must be polymorphic (both ancestral and derived alleles present).", nameof(haplotypes));
+        double freq = (double)ones[coreIndex] / n;
+        var nan = new NslResult(double.NaN, double.NaN, double.NaN, freq);
+
+        // selscan minor_allele_below(); the loader drops such sites from the panel unless --keep-low-freq.
+        bool Below(int m) => Math.Min(ones[m], n - ones[m]) < options.MinMaf * n * (1.0 - 1e-9);
+        if (Below(coreIndex))
+            return nan;
+        var kept = Enumerable.Range(0, markers).Where(m => options.KeepLowFreq || !Below(m)).ToList();
+        int core = kept.IndexOf(coreIndex);
+        var keptPositions = kept.Select(m => positions[m]).ToList();
+        var panel = haplotypes.Select(h => new string(kept.Select(m => h[m]).ToArray())).ToList();
+
+        var derived = Enumerable.Range(0, n).Where(c => panel[c][core] == '1').ToList();
+        var ancestral = Enumerable.Range(0, n).Where(c => panel[c][core] == '0').ToList();
+        if (derived.Count == 1 || ancestral.Count == 1)
+            return nan; // selscan: minor allele count = 1
+
+        double areaDerived = 0, areaAncestral = 0;
+        foreach (int step in new[] { -1, +1 })
+        {
+            var area = SelscanNslDirection(panel, keptPositions, core, step, derived, ancestral, options);
+            if (area is null)
+                return nan;
+            areaDerived += area.Value.Derived;
+            areaAncestral += area.Value.Ancestral;
+        }
+
+        double score = areaDerived > 0 && areaAncestral > 0 ? Math.Log(areaDerived / areaAncestral) : double.NaN;
+        return new NslResult(score, areaAncestral, areaDerived, freq);
+    }
+
+    /// <summary>One direction of selscan's nSL integration (calc_ehh_unidirection with --nsl): null when the core is skipped.</summary>
+    private static (double Derived, double Ancestral)? SelscanNslDirection(
+        IReadOnlyList<string> panel, IReadOnlyList<int> positions, int core, int step,
+        IReadOnlyList<int> derived, IReadOnlyList<int> ancestral, NslOptions options)
+    {
+        var stepperDerived = new ClassEhhStepper(panel, derived, string.Empty, removeMissing: false);
+        var stepperAncestral = new ClassEhhStepper(panel, ancestral, string.Empty, removeMissing: false);
+        double areaDerived = 0, areaAncestral = 0, prevDerived = 1, prevAncestral = 1;
+        int previous = core, marker = core;
+
+        while (true)
+        {
+            if (marker + step < 0 || marker + step >= positions.Count)
+            {
+                if (!options.IncludeEdges)
+                    return null;
+                break;
+            }
+
+            marker += step;
+            double gap = Math.Abs((double)positions[marker] - positions[previous]);
+            double distance = options.GapScale.HasValue ? Math.Min(1.0, options.GapScale.Value / gap) : 1.0;
+            if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
+                return null;
+            previous = marker;
+
+            double ehhDerived = stepperDerived.Step(marker), ehhAncestral = stepperAncestral.Step(marker);
+            areaDerived += (prevDerived + ehhDerived) * 0.5 * distance;
+            areaAncestral += (prevAncestral + ehhAncestral) * 0.5 * distance;
+            prevDerived = ehhDerived;
+            prevAncestral = ehhAncestral;
+
+            if (stepperDerived.Sizes.Count == derived.Count && stepperAncestral.Sizes.Count == ancestral.Count)
+                break; // every chromosome is unique
+            if (options.MaxExtend.HasValue && Math.Abs(marker - core) >= options.MaxExtend.Value)
+                break;
+        }
+
+        return (areaDerived, areaAncestral);
     }
 
     /// <summary>Mean shared suffix length (SNPs) of the pairs of <paramref name="carriers"/> on both sides of the core.</summary>
@@ -131,6 +287,8 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(positions);
         options ??= new IhsOptions();
         ValidateScanOptions(options);
+        if (options.IsAccessible != null)
+            throw new ArgumentException("An accessibility mask is defined for iHS and scikit-allel XP-EHH only.", nameof(options));
         var map = ValidateScanPanel(haplotypes, positions, coreIndex, mapPositions);
         RejectMissingAlleles(haplotypes, options.MissingAlleles);
 
@@ -461,6 +619,10 @@ public static partial class PopulationGeneticsAnalyzer
         /// <summary>Stop at the first marker at least this far from the core (selscan <c>--max-extend</c>, 1,000,000 there); null = off.</summary>
         public double? MaxExtend { get; init; }
 
+        /// <summary>Genome accessibility mask as <see cref="IhsOptions.IsAccessible"/> (scikit-allel <c>xpehh</c>
+        /// <c>is_accessible</c>); <see cref="XpEhhMethod.ScikitAllel"/> only. null = off.</summary>
+        public IReadOnlyList<bool>? IsAccessible { get; init; }
+
         /// <summary>Missing alleles in the haplotypes (<see cref="XpEhhMethod.ScikitAllel"/> only; default: sharing continues as in scikit-allel).</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
 
@@ -502,8 +664,11 @@ public static partial class PopulationGeneticsAnalyzer
         if (haplotypes1.Count == 0 || haplotypes2.Count == 0)
             throw new ArgumentException("Each population needs at least one haplotype.");
 
+        if (options.IsAccessible != null && options.Method == XpEhhMethod.Selscan)
+            throw new ArgumentException("An accessibility mask is defined for the scikit-allel method only.", nameof(options));
         var map = ValidateScanPanel(haplotypes1, positions, 0, mapPositions);
         ValidateScanPanel(haplotypes2, positions, 0, null);
+        ValidateAccessibility(options.IsAccessible, positions, nameof(options));
 
         var ihsOptions = new IhsOptions
         {
@@ -513,6 +678,7 @@ public static partial class PopulationGeneticsAnalyzer
             GapScale = options.GapScale,
             MaxGap = options.MaxGap,
             MaxExtend = options.MaxExtend,
+            IsAccessible = options.IsAccessible,
             MissingData = options.MissingData,
             MissingAlleles = options.MissingAlleles,
         };

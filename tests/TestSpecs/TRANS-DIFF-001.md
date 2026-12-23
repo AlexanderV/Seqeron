@@ -58,12 +58,13 @@
 | `CalculateFoldChange(expression1, expression2, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
 | `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | calls `FindDifferentiallyExpressed`; sorted by p-value |
 | `FindDifferentiallyExpressedModerated` | TranscriptomeAnalyzer | **Canonical** | moderated t-test (limma `eBayes`), with `meanVarianceTrend` limma-trend |
+| `FitCountModel`, `CountModel.WaldTest`, `LikelihoodRatioTest`, `ShrinkFoldChanges`, `CountModelDesign` | TranscriptomeAnalyzer | **Canonical** | count model with any design |
 | `FindDifferentiallyExpressedFromCounts`, `CalculateSizeFactors` | TranscriptomeAnalyzer | **Canonical** | negative binomial model (DESeq2) |
 | `PerformOverRepresentationAnalysis` | TranscriptomeAnalyzer | **Canonical** | exact hypergeometric test + BH |
 | `CalculateEnrichmentScore` (2), `PerformGeneSetEnrichmentAnalysis` | TranscriptomeAnalyzer | **Canonical** | GSEA |
 | `CalculatePearsonCorrelation`, `BuildCoExpressionNetwork`, `ClusterGenesByExpression` | TranscriptomeAnalyzer | **Canonical** | co-expression |
 | `PerformPCA`, `AnalyzePrincipalComponents`, `CalculateQualityMetrics` | TranscriptomeAnalyzer | **Canonical** | sample overview |
-| `Trigamma`, `TrigammaInverse`, `HypergeometricUpperTail`, `BenjaminiHochbergAdjust`, `PearsonCorrelation`, `Lowess` | StatisticsHelper | Helper | shared statistics |
+| `Trigamma`, `TrigammaInverse`, `HypergeometricUpperTail`, `BenjaminiHochbergAdjust`, `PearsonCorrelation`, `Lowess`, `FQuantile`, `TryCholesky` | StatisticsHelper | Helper | shared statistics |
 | `LocalRegression`, `NaturalCubicSpline` | Infrastructure | Helper | trends of a variance over the mean |
 
 ---
@@ -109,6 +110,10 @@
 | M20 | limma-trend | 5, 12, 35 and 40 genes (line, 3 and 4 degrees of freedom); 7 genes of equal variance | p-values of limma; prior variance exp(ln 2 − ψ(2)) | limma `eBayes(trend = TRUE)` |
 | M21 | GSEA FDR q-value | 5 scores with 20 null scores; 4 sets on 12 genes | 0.5, 0.75, 5/6, 0.5, 0.75; 0.0588, 0.1852, 0.1895, 0.2473 | gseapy; enumeration |
 | M22 | Local regression, natural spline | 14 points, 9 positions inside and outside the range; 6 points | values of locfit and `ns` | locfit, R `splines` |
+| M23 | Count model with any design | 60 genes each: batch + three groups, unbalanced; age + three groups; three groups of 8 with outliers | contrasts over the reference and between other levels, LRT, both shrinkages, prior scales | DESeq2, PyDESeq2, statsmodels |
+| M24 | Parametrisation | another reference level; cell means as matrix | the same contrasts and LRT | definition |
+| M25 | s-values | data of M23 | Φ(−\|mode\|/deviation); mean over the better genes | Stephens 2016; Zhu et al. 2019 |
+| M26 | F quantile, Cholesky factor | 6 quantiles; 2 × 2 matrices | values of R `qf`; exact factor | R |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -123,6 +128,9 @@
 | S8 | Degenerate trends | fewer than 3 genes, one mean, most points at one position | no trend, constant or null | |
 | S6 | Pearson degenerate | equal constants {0.1,0.1,0.1}; magnitudes 1e±100 | 0; ±1 | rounding of the mean, under- and overflow |
 | S7 | Options | correlation threshold, functional sets, outlier handling off, detection threshold, gene limits of GSEA | documented effect | |
+| S9 | Two-group method with shrinkage | both priors | posterior modes; the same p-values; threshold on the shrunken value | |
+| S10 | Shrinkage without differences | equal counts in both groups | 0, finite deviations | prior without width |
+| S11 | Designs | genes without reads, no genes, confounded or not nested designs, unknown names, other design, no residual df | NaN, empty, exception | |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -160,7 +168,7 @@
 ### 5.3 Consolidation Plan
 
 - **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs` — M1–M8, S1–S4, C1.
-- **Further files:** `Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs` (M9, M10, M13–M17, M20, M21, S5–S8), `Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs` (M11, M12, M19), `Unit/Core/StatisticsHelper_MultipleTesting_Tests.cs` (M18), `Unit/Core/LocalRegression_Tests.cs` (M22, S8).
+- **Further files:** `Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs` (M9, M10, M13–M17, M20, M21, S5–S8), `Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs` (M11, M12, M19), `Unit/Annotation/TranscriptomeAnalyzer_CountDesigns_Tests.cs` (M23–M25, S9–S11), `Unit/Core/StatisticsHelper_MultipleTesting_Tests.cs` (M18, M26), `Unit/Core/LocalRegression_Tests.cs` (M22, S8).
 - **Remove:** nothing (no pre-existing tests for these methods).
 
 ### 5.4 Final State After Consolidation

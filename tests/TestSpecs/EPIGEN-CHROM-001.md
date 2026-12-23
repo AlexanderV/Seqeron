@@ -220,7 +220,7 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 ## 7. Open Questions / Decisions
 
 1. ~~The ChromHMM emission/transition probabilities are learned per dataset and are not obtainable.~~ **Resolved (B15 review):** the Roadmap Epigenomics 15- and 18-state joint models are published (`egg2.wustl.edu/.../model_15_coreMarks.txt`, `model_18_core_K27ac.txt`) and are embedded; `ChromHmmModel` implements the real ChromHMM decoding and `BinarizeReadCounts` its Poisson binarization (both oracle-checked against `ChromHMM.jar`). `PredictChromatinState` remains the nine-class *signature table* (Assumption 1, 2), which agrees with the 18-state model on 39/64 patterns (R5).
-2. Declared, not implemented: ChromHMM `LearnModel` (EM training of a new model) — see B15 report "Simplifications kept".
+2. ~~ChromHMM `LearnModel` not implemented.~~ **Resolved (audit A9/A10):** see section 9.
 
 ---
 
@@ -234,3 +234,26 @@ labels (`AnnotateHistoneModifications_SingleMark_ByMethod`). Court 2014 (≥ 3 p
 criteria are locked with exactly representable fractions; `PeakType = narrowPeak`; `NearbyGenes` overlap boundaries (A,B,C overlap; D, E do not).
 Existing tests that locked the legacy table (K9me3 → Heterochromatin, H3K9ac → ActivePromoter, `Strong` peak label) were re-pointed to
 `method: SignatureTable` or to the sourced values (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
+
+---
+
+## 9. Audit A9 + A10 additions (ChromHMM learning and utilities)
+
+Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmmToolsTests` (MCP Annotation). Oracle:
+`ChromHMM.jar` v1.28 run on the files in `TestData/Epigenetics/ChromHmmLearn` (jar output committed verbatim).
+
+| Area | Cases |
+|------|-------|
+| `LearnChromHmmModel` | ten option sets (information, `-p`, random `-s 7`, load, `-pseudo`/transition order, `-nopseudolast`, `-many`, `-scalebeta`, `-n` sampling, `-z`): parameters, iterations, log-likelihood, mark order; `Write`/`Parse` round trip; unsupported state count; invalid input |
+| `OverlapEnrichment` | default, `-multicount`, `-center` (with p-values), `-center -multicount`, `-signal`, `-binres` |
+| `NeighborhoodEnrichment` | default, `-nostrand`, `-signal` |
+| `CompareModels`, `ReorderStates`, `ReorderSegments` | jar tables; marks matched by name; invalid input |
+| Browser BED | dense, expanded, labelled, `-n 18` colours; Roadmap colormaps |
+
+## 10. Audit A26 (B15): float32 parity and `callpeak` from reads
+
+- `FindAccessibleRegions` rounds scores and threshold to float32 before comparing, as MACS3; oracle
+  `TestData/Epigenetics/macs3_bdgpeakcall_float32_oracle.tsv` (10 cases with values one ulp around the cutoff).
+- `CallPeaks`: oracle `TestData/Epigenetics/macs3_callpeak_oracle.tsv.gz` (macs3 3.1.0 `callpeak -B`, 21 parameter sets; peaks, d, tag totals,
+  alternative d, treatment/lambda tracks of 3 cases). Plus Poisson tail (scipy), duplicate default, invalid input.
+- Tests: `EpigeneticsAnalyzer_PeakCalling_Tests`, `EpigeneticsAnalyzer_AccessibleRegions_Tests`; MCP `SequencingReadToolsTests`.

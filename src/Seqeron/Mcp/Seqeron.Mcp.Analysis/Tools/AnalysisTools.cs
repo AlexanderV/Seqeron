@@ -2927,25 +2927,35 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_reciprocal_best_hits", Title = "Comparative — Reciprocal Best Hits", ReadOnly = true)]
-    [Description("Reciprocal best hits (RBH) for stricter ortholog identification. Requires Gene.sequence populated.")]
+    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. Requires Gene.sequence populated; gene ids unique within a genome.")]
     public static FindReciprocalBestHitsResult FindReciprocalBestHits(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
-        [Description("Minimum identity (default 0.3).")] double minIdentity = 0.3)
+        [Description("Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).")] double minIdentity = 0.3,
+        [Description("Minimum coverage of at least one of the two sequences (default 0.5).")] double minCoverage = 0.5,
+        [Description("'kmer' (default) or 'protein_alignment'.")] string method = "kmer",
+        [Description("Maximum E-value, method 'protein_alignment' only (default 1e-6).")] double maxEValue = 1e-6)
     {
-        var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .FindReciprocalBestHits(ToGenes(genome1Genes), ToGenes(genome2Genes), minIdentity)
-            .Select(MapOrtholog)
-            .ToArray();
-        return new FindReciprocalBestHitsResult(items);
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        var pairs = method switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minIdentity, minCoverage),
+            "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage),
+            _ => throw new ArgumentException($"Unknown method '{method}': expected 'kmer' or 'protein_alignment'.", nameof(method)),
+        };
+        return new FindReciprocalBestHitsResult(pairs.Select(MapOrtholog).ToArray());
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
-    [Description("Inversions, deletions, insertions inferred from gene-order disagreements between two genomes.")]
+    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). Does not report deletions, insertions or duplications.")]
     public static DetectRearrangementsResult DetectRearrangements(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Mapping from genome1 gene id to genome2 gene id.")] Dictionary<string, string> orthologMap)
+        [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -2954,28 +2964,46 @@ public class AnalysisTools
         if (orthologMap is null)
             throw new ArgumentException("Ortholog map cannot be null", nameof(orthologMap));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
         var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .DetectRearrangements(ToGenes(genome1Genes), ToGenes(genome2Genes), orthologMap)
+            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes)
             .Select(MapRearrangement)
             .ToArray();
-        return new DetectRearrangementsResult(items);
+        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .CalculateBreakpointDistance(genes1, genes2, orthologMap, circularChromosomes);
+        return new DetectRearrangementsResult(items, distance);
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats.")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
+        [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
             throw new ArgumentException("Genome 2 must contain at least one gene", nameof(genome2Genes));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        IEnumerable<global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair> orthologs = orthologMethod switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity),
+            "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2),
+            _ => throw new ArgumentException(
+                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+        };
+
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CompareGenomes(ToGenes(genome1Genes), ToGenes(genome2Genes), minOrthologIdentity, minSyntenicBlockSize);
+            .CompareGenomes(genes1, genes2, orthologs, minSyntenicBlockSize, circularChromosomes);
         return new CompareGenomesResult(
             r.SyntenicBlocks.Select(MapBlock).ToArray(),
             r.Orthologs.Select(MapOrtholog).ToArray(),
@@ -3126,6 +3154,107 @@ public class AnalysisTools
 
         var items = DisorderPredictor
             .PredictMoRFs(sequence, minLength, maxLength)
+            .Select(t => new MorfItem(t.Start, t.End, t.Score))
+            .ToArray();
+        return new PredictMorfsResult(items);
+    }
+
+    [McpServerTool(Name = "classify_disorder_flavor", Title = "Disorder — Region Flavor (MobiDB-lite)", ReadOnly = true)]
+    [Description("MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged.")]
+    public static ClassifyDisorderFlavorResult ClassifyDisorderFlavor(
+        [Description("Amino-acid sequence of the region.")] string regionSequence)
+    {
+        if (string.IsNullOrEmpty(regionSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(regionSequence));
+
+        return new ClassifyDisorderFlavorResult(DisorderPredictor.ClassifyRegionFlavorMobiDbLite(regionSequence).ToString());
+    }
+
+    [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
+    [Description("MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (MobiDB-lite's own 8-predictor consensus is not available); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
+        [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
+        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (wholeSequence && disorderedRegions is not null)
+            throw new ArgumentException("Give either disorderedRegions or wholeSequence, not both.", nameof(wholeSequence));
+
+        var regions = wholeSequence
+            ? new[] { new DisorderSpanItem(0, sequence.Length - 1) }
+            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence).DisorderedRegions
+                .Select(r => new DisorderSpanItem(r.Start, r.End))
+                .ToArray();
+        var items = DisorderPredictor
+            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask)
+            .Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString()))
+            .ToArray();
+        return new DisorderFlavorSubregionsResult(regions, items);
+    }
+
+    private const string Iupred2aDataVariable = "SEQERON_IUPRED2A_DATA";
+
+    private const string Iupred2aDirectoryDescription =
+        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable " + Iupred2aDataVariable + ".";
+
+    private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory)
+    {
+        string? directory = string.IsNullOrWhiteSpace(parametersDirectory)
+            ? Environment.GetEnvironmentVariable(Iupred2aDataVariable)
+            : parametersDirectory;
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException(
+                "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set " +
+                Iupred2aDataVariable + " on the server.", nameof(parametersDirectory));
+        try
+        {
+            return DisorderPredictor.Iupred2aParameters.LoadFromDirectory(directory);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new ArgumentException($"IUPred2A parameter tables not found under '{directory}': {e.Message}", nameof(parametersDirectory), e);
+        }
+    }
+
+    [McpServerTool(Name = "predict_iupred2_long", Title = "Disorder — IUPred2 Long", ReadOnly = true)]
+    [Description("IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.")]
+    public static ResidueScoresResult PredictIupred2Long(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_anchor2", Title = "Disorder — ANCHOR2 Binding Profile", ReadOnly = true)]
+    [Description("ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. Needs the caller's licensed IUPred2A parameter tables.")]
+    public static ResidueScoresResult PredictAnchor2(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictAnchor2(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_morfs_anchor2", Title = "Disorder — ANCHOR2 Binding Regions", ReadOnly = true)]
+    [Description("Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). Needs the caller's licensed IUPred2A parameter tables.")]
+    public static PredictMorfsResult PredictMorfsAnchor2(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null,
+        [Description("Minimum reported run length (default 1; ANCHOR2 publishes no length filter).")] int minLength = 1)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var items = DisorderPredictor
+            .PredictMoRFsAnchor2(sequence, LoadIupred2a(parametersDirectory), minLength)
             .Select(t => new MorfItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictMorfsResult(items);
@@ -3317,8 +3446,16 @@ public class AnalysisTools
     private static BasePairItem ToItem(RnaSecondaryStructure.BasePair bp) =>
         new(bp.Position1, bp.Position2, bp.Base1, bp.Base2, bp.Type.ToString());
 
+    // A JSON array may carry null elements; reject them as an argument error rather than a NullReferenceException.
+    private static void RequirePairElement(object? pair)
+    {
+        if (pair is null)
+            throw new ArgumentException("Base pairs cannot contain a null element");
+    }
+
     private static RnaSecondaryStructure.BasePair FromItem(BasePairItem b)
     {
+        RequirePairElement(b);
         var t = b.Type switch
         {
             "WatsonCrick" => RnaSecondaryStructure.BasePairType.WatsonCrick,
@@ -3789,7 +3926,8 @@ public class AnalysisTools
         [Description("Base pairs as 0-based positions (either orientation).")] BasePairCoord[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
-        var pairs = (basePairs ?? Array.Empty<BasePairCoord>()).Select(b => (b.Position1, b.Position2));
+        var pairs = (basePairs ?? Array.Empty<BasePairCoord>())
+            .Select(b => { RequirePairElement(b); return (b.Position1, b.Position2); });
         return new RnaToDotBracketResult(RnaSecondaryStructure.ToDotBracket(length, pairs));
     }
 
