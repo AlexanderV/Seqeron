@@ -199,6 +199,9 @@
 | call_peaks | Annotation | EpigeneticsAnalyzer.CallPeaks | Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
+| aimer_get_bin | Annotation | EpigeneticsAnalyzer.CallAimerBin | Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L259 | 0/0 | – | – | Build-Ready |
+| aimer_bin_extension | Annotation | EpigeneticsAnalyzer.ExtendAimerBins | Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L305 | 0/0 | – | – | Build-Ready |
+| aimer_get_amr | Annotation | EpigeneticsAnalyzer.ScoreAimerRegions | Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L374 | 0/0 | – | – | Build-Ready |
 | analyze_oligo | MolTools | ProbeDesigner.AnalyzeOligo | ProbeDesigner.cs#L3569 | 0/0 | – | – | Build-Ready |
 | blunt_cutters | MolTools | RestrictionAnalyzer.GetBluntCutters | RestrictionAnalyzer.cs#L177 | 0/0 | – | – | Build-Ready |
 | build_codon_table | MolTools | CodonOptimizer.CreateCodonTableFromSequence | CodonOptimizer.cs#L2536 | 0/0 | – | – | Build-Ready |

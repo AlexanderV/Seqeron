@@ -1743,6 +1743,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GcSkewCalculator.cs#L147"
   },
   {
+    "tool": "aimer_bin_extension",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ExtendAimerBins",
+    "docPath": "docs/mcp/tools/annotation/aimer_bin_extension.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L305"
+  },
+  {
+    "tool": "aimer_get_amr",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ScoreAimerRegions",
+    "docPath": "docs/mcp/tools/annotation/aimer_get_amr.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L374"
+  },
+  {
+    "tool": "aimer_get_bin",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CallAimerBin",
+    "docPath": "docs/mcp/tools/annotation/aimer_get_bin.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L259"
+  },
+  {
     "tool": "align_bisulfite_reads",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",

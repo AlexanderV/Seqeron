@@ -61,6 +61,9 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
          (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->
