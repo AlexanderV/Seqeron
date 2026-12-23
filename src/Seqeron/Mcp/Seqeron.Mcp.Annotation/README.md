@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **132 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **153 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (112)
+## Tools (153)
 
 | Tool | Description |
 |------|-------------|
@@ -38,6 +38,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |
 | `classify_pre_mirna_triplet_svm` | Published Triplet-SVM pre-miRNA classifier (Xue, Li, He, Liu, Li & Zhang 2005, BMC Bioinformatics 6:310) with the authors' own trained libsvm RBF model: retrieves the stem-loops with >= minBasePairs paired bases per arm (2_get_stemloop.pl), codes each single stem-loop as 32 triplet-element frequencies and returns the libsvm deci |
+| `classify_pre_mirna_micropred` | Published microPred SVM pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; authors' trained libsvm RBF model and range file, reproduced unchanged, see docs/THIRD_PARTY_DATA.md) over 21 features (MFE indices, dQ, tree-graph dF, dS, ensemble and shuffle z-features, pair-type fractions); canonical MFE fold (Turner 2004) or supplied structure; decision value > 0 = pre-miRNA candidate. Statistical zD (seed), <= 250 nt. |
 | `classify_repeat` | Classify a repeat against a repeat-element library on both strands (RepeatMasker convention): exact containment (longest element) or, with `minScore` + match/mismatch/gapOpen/gapExtend, Smith-Waterman-Gotoh local-alignment score; fallback `Simple_repeat` / `Unknown`. |
 | `classify_variant` | Classify a (ref, alt) allele pair as SNV / Insertion / Deletion / MNV / Indel / Complex. |
 | `cluster_discordant_pairs` | Cluster discordant read pairs into structural-variant (SV) candidates. |
@@ -56,7 +57,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `detect_isoform_switching` | Detect genes whose isoform usage fractions shift between two conditions (one isoform rises, another falls). |
 | `differential_expression` | Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR c… |
 | `enrichment_score` | Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list. |
-| `epigenetic_age` | Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs. |
+| `epigenetic_age` | Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn). |
 | `fickett_scan` | Sliding-window Fickett (1982) TESTCODE with coding calls, as EMBOSS tcode. |
 | `fickett_score` | Fickett (1982) TESTCODE coding statistic of a whole DNA sequence (published or CPAT table set). |
 | `filter_svs` | Filter structural variants by quality, supporting-read count, and length bounds. |
@@ -114,6 +115,12 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pearson_correlation` | Compute the Pearson product-moment correlation coefficient between two expression vectors of equal length. |
 | `perform_pca` | Project samples onto the first two principal components computed from the most variable genes (approximate PCA). |
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
+| `learn_chromatin_model` | Learn a ChromHMM chromatin-state model from binarized marks (ChromHMM v1.28 `LearnModel`, Ernst & Kellis 2012). |
+| `reorder_chromatin_model` | Reorder the states of a ChromHMM model (ChromHMM `Reorder`). |
+| `compare_chromatin_models` | Best emission correlation between the states of models (ChromHMM `CompareModels`). |
+| `chromatin_overlap_enrichment` | Fold enrichment of chromatin states for external annotations (ChromHMM `OverlapEnrichment`). |
+| `chromatin_neighborhood_enrichment` | Fold enrichment of chromatin states around anchor positions (ChromHMM `NeighborhoodEnrichment`). |
+| `chromatin_browser_bed` | UCSC browser BED from a segmentation (ChromHMM `MakeBrowserFiles`). |
 | `predict_chromatin_state` | Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). |
 | `predict_drosha_dicer_cleavage` | Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). |
 | `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP (`startPosition`, `maxIntronLength`, `minDonorScore`, `minAcceptorScore`, `intronPenalty`; `allowUtrIntrons` also selects 5'/3' UTR introns). |
@@ -136,3 +143,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `to_gff3` | Serialize gene annotations to spec-valid GFF3 (header, CDS phase per gene, percent-encoding); rejects invalid strands and empty/inverted intervals. |
 | `variant_statistics` | Compute summary variant statistics between reference and query (totals, Ti/Tv, density). |
 | `variants_to_vcf` | Format variants as VCF v4.2 lines (header + records). |
+| `phenotypic_age` | Clinical (blood-chemistry) Phenotypic Age of Levine et al. 2018 and its 10-year all-cause mortality score (Gompertz model) from nine biomarkers and chronological age. This is the target of the DNAm PhenoAge methylation clock, not the clock itself. |
+| `horvath_anti_transform` | Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20. |
+| `hybrid_impute_clock_matrix` | Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age. |
+| `bmiq_calibrate` | Beta-mixture quantile calibration of one methylation profile to a gold-standard profile of the same probes (Horvath's BMIQcalibration, NORMALIZATION.R, default arguments). Returns the calibrated β-values and the two fitted three-state beta mixtures. For Horvath's 21368-probe gold standard use epigenetic_age with normalizeBmiq. |
+| `predict_roadmap_chromatin_state` | Decode one locus without genomic context with a ChromHMM model: P(state \| marks) ∝ prior · Π P(mark \| state). Models: the embedded Roadmap 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) or 'Roadmap15' (H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3), or any ChromHMM model file text. Returns the maximum-posterior state (1-based), its Roadmap mnemonic, posterior, the nine-class summary (Roadmap models only) and all posteriors. |
+| `segment_chromatin_states` | Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools. |
+| `binarize_read_counts` | Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). Output 0/1, 2 for missing bins (count -1). |
+| `predict_imprinted_genes_from_allele_counts` | Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and \|maternal - paternal fraction\| > minDifference (defaults 0.001 and 0.20, Akbari et al. 2022). imprintingScore is \|Δ\|; parentalOrigin the more methylated allele. |
+| `annotate_dmrs` | Replace the annotation of every DMR (e.g. from find_dmrs) that overlaps a feature with the id of the first overlapping feature; features are half-open [start, end), DMRs inclusive [start, end]. Other regions are returned unchanged. |
+| `fisher_exact_test` | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmethylated reads of two samples): the hypergeometric probability of the observed table and the two-sided p-value (as R fisher.test). |
+| `get_methylation_context` | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. null when it is not a cytosine or the context is incomplete or contains non-ACGT letters. |
+| `merge_methylation_strands` | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). With maxStrandDiscordance, discordant pairs are not merged but returned separately. |

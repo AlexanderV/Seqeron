@@ -25,7 +25,7 @@ multiloops, bulges and interior loops.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1392](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1392) (`PredictStructureMfe`, `CalculateMfeStructure`)
+- Source: [RnaSecondaryStructure.cs#L1546](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1546) (`PredictStructureMfe`, `CalculateMfeStructure`)
 - Algorithm: [Minimum_Free_Energy.md](../../../algorithms/RnaStructure/Minimum_Free_Energy.md)
 
 ## Input Schema
@@ -47,9 +47,11 @@ multiloops, bulges and interior loops.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table) |
 
 ## Examples
 

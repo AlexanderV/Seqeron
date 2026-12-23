@@ -11,7 +11,7 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records; omit for all." }
+      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records (N >= 0); omit for all." }
     },
     "required": []
   },
@@ -57,7 +57,8 @@
     }
   },
   "errors": [
-    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." }
+    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." },
+    { "code": 1001, "message": "last must not be negative: it is the number of records to return, counted back from the newest. (Parameter 'last')" }
   ],
   "examples": [
     {

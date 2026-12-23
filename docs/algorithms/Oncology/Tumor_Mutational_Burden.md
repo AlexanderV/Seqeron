@@ -121,6 +121,7 @@ positive real in megabases.
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | CalculateTMB(int, double) | O(1) | O(1) | single division |
+| CalculateCodingTargetSizeMb | O(n log n) | O(n) | three interval merges |
 | CalculateTMB(calls, double) | O(n) | O(1) | one pass to count Somatic calls |
 | CalculateTMB(variants, double, rules) | O(n) | O(1) | one filtering pass |
 | ClassifyTMB | O(1) | O(1) | single comparison |
@@ -132,6 +133,7 @@ positive real in megabases.
 **Implementation location:** [OncologyAnalyzer.TmbMsi.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TmbMsi.cs)
 
 - `OncologyAnalyzer.CalculateTMB(int, double)`: TMB = count / Mb.
+- `OncologyAnalyzer.CalculateCodingTargetSizeMb(targets, cds)`: denominator from BED intervals (§5.2).
 - `OncologyAnalyzer.CalculateTMB(IEnumerable<SomaticCall>, double)`: counts Somatic calls, delegates.
 - `OncologyAnalyzer.CalculateTMB(IEnumerable<TmbVariant>, double, TmbCountingRules)`: filters, delegates.
 - `OncologyAnalyzer.ClassifyTMB(double)`: TMB-High when tmb ≥ 10.
@@ -145,6 +147,13 @@ no coding or driver annotation and counts every `Somatic` call, so it expects co
 `TmbVariant` overload applies the filters; the annotation itself (effect, germline and driver status) is
 supplied by the caller.
 
+`CalculateCodingTargetSizeMb` takes target and CDS intervals (`BedParser.BedRecord`, 0-based half-open) and
+returns |union(targets) ∩ union(CDS)| / 10⁶, so overlapping targets, overlapping transcripts and both strands
+count a base once. It uses `BedParser.MergeOverlapping` (bedtools `merge`) through
+|T ∩ C| = |T| + |C| − |T ∪ C|. Chromosome names are compared exactly; no overlap gives 0, which `CalculateTMB`
+rejects. A zero-length interval covers no base (bedtools widens it instead). The caller chooses the CDS set
+and the assembly.
+
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
@@ -154,6 +163,7 @@ supplied by the caller.
 
 - Three-tier report groups at 6 and 20 mut/Mb [4].
 - Published counting filters on annotated variants [1][2][5].
+- Coding target size (Mb) from target ∩ CDS intervals (the coding region of targeted genes [1][5]).
 
 **Intentionally simplified:** none.
 
@@ -161,7 +171,6 @@ supplied by the caller.
 
 - Database lookups (COSMIC, dbSNP, ExAC) and the somatic-germline-zygosity model; the caller supplies the
   resulting germline / driver flags.
-- Panel coding-region size from a BED/target file; the caller supplies the Mb denominator.
 - Cross-assay calibration to whole-exome TMB (Friends of Cancer Research calibration tool, fitted per assay).
 
 ### 5.4 Deviations and Assumptions

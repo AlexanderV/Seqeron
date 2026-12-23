@@ -31,7 +31,7 @@ presence threshold (`0.5`, ChromHMM present/absent binarization; Ernst & Kellis 
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1309](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1309)
+- Source: [EpigeneticsAnalyzer.cs#L1091](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1091)
 
 ## Input Schema
 

@@ -294,7 +294,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeat_Tests
         {
             Assert.That(result.HasHigherOrderStructure, Is.False);
             Assert.That(result.MonomersPerUnit, Is.EqualTo(1));
-            Assert.That(result.MonomerCount, Is.EqualTo(19));
+            Assert.That(result.MonomerCount, Is.EqualTo(20));
             Assert.That(result.PeriodSupport, Is.Zero);
             Assert.That(result.MeanInterHorIdentity, Is.NaN);
         });

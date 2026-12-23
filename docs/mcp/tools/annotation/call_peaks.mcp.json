@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_peaks",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CallPeaks",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151",
+  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Broad peaks and summit splitting are not provided.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "treatment": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        },
+        "description": "Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments"
+      },
+      "control": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        },
+        "description": "Control (input) reads or fragments; omit for no control"
+      },
+      "effectiveGenomeSize": {
+        "type": "number",
+        "default": 2913022398,
+        "description": "Effective genome size (-g); default 2913022398 (hs)"
+      },
+      "pairedEnd": {
+        "type": "boolean",
+        "default": false,
+        "description": "The intervals are sequenced fragments (-f BEDPE); default false"
+      },
+      "noModel": {
+        "type": "boolean",
+        "default": false,
+        "description": "Skip the fragment-size model and extend reads to extensionSize (--nomodel); default false"
+      },
+      "extensionSize": {
+        "type": "integer",
+        "default": 200,
+        "description": "Fragment length for noModel / fixBimodal (--extsize); default 200"
+      },
+      "shift": {
+        "type": "integer",
+        "default": 0,
+        "description": "Shift of the 5' ends (--shift); default 0"
+      },
+      "fixBimodal": {
+        "type": "boolean",
+        "default": false,
+        "description": "Fall back to extensionSize when the model cannot be built (--fix-bimodal); default false"
+      },
+      "modelFoldLower": {
+        "type": "integer",
+        "default": 5,
+        "description": "Lower fold-enrichment bound of model peaks (-m); default 5"
+      },
+      "modelFoldUpper": {
+        "type": "integer",
+        "default": 50,
+        "description": "Upper fold-enrichment bound of model peaks (-m); default 50"
+      },
+      "bandWidth": {
+        "type": "integer",
+        "default": 300,
+        "description": "Model band width (--bw); default 300"
+      },
+      "qValueCutoff": {
+        "type": "number",
+        "default": 0.05,
+        "description": "q-value cutoff (-q); default 0.05"
+      },
+      "pValueCutoff": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "p-value cutoff (-p); when given, replaces the q-value cutoff"
+      },
+      "keepDuplicates": {
+        "type": "integer",
+        "default": 1,
+        "description": "Duplicates kept per position and strand (--keep-dup N); default 1"
+      },
+      "keepAllDuplicates": {
+        "type": "boolean",
+        "default": false,
+        "description": "Keep all duplicates (--keep-dup all); default false"
+      },
+      "autoKeepDuplicates": {
+        "type": "boolean",
+        "default": false,
+        "description": "Choose the duplicate limit by the binomial rule (--keep-dup auto); default false"
+      },
+      "tagSize": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Tag size (-s); default: mean length of the first 10 treatment reads"
+      },
+      "minLength": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Minimum peak length (--min-length); default the fragment size"
+      },
+      "maxGap": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Maximum gap merged inside a peak (--max-gap); default the tag size"
+      },
+      "smallLocal": {
+        "type": "integer",
+        "default": 1000,
+        "description": "Small local lambda window (--slocal); default 1000, 0 = off"
+      },
+      "largeLocal": {
+        "type": "integer",
+        "default": 10000,
+        "description": "Large local lambda window (--llocal); default 10000, 0 = off"
+      },
+      "noLambda": {
+        "type": "boolean",
+        "default": false,
+        "description": "Use the background lambda only (--nolambda); default false"
+      },
+      "scaleToLarge": {
+        "type": "boolean",
+        "default": false,
+        "description": "Scale the smaller dataset to the larger (--scale-to large); default false"
+      },
+      "foldEnrichmentCutoff": {
+        "type": "number",
+        "default": 1.0,
+        "description": "Minimum fold enrichment (--fe-cutoff); default 1.0"
+      },
+      "includeTrack": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return the pileup, lambda, p and q score tracks; default false"
+      }
+    },
+    "required": [
+      "treatment"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "peaks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "summit": {
+              "type": "integer"
+            },
+            "pileup": {
+              "type": "number"
+            },
+            "foldEnrichment": {
+              "type": "number"
+            },
+            "pValueScore": {
+              "type": "number"
+            },
+            "qValueScore": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "fragmentSize": {
+        "type": "number"
+      },
+      "tagSize": {
+        "type": "integer"
+      },
+      "treatmentTotal": {
+        "type": "integer"
+      },
+      "controlTotal": {
+        "type": "integer"
+      },
+      "alternativeFragmentSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "track": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "treatment": {
+              "type": "number"
+            },
+            "lambda": {
+              "type": "number"
+            },
+            "pValueScore": {
+              "type": "number"
+            },
+            "qValueScore": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "peaks",
+      "fragmentSize",
+      "tagSize",
+      "treatmentTotal",
+      "controlTotal",
+      "alternativeFragmentSizes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "treatment (or control) is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid interval or option"
+    },
+    {
+      "code": 1005,
+      "message": "The fragment-size model cannot be built (fewer than 100 paired peaks); use noModel or fixBimodal"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three identical reads over background (no model, no control)",
+      "input": {
+        "treatment": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036
+          }
+        ],
+        "effectiveGenomeSize": 3000,
+        "noModel": true,
+        "extensionSize": 100,
+        "noLambda": true,
+        "keepAllDuplicates": true
+      },
+      "output": {
+        "peaks": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1100,
+            "summit": 1050,
+            "pileup": 3,
+            "foldEnrichment": 3.6363637447357178,
+            "pValueScore": 5.414899826049805,
+            "qValueScore": 2.373507022857666
+          }
+        ],
+        "fragmentSize": 100,
+        "tagSize": 36,
+        "treatmentTotal": 3,
+        "controlTotal": 0,
+        "alternativeFragmentSizes": [],
+        "track": null
+      }
+    }
+  ]
+}

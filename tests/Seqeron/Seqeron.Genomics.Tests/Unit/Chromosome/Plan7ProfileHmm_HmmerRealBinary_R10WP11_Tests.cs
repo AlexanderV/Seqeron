@@ -126,7 +126,7 @@ public class Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests
         Assert.That(scoreOk, Is.GreaterThanOrEqualTo(EXPECTED_DOM));
     }
 
-    private const int EXPECTED_ENV = 161;
+    private const int EXPECTED_ENV = 163;
     private const int EXPECTED_DOM = 163;
 
     /// <summary>

@@ -73,6 +73,40 @@
       "missingAlleles": {
         "type": "string",
         "default": ".?"
+      },
+      "polarized": {
+        "type": "boolean",
+        "description": "true: ancestral '0' versus the most frequent derived allele; false: major versus second-most frequent allele.",
+        "default": true
+      },
+      "limEhhs": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "EHHS limit; null = limEhh."
+      },
+      "limHaplo": {
+        "type": "integer",
+        "description": "Stop when fewer chromosomes remain.",
+        "default": 2
+      },
+      "limHomoHaplo": {
+        "type": "integer",
+        "description": "Stop when fewer homozygous chromosomes remain (unphased).",
+        "default": 2
+      },
+      "interpolate": {
+        "type": "boolean",
+        "description": "Integrate the piecewise linear curve down to the limit.",
+        "default": true
+      },
+      "lowerEhhsYBound": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower y bound of the integrated EHHS area; null = the EHHS limit."
       }
     },
     "required": [

@@ -3,7 +3,7 @@
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.ClassifyVariantTier`, `OncologyAnalyzer.AnnotateCancerVariants`, `OncologyAnalyzer.GetCOSMICAnnotation`
 - **Stage A verdict:** PASS-WITH-NOTES
-- **Stage B verdict:** PASS
+- **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Stage A — Description
 
@@ -28,14 +28,14 @@ The unit is a qualitative classification, not a numeric formula. Verbatim from t
 ### Edge-case semantics
 - MAF exactly 0.01 ⇒ benign (Tier IV): inclusive cutoff is sourced (1% primary cutoff; Table 7 "≥ 1%"). ✔
 - MAF just below cutoff + cancer association ⇒ Tier III. ✔ (Tier III is rare, in cancer genes, no clinical evidence)
-- Rare + no cancer association ⇒ Tier IV. Sourced from the Figure 2 Tier IV box "No existing published evidence of cancer association." ✔
+- Rare + no cancer association ⇒ Tier IV. Sourced from the Figure 2 Tier IV box "No existing published evidence of cancer association." ✔ **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - Invalid MAF (NaN, <0, >1) and null inputs throwing are API-contract decisions, not guideline content — reasonable.
 
 ### Independent cross-check (numbers / verbatim text)
 The Figure 2 box text and the 1% cutoff sentence were extracted verbatim from the PDF (lines quoted above), independent of the repo's Evidence doc. The tier↔level mapping was independently confirmed by the PMC HTML fetch and by a third-party (jmdjournal/CAP) description. All match the description.
 
 ### Findings / divergences (the NOTES on Stage A)
-**Tier III vs Tier IV discriminator is a documented interpretation, not a verbatim algorithm.** Read literally, **both** Figure 2 boxes (III and IV) say there is *no* convincing published cancer association; the boxes differ on population frequency (III = "not observed at significant frequency", IV = "observed at significant frequency"). The guideline gives no machine-decidable rule; it is a qualitative narrative ("cancer genes...with unknown clinical significance"). The implementation operationalizes this as: *no evidence level + (MAF ≥ 0.01 **OR** no cancer association) ⇒ Tier IV; else Tier III* — i.e. it uses a `HasCancerAssociation` flag (cancer-gene/somatic-DB context) to lift a rare variant out of "benign" into "unknown." This is a **defensible, explicitly-documented reading** (Evidence ASSUMPTION 2; spec §5.4 #2) that correctly captures the population-frequency axis and the spirit of Tier III (rare, cancer-gene context, undetermined significance) vs Tier IV (common, or nothing pointing to cancer). It is not the only possible mapping, hence **PASS-WITH-NOTES** rather than PASS. No biological/mathematical error.
+**Tier III vs Tier IV discriminator is a documented interpretation, not a verbatim algorithm.** Read literally, **both** Figure 2 boxes (III and IV) say there is *no* convincing published cancer association; the boxes differ on population frequency (III = "not observed at significant frequency", IV = "observed at significant frequency"). The guideline gives no machine-decidable rule; it is a qualitative narrative ("cancer genes...with unknown clinical significance"). The implementation operationalizes this as: *no evidence level + (MAF ≥ 0.01 **OR** no cancer association) ⇒ Tier IV; else Tier III* — i.e. it uses a `HasCancerAssociation` flag (cancer-gene/somatic-DB context) to lift a rare variant out of "benign" into "unknown." This is a **defensible, explicitly-documented reading** (Evidence ASSUMPTION 2; spec §5.4 #2) that correctly captures the population-frequency axis and the spirit of Tier III (rare, cancer-gene context, undetermined significance) vs Tier IV (common, or nothing pointing to cancer). It is not the only possible mapping, hence **PASS-WITH-NOTES** rather than PASS. No biological/mathematical error. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 The single numeric constant (1% / 0.01, inclusive) is verbatim-correct. The level→tier mapping is verbatim-correct.
 
@@ -43,7 +43,7 @@ The single numeric constant (1% / 0.01, inclusive) is verbatim-correct. The leve
 
 ### Code path reviewed
 `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs`:
-- `ClassifyVariantTier` (l.1383–1413): validation (NaN/<0/>1 ⇒ `ArgumentOutOfRangeException`); A/B⇒Tier I; C/D⇒Tier II; else `MAF >= 0.01 || !HasCancerAssociation` ⇒ Tier IV; else Tier III.
+- `ClassifyVariantTier` (l.1383–1413): validation (NaN/<0/>1 ⇒ `ArgumentOutOfRangeException`); A/B⇒Tier I; C/D⇒Tier II; else `MAF >= 0.01 || !HasCancerAssociation` ⇒ Tier IV; else Tier III. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - `AnnotateCancerVariants` (l.1424–1436): null-guard; one annotation per input, input order preserved.
 - `GetCOSMICAnnotation` (l.1455–1461): null-guard; `TryGetValue((Gene,ProteinChange))`, returns value or null.
 - `BenignPopulationMafThreshold = 0.01` (l.1267).
@@ -60,7 +60,7 @@ Yes. The cascade is exactly the validated decision rule. The `>=` comparison rea
 | D, 0.0, true | Tier II | Tier II | Fig 2 (Level D) |
 | A, 0.30, false | Tier I | Tier I | Fig 2 (evidence-first) |
 | None, 0.25, true | Tier IV | Tier IV | Table 7 (MAF ≥ 1%) |
-| None, 0.0001, false | Tier IV | Tier IV | Fig 2 Tier IV box (no cancer assoc.) |
+| None, 0.0001, false | Tier IV | Tier IV | Fig 2 Tier IV box (no cancer assoc.) | **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 | None, 0.0001, true | Tier III | Tier III | Fig 2 Tier III box / Table 6 |
 | None, 0.01, true | Tier IV | Tier IV | 1% inclusive cutoff |
 | None, 0.0099, true | Tier III | Tier III | below cutoff, has assoc. |
@@ -92,7 +92,20 @@ File: `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_AnnotateCancerVaria
 None. Code faithfully realises the validated description; tests are sourced and discriminating.
 
 ## Verdict & follow-ups
-- **Stage A:** PASS-WITH-NOTES — level→tier mapping and the 1% inclusive cutoff are verbatim-correct; the Tier III/IV discriminator (`HasCancerAssociation`) is a documented, defensible operationalization of a qualitative guideline, not a verbatim rule (the literal Figure 2 boxes distinguish III/IV by population frequency, with both saying "no convincing cancer association").
+- **Stage A:** PASS-WITH-NOTES — level→tier mapping and the 1% inclusive cutoff are verbatim-correct; the Tier III/IV discriminator (`HasCancerAssociation`) is a documented, defensible operationalization of a qualitative guideline, not a verbatim rule (the literal Figure 2 boxes distinguish III/IV by population frequency, with both saying "no convincing cancer association"). **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - **Stage B:** PASS — implementation matches; tests pin exact sourced values and cover all branches/edges.
 - **Test-quality gate:** PASS.
 - **End-state:** ✅ CLEAN. No code or test change required; algorithm fully functional.
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: FAIL (fixed). Stage B: FAIL (fixed).
+State: fixed** (B22.md F5).
+
+The claim that a rare variant without a cancer association is Tier IV was wrong: an unclassified rare variant was
+reported as benign. Per Li et al. 2017 (Figure 2, Tables 6/7, Tier III section) a variant with no evidence level is
+Tier IV only when MAF ≥ 1%, or when there is reported benign evidence and no cancer association
+(`HasBenignEvidence && !HasCancerAssociation`); otherwise it is Tier III. The row "None, 0.0001, false" is therefore
+Tier III unless benign evidence is supplied. Code now in `OncologyAnalyzer.DriversArtifactsAnnotation.cs`.

@@ -93,7 +93,9 @@ public static partial class ChromosomeAnalyzer
     /// <summary>
     /// Suprachromosomal family (SF) of human alpha satellite, per the Shepelev/Alexandrov
     /// classification (Shepelev et al. 2009, PLOS Genet 5:e1000641; review McNulty &amp; Sullivan
-    /// 2018, PMC6121732). SF1/SF2 are dimeric, SF3 pentameric, SF4 monomeric, SF5 irregular.
+    /// 2018, PMC6121732). SF1/SF2 are dimeric, SF3 pentameric, SF4 monomeric, SF5 irregular. Classes of the older (SF6-SF18) and
+    /// archaic (SF01, SF02) families: Altemose et al. 2022, PMC9233505; Logsdon et al. 2024, PMC11062924. SF18 (Pa, Ta) has no
+    /// member here because no reusable consensus of its classes is published.
     /// </summary>
     public enum SuprachromosomalFamily
     {
@@ -104,7 +106,7 @@ public static partial class ChromosomeAnalyzer
         Sf1OrSf2Dimeric,
         /// <summary>SF3 — pentameric (W1–W5) live family (e.g. HSA1, 11, 17, X).</summary>
         Sf3,
-        /// <summary>SF4 — monomeric, single A-type (M1) class (e.g. acrocentric p-arms, HSA Y).</summary>
+        /// <summary>SF4 — monomeric, single A-type (M1, also called Ga) class (e.g. acrocentric p-arms, HSA Y).</summary>
         Sf4,
         /// <summary>SF5 — irregular A/B (R1·R2) alternation (older "dead" pericentromeric layer).</summary>
         Sf5,
@@ -112,9 +114,34 @@ public static partial class ChromosomeAnalyzer
         Sf1,
         /// <summary>SF2 — dimeric D1·D2 (e.g. HSA2, 4, 8, 9, 13, 14, 15, 18, 20, 21, 22).</summary>
         Sf2,
-        /// <summary>SF6 (HSA22 p-arm HORs) or one of the older monomeric layers, which are closer to SF6 than to SF1–SF5 and
-        /// are not told apart.</summary>
-        Sf6OrOlder
+        /// <summary>SF6 — monomeric Ha class (V1, "yellow-striped" layer in Shepelev et al. 2009; also HORs of the HSA22 p-arm).</summary>
+        Sf6,
+        /// <summary>SF7 — monomeric Ka class.</summary>
+        Sf7,
+        /// <summary>SF8 — dimeric Oa·Na (H1·H2, "olive-green" layer).</summary>
+        Sf8,
+        /// <summary>SF9 — monomeric Ca class (H3, "red" layer).</summary>
+        Sf9,
+        /// <summary>SF10 — monomeric Ba class (H3, "red" layer).</summary>
+        Sf10,
+        /// <summary>SF11 — monomeric Ja class (H3, "red" layer).</summary>
+        Sf11,
+        /// <summary>SF12 — monomeric Aa class (H4, "grey" layer).</summary>
+        Sf12,
+        /// <summary>SF13 — monomeric Ia class (H4, "grey" layer).</summary>
+        Sf13,
+        /// <summary>SF14 — monomeric La class.</summary>
+        Sf14,
+        /// <summary>SF15 — monomeric Fa class.</summary>
+        Sf15,
+        /// <summary>SF16 — monomeric Ea class.</summary>
+        Sf16,
+        /// <summary>SF17 — monomeric Qa class.</summary>
+        Sf17,
+        /// <summary>SF01 — archaic SF1 (J3–J6), intermediate between SF5 and SF1 (e.g. HSA6 live array, HSA3).</summary>
+        Sf01,
+        /// <summary>SF02 — archaic SF2 (D3–D9), intermediate between SF5 and SF2 (e.g. HSA20).</summary>
+        Sf02
     }
 
     /// <summary>
@@ -164,8 +191,8 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Minimum percent identity of a block to its reference consensus to count as an alpha-satellite monomer.
-    /// Calibrated on CHM13v2.0: none of 7611 blocks from random DNA and from the other annotated centromeric sequences
-    /// (HSat1-3, beta and gamma satellite, centromeric transition regions) exceeds 62.3 %.
+    /// Calibrated on CHM13v2.0: none of 7580 blocks from random DNA and from the other annotated centromeric sequences
+    /// (HSat1-3, beta and gamma satellite, centromeric transition regions) exceeds 62.8 %.
     /// </summary>
     private const double MinReferenceIdentityPercent = 65.0;
 
@@ -527,35 +554,41 @@ public static partial class ChromosomeAnalyzer
     public static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadBundledAlphaSatelliteReference() => BundledReference.Value;
 
     /// <summary>
-    /// Loads the bundled family-resolved consensus monomers: J1, J2 (SF1), D2, D1 (SF2), W1-W5 (SF3), M1 (SF4), R2, R1
-    /// (SF5) and SF6, each with its A/B box type. Derived from the CC0 T2T-CHM13v2.0 assembly; derivation and
-    /// validation: see <c>Resources/README.md</c>.
+    /// Loads the bundled family-resolved consensus monomers, each with its A/B box type: J1, J2 (SF1), D2, D1 (SF2), W1-W5
+    /// (SF3), M1, Ga (SF4), R2, R1 (SF5), four classes of SF01, seven of SF02, and Ha (SF6), Ka (SF7), Oa, Na (SF8), Ca (SF9),
+    /// Ba (SF10), Ja (SF11), Aa (SF12), Ia (SF13), La (SF14), Fa (SF15), Ea (SF16), Qa (SF17). Ga and Ha-Qa are the published
+    /// consensus monomers of Altemose et al. 2022 (CC BY 4.0), the others are derived from the CC0 T2T-CHM13v2.0 assembly;
+    /// derivation, licences and validation: see <c>Resources/README.md</c>.
     /// </summary>
-    /// <returns>The thirteen consensus monomers.</returns>
+    /// <returns>The 37 consensus monomers.</returns>
     public static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadSuprachromosomalFamilyReference() => FamilyReference.Value;
 
-    private static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadReferenceResource(string fileName)
+    private static IReadOnlyList<AlphaSatelliteReferenceMonomer> LoadReferenceResource(string fileName) =>
+        ReadReferenceResource(fileName)
+            .Select(r => new AlphaSatelliteReferenceMonomer(
+                r.Name,
+                r.Values["acc"],
+                r.Sequence,
+                Enum.Parse<AlphaSatelliteBoxType>(r.Values["boxtype"]),
+                r.Values.TryGetValue("family", out var family) ? Enum.Parse<SuprachromosomalFamily>(family) : SuprachromosomalFamily.Unknown))
+            .ToList()
+            .AsReadOnly();
+
+    /// <summary>Records of an embedded reference: one header line ">NAME key=value ..." and one sequence line each.</summary>
+    private static IEnumerable<(string Name, Dictionary<string, string> Values, string Sequence)> ReadReferenceResource(string fileName)
     {
         string resourceName = "Seqeron.Genomics.Chromosome.Resources." + fileName;
         using var stream = typeof(ChromosomeAnalyzer).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded alpha-satellite reference not found: {resourceName}");
+            ?? throw new InvalidOperationException($"Embedded satellite reference not found: {resourceName}");
         using var reader = new StreamReader(stream);
-
-        var result = new List<AlphaSatelliteReferenceMonomer>();
         while (reader.ReadLine() is { } header)
         {
-            // One header line ">NAME key=value ..." and one sequence line per record.
             var fields = header[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var values = fields.Skip(1).Select(f => f.Split('=', 2)).ToDictionary(f => f[0], f => f[1]);
-            result.Add(new AlphaSatelliteReferenceMonomer(
+            yield return (
                 fields[0],
-                values["acc"],
-                reader.ReadLine() ?? throw new InvalidOperationException($"{resourceName}: {fields[0]} has no sequence."),
-                Enum.Parse<AlphaSatelliteBoxType>(values["boxtype"]),
-                values.TryGetValue("family", out var family) ? Enum.Parse<SuprachromosomalFamily>(family) : SuprachromosomalFamily.Unknown));
+                fields.Skip(1).Select(f => f.Split('=', 2)).ToDictionary(f => f[0], f => f[1]),
+                reader.ReadLine() ?? throw new InvalidOperationException($"{resourceName}: {fields[0]} has no sequence."));
         }
-
-        return result.AsReadOnly();
     }
 
     /// <summary>
@@ -573,9 +606,9 @@ public static partial class ChromosomeAnalyzer
     /// Sullivan 2018, PMC6121732), so the family is that of the most monomers; a tie gives
     /// <see cref="SuprachromosomalFamily.Unknown"/>. HOR length does not define the family: SF1 HORs have 6, 8, 10 or more
     /// monomers and the SF3 arrays of HSA17 and HSAX have 16 and 12.</para>
-    /// <para>Limits: the archaic SF01/SF02 arrays, intermediate between SF5 and SF1/SF2, are reported as SF5 or as SF1/SF2,
-    /// whichever class prevails; SF7 and older monomeric layers are not told apart from SF6
-    /// (<see cref="SuprachromosomalFamily.Sf6OrOlder"/>).</para>
+    /// <para>Limits: SF01 and SF02 arrays hold monomers of the parental SF5 classes as well, so a piece of a few monomers can
+    /// come out as SF5; an array of two families (SF1/SF01 in the HSA3 centromere) gets the one with more monomers; SF18 has
+    /// no reference monomer. Pass the array of one layer: pericentromeric layers follow each other within tens of kb.</para>
     /// <para>With reference monomers that carry no family (such as <see cref="LoadBundledAlphaSatelliteReference"/>) only
     /// the A/B composition of the HOR unit is available: alternating A and B → SF1 or SF2, which cannot be separated and are
     /// subject to the <c>CHROM-CENT-001</c> limitation policy; three B followed by two A → SF3; anything else fits

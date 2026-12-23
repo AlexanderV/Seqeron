@@ -7,12 +7,12 @@
   "readOnly": true,
   "methodId": "WorkspaceRoot.List",
   "docRef": "Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L294",
-  "description": "List files and directories of the workspace; links are listed but not followed. The reserved directory .seqeron is never listed.",
+  "description": "List files and directories of the workspace; a link encountered while listing is reported but not descended, and the reserved directory is never listed whichever handle addresses the root. The reserved directory .seqeron is never listed.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "directory": { "type": "string", "default": "", "description": "Root-relative directory handle with '/' separators; empty string lists the workspace root." },
-      "recursive": { "type": "boolean", "default": false, "description": "List sub-directories recursively; links are still not followed." }
+      "directory": { "type": "string", "default": "", "description": "Root-relative directory handle with '/' separators; empty string lists the workspace root. A link given here is resolved like any other handle, so the entries of its target are listed." },
+      "recursive": { "type": "boolean", "default": false, "description": "List sub-directories recursively; a link encountered while listing is reported but not descended." }
     },
     "required": []
   },

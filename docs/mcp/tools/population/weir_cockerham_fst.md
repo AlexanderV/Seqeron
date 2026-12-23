@@ -26,6 +26,7 @@ Estimates θ (`fst`), F (`fit`) and f (`fis`) of Weir & Cockerham (1984) from di
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `loci` | object[] | Yes | Per locus: optional `locusId` and `populations`, each `{populationId, genotypes: [[allele1, allele2], …]}`; negative allele = missing |
+| `haploid` | boolean | No | Default false. true: genotypes are `[allele]`; only a, b and theta (hierfstat `wc(diploid=FALSE)`); c, Fit, Fis null |
 
 ## Output Schema
 

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_globplot",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictGlobPlot",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154",
+  "description": "GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three residues",
+      "input": {
+        "sequence": "MKV"
+      },
+      "output": {
+        "scores": [
+          -0.050046144810806506,
+          -0.19308741711759747,
+          -0.19308741711759747
+        ]
+      }
+    }
+  ]
+}

@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-STEMLOOP-001-Evidence.md
 sources:
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 ---
 
 # Evidence: RNA-STEMLOOP-001
@@ -41,8 +41,8 @@ and emits [[rna-dot-bracket-notation|dot-bracket]] structures.
   (UACG/UCCG/UGCG/UUCG), `CUUG`. **~70 %** of 16S-rRNA tetraloops are UUCG/GNRA (Woese 1990);
   **UUCG is the most stable** tetraloop (Antao 1991). **Corrected 2026-11:** the earlier "~3.0 kcal/mol stability bonus for GNRA/UNCG" had no source — NNDB gives *measured total loop energies* for 18
   tetraloops (with closing pair, e.g. CUUCGG +3.7, CCUCGG +2.5), 2 triloops, 4 hexaloops; GNRA has no special entry and only the generic GA first-mismatch bonus (−0.9 kcal/mol).
-- **Pseudoknot detection.** `FindPseudoknots` flags crossing base pairs — pairs (i,j),(k,l) cross when
-  `i < k < j < l` — the same crossing primitive as [[rna-pseudoknot-detection]] (`DetectPseudoknots`, not a sequence-level `FindPseudoknots`). Prediction of
+- **Pseudoknot detection.** Pairs (i,j),(k,l) cross when `i < k < j < l`; in code this is `DetectPseudoknots` on a given pair set
+  ([[rna-pseudoknot-detection]]) — there is no sequence-level `FindPseudoknots`. Prediction of
   pseudoknots from *sequence* is out of scope here (see [[rna-pseudoknot-prediction]]).
 
 ### Authoritative sources
@@ -89,6 +89,9 @@ NNDB hairpin pages and ViennaRNA 2.7.2 (`eval_hairpin.c`, `default.c`: every 'N'
 got +0.45 on top of the measured total; **SL-F2** N-containing mismatches (ViennaRNA N convention); **SL-F3** `CalculateHairpinLoopEnergy` ignored DNA T (`("TTCG",'C','G')` 5.6 → 3.7 = `eval_hp_loop("CUUCGG")`);
 **SL-F4** `CalculateStemEnergy` (MCP `stem_energy`) read case-sensitive U-only keys and trusted `BasePair.Type` (lower-case g·c 0 → −3.26; A·T,A·T 0 → −0.03); **SL-F5** perfect-stem-only simplification → opt-in unbranched stems.
 Numbers: 156 286 perfect-stem candidates (random ACGU 15–60 nt, ACGUN) and 35 155 unbranched optima equal ViennaRNA `eval_structure` (NNDB-precision file) plus NNDB-only terms, 0 mismatches after the fixes.
+
+**Audit iteration 5 (2026-12).** The opt-in unbranched stems now take the special G·U closure into account when choosing the chain
+(e.g. `AGGGGGGGGUCACGGUCAGG`, M = 30: 3.02 → 1.36); brute force over 205 065 stems, no mismatch.
 
 **Defaults:** wobble allowed, `minLoopSize = 3` (steric), `minStemLength = 3` (stability). No source
 contradictions — Wikipedia, Woese 1990, Antao 1991, Heus & Pardi 1991, and NNDB Turner 2004 are

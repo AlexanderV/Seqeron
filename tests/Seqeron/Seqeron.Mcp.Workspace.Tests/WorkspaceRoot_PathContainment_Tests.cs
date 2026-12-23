@@ -434,6 +434,334 @@ public class WorkspaceRoot_PathContainment_Tests
 
     #endregion
 
+    #region Reserved directory on the canonical form (M36; defect D1 / Stage-A note A1)
+
+    // M36 - the reserved directory is reserved on the CANONICAL path, so no link that resolves back to the root
+    // makes it addressable. CWE-22 mitigation order: "Inputs should be decoded and canonicalized ... before being
+    // validated (CWE-180)"; INV-15 says ".seqeron is not addressable by any handle (read, write, list)".
+    // Reachable before the fix through 'a/up_to_root -> ..' (relative) and through an absolute link to the root.
+    [TestCase("a/up_to_root")]
+    [TestCase("selfroot")]
+    public void ReservedDirectory_ThroughALinkThatResolvesToTheRoot_IsStillNotAddressable(string viaLink)
+    {
+        Directory.CreateDirectory(Path.Combine(_tree.Root, ".seqeron"));
+        string logFile = Path.Combine(_tree.Root, ".seqeron", "provenance.jsonl");
+        File.WriteAllText(logFile, "{\"genuine\":1}\n");
+        File.CreateSymbolicLink(Path.Combine(_tree.Root, "selfroot"), _tree.Root);   // absolute link to the root itself
+        string handle = viaLink + "/.seqeron/provenance.jsonl";
+
+        var read = Assert.Throws<WorkspaceException>(() => _root.OpenRead(handle).Dispose());
+        var write = Assert.Throws<WorkspaceException>(() => _root.Write(handle, "{\"forged\":1}\n"u8, overwrite: true));
+        var describe = Assert.Throws<WorkspaceException>(() => _root.Describe(handle));
+        IReadOnlyList<FileEntry> listed = _root.List(viaLink);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate(handle), Is.EqualTo(PathViolation.ReservedPath),
+                "INV-15 / CWE-180: the reserved-path rule is decided on the canonical form, after every link is followed");
+            Assert.That(read!.Violation, Is.EqualTo(PathViolation.ReservedPath), "the provenance log is not readable through a link");
+            Assert.That(write!.Violation, Is.EqualTo(PathViolation.ReservedPath), "the provenance log is not forgeable through a link (DEC-5)");
+            Assert.That(describe!.Violation, Is.EqualTo(PathViolation.ReservedPath), "the provenance log is not describable through a link");
+            Assert.That(File.ReadAllText(logFile), Is.EqualTo("{\"genuine\":1}\n"), "the log on disk is untouched");
+            Assert.That(listed.Any(e => e.Path.EndsWith(".seqeron", StringComparison.OrdinalIgnoreCase)), Is.False,
+                "INV-15: a directory that canonicalizes to the root never lists the reserved directory");
+        });
+    }
+
+    // M36 / M12 - the accept rule of M12 is unchanged for ordinary files: a link to '..' that lands on the root stays usable
+    [Test]
+    public void ReservedPathOnCanonicalForm_DoesNotAffectOrdinaryFilesThroughTheSameLink()
+    {
+        File.CreateSymbolicLink(Path.Combine(_tree.Root, "selfroot"), _tree.Root);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate("a/up_to_root/a/b.txt"), Is.EqualTo(PathViolation.None), "M12: the canonical path is inside the root");
+            Assert.That(_root.Validate("selfroot/a/b.txt"), Is.EqualTo(PathViolation.None), "an absolute link to the root is inside the root");
+            Assert.That(_root.List("a/up_to_root").Select(e => e.Path), Does.Contain("a/up_to_root/a"), "ordinary entries are still listed");
+        });
+    }
+
+    #endregion
+
+    #region Non-regular files (M37; defect D4)
+
+    // M37 - a FIFO inside the root is refused as "not a regular file" instead of blocking the tool call for ever.
+    // open(2) on a FIFO blocks until the other end is opened, and MCP Cancellation says a server SHOULD "Stop processing
+    // the cancelled request" and "Implementations SHOULD always enforce a maximum timeout", neither of which can reach a
+    // blocking synchronous open. CWE-22's accept-known-good mitigation argues for a known-good file *type*.
+    [Test, Platform("Unix")]
+    public void Describe_OfAFifo_IsRefusedPromptly_NotBlocked()
+    {
+        string fifo = Path.Combine(_tree.Root, "pipe.fifo");
+        PosixFileKinds.MakeFifo(fifo);
+        WorkspaceException? failure = null;
+
+        Task probe = Task.Run(() =>
+        {
+            try { _root.Describe("pipe.fifo"); }
+            catch (WorkspaceException e) { failure = e; }
+        });
+        bool finished = probe.Wait(TimeSpan.FromSeconds(10));
+        if (!finished) new FileStream(fifo, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose();  // release the blocked open
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(finished, Is.True, "D4: Describe must not block on a FIFO (open(2) waits for a writer for ever)");
+            Assert.That(failure, Is.Not.Null, "a non-regular file is refused");
+            Assert.That(failure!.Error, Is.EqualTo(WorkspaceError.NotRegularFile), "the handle names something that is not a regular file");
+            Assert.That(failure.Message, Does.Not.Contain(_tree.Base), "INV-14: no absolute path in the message");
+        });
+    }
+
+    // M37 - the same for a write onto an existing FIFO (open with O_CREAT|O_TRUNC blocks there as well)
+    [Test, Platform("Unix")]
+    public void Write_OntoAFifo_IsRefusedPromptly_NotBlocked()
+    {
+        string fifo = Path.Combine(_tree.Root, "pipe2.fifo");
+        PosixFileKinds.MakeFifo(fifo);
+        WorkspaceException? failure = null;
+
+        Task probe = Task.Run(() =>
+        {
+            try { _root.Write("pipe2.fifo", "abc"u8, overwrite: true); }
+            catch (WorkspaceException e) { failure = e; }
+        });
+        bool finished = probe.Wait(TimeSpan.FromSeconds(10));
+        if (!finished) new FileStream(fifo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Dispose();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(finished, Is.True, "D4: Write must not block on a FIFO");
+            Assert.That(failure, Is.Not.Null, "a non-regular target is refused");
+            Assert.That(failure!.Error, Is.EqualTo(WorkspaceError.NotRegularFile), "overwrite never writes into a pipe, socket or device node");
+        });
+    }
+
+    // M37 - listing a directory that holds a FIFO never opens it, so the entry is reported without blocking
+    [Test, Platform("Unix")]
+    public void List_WithAFifoEntry_DoesNotBlock()
+    {
+        PosixFileKinds.MakeFifo(Path.Combine(_tree.Root, "pipe3.fifo"));
+
+        Task<IReadOnlyList<FileEntry>> probe = Task.Run(() => _root.List(""));
+
+        Assert.That(probe.Wait(TimeSpan.FromSeconds(10)), Is.True, "List only reads directory entries, it never opens them");
+        Assert.That(probe.Result.Select(e => e.Path), Does.Contain("pipe3.fifo"), "the entry is reported");
+    }
+
+    // M37 - Describe accepts a CancellationToken and honours it, so notifications/cancelled and job_cancel can stop a long hash
+    // (MCP Cancellation: "Stop processing the cancelled request"; C# SDK: "Pass this token through to any async operations")
+    [Test]
+    public void Describe_WithACancelledToken_StopsHashing()
+    {
+        _root.Write("big.bin", new byte[1_048_576]);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => _root.Describe("big.bin", cts.Token),
+            "MCP Cancellation: a cancelled request stops processing");
+        Assert.Throws<OperationCanceledException>(() => _root.Write("big2.bin", "abc"u8, overwrite: false, cts.Token),
+            "a cancelled write does not start");
+    }
+
+    #endregion
+
+    #region Failed write leaves nothing behind (S11; defect D6)
+
+    // S11 - a write that fails after the parent directories were created removes them again: TestSpec M14 promises
+    // "nothing created on disk" for a refused write, and section 4.1 step 5 describes Write as refusing cleanly.
+    [Test]
+    public void Write_ThatFailsAfterCreatingParents_RemovesThem()
+    {
+        string handle = "p1/p2/p3/" + new string('z', 300);   // > NAME_MAX (255 bytes), so the file cannot be created
+        List<string> before = ScratchDirectory.Snapshot(_tree.Base);
+
+        var ex = Assert.Throws<WorkspaceException>(() => _root.Write(handle, "abc"u8));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Error, Is.EqualTo(WorkspaceError.NotFound), "the file cannot be written");
+            Assert.That(Directory.Exists(Path.Combine(_tree.Root, "p1")), Is.False, "D6: the directories this call created are removed again");
+            Assert.That(ScratchDirectory.Snapshot(_tree.Base), Is.EqualTo(before), "the file system is unchanged after a failed write");
+        });
+    }
+
+    // S11 - directories that already existed are kept: only what this call created is removed
+    [Test]
+    public void Write_ThatFails_KeepsPreExistingDirectories()
+    {
+        Directory.CreateDirectory(Path.Combine(_tree.Root, "keep", "me"));
+
+        Assert.Throws<WorkspaceException>(() => _root.Write("keep/me/sub/" + new string('z', 300), "abc"u8));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Directory.Exists(Path.Combine(_tree.Root, "keep", "me")), Is.True, "pre-existing directories are not removed");
+            Assert.That(Directory.Exists(Path.Combine(_tree.Root, "keep", "me", "sub")), Is.False, "the directory this call created is removed");
+        });
+    }
+
+    #endregion
+
+    #region List through a link handle (S13; defect D8)
+
+    // S13 - a link *encountered while listing* is reported and not descended; a link passed as the directory handle is
+    // resolved like any other handle (canonicalize, then compare - CWE-22/CWE-180), so its target is listed.
+    [Test]
+    public void List_OnALinkHandle_ResolvesIt_WhileLinksInsideAreNotDescended()
+    {
+        IReadOnlyList<FileEntry> throughHandle = _root.List("link_in");
+        IReadOnlyList<FileEntry> fromRoot = _root.List("", recursive: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(throughHandle.Select(e => e.Path), Does.Contain("link_in/b.txt"),
+                "a link given as the directory handle is resolved like any other handle (algorithm doc 5.2)");
+            Assert.That(fromRoot.Select(e => e.Path), Does.Contain("link_in"), "the same link is reported as an entry when encountered");
+            Assert.That(fromRoot.Any(e => e.Path.StartsWith("link_in/", StringComparison.Ordinal)), Is.False,
+                "a link encountered while listing is not descended, so a recursive listing cannot be steered out of the root");
+            Assert.That(_root.List("link_in").All(e => ScratchDirectory.IsInside(CanonicalRoot, ScratchDirectory.Canonical(_root.Resolve(e.Path)))), Is.True,
+                "INV-1 still holds for every entry reached through the link handle");
+        });
+    }
+
+    #endregion
+
+    #region Lone surrogates in a handle (M39; defect D3)
+
+    // M39 - a handle can never carry an unpaired surrogate, so a FileHandle.Path can never reach the RFC 8785
+    // canonicaliser with invalid Unicode in it (RFC 8785 3.2.2.2 "lone surrogates ... MUST cause a compliant JCS
+    // implementation to terminate"; INV-11 depends on every input path). The code is IllegalCharacter, the same
+    // rule 6d that rejects the other characters that cannot be part of a portable name.
+    [TestCase("loneHighInName")]
+    [TestCase("loneLowInName")]
+    [TestCase("loneHighSegment")]
+    [TestCase("loneHighInSubdirectory")]
+    public void Validate_HandleWithALoneSurrogate_IsIllegalCharacter(string caseId)
+    {
+        string handle = caseId switch
+        {
+            "loneHighInName" => "x\uD800.txt",
+            "loneLowInName" => "x\uDC00.txt",
+            "loneHighSegment" => "\uD800",
+            "loneHighInSubdirectory" => "a/\uDBFFb.txt",
+            _ => throw new ArgumentOutOfRangeException(nameof(caseId)),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate(handle), Is.EqualTo(PathViolation.IllegalCharacter),
+                "D3: an unpaired surrogate is not a valid name character (RFC 8785 3.2.2.2 / INV-11)");
+            Assert.That(Assert.Throws<WorkspaceException>(() => _root.Write(handle, "abc"u8))!.Violation,
+                Is.EqualTo(PathViolation.IllegalCharacter), "and no file with such a name is ever created");
+        });
+    }
+
+    // M39 - a valid surrogate pair in a name is still accepted and addresses its file
+    [Test]
+    public void Validate_HandleWithAValidSurrogatePair_IsAccepted()
+    {
+        const string handle = "\U0001F600.txt";
+
+        FileHandle written = _root.Write(handle, "abc"u8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate(handle), Is.EqualTo(PathViolation.None), "a paired surrogate is valid Unicode and a valid file name");
+            Assert.That(written.Sha256, Is.EqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "FIPS 180-4 'abc'");
+        });
+    }
+
+    #endregion
+
+    #region Stage-A edge cases without a test (S14)
+
+    // S14 / A3 - a bare segment of three or more periods. Microsoft documents that "A segment of three or more periods
+    // isn't normalized and is actually a valid file/directory name", but the same page also says "Do not end a file or
+    // directory name with a space or a period", and rule 6e implements the latter, so '...' is rejected on every OS.
+    [TestCase("...")]
+    [TestCase("....")]
+    [TestCase("a/...")]
+    public void Validate_BareDotRun_IsTrailingDotOrSpace(string handle)
+    {
+        Assert.That(_root.Validate(handle), Is.EqualTo(PathViolation.TrailingDotOrSpace),
+            "Microsoft naming rules: a name must not end with a period (portability of the workspace across platforms)");
+    }
+
+    // S14 / A3 - a segment that only *starts* with periods is accepted ("it is acceptable to specify a period as the first character")
+    [TestCase("...x")]
+    [TestCase(".hidden")]
+    public void Validate_LeadingDotRun_IsAccepted(string handle)
+    {
+        Assert.That(_root.Validate(handle), Is.EqualTo(PathViolation.None),
+            "Microsoft naming rules: 'it is acceptable to specify a period as the first character of a name'");
+    }
+
+    // S14 / L1 - a hard link inside the root to a file outside it is read through its handle: the helper judges symbolic
+    // links, not inode identity (the scope of CWE-59). This pins the documented limitation, it does not endorse it.
+    [Test, Platform("Unix")]
+    public void HardLinkToAFileOutsideTheRoot_IsReadThroughItsHandle_LimitationL1()
+    {
+        Directory.CreateDirectory(_tree.Outside);
+        string target = Path.Combine(_tree.Outside, "secret.txt");
+        File.WriteAllBytes(target, "abc"u8.ToArray());
+        PosixFileKinds.MakeHardLink(target, Path.Combine(_tree.Root, "hard.txt"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate("hard.txt"), Is.EqualTo(PathViolation.None),
+                "L1: a hard link is indistinguishable from an ordinary file by path inspection");
+            Assert.That(_root.Describe("hard.txt").Sha256, Is.EqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+                "L1: the content of the shared inode is read (FIPS 180-4 'abc'); keeping hard links out of a workspace is the operator's duty");
+        });
+    }
+
+    // S14 - lengths are not part of the handle grammar: POSIX leaves {NAME_MAX} and {PATH_MAX} implementation-defined,
+    // so neither a 300-byte component nor a 5,000-byte path is a *lexical* violation; a component above the file
+    // system's NAME_MAX is refused by the file system at create time instead (WorkspaceError.NotFound).
+    [Test]
+    public void ComponentAndPathLength_AreNotPartOfTheGrammar()
+    {
+        string longComponent = new('n', 300);
+        string longPath = string.Join('/', Enumerable.Repeat("dddddddddddddddddddddddddddddddd", 160)) + "/f.txt";   // > 4,096 bytes
+
+        var tooLong = Assert.Throws<WorkspaceException>(() => _root.Write(longComponent, "abc"u8));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Validate(longComponent), Is.EqualTo(PathViolation.None), "no portable component-length rule is part of the grammar");
+            Assert.That(_root.Validate(longPath), Is.EqualTo(PathViolation.None), "no portable path-length rule is part of the grammar");
+            Assert.That(tooLong!.Error, Is.EqualTo(WorkspaceError.NotFound), "a component above NAME_MAX is refused by the file system");
+        });
+    }
+
+    // S14 - handles are never normalized (INV-3), so the NFC and the NFD spelling of the same name address two files,
+    // and two handles differing only in case address two files on a case-sensitive file system.
+    [Test]
+    public void NfcAndNfd_AndCaseDifferingHandles_AddressDistinctFiles()
+    {
+        const string nfc = "caf\u00e9.txt";          // é as U+00E9
+        const string nfd = "cafe\u0301.txt";         // e + U+0301
+
+        FileHandle a = _root.Write(nfc, "abc"u8);
+        FileHandle b = _root.Write(nfd, "abd"u8);
+        FileHandle lower = _root.Write("case.txt", "abc"u8);
+        FileHandle upper = _root.Write("CASE.txt", "abd"u8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_root.Describe(nfc).Sha256, Is.EqualTo(a.Sha256), "INV-3: no Unicode normalization, the NFC handle keeps its own file");
+            Assert.That(_root.Describe(nfd).Sha256, Is.EqualTo(b.Sha256), "the NFD handle addresses a second, different file");
+            Assert.That(a.Sha256, Is.Not.EqualTo(b.Sha256), "the two files hold different bytes");
+            Assert.That(_root.Describe("case.txt").Sha256, Is.EqualTo(lower.Sha256), "POSIX handles are case-sensitive");
+            Assert.That(_root.Describe("CASE.txt").Sha256, Is.EqualTo(upper.Sha256),
+                "a case-differing handle is a second file here; Microsoft 'Do not assume case sensitivity' means a workspace is not portable in this respect");
+        });
+    }
+
+    #endregion
+
     #region Totality (INV-2)
 
     // S3 - Validate never throws; agrees with Resolve (None iff Resolve succeeds); seeded fuzz incl. NUL, lone surrogates, 100,000 chars

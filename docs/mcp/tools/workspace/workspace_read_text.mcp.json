@@ -27,9 +27,10 @@
     "required": ["handle", "size", "text", "truncated"]
   },
   "errors": [
-    { "code": 1001, "message": "maxBytes must be between 1 and 1048576." },
+    { "code": 1001, "message": "maxBytes must be between 1 and 1048576 (the default is 65536)." },
     { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
-    { "code": 1001, "message": "No file at '<handle>'." }
+    { "code": 1001, "message": "No file at '<handle>'." },
+    { "code": 1001, "message": "'<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle)." }
   ],
   "examples": [
     {

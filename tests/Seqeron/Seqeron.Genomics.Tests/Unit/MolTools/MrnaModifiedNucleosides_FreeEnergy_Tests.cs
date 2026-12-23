@@ -5,8 +5,9 @@
 // Oracle:   tools/review/oracles/B32/mrna_modnuc_oracle.py (ViennaRNA 2.8.0 modified-base engine + NNDB hand rule) -> TestData/MrnaModNuc/mrna_modnuc_oracle.jsonl.gz
 // Source: Hudson GA, Bloomingdale RJ, Znosko BM (2013). RNA 19:1474. https://doi.org/10.1261/rna.039610.113
 //         ViennaRNA 2.8.0 (sc_cb_mod.c, modified-base soft constraints). https://pypi.org/project/ViennaRNA/2.8.0/
-// Note: the oracle uses the engine's constrained-MFE path as structure-energy truth (Evidence F1) and excludes the hairpin/interior-loop
-//       terminal charge of the engine from equality tests (Evidence F2, assumption A3).
+// Note: the oracle uses the engine's constrained-MFE path as structure-energy truth (Evidence F1). The terminal Psi-A term (0.31 instead of 0.45)
+//       is charged at every helix end the engine charges it at, hairpin and interior-loop closing pairs included (U8 check F-MODNUC-1);
+//       a single-nucleotide bulge is a stack of the two pairs (NNDB, ViennaRNA 2.8.0).
 
 using System.Text.Json;
 using Seqeron.Genomics.Analysis;
@@ -61,9 +62,9 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
 
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(3));
 
-        Assert.That(r.Delta, Is.EqualTo(-2.47).Within(1e-9), "Hudson 2013 Table 3 replaces two Turner stacks (hand_nndb_exml)");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9), "oracle hand rule");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna") + 1e-9),
+        Assert.That(r.Delta, Is.EqualTo(-2.47).Within(1e-9), "Hudson 2013 Table 3 replaces two Turner stacks (hand_nndb_all)");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_all")).Within(1e-9), "oracle hand rule");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna_all") + 1e-9),
             "ViennaRNA 2.8.0 modified-base engine (-2.50) within the stack-rounding difference");
         Assert.That(r.ReplacedStacks, Is.EqualTo(2), "two stacks contain the Psi-A pair");
         Assert.That(r.ReplacedTerminals, Is.EqualTo(0), "the pair is internal");
@@ -79,10 +80,10 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(site));
 
         Assert.That(r.Delta, Is.EqualTo(expected).Within(1e-9), "Hudson 2013 Table 3 doublet read from the lower strand");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna") + 1e-9), "ViennaRNA 2.8.0");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna_all") + 1e-9), "ViennaRNA 2.8.0");
     }
 
-    // M8 - all structure rows whose engine rule equals the exterior/multiloop rule
+    // M8 - all structure rows (67: 33 hand-designed + 34 added by the independent check: bulges, interior loops, 24 seeded random MFE structures)
     [TestCaseSource(nameof(ComparableRows))]
     public void CalculateFreeEnergy_OracleStructureRows_MatchHandRuleAndEngine(JsonElement row)
     {
@@ -90,17 +91,17 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
 
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(seq, db, Rows.PsiMods(row));
 
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9), "hand_nndb_exml: Table 3 stack - NNDB stack (+ 0.31 - 0.45 at helix ends)");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna") + 1e-9),
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_all")).Within(1e-9), "hand_nndb_all: Table 3 stack - NNDB stack (+ 0.31 - 0.45 at every helix end)");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna_all") + 1e-9),
             "ViennaRNA 2.8.0 constrained-MFE energy difference; tolerance = sum |Vienna stack - NNDB stack|");
         Assert.That(r.ReplacedStacks, Is.EqualTo(row.GetProperty("n_stack").GetInt32()), "replaced stack count");
-        Assert.That(r.ReplacedTerminals, Is.EqualTo(row.GetProperty("n_term").GetInt32()), "replaced terminal count");
+        Assert.That(r.ReplacedTerminals, Is.EqualTo(row.GetProperty("n_term_all").GetInt32()), "replaced terminal count");
     }
 
     [Test]
-    public void OracleCorpus_HasThirtyThreeStructureRows_AndEightMfeRows()
+    public void OracleCorpus_HasSixtySevenStructureRows_AndEightMfeRows()
     {
-        Assert.That(Rows.OfKind("structure"), Has.Count.EqualTo(33));
+        Assert.That(Rows.OfKind("structure"), Has.Count.EqualTo(67));
         Assert.That(Rows.OfKind("mfe"), Has.Count.EqualTo(8));
     }
 
@@ -141,23 +142,39 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
         Assert.That(r.ReplacedTerminals, Is.EqualTo(1), "only the multiloop branch end 17 is closed by a Psi-A pair");
     }
 
-    // S6 / A3 - hairpin/interior-loop closing Psi-A: the engine also charges the terminal term (-1.28, -0.29), NNDB does not (-1.05, -0.09)
-    [TestCase("GCGUGAAAACGC", "((((....))))", 3, -1.05, -1.28)]
-    [TestCase("GGCAAUGCGAAAGCAAAGCC", "(((..(((....)))..)))", 5, -0.09, -0.29)]
-    public void CalculateFreeEnergy_EngineTerminalRuleDeviation_FollowsNndbNotEngine(string seq, string db, int site, double nndb, double engine)
+    // S6 (revised by the U8 check, F-MODNUC-1) - hairpin / interior-loop closing Psi-A: the Turner model of the repository charges the AU end term there
+    // (interior loops, bulges > 1, triloops) and ViennaRNA 2.8.0 replaces it by 0.31: Delta follows the engine (-1.28, -0.29) within the stack rounding
+    [TestCase("GCGUGAAAACGC", "((((....))))", 3, -1.19, -1.28)]
+    [TestCase("GGCAAUGCGAAAGCAAAGCC", "(((..(((....)))..)))", 5, -0.23, -0.29)]
+    public void CalculateFreeEnergy_HairpinAndInteriorLoopClosingPsiA_ChargesTerminalTerm(string seq, string db, int site, double nndb, double engine)
     {
         var row = StructureRow(seq, site);
 
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(seq, db, Rows.PsiMods(site));
 
-        Assert.That(row.GetProperty("engine_rule_equals_exml_rule").GetBoolean(), Is.False, "documented deviation rows (Evidence F2)");
         Assert.That(Rows.Num(row, "dE_engine"), Is.EqualTo(engine).Within(1e-9), "oracle engine value");
-        Assert.That(r.Delta, Is.EqualTo(nndb).Within(1e-9), "A3: no terminal term at hairpin / interior-loop closing pairs (NNDB)");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9));
-        Assert.That(r.ReplacedTerminals, Is.EqualTo(0));
+        Assert.That(r.Delta, Is.EqualTo(nndb).Within(1e-9), "hand: Table 3 stack - NNDB stack + (0.31 - 0.45) at the loop-closing Psi-A pair");
+        Assert.That(r.Delta, Is.EqualTo(engine).Within(Rows.Num(row, "tol_nndb_vs_vienna_all") + 1e-9), "ViennaRNA 2.8.0 modified-base engine");
+        Assert.That(r.ReplacedTerminals, Is.EqualTo(1), "the loop-closing pair is a helix end");
     }
 
-    #endregion
+    // U8 F-MODNUC-2 - a single-nucleotide bulge is the stack of the two pairs (NNDB bulge-1 rule; ViennaRNA replaces it for Psi too)
+    [TestCase("GGCAUACGAAAGUAGCC", "(((.(((....))))))", 4, -1.46, -1.47)]
+    [TestCase("GGCAUACGAAAGUAGCC", "(((.(((....))))))", 12, -1.82, -1.89)]
+    [TestCase("GGCUACGAAAGUAAGCC", "((((((....))).)))", 11, -1.82, -1.89)]
+    public void CalculateFreeEnergy_SingleNucleotideBulge_ReplacesStackAcrossTheBulge(string seq, string db, int site, double nndb, double engine)
+    {
+        var row = StructureRow(seq, site);
+
+        var r = MrnaModifiedNucleosides.CalculateFreeEnergy(seq, db, Rows.PsiMods(site));
+
+        Assert.That(Rows.Num(row, "dE_engine"), Is.EqualTo(engine).Within(1e-9), "oracle engine value");
+        Assert.That(r.Delta, Is.EqualTo(nndb).Within(1e-9), "Table 3 - NNDB for the two stacks, one of them across the 1-nt bulge");
+        Assert.That(r.ReplacedStacks, Is.EqualTo(2));
+        Assert.That(r.ReplacedTerminals, Is.EqualTo(0), "a single-nucleotide bulge has no AU end term");
+    }
+
+        #endregion
 
     #region Un-parameterised contexts and empty list (M12, M13)
 
@@ -170,7 +187,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(StemWithTwoU, HairpinDb, Rows.PsiMods(3, 4, 15));
 
         Assert.That(r.Delta, Is.EqualTo(-0.23).Within(1e-9), "oracle row [3,4,15]; the Psi-Psi stack contributes 0 (E8.2)");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9));
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_all")).Within(1e-9));
         Assert.That(r.ReplacedStacks, Is.EqualTo(2), "stacks 1-16/2-15 and 4-13/5-12 are parameterised");
         Assert.That(r.UnparameterisedStacks, Is.EqualTo(2), "stacks 2-15/3-14 and 3-14/4-13 hold two adjacent Psi-A pairs: no value in Table 3");
     }
@@ -236,7 +253,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
 
         var r = MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods);
 
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9), "oracle all-U row");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_all")).Within(1e-9), "oracle all-U row");
         Assert.That(r.Delta, Is.EqualTo(-1.14).Within(1e-9));
     }
 
@@ -266,7 +283,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
             new NucleosideModification(13, ModifiedNucleoside.N1MethylPseudouridine),
         };
 
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), Throws.TypeOf<NotSupportedException>());
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), NUnit.Framework.Throws.TypeOf<NotSupportedException>());
     }
 
     // S3 - m1Psi + m5C list from Substitute is accepted by the representation and refused by the thermodynamics
@@ -276,8 +293,8 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
         var mods = MrnaModifiedNucleosides.Substitute(Hairpin, ModifiedNucleoside.N1MethylPseudouridine)
             .Concat(MrnaModifiedNucleosides.Substitute(Hairpin, ModifiedNucleoside.FiveMethylcytidine)).ToList();
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.Nothing, "Andries 2015: m1Psi + m5C");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), Throws.TypeOf<NotSupportedException>(), "A7");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.Nothing, "Andries 2015: m1Psi + m5C");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), NUnit.Framework.Throws.TypeOf<NotSupportedException>(), "A7");
     }
 
     // M17 - EvaluateMfeStructure refuses as well
@@ -285,7 +302,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     public void EvaluateMfeStructure_UnsupportedModification_ThrowsNotSupported()
     {
         Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, [new NucleosideModification(3, ModifiedNucleoside.N1MethylPseudouridine)]),
-            Throws.TypeOf<NotSupportedException>(), "A7");
+            NUnit.Framework.Throws.TypeOf<NotSupportedException>(), "A7");
     }
 
     // M18 / A4 - only 310.15 K
@@ -295,7 +312,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     public void CalculateFreeEnergy_OtherTemperature_Throws(double temperature)
     {
         Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(3), temperature),
-            Throws.TypeOf<ArgumentOutOfRangeException>(), "A4: Table 3 is a 37 C table");
+            NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "A4: Table 3 is a 37 C table");
     }
 
     [Test]
@@ -317,15 +334,16 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     {
         string seq = Rows.Str(row, "seq");
         var mods = Rows.PsiMods(row);
-        double tol = Rows.Num(row, "tol_nndb_vs_vienna");
+        double tol = Rows.Num(row, "tol_nndb_vs_vienna_all");
         string db = RnaSecondaryStructure.CalculateMfeStructure(seq).DotBracket;
 
         var r = MrnaModifiedNucleosides.EvaluateMfeStructure(seq, mods);
         var direct = MrnaModifiedNucleosides.CalculateFreeEnergy(seq, db, mods);
 
         Assert.That(r.Modified, Is.EqualTo(direct.Modified).Within(1e-9), "structure = RnaSecondaryStructure.CalculateMfeStructure(seq).DotBracket");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9), "hand_nndb_exml");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_unmodstruct_engine")).Within(tol + 1e-9), "engine, unmodified MFE structure");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_all")).Within(1e-9), "hand_nndb_all");
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_unmodstruct_engine")).Within(Rows.Num(row, "tol_nndb_vs_vienna_all") + 1e-9),
+            "ViennaRNA 2.8.0 modified-base engine, energy of the unmodified-MFE structure (TestSpec S1)");
         Assert.That(r.Modified, Is.GreaterThanOrEqualTo(Rows.Num(row, "mfe_mod_engine") - tol - 1e-9),
             "INV-8: the energy of the unmodified-MFE structure under Psi is an upper bound of the modified MFE");
     }
@@ -370,19 +388,19 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     [Test]
     public void CalculateFreeEnergy_NullArguments_ThrowArgumentNull()
     {
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(null!, HairpinDb, []), Throws.TypeOf<ArgumentNullException>(), "rna");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, null!, []), Throws.TypeOf<ArgumentNullException>(), "dot-bracket");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, null!), Throws.TypeOf<ArgumentNullException>(), "modifications");
-        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(null!, []), Throws.TypeOf<ArgumentNullException>(), "mfe rna");
-        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, null!), Throws.TypeOf<ArgumentNullException>(), "mfe modifications");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(null!, HairpinDb, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "rna");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "dot-bracket");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "modifications");
+        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "mfe rna");
+        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "mfe modifications");
     }
 
     // M16 - validation is applied before any energy is computed
     [Test]
     public void CalculateFreeEnergy_PsiOnNonUridine_Throws()
     {
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(0)), Throws.InstanceOf<ArgumentException>(), "position 0 is G");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(99)), Throws.TypeOf<ArgumentOutOfRangeException>(), "out of range");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(0)), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "position 0 is G");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(99)), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "out of range");
     }
 
     // C2 / INV-9 - strand symmetry on the palindromic stem GUAUACG-GAAA-CGUAUAC: Psi 1 (5' strand) and Psi 13 (3' strand), Psi 3 and Psi 15

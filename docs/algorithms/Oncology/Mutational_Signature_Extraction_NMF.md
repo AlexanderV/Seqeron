@@ -161,6 +161,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `seed` | `int` | `42` | RNG seed (base seed for the derived per-run sequence in `SelectRank`) | any |
 | `minRank`,`maxRank` | `int` | required (`SelectRank`) | Candidate-rank range | 1 ≤ minRank ≤ maxRank ≤ channels |
 | `runs` | `int` | `20` (`SelectRank`; SigProfilerExtractor uses 100) | NMF replicates per candidate rank | ≥ 2 (≥ 1 when maxRank = 1) |
+| `stream` | `RandomStream` | `DotNet` (`SelectRank`) | Random stream of resampling and starts; `NumPyPcg64Dxsm` = SigProfilerExtractor | seed ≥ 0 for a NumPy stream |
 | `resample`, `combinedStability`, `normalization` | `bool`, `double`, `NmfMatrixNormalization` | `true`, `1.0`, `GaussianMixture` (`SelectRank`) | SigProfilerExtractor `resample`, `combined_stability`, `matrix_normalization` | combined ∈ [0, 2] |
 | `stabilityThreshold` | `double` | `0.80` (`SelectRank`) | Min acceptable average stability | [0, 1] |
 | `minStability` | `double` | `0.20` (`SelectRank`) | Min acceptable per-signature stability | [0, 1] |
@@ -262,13 +263,15 @@ the repository suffix tree is not applicable.
 - Brunet (2004) consensus matrix + cophenetic correlation coefficient (R `hclust` average linkage), reported as a diagnostic [6].
 - Per-signature silhouette stability and the SigProfiler 0.80/0.20 stability + reconstruction-error rank rule [5][7].
 - Cosine-similarity matching of extracted signatures to a caller-supplied reference set [5].
+- SigProfilerExtractor `get_normalization_cutoff` with scikit-learn's two-component `GaussianMixture` (k-means++ start, `RandomState`);
+  the random state is `SeedSequence(seed).generate_state(1)[0]` as in the reference, for every stream.
 
 **Deviations from the reference tools (declared):**
 
-- Random streams (NumPy PCG64DXSM, scikit-learn GMM k-means start) differ from .NET `Random`, so individual replicate
-  draws differ from a SigProfilerExtractor run; every deterministic component is locked to the reference separately.
-- The GMM normalisation cutoff uses the optimal one-dimensional two-means split as EM start (scikit-learn uses
-  k-means++ restarts); cutoffs agree within 1 on the test data (truncation).
+- The default random stream is .NET `Random`, so replicate draws differ from a SigProfilerExtractor run.
+  `stream: RandomStream.NumPyPcg64Dxsm` gives the resampled catalogs, the W and H starts and the clustering start centroids
+  that SigProfilerExtractor 1.6.1 draws for the same root seed, rank range and replicate count. The factorisations
+  themselves are not bit-identical: the reference runs them in PyTorch, in single precision by default.
 - `stabVsRError` has two branches that do not return a valid rank; both are deviations locked by tests
   (`OncologyAnalyzer_SignatureLeftovers_Tests`), found by executing the reference selection block on random
   stability / error tables (3000 tables: 646 of 1643 no-stable-rank tables returned a rank below the candidate range,

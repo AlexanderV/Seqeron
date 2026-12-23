@@ -97,3 +97,26 @@ public record BootstrapSupportItem(string Clade, double Support);
 
 /// <summary>Result of bootstrap_support.</summary>
 public record BootstrapSupportResult(IReadOnlyList<BootstrapSupportItem> Support);
+
+/// <summary>Consensus tree with internal nodes labelled by clade frequency, and the frequencies.</summary>
+public record ConsensusTreeResult(string Newick, IReadOnlyList<BootstrapSupportItem> Clades);
+
+/// <summary>One node of a tree with its depth; Parent is the index of the parent node, -1 for the root.</summary>
+public record NodeDepthItem(
+    int Index, int Parent, string Name, bool IsLeaf,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Depth);
+
+/// <summary>Depths of all nodes, in preorder.</summary>
+public record NodeDepthsResult(IReadOnlyList<NodeDepthItem> Nodes);
+
+/// <summary>TBE statistics of one reference branch.</summary>
+public record TransferBranchItem(string Clade, int Depth, double AverageTransferDistance, double Support);
+
+/// <summary>Transfer index (percent) of one taxon; null where undefined.</summary>
+public record TaxonTransferItem(
+    string Taxon,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? TransferIndex);
+
+/// <summary>Auxiliary TBE outputs.</summary>
+public record TransferBootstrapStatisticsResult(
+    IReadOnlyList<TransferBranchItem> Branches, IReadOnlyList<TaxonTransferItem> Taxa);

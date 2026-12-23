@@ -378,7 +378,10 @@ public record EstimateAncestryUnsupervisedResult(
     double LogLikelihood,
     int Iterations,
     bool Converged,
-    int? BlockSize = null);
+    int? BlockSize = null,
+    double Objective = 0,
+    double? CrossValidationError = null,
+    IReadOnlyList<double>? CrossValidationFoldErrors = null);
 
 // ================================
 // Inbreeding / ROH

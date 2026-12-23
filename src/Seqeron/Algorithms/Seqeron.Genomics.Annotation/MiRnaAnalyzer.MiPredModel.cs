@@ -20,6 +20,8 @@
 // Terms: neither the package nor the mirror states a licence; the package is distributed by its authors for
 //   download and use. Only the numeric model parameters (split variables/points, node classes) are bundled. Flagged for
 //   the repository owner. Cite Jiang et al. 2007.
+// Provenance record (authors, exact source URL, retrieval date, checksum, what Seqeron added, upstream licence status, removal path):
+//   docs/THIRD_PARTY_DATA.md. Seqeron claims no authorship of these numbers; they are reproduced unchanged.
 
 namespace Seqeron.Genomics.Annotation;
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectAneuploidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1655",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L704",
   "description": "Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.",
   "inputSchema": {
     "type": "object",

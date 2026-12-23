@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_modified_duplex_free_energy",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaModifiedNucleosides.PredictDuplexFreeEnergy",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs",
+  "description": "Predicted dG37 (kcal/mol) of a perfect RNA duplex (top strand 5'-3' with its complement) with pseudouridine at the given positions: Hudson, Bloomingdale and Znosko 2013 Eq. 5 = 4.09 + nearest-neighbour stacks (Psi-A from Table 3, Watson-Crick from Turner 2004 / Xia 1998) + end penalties (0.31 terminal Psi-A, 0.45 terminal U-A). Reproduces the 24 published predictions within 0.011. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "top_strand": {
+        "type": "string",
+        "description": "Top strand 5'-3' (A, C, G, U/T; at least 2 nt)."
+      },
+      "psi_positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Psi positions, 0-based, each a U; omit for the unmodified duplex."
+      }
+    },
+    "required": [
+      "top_strand"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "topStrand": {
+        "type": "string",
+        "description": "Normalised top strand."
+      },
+      "deltaG37": {
+        "type": "number",
+        "description": "Duplex dG37 (kcal/mol)."
+      },
+      "pseudouridineCount": {
+        "type": "integer",
+        "description": "Number of Psi."
+      }
+    },
+    "required": [
+      "topStrand",
+      "deltaG37",
+      "pseudouridineCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Top strand cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Psi at a non-U position / duplicate position."
+    },
+    {
+      "code": 1003,
+      "message": "Only A, C, G and U can form the duplex."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Duplex free energy with pseudouridine.",
+      "input": {
+        "top_strand": "CGAUACG",
+        "psi_positions": [
+          3
+        ]
+      },
+      "output": {
+        "topStrand": "CGAUACG",
+        "deltaG37": -10.12,
+        "pseudouridineCount": 1
+      }
+    }
+  ]
+}

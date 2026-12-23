@@ -66,7 +66,7 @@ public class ChromosomeAnalyzer_AlphaSatellite_Tests
     [TestCase("hor_20_10", 0.9734, 37, 0)]
     [TestCase("hor_5_1", 0.9685, 34, 0)]
     [TestCase("hor_22_3", 0.9817, 43, 0)]
-    [TestCase("mon_5_1", 0.8889, 18, 0)]
+    [TestCase("mon_5_1", 0.8743, 18, 0)]
     public void DetectAlphaSatellite_Chm13AlphaArray_IsDetected(string slice, double coverage, int monomers, int boxes)
     {
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(AlphaSatelliteSlices.Get(slice));

@@ -9,13 +9,16 @@
 | `bootstrap_support` | Phylogenetics | `PhylogeneticAnalyzer.Bootstrap` | [doc](../../../../docs/mcp/tools/phylogenetics/bootstrap_support.md) |
 | `build_phylogenetic_tree` | Phylogenetics | `PhylogeneticAnalyzer.BuildTree` | [doc](../../../../docs/mcp/tools/phylogenetics/build_phylogenetic_tree.md) |
 | `build_tree_from_matrix` | Phylogenetics | `PhylogeneticAnalyzer.BuildTreeFromMatrix` | [doc](../../../../docs/mcp/tools/phylogenetics/build_tree_from_matrix.md) |
+| `consensus_tree` | Phylogenetics | `PhylogeneticAnalyzer.ConsensusTree` | [doc](../../../../docs/mcp/tools/phylogenetics/consensus_tree.md) |
 | `distance_matrix` | Phylogenetics | `PhylogeneticAnalyzer.CalculateDistanceMatrix` | [doc](../../../../docs/mcp/tools/phylogenetics/distance_matrix.md) |
 | `mrca` | Phylogenetics | `PhylogeneticAnalyzer.FindMRCA` | [doc](../../../../docs/mcp/tools/phylogenetics/mrca.md) |
+| `node_depths` | Phylogenetics | `PhylogeneticAnalyzer.GetNodeDepths` | [doc](../../../../docs/mcp/tools/phylogenetics/node_depths.md) |
 | `pairwise_distance` | Phylogenetics | `PhylogeneticAnalyzer.CalculatePairwiseDistance` | [doc](../../../../docs/mcp/tools/phylogenetics/pairwise_distance.md) |
 | `parse_newick` | Phylogenetics | `PhylogeneticAnalyzer.ParseNewick` | [doc](../../../../docs/mcp/tools/phylogenetics/parse_newick.md) |
 | `patristic_distance` | Phylogenetics | `PhylogeneticAnalyzer.PatristicDistance` | [doc](../../../../docs/mcp/tools/phylogenetics/patristic_distance.md) |
 | `robinson_foulds_distance` | Phylogenetics | `PhylogeneticAnalyzer.RobinsonFouldsDistance` | [doc](../../../../docs/mcp/tools/phylogenetics/robinson_foulds_distance.md) |
 | `to_newick` | Phylogenetics | `PhylogeneticAnalyzer.ToNewick` | [doc](../../../../docs/mcp/tools/phylogenetics/to_newick.md) |
+| `transfer_bootstrap_statistics` | Phylogenetics | `PhylogeneticAnalyzer.TransferBootstrapStatistics` | [doc](../../../../docs/mcp/tools/phylogenetics/transfer_bootstrap_statistics.md) |
 | `transfer_bootstrap_support` | Phylogenetics | `PhylogeneticAnalyzer.TransferBootstrapSupport` | [doc](../../../../docs/mcp/tools/phylogenetics/transfer_bootstrap_support.md) |
 | `tree_depth` | Phylogenetics | `PhylogeneticAnalyzer.GetTreeDepth` | [doc](../../../../docs/mcp/tools/phylogenetics/tree_depth.md) |
 | `tree_leaves` | Phylogenetics | `PhylogeneticAnalyzer.GetLeaves` | [doc](../../../../docs/mcp/tools/phylogenetics/tree_leaves.md) |
@@ -26,7 +29,6 @@
 | `ehh` | Population | `PopulationGeneticsAnalyzer.CalculateEhh(haplotypes, handling, missingAlleles)` | [doc](../../../../docs/mcp/tools/population/ehh.md) |
 | `ehh_decay` | Population | `PopulationGeneticsAnalyzer.CalculateEhhDecay` | [doc](../../../../docs/mcp/tools/population/ehh_decay.md) |
 | `estimate_ancestry` | Population | `PopulationGeneticsAnalyzer.EstimateAncestry` | [doc](../../../../docs/mcp/tools/population/estimate_ancestry.md) |
-| `estimate_ancestry_unsupervised` | Population | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` | [doc](../../../../docs/mcp/tools/population/estimate_ancestry_unsupervised.md) |
 | `f_statistics` | Population | `PopulationGeneticsAnalyzer.CalculateFStatistics` | [doc](../../../../docs/mcp/tools/population/f_statistics.md) |
 | `filter_variants_by_maf` | Population | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../../../docs/mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | Population | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../../../docs/mcp/tools/population/fst.md) |

@@ -45,7 +45,7 @@ Details, verbatim extracts, unreachable sources and the BLOCKED list: `docs/Evid
 ### 1.4 Known Failure Modes / Pitfalls
 
 1. ViennaRNA `eval_structure` with modified bases omits the exterior-stem terminal term, the MFE recursion charges it (Evidence F1): oracle uses the constrained-MFE path.
-2. ViennaRNA also charges the terminal term at hairpin/interior-loop closing Psi-A pairs, NNDB does not (F2): excluded from equality tests (corpus flag `engine_rule_equals_exml_rule`).
+2. ViennaRNA charges the terminal term at hairpin/interior-loop closing Psi-A pairs and the repository Turner model charges its AU end term there too (interior loop, bulge > 1, triloop): the unit follows (F2, revised by U8). A single-nucleotide bulge is a stack (F3).
 3. Presenting an unmodified energy as the energy of an m1Psi / m5C / 5moU sequence would be silently wrong -> refused (A7).
 
 ---
@@ -66,7 +66,7 @@ New class `MrnaModifiedNucleosides` in `src/Seqeron/Algorithms/Seqeron.Genomics.
 | `ModifiedFreeEnergy EvaluateMfeStructure(string rna, IReadOnlyList<NucleosideModification> mods)` | MrnaModifiedNucleosides | Delegate | structure = `RnaSecondaryStructure.CalculateMfeStructure(rna).DotBracket`, energy by the previous method (an upper bound of the true modified MFE) |
 | `RnaSecondaryStructure.CalculateFreeEnergy` / `CalculateStemEnergy` / `TurnerModel.Stack` | RnaSecondaryStructure | Internal (reused, not edited) | see integration point |
 
-**Integration point (recorded from the code, not edited):** `RnaSecondaryStructure.CalculateFreeEnergy(string, string, double)` is the public structure evaluator (ViennaRNA `eval_structure` counterpart, d2); the stack term of every helix is `TurnerModel.Stack(pairType1, pairType2)` (internal, array-backed, NNDB values of `Core/Turner2004Parameters.StackingEnergies`, key `"XY/X'Y'"` = 5'-XY-3' / 3'-X'Y'-5', rounded to 0.01 at 37 °C) inside `RnaSecondaryStructure.HelixEnergy`; the terminal AU end term is `TurnerModel.TerminalAu` (0.45). There is no hook for per-position parameters, and none is added (Turner code is not edited). The unit therefore evaluates the unmodified structure with the repository code (Ψ read as U), then **substitutes** the stack energies: for every stacked pair doublet (i,j)/(i+1,j-1) of the dot-bracket that contains a Ψ·A pair next to a Watson-Crick pair, add `Ψ-stack − Turner2004Parameters.StackingEnergies[doublet with Ψ→U]` (the doublet is read from either strand); for every exterior-loop or multiloop helix end closed by a Ψ·A pair add `0.31 − 0.45`. This is exactly the replacement ViennaRNA performs (E8), minus the engine's extra hairpin/interior-loop terminal charge (A3). `MolTools` references `Analysis` and `Core` (csproj), so `Turner2004Parameters` and the public `RnaSecondaryStructure` API are directly usable; `TurnerModel` is internal and is not needed.
+**Integration point (recorded from the code, not edited):** `RnaSecondaryStructure.CalculateFreeEnergy(string, string, double)` is the public structure evaluator (ViennaRNA `eval_structure` counterpart, d2); the stack term of every helix is `TurnerModel.Stack(pairType1, pairType2)` (internal, array-backed, NNDB values of `Core/Turner2004Parameters.StackingEnergies`, key `"XY/X'Y'"` = 5'-XY-3' / 3'-X'Y'-5', rounded to 0.01 at 37 °C) inside `RnaSecondaryStructure.HelixEnergy`; the terminal AU end term is `TurnerModel.TerminalAu` (0.45). There is no hook for per-position parameters, and none is added (Turner code is not edited). The unit therefore evaluates the unmodified structure with the repository code (Ψ read as U), then **substitutes** the stack energies: for every stacked pair doublet (i,j)/(i+1,j-1) of the dot-bracket that contains a Ψ·A pair next to a Watson-Crick pair, add `Ψ-stack − Turner2004Parameters.StackingEnergies[doublet with Ψ→U]` (the doublet is read from either strand); for every helix end facing a loop (not a stack, single-nucleotide bulge or 1x1 interior loop) closed by a Ψ·A pair add `0.31 − 0.45`. This is exactly the replacement ViennaRNA performs (E8); since the U8 check the end term is also replaced at hairpin / interior-loop / bulge (> 1) closing pairs (A3 revised) and a single-nucleotide bulge is processed like a stack. `MolTools` references `Analysis` and `Core` (csproj), so `Turner2004Parameters` and the public `RnaSecondaryStructure` API are directly usable; `TurnerModel` is internal and is not needed.
 
 ---
 
@@ -101,7 +101,7 @@ Oracle file: `TestData/MrnaModNuc/mrna_modnuc_oracle.jsonl.gz` via `Helpers/Orac
 | M5 | Duplex without modification = canonical | CGAUACG with no modifications | 4.09 + Σ WC NN (+0.45 per U-A end); equals the Ψ-free column of the hand sum | INV-7, E2 Table 1 |
 | M6 | Hairpin, Ψ at 5' strand U (stack on both sides) | GCAUACG-GAAA-CGUAUGC, site 3 | `Delta` = −2.47 (hand_nndb_exml, ±1e-9); engine ΔE −2.50 within `tol_nndb_vs_vienna` | E1 + E8; oracle `structure` |
 | M7 | Same hairpin, Ψ on the 3' strand (both strands) | sites 13 and 15 | `Delta` −1.82 and −1.79; the two strands are looked up from the flipped doublet | INV-9; oracle rows |
-| M8 | All 33 `structure` rows with `engine_rule_equals_exml_rule = true` | `Delta` vs `hand_nndb_exml` (±1e-9) and vs `dE_engine` (within `tol_nndb_vs_vienna` + 1e-9) | equal | E1/E8; oracle |
+| M8 | All 67 `structure` rows (U8: bulges, interior loops, 24 seeded random MFE structures added) | `Delta` vs `hand_nndb_all` (±1e-9) and vs `dE_engine` (within `tol_nndb_vs_vienna_all` + 1e-9) | equal | E1/E8; oracle |
 | M9 | Exterior-loop terminal Ψ-A | UGCGGAAACGCA site 0 | `Delta` = −0.09 (stack ΨG/AC −2.20 − (−2.11)) + (0.31 − 0.45) = −0.23; `ReplacedTerminals` = 1 | E1.4, E8.2; oracle |
 | M10 | Two stems in the exterior loop | UGCGGAAACGCA ×2, sites 0 and 12 | −0.46; `ReplacedTerminals` 2 | oracle |
 | M11 | Multiloop branch end + stem | GCGACUAGG…, sites [5, 17] | −1.69 (stack −1.46 and terminal −0.23); counters 3 / 1 | oracle |
@@ -117,12 +117,13 @@ Oracle file: `TestData/MrnaModNuc/mrna_modnuc_oracle.jsonl.gz` via `Helpers/Orac
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Modified MFE bound | the 8 `mfe` rows: `EvaluateMfeStructure` | structure = repository MFE structure; `Delta` = `hand_nndb_exml` (±1e-9) and within tolerance of `dE_unmodstruct_engine`; `Modified ≥ mfe_mod_engine − tol` | INV-8 |
+| S1 | Modified MFE bound | the 8 `mfe` rows: `EvaluateMfeStructure` | structure = repository MFE structure; `Delta` = `hand_nndb_all` (±1e-9) and within tolerance of `dE_unmodstruct_engine`; `Modified ≥ mfe_mod_engine − tol` | INV-8 |
 | S2 | Monotonic: Ψ never raises energy | all structure rows | `Delta ≤ 0` | INV-4 |
 | S3 | Mixed modification classes | m1Psi at some U and m5C at some C in one list; `Substitute` for both | accepted, positions disjoint; thermodynamics refused (M17) | E6 |
 | S4 | Case / DNA input | lower-case, `T` for `U` | same positions, same energy | A6 |
 | S5 | Null / empty | null rna / dot-bracket / modification list | `ArgumentNullException`; empty sequence -> empty list | repository contract |
-| S6 | Engine terminal-rule deviation documented | rows `GCGUGAAAACGC [3]`, `GGCAAUGC… [5]` | `Delta` = `hand_nndb_exml` (−1.05, −0.09), NOT the engine value (−1.28, −0.29) | A3, Evidence F2 |
+| S6 | Terminal term at hairpin / interior-loop closing Ψ·A (revised by U8) | rows `GCGUGAAAACGC [3]`, `GGCAAUGC… [5]` | `Delta` = `hand_nndb_all` (−1.19, −0.23), within the stack-rounding tolerance of the engine value (−1.28, −0.29); `ReplacedTerminals` 1 | A3 (revised), Evidence F2 |
+| S8 | Single-nucleotide bulge (U8) | `GGCAUACGAAAGUAGCC [4]`, `[12]`, `GGCUACGAAAGUAAGCC [11]` | `Delta` −1.46 / −1.82 / −1.82 (hand), engine −1.47 / −1.89 / −1.89 | F3 |
 | S7 | Ordering independence | modification list in any order | same result | order is not part of the input |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -183,7 +184,7 @@ Oracle file: `TestData/MrnaModNuc/mrna_modnuc_oracle.jsonl.gz` via `Helpers/Orac
 |---|-----------|---------|
 | A1 | Un-parameterised Ψ contexts (ΨΨ, Ψ·G, Ψ·A beside G·U) keep the unmodified Turner value and are counted (rule of the reference implementation E8, silent in E1) | M12 |
 | A2 | Partial substitution: round-half-away(f·N) positions, chosen by a seeded partial Fisher-Yates shuffle (E7 fixes only the fractions) | M15, INV-2 |
-| A3 | Terminal Ψ-A correction only at exterior-loop and multiloop helix ends (NNDB end-penalty sites), not at hairpin / interior-loop closing pairs where ViennaRNA also charges it | M9–M11, S6 |
+| A3 | Terminal Ψ-A correction at every helix end facing a loop (exterior, multi, hairpin, interior, bulge > 1), as ViennaRNA 2.8.0 and the repository Turner model (AU end term) do; revised after the U8 check, original A3 (exterior/multiloop only) withdrawn | M9–M11, S6 |
 | A4 | 310.15 K only (Table 3 is a 37 °C table) | M18 |
 | A5 | 0-based positions (ViennaRNA 1-based; oracle converts) | M14, M16 |
 | A6 | DNA `T` read as `U`, case-insensitive | S4 |

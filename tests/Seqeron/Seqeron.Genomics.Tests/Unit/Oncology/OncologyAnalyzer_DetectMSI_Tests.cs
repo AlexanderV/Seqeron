@@ -2,6 +2,7 @@
 // Evidence: docs/Evidence/ONCO-MSI-001-Evidence.md
 // TestSpec: tests/TestSpecs/ONCO-MSI-001.md
 // Source: Niu B et al. (2014). MSIsensor. Bioinformatics 30(7):1015-1016. https://doi.org/10.1093/bioinformatics/btt755
+//         niu-lab/msisensor homo.cpp (tumor-only entropy mode).
 //         niu-lab/msisensor2 README (msi score = msi sites / valid sites; MSI-H: score >= 20%).
 //         Boland CR et al. (1998). NCI Workshop on MSI. Cancer Res 58(22):5248-5257.
 
@@ -475,6 +476,99 @@ public class OncologyAnalyzer_DetectMSI_Tests
                 () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Stable], new() { FdrThreshold = 1.5 }));
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Stable], new() { MsiHighScoreThreshold = -0.1 }));
+        });
+    }
+
+    #endregion
+
+    #region DetectMSITumorOnly
+
+    private static OncologyAnalyzer.MsiLocusHistogram TumorLocus(params int[] counts) => new("t", [], counts);
+
+    // Expected coverage, entropy and calls: DisTumorSomatic + Comentropy of niu-lab/msisensor homo.cpp,
+    // compiled with g++ and run on these histograms (20012 histograms agree bit for bit).
+    [TestCase(new[] { 0, 0, 0, 0, 1, 38 }, 39, 0.0, false)]                  // bin with 1 read dropped
+    [TestCase(new[] { 0, 0, 0, 0, 17, 22, 1 }, 40, 0.34245312020791779, true)]
+    [TestCase(new[] { 2, 10, 10, 1 }, 23, 0.34657359027997264, true)]        // noise bins dropped, ln2/2
+    [TestCase(new[] { 0, 1, 2, 3, 5, 12, 9, 2, 1 }, 35, 0.31650561765474949, true)]
+    [TestCase(new[] { 10, 10 }, 20, 0.34657359027997264, true)]
+    [TestCase(new[] { 7, 7, 7 }, 21, 0.36620409622270317, true)]             // ln3/3
+    [TestCase(new[] { 4, 4, 4, 4, 4 }, 20, 0.3218875824868201, true)]        // ln5/5
+    [TestCase(new[] { 4, 4, 4, 4, 4, 4 }, 24, 0.2986265782046758, false)]    // ln6/6 < 0.3
+    [TestCase(new[] { 17, 3 }, 20, 0.21135454390299543, false)]
+    [TestCase(new[] { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }, 20, 0.0, false)]       // every bin below 3 reads
+    public void DetectMSITumorOnly_PerLocusEntropy_MatchesMsiSensor(
+        int[] counts, int coverage, double entropy, bool unstable)
+    {
+        var locus = OncologyAnalyzer.DetectMSITumorOnly([TumorLocus(counts)]).Loci[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(locus.TumorCoverage, Is.EqualTo(coverage));
+            Assert.That(locus.IsEvaluated, Is.True);
+            Assert.That(locus.NormalizedEntropy, Is.EqualTo(entropy).Within(1e-15));
+            Assert.That(locus.IsUnstable, Is.EqualTo(unstable));
+        });
+    }
+
+    [Test]
+    public void DetectMSITumorOnly_ScoreExcludesLowCoverageAndReportsNoStatusByDefault()
+    {
+        var result = OncologyAnalyzer.DetectMSITumorOnly(
+            [TumorLocus(10, 10), TumorLocus(19), TumorLocus(17, 3), TumorLocus(38), TumorLocus(7, 7, 7)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.UnstableLoci, Is.EqualTo(2));
+            Assert.That(result.TotalLoci, Is.EqualTo(4));
+            Assert.That(result.Score, Is.EqualTo(0.5));
+            Assert.That(result.Status, Is.Null);
+            Assert.That(result.Loci.Select(x => x.IsEvaluated), Is.EqualTo(new[] { true, false, true, true, true }));
+            Assert.That(result.Loci[1].NormalizedEntropy, Is.NaN);
+            Assert.That(result.Loci[0].RetainedBins, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void DetectMSITumorOnly_Options_AreApplied()
+    {
+        OncologyAnalyzer.MsiLocusHistogram[] loci = [TumorLocus(17, 3), TumorLocus(8, 7)];
+
+        var lowCoverage = OncologyAnalyzer.DetectMSITumorOnly(loci, new() { MinimumCoverage = 15, ComentropyThreshold = 0.2 });
+        var high = OncologyAnalyzer.DetectMSITumorOnly(
+            loci, new() { MinimumCoverage = 15, TumorOnlyMsiHighScoreThreshold = 0.5 });
+        var mss = OncologyAnalyzer.DetectMSITumorOnly(
+            loci, new() { MinimumCoverage = 15, TumorOnlyMsiHighScoreThreshold = 0.6 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lowCoverage.UnstableLoci, Is.EqualTo(2));
+            Assert.That(high.Score, Is.EqualTo(0.5));
+            Assert.That(high.Status, Is.EqualTo(OncologyAnalyzer.MsiStatus.MSI_High));
+            Assert.That(mss.Status, Is.EqualTo(OncologyAnalyzer.MsiStatus.MSS));
+            Assert.That(OncologyAnalyzer.MsiSensorComentropyThreshold, Is.EqualTo(0.3));
+            Assert.That(OncologyAnalyzer.MsiSensorTumorOnlyMinimumBinReads, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void DetectMSITumorOnly_InvalidInput_Throws()
+    {
+        OncologyAnalyzer.MsiLocusHistogram[] ok = [TumorLocus(10, 10)];
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.DetectMSITumorOnly(null!));
+            Assert.Throws<ArgumentNullException>(
+                () => OncologyAnalyzer.DetectMSITumorOnly([new OncologyAnalyzer.MsiLocusHistogram("n", [], null!)]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.DetectMSITumorOnly([]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.DetectMSITumorOnly([TumorLocus(19)]));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.DetectMSITumorOnly([TumorLocus(-1, 30)]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSITumorOnly(ok, new() { MinimumCoverage = 0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSITumorOnly(ok, new() { ComentropyThreshold = double.NaN }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSITumorOnly(ok, new() { TumorOnlyMsiHighScoreThreshold = 1.5 }));
         });
     }
 
