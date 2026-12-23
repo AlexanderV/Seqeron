@@ -30,11 +30,11 @@
 ### 1.3 Documented Corner Cases
 
 - Window longer than sequence → no profile point computable → no segments (Davidson page).
-- Non-standard residues (X, B, Z, *) have no scale value → excluded from the window mean (Biopython scale coverage).
+- Non-standard residues (X, B, Z, *) have no scale value → they add 0 to the sum; the divisor stays the window size (Biopython `protein_scale`; 18 L + 1 X: 3.6).
 
 ### 1.4 Known Failure Modes / Pitfalls
 
-1. Mapping the threshold-crossing window **run** back to residue boundaries is not prescribed by the source; the reported `End` uses a stated implementation convention (`lastProfileIndex + windowSize`) — Evidence §Assumptions.
+1. Mapping the threshold-crossing window **run** back to residue boundaries is not prescribed by the source; the reported `End` uses a stated implementation convention (`lastProfileIndex + windowSize − 1`, clamped to the last residue) — Evidence §Assumptions.
 
 ---
 

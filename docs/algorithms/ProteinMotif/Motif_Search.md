@@ -5,8 +5,8 @@
 | Algorithm Group | ProteinMotif |
 | Test Unit ID | PROTMOTIF-FIND-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Production (exact pattern search, equal to `ps_scan`; fixed motif catalog) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -133,13 +133,14 @@ Repository-specific behavior confirmed by source and tests:
 **Intentionally simplified:**
 
 - `FindCommonMotifs(...)` scans only the fixed in-repository dictionary; **consequence:** the method is not a full PROSITE database search.
-- Five non-PROSITE literature motifs are stored alongside PROSITE entries; **consequence:** not every returned hit corresponds to a PROSITE accession.
+- Seven non-PROSITE literature motifs are stored alongside PROSITE entries; **consequence:** not every returned hit corresponds to a PROSITE accession.
 - `Score` and `EValue` are defined in [Pattern_Matching_Methods](./Pattern_Matching_Methods.md) §2.2; `ps_scan` prints neither for pattern hits.
 
 **Not implemented:**
 
 - Live synchronization with the full PROSITE catalog; **users should rely on:** `FindPrositeEntryMatches` with a downloaded `prosite.dat` (see PROSITE_Pattern_Matching.md §4.4).
-- Profile- or HMM-based motif scoring; **users should rely on:** no current alternative in this repository.
+- Profile-HMM scoring in these two methods; **users should rely on:** `FindDomainsByHmm` (bundled SH3, PDZ, WD40) or `Plan7ProfileHmm.HmmSearch` with any HMMER3 `.hmm` file ([Profile_HMM_Domain_Detection](./Profile_HMM_Domain_Detection.md)).
+- PROSITE generalized profiles (`MA` lines); **users should rely on:** PROSITE's `pfscan`.
 
 ### 5.4 Deviations and Assumptions
 

@@ -6,7 +6,7 @@
 | Test Unit ID | PROTMOTIF-DOMAIN-001 |
 | Related Projects | Seqeron.Genomics |
 | Implementation Status | Production (domains: exact PROSITE patterns) |
-| Last Reviewed | 2026-12-22 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -140,8 +140,8 @@ Repository-specific behavior confirmed by source and tests:
 
 - SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domain detection; these are weight-matrix **profiles** with no deterministic pattern and are intentionally not reproduced as a fabricated regex; **users should rely on:** `FindDomainsByHmm` (Pfam PF00018/PF00595).
 - The other PROSITE pattern entries; **users should rely on:** `FindPrositeEntryMatches` with a downloaded `prosite.dat` (PROSITE_Pattern_Matching.md §4.4).
-- Full Pfam or InterPro profile-HMM searches (trained models, not bundled); **users should rely on:** external domain annotation tools.
-- Domain-boundary refinement beyond the matched signature span; **users should rely on:** no current alternative in this repository.
+- Pfam profile-HMM searches (three families are bundled, the full library is not); **users should rely on:** `FindDomainsByHmm`, or `Plan7ProfileHmm.HmmSearch` with a downloaded Pfam `.hmm` file. Other InterPro member databases need external tools.
+- Domain boundaries beyond the matched signature span; **users should rely on:** the domain envelopes of `FindDomainsByHmm` / `FindDomainEnvelopes` (SH3, PDZ, WD40) or of `Plan7ProfileHmm.HmmSearch` with the `.hmm` file of the family.
 
 ### 5.4 Deviations and Assumptions
 
