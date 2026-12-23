@@ -142,3 +142,13 @@ public sealed record MolecularBeaconResult(global::Seqeron.Genomics.MolTools.Pro
 public sealed record OligoAnalysisResult(double? Tm, double GcContent, double MolecularWeight, double ExtinctionCoefficient);
 public sealed record ExtinctionCoefficientResult(double ExtinctionCoefficient);
 public sealed record ConcentrationResult(double ConcentrationMicromolar);
+
+// MRNA-LINKER-001 / MRNA-SIGNAL-001 result wrappers (research-grade, alpha, not for clinical or diagnostic use)
+public sealed record SpanDto(int Start, int End);
+public sealed record EpitopeLinkerDto(string Sequence, string LinkerClass, string Source);
+public sealed record LinkerCatalogueResult(IReadOnlyList<EpitopeLinkerDto> Linkers, IReadOnlyList<string> PvacvectorDefaultSpacers);
+public sealed record LinkerSequenceResult(string Sequence);
+public sealed record LinkedConstructResult(string Sequence, IReadOnlyList<SpanDto> EpitopeSpans, IReadOnlyList<SpanDto> LinkerSpans);
+public sealed record JunctionKmerDto(int Start, int Length, string Peptide);
+public sealed record JunctionKmersResult(IReadOnlyList<JunctionKmerDto> Kmers);
+public sealed record SignalConstructResult(string Protein, int SignalPeptideLength, int PayloadStart, int PayloadEnd, int? MitdStart, int? MitdEnd);
