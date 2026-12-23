@@ -127,16 +127,25 @@ public class PopulationTools
     // -------- Hardy-Weinberg --------
 
     [McpServerTool(Name = "hardy_weinberg_test", Title = "Population — Hardy-Weinberg Test", ReadOnly = true)]
-    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant via chi-square goodness-of-fit (1 df) on observed AA/Aa/aa counts.")]
+    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p, as PLINK --hardy.")]
     public static HardyWeinbergTestResult HardyWeinbergTest(
         [Description("Variant identifier.")] string variantId,
         [Description("Observed homozygous-AA count.")] int observedAA,
         [Description("Observed heterozygous-Aa count.")] int observedAa,
         [Description("Observed homozygous-aa count.")] int observedaa,
-        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05)
+        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
+        [Description("P-value method: chisquare (default), exact or midp. chiSquare is reported for every method.")] string method = "chisquare")
     {
+        var hweMethod = (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" or "chisquare" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare,
+            "exact" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact,
+            "midp" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP,
+            _ => throw new ArgumentException($"Unknown method '{method}': expected chisquare, exact or midp.", nameof(method)),
+        };
+
         var r = PopulationGeneticsAnalyzer.TestHardyWeinberg(
-            variantId, observedAA, observedAa, observedaa, significanceLevel);
+            variantId, observedAA, observedAa, observedaa, significanceLevel, hweMethod);
         return new HardyWeinbergTestResult(
             r.VariantId, r.ObservedAA, r.ObservedAa, r.Observedaa,
             r.ExpectedAA, r.ExpectedAa, r.Expectedaa,

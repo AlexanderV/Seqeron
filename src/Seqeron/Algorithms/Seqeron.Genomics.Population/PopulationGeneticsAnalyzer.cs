@@ -69,6 +69,21 @@ public static class PopulationGeneticsAnalyzer
         bool InEquilibrium);
 
     /// <summary>
+    /// How <see cref="TestHardyWeinberg"/> computes its p-value.
+    /// </summary>
+    public enum HardyWeinbergMethod
+    {
+        /// <summary>Pearson χ² goodness-of-fit, 1 degree of freedom (asymptotic).</summary>
+        ChiSquare = 0,
+
+        /// <summary>Exact test conditional on allele counts (Wigginton, Cutler &amp; Abecasis 2005).</summary>
+        Exact = 1,
+
+        /// <summary>Exact test with the mid-p adjustment (Graffelman &amp; Moreno 2013).</summary>
+        ExactMidP = 2,
+    }
+
+    /// <summary>
     /// Represents linkage disequilibrium between two variants.
     /// </summary>
     public readonly record struct LinkageDisequilibrium(
@@ -649,43 +664,73 @@ public static class PopulationGeneticsAnalyzer
     #region Hardy-Weinberg Equilibrium
 
     /// <summary>
-    /// Tests Hardy-Weinberg equilibrium for a variant.
+    /// Tests Hardy-Weinberg equilibrium for a biallelic variant from its three genotype counts.
+    /// <para>
+    /// <see cref="HardyWeinbergResult.ChiSquare"/> is always Pearson's goodness-of-fit statistic
+    /// Σ(O−E)²/E with E = (p²n, 2pqn, q²n) (classes with E = 0 are skipped; no continuity correction).
+    /// <see cref="HardyWeinbergResult.PValue"/> depends on <paramref name="method"/>: the χ² upper tail
+    /// with 1 degree of freedom, or the exact test conditional on the allele counts
+    /// (Wigginton, Cutler &amp; Abecasis 2005, Am J Hum Genet 76:887), optionally with the mid-p
+    /// adjustment (Graffelman &amp; Moreno 2013), as in PLINK 1.9 <c>--hardy [midp]</c>. The exact test is
+    /// preferable when expected counts are small.
+    /// </para>
+    /// <para>
+    /// With no genotypes the result is χ² = 0 and PValue = 1 (0.5 for mid-p), PLINK's convention for
+    /// a variant without observations.
+    /// </para>
     /// </summary>
+    /// <param name="variantId">Identifier echoed in the result.</param>
+    /// <param name="observedAA">Number of AA homozygotes (non-negative).</param>
+    /// <param name="observedAa">Number of heterozygotes (non-negative).</param>
+    /// <param name="observedaa">Number of aa homozygotes (non-negative).</param>
+    /// <param name="significanceLevel">α in [0, 1]; <c>InEquilibrium</c> is <c>PValue ≥ α</c>.</param>
+    /// <param name="method">How the p-value is computed; the default is the χ² approximation.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A count is negative, <paramref name="significanceLevel"/> is NaN or outside [0, 1], or
+    /// <paramref name="method"/> is not defined.
+    /// </exception>
     public static HardyWeinbergResult TestHardyWeinberg(
         string variantId,
         int observedAA,
         int observedAa,
         int observedaa,
-        double significanceLevel = 0.05)
+        double significanceLevel = 0.05,
+        HardyWeinbergMethod method = HardyWeinbergMethod.ChiSquare)
     {
-        int n = observedAA + observedAa + observedaa;
+        ArgumentOutOfRangeException.ThrowIfNegative(observedAA);
+        ArgumentOutOfRangeException.ThrowIfNegative(observedAa);
+        ArgumentOutOfRangeException.ThrowIfNegative(observedaa);
+        if (!(significanceLevel >= 0 && significanceLevel <= 1))
+            throw new ArgumentOutOfRangeException(nameof(significanceLevel), significanceLevel, "Must be in [0, 1].");
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown Hardy-Weinberg test method.");
 
-        if (n == 0)
+        long n = (long)observedAA + observedAa + observedaa;
+
+        double expectedAA = 0, expectedAa = 0, expectedaa = 0, chiSquare = 0;
+
+        if (n > 0)
         {
-            return new HardyWeinbergResult(variantId, 0, 0, 0, 0, 0, 0, 0, 1, true);
+            // Allele frequencies from the allele counts (q is counted, not 1 − p, to keep rare-allele precision).
+            double p = (2.0 * observedAA + observedAa) / (2.0 * n);
+            double q = (2.0 * observedaa + observedAa) / (2.0 * n);
+
+            expectedAA = p * p * n;
+            expectedAa = 2 * p * q * n;
+            expectedaa = q * q * n;
+
+            chiSquare = PearsonTerm(observedAA, expectedAA)
+                        + PearsonTerm(observedAa, expectedAa)
+                        + PearsonTerm(observedaa, expectedaa);
         }
 
-        // Calculate allele frequencies
-        double p = (2.0 * observedAA + observedAa) / (2.0 * n);
-        double q = 1 - p;
-
-        // Expected counts under HWE
-        double expectedAA = p * p * n;
-        double expectedAa = 2 * p * q * n;
-        double expectedaa = q * q * n;
-
-        // Chi-square test
-        double chiSquare = 0;
-
-        if (expectedAA > 0)
-            chiSquare += Math.Pow(observedAA - expectedAA, 2) / expectedAA;
-        if (expectedAa > 0)
-            chiSquare += Math.Pow(observedAa - expectedAa, 2) / expectedAa;
-        if (expectedaa > 0)
-            chiSquare += Math.Pow(observedaa - expectedaa, 2) / expectedaa;
-
-        // P-value (1 degree of freedom)
-        double pValue = 1 - ChiSquareCDF(chiSquare, 1);
+        double pValue = method switch
+        {
+            // χ²(1) upper tail = Q(1/2, x/2), computed directly so that small p-values do not cancel to 0.
+            HardyWeinbergMethod.ChiSquare => StatisticsHelper.RegularizedGammaQ(0.5, chiSquare / 2.0),
+            _ => HardyWeinbergExactPValue(
+                observedAA, observedAa, observedaa, midP: method == HardyWeinbergMethod.ExactMidP),
+        };
 
         return new HardyWeinbergResult(
             VariantId: variantId,
@@ -700,130 +745,93 @@ public static class PopulationGeneticsAnalyzer
             InEquilibrium: pValue >= significanceLevel);
     }
 
-    private static double ChiSquareCDF(double x, int df)
+    private static double PearsonTerm(int observed, double expected)
     {
-        if (x < 0)
+        if (!(expected > 0))
             return 0;
 
-        if (x == 0)
-            return 0;
-
-        // For df=1, use a more stable formula
-        // CDF = 2 * Phi(sqrt(x)) - 1 where Phi is standard normal CDF
-        // Or use regularized incomplete gamma function
-        return RegularizedGammaP(df / 2.0, x / 2.0);
+        double difference = observed - expected;
+        return difference * difference / expected;
     }
 
     /// <summary>
-    /// Computes the regularized lower incomplete gamma function P(a, x).
-    /// P(a, x) = γ(a, x) / Γ(a) where γ is the lower incomplete gamma function.
+    /// Exact Hardy-Weinberg p-value (Wigginton et al. 2005): the total probability, under HWE and
+    /// conditional on the minor-allele count, of all heterozygote counts that are no more probable than
+    /// the observed one. Mid-p subtracts half of the probability of the configurations tied with the
+    /// observed one (PLINK 1.9 convention). Probabilities are kept relative to the mode through
+    /// P(h+2)/P(h) = 4·n_rr·n_cc / ((h+2)(h+1)), so no factorials are evaluated.
     /// </summary>
-    private static double RegularizedGammaP(double a, double x)
+    private static double HardyWeinbergExactPValue(int observedAA, int observedAa, int observedaa, bool midP)
     {
-        if (x < 0 || a <= 0)
-            return 0;
+        long n = (long)observedAA + observedAa + observedaa;
+        if (n == 0)
+            return midP ? 0.5 : 1.0;
 
-        if (x == 0)
-            return 0;
+        long rare = 2L * Math.Min(observedAA, observedaa) + observedAa;
+        long common = 2 * n - rare;
 
-        // Use series expansion for small x, continued fraction for large x
-        if (x < a + 1)
+        // Heterozygote count near the mode, with the parity of the rare-allele count.
+        long mode = (long)((double)rare * common / (2 * n));
+        if (((mode ^ rare) & 1) != 0)
+            mode++;
+
+        // Large starting weight: the tail stays representable far below the mode.
+        const double modeWeight = 1e280;
+        const double tieTolerance = 1e-9;
+
+        double Up(double weight, long hets)
         {
-            return GammaSeriesP(a, x);
-        }
-        else
-        {
-            return 1.0 - GammaContinuedFractionQ(a, x);
-        }
-    }
-
-    /// <summary>
-    /// Series expansion for regularized incomplete gamma P(a, x).
-    /// </summary>
-    private static double GammaSeriesP(double a, double x)
-    {
-        const int maxIterations = 200;
-        const double epsilon = 1e-14;
-
-        double logGammaA = LogGamma(a);
-        double sum = 1.0 / a;
-        double term = sum;
-
-        for (int n = 1; n < maxIterations; n++)
-        {
-            term *= x / (a + n);
-            sum += term;
-            if (Math.Abs(term) < Math.Abs(sum) * epsilon)
-                break;
+            double rareHomozygotes = (rare - hets) / 2.0;
+            double commonHomozygotes = (common - hets) / 2.0;
+            return weight * (4.0 * rareHomozygotes * commonHomozygotes / ((hets + 2.0) * (hets + 1.0)));
         }
 
-        return sum * Math.Exp(-x + a * Math.Log(x) - logGammaA);
-    }
-
-    /// <summary>
-    /// Continued fraction for regularized incomplete gamma Q(a, x) = 1 - P(a, x).
-    /// </summary>
-    private static double GammaContinuedFractionQ(double a, double x)
-    {
-        const int maxIterations = 200;
-        const double epsilon = 1e-14;
-        const double tiny = 1e-30;
-
-        double logGammaA = LogGamma(a);
-        double b = x + 1.0 - a;
-        double c = 1.0 / tiny;
-        double d = 1.0 / b;
-        double h = d;
-
-        for (int n = 1; n < maxIterations; n++)
+        double Down(double weight, long hets)
         {
-            double an = -n * (n - a);
-            b += 2.0;
-            d = an * d + b;
-            if (Math.Abs(d) < tiny) d = tiny;
-            c = b + an / c;
-            if (Math.Abs(c) < tiny) c = tiny;
-            d = 1.0 / d;
-            double delta = d * c;
-            h *= delta;
-            if (Math.Abs(delta - 1.0) < epsilon)
-                break;
+            double rareHomozygotes = (rare - hets) / 2.0 + 1;
+            double commonHomozygotes = (common - hets) / 2.0 + 1;
+            return weight * (hets * (hets - 1.0) / (4.0 * rareHomozygotes * commonHomozygotes));
         }
 
-        return Math.Exp(-x + a * Math.Log(x) - logGammaA) * h;
-    }
+        double observedWeight = modeWeight;
+        for (long h = mode; h < observedAa && observedWeight > 0; h += 2)
+            observedWeight = Up(observedWeight, h);
+        for (long h = mode; h > observedAa && observedWeight > 0; h -= 2)
+            observedWeight = Down(observedWeight, h);
 
-    /// <summary>
-    /// Computes ln(Γ(x)) using Lanczos approximation.
-    /// </summary>
-    private static double LogGamma(double x)
-    {
-        if (x <= 0)
-            return double.PositiveInfinity;
+        double threshold = observedWeight * (1 + tieTolerance);
+        double tiedFloor = observedWeight * (1 - tieTolerance);
+        double total = 0, tail = 0, tied = 0;
 
-        // Lanczos approximation coefficients
-        double[] c =
+        void Add(double weight)
         {
-            76.18009172947146,
-            -86.50532032941677,
-            24.01409824083091,
-            -1.231739572450155,
-            0.1208650973866179e-2,
-            -0.5395239384953e-5
-        };
-
-        double y = x;
-        double tmp = x + 5.5;
-        tmp -= (x + 0.5) * Math.Log(tmp);
-
-        double ser = 1.000000000190015;
-        for (int j = 0; j < 6; j++)
-        {
-            y += 1;
-            ser += c[j] / y;
+            total += weight;
+            if (weight <= threshold)
+            {
+                tail += weight;
+                if (weight >= tiedFloor)
+                    tied += weight;
+            }
         }
 
-        return -tmp + Math.Log(2.5066282746310005 * ser / x);
+        // The distribution is unimodal: walk away from the mode until the weights underflow.
+        double current = modeWeight;
+        Add(current);
+        for (long h = mode; h + 2 <= rare && current > 0; h += 2)
+        {
+            current = Up(current, h);
+            Add(current);
+        }
+
+        current = modeWeight;
+        for (long h = mode; h - 2 >= 0 && current > 0; h -= 2)
+        {
+            current = Down(current, h);
+            Add(current);
+        }
+
+        double numerator = midP ? tail - 0.5 * tied : tail;
+        return Math.Min(1.0, numerator / total);
     }
 
     #endregion
@@ -1169,7 +1177,8 @@ public static class PopulationGeneticsAnalyzer
             _ => Math.Abs(score)
         };
 
-        return 2 * (1 - StatisticsHelper.NormalCDF(z));
+        // 2·(1 − Φ(z)) = erfc(z/√2), without cancellation in the tail.
+        return StatisticsHelper.Erfc(z / Math.Sqrt(2));
     }
 
     // ----- Canonical iHS pipeline (Voight et al. 2006; Sabeti et al. 2002; Szpiech & Hernandez 2014) -----

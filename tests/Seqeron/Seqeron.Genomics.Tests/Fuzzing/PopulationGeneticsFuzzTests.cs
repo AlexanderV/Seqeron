@@ -169,7 +169,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///      Emigh (1980) [3]; Wikipedia "Hardy-Weinberg principle" [5].
 ///
 /// Entry point under test —
-///   PopulationGeneticsAnalyzer.TestHardyWeinberg(string, int, int, int, double)
+///   PopulationGeneticsAnalyzer.TestHardyWeinberg(string, int, int, int, double, HardyWeinbergMethod)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
 ///    lines 424–471). Documented validation/edge behavior
 ///   (Hardy_Weinberg_Test.md §3.3, §5.2, §6.1):
@@ -196,9 +196,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       expected categories are 0 and their χ² terms are skipped, §6.1).
 ///     • χ² is ALWAYS ≥ 0 and finite for any non-negative count triple (INV-04),
 ///       and the p-value stays in [0, 1] (INV-05).
-///   The method does NOT validate negative genotype counts or significanceLevel
-///   range (§5.4 accepted deviation #1); the fuzz targets here are all
-///   non-negative, so we pin the defined behavior of the documented boundary.
+///   Negative genotype counts and a significanceLevel outside [0, 1] throw
+///   (§3.3; locked in PopulationGeneticsAnalyzer_HardyWeinberg_Tests); the fuzz targets
+///   here are all non-negative, so we pin the defined behavior of the documented boundary.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: POP-FST-001 — Wright's fixation index F_ST (PopGen)

@@ -26,7 +26,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `filter_variants_by_maf` | Filter variants whose minor allele frequency lies within [minMAF, maxMAF]. |
 | `fst` | Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965). |
 | `haplotype_blocks` | Detect haplotype blocks via adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. |
-| `hardy_weinberg_test` | Test Hardy-Weinberg equilibrium for a biallelic variant via chi-square goodness-of-fit (1 df) on observed AA/Aa/aa counts. |
+| `hardy_weinberg_test` | Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p. |
 | `inbreeding_from_roh` | Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength. |
 | `integrated_haplotype_score` | Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) by trapezoidal integration of EHH curves over genomic positions. |
 | `linkage_disequilibrium` | Compute pairwise linkage disequilibrium (D' and r²) between two variants from diploid genotype pairs (0/1/2 encoding). |

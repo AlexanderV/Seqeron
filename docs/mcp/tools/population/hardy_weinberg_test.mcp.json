@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.TestHardyWeinberg",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L424",
-  "description": "Test Hardy-Weinberg equilibrium for a biallelic variant via chi-square goodness-of-fit (1 df) on observed AA/Aa/aa counts.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,8 @@
       "observedAA": { "type": "integer", "description": "Observed homozygous-AA count.", "minimum": 0 },
       "observedAa": { "type": "integer", "description": "Observed heterozygous-Aa count.", "minimum": 0 },
       "observedaa": { "type": "integer", "description": "Observed homozygous-aa count.", "minimum": 0 },
-      "significanceLevel": { "type": "number", "description": "Significance level alpha (default 0.05).", "default": 0.05 }
+      "significanceLevel": { "type": "number", "description": "Significance level alpha (default 0.05).", "default": 0.05, "minimum": 0, "maximum": 1 },
+      "method": { "type": "string", "description": "P-value method: chisquare (default), exact or midp.", "default": "chisquare" }
     },
     "required": ["variantId", "observedAA", "observedAa", "observedaa"]
   },
@@ -29,12 +30,15 @@
       "expectedAa": { "type": "number", "description": "2pq·n under HWE" },
       "expectedaa": { "type": "number", "description": "q²·n under HWE" },
       "chiSquare": { "type": "number", "description": "Chi-square goodness-of-fit statistic" },
-      "pValue": { "type": "number", "description": "P-value at 1 degree of freedom" },
+      "pValue": { "type": "number", "description": "P-value of the selected method (chi-square: 1 degree of freedom)" },
       "inEquilibrium": { "type": "boolean", "description": "True iff pValue >= significanceLevel" }
     },
     "required": ["variantId", "observedAA", "observedAa", "observedaa", "expectedAA", "expectedAa", "expectedaa", "chiSquare", "pValue", "inEquilibrium"]
   },
-  "errors": [],
+  "errors": [
+    { "code": 1001, "message": "Negative genotype count or significance level outside [0, 1]." },
+    { "code": 1001, "message": "Unknown method (expected chisquare, exact or midp)." }
+  ],
   "examples": [
     {
       "name": "Ford's scarlet tiger moth data (in equilibrium)",
@@ -44,7 +48,7 @@
     {
       "name": "Excess heterozygotes (deviates from HWE)",
       "input": { "variantId": "EXCESS_HET", "observedAA": 10, "observedAa": 80, "observedaa": 10 },
-      "output": { "variantId": "EXCESS_HET", "observedAA": 10, "observedAa": 80, "observedaa": 10, "expectedAA": 25.0, "expectedAa": 50.0, "expectedaa": 25.0, "chiSquare": 36.0, "pValue": 0.0, "inEquilibrium": false }
+      "output": { "variantId": "EXCESS_HET", "observedAA": 10, "observedAa": 80, "observedaa": 10, "expectedAA": 25.0, "expectedAa": 50.0, "expectedaa": 25.0, "chiSquare": 36.0, "pValue": 1.97e-9, "inEquilibrium": false }
     }
   ]
 }
