@@ -711,7 +711,7 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
         });
 
         string written = PhylogeneticAnalyzer.ToNewick(root, includeBranchLengths: true);
-        Assert.That(written, Is.EqualTo("(A:0.1000,B:0.2000,C:0.3000);"));
+        Assert.That(written, Is.EqualTo("(A:0.1,B:0.2,C:0.3);"));
     }
 
     #endregion
@@ -1162,6 +1162,148 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
             Assert.That(Leaves(a), Is.EqualTo(Leaves(b)));
             Assert.That(TotalLength(a), Is.EqualTo(TotalLength(b)).Within(1e-12));
         });
+    }
+
+    #endregion
+
+    #region Writer quoting, lossless lengths, comments, strict numbers (B16 review)
+
+    private static PhylogeneticAnalyzer.PhyloNode Leaf(string name, double length) =>
+        new(name) { BranchLength = length };
+
+    // Quoting rules: Olsen newick_doc.html (quoted_label, '' escape, unquoted restrictions,
+    // underscore = blank); the written strings were read back with the same names by Biopython 1.89
+    // and scikit-bio 0.7.4.
+    [TestCase("Homo sapiens", "('Homo sapiens':1,z:2);")]
+    [TestCase("E. coli (K12)", "('E. coli (K12)':1,z:2);")]
+    [TestCase("a,b", "('a,b':1,z:2);")]
+    [TestCase("x:1;y", "('x:1;y':1,z:2);")]
+    [TestCase("[x]", "('[x]':1,z:2);")]
+    [TestCase("O'Brien", "('O''Brien':1,z:2);")]
+    [TestCase("sp_1", "('sp_1':1,z:2);")]
+    [TestCase("a\tb", "('a\tb':1,z:2);")]
+    [TestCase("9|#%-.", "(9|#%-.:1,z:2);")]
+    public void ToNewick_LabelNeedingQuotes_IsQuotedAndRoundTrips(string name, string expected)
+    {
+        var root = new PhylogeneticAnalyzer.PhyloNode { Children = { Leaf(name, 1), Leaf("z", 2) } };
+
+        string written = PhylogeneticAnalyzer.ToNewick(root);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(expected));
+            Assert.That(PhylogeneticAnalyzer.ParseNewick(written).Left!.Name, Is.EqualTo(name));
+            Assert.That(PhylogeneticAnalyzer.ParseNewick(written, convertUnderscores: true).Left!.Name, Is.EqualTo(name));
+        });
+    }
+
+    [Test]
+    public void ToNewick_InternalLabelWithBlank_IsQuotedNotDropped()
+    {
+        // Biopython 1.89 writes the same clade label quoted: ((A,B)'Great apes',C);
+        const string s = "((A:1,B:1)'Great apes':2,C:3)'root (x)';";
+
+        Assert.That(PhylogeneticAnalyzer.ToNewick(PhylogeneticAnalyzer.ParseNewick(s)), Is.EqualTo(s));
+    }
+
+    [Test]
+    public void BuildTree_InternalNodes_AreUnlabelled()
+    {
+        var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(
+            new[] { "a", "b", "c" }, new double[,] { { 0, 2, 4 }, { 2, 0, 4 }, { 4, 4, 0 } });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tree.Root.Name, Is.Empty);
+            Assert.That(PhylogeneticAnalyzer.ToNewick(tree.Root), Is.EqualTo("((a:1,b:1):1,c:2);"));
+        });
+    }
+
+    // Lossless lengths: scikit-bio writes repr(float); "0.0000" (former F4) lost 1e-7 entirely.
+    [Test]
+    public void ToNewick_BranchLengths_RoundTripExactly()
+    {
+        var values = new[] { 1e-7, 0.123456789012345, 195713358.0, -0.4882177584220332, 1.0 / 3.0, 0.0 };
+        var root = new PhylogeneticAnalyzer.PhyloNode();
+        for (int i = 0; i < values.Length; i++)
+            root.Children.Add(Leaf("t" + i, values[i]));
+
+        var parsed = PhylogeneticAnalyzer.ParseNewick(PhylogeneticAnalyzer.ToNewick(root));
+
+        Assert.That(parsed.Children.Select(c => c.BranchLength), Is.EqualTo(values));
+    }
+
+    [Test]
+    public void ToNewick_RootBranchLength_IsKept()
+    {
+        // PHYLIP example form "...):0.10;"
+        const string s = "(A:1,B:2):0.1;";
+        var tree = PhylogeneticAnalyzer.ParseNewick(s);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.ToNewick(tree), Is.EqualTo(s));
+            Assert.That(PhylogeneticAnalyzer.ToNewick(tree, includeBranchLengths: false), Is.EqualTo("(A,B);"));
+        });
+    }
+
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void ToNewick_NonFiniteBranchLength_Throws(double length)
+    {
+        var root = new PhylogeneticAnalyzer.PhyloNode { Children = { Leaf("A", length), Leaf("B", 1) } };
+
+        Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.ToNewick(root));
+        Assert.That(PhylogeneticAnalyzer.ToNewick(root, includeBranchLengths: false), Is.EqualTo("(A,B);"));
+    }
+
+    // Olsen: "Comments are enclosed in square brackets and may appear anywhere newlines are
+    // permitted"; nesting as PAUP / scikit-bio 0.7.4 (which reads the same tree).
+    [TestCase("[c](A[x]:1,[y [nested]] B:[z]2)[w]R:0.5[t];[end]")]
+    [TestCase("(A:1[&&NHX:S=human],B:2)R:0.5")]
+    public void ParseNewick_Comments_AreSkipped(string s)
+    {
+        Assert.That(PhylogeneticAnalyzer.ToNewick(PhylogeneticAnalyzer.ParseNewick(s)),
+            Is.EqualTo("(A:1,B:2)R:0.5;"));
+    }
+
+    [Test]
+    public void ParseNewick_BracketInsideQuotedLabel_IsLiteral()
+    {
+        Assert.That(PhylogeneticAnalyzer.ParseNewick("('B [x]':2,C)[99];").Left!.Name, Is.EqualTo("B [x]"));
+    }
+
+    // PHYLIP newicktree.html: "an underscore character stands for a blank"; scikit-bio default
+    // reads (a_b,'c_d')e_f as 'a b', 'c_d', 'e f'; Biopython keeps underscores (our default).
+    [Test]
+    public void ParseNewick_ConvertUnderscores_AppliesToUnquotedLabelsOnly()
+    {
+        const string s = "(a_b:1,'c_d':2)e_f;";
+        var spec = PhylogeneticAnalyzer.ParseNewick(s, convertUnderscores: true);
+        var kept = PhylogeneticAnalyzer.ParseNewick(s);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(new[] { spec.Left!.Name, spec.Right!.Name, spec.Name }, Is.EqualTo(new[] { "a b", "c_d", "e f" }));
+            Assert.That(spec.Taxa, Is.EqualTo(new[] { "a b", "c_d" }));
+            Assert.That(new[] { kept.Left!.Name, kept.Right!.Name, kept.Name }, Is.EqualTo(new[] { "a_b", "c_d", "e_f" }));
+        });
+    }
+
+    // scikit-bio 0.7.4 raises NewickFormatError for each of these (1e999: it yields inf,
+    // which Newick cannot express). Formerly read silently as length 0.
+    [TestCase("(A:abc,B);")]
+    [TestCase("(A:,B);")]
+    [TestCase("(A:1.2.3,B);")]
+    [TestCase("(A:1e,B);")]
+    [TestCase("(A:NaN,B);")]
+    [TestCase("(A:1e999,B);")]
+    [TestCase("(A,B):x;")]
+    [TestCase("(A[x,B);")]
+    [TestCase("(A,B);[x")]
+    public void ParseNewick_MalformedLengthOrComment_Throws(string s)
+    {
+        Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(s));
     }
 
     #endregion

@@ -7,12 +7,12 @@
 | Algorithm Group | Phylogenetics |
 | Test Unit ID | PHYLO-TREE-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Complete |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
-Distance-based phylogenetic tree construction converts a distance matrix into a binary tree over the input taxa. The repository supports two classical methods: UPGMA and Neighbor-Joining. Both are deterministic agglomerative procedures, but they make different evolutionary assumptions and therefore suit different data regimes. The current implementation accepts either aligned sequences or a precomputed distance matrix and returns a `PhylogeneticTree` whose `Root` is a binary `PhyloNode` structure.
+Distance-based phylogenetic tree construction converts a distance matrix into a tree over the input taxa. The repository supports two classical methods: UPGMA and Neighbor-Joining. Both are deterministic agglomerative procedures, but they make different evolutionary assumptions and therefore suit different data regimes. The current implementation accepts either aligned sequences or a precomputed distance matrix and returns a `PhylogeneticTree` whose `Root` is an N-ary `PhyloNode` (UPGMA: binary; Neighbor-Joining: trifurcating centre).
 
 ## 2. Scientific / Formal Basis
 
@@ -94,7 +94,7 @@ $$
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-NJ-01 | Output is binary | Each join creates a new internal node with two children |
+| INV-NJ-01 | Joins are binary; the centre is a trifurcation | Each join creates a node with two children; the last three OTUs meet at one central node (two taxa: one edge) |
 | INV-NJ-02 | Negative branch lengths are possible | The NJ branch-length formula is used directly without clamping |
 | INV-NJ-03 | No molecular clock is assumed | The algorithm is formulated for non-ultrametric distance matrices |
 
@@ -117,21 +117,21 @@ $$
 | `[BuildTree] distanceMethod` | `DistanceMethod` | `JukesCantor` | Distance method used to compute the matrix from aligned sequences | Passed to `CalculateDistanceMatrix` |
 | `[BuildTree] treeMethod` | `TreeMethod` | `UPGMA` | Tree-building method | One of `UPGMA` or `NeighborJoining` |
 | `[BuildTreeFromMatrix] taxa` | `IReadOnlyList<string>` | required | Taxon names in matrix order | Must contain at least two taxa |
-| `[BuildTreeFromMatrix] distanceMatrix` | `double[,]` | required | Precomputed symmetric distance matrix | Dimensions must match the taxon count |
+| `[BuildTreeFromMatrix] distanceMatrix` | `double[,]` | required | Precomputed distance matrix | Dimensions match the taxon count; finite, symmetric, zero diagonal; taxon names unique |
 | `[BuildTreeFromMatrix] treeMethod` | `TreeMethod` | `UPGMA` | Tree-building method | One of `UPGMA` or `NeighborJoining` |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `Root` | `PhyloNode` | Root node of the constructed binary tree |
+| `Root` | `PhyloNode` | Root node of the constructed tree |
 | `Taxa` | `IReadOnlyList<string>` | Taxa in input order |
 | `DistanceMatrix` | `double[,]` | Matrix used by the construction routine |
 | `Method` | `string` | Name of the tree-building method |
 
 ### 3.3 Preconditions and Validation
 
-`BuildTree` throws `ArgumentException` when fewer than two sequences are supplied or when the sequences are not aligned to equal length. `BuildTreeFromMatrix` throws `ArgumentException` when fewer than two taxa are supplied, when the matrix is missing, or when matrix dimensions do not match the taxon list. `BuildTree` computes the distance matrix first and then dispatches to the chosen tree builder.
+`BuildTree` throws `ArgumentException` when fewer than two sequences are supplied or when the sequences are not aligned to equal length. `BuildTreeFromMatrix` throws `ArgumentException` when fewer than two taxa are supplied, when the matrix is missing, or when matrix dimensions do not match the taxon list. It also throws for duplicate taxon names, asymmetry or a non-zero diagonal. Both methods throw `ArgumentException` for a non-finite distance (NaN: no comparable site; +∞: saturated JC69/K80): UPGMA and NJ are not defined there, and ape `nj`, SciPy `linkage` and scikit-bio `upgma` reject such input. Negative distances are not meaningful (UPGMA clamps the resulting branch lengths at 0). `BuildTree` computes the distance matrix first, validates it and then dispatches to the chosen tree builder.
 
 ## 4. Algorithm
 
@@ -165,11 +165,11 @@ The implementation stores working distances in a dictionary keyed by cluster ind
 3. Join the pair with minimum `Q` value.
 4. Compute the two child branch lengths.
 5. Update distances from the new node to the remaining active taxa.
-6. Repeat until two active taxa remain, then join them under a final root node.
+6. Repeat until three active nodes remain, then connect them to one central node with lengths `L_i = (d_ij + d_ik − d_jk)/2` (two taxa: one edge split in half).
 
 #### Decision Rules / Reference Tables
 
-The repository returns a rooted binary `PhyloNode` even for NJ by joining the last two active nodes under a final root. This is a representation convention for the in-memory tree structure rather than a theoretical claim that NJ is rooted.
+The unrooted NJ tree is returned with its central node as `Root` (three children). This is a representation convention, not a claim that NJ is rooted. When four OTUs remain, the two complementary joins have equal Q by construction; the first pair in input order is taken (same unrooted tree either way).
 
 #### Complexity
 
@@ -188,7 +188,7 @@ The repository returns a rooted binary `PhyloNode` even for NJ by joining the la
 
 ### 5.2 Current Behavior
 
-The repository first computes a distance matrix unless one is supplied directly. UPGMA uses incremental cluster heights and explicitly clamps child branch lengths to non-negative values. Neighbor-Joining uses the standard branch-length formula directly, so negative branch lengths can appear. For NJ, the in-memory representation becomes rooted only at the final join step when the last two active nodes are attached to a new parent node.
+The repository first computes a distance matrix unless one is supplied directly. UPGMA uses incremental cluster heights and explicitly clamps child branch lengths to non-negative values. Neighbor-Joining uses the standard branch-length formula directly, so negative branch lengths can appear. For NJ, `Root` is the trifurcating centre of the unrooted tree.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -218,7 +218,7 @@ The repository first computes a distance matrix unless one is supplied directly.
 
 **Intentionally simplified:**
 
-- The final in-memory result is rooted by convention so it fits the binary `PhyloNode` API; **consequence:** the returned object is a rooted representation of an algorithm that is theoretically unrooted.
+- (none)
 
 **Not implemented:**
 
@@ -228,7 +228,7 @@ The repository first computes a distance matrix unless one is supplied directly.
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Rooted `PhyloNode` representation for NJ output | Deviation | Consumers see a rooted object even though NJ itself is an unrooted method | accepted | Representation choice made at the final join step |
+| 1 | NJ centre returned as `Root` | Representation | `Root` has three children; it is not an inferred evolutionary root | accepted | N-ary `PhyloNode` |
 
 ## 6. Edge Cases and Limitations
 
@@ -236,17 +236,19 @@ The repository first computes a distance matrix unless one is supplied directly.
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Fewer than two sequences or taxa | `ArgumentException` | A binary tree requires at least two leaves |
+| Fewer than two sequences or taxa | `ArgumentException` | A tree requires at least two leaves |
 | Unequal aligned-sequence lengths | `ArgumentException` | Distance calculation requires aligned inputs |
-| Exactly two taxa | Simple binary tree | One join is sufficient |
+| Exactly two taxa | Root with two leaves, each at d/2 | One join is sufficient |
 | Identical sequences | Valid tree with zero distances and zero or equal branch lengths | Distances collapse to zero |
-| Saturated nucleotide distance from the chosen model | Matrix may contain positive infinity | The upstream distance method can return infinity |
+| Saturated or non-comparable pair (+∞ / NaN distance) | `ArgumentException` | No UPGMA/NJ tree is defined for non-finite distances |
 
 ### 6.2 Limitations
 
-These builders are classical `O(n^3)` implementations with a binary `PhyloNode` output model. They do not include bootstrap support values, multifurcations, or advanced optimization strategies. Interpretation quality still depends on the suitability of the chosen distance model and on the molecular-clock/additivity assumptions of the selected method.
+These builders are classical `O(n^3)` implementations. Branch support is computed separately (`Bootstrap`); there are no advanced optimization strategies. Interpretation quality still depends on the suitability of the chosen distance model and on the molecular-clock/additivity assumptions of the selected method.
 
 ## 7. Examples and Related Material
+
+Reference cross-check (2026-12-22): 574 random matrices (2–12 taxa for UPGMA, 3–12 for NJ; uniform and Euclidean) against scikit-bio 0.7.4 `upgma` and `nj(neg_as_zero=False)`: identical splits, maximum branch-length difference 1.3e-15.
 
 - [PHYLO-TREE-001](../../../tests/TestSpecs/PHYLO-TREE-001.md) documents the repository's tree-construction test specification.
 - [Distance_Matrix.md](./Distance_Matrix.md) documents the distance models used to create the input matrix.

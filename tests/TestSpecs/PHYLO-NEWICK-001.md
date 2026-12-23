@@ -200,3 +200,15 @@ These are intentional scope boundaries, documented with their spec basis.
 
 Rule (PHYLIP Newick spec, Felsenstein): space, tab, CR, LF may occur between ALL tokens (`( , ) : ;`, around labels and numbers); unquoted labels end at whitespace; `'...'` quoted labels keep inner blanks (`''` = quote); underscore kept (Biopython 1.88); errors/MaxParseDepth unchanged.
 Tests (PhylogeneticAnalyzer_NewickIO_Tests.cs, region "Whitespace between tokens"): `ParseNewick_WhitespaceBetweenTokens_MatchesBiopython` (12 Biopython 1.88 cases), `_EachWhitespaceKind_BeforeOpenParen`, `_WhitespaceEverywhere_EqualsCompactForm`, `_QuotedLabel_KeepsInnerBlanksAndEscapes`, `_UnquotedLabelEndsAtWhitespace_UnderscoreKept`, `_UnbalancedWithWhitespace_Throws`, `_TrailingGarbageWithWhitespace_Throws`, `_UnterminatedQuote_Throws`, `_DepthGuard_WithWhitespace`, `_TargetScanRawExcerpts_EqualStrippedForm`, `_TargetScanFullRawFiles_MatchBiopython`.
+
+---
+
+## B16 review addition (2026-12-23): writer quoting, lossless lengths, comments, strict numbers
+
+Supersedes the "Binary trees only", "F4 precision", "No [] comments", "No underscore" and "serializer never quotes" rows above, and M18 (internal labels are now quoted, not omitted; builder trees have unlabelled internal nodes).
+
+- `ToNewick` single-quotes labels containing whitespace, `( ) [ ] ' : ; , _` (`''` = quote); writes branch lengths in shortest round-trip form; writes a non-zero root length; throws for non-finite lengths.
+- `ParseNewick` skips nested `[...]` comments; a `:` without a finite number throws `FormatException`; `ParseNewick(s, convertUnderscores: true)` applies the PHYLIP underscore rule.
+
+Sources: PHYLIP newicktree.html, Olsen newick_doc.html; references Biopython 1.89 `Bio/Phylo/NewickIO.py`, scikit-bio 0.7.4 `skbio/io/format/newick.py`.
+Tests: region "Writer quoting, lossless lengths, comments, strict numbers (B16 review)" in PhylogeneticAnalyzer_NewickIO_Tests.cs.
