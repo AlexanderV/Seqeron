@@ -207,7 +207,8 @@ than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, ba
 
 ### 5.2 Current Behavior
 
-- `ParseFile` / `ParseFileWithHeader` read plain and gzip/BGZF (`.vcf.gz`) text (detected by magic bytes).
+- `ParseFile` / `ParseFileWithHeader` / `ValidateFile` read plain and gzip/BGZF (`.vcf.gz`) text and BCF2 (all
+  detected from the content; a BCF is read as the VCF text of 5.4).
 - Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
 - `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
 - INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
@@ -230,8 +231,33 @@ lines flagged `RejectedByHtslib` (other than those it skips, 5.2). Region modes 
 against bcftools/pysam 1.24, validation against EBI vcf-validator 0.10.2 and htslib 1.24. Callers must not put
 tab or newline characters into record fields they write (encode them, 4.4).
 
-**Out of scope:** the BCF2 binary format and tabix/CSI indexed access are separate formats, not part of this
-text parser.
+### 5.4 Binary and indexed access (BGZF, BCF2, tabix, CSI)
+
+| Type | Purpose |
+|------|---------|
+| `BgzfReader` | BGZF stream (SAM specification): per-block CRC-32/length check, virtual offsets (`VirtualPosition`, `SeekVirtual`), `ReadLine`, `HasEofMarker` |
+| `BcfReader` | sequential BCF2.2 (BGZF, gzip or uncompressed): `Header`, `HeaderText`, `Contigs`, `ReadRecords`, `ReadVcfLines` |
+| `TabixIndex` | `.tbi` and `.csi` (tabix.tex, CSIv1.tex): layout, names, `GetChunks` |
+| `TabixReader` | region queries returning the lines of a BGZF VCF, BED, GFF, SAM or generic file, as `tabix` (htslib 1.24 `tbx.c`) |
+| `IndexedVcfReader` | region queries returning `VcfRecord`s from `.vcf.gz` (tbi/csi) or `.bcf` (csi), as `bcftools view -r` |
+
+- **BCF decoding** turns each record into the VCF line htslib 1.24 `vcf_format` writes (number formatting of
+  `kputd`, missing / END_OF_VECTOR values, GT including the VCF 4.4 prefixed phasing) and parses it with
+  `VcfParser`; the header is the stored text without `IDX`, parsed by `VcfParser`. Records therefore equal those
+  of the `bcftools view` text. They need not equal those of the VCF the BCF was made from: BCF keeps floats in
+  single precision (printed with 6 significant digits). A header `Flag` written with a value (the specification's
+  recommended INT8 1) is read as a flag.
+- **Region queries** are 1-based inclusive. `IndexedVcfReader` selects by record overlap: `GetRecordEnd` for
+  VCF.gz, the stored `rlen` for BCF. A `POS=0` record is in no region (htslib).
+- **Differences from htslib 1.24, both for symbolic alleles with `SVLEN`** (VCF.gz only):
+  `tbx.c` ends a `SVLEN`-only allele one base early; `vcf.c` `get_rlen` tests the wrong byte of its allele bitmap
+  for `ALT` numbers 8 and above (`SVLEN=.,.,.,.,.,.,.,500` with `<DEL>` as the eighth ALT gives `rlen` 1, seven
+  ALTs give 501). `IndexedVcfReader` follows the specification on VCF.gz. A BCF carries htslib's `rlen`, which
+  is used as stored (as `bcftools` does), and the index is built from it.
+- A record can only be found through the bins its indexer put it in: an index written by an older htslib that
+  ignores `SVLEN` (e.g. `tabix` 1.19) does not reach such a record beyond its `REF`/`END` span.
+- Not exposed through MCP: the MCP parser tools take text content, which cannot carry binary input. Writing
+  BGZF, BCF or indexes is not provided (reading only).
 
 ## 6. Edge Cases and Limitations
 
@@ -253,6 +279,7 @@ text parser.
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [VcfParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/VcfParserTests.cs)
+- Binary/indexed readers: [BinaryVariantReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryVariantReaderTests.cs)
 - Related tests: [VcfParseTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfParseTests.cs), [VcfUtilityTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfUtilityTests.cs)
 - Test specification: [PARSE-VCF-001.md](../../../tests/TestSpecs/PARSE-VCF-001.md)
 

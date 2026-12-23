@@ -129,7 +129,7 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Detection-decision rule from the Poisson model.** The patent/Avanzini model gives the *probability* p = 1 − e^(−ndk). The literature does not fix a single universal probability threshold at which a variant is *declared* detected. The implementation therefore (a) returns the exact probability p, and (b) offers a deterministic detectability test against a caller-supplied probability threshold (default 0.95, the assay-standard 95% sensitivity convention) plus the requirement that the expected mutant count λ = n·d·k ≥ 1 (at least one mutant molecule must be expected). Only the probability value itself is non-assumption; the default 0.95 confidence is flagged as an assumption (same 0.95 convention already used by `CalculateVAFConfidenceInterval` in this class). Changing the threshold changes only the boolean detect flag, not the returned probability.
+1. **ASSUMPTION: Detection-decision rule from the Poisson model.** The patent/Avanzini model gives the *probability* p = 1 − e^(−ndk). The literature does not fix a single universal probability threshold at which a variant is *declared* detected. The implementation therefore (a) returns the exact probability p, and (b) offers a deterministic detectability test against a caller-supplied probability threshold (default 0.95, the assay-standard 95% sensitivity convention). (A λ ≥ 1 requirement was applied until review 2026-09; no source states it and it contradicts the model, so it is now an opt-in rule.) Only the probability value itself is non-assumption; the default 0.95 confidence is flagged as an assumption (same 0.95 convention already used by `CalculateVAFConfidenceInterval` in this class). Changing the threshold changes only the boolean detect flag, not the returned probability.
 
 ---
 
@@ -140,7 +140,7 @@
 3. **MUST Test:** `CalculateMeanVaf` = mean of altReads/totalReads across reporters — Evidence: Newman 2014 (ctDNA fraction summarized across SNV/indel reporters).
 4. **MUST Test:** genome-equivalents helper: 1 ng ⇒ ≈303 haploid GE; 3.3 pg ⇒ 1 GE — Evidence: Devonshire 2014 (3.3 pg/haploid); Alcaide 2020 (303/ng).
 5. **MUST Test:** λ = 0 (n=0 or d=0) ⇒ p = 0; not detected — Evidence: Poisson model, P=1−e⁰=0.
-6. **MUST Test:** below-LoD VAF (e.g. d < 0.025%) detect=false when λ<1 — Evidence: Newman 2014 detection range; λ≥1 rule.
+6. **MUST Test:** below-LoD VAF (e.g. d < 0.025%) detect=false because p < 0.95 — Evidence: Poisson model.
 7. **SHOULD Test:** k>1 reporters raises detection probability (p with k=10 > p with k=1 at fixed n,d) — Rationale: multi-reporter integration (Newman 2014).
 8. **SHOULD Test:** input validation — negative n, d∉[0,1], k<1, null variant set, VAF>0.5 for tumor fraction — Rationale: documented domain limits.
 9. **COULD Test:** monotonicity of detection probability in n and d — Rationale: model is strictly increasing in λ.
@@ -164,3 +164,5 @@
 
 - **2026-06-15**: Initial documentation (ONCO-CTDNA-001).
 - **2026-09-28**: Review 2026-09 — added reference code reiterlab/ctdna (Avanzini 2020; `settings.py` `DIPLOID_GE_WEIGHT_ng = 0.0066` ⇒ 3.3 pg/haploid GE) and small-λ reference values −numpy.expm1(−λ) (λ = 1e-12 ⇒ 9.999999999995e-13; λ = 1e-9 ⇒ 9.999999995e-10; λ = 3 ⇒ 0.950212931632136) for the cancellation-free evaluation of 1 − e^(−λ).
+- **2026-12-23**: Audit A2/A4 — λ ≥ 1 floor made opt-in (λ = 0.5 ⇒ p = 0.3934693402873666, −numpy.expm1(−0.5)). Tumour fraction with multiplicity and copy number: opened `R/equations.R` of caravagnalab/CNAqc (d7fa3a28) and ran the unmodified `purity_estimation_fun` = 2v / (m + v(2 − n)) and `expected_vaf_fun` in R; values in `tools/review/oracles/B25/ctdna_cnaqc_purity_oracle.R` and TestSpec M15–M16.
+- **2026-12-23**: Audit A1 — opened and ran reiterlab/ctdna 0.1.2 (a23aa0ca; `ctdna/detection.py`, `settings.py`, `bp_formulas.py`, `tests/`; GPL-3.0) with numpy 2.0.2 / scipy 1.18.1. The package's own published test values are reproduced (sensitivity 0.17622353 / 0.55962951 / 0.90654751). Numbers: `tools/review/oracles/B25/ctdna_detection_oracle.py`, TestSpec M18–M27. Defect found in the reference: p-value thresholds below its fragment cap give one required fragment (`np.argmin` of an all-True column).

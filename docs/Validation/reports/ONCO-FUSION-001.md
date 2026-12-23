@@ -145,3 +145,13 @@ None. No code or test change was required.
 - **End-state: ✅ CLEAN** — no defect found; algorithm fully functional.
 - Note (not a defect): premature-stop-codon ("stop-codon" reading_frame) detection is deliberately
   deferred to the transcript-reconstruction unit (ONCO-FUSION-003); documented as an assumption.
+
+## Re-review B23 (2026-12-23) — supersedes the 2026-06-16 verdicts
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`; sources and oracle sizes are in `docs/Evidence/ONCO-FUSION-001-Evidence.md`.
+
+- Stage A: ❌ → fixed. The "junction ≥ 1 ⇒ total ≥ 2, else spanning ≥ 5" rule above is not what STAR-Fusion does: the driver passes `--min_junction_reads 1`, so a candidate without junction reads is always dropped at the defaults, and the floor of 5 acts only when `MinJunctionReads = 0`. **The row CD74–ROS1 (0, 0, 5) "DETECTED" above is therefore wrong at default settings.** Ordering is by score (4J + S, halved for a non-reference splice), not by total support.
+- Stage B: ❌ → fixed. `DetectFusions` now follows the STAR-Fusion driver from end to end: sort, merge neighbouring non-reference splices, support filter, best isoform per breakpoint, read-assignment EM, minor-isoform removal, paralog (blast) filter, promiscuity, FFPM, annotation filter, RT-artifact filter, minimum FFPM (F15–F17, F22–F33). The original Perl subs were executed on random candidate sets and the ordered outputs, with scores, are locked in tests.
+- Reading frame: the peptide-based Arriba rules (`is_in_frame`, `stop-codon`, site table) replace the plain modulo-3 rule whenever a site or peptide is known (F17, F34, F55); the compiled Arriba code was executed on about 14 500 random fusions.
+- The Arriba event, read and coverage filters are available as separate methods (F42–F54); the triage table is `Fusion_Gene_Detection.md` 5.5.
+- Default behaviour changed: candidates with S = 0 and no large-anchor information, and HLA / IG–IG / chrM pairs, are dropped, as in the tool. Paralog, FFPM and gene-span rules act only when the caller supplies their data.

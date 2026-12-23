@@ -801,18 +801,24 @@ public static partial class GffParser
             var exons = new List<GffRecord>();
             var cds = new List<GffRecord>();
             var utrs = new List<GffRecord>();
-            var path = new HashSet<string>(StringComparer.Ordinal) { geneId };
+            // Each ID is expanded once, so a part is listed once per Parent it names: no recursion (a Parent
+            // chain may be arbitrarily long) and no walk per path (shared ancestors), and a cycle ends.
+            var expanded = new HashSet<string>(StringComparer.Ordinal) { geneId };
 
-            void Visit(GffRecord record)
+            void Visit(GffRecord root)
             {
-                AddPart(record, exons, cds, utrs);
-                if (record.Attributes.TryGetValue("ID", out var id) &&
-                    childrenByParent.TryGetValue(id, out var children) &&
-                    path.Add(id)) // guards against a Parent cycle
+                var pending = new Stack<GffRecord>();
+                pending.Push(root);
+                while (pending.TryPop(out var record))
                 {
-                    foreach (var child in children)
-                        Visit(child);
-                    path.Remove(id);
+                    AddPart(record, exons, cds, utrs);
+                    if (record.Attributes.TryGetValue("ID", out var id) &&
+                        childrenByParent.TryGetValue(id, out var children) &&
+                        expanded.Add(id))
+                    {
+                        for (int i = children.Count - 1; i >= 0; i--)
+                            pending.Push(children[i]); // pre-order, children in file order
+                    }
                 }
             }
 
