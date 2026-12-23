@@ -48,7 +48,7 @@ Parses GFF3/GTF format content into structured feature records. Supports GFF3, G
 | `strand` | string | Strand: '+', '-', '.', or '?' (GFF3) |
 | `phase` | integer | Reading frame phase for CDS (nullable) |
 | `attributes` | object | Key-value pairs of attributes |
-| `gapBlocks` | array | Gap operations on coordinates: code, length, referenceStart/End, targetStart/End (null when the record has no Gap) |
+| `gapBlocks` | array | Gap operations on coordinates: code, length, referenceStart/End, targetStart/End (null when the record has no Gap or Target, they do not match the coordinates, or a block would lie outside 1..2147483647) |
 | `geneName` | string | Extracted gene name (nullable) |
 
 ## Errors

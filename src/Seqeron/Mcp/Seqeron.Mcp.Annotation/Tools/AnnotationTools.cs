@@ -2868,7 +2868,7 @@ public partial class AnnotationTools
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
@@ -2951,8 +2951,6 @@ public partial class AnnotationTools
     [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
-        [Description("Deprecated and ignored (belonged to the removed threshold heuristic; use alpha)")] double changeThreshold = 0.3,
-        [Description("Deprecated and ignored (belonged to the removed threshold heuristic; use minWidth)")] int minProbes = 5,
         [Description("Significance level for accepting a change point")] double alpha = 0.01,
         [Description("Number of permutations")] int permutations = 10000,
         [Description("Minimum number of probes of a changed segment (2..5)")] int minWidth = 2,
@@ -2993,7 +2991,7 @@ public partial class AnnotationTools
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV")] int minLength = 10000)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
@@ -3009,7 +3007,7 @@ public partial class AnnotationTools
     [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Minimum reciprocal overlap fraction, in (0, 1], to merge two SVs")] double overlapFraction = 0.5,
         [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -3026,8 +3024,8 @@ public partial class AnnotationTools
     [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum quality score")] double minQuality = 20,
-        [Description("Minimum supporting reads")] int minSupport = 2,
+        [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
+        [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
         [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
     {
@@ -3069,7 +3067,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");

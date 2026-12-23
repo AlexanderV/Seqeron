@@ -210,7 +210,7 @@ public static partial class ChromosomeAnalyzer
         var arrays = new List<TandemArray>();
         foreach (var (name, sequence) in chromosomes)
         {
-            arrays.AddRange(FindTandemArrays(names.Count, sequence, parameters));
+            arrays.AddRange(FindTandemArrays(names.Count, sequence, parameters.MinPeriod, parameters.MaxPeriod));
             names.Add(name);
         }
 
@@ -223,11 +223,11 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>Arrays with a monomer in the period range; of repeats describing the same array only the shortest monomer.</summary>
     private static IEnumerable<TandemArray> FindTandemArrays(
-        int chromosome, string? sequence, CentromereSearchParameters parameters)
+        int chromosome, string? sequence, int minPeriod, int maxPeriod)
     {
         var finder = new TandemRepeatsFinderParameters
         {
-            MaxPeriod = parameters.MaxPeriod,
+            MaxPeriod = maxPeriod,
             MaxRepeatLength = MaxTandemArrayLength
         };
         var shorter = new IntervalUnion();
@@ -238,7 +238,7 @@ public static partial class ChromosomeAnalyzer
                 continue;
 
             shorter.Add(repeat.Start, end);
-            if (repeat.ConsensusSize >= parameters.MinPeriod && repeat.ConsensusSize <= parameters.MaxPeriod)
+            if (repeat.ConsensusSize >= minPeriod && repeat.ConsensusSize <= maxPeriod)
                 yield return new TandemArray(chromosome, repeat.Start, end, repeat.Consensus);
         }
     }
@@ -284,29 +284,11 @@ public static partial class ChromosomeAnalyzer
             foreach (var array in chromosome)
                 union.Add(array.Start, array.End);
 
-            int start = 0, end = 0, covered = 0;
-            foreach (var array in union.Intervals)
-            {
-                if (covered > 0 && array.Start - end > parameters.MaxGap)
-                {
-                    AddRegion();
-                    covered = 0;
-                }
-
-                if (covered == 0)
-                    start = array.Start;
-                end = array.End;
-                covered += array.End - array.Start;
-                familyLength += array.End - array.Start;
-            }
-
-            AddRegion();
-
-            void AddRegion()
-            {
-                if (end - start >= parameters.MinRegionLength)
-                    regions.Add(new CentromereCandidate(names[chromosome.Key], start, end, family[0].Monomer, covered, 0));
-            }
+            familyLength += union.Intervals.Sum(array => (long)(array.End - array.Start));
+            regions.AddRange(union.MergeWithin(parameters.MaxGap)
+                .Where(region => region.End - region.Start >= parameters.MinRegionLength)
+                .Select(region => new CentromereCandidate(
+                    names[chromosome.Key], region.Start, region.End, family[0].Monomer, region.Covered, 0)));
         }
 
         return regions.ConvertAll(region => region with { FamilyLength = familyLength });
@@ -318,6 +300,27 @@ public static partial class ChromosomeAnalyzer
         private readonly List<(int Start, int End)> _intervals = [];
 
         internal IReadOnlyList<(int Start, int End)> Intervals => _intervals;
+
+        /// <summary>Intervals at most <paramref name="maxGap"/> apart as one, with the bases covered.</summary>
+        internal IEnumerable<(int Start, int End, int Covered)> MergeWithin(int maxGap)
+        {
+            (int Start, int End, int Covered) region = default;
+            foreach (var (start, end) in _intervals)
+            {
+                if (region.Covered > 0 && start - region.End <= maxGap)
+                {
+                    region = (region.Start, end, region.Covered + end - start);
+                    continue;
+                }
+
+                if (region.Covered > 0)
+                    yield return region;
+                region = (start, end, end - start);
+            }
+
+            if (region.Covered > 0)
+                yield return region;
+        }
 
         internal void Add(int start, int end)
         {
