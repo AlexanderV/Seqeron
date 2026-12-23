@@ -4,7 +4,7 @@ using ModelContextProtocol.Server;
 namespace Seqeron.Mcp.Parsers.Tools;
 
 [McpServerToolType]
-public class ParsersTools
+public partial class ParsersTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private ParsersTools() { }
