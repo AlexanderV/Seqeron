@@ -249,3 +249,14 @@ EQUIVALENT = {
     'A03': 'a start whose end is the previous end ends the run at the same event as the next advancing start does (the run test reads previousEnd + 1 - start, which only grows with the start), and it changes no peak (only advancing starts set one)',
     'A11': 'EmitPeak resets the peak length, as does the initialization: the reset at the start of a run is a second one',
 }
+
+# The mutants that survive every stage and are NOT equivalent: what would kill them, and why that cannot be built on this machine (a survivor that is not listed here or in EQUIVALENT is a finding).
+ARGUED_SURVIVORS = {
+    'N13': 'the depth of the locus after a link, narrowed to int, is observable only when the walk compares symbols INSIDE an edge whose node depth is at least 2^31 (length < depth with depth >= 2^31): at the nodes of the closed forms (a^n has a node at every depth, (ab)^m and (a^1000 b)* have edges of at most 1,000 symbols) the match length equals the node depth, `length < depth` is false for the original and for the narrowed (negative) depth alike, and the child lookup follows; a text with an internal edge of 2^31 symbols needs a real index with a repeat that long (S3.3 reached the same wall: N44), or a test double navigator with its own Link, which this package did not write',
+    'N15': 'the same as N13 for the node reached by a child step',
+    'N25': 'the depth of a leaf of 2^31 symbols or more (a unique suffix that long): its edge is compared symbol by symbol against the query; narrowed to a negative number the walk stops at the leaf. The closed forms have leaves of one symbol below their last node (a^n), so the comparison never starts; needs the same long edge as N13',
+    'V29': 'the check `parentDepth >= t` re-asserts what the scan of `Borders` guarantees (it stops at the first LCP value below t read from the LCP array), so only a defect of `Borders` can make it fire, not the damage of a section: a pyramid entry changed to 0, to v + 7 or to 10^6 (three texts, 106 damaged containers) and a PSI entry changed to a wrong rank or out of the ranks (four texts, 708 damaged containers) were walked at the level Header, and the checks that meet them (at least 14, 7 and 0 containers, 42, 705 and 0 calls; pinned by `MsDamageTests`) are the other ones; the mutant takes the smaller of the two border values for the check, which only weakens an assertion that never fires',
+    'V40': 'the same check dropped (kept as `parentDepth < 0`): see V29',
+    'W26': 'V29 for the long navigator',
+    'W33': 'V40 for the long navigator',
+}
