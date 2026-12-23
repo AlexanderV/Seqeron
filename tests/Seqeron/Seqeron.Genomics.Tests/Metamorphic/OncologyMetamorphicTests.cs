@@ -1999,9 +1999,9 @@ public class OncologyMetamorphicTests
     public void ParseHlaAllele_SpellingVariants_SameCanonical()
     {
         const string canonical = "HLA-A*02:01";
-        foreach (var variant in new[] { "hla-a*02:01", " HLA-A*02:01 ", "HLA-a*02:01", "hLa-A*02:01" })
+        foreach (var variant in new[] { "hla-a*02:01", " HLA-A*02:01 ", "HLA-a*02:01", "hLa-A*02:01", "A*02:01", "a*02:01" })
             OncologyAnalyzer.ParseHlaAllele(variant).Name.Should().Be(canonical,
-                because: $"'{variant}' is the same allele under case/whitespace normalisation");
+                because: $"'{variant}' is the same allele under case/whitespace/prefix normalisation");
 
         // Case-insensitive expression suffix normalises to the canonical upper-case form.
         OncologyAnalyzer.ParseHlaAllele("hla-a*02:01:01:02l").Name.Should().Be("HLA-A*02:01:01:02L",
