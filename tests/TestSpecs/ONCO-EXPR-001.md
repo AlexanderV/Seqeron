@@ -59,6 +59,7 @@
 | `DetectAberrantExpression` | OncologyAnalyzer | Canonical | OUTRIDER; tests O1–O5 |
 | `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
+| `TestSingscore`, `CreateRandomSignatures` | OncologyAnalyzer | Canonical | Bioconductor `singscore`; tests G1–G6 |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
 
 ---
@@ -167,6 +168,17 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 | O16 | FDR within genes of interest; sample without such genes | values of the package; NaN |
 | O17 | events with a z-score cutoff | events and values of the package |
 | O18 | cutoff inclusive, given adjusted p-values, order; invalid arguments | stated events; exceptions |
+
+### 4.6 Permutation test of a singscore (`OncologyAnalyzer_SingscoreSignificance_Tests`; expected values from Bioconductor `singscore`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| G1 | up set; up + down set; stable genes | score, every null score, p of the package |
+| G2 | undirected set | null scores of `simpleScore(knownDirection = FALSE)` |
+| G3 | uncentred scores; equal scores in another gene order | same p; not counted as higher |
+| G4 | signature genes that were not measured | ignored; no result when none is left |
+| G5 | random signatures for seed 5; default count | R `set.seed` + `sample`; 1000 |
+| G6 | invalid arguments | exceptions |
 
 `StatisticsHelper.MinimizeLbfgsb` is tested in `StatisticsHelper_Lbfgsb_Tests` against R `optim` (no active bound, optimum at a bound, 24 of 25 variables at a bound, start outside the bounds, iteration limit, other settings).
 
