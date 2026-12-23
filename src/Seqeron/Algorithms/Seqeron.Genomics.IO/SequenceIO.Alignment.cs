@@ -296,6 +296,7 @@ public static partial class SequenceIO
 
             var names = new List<string>();
             var sequences = new List<StringBuilder>();
+            var residueCounts = new List<int>(); // non-gap characters of each sequence so far
             int row = 0;            // next sequence line of the current block
             int blockLength = 0;    // row length of the current block
             bool firstBlock = true;
@@ -335,6 +336,7 @@ public static partial class SequenceIO
                 {
                     names.Add(fields[0]);
                     sequences.Add(new StringBuilder());
+                    residueCounts.Add(0);
                 }
                 else
                 {
@@ -350,10 +352,10 @@ public static partial class SequenceIO
                     throw new FormatException($"Clustal: rows of a block differ in length at '{fields[0]}'.");
 
                 sequences[row].Append(fields[1]);
+                residueCounts[row] += fields[1].Length - fields[1].AsSpan().Count('-');
 
                 if (fields.Length == 3 &&
-                    (!int.TryParse(fields[2], out var residues) ||
-                     residues != sequences[row].ToString().Count(c => c != '-')))
+                    (!int.TryParse(fields[2], out var residues) || residues != residueCounts[row]))
                     throw new FormatException($"Clustal: bad sequence number in line '{line}'.");
 
                 row++;
