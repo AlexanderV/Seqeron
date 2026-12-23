@@ -219,3 +219,11 @@ Reference tests (Perl originals): `ExamineFusionPrediction_MatchesPerlAnnotFilte
 `DetectFusions_AnnotationFilter_DropsRedHerringsAndNameRules_FreePassRetains_CanBeDisabled`,
 `DetectFusions_RtArtifactFilter_DropsNonCanonicalDinucleotides_AndSkipsWhenNoneSupplied`.
 `DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` now compares the surviving set and scores (output order is locked by the new end-to-end test, see F27).
+
+
+## Audit round 1, WP3 additions (F28-F30)
+
+New class `OncologyAnalyzer_DetectFusions_MergeBlast_Tests` (Perl originals: STAR-Fusion.filter merge subs, blast_filter.pl loop with a hash standing for `blast_pairs.idx`, the real `Gene_overlap_check.pm`):
+`DetectFusions_MatchesPerlMergeAndBlastFilter_OnRandomCandidates` (30 random sets x 6 parameter sets = 180 ordered outputs),
+`MergeNeighboringNonRefSplice_UnionsReadSets_ScoresAndKeepsTopBreakpoints`, `..._BeyondDistance_NotMerged_UntilDistanceRaised` (5 vs 6, disabled), `..._WithoutReadIds_LeavesCandidatesUntouched` (documented deviation),
+`BlastFilter_AlternatePartner_RemovesLowerScoringParalogFusion_UnlessGenesOverlap`, `BlastFilter_AlternateFivePrimePartner_AndReversedPairOrder`. No existing test was changed.

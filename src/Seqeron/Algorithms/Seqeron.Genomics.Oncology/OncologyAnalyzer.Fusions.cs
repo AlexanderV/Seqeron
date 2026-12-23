@@ -39,6 +39,9 @@ public static partial class OncologyAnalyzer
     /// <summary>STAR-Fusion <c>$MIN_NOVEL_JUNCTION_SUPPORT = 3</c>.</summary>
     public const int DefaultMinNovelJunctionSupport = 3;
 
+    /// <summary>STAR-Fusion <c>$AGGREGATE_NOVEL_JUNCTION_DIST = 5</c>.</summary>
+    public const int DefaultAggregateNovelJunctionDist = 5;
+
     /// <summary>STAR-Fusion <c>$NON_REF_SPLICE_SCORE_PENALTY_FACTOR = 0.5</c>.</summary>
     public const double NonReferenceSpliceScorePenalty = 0.5;
 
@@ -126,6 +129,8 @@ public static partial class OncologyAnalyzer
     /// <param name="Annotations">Optional FusionAnnotator <c>annots</c> column (e.g. <c>["Mitelman","INTRACHROMOSOMAL[chr17:22.16Mb]"]</c>); read by the annotation filter (<see cref="ExamineFusionPrediction"/>) and the RT-artifact free-pass rule. <c>null</c> = not annotated.</param>
     /// <param name="LeftBreakDinuc">STAR-Fusion <c>LeftBreakDinuc</c> (donor-side genomic dinucleotide at the breakpoint, e.g. <c>GT</c>; <c>?</c> when there are no junction reads); read by <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>. <c>null</c> = not supplied.</param>
     /// <param name="RightBreakDinuc">STAR-Fusion <c>RightBreakDinuc</c> (acceptor side, e.g. <c>AG</c>).</param>
+    /// <param name="JunctionReadIds">STAR-Fusion <c>JunctionReads</c> column as a set of read (fragment) names; used by <see cref="FusionFilterOptions.AggregateNovelJunctionDist"/> to union the evidence of neighbouring non-reference splices (<c>merge_fusions</c>). <c>null</c> = not supplied (empty).</param>
+    /// <param name="SpanningFragmentIds">STAR-Fusion <c>SpanningFrags</c> column as a set of fragment names (see <paramref name="JunctionReadIds"/>). A candidate with neither id set is never merged.</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -144,7 +149,9 @@ public static partial class OncologyAnalyzer
         string? RightBreakpoint = null,
         string? Annotations = null,
         string? LeftBreakDinuc = null,
-        string? RightBreakDinuc = null);
+        string? RightBreakDinuc = null,
+        IReadOnlyCollection<string>? JunctionReadIds = null,
+        IReadOnlyCollection<string>? SpanningFragmentIds = null);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -185,8 +192,8 @@ public static partial class OncologyAnalyzer
     /// <param name="MaxPromiscuity">STAR-Fusion <c>--max_promiscuity</c> (default 10).</param>
     /// <param name="MinPctDominantPromiscuity">STAR-Fusion <c>--min_pct_dom_promiscuity</c> (default 20).</param>
     /// <param name="JunctionReadsException">Override of the junction-reads exception, called with <c>GeneA--GeneB</c>; true exempts the candidate from <c>min_junction_reads</c>. <c>null</c> (default) = the built-in CTAT human <c>AnnotFilterRule.pm</c> rule, <see cref="HasJunctionReadsException"/>; pass <c>_ =&gt; false</c> to disable it.</param>
-    /// <param name="ArePartnersParalogs">Sequence-homology oracle (STAR-Fusion <c>blast_filter.pl</c> / Arriba <c>homologs</c>): true removes the fusion. Requires the reference genome, hence caller-supplied.</param>
-    /// <param name="GeneSpanLookup">Gene spans for STAR-Fusion's chromosomal-locus re-count of genes with more than <see cref="MaxPromiscuity"/> partners (<c>reassess_loci_count</c>); when null the plain partner count is used.</param>
+    /// <param name="ArePartnersParalogs">Pair predicate standing for the precomputed <c>blast_pairs.idx</c> of <c>blast_filter.pl</c> (<c>examine_seq_similarity</c>: A--B or B--A listed; the predicate is consulted in both orders). The full blast_filter logic is applied: the fusion A--B is removed when A, B are similar, or when B is similar to a partner B' of A (or A to a partner A' of B) already examined in score order and the two genes do not overlap (<see cref="GeneSpanLookup"/>). Requires BLAST over the reference transcriptome, hence caller-supplied.</param>
+    /// <param name="GeneSpanLookup">Gene spans (symbol to <see cref="GeneSpan"/>, the <c>ref_annot.gtf.gene_spans</c> of the genome lib). Used (1) by STAR-Fusion's chromosomal-locus re-count of genes with more than <see cref="MaxPromiscuity"/> partners (<c>reassess_loci_count</c>; when null the plain partner count is used) and (2) by <c>blast_filter.pl</c>'s alternate-partner check (<c>Gene_overlap_check::are_genes_overlapping</c>; null = <c>--exclude_loci_overlap_check</c>, nothing overlaps; a gene without a span is treated as not overlapping, where the Perl code would abort).</param>
     /// <param name="MinNovelJunctionSupport">STAR-Fusion <c>$MIN_NOVEL_JUNCTION_SUPPORT = 3</c>: junction reads required for a non-reference splice.</param>
     /// <param name="ArribaMinSupport">Arriba <c>min_support</c> filter (<see cref="DefaultArribaMinSupport"/> in Arriba; 0 = disabled).</param>
     /// <param name="ApplyArribaMarginalReadThrough">Apply Arriba <c>marginal_read_through</c> to candidates that carry <see cref="FusionCandidate.Geometry"/>.</param>
@@ -194,6 +201,7 @@ public static partial class OncologyAnalyzer
     /// <param name="SingleFusionPerBreakpoint">STAR-Fusion default (<c>--no_single_fusion_per_breakpoint</c> turns it off): only the best-scoring fusion per (<see cref="FusionCandidate.LeftBreakpoint"/>, <see cref="FusionCandidate.RightBreakpoint"/>) is kept.</param>
     /// <param name="ApplyAnnotationFilter">STAR-Fusion default (<c>--no_annotation_filter</c> turns it off): <c>FusionFilter/util/filter_by_annotation_rules.pl</c> with the CTAT human <c>AnnotFilterRule::examine_fusion_prediction</c> (<see cref="ExamineFusionPrediction"/>). Without <see cref="FusionCandidate.Annotations"/> the name/breakpoint rules (chrM, HLA, IG pairs) still act.</param>
     /// <param name="ApplyRtArtifactFilter">STAR-Fusion default (<c>--no_RT_artifact_filter</c> turns it off): <c>util/filter_likely_RT_artifacts.pl</c>, see <see cref="FilterLikelyRtArtifacts"/>. Candidates without <see cref="FusionCandidate.LeftBreakDinuc"/>/<see cref="FusionCandidate.RightBreakDinuc"/> cannot be evaluated and are kept.</param>
+    /// <param name="AggregateNovelJunctionDist">STAR-Fusion <c>--aggregate_novel_junction_dist</c> (default <see cref="DefaultAggregateNovelJunctionDist"/> = 5): non-reference-splice fusions of the same name whose left and right breakpoint coordinates are each within this distance are merged into one call (<c>merge_neighboring_nonref_splice</c>); needs <see cref="FusionCandidate.JunctionReadIds"/>/<see cref="FusionCandidate.SpanningFragmentIds"/>. A negative value disables the merge.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -208,13 +216,14 @@ public static partial class OncologyAnalyzer
         bool RequireLdas = true,
         bool SingleFusionPerBreakpoint = true,
         bool ApplyAnnotationFilter = true,
-        bool ApplyRtArtifactFilter = true)
+        bool ApplyRtArtifactFilter = true,
+        int AggregateNovelJunctionDist = DefaultAggregateNovelJunctionDist)
     {
         /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
         public FusionFilterOptions()
             : this(0, DefaultMinFfpm, DefaultMaxPromiscuity, DefaultMinPctDominantPromiscuity,
                 MinNovelJunctionSupport: DefaultMinNovelJunctionSupport, RequireLdas: true, SingleFusionPerBreakpoint: true,
-                ApplyAnnotationFilter: true, ApplyRtArtifactFilter: true)
+                ApplyAnnotationFilter: true, ApplyRtArtifactFilter: true, AggregateNovelJunctionDist: DefaultAggregateNovelJunctionDist)
         {
         }
     }
@@ -557,7 +566,7 @@ public static partial class OncologyAnalyzer
 
         FusionDetectionThresholds t = thresholds ?? new FusionDetectionThresholds();
         FusionFilterOptions o = options ?? new FusionFilterOptions();
-        var scored = new List<(FusionCandidate Candidate, int J, int S, double Score)>();
+        var scored = new List<FusionCandidate>();
 
         foreach (FusionCandidate candidate in candidates)
         {
@@ -573,21 +582,24 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            int j = candidate.SplitReads5Prime + candidate.SplitReads3Prime;
-            int s = candidate.DiscordantMates;
-            if (!PassesStarFusionSupport(candidate, j, s, t, o))
-            {
-                continue;
-            }
-
-            scored.Add((candidate, j, s, ScoreFusion(candidate, j, s)));
+            scored.Add(candidate);
         }
 
-        // STAR-Fusion: sort_fusions -> remove_fusions_with_insufficient_support -> select_highest_scoring_fusion_per_breakpoint.
+        // STAR-Fusion.filter main: sort_fusions -> merge_neighboring_nonref_splice -> sort_fusions
+        // -> remove_fusions_with_insufficient_support -> select_highest_scoring_fusion_per_breakpoint.
+        List<FusionCandidate> sortedAll = SortFusions(scored, c => (c, ScoreFusion(c, CallJ(c), c.DiscordantMates)));
+        sortedAll = MergeNeighboringNonRefSplice(sortedAll, o.AggregateNovelJunctionDist);
+        sortedAll = SortFusions(sortedAll, c => (c, ScoreFusion(c, CallJ(c), c.DiscordantMates)));
+
         var passing = new List<(FusionCandidate Candidate, int J, int S)>();
-        foreach (var (candidate, j, s, _) in SortFusions(scored, x => (x.Candidate, x.Score)))
+        foreach (FusionCandidate candidate in sortedAll)
         {
-            passing.Add((candidate, j, s));
+            int j = CallJ(candidate);
+            int s = candidate.DiscordantMates;
+            if (PassesStarFusionSupport(candidate, j, s, t, o))
+            {
+                passing.Add((candidate, j, s));
+            }
         }
 
         if (o.SingleFusionPerBreakpoint)
@@ -598,14 +610,14 @@ public static partial class OncologyAnalyzer
         // blast_filter.pl: its own sort (4*J+S for reference splices, J+S otherwise; fusion name) precedes the paralog test.
         passing = ReverseSortByScoreThenName(passing, f => (f.Candidate.NonReferenceSplice ? 1 : 4) * f.J + f.S, f => f.Candidate);
 
+        if (o.ArePartnersParalogs is { } pairs)
+        {
+            passing = BlastFilter(passing, pairs, o.GeneSpanLookup);
+        }
+
         var afterFilters = new List<(FusionCandidate Candidate, int J, int S)>();
         foreach (var (candidate, j, s) in passing)
         {
-            if (o.ArePartnersParalogs is { } paralogs && paralogs(candidate.Gene5Prime, candidate.Gene3Prime))
-            {
-                continue;
-            }
-
             if (o.ArribaMinSupport > 0 && !PassesArribaMinSupport(candidate, o.ArribaMinSupport))
             {
                 continue;
@@ -671,6 +683,179 @@ public static partial class OncologyAnalyzer
         }
 
         return calls;
+    }
+
+    private static int CallJ(FusionCandidate c) => c.SplitReads5Prime + c.SplitReads3Prime;
+
+    // util/STAR-Fusion.filter :: merge_neighboring_nonref_splice. Input is the sort_fusions order. Reference-splice fusions keep their
+    // order; the non-reference ones are grouped by fusion name (groups in ordinal name order), each group re-sorted and merged greedily:
+    // the best-scoring fusion absorbs every later one whose left AND right breakpoint coordinates are within `maxDist`, the rest forms the
+    // next round. Candidates without any read-id set (or without breakpoint strings) are not merge-eligible and pass through unchanged.
+    private static List<FusionCandidate> MergeNeighboringNonRefSplice(List<FusionCandidate> sorted, int maxDist)
+    {
+        if (maxDist < 0)
+        {
+            return sorted;
+        }
+
+        var result = new List<FusionCandidate>(sorted.Count);
+        var groups = new SortedDictionary<string, List<FusionCandidate>>(StringComparer.Ordinal);
+        foreach (FusionCandidate c in sorted)
+        {
+            if (!IsMergeEligible(c))
+            {
+                result.Add(c);
+                continue;
+            }
+
+            string name = c.Gene5Prime + "--" + c.Gene3Prime;
+            if (!groups.TryGetValue(name, out var list))
+            {
+                groups[name] = list = new List<FusionCandidate>();
+            }
+
+            list.Add(c);
+        }
+
+        foreach (var group in groups.Values)
+        {
+            List<FusionCandidate> pending = SortFusions(group, c => (c, ScoreFusion(c, CallJ(c), c.DiscordantMates)));
+            do
+            {
+                FusionCandidate top = pending[0];
+                var remaining = new List<FusionCandidate>();
+                for (int i = 1; i < pending.Count; i++)
+                {
+                    if (BreakpointsWithinRange(top, pending[i], maxDist))
+                    {
+                        top = MergeFusions(top, pending[i]);
+                    }
+                    else
+                    {
+                        remaining.Add(pending[i]);
+                    }
+                }
+
+                result.Add(top);
+                pending = remaining;
+            }
+            while (pending.Count > 0);
+        }
+
+        return result;
+    }
+
+    private static bool IsMergeEligible(FusionCandidate c)
+        => c.NonReferenceSplice && (c.JunctionReadIds is not null || c.SpanningFragmentIds is not null)
+           && c.LeftBreakpoint is not null && c.RightBreakpoint is not null;
+
+    // fusions_within_range: `(split /:/, brkpt)[-2]` compared numerically (an unparsable field is numerically 0 in Perl).
+    private static bool BreakpointsWithinRange(FusionCandidate a, FusionCandidate b, int maxDist)
+        => Math.Abs(BreakpointCoordinate(a.LeftBreakpoint) - BreakpointCoordinate(b.LeftBreakpoint)) <= maxDist
+           && Math.Abs(BreakpointCoordinate(a.RightBreakpoint) - BreakpointCoordinate(b.RightBreakpoint)) <= maxDist;
+
+    private static long BreakpointCoordinate(string? breakpoint)
+    {
+        string[] parts = (breakpoint ?? string.Empty).Split(':');
+        return parts.Length >= 2 && long.TryParse(parts[^2], System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out long v) ? v : 0;
+    }
+
+    // merge_fusions: union of junction-read ids, spanning fragments minus all junction reads, LDAS taken from the subsumed fusion
+    // unless the kept one is YES; J and S are the new set sizes (the score is recomputed by the callers' ScoreFusion).
+    private static FusionCandidate MergeFusions(FusionCandidate keep, FusionCandidate subsume)
+    {
+        var junction = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string id in (keep.JunctionReadIds ?? Array.Empty<string>()).Concat(subsume.JunctionReadIds ?? Array.Empty<string>()))
+        {
+            if (id != ".")
+            {
+                junction.Add(id);
+            }
+        }
+
+        var spanning = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string id in (keep.SpanningFragmentIds ?? Array.Empty<string>()).Concat(subsume.SpanningFragmentIds ?? Array.Empty<string>()))
+        {
+            if (id != "." && !junction.Contains(id))
+            {
+                spanning.Add(id);
+            }
+        }
+
+        return keep with
+        {
+            // The union size is carried in SplitReads5Prime (per-side attribution is not defined for a merged call); J = SplitReads5Prime + SplitReads3Prime.
+            SplitReads5Prime = junction.Count,
+            SplitReads3Prime = 0,
+            DiscordantMates = spanning.Count,
+            LargeAnchorSupport = keep.LargeAnchorSupport == true ? keep.LargeAnchorSupport : subsume.LargeAnchorSupport,
+            JunctionReadIds = junction.ToArray(),
+            SpanningFragmentIds = spanning.ToArray(),
+        };
+    }
+
+    // FusionFilter util/blast_filter.pl main loop. `sorted` is already in blast_filter order. AtoB / BtoA record EVERY fusion examined
+    // (kept or not); a gene pair already approved skips all checks; otherwise the pair itself, then paralogs of the partner among the
+    // partners already seen with the same gene, are tested, unless those two genes overlap on the genome.
+    private static List<(FusionCandidate Candidate, int J, int S)> BlastFilter(
+        List<(FusionCandidate Candidate, int J, int S)> sorted,
+        Func<string, string, bool> pairPredicate,
+        Func<string, GeneSpan?>? geneSpanLookup)
+    {
+        bool Similar(string a, string b) => pairPredicate(a, b) || pairPredicate(b, a);
+
+        bool Overlapping(string a, string b)
+        {
+            if (geneSpanLookup is null || geneSpanLookup(a) is not { } x || geneSpanLookup(b) is not { } y)
+            {
+                return false;
+            }
+
+            long xl = Math.Min(x.Start, x.End), xr = Math.Max(x.Start, x.End);
+            long yl = Math.Min(y.Start, y.End), yr = Math.Max(y.Start, y.End);
+            return string.Equals(x.Chromosome, y.Chromosome, StringComparison.Ordinal) && xl < yr && xr > yl;
+        }
+
+        var aToB = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var bToA = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var approved = new HashSet<(string, string)>();
+        var kept = new List<(FusionCandidate Candidate, int J, int S)>(sorted.Count);
+
+        foreach (var f in sorted)
+        {
+            string a = GeneKey(f.Candidate.Gene5Prime);
+            string b = GeneKey(f.Candidate.Gene3Prime);
+            bool filtered = false;
+
+            if (!approved.Contains((a, b)))
+            {
+                if (Similar(f.Candidate.Gene5Prime, f.Candidate.Gene3Prime))
+                {
+                    filtered = true;
+                }
+                else
+                {
+                    filtered = (aToB.TryGetValue(a, out var altBs)
+                                && altBs.Any(altB => Similar(b, altB) && !Overlapping(b, altB)))
+                               || (bToA.TryGetValue(b, out var altAs)
+                                   && altAs.Any(altA => Similar(altA, a) && !Overlapping(altA, a)));
+                }
+            }
+
+            if (!filtered)
+            {
+                kept.Add(f);
+                approved.Add((a, b));
+            }
+
+            if (!aToB.TryGetValue(a, out var setB)) aToB[a] = setB = new HashSet<string>(StringComparer.Ordinal);
+            if (!bToA.TryGetValue(b, out var setA)) bToA[b] = setA = new HashSet<string>(StringComparer.Ordinal);
+            setB.Add(b);
+            setA.Add(a);
+        }
+
+        return kept;
     }
 
     private static readonly string[] AnnotFreePassTags =

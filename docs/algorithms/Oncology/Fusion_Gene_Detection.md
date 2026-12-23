@@ -36,7 +36,10 @@ and discordant mate-pairs (`discordant_mates`):
 - **Total support** = `split_reads1 + split_reads2 + discordant_mates` [5].
 - **Junction reads** = `split_reads1 + split_reads2` (the split/junction-spanning class) [2].
 - **Detection rule** (STAR-Fusion `util/STAR-Fusion.filter`, defaults MIN_JUNCTION_READS=1, MIN_SUM_FRAGS=2, MIN_SPANNING_FRAGS_ONLY=5) [3]
-  with J = junction reads, S = spanning fragments; a candidate is dropped when, in this order:
+  with J = junction reads, S = spanning fragments. Stage order of `main`: `sort_fusions`, **`merge_neighboring_nonref_splice`**, `sort_fusions`, support filter, per-breakpoint selection.
+  `merge_neighboring_nonref_splice` (`AGGREGATE_NOVEL_JUNCTION_DIST` = 5, `FusionFilterOptions.AggregateNovelJunctionDist`, negative = off): non-reference-splice fusions of the same name
+  (groups in byte order of the name, each re-sorted) are merged greedily into the best-scoring one when both `LeftBreakpoint` and `RightBreakpoint` coordinates (`(split /:/)[-2]`, chromosome not compared, as in the tool)
+  differ by at most the distance; junction-read ids are unioned, spanning fragments are unioned minus all junction reads, J and S become the set sizes (the merged call carries J in `SplitReads5Prime`), LDAS is taken from the subsumed fusion unless the kept one is YES, the score is recomputed. It needs `FusionCandidate.JunctionReadIds` / `SpanningFragmentIds` (the `JunctionReads` / `SpanningFrags` columns); a candidate without id sets is never merged (the Perl columns are mandatory, so this is a deviation for callers without read ids). A candidate is then dropped when, in this order:
   1. `J + S < MIN_SUM_FRAGS`;
   2. non-reference splice and `J < MIN_NOVEL_JUNCTION_SUPPORT (3)`;
   3. `J < MIN_JUNCTION_READS` (unless `fusion_has_junction_reads_exception` lists `A--B`: built-in CTAT human `AnnotFilterRule.pm` rule `^IGH.*--CRLF2$` / `^CRLF2--IGH`, `OncologyAnalyzer.HasJunctionReadsException`; `FusionFilterOptions.JunctionReadsException` overrides it, `_ => false` disables it);
@@ -44,7 +47,7 @@ and discordant mate-pairs (`discordant_mates`):
   5. `S = 0`, `--require_LDAS` (default 1, `FusionFilterOptions.RequireLdas`) and `LargeAnchorSupport` not `YES_LDAS` (`FusionCandidate.LargeAnchorSupport`; an absent value does not match `/YES/i` in Perl and is therefore dropped).
   Then `select_highest_scoring_fusion_per_breakpoint` (default on, `SingleFusionPerBreakpoint`): per `LeftBreakpoint`/`RightBreakpoint` pair only the first fusion in score order survives (candidates without breakpoint strings are never collapsed).
   At the defaults a junction-free candidate is therefore always dropped; the spanning-only floor acts only with `MinJunctionReads = 0`.
-  Then: paralog predicate, optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
+  Then `blast_filter.pl` (when `ArePartnersParalogs` is given): sorted by `4J+S` (`J+S` for non-reference splices), every fusion A--B is removed when A, B are similar (`examine_seq_similarity`: pair listed as A--B or B--A), or when B is similar to a partner B' of A (or A to a partner A' of B) seen earlier in this order -- whether kept or removed -- and the two genes do not overlap on the genome (`Gene_overlap_check::are_genes_overlapping`: same chromosome, `lendA < rendB && rendA > lendB`, from `GeneSpanLookup`; no lookup = `--exclude_loci_overlap_check`); a gene pair already approved skips all checks. Then optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
   (max 10 partners, 20 % of dominant support, 100 kb locus re-count when gene spans are supplied), then the driver stages in the order of
   `STAR-Fusion`: FFPM column (only when the fragment total is known; FFPM = round4(J/N*1e6) + round4(S/N*1e6)), annotation filter, RT-artifact filter, `min_FFPM` >= 0.1.
   - **Annotation filter** (`FusionFilterOptions.ApplyAnnotationFilter`, default on; `--no_annotation_filter`): CTAT `AnnotFilterRule::examine_fusion_prediction` (`ExamineFusionPrediction`). Free-pass tags in `FusionCandidate.Annotations` (Mitelman, chimerdb_omim, chimerdb_pubmed, ChimerKB, ChimerPub, HaasMedCancer; unanchored substring) retain the fusion; otherwise red-herring tags (GTEx_recurrent_StarF2019, BodyMap, DGD_PARALOGS, HGNC_GENEFAM, Greger_Normal, Babiceanu_Normal, ConjoinG), a `chrM:` breakpoint, `HLA` in the name or an `IG[HKVL]--IG[HKVL]` pair reject it. Without annotations the name/breakpoint rules still act.
@@ -159,8 +162,8 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 **Caller-supplied (cannot be computed from per-candidate counts):**
 
 - Genome-lib junction-reads exception for non-human libraries — override `FusionFilterOptions.JunctionReadsException` (the human CTAT rule is built in; `AnnotFilterRule.pm` is publicly retrievable at `data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/AnnotFilterRule.pm`).
-- Paralog / sequence-homology removal (STAR-Fusion `blast_filter.pl`, Arriba `homologs`: need the reference genome / BLAST) — `ArePartnersParalogs`.
-- Gene spans for the promiscuity locus re-count — `GeneSpanLookup`.
+- Paralog / sequence-homology pair table (STAR-Fusion `blast_pairs.idx`, built by `prep_genome_lib.pl` with BLAST; the tool never runs BLAST at run time) — predicate `ArePartnersParalogs`, consulted in both orders; the full `blast_filter.pl` alternate-partner logic is implemented around it (see 2.2).
+- Gene spans for the promiscuity locus re-count and the blast gene-overlap exemption — `GeneSpanLookup` (`ref_annot.gtf.gene_spans`). A gene without a span counts as non-overlapping (the Perl code aborts).
 - Arriba peptide (`FusionPeptide`) requires the assembled fusion transcript; the closed-form phase rule is the fallback.
 
 **Not implemented:**
