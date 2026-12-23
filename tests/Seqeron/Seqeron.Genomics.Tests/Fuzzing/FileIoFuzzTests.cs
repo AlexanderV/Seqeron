@@ -489,16 +489,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     ever go out of bounds → the classic IndexOutOfRange-on-a-truncated-record trap
 ///     CANNOT fire. Pinned: a record truncated mid-FEATURES parses, the partial
 ///     feature is emitted with a zeroed location, and no crash.
-///   • INVALID LOCATION (MC): `ParseLocation` delegates to
-///     `SequenceFormatHelper.ParseLocationParts`, which is REGEX-driven — it finds
-///     `\d+(?:\.\.\d+)?` ranges (SequenceFormatHelper.cs line 57) and ignores
-///     everything else. So an invalid location like `abc..xyz` matches NO ranges →
-///     a zeroed `Location` (Start==0, End==0, no Parts) with the RawLocation preserved
-///     verbatim; an unbalanced `complement(` with no closing paren still only scans for
-///     digit ranges → no IndexOutOfRange, no mismatched-paren crash. `IsComplement` is
-///     a `StartsWith("complement(")` flag, so the broken `complement(` is flagged but
-///     not dereferenced. Pinned: invalid locations parse to a zeroed location with the
-///     raw string retained, never an IndexOutOfRange.
+///   • INVALID LOCATION (MC): `ParseLocation` uses the canonical
+///     `FeatureLocationHelper.TryParseLocation`; a malformed location (`abc..xyz`,
+///     unbalanced `complement(`) parses to a zeroed location (Start==0, End==0, no Parts)
+///     with the raw string retained, never an exception.
 ///   • NO `//` TERMINATOR (TF — THE KEY LOOP/HANG CASE): a record whose text ends
 ///     mid-ORIGIN with no `//`. Because parsing is a `Split` not a loop, the whole
 ///     text is one block beginning with `LOCUS`, so the partial record IS parsed and
@@ -2518,13 +2512,10 @@ public class FileIoFuzzTests
     /// MC: feature locations that are syntactically INVALID —
     ///   • `abc..xyz` (no digits at all);
     ///   • `complement(1..` (an unbalanced `complement(` with no closing paren).
-    /// `ParseLocation` delegates to the REGEX-driven `ParseLocationParts`, which scans
-    /// for `\d+(?:\.\.\d+)?` ranges and ignores everything else (SequenceFormatHelper.cs
-    /// line 57). So `abc..xyz` matches NO range → a zeroed `Location` (Start==0, End==0,
-    /// no Parts) with the RawLocation preserved verbatim; the unbalanced `complement(1..`
-    /// flags `IsComplement` (a `StartsWith` check) and extracts the lone `1` as a single
-    /// position — there is NO paren-matching that could throw on the missing `)`. We pin
-    /// that invalid locations parse without an IndexOutOfRange and retain their raw text.
+    /// `ParseLocation` uses the canonical `FeatureLocationHelper.TryParseLocation`, so both
+    /// malformed strings give a zeroed `Location` (no Parts) with the RawLocation preserved
+    /// verbatim. We pin that invalid locations parse without an exception and retain their
+    /// raw text.
     /// </summary>
     [Test]
     public void ParseGenBank_InvalidFeatureLocations_ParseToZeroedLocationNoCrash()

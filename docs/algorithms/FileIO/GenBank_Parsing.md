@@ -174,7 +174,7 @@ Locations are parsed once, by `FeatureLocationHelper.TryParseLocation` (shared w
 
 ### 5.1 Location and Entry Points
 
-**Implementation locations:** [GenBankParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs), [SequenceFormatHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceFormatHelper.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
+**Implementation locations:** [GenBankParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
 
 - `GenBankParser.ParseFile(string)` and `GenBankParser.Parse(string)`: Parse GenBank records from files or text.
 - `GenBankParser.ParseLocation(string)`: Parses GenBank/INSDC feature locations.

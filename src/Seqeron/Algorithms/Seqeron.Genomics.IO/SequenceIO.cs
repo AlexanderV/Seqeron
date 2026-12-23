@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Seqeron.Genomics.IO;
 
@@ -248,21 +247,9 @@ public static class SequenceIO
     /// </summary>
     public static IEnumerable<SequenceRecord> ParseEmbl(TextReader reader)
     {
-        string? line;
-        var currentRecord = new StringBuilder();
-
-        while ((line = reader.ReadLine()) != null)
-        {
-            currentRecord.AppendLine(line);
-
-            if (line.StartsWith("//"))
-            {
-                var record = ParseEmblRecord(currentRecord.ToString());
-                if (record != null)
-                    yield return record.Value;
-                currentRecord.Clear();
-            }
-        }
+        // Parsing is EmblParser's; this class only maps to its format-neutral records.
+        foreach (var record in EmblParser.ReadRecords(reader))
+            yield return ToSequenceRecord(record);
     }
 
     /// <summary>
@@ -275,72 +262,20 @@ public static class SequenceIO
             yield return record;
     }
 
-    private static SequenceRecord? ParseEmblRecord(string content)
+    private static SequenceRecord ToSequenceRecord(EmblParser.EmblRecord record)
     {
-        var lines = content.Split('\n');
+        var mapped = ToSequenceRecord(EmblParser.ToGenBank(record));
 
-        string? id = null;
-        string? accession = null;
-        string? description = null;
-        string? organism = null;
-        var features = new List<SequenceFeature>();
-        var metadata = new Dictionary<string, string>();
-        var sequence = new StringBuilder();
+        // Keep the EMBL spellings of the values ToGenBank translates to the GenBank vocabulary.
+        var metadata = new Dictionary<string, string>(mapped.Metadata);
+        if (record.MoleculeType.Length > 0) metadata["MoleculeType"] = record.MoleculeType;
+        if (record.TaxonomicDivision.Length > 0) metadata["Division"] = record.TaxonomicDivision;
 
-        bool inSequence = false;
-
-        foreach (var rawLine in lines)
+        return mapped with
         {
-            string line = rawLine.TrimEnd('\r');
-            if (line.Length < 2) continue;
-
-            string lineType = line.Length >= 2 ? line.Substring(0, 2) : "";
-            string lineContent = line.Length > 5 ? line.Substring(5) : "";
-
-            switch (lineType)
-            {
-                case "ID":
-                    var idParts = lineContent.Split(';')[0].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                    if (idParts.Length > 0) id = idParts[0];
-                    break;
-
-                case "AC":
-                    accession = lineContent.Split(';')[0].Trim();
-                    break;
-
-                case "DE":
-                    description = (description ?? "") + lineContent.Trim() + " ";
-                    break;
-
-                case "OS":
-                    organism = lineContent.Trim();
-                    break;
-
-                case "SQ":
-                    inSequence = true;
-                    break;
-
-                case "  " when inSequence:
-                    var seqLine = Regex.Replace(line, @"[\s\d]", "");
-                    sequence.Append(seqLine);
-                    break;
-            }
-        }
-
-        if (id == null)
-            return null;
-
-        return new SequenceRecord(
-            Id: id,
-            Accession: accession,
-            Description: description?.Trim(),
-            Sequence: sequence.ToString().ToUpperInvariant(),
-            Organism: organism,
-            Taxonomy: null,
-            Date: null,
-            Features: features,
-            References: new List<Reference>(),
-            Metadata: metadata);
+            Description = record.Description.Length > 0 ? record.Description : null,
+            Metadata = metadata
+        };
     }
 
     #endregion

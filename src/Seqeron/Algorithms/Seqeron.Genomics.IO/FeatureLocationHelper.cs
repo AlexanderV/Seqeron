@@ -336,6 +336,14 @@ namespace Seqeron.Genomics.IO
             => ExtractSequenceInternal(fullSequence, location.RawLocation, location.Parts, location.Start,
                 location.End, location.IsComplement, isCircular: false);
 
+        /// <summary>
+        /// Extracts the sequence for an EMBL feature of a circular molecule: a span written
+        /// across the origin ("2644..159") is read through it.
+        /// </summary>
+        public static string ExtractSequence(string fullSequence, EmblParser.Location location, bool isCircular)
+            => ExtractSequenceInternal(fullSequence, location.RawLocation, location.Parts, location.Start,
+                location.End, location.IsComplement, isCircular);
+
         #region Remote-aware assembly (INSDC FT 3.4 / 3.5)
 
         /// <summary>

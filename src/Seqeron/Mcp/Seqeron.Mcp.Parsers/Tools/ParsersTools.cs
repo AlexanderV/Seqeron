@@ -1164,18 +1164,13 @@ public class ParsersTools
             r.Keywords.ToList(),
             r.Organism,
             r.OrganismClassification.ToList(),
-            r.Features.Select(f => new EmblFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )).ToList(),
+            r.Features.Select(ToFeatureResult).ToList(),
             r.Sequence.Length,
             r.Sequence
-        )).ToList();
+        )
+        {
+            Accessions = r.Accessions.ToList()
+        }).ToList();
 
         return new EmblParseResult(results, results.Count);
     }
@@ -1201,15 +1196,7 @@ public class ParsersTools
                 features = EmblParser.GetFeatures(record, featureType);
             }
 
-            allFeatures.AddRange(features.Select(f => new EmblFeatureResult(
-                f.Key,
-                f.Location.Start,
-                f.Location.End,
-                f.Location.IsComplement,
-                f.Location.IsJoin,
-                f.Location.RawLocation,
-                f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value)
-            )));
+            allFeatures.AddRange(features.Select(ToFeatureResult));
         }
 
         var featureTypeCounts = allFeatures
@@ -1218,6 +1205,18 @@ public class ParsersTools
 
         return new EmblFeaturesResult(allFeatures, allFeatures.Count, featureTypeCounts);
     }
+
+    private static EmblFeatureResult ToFeatureResult(EmblParser.Feature f) => new(
+        f.Key,
+        f.Location.Start,
+        f.Location.End,
+        f.Location.IsComplement,
+        f.Location.IsJoin,
+        f.Location.RawLocation,
+        f.Qualifiers.ToDictionary(kv => kv.Key, kv => kv.Value))
+    {
+        QualifierValues = f.QualifierValues.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
+    };
 
     [McpServerTool(Name = "embl_statistics", Title = "EMBL — Statistics", ReadOnly = true)]
     [Description("Calculate statistics for EMBL records. Returns counts of records, features, and sequence lengths.")]

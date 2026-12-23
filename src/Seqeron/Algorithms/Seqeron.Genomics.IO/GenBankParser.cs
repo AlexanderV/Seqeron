@@ -514,7 +514,7 @@ public static partial class GenBankParser
         };
     }
 
-    private static IReadOnlyList<Feature> ParseFeatures(List<string>? lines, LocationContext context)
+    internal static IReadOnlyList<Feature> ParseFeatures(List<string>? lines, LocationContext context)
     {
         var features = new List<Feature>();
         if (lines is null)
@@ -693,9 +693,9 @@ public static partial class GenBankParser
     /// the origin of a circular molecule) is kept as written; inside a linear record it is invalid.</remarks>
     public static Location ParseLocation(string locationStr) => ParseLocation(locationStr, context: null);
 
-    private readonly record struct LocationContext(int Length, bool IsCircular);
+    internal readonly record struct LocationContext(int Length, bool IsCircular);
 
-    private static Location ParseLocation(string locationStr, LocationContext? context)
+    internal static Location ParseLocation(string locationStr, LocationContext? context)
     {
         if (!FeatureLocationHelper.TryParseLocation(locationStr, out var segments) ||
             (context is { IsCircular: false } && segments.Any(FeatureLocationHelper.IsDescending)))

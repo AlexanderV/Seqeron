@@ -149,7 +149,8 @@ SQ   Sequence 100 BP;
 
         Assert.That(records, Has.Count.EqualTo(1));
         Assert.That(records[0].Id, Is.EqualTo("TEST001"));
-        Assert.That(records[0].Accession, Is.EqualTo("AC123456"));
+        // The first ID field is the primary accession (User Manual 3.4.1); Biopython 1.89 does the same.
+        Assert.That(records[0].Accession, Is.EqualTo("TEST001"));
         Assert.That(records[0].Organism, Is.EqualTo("Test organism"));
     }
 

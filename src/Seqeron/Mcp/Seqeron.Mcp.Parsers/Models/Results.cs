@@ -205,7 +205,11 @@ public record EmblFeatureResult(
     bool IsComplement,
     bool IsJoin,
     string RawLocation,
-    Dictionary<string, string> Qualifiers);
+    Dictionary<string, string> Qualifiers)
+{
+    /// <summary>All values of repeatable qualifiers (db_xref, note, ...), in file order.</summary>
+    public Dictionary<string, List<string>> QualifierValues { get; init; } = new();
+}
 public record EmblRecordResult(
     string Accession,
     string SequenceVersion,
@@ -220,7 +224,11 @@ public record EmblRecordResult(
     List<string> OrganismClassification,
     List<EmblFeatureResult> Features,
     int ActualSequenceLength,
-    string Sequence);
+    string Sequence)
+{
+    /// <summary>Primary accession followed by the secondary accessions.</summary>
+    public List<string> Accessions { get; init; } = new();
+}
 public record EmblParseResult(List<EmblRecordResult> Records, int Count);
 public record EmblFeaturesResult(
     List<EmblFeatureResult> Features,
