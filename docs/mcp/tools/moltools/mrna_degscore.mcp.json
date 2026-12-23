@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_degscore",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaStability.CalculateDegScore",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "description": "DegScore 2.1 (Leppek 2022, Nat Commun 13:1536; eternagame/DegScore) of an mRNA: a ridge-regression per-nucleotide degradation score from the nucleotide and bpRNA loop type (E/H/I/B/M/S) in a +-12-nt window, summed over [start_index, end_index), mapped to est_k_deg = 0.00217096 x score + 0.0522089 per hour and half-life ln2 / k. The structure is the given dot-bracket or, if omitted, the repository Turner-2004 MFE structure (EternaFold, the tool's default folder, is not reproduced). mask_uridines zeroes the score at every U (the published pseudouridine mimic only). The half-life is an in-solution (accelerated hydrolysis) value for unmodified RNA, not an in-cell half-life. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "RNA sequence (DNA T read as U; case-insensitive; A, C, G, U, T only)."
+      },
+      "structure": {
+        "type": "string",
+        "description": "Dot-bracket structure ('(', ')', '.') of the same length; omit to fold the MFE structure."
+      },
+      "mask_uridines": {
+        "type": "boolean",
+        "description": "Set the score of every U to zero (published pseudouridine mimic; default false)."
+      },
+      "start_index": {
+        "type": "integer",
+        "description": "First summed position, 0-based (default 0)."
+      },
+      "end_index": {
+        "type": "integer",
+        "description": "End of the summed range, exclusive, 0-based (default: sequence length)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Normalised RNA sequence."
+      },
+      "structure": {
+        "type": "string",
+        "description": "Structure used (given or MFE)."
+      },
+      "loopTypes": {
+        "type": "string",
+        "description": "bpRNA loop type per nucleotide (E/H/I/B/M/S)."
+      },
+      "perPosition": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "DegScore of every nucleotide (all positions, whatever the range)."
+      },
+      "score": {
+        "type": "number",
+        "description": "Sum over [start_index, end_index)."
+      },
+      "estimatedKDegPerHour": {
+        "type": "number",
+        "description": "m x score + b (hours^-1)."
+      },
+      "estimatedHalfLifeHours": {
+        "type": "number",
+        "description": "ln2 / k (in-solution half-life, hours); null if the rate is not positive."
+      },
+      "uridinesMasked": {
+        "type": "boolean",
+        "description": "Whether the U mask was applied."
+      }
+    },
+    "required": [
+      "sequence",
+      "structure",
+      "loopTypes",
+      "perPosition",
+      "score",
+      "estimatedKDegPerHour",
+      "estimatedHalfLifeHours",
+      "uridinesMasked"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Symbol outside A, C, G, U, T / structure of another length, with another character or unbalanced."
+    },
+    {
+      "code": 1003,
+      "message": "Range outside 0 <= start <= end <= N."
+    }
+  ],
+  "examples": [
+    {
+      "name": "DegScore 2.1 degradation score and in-solution half-life.",
+      "input": {
+        "sequence": "GGGUUUCCC",
+        "structure": "(((...)))"
+      },
+      "output": {
+        "loopTypes": "SSSHHHSSS",
+        "score": 3.883,
+        "estimatedHalfLifeHours": 11.430771365678682
+      }
+    }
+  ]
+}

@@ -372,7 +372,7 @@ public class VariantAnnotatorTests
             null, null, null, null, null);
 
         var prediction = VariantAnnotator.PredictPathogenicity(
-            annotation, inClinvar: true, clinvarSignificance: "Pathogenic");
+            annotation, inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("ClinVar"));
     }

@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 744 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 746 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 744 | 744 |
-| Schema+Binding tests | 744 | 744 |
-| Docs (.md + .mcp.json) | 744 | 744 |
+| Gold-standard binding | 746 | 746 |
+| Schema+Binding tests | 746 | 746 |
+| Docs (.md + .mcp.json) | 746 | 746 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 153 | 153/153 | 153/153 | 153/153 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 155 | 155/155 | 155/155 | 155/155 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -407,7 +407,7 @@
 | 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 153 tools
+### Annotation (Seqeron.Mcp.Annotation) — 155 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -564,6 +564,8 @@
 | 151 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
 | 152 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
 | 153 | `call_peaks` | ☑ | ☑ | ☑ |
+| 154 | `align_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 155 | `methylation_from_bisulfite_reads` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 
