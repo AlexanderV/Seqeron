@@ -15,59 +15,7 @@ public class ChromosomeAnalyzerTests
     // NOTE: Aneuploidy Detection Tests moved to ChromosomeAnalyzer_Aneuploidy_Tests.cs
     // as part of CHROM-ANEU-001 test unit consolidation
 
-    #region Cytogenetic Band Tests
-
-    [Test]
-    public void PredictGBands_GeneratesBands()
-    {
-        // Create sequence with varying GC content
-        string atRichRegion = new string('A', 5000000);
-        string gcRichRegion = new string('G', 5000000);
-        string sequence = atRichRegion + gcRichRegion;
-
-        var bands = ChromosomeAnalyzer.PredictGBands(
-            "chr1", sequence, bandSize: 5000000).ToList();
-
-        Assert.That(bands.Count, Is.GreaterThan(0));
-        Assert.That(bands.All(b => b.Chromosome == "chr1"), Is.True);
-
-        // First band should be dark (AT-rich)
-        Assert.That(bands[0].Stain, Does.Contain("gpos"));
-
-        // Second band should be light (GC-rich)
-        Assert.That(bands[1].Stain, Is.EqualTo("gneg"));
-    }
-
-    [Test]
-    public void PredictGBands_EmptySequence_YieldsNoBands()
-    {
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", "").ToList();
-
-        Assert.That(bands, Is.Empty);
-    }
-
-    [Test]
-    public void PredictGBands_IncludesGcContentAndGeneDensity()
-    {
-        string sequence = new string('G', 10000000);
-
-        var bands = ChromosomeAnalyzer.PredictGBands(
-            "chr1", sequence, bandSize: 5000000).ToList();
-
-        Assert.That(bands.All(b => b.GcContent > 0.9), Is.True);
-        Assert.That(bands.All(b => b.GeneDensity > 0), Is.True);
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_EmptySequence_YieldsNoRegions()
-    {
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions("")
-            .ToList();
-
-        Assert.That(regions, Is.Empty);
-    }
-
-    #endregion
+    // NOTE: G-band and heterochromatin tests: ChromosomeAnalyzer_GBands_Tests.cs, ChromosomeAnalyzer_Heterochromatin_Tests.cs
 
     // NOTE: Synteny Analysis Tests moved to ChromosomeAnalyzer_Synteny_Tests.cs
     // as part of CHROM-SYNT-001 test unit consolidation
@@ -133,26 +81,6 @@ public class ChromosomeAnalyzerTests
             double ratio = ChromosomeAnalyzer.CalculateArmRatio(centromere * scale, length * scale);
             Assert.That(ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(ratio), Is.EqualTo(expected));
         }
-    }
-
-    // One region covering the last window (it ends exactly at the end of the sequence): step 500, windows at 0-3000.
-    [Test]
-    public void FindHeterochromatinRegions_RepeatInLastWindow_IsFound()
-    {
-        var rng = new Random(5);
-        string unique = string.Concat(Enumerable.Range(0, 3000).Select(_ => "ACGT"[rng.Next(4)]));
-
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(
-            unique + new string('A', 1000), windowSize: 1000, minRepeatContent: 0.9).ToList();
-
-        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (3000, 3999) }));
-    }
-
-    [Test, CancelAfter(10_000)]
-    public void FindHeterochromatinRegions_SmallestWindow_Terminates()
-    {
-        Assert.That(ChromosomeAnalyzer.FindHeterochromatinRegions(new string('A', 100), windowSize: 1).Take(5).ToList(), Is.Empty);
-        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.FindHeterochromatinRegions("ACGT", windowSize: 0));
     }
 
     // Levan, Fredga & Sandberg (1964): r = long/short ≥ 1 → metacentric ≤1.7,
