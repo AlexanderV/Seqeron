@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "refine_peak_summits",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.RefinePeakSummits",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326",
+  "description": "Move each peak summit to the position that maximises the SPP-style strand-balance score 2*sqrt(Wleft*Cright) - Wright - Cleft over the 5' ends of + and - reads within windowSize bp, scanning the peak extended by windowSize on both sides (macs3 refinepeak). Peaks scoring above the cutoff are named *_R, others *_F. Verified against macs3 3.1.0 output.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Single-end reads (0-based half-open, with strand)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        }
+      },
+      "peaks": {
+        "description": "Peak rows: 'chrom start end name' per line",
+        "type": "string"
+      },
+      "windowSize": {
+        "description": "Scan window on both sides (-w); default 100",
+        "type": "integer",
+        "default": 100
+      },
+      "cutoff": {
+        "description": "Score cutoff for _R (-c); default 5",
+        "type": "number",
+        "default": 5
+      }
+    },
+    "required": [
+      "reads",
+      "peaks"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "reads or peaks are empty"
+    },
+    {
+      "code": 1003,
+      "message": "A peak chromosome has no reads, a peak ends before it starts, or a malformed peak row"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One peak with + reads upstream and - reads downstream",
+      "input": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 480,
+            "end": 516,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 490,
+            "end": 526,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 490,
+            "end": 526,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 500,
+            "end": 536,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 505,
+            "end": 541,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 560,
+            "end": 596,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 570,
+            "end": 606,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 575,
+            "end": 611,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 580,
+            "end": 616,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 590,
+            "end": 626,
+            "reverseStrand": true
+          }
+        ],
+        "peaks": "chr1\t450\t650\tpeak1\n",
+        "windowSize": 50,
+        "cutoff": 1.0
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "position": 547,
+          "name": "peak1_R",
+          "score": 2.8284271247461903
+        }
+      ]
+    }
+  ]
+}

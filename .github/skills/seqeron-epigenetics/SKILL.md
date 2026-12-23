@@ -73,7 +73,10 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Chromatin state from six histone marks | `predict_chromatin_state` / `EpigeneticsAnalyzer.PredictChromatinState` |
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | Accessible (ATAC-seq-like) chromatin peaks | `find_accessible_regions` / `EpigeneticsAnalyzer.FindAccessibleRegions` |
-| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak; summits, broad, cutoff analysis, down-sample) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Read BED / BEDPE / SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
+| Compare two bedGraphs (MACS3 bdgcmp) | `compare_bedgraphs` / `EpigeneticsAnalyzer.CompareBedGraphs` |
+| Refine peak summits (MACS3 refinepeak) | `refine_peak_summits` / `EpigeneticsAnalyzer.RefinePeakSummits` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 
 > Coordinates 0-based; island `end` is exclusive. Methylation levels & β-values are fractions

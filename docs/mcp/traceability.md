@@ -196,7 +196,10 @@
 | get_methylation_context | Annotation | EpigeneticsAnalyzer.GetMethylationContext | Annotation/EpigeneticsAnalyzer.cs#L248 | 0/0 | – | – | Build-Ready |
 | merge_methylation_strands | Annotation | EpigeneticsAnalyzer.MergeStrands | Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214 | 0/0 | – | – | Build-Ready |
 | bisulfite_mbias | Annotation | EpigeneticsAnalyzer.ComputeMBias | Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135 | 0/0 | – | – | Build-Ready |
-| call_peaks | Annotation | EpigeneticsAnalyzer.CallPeaks | Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151 | 0/0 | – | – | Build-Ready |
+| call_peaks | Annotation | EpigeneticsAnalyzer.CallPeaks | Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229 | 0/0 | – | – | Build-Ready |
+| parse_alignment_reads | Annotation | EpigeneticsAnalyzer.ParseBedReads | Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40 | 0/0 | – | – | Build-Ready |
+| compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
+| refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
 | calculate_size_factors | Annotation | TranscriptomeAnalyzer.CalculateSizeFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L20 | 2/2 | ✓ | ✓ | Ready |
