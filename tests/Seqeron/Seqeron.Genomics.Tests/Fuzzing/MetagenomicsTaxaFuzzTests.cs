@@ -125,7 +125,7 @@ public class MetagenomicsTaxaFuzzTests
     {
         // §7.1 with the default SciPy continuity correction (cc = 0.5).
         var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic); // cc = true by default
+            method: StatisticsHelper.RankTestMethod.Asymptotic); // cc = true by default
 
         r.Z.Should().BeApproximately(ScipyZContinuity, 1e-6,
             "§7.1: z = (17−10−0.5)/sqrt(200/12) = 1.5922");
@@ -138,7 +138,7 @@ public class MetagenomicsTaxaFuzzTests
     {
         // §7.1 without the continuity correction (cc = 0).
         var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
 
         r.Z.Should().BeApproximately(ScipyZNoContinuity, 1e-6,
             "§7.1: z = (17−10)/sqrt(200/12) = 1.7146");

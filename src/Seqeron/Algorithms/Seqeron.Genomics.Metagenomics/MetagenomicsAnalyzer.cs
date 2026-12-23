@@ -1724,12 +1724,12 @@ public static partial class MetagenomicsAnalyzer
         IReadOnlyList<double> group1,
         IReadOnlyList<double> group2,
         bool useContinuityCorrection = true,
-        StatisticsHelper.MannWhitneyMethod method = StatisticsHelper.MannWhitneyMethod.Auto)
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto)
     {
         ArgumentNullException.ThrowIfNull(group1);
         ArgumentNullException.ThrowIfNull(group2);
-        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, useContinuityCorrection, method);
-        return new MannWhitneyResult(r.U1, r.U2, r.Z, r.PValue);
+        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, method, useContinuityCorrection);
+        return new MannWhitneyResult(r.U1, r.U2, Math.Abs(r.Z), r.PValue);
     }
 
     /// <summary>
@@ -1752,7 +1752,7 @@ public static partial class MetagenomicsAnalyzer
         IReadOnlyList<int> groups,
         double pThreshold = 0.05,
         bool useContinuityCorrection = true,
-        StatisticsHelper.MannWhitneyMethod method = StatisticsHelper.MannWhitneyMethod.Auto,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto,
         bool useAdjustedPValue = false)
     {
         ArgumentNullException.ThrowIfNull(profiles);

@@ -79,7 +79,7 @@ and the two-tailed p-value of the normal approximation is `p = 2·(1 − Φ(z))`
 | `groups` | `IReadOnlyList<int>` | required | Group label (1 or 2) per profile, index-aligned | non-null; same length as profiles; each ∈ {1,2}; both groups non-empty |
 | `pThreshold` | `double` | 0.05 | Significance cutoff | typically (0,1) |
 | `useContinuityCorrection` | `bool` | true | Subtract 0.5 from `|U − m_U|` in the normal approximation (SciPy default) [2] | — |
-| `method` | `StatisticsHelper.MannWhitneyMethod` | `Auto` | `Auto`, `Exact`, `Asymptotic` | — |
+| `method` | `StatisticsHelper.RankTestMethod` | `Auto` | `Auto`, `Exact`, `Asymptotic` | — |
 | `useAdjustedPValue` | `bool` | false | Judge significance on the BH adjusted p-value | — |
 
 ### 3.2 Output / Return Value

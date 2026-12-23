@@ -38,7 +38,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     public void MannWhitneyU_ScipyExample_NoContinuity_MatchesSigmaAndZ()
     {
         var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
 
         // σ = sqrt(5*4*10/12) = 4.08248290463863 ; z = (max(17,3)-10)/σ
         const double expectedZ = 7.0 / 4.08248290463863; // = 1.7146428199482247
@@ -51,7 +51,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     public void MannWhitneyU_ScipyExample_NoContinuity_MatchesPValue()
     {
         var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
 
         Assert.That(r.PValue, Is.EqualTo(0.0864107329737).Within(PTolerance),
             "SciPy mannwhitneyu asymptotic p (no continuity) = 0.0864107329737; matched within erf approx tolerance.");
@@ -62,7 +62,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     public void MannWhitneyU_ScipyExample_WithContinuity_MatchesZAndPValue()
     {
         var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic); // default cc = true
+            method: StatisticsHelper.RankTestMethod.Asymptotic); // default cc = true
 
         const double expectedZ = 6.5 / 4.08248290463863; // = 1.5921683328090657
         Assert.Multiple(() =>
@@ -187,9 +187,9 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     public void MannWhitneyU_ContinuityCorrection_IncreasesPValue()
     {
         var withCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: true,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
         var noCc = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
-            method: StatisticsHelper.MannWhitneyMethod.Asymptotic);
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
 
         Assert.That(withCc.PValue, Is.GreaterThan(noCc.PValue),
             "Continuity correction reduces |U - m_U|, lowering z and thus raising the p-value (0.1113 > 0.0864).");
@@ -390,7 +390,7 @@ public class MetagenomicsAnalyzer_FindSignificantTaxa_Tests
     [TestCase(new double[] { 0, 0 }, new double[] { 50, 60 }, 0.3333333333333333)]
     [TestCase(new double[] { 1, 1, 2 }, new double[] { 1, 2, 2 }, 0.7)] // ties: SciPy truncates U
     public void MannWhitneyU_Exact_MatchesScipyExact(double[] x, double[] y, double expected)
-        => Assert.That(MetagenomicsAnalyzer.MannWhitneyU(x, y, method: StatisticsHelper.MannWhitneyMethod.Exact).PValue,
+        => Assert.That(MetagenomicsAnalyzer.MannWhitneyU(x, y, method: StatisticsHelper.RankTestMethod.Exact).PValue,
             Is.EqualTo(expected).Within(1e-10).Percent);
 
     // A NaN observation used to loop for ever in the tie-grouping pass (NaN != NaN).
