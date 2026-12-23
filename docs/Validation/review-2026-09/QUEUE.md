@@ -476,6 +476,14 @@ vs B09 `FindMotif`; B05.md → B04 `RepeatFinder.EnumerateForwardMaximalPairs` �
 `KmerAnalyzer.CalculateKmerEntropy` delegation + `kmer_entropy` MCP doc example; B01.md → B06 `K-mer_Counting.md` stale
 sentence, B05 D3 rationale.
 
+## Requests to the owner (open)
+
+- (none yet) New batches B27-B34 write here, one line each: the numeric acceptance threshold of a BENCH-* unit proposed BEFORE its measurement (unit, stage, proposed number, reference tool, data set), or any other decision only the owner can take. The orchestrator relays them.
+
+## Requests to the suffix-tree campaign
+
+- (none yet) New batches B27-B34 write here, one line each, a capability they need from `src/SuffixTree/Algorithms/SuffixTree.Esa` that its public API does not offer (what, why, which unit). They never edit that tree; the orchestrator reads this list at each S3 package.
+
 ## Known cross-batch items to carry into Phase 2
 - **RNA-aware complement in raw-string scans (B08 round 7, O7-4; a check, not evidence of a defect).** `DnaSequence.GetReverseComplementString` complements `U` to `A`. In B08's restriction scan that read `GAAUUC` as
   `GAATTC` on the reverse strand only (A6-2, fixed by `IupacPattern.ReverseComplement`). The audit checked MolTools and the `RepeatFinder` uses (guarded); the other callers in Analysis / Annotation / Alignment / Chromosome /
