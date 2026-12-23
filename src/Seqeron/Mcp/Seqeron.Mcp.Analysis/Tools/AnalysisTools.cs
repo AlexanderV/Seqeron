@@ -3258,12 +3258,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
-    [Description("MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (MobiDB-lite's own 8-predictor consensus is not available); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
     public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
         [Description("Protein sequence.")] string sequence,
         [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
         [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
-        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false)
+        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
+        [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3276,7 +3277,7 @@ public class AnalysisTools
                 .Select(r => new DisorderSpanItem(r.Start, r.End))
                 .ToArray();
         var items = DisorderPredictor
-            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask)
+            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask, ParseMobiDbLiteRelease(release))
             .Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString()))
             .ToArray();
         return new DisorderFlavorSubregionsResult(regions, items);
@@ -3285,7 +3286,7 @@ public class AnalysisTools
     private const string Iupred2aDataVariable = "SEQERON_IUPRED2A_DATA";
 
     private const string Iupred2aDirectoryDescription =
-        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable " + Iupred2aDataVariable + ".";
+        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable " + Iupred2aDataVariable + ".";
 
     private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory)
     {
@@ -3310,12 +3311,221 @@ public class AnalysisTools
     [Description("IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.")]
     public static ResidueScoresResult PredictIupred2Long(
         [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null,
+        [Description("IUPred2A new_smoothing: an extra +-15 residue moving average of the energy profile (default false).")] bool newSmoothing = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory), newSmoothing));
+    }
+
+    [McpServerTool(Name = "predict_iupred2_short", Title = "Disorder — IUPred2 Short", ReadOnly = true)]
+    [Description("IUPred2 (short) per-residue disorder probability for short disordered segments (IUPred2A iupred2a_lib mode 'short': neighbourhood 1-25, padded smoothing). Needs the caller's licensed IUPred2A tables including iupred2_short_energy_matrix and short_histogram.")]
+    public static ResidueScoresResult PredictIupred2Short(
+        [Description("Protein sequence.")] string sequence,
         [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory)));
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Short(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_iupred2_glob", Title = "Disorder — IUPred2 Globular Domains", ReadOnly = true)]
+    [Description("IUPred2 'glob' mode: per-residue disorder probability plus the globular domains (smoothed energy > 0.3, merged across gaps < 45, length >= 35; 0-based inclusive). Needs the caller's licensed IUPred2A tables.")]
+    public static IupredGlobToolResult PredictIupred2Glob(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return ToGlobResult(DisorderPredictor.PredictIupred2Glob(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    private static IupredGlobToolResult ToGlobResult(DisorderPredictor.IupredGlobResult r) =>
+        new(r.Scores, r.Domains.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
+
+    private static DisorderPredictor.Iupred3Smoothing ParseIupred3Smoothing(string smoothing) =>
+        Enum.TryParse<DisorderPredictor.Iupred3Smoothing>(smoothing, ignoreCase: true, out var value) && Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentException("smoothing must be None, Medium or Strong.", nameof(smoothing));
+
+    [McpServerTool(Name = "predict_iupred3", Title = "Disorder — IUPred3", ReadOnly = true)]
+    [Description("IUPred3 (Erdos & Dosztanyi 2021) per-residue disorder probability: mode Long, Short or Glob, post-smoothing None, Medium (Savitzky-Golay window 19, order 5; the server default) or Strong (moving average 11). Needs the caller's licensed IUPred2A/IUPred3 tables.")]
+    public static ResidueScoresResult PredictIupred3(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Mode: Long (default), Short or Glob.")] string mode = "Long",
+        [Description("Smoothing: None, Medium (default) or Strong.")] string smoothing = "Medium",
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.Iupred3Mode>(mode, ignoreCase: true, out var m) || !Enum.IsDefined(m))
+            throw new ArgumentException("mode must be Long, Short or Glob.", nameof(mode));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred3(
+            sequence, LoadIupred2a(parametersDirectory), m, ParseIupred3Smoothing(smoothing)));
+    }
+
+    [McpServerTool(Name = "predict_iupred3_glob", Title = "Disorder — IUPred3 Globular Domains", ReadOnly = true)]
+    [Description("IUPred3 glob mode: smoothed per-residue scores plus the globular domains of the unsmoothed glob profile (0-based inclusive). Needs the caller's licensed tables.")]
+    public static IupredGlobToolResult PredictIupred3Glob(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Smoothing: None, Medium (default) or Strong.")] string smoothing = "Medium",
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return ToGlobResult(DisorderPredictor.PredictIupred3Glob(sequence, LoadIupred2a(parametersDirectory), ParseIupred3Smoothing(smoothing)));
+    }
+
+    [McpServerTool(Name = "predict_iupred3_redox", Title = "Disorder — IUPred3 Redox-Sensitive Regions", ReadOnly = true)]
+    [Description("IUPred3 redox mode: the long-disorder profile with cysteines read as serine (reduced state) and the redox-sensitive regions where that profile exceeds the oxidised profile (0-based inclusive). Needs the caller's licensed tables.")]
+    public static IupredRedoxToolResult PredictIupred3Redox(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadIupred2a(parametersDirectory);
+        var regions = DisorderPredictor.PredictIupred3RedoxRegions(sequence, parameters)
+            .Select(r => new DisorderSpanItem(r.Start, r.End)).ToArray();
+        return new IupredRedoxToolResult(DisorderPredictor.PredictIupred3Redox(sequence, parameters), regions);
+    }
+
+    private const string Mc2DataVariable = "SEQERON_MC2_DATA";
+    private const string Iupred1DataVariable = "SEQERON_IUPRED1_DATA";
+    private const string DisEmblDataVariable = "SEQERON_DISEMBL_DATA";
+
+    private static string? ResolveDirectory(string? given, string variable) =>
+        string.IsNullOrWhiteSpace(given) ? Environment.GetEnvironmentVariable(variable) : given;
+
+    private static T LoadWithDirectory<T>(string? given, string variable, string what, string parameterName, Func<string, T> load)
+    {
+        string? directory = ResolveDirectory(given, variable);
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException($"{what} is third-party licensed and not bundled: give {parameterName} or set {variable} on the server.", parameterName);
+        try
+        {
+            return load(directory);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or FormatException)
+        {
+            throw new ArgumentException($"{what} not usable under '{directory}': {e.Message}", parameterName, e);
+        }
+    }
+
+    [McpServerTool(Name = "predict_morfchibi", Title = "Disorder — MoRFchibi 2.0", ReadOnly = true)]
+    [Description("MoRFchibi 2.0 (MC2, Malhis & Gsponer) per-residue MoRF propensity: ensemble of four convolutional networks with prior correction and 5-point smoothing, evaluated in single precision as the PyTorch reference. Needs the caller's clone of github.com/NawarMalhis/MC2 (Models/MM0-3.cnn, Stuff/P.tsv, LNPPI.tsv, priors.tsv; no licence, not bundled).")]
+    public static ResidueScoresResult PredictMoRFchibi(
+        [Description("Protein sequence; the first residue must be a standard amino acid.")] string sequence,
+        [Description("Server-side MC2 directory; default: environment variable " + Mc2DataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, Mc2DataVariable, "MoRFchibi 2.0 parameters", nameof(parametersDirectory),
+            DisorderPredictor.MoRFchibiParameters.LoadFromDirectory);
+        return new ResidueScoresResult(DisorderPredictor.PredictMoRFchibi(sequence, parameters));
+    }
+
+    [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]
+    [Description("GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence.")]
+    public static ResidueScoresResult PredictGlobPlot(
+        [Description("Protein sequence.")] string sequence)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictGlobPlot(sequence) ?? Array.Empty<double>());
+    }
+
+    [McpServerTool(Name = "predict_iupred1", Title = "Disorder — IUPred 1.0 (MobiDB-lite member)", ReadOnly = true)]
+    [Description("IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores. Needs the caller's IUPred 1.0 files ss, histo, ss_casp, histo_casp (e.g. MobiDB-lite bin/IUPred; academic licence, not bundled).")]
+    public static ResidueScoresResult PredictIupred1(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Use the short variant (default false = long).")] bool shortMode = false,
+        [Description("Server-side IUPred 1.0 directory; default: environment variable " + Iupred1DataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, Iupred1DataVariable, "IUPred 1.0 files", nameof(parametersDirectory),
+            DisorderPredictor.Iupred1Parameters.LoadFromDirectory);
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred1(sequence, parameters, shortMode));
+    }
+
+    [McpServerTool(Name = "predict_disembl", Title = "Disorder — DisEMBL (MobiDB-lite members)", ReadOnly = true)]
+    [Description("DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled).")]
+    public static DisEmblToolResult PredictDisEmbl(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Server-side DisEMBL source directory; default: environment variable " + DisEmblDataVariable + ".")] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var parameters = LoadWithDirectory(parametersDirectory, DisEmblDataVariable, "DisEMBL headers", nameof(parametersDirectory),
+            DisorderPredictor.DisEmblParameters.LoadFromDirectory);
+        var (hotLoops, remark465) = DisorderPredictor.PredictDisEmbl(sequence, parameters);
+        return new DisEmblToolResult(hotLoops ?? Array.Empty<double>(), remark465 ?? Array.Empty<double>());
+    }
+
+    private static DisorderPredictor.MobiDbLiteRelease ParseMobiDbLiteRelease(string release) =>
+        Enum.TryParse<DisorderPredictor.MobiDbLiteRelease>(release, ignoreCase: true, out var value) && Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentException("release must be V3 or V4.", nameof(release));
+
+    [McpServerTool(Name = "predict_mobidb_lite_consensus", Title = "Disorder — MobiDB-lite Consensus", ReadOnly = true)]
+    [Description("MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.")]
+    public static MobiDbLiteConsensusToolResult PredictMobiDbLiteConsensus(
+        [Description("Protein sequence.")] string sequence,
+        [Description("ESpritz-D per-residue scores (threshold 0.5072).")] double[]? espritzD = null,
+        [Description("ESpritz-N per-residue scores (threshold 0.3089).")] double[]? espritzN = null,
+        [Description("ESpritz-X per-residue scores (threshold 0.1434).")] double[]? espritzX = null,
+        [Description("Override the DisEMBL hot-loops scores (threshold 0.086).")] double[]? disemblHotLoops = null,
+        [Description("Override the DisEMBL REM465 scores (threshold 0.5).")] double[]? disemblRem465 = null,
+        [Description("Override the IUPred 1.0 long scores (threshold 0.5).")] double[]? iupredLong = null,
+        [Description("Override the IUPred 1.0 short scores (threshold 0.5).")] double[]? iupredShort = null,
+        [Description("Override the GlobPlot scores (threshold 0).")] double[]? globplot = null,
+        [Description("Server-side IUPred 1.0 directory; default: environment variable " + Iupred1DataVariable + " (optional).")] string? iupred1Directory = null,
+        [Description("Server-side DisEMBL source directory; default: environment variable " + DisEmblDataVariable + " (optional).")] string? disEmblDirectory = null,
+        [Description("Use the available subset of predictors (MobiDB-lite --force).")] bool force = false,
+        [Description("Agreement threshold (default 0.625 = 5/8).")] double threshold = DisorderPredictor.MobiDbLiteConsensusThreshold,
+        [Description("Round scores to 3 decimals before thresholding (MobiDB-lite --round).")] bool roundScores = false,
+        [Description("Per-residue low-complexity mask for the sub-regions; default: SEG.")] bool[]? lowComplexityMask = null,
+        [Description("MobiDB-lite release for the sub-regions: V4 (default) or V3.")] string release = "V4")
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var scores = new Dictionary<DisorderPredictor.MobiDbLitePredictor, IReadOnlyList<double>?>();
+        string? iuDir = ResolveDirectory(iupred1Directory, Iupred1DataVariable);
+        string? deDir = ResolveDirectory(disEmblDirectory, DisEmblDataVariable);
+        var computed = DisorderPredictor.ComputeMobiDbLiteMemberScores(
+            sequence,
+            string.IsNullOrWhiteSpace(iuDir) ? null : LoadWithDirectory(iuDir, Iupred1DataVariable, "IUPred 1.0 files", nameof(iupred1Directory), DisorderPredictor.Iupred1Parameters.LoadFromDirectory),
+            string.IsNullOrWhiteSpace(deDir) ? null : LoadWithDirectory(deDir, DisEmblDataVariable, "DisEMBL headers", nameof(disEmblDirectory), DisorderPredictor.DisEmblParameters.LoadFromDirectory));
+        foreach (var kv in computed) scores[kv.Key] = kv.Value;
+        void Override(DisorderPredictor.MobiDbLitePredictor p, double[]? given) { if (given is not null) scores[p] = given; }
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzD, espritzD);
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzN, espritzN);
+        Override(DisorderPredictor.MobiDbLitePredictor.EspritzX, espritzX);
+        Override(DisorderPredictor.MobiDbLitePredictor.DisEmblHotLoops, disemblHotLoops);
+        Override(DisorderPredictor.MobiDbLitePredictor.DisEmblRem465, disemblRem465);
+        Override(DisorderPredictor.MobiDbLitePredictor.IupredLong, iupredLong);
+        Override(DisorderPredictor.MobiDbLitePredictor.IupredShort, iupredShort);
+        Override(DisorderPredictor.MobiDbLitePredictor.GlobPlot, globplot);
+
+        var result = DisorderPredictor.PredictMobiDbLiteConsensus(
+            sequence, scores, force, threshold, roundScores, lowComplexityMask, ParseMobiDbLiteRelease(release));
+        return new MobiDbLiteConsensusToolResult(
+            result.Agreement, result.PredictorsUsed, result.States,
+            result.Regions.Select(r => new DisorderSpanItem(r.Start, r.End)).ToArray(),
+            result.Subregions.Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString())).ToArray());
     }
 
     [McpServerTool(Name = "predict_anchor2", Title = "Disorder — ANCHOR2 Binding Profile", ReadOnly = true)]
@@ -3970,11 +4180,13 @@ public class AnalysisTools
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
+        // Rendered first: it validates every position against length, so an error names [0, length).
+        var viennaRna = RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2)));
         var orders = RnaSecondaryStructure.AssignPseudoknotOrders(bps).ToArray();
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            viennaRna,
             RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
             RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
@@ -4025,8 +4237,10 @@ public class AnalysisTools
         [Description("Ensemble free energy -RT ln Z (kcal/mol).")] double ensembleEnergy,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
     {
-        return new RnaStructureProbabilityResult(
-            RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature));
+        double p = RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature);
+        if (!double.IsFinite(p)) // JSON has no infinity or NaN
+            throw new ArgumentException("The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number.");
+        return new RnaStructureProbabilityResult(p);
     }
 
     [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]

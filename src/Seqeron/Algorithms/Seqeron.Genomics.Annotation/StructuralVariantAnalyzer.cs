@@ -892,13 +892,14 @@ public static partial class StructuralVariantAnalyzer
     /// </summary>
     /// <remarks>
     /// Segment coordinates are closed, so the length is <c>End − Start + 1</c>; <paramref name="minLength"/> is a
-    /// reporting filter. No published per-call quality exists for this rule: <c>Quality</c> and
+    /// reporting filter, off by default (CNVkit <c>export vcf</c> emits every non-neutral segment whatever its
+    /// size). No published per-call quality exists for this rule: <c>Quality</c> and
     /// <c>SupportingReads</c> are the number of probes (bins) of the segment.
     /// </remarks>
     public static IEnumerable<StructuralVariant> IdentifyCNVs(
         IEnumerable<CopyNumberSegment> segments,
         int normalCopyNumber = 2,
-        int minLength = 10000)
+        int minLength = 0)
     {
         int id = 1;
 
@@ -1183,16 +1184,35 @@ public static partial class StructuralVariantAnalyzer
     /// which have no interval — with both breakends within <paramref name="maxBreakendDistance"/> (SURVIVOR).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Calls are processed by position; each joins the first group whose seed (first member) it matches, else
-    /// starts a group. Coordinates are closed intervals. The merged call keeps the seed's Id, spans the union,
-    /// sums the supporting reads and takes the highest quality; a merged insertion keeps the largest length.
+    /// starts a group. Coordinates are closed intervals. A translocation is one adjacency whichever of its two
+    /// breakends is listed first (VCF 4.3 §5.4, mate breakends), so chrA/chrB and chrB/chrA calls are compared
+    /// in one orientation. The merged call keeps the seed's Id and orientation, spans the union of the
+    /// intervals, sums the supporting reads and takes the highest quality.
+    /// </para>
+    /// <para>
+    /// The merged length keeps the meaning it has in the group's representative, the member with the median
+    /// start (the record SURVIVOR <c>merge</c> takes <c>SVLEN</c> from): a length derived from the coordinates
+    /// (<c>End − Start + 1</c> or <c>End − Start</c>) is recomputed over the union in the same convention; an
+    /// independent size (a paired-end size estimate, an inserted length, or any insertion length) is the
+    /// representative's, together with its <see cref="StructuralVariant.SizeEstimate"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="overlapFraction"/> is not in (0, 1] (the range of bedtools <c>-f</c>), or
+    /// <paramref name="maxBreakendDistance"/> is negative.
+    /// </exception>
     public static IEnumerable<StructuralVariant> MergeOverlappingSVs(
         IEnumerable<StructuralVariant> variants,
         double overlapFraction = 0.5,
         int maxBreakendDistance = DefaultBreakendMergeDistance)
     {
         ArgumentNullException.ThrowIfNull(variants);
+        if (!(overlapFraction > 0 && overlapFraction <= 1))
+            throw new ArgumentOutOfRangeException(nameof(overlapFraction), overlapFraction, "Must be in (0, 1].");
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBreakendDistance);
         return MergeOverlappingSVsIterator(variants, overlapFraction, maxBreakendDistance);
     }
 
@@ -1200,14 +1220,16 @@ public static partial class StructuralVariantAnalyzer
         IEnumerable<StructuralVariant> variants, double overlapFraction, int maxBreakendDistance)
     {
         var ordered = variants
-            .OrderBy(v => v.Chromosome, StringComparer.Ordinal)
-            .ThenBy(v => v.Start)
-            .ThenBy(v => v.End);
+            .Select(v => (Call: v, Key: CanonicalOrientation(v)))
+            .OrderBy(v => v.Key.Chromosome, StringComparer.Ordinal)
+            .ThenBy(v => v.Key.Start)
+            .ThenBy(v => v.Key.End);
 
-        var groups = new List<(StructuralVariant Seed, StructuralVariant Merged)>();
+        // Members are stored in their original form; the seed's canonical form is used for matching.
+        var groups = new List<(StructuralVariant Seed, List<(StructuralVariant Call, StructuralVariant Key)> Members)>();
         var open = new Dictionary<(string, string?, SVType), List<int>>();
 
-        foreach (var sv in ordered)
+        foreach (var (call, sv) in ordered)
         {
             var key = (sv.Chromosome, sv.Chromosome2, sv.Type);
             if (!open.TryGetValue(key, out var indices))
@@ -1217,31 +1239,77 @@ public static partial class StructuralVariantAnalyzer
             if (match < 0)
             {
                 indices.Add(groups.Count);
-                groups.Add((sv, sv));
+                groups.Add((sv, new() { (call, sv) }));
                 continue;
             }
 
-            var (seed, merged) = groups[indices[match]];
-            int start = Math.Min(merged.Start, sv.Start);
-            int end = Math.Max(merged.End, sv.End);
-            groups[indices[match]] = (seed, merged with
-            {
-                Start = start,
-                End = end,
-                Length = merged.Type switch
-                {
-                    SVType.Translocation => 0,
-                    SVType.Insertion => Math.Max(merged.Length, sv.Length),
-                    _ => end - start
-                },
-                Quality = Math.Max(merged.Quality, sv.Quality),
-                SupportingReads = merged.SupportingReads + sv.SupportingReads,
-                InsertedSequence = merged.InsertedSequence ?? sv.InsertedSequence
-            });
+            groups[indices[match]].Members.Add((call, sv));
         }
 
         foreach (var group in groups)
-            yield return group.Merged;
+            yield return MergeGroup(group.Members);
+    }
+
+    // A translocation listed as (chrB, chrA) is the adjacency (chrA, chrB): order its breakends.
+    private static StructuralVariant CanonicalOrientation(StructuralVariant sv)
+    {
+        if (sv.Type != SVType.Translocation)
+            return sv;
+
+        int order = string.CompareOrdinal(sv.Chromosome, sv.Chromosome2 ?? sv.Chromosome);
+        if (order < 0 || (order == 0 && sv.Start <= sv.End))
+            return sv;
+
+        return sv with
+        {
+            Chromosome = sv.Chromosome2 ?? sv.Chromosome,
+            Start = sv.End,
+            End = sv.Start,
+            Chromosome2 = sv.Chromosome2 is null ? null : sv.Chromosome
+        };
+    }
+
+    private static StructuralVariant MergeGroup(List<(StructuralVariant Call, StructuralVariant Key)> members)
+    {
+        var seed = members[0].Call;
+        if (members.Count == 1)
+            return seed;
+
+        var seedKey = members[0].Key;
+        var representative = members[members.Count / 2].Call;
+        bool translocation = seed.Type == SVType.Translocation;
+
+        // Breakend coordinates of a translocation are not an interval: keep the seed's.
+        int start = translocation ? seedKey.Start : members.Min(m => m.Key.Start);
+        int end = translocation ? seedKey.End : members.Max(m => m.Key.End);
+
+        var merged = seedKey with
+        {
+            Start = start,
+            End = end,
+            Length = translocation ? 0 : MergedLength(representative, start, end),
+            SizeEstimate = representative.SizeEstimate,
+            Quality = members.Max(m => m.Call.Quality),
+            SupportingReads = members.Sum(m => m.Call.SupportingReads),
+            // An insertion's sequence goes with its length (representative); otherwise the first one seen.
+            InsertedSequence = (seed.Type == SVType.Insertion ? representative.InsertedSequence : null)
+                ?? members.Select(m => m.Call.InsertedSequence).FirstOrDefault(s => s is not null)
+        };
+
+        // Report a translocation in the seed's own orientation.
+        return translocation && seedKey != seed
+            ? merged with { Chromosome = seed.Chromosome, Chromosome2 = seed.Chromosome2, Start = merged.End, End = merged.Start }
+            : merged;
+    }
+
+    // Length of a merged interval in the representative's convention (see MergeOverlappingSVs).
+    private static int MergedLength(StructuralVariant representative, int start, int end)
+    {
+        // A paired-end deletion's Length is its size estimate even if it happens to equal the region-edge distance.
+        bool independent = representative.Type == SVType.Insertion
+            || (representative.Type == SVType.Deletion && representative.SizeEstimate is not null);
+        long offset = representative.Length - ((long)representative.End - representative.Start);
+        return !independent && offset is 0 or 1 ? (int)((long)end - start + offset) : representative.Length;
     }
 
     private static bool SameEvent(StructuralVariant a, StructuralVariant b, double fraction, int breakendDistance)
@@ -1264,10 +1332,18 @@ public static partial class StructuralVariantAnalyzer
     /// Filters structural variants by quality, support and length. Translocations have no length and are not
     /// subjected to the length bounds (SURVIVOR <c>filter</c> does not assess the size of TRA/BND calls).
     /// </summary>
+    /// <remarks>
+    /// <c>Quality</c> and <c>SupportingReads</c> are on the scale of the producing method (BreakDancer score and
+    /// read pairs for paired-end calls, read counts for split reads, probe or window counts for copy-number
+    /// calls), so no single cutoff applies to all of them: both filters are off by default and the caller sets
+    /// them for the input at hand (BreakDancer's own <c>-y</c>/<c>-r</c> cutoffs are applied by
+    /// <c>DetectSVs</c>). The default <paramref name="minLength"/> of 50 bp is the operational boundary between
+    /// indels and structural variants (Alkan, Coe &amp; Eichler 2011, Nat. Rev. Genet. 12:363).
+    /// </remarks>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
-        double minQuality = 20,
-        int minSupport = 2,
+        double minQuality = 0,
+        int minSupport = 0,
         int minLength = 50,
         int maxLength = 100_000_000)
     {

@@ -50,8 +50,8 @@ public partial class MolToolsTools
         if (cds_head_length < 0)
             throw new System.ArgumentException("cds_head_length must be non-negative.", nameof(cds_head_length));
 
-        FivePrimeUtrReport r = MrnaUtrDesign.AnalyzeFivePrimeUtr(five_prime_utr, cds);
-        FivePrimeStructureCheck s = cds_head_length == 30 ? r.Structure : MrnaUtrDesign.CheckFivePrimeStructure(five_prime_utr, cds, cds_head_length);
+        FivePrimeUtrReport r = MrnaUtrDesign.AnalyzeFivePrimeUtr(five_prime_utr, cds, cds_head_length);
+        FivePrimeStructureCheck s = r.Structure;
         return new FivePrimeUtrResult(
             r.Utr,
             ToDto(r.Kozak),

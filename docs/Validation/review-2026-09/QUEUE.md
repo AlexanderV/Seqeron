@@ -493,11 +493,13 @@ sentence, B05 D3 rationale.
 ## Requests to the owner (open)
 
 - (B32, 2026-12-23) MRNA-CODON-STRUCT-001 implements the LinearDesign algorithm (Zhang et al. 2023, Nature 621:396) clean-room from the paper. The tool's README says Baidu Research filed a patent; its Zenodo licence allows academic/research use and forbids redistributing the code. Nothing of the tool's code or binary is committed. The oracle corpus holds the tool's two 64-row codon-frequency tables (human, yeast) as data; their provenance is not stated. Owner decision needed: accept research-grade use, or replace the tables with Kazusa-derived ones (oracle redo). Details: docs/Evidence/MRNA-CODON-STRUCT-001-Evidence.md.
+- (B31, 2026-12-23) ONCO-MHCII-001 (owner decision D1): may a small excerpt of the real IEDB MHC-II PSSM matrices (IEDB_MHC_II 3.1.12, licence Non-Profit OSL 3.0, no per-file notices) be committed as test data? Default taken: NO; the oracle commits tool outputs and seeded synthetic matrices only, the caller builds a real-allele pack with `onco_mhcii_oracle.py pack`. Also: MHCnuggets is under the JHU academic non-commercial licence (not MIT) and MixMHC2pred under a LICR academic licence, so neither is embedded.
 - (none yet) New batches B27-B34 write here, one line each: the numeric acceptance threshold of a BENCH-* unit proposed BEFORE its measurement (unit, stage, proposed number, reference tool, data set), or any other decision only the owner can take. The orchestrator relays them.
 
 ## Requests to the suffix-tree campaign
 
-- (none yet) New batches B27-B34 write here, one line each, a capability they need from `src/SuffixTree/Algorithms/SuffixTree.Esa` that its public API does not offer (what, why, which unit). They never edit that tree; the orchestrator reads this list at each S3 package.
+- (B31, 2026-12-23) NEO-SELF-001: a multi-string index over the protein alphabet (the reference proteome as a collection of strings, 20 amino acids + stop/X) with exact and k-mismatch lookup of 8-14-mers and per-peptide longest-common-substring/matching-statistics against the collection (the `CollectionIndex` of PLAN.md section 8). Why: self-proteome similarity of every candidate neoepitope (Richman 2019 dissimilarity, central tolerance filter) over ~20k proteins; B31 will not build an index of its own. Unit: NEO-SELF-001 (WAITING).
+- (none yet besides the line above) New batches B27-B34 write here, one line each, a capability they need from `src/SuffixTree/Algorithms/SuffixTree.Esa` that its public API does not offer (what, why, which unit). They never edit that tree; the orchestrator reads this list at each S3 package.
 
 ## B34 notices to the other pipeline batches
 

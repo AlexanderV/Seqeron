@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictAnchor2",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1249",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1569",
   "description": "ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. Needs the caller's licensed IUPred2A parameter tables.",
   "inputSchema": {
     "type": "object",
@@ -15,7 +15,7 @@
         "type": "string"
       },
       "parametersDirectory": {
-        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
         "type": [
           "string",
           "null"
