@@ -54,6 +54,7 @@
 | `CallVariantOrigin(variants, whiteBloodCellObservations, wbcVafFold?, chipMinWbcVaf?, minWbcAltReads?)` | OncologyAnalyzer | Canonical | Strict matched-WBC origin call (Bolton 2020) |
 | `IsCanonicalChipGene(gene, chipGenes?)` | OncologyAnalyzer | Internal | Case-insensitive gene membership |
 | `CallCfDnaVariantOrigin(variants, model?)` | OncologyAnalyzer | Canonical | Plasma origin labels (Razavi 2019) |
+| `CallCfDnaCohortOrigin(variants, model?)` | OncologyAnalyzer | Canonical | Plasma origin labels with the cohort rules (Razavi 2019) |
 | `CfDnaExceedsWbcProbability(...)` | OncologyAnalyzer | Canonical | Joint posterior (US 11,961,589 B2) |
 | `ClassifyWhoChipDriver(gene, mutation)` | OncologyAnalyzer | Canonical | WHO Table S1 criteria |
 | `IdentifyWhoChipDrivers(variants, isMale)` | OncologyAnalyzer | Canonical | WHO definition: criteria + VAF |
@@ -113,6 +114,10 @@
 | R3 | Joint posterior without noise | 4 cases up to depth 1e5 | incomplete beta closed form | derivation |
 | R4 | Published presets | k(AF), thresholds | 1.9 / 1.7 → 3 at 1/3; 0.79 / 0.82 / 0.8 | Fig. 13; `gdna_params` |
 | R5 | Same VAF in plasma and WBC | 250/5000 vs 240/5000 | WBC-matched; biopsy rule says Tumor | Razavi 2019, Bolton 2020 |
+| R6 | Edge, depth, quality, synonymous, germline and biopsy labels | 22 annotated cases | label and both source rules of the original code | Razavi 2019 code |
+| R7 | Cohort | 25 patients, 8 shared variants | label, source, pooled germline statistic, recurrence of the original code | Razavi 2019 code |
+| R8 | Recurrence limit | 1 of 19, 1 of 20, 2 of 40 | Artifact, WBC-matched, WBC-matched | Razavi 2019 code (> 0.05) |
+| R9 | Empty annotation; invalid cohort input | | same call as without; ArgumentException | contract |
 | W1–W3 | WHO driver criteria and definition | 28 substitutions, 25 other mutations, 5 variants | Table S1 | Khoury 2022 |
 | W4 | Panel sizes | WHO, Razavi | 55, 15 | Khoury 2022; Razavi 2019 code |
 

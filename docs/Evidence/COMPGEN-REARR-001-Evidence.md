@@ -145,6 +145,20 @@ Extended α = `(0, +1, −4, −3, −2, +5, +6)`. Adjacencies: `(0,+1)` ok (→
 
 ---
 
+## Re-review 2026-12-23: Tannier, Zheng & Sankoff (2009) opened in full
+
+**URL:** https://bmcbioinformatics.biomedcentral.com/counter/pdf/10.1186/1471-2105-10-120.pdf (pdftotext)
+
+- Genomes are sets of adjacencies of gene extremities; unmatched extremities are telomeres; chromosomes are
+  paths (linear) or cycles (circular) and have two equivalent readings.
+- `d_BP = n − a − e/2` (`a` common adjacencies, `e` common telomeres); a fusion or fission counts 1.
+- Published example: `(1 2 3 4 5)` against five one-gene linear chromosomes: 4.
+- The earlier statement here and in the algorithm doc that the extended-permutation count equals
+  `n − common adjacencies` is wrong; the two differ (Hunter permutation: 6 vs 5).
+- Assumption 3 is superseded: with chromosome ids (`GenomeId`) interchromosomal breakpoints are labelled Translocation.
+- Cross-check: independent Python implementation of the definitions on 15,000 random genome pairs
+  (1–4 linear/circular chromosomes, 1–9 markers): distance and event count identical in all.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

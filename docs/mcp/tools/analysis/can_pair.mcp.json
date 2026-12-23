@@ -23,7 +23,7 @@
     "required": ["result"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"}
   ],
   "examples": [
     { "name": "Watson-Crick pair", "input": { "base1": "G", "base2": "C" }, "output": { "result": true } },

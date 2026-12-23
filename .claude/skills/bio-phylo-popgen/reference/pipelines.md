@@ -53,7 +53,7 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
   replicate vs the reference.
 - `bootstrap_support` gives per-branch resampling support (report the replicate count): `supportType` Felsenstein (proportion of
   replicates containing the branch; clades for UPGMA, bipartitions for NJ) or `TransferBootstrapExpectation` (Lemoine 2018,
-  more informative for deep branches); `blockSize=3` resamples whole codons; the RNG seed is fixed, so results repeat.
+  more informative for deep branches); `blockSize=3` resamples whole codons; `seed` (default 42) makes results repeat; `completeDeletion`/`gammaShape` (also on `build_phylogenetic_tree`) set the distance options; at most 10000 replicates.
   `transfer_bootstrap_support`(referenceTree, replicateTrees) gives TBE from replicate trees you generated elsewhere.
 - Newick round-trips: `to_newick`(tree) ⇄ `parse_newick`(newick). Newick strings end with `;`.
 
@@ -126,7 +126,7 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
   (0.05), gap rescaling beyond `gapScale` (20 kb) and a null result beyond `maxGap` (200 kb), `minMaf` 0.05, optional genetic-map positions.
   Returns the *unstandardized* `ln(iHH_ancestral/iHH_derived)`; standardize across many SNPs with `standardize_ihs` (frequency bins) and summarize
   with `scan_ihs_windows`. Missing alleles: `missingAlleleHandling` (`assume_shared` / `exclude_chromosome`).
-- `ihs_unphased` (selscan `--unphased`), `nsl_from_haplotypes` (Ferrer-Admetlla 2014; no gap/EHH cutoff), `ihh12_from_haplotypes`
+- `ihs_unphased` (selscan `--unphased`), `nsl_from_haplotypes` (Ferrer-Admetlla 2014; no EHH cutoff; `convention` scikit_allel or selscan with `positions`), `ihh12_from_haplotypes`
   (Torres 2018; no missing alleles), `ehh` / `ehh_decay` (Sabeti 2002), `xpehh_scan` (two definitions), `rehh_scan` / `rehh_cross_population` (Rsb, XP-EHH).
 - `integrated_haplotype_score`(ehh0, ehh1, positions) — iHS from **precomputed EHH curves**, not raw haplotypes; invalid curves are an error.
 - `scan_selection_signals`(regions, thresholds) — combines Tajima's D / Fst / iHS **already computed per region**; supply those statistics, this does

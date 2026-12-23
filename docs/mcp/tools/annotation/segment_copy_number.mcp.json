@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.SegmentCopyNumber",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1090",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L800",
   "description": "Segment copy-number probe data into log-ratio plateaus (CBS-like).",
   "inputSchema": {
     "type": "object",

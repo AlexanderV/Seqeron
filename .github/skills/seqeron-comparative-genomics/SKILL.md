@@ -92,7 +92,7 @@ Caveat: alpha — validate before use.
 
 ### (c) Synteny → rearrangements → reversal distance (gene-order level)
 1. Build an ortholog map (gene1 id → gene2 id) from pipeline (b)'s RBH pairs.
-2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize?=3, maxGap?=5) → blocks `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity}`.
+2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize?=5, maxGap?=25, maxEValue?=1e-5) → MCScanX blocks `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity,score,eValue}` (needs real gene coordinates; an isolated collinear run needs ≥7 pairs to pass the E-value).
 3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap) → breakpoint events `{type=Inversion|Transposition, genomeId, position, ...}`.
 4. **[MCP]** quantify: `reversal_distance`(permutation1, permutation2) → `distance = ⌈breakpoints/2⌉` (lower bound, Bafna & Pevzner 1998).
 - **[C# API]** `.FindSyntenicBlocks(...)` → `.DetectRearrangements(...)` → `.CalculateReversalDistance(...)`.
@@ -100,14 +100,14 @@ Caveat: alpha — validate before use.
 ```
 Provenance
 1) orthologMap from RBH (pipeline b)
-2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=3,maxGap=5) → blocks
+2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=5,maxGap=25) → blocks
 3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → Inversion/Transposition breakpoints
 4) reversal_distance(perm1,perm2) → ⌈breakpoints/2⌉ (lower bound)
 Caveat: alpha — validate before use.
 ```
 
 ### (d) One-shot two-genome comparison
-1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity?=0.3, minSyntenicBlockSize?=3) → `syntenicBlocks`, `orthologs` (RBH), `rearrangements`, `overallSynteny`, `conservedGenes`, `genomeSpecificGenes1/2` (core/dispensable, Tettelin 2005).
+1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity?=0.3, minSyntenicBlockSize?=5) → `syntenicBlocks`, `orthologs` (RBH), `rearrangements`, `overallSynteny`, `conservedGenes`, `genomeSpecificGenes1/2` (core/dispensable, Tettelin 2005).
 - **[C# API]** `ComparativeGenomics.CompareGenomes(...)`. Wraps (b)+(c); for >2 genomes / Heaps' law use `bio-metagenomics`.
 
 ### (e) Conserved gene clusters across ≥2 genomes
@@ -120,8 +120,9 @@ No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` 
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (ungapped fragment placement, ≥70% fragment coverage); orthology is
 **5-mer Jaccard**, not full alignment; `reversal_distance` is a **lower bound** (unsigned breakpoint
-bound), not the exact sorting distance; `detect_rearrangements` here classifies only **Inversion /
-Transposition** (del/dup/translocation → `bio-chromosome`).
+bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
+Transposition** (plus **Translocation** across chromosomes; `genomeId` = chromosome) and does not report
+del/dup (→ `bio-chromosome`).
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
 
@@ -129,13 +130,13 @@ Transposition** (del/dup/translocation → `bio-chromosome`).
 same species and describe how their gene order rearranged.
 1. `calculate_ani`(g1, g2, fragmentSize=1000) → `ani`; is it ≥ ~0.95? (`ComparativeGenomics.CalculateANI`)
 2. `find_reciprocal_best_hits`(g1Genes, g2Genes, minIdentity=0.3) → RBH pairs; build `orthologMap`. (`.FindReciprocalBestHits`)
-3. `find_syntenic_blocks`(g1Genes, g2Genes, orthologMap, minBlockSize=3) → collinear blocks + `isInverted`. (`.FindSyntenicBlocks`)
+3. `find_syntenic_blocks`(g1Genes, g2Genes, orthologMap) → collinear blocks + `isInverted`. (`.FindSyntenicBlocks`)
 4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → Inversion/Transposition breakpoints; then `reversal_distance`(perm1, perm2) → lower-bound reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
 ```
 Provenance
 1) calculate_ani(g1,g2,fragmentSize=1000) → ani (ANIb; ~0.95 species boundary)
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
-3) find_syntenic_blocks(...,orthologMap,minBlockSize=3) → blocks (isInverted flags)
+3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
 4) detect_rearrangements(...,orthologMap) → Inversion/Transposition; reversal_distance(perm1,perm2) → ⌈bp/2⌉ (lower bound)
 Model floors: ANIb; Jaccard orthology; reversal distance is a lower bound; no del/dup/transloc here (→ bio-chromosome).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.

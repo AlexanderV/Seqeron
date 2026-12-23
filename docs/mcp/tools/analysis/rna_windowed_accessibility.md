@@ -29,7 +29,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.WindowedPartition.cs#L79](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L79)
+- Source: [RnaSecondaryStructure.WindowedPartition.cs#L90](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L90)
 - Algorithm: [Turner_McCaskill_Partition_Function.md](../../../algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md)
 - Evidence: [RNA-ACCESS-001-Evidence.md](../../../Evidence/RNA-ACCESS-001-Evidence.md)
 
@@ -56,7 +56,16 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 
 ## Errors
 
-Empty sequence; `windowSize < 2`; `maxBasePairSpan < 2`; `maxUnpairedLength < 1` or `> windowSize`; negative cutoff; temperature <= 0 or non-finite.
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | Window size must be at least 2. | windowSize < 2 |
+| 1002 | Maximum base-pair span must be at least 2. | maxBasePairSpan < 2 |
+| 1002 | maxUnpairedLength must be at least 1. | maxUnpairedLength < 1 |
+| 1002 | Unpaired region length must be between 0 and the window size. | maxUnpairedLength > windowSize |
+| 1002 | pairProbabilityCutoff must be >= 0. | pairProbabilityCutoff < 0 or NaN |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence length × min(windowSize, length) exceeds the largest array |
 
 ## Examples
 

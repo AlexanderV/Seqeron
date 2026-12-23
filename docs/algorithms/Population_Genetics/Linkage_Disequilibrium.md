@@ -30,7 +30,10 @@ The phase of every genotype combination is known except the double heterozygote.
 `x` of them in the `AB/ab` phase, and `n11, n12, n21, n22` the certain haplotype counts, the likelihood
 stationary points solve the cubic `x (P + Q) = h P`, `P = (n11 + x)(n22 + x)`,
 `Q = (n12 + h - x)(n21 + h - x)` (Hill 1974; Gaunt, Rodriguez and Day 2007). The root (or end of `[0, h]`)
-of largest likelihood gives `p_AB`; with two equal maxima the smaller `x` is taken.
+of largest likelihood gives `p_AB`. The solution follows PLINK 1.9 `em_phase_hethet` step by step (frequency-scale cubic,
+real roots by `cubic_real_roots` with tolerances 2^-30 / 2^-35, roots outside `[0, h/2N]` dropped or clamped, the two
+boundary points when no root is left, the first of equal likelihoods wins), because at degenerate data (a D of exactly 0,
+repeated roots) the choice, and the rounding-level sign of D that orients the D' grid, decide block membership.
 
 `RSquared` is instead the squared Pearson correlation of the allele counts 0/1/2, which needs no phasing
 (Rogers and Huff 2009; PLINK `--r2`; scikit-allel `rogers_huff_r`). It equals the haplotype `r^2` in
@@ -111,8 +114,8 @@ A monomorphic variant, or no individual typed at both, gives `NaN` for all four 
   informative fraction.
 - 150 blocks: haplotype frequencies equal `haplo.stats::haplo.em` within 2e-7.
 - Founders and chromosome X: 3000 simulated data sets (2879 blocks), PLINK 1.9 `--blocks no-pheno-req`: all 1500
-  chrX sets identical; 1499 of 1500 autosomal sets identical. The one difference is a two-variant pair where the
-  haplotype cubic has several solutions and PLINK's chosen solution and interval differ from this implementation's.
+  chrX sets and all 1500 autosomal sets identical (1499 before the `em_phase_hethet` port: the difference was a pair
+  with a two-root cubic and D = 0 whose rounding-level sign orients the D' grid, see the POP-LD-001 Evidence).
   450 chrX two-variant haplotype frequencies equal `plink --ld` within 5e-7.
 
 PLINK 1.9 differs from Haploview when `InformativeFraction` is changed (for 3 and 4 variants PLINK counts strong

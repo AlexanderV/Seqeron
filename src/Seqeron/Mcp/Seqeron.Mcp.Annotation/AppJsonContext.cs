@@ -10,6 +10,17 @@ namespace Seqeron.Mcp.Annotation.Json;
 /// </summary>
 [JsonSourceGenerationOptions(WriteIndented = false)]
 [JsonSerializable(typeof(string))]
+// ChromHMM learning and utilities (EPIGEN-CHROM-001)
+[JsonSerializable(typeof(int[][][]))]
+[JsonSerializable(typeof(double?[][]))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinSegmentDto>))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinAnnotationSetDto>))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinAnchorDto>))]
+[JsonSerializable(typeof(ChromatinModelResult))]
+[JsonSerializable(typeof(ChromatinOverlapEnrichmentResult))]
+[JsonSerializable(typeof(ChromatinNeighborhoodEnrichmentResult))]
+[JsonSerializable(typeof(CompareChromatinModelsResult))]
+[JsonSerializable(typeof(ChromatinBrowserBedResult))]
 // Shared DTOs
 [JsonSerializable(typeof(OrfDto))]
 [JsonSerializable(typeof(LongestOrfFrame))]
@@ -232,6 +243,10 @@ namespace Seqeron.Mcp.Annotation.Json;
 // StructuralVariantAnalyzer — input DTOs
 [JsonSerializable(typeof(ReadPairInputDto))]
 [JsonSerializable(typeof(AlignmentInputDto))]
+[JsonSerializable(typeof(SamAlignmentInputDto))]
+[JsonSerializable(typeof(IReadOnlyList<SamAlignmentInputDto>))]
+[JsonSerializable(typeof(List<SamAlignmentInputDto>))]
+[JsonSerializable(typeof(SamAlignmentInputDto[]))]
 [JsonSerializable(typeof(CopyNumberProbeDto))]
 [JsonSerializable(typeof(SvExonIntervalDto))]
 [JsonSerializable(typeof(SvGeneInputDto))]
@@ -268,6 +283,7 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(ClusterDiscordantPairsResult))]
 [JsonSerializable(typeof(FindSplitReadsResult))]
 [JsonSerializable(typeof(ClusterSplitReadsResult))]
+[JsonSerializable(typeof(FindSplitReadBreakpointsResult))]
 [JsonSerializable(typeof(SegmentCopyNumberResult))]
 [JsonSerializable(typeof(IdentifyCnvsResult))]
 [JsonSerializable(typeof(MergeOverlappingSvsResult))]
