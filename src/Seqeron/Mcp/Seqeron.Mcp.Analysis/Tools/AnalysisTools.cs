@@ -3527,7 +3527,7 @@ public class AnalysisTools
 
         var windows = RnaSecondaryStructure
             .CalculateWindowMfe(rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature)
-            .Take(maxWindows + 1)
+            .Take((int)Math.Min(maxWindows + 1L, int.MaxValue))
             .Select(w => new RnaWindowMfeItem(w.Start, w.Length, w.FreeEnergy))
             .ToArray();
         return new RnaWindowMfeResult(windows.Take(maxWindows).ToArray(), windows.Length > maxWindows);

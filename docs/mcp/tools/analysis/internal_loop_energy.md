@@ -24,7 +24,7 @@ any other character is the unknown base `N`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L663](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L663)
+- Source: [RnaSecondaryStructure.cs#L664](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L664)
 
 ## Input Schema
 

@@ -21,7 +21,7 @@ initiation only (no terminal mismatch).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L611](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L611)
+- Source: [RnaSecondaryStructure.cs#L612](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L612)
 
 ## Input Schema
 
