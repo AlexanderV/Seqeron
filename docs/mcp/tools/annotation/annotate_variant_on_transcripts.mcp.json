@@ -5,11 +5,12 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.AnnotateVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L262",
-  "description": "VEP-like annotation of a single variant against one or more transcript models: predicts the most severe consequence, its impact level, codon/amino-acid change, and (for missense) SIFT/PolyPhen scores.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/AA change for one variant against transcripts, both strands. SIFT/PolyPhen/CADD are not computed (null).",
   "inputSchema": {
     "type": "object",
     "properties": {
+      "sequenceStart": {"type": "integer", "default": 1},
       "variant": {
         "type": "object",
         "description": "The variant to annotate",
@@ -84,46 +85,5 @@
     { "code": 1001, "message": "Transcripts cannot be null or empty" },
     { "code": 1002, "message": "Unknown variant type" }
   ],
-  "examples": [
-    {
-      "name": "Missense variant in a coding exon (Moderate impact)",
-      "input": {
-        "variant": { "chromosome": "chr1", "position": 1450, "reference": "A", "alternate": "G", "type": "SNV" },
-        "transcripts": [
-          {
-            "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "chromosome": "chr1",
-            "start": 1000, "end": 2000, "strand": "+",
-            "exons": [{ "start": 1000, "end": 1100 }, { "start": 1400, "end": 1500 }, { "start": 1800, "end": 2000 }],
-            "codingExons": [{ "start": 1050, "end": 1100 }, { "start": 1400, "end": 1500 }, { "start": 1800, "end": 1900 }],
-            "cdsStart": 1050, "cdsEnd": 1900
-          }
-        ]
-      },
-      "output": {
-        "annotations": [
-          { "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "consequence": "MissenseVariant", "impact": "Moderate" }
-        ]
-      }
-    },
-    {
-      "name": "Intronic variant (Modifier impact)",
-      "input": {
-        "variant": { "chromosome": "chr1", "position": 1250, "reference": "A", "alternate": "G", "type": "SNV" },
-        "transcripts": [
-          {
-            "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "chromosome": "chr1",
-            "start": 1000, "end": 2000, "strand": "+",
-            "exons": [{ "start": 1000, "end": 1100 }, { "start": 1400, "end": 1500 }, { "start": 1800, "end": 2000 }],
-            "codingExons": [{ "start": 1050, "end": 1100 }, { "start": 1400, "end": 1500 }, { "start": 1800, "end": 1900 }],
-            "cdsStart": 1050, "cdsEnd": 1900
-          }
-        ]
-      },
-      "output": {
-        "annotations": [
-          { "transcriptId": "T1", "geneId": "G1", "geneName": "Gene1", "consequence": "IntronVariant", "impact": "Modifier" }
-        ]
-      }
-    }
-  ]
+  "examples": []
 }

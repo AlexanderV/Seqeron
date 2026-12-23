@@ -14,11 +14,7 @@ Predict transcription-factor binding score changes induced by a single-nucleotid
 
 ## Description
 
-Scores a panel of transcription-factor (TF) IUPAC motifs against the reference sequence context and
-against the context after applying the SNV's alternate base, then reports the motifs whose best-match
-score changes appreciably. The match score is the best fraction of matching motif positions across all
-windows that overlap the variant (IUPAC ambiguity codes A/C/G/T/N/R/Y/W/S are honoured). Only motifs
-whose absolute score change exceeds `0.1` are returned; non-SNV variants yield no results.
+Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.
 
 ## Core Documentation Reference
 

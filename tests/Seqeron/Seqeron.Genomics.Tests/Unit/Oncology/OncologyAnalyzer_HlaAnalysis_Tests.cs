@@ -177,6 +177,138 @@ public class OncologyAnalyzer_HlaAnalysis_Tests
         });
     }
 
+    // M15 — Marsh 2010: "a single leading zero must be added to all fields containing the values 1–9, but beyond that
+    // no leading zeros are allowed"; no name of IPD-IMGT/HLA 3.66.0 violates it.
+    [TestCase("HLA-A*2:01")]
+    [TestCase("HLA-A*02:1")]
+    [TestCase("HLA-A*002:01")]
+    [TestCase("HLA-A*02:001")]
+    [TestCase("HLA-A*02:00")]
+    [TestCase("HLA-A*0201")]    // pre-2010 four-digit name
+    public void ParseHlaAllele_WronglyPaddedField_ThrowsFormatException(string name)
+    {
+        Assert.That(() => OncologyAnalyzer.ParseHlaAllele(name), NUnit.Framework.Throws.TypeOf<FormatException>());
+    }
+
+    // M15b — fields above 99 are three or four digits long (both names are in IPD-IMGT/HLA 3.66.0 style: DPB1*104:01).
+    [TestCase("HLA-DPB1*104:01")]
+    [TestCase("HLA-A*01:01:01:100")]
+    [TestCase("HLA-DPB1*1000:01")]
+    public void ParseHlaAllele_FieldAbove99_IsAccepted(string name)
+    {
+        Assert.That(OncologyAnalyzer.ParseHlaAllele(name).Name, Is.EqualTo(name));
+    }
+
+    // M16 — the gene symbol is a letter followed by letters/digits; "Cw" was replaced by "C" in April 2010
+    // (hla.alleles.org: Cw*0103 -> C*01:03).
+    [TestCase("HLA-1*02:01")]
+    [TestCase("HLA-A B*02:01")]
+    [TestCase("HLA-HLA-A*02:01")]
+    [TestCase("HLA-\u03A9*02:01")]
+    [TestCase("HLA-Cw*07:02")]
+    public void ParseHlaAllele_MalformedGeneSymbol_ThrowsFormatException(string name)
+    {
+        Assert.That(() => OncologyAnalyzer.ParseHlaAllele(name), NUnit.Framework.Throws.TypeOf<FormatException>());
+    }
+
+    // M17 — MICA/MICB/HFE names have a three-digit first field that may stand alone, and these genes and TAP1/TAP2
+    // carry no HLA- prefix (IPD-IMGT/HLA 3.66.0 Allelelist.txt).
+    [TestCase("MICA*002:01:13Q", "MICA*002:01:13Q", 3)]
+    [TestCase("MICA*005", "MICA*005", 1)]
+    [TestCase("HFE*001:01:01", "HFE*001:01:01", 3)]
+    [TestCase("TAP1*01:01", "TAP1*01:01", 2)]
+    [TestCase("hla-mica*008:01", "MICA*008:01", 2)]
+    public void ParseHlaAllele_GeneWithoutHlaPrefix_UsesOfficialName(string name, string expected, int fieldCount)
+    {
+        HlaAllele allele = OncologyAnalyzer.ParseHlaAllele(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allele.Name, Is.EqualTo(expected));
+            Assert.That(allele.Fields, Has.Count.EqualTo(fieldCount));
+            Assert.That(allele.Protein, Is.EqualTo(fieldCount == 1 ? "" : allele.Fields[1]));
+        });
+    }
+
+    [TestCase("MICA*08:01")]
+    [TestCase("MICA*0008:01")]
+    [TestCase("TAP1*01")]
+    public void ParseHlaAllele_MalformedNameOfGeneWithoutPrefix_ThrowsFormatException(string name)
+    {
+        Assert.That(() => OncologyAnalyzer.ParseHlaAllele(name), NUnit.Framework.Throws.TypeOf<FormatException>());
+    }
+
+    // M18 — two parses of one name are the same allele; every component takes part in the comparison.
+    [Test]
+    public void HlaAllele_Equality_IsByValue()
+    {
+        HlaAllele allele = OncologyAnalyzer.ParseHlaAllele("HLA-A*24:02:01:02L");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.ParseHlaAllele("hla-a*24:02:01:02l"), Is.EqualTo(allele));
+            Assert.That(OncologyAnalyzer.ParseHlaAllele("hla-a*24:02:01:02l").GetHashCode(), Is.EqualTo(allele.GetHashCode()));
+            foreach (string other in new[] { "HLA-B*24:02:01:02L", "HLA-A*24:02:01:02", "HLA-A*24:02:01L", "HLA-A*24:02:01:03L" })
+            {
+                Assert.That(OncologyAnalyzer.ParseHlaAllele(other), Is.Not.EqualTo(allele), other);
+            }
+
+            Assert.That(default(HlaAllele), Is.Not.EqualTo(allele));
+        });
+    }
+
+    #endregion
+
+    #region ParseHlaAlleleGroup
+
+    // M19 — P follows two fields, G three (hla.alleles.org "P Groups", "G Groups"); names from hla_nom_p/_g.txt 3.66.0.
+    [TestCase("HLA-A*01:01P", HlaAlleleGroupKind.P, 2)]
+    [TestCase("HLA-A*01:01:01G", HlaAlleleGroupKind.G, 3)]
+    public void ParseHlaAlleleGroup_ValidCode_ParsesAndRoundTrips(string name, HlaAlleleGroupKind kind, int fieldCount)
+    {
+        HlaAlleleGroup group = OncologyAnalyzer.ParseHlaAlleleGroup(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(group.Kind, Is.EqualTo(kind));
+            Assert.That(group.Gene, Is.EqualTo("A"));
+            Assert.That(group.Fields, Has.Count.EqualTo(fieldCount));
+            Assert.That(group.Name, Is.EqualTo(name));
+            Assert.That(OncologyAnalyzer.TryParseHlaAlleleGroup(name, out HlaAlleleGroup again), Is.True);
+            Assert.That(again, Is.EqualTo(group));
+            Assert.That(again.GetHashCode(), Is.EqualTo(group.GetHashCode()));
+            Assert.That(OncologyAnalyzer.TryParseHlaAllele(name, out _), Is.False, "A group code is not an allele name.");
+        });
+    }
+
+    [TestCase("HLA-A*01:01:01P")]
+    [TestCase("HLA-A*01:01G")]
+    [TestCase("HLA-A*01:01:01:01G")]
+    [TestCase("HLA-A*01:01:01g")]    // the letter is upper case
+    [TestCase("HLA-A*01:01")]
+    [TestCase("HLA-A*01:01N")]
+    [TestCase("A*01:01P")]
+    public void ParseHlaAlleleGroup_Malformed_ThrowsFormatException(string name)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => OncologyAnalyzer.ParseHlaAlleleGroup(name), NUnit.Framework.Throws.TypeOf<FormatException>());
+            Assert.That(OncologyAnalyzer.TryParseHlaAlleleGroup(name, out HlaAlleleGroup group), Is.False);
+            Assert.That(group, Is.EqualTo(default(HlaAlleleGroup)));
+        });
+    }
+
+    [Test]
+    public void ParseHlaAlleleGroup_NullOrBlank_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => OncologyAnalyzer.ParseHlaAlleleGroup(null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
+            Assert.That(() => OncologyAnalyzer.ParseHlaAlleleGroup(" "), NUnit.Framework.Throws.TypeOf<ArgumentException>());
+            Assert.That(OncologyAnalyzer.TryParseHlaAlleleGroup(null, out _), Is.False);
+        });
+    }
+
     #endregion
 
     #region TryParseHlaAllele (delegate — smoke)
@@ -320,13 +452,26 @@ public class OncologyAnalyzer_HlaAnalysis_Tests
         });
     }
 
-    // S4 — negative copy number is rejected.
+    // S4 — LOHHLA's raw copy number of an allele without tumour reads is (ρ − 1)/ρ < 0; it is the clearest loss.
+    // −0.2182… and 2.4296… are LOHHLA's own output for the "allele 2 nearly absent" locus (hla_lohhla_oracle.R).
     [Test]
-    public void DetectHlaLoh_NegativeCopyNumber_ThrowsArgumentException()
+    public void DetectHlaLoh_NegativeRawCopyNumber_IsLoss()
+    {
+        HlaLohResult result = OncologyAnalyzer.DetectHlaLoh(
+            new HlaAlleleCopyNumber("HLA-A*02:01", 2.4296166432912578, "HLA-A*11:01", -0.21830823716888242, 2.5689e-39));
+
+        Assert.That(result, Is.EqualTo(new HlaLohResult(true, HlaLostAllele.Allele2, true)));
+    }
+
+    // S4b — a copy number that is not a number is rejected.
+    [TestCase(double.NaN)]
+    [TestCase(double.NegativeInfinity)]
+    [TestCase(double.PositiveInfinity)]
+    public void DetectHlaLoh_NonFiniteCopyNumber_ThrowsArgumentException(double copyNumber)
     {
         Assert.That(() => OncologyAnalyzer.DetectHlaLoh(
-                new HlaAlleleCopyNumber("HLA-A*02:01", -1.0, "HLA-A*11:01", 1.0, 0.001)),
-            NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "Copy numbers must be non-negative.");
+                new HlaAlleleCopyNumber("HLA-A*02:01", copyNumber, "HLA-A*11:01", 1.0, 0.001)),
+            NUnit.Framework.Throws.InstanceOf<ArgumentException>());
     }
 
     // S5 — p value outside [0,1] is rejected.

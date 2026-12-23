@@ -183,8 +183,7 @@ public class OncologyAnnotationFuzzTests
 
         act.Should().NotThrow("a codon outside the reference window must be a guarded skip, never an OOB throw");
         AssertWellFormed(fi);
-        // Refinement skipped (no codon) -> coarse coding consequence (MissenseVariant
-        // is DetermineCodingConsequence's default coding SNV term); never a crash.
+        // No codon (bases outside the window read as N) -> coding_sequence_variant; never a crash.
         IsCoding(fi.Consequence).Should().BeTrue(
             "a coding SNV with an out-of-window codon keeps the coarse coding term");
     }
@@ -254,7 +253,7 @@ public class OncologyAnnotationFuzzTests
     {
         var rng = new Random(91_0001);
         var genomeCorrect = PredictFunctionalImpact(Snv("chr1", 107, "A", "T"), CodingTranscript(), RefWindow, RefStart);
-        const string bases = "ACGTNacgt";
+        const string bases = "ACGTacgt";
 
         for (int i = 0; i < 200; i++)
         {
@@ -265,6 +264,10 @@ public class OncologyAnnotationFuzzTests
             fi.Consequence.Should().Be(genomeCorrect.Consequence,
                 $"fake REF '{fakeRef}' must not perturb the genome-driven consequence");
         }
+
+        // VEP release/115: a REF that is not A/C/G/T has no reference codon -> coding_sequence_variant.
+        PredictFunctionalImpact(Snv("chr1", 107, "N", "T"), CodingTranscript(), RefWindow, RefStart)
+            .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
     }
 
     // ────────────────────────────── MC: empty alt ───────────────────────────
@@ -421,6 +424,7 @@ public class OncologyAnnotationFuzzTests
         ConsequenceType.MissenseVariant => true,
         ConsequenceType.SynonymousVariant => true,
         ConsequenceType.ProteinAlteringVariant => true,
+        ConsequenceType.CodingSequenceVariant => true, // coding, codon unknown
         _ => false
     };
 }
