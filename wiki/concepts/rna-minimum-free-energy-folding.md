@@ -10,9 +10,9 @@ sources:
   - docs/Evidence/RNA-PARTITION-001-Evidence.md
   - docs/Evidence/RNA-STRUCT-001-Evidence.md
   - docs/algorithms/RnaStructure/Minimum_Free_Energy.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -49,8 +49,9 @@ Prior RNA ingests, before the RNA-STRUCT-001 artifact was ingested, flagged this
 MFE folder that consumes the Turner terms" and referred to it generically as *RNA-STRUCT-001* (the id the
 [[pre-mirna-hairpin-detection]] opt-in `AssessHairpinByMfe` path and several source pages cite). That
 alias assumption is now **superseded**: RNA-STRUCT-001 is a **distinct sibling unit** —
-[[rna-secondary-structure-prediction|the top-level Nussinov base-pair-maximization predictor]]
-(`Predict` / `PredictWithConstraints` / `ToDotBracket` / `FromDotBracket`) — while this physical
+[[rna-secondary-structure-prediction|the top-level structure-prediction umbrella]]
+(`CalculateMfeStructure` / `PredictStructureMfe` / `PredictStructure` / `ToDotBracket` / `ParseDotBracket`; its earlier
+Nussinov base-pair-maximization surface is superseded and no longer exists in code) — while this physical
 kcal/mol MFE folder is recorded under its own id **RNA-MFE-001**. The two are separate test units in the
 `RnaStructure` area that **share** the same `RnaSecondaryStructure` Zuker MFE machinery (RNA-STRUCT-001's
 deviation D5 added `CalculateMfeStructure`/`PredictStructureMfe`, the traceback partner of this unit's
@@ -170,7 +171,7 @@ The canonical algorithm spec is `docs/algorithms/RnaStructure/Minimum_Free_Energ
   energy model** — not a heuristic.
 - **`CalculateMfeStructure` / `PredictStructureMfe`** → `MfeStructure` — the optimal structure by traceback
   over the same matrices (deterministic tie order; may differ from RNAfold's tie choice at equal energy).
-- **`PredictStructure(string, int minLoopSize = 3, int minStemLength = 3, int maxLoopSize = 10)` →
+- **`PredictStructure(string, int minStemLength = 3, int minLoopSize = 3, int maxLoopSize = 10, double temperature = 310.15)` →
   `SecondaryStructure`** — the exterior recursion `W(j) = min{W(j−1), W(c.Start−1) + E(c)}` over the
   `FindStemLoops` candidates (exact over candidates, not greedy; it formerly could select ΔG > 0
   stem-loops). Its `MinimumFreeEnergy` is the energy of the returned structure (≥ MFE); `Pseudoknots`
@@ -181,6 +182,8 @@ Complexity / memory details the algorithm spec pins down:
 
 - The interior/bulge search is bounded by **`MAXLOOP = 30`** (sliding lower bounds) → at most 465 inner
   pairs per `(i,j)`, i.e. an O(n²·MAXLOOP²) term next to the O(n³) multiloop split (§4.3).
+- `CalculateWindowMfe(sequence, minWindow, maxWindow, step = 1, …)` gives the MFE of every window in one pass (MCP `rna_window_mfe`);
+  `CalculateMfeStructure`, `PredictStructureMfe` and `CalculateWindowMfe` take an optional `CancellationToken`.
 - The `n×n` DP matrices are a **flat `double[]` buffer indexed `i*n + j`, rented from
   `ArrayPool<double>`** → O(n²) space.
 - The **GGUC/CUGG special 3-stack context** (NNDB note b) is detected from the sequence and scored as a
@@ -189,7 +192,8 @@ Complexity / memory details the algorithm spec pins down:
   exact-substring search, so the suffix tree offers no benefit for energy minimization (recorded per the
   "reuse existing infrastructure" rule).
 
-**Preconditions / edge behaviour (no exceptions thrown):** `null`/empty → 0; a sequence shorter than
+**Preconditions / edge behaviour:** `null`/empty → 0 (the library throws only for a temperature that is not positive and finite,
+`ArgumentOutOfRangeException`, and for more than 46340 nt, `ArgumentException`; MCP additionally rejects null/empty); a sequence shorter than
 `minLoopSize + 2` → 0 (cannot enclose a 3-nt hairpin); input is upper-cased and 0-based; only A/C/G/U
 pair (WC + G-U wobble) and unrecognized characters simply never pair.
 

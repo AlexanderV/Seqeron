@@ -5,7 +5,7 @@
   `OncologyAnalyzer.CalculateHrdLohScore(...)`, `OncologyAnalyzer.CalculateLOHFraction(..., chromosome)`,
   internal `IsLohSegment`, `MergeAdjacentSameState`.
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS-WITH-NOTES
+- **Stage B verdict:** PASS-WITH-NOTES **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - **End-state:** ✅ CLEAN
 
 ---
@@ -134,7 +134,7 @@ div-by-zero). No overflow on chromosome-scale bp (≤ ~2.5e8). ✓
 ### Findings / defects (Stage B)
 
 - **No code defect.** The implementation faithfully realises the validated Abkevich/scarHRD algorithm.
-- **NOTE 1 (merge semantics, documented divergence — not a defect):** the repo's `MergeAdjacentSameState`
+- **NOTE 1 (merge semantics, documented divergence — not a defect):** the repo's `MergeAdjacentSameState` **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   merges on **LOH state** (`IsLohSegment` boolean) and requires **gap ≤ 1 bp**, whereas scarHRD's
   `shrink.seg.ai` merges consecutive rows whose **(capped-major, minor)** pair is equal, with **no gap
   check**. For LOH counting these are equivalent on contiguous segmentation (scarHRD's intended input),
@@ -144,7 +144,7 @@ div-by-zero). No overflow on chromosome-scale bp (≤ ~2.5e8). ✓
   The repo's behaviour matches **oncoscanR** ("merge overlapping or neighbor LOH segments at 1 bp"), which
   is an authoritative source explicitly cited in the code, so this is a defensible, documented design
   choice — recorded in the TestSpec Assumption register.
-- **NOTE 2 (`CalculateLOHFraction` is a definitional API choice):** Abkevich/scarHRD define only the
+- **NOTE 2 (`CalculateLOHFraction` is a definitional API choice):** Abkevich/scarHRD define only the **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   *count*, not a per-chromosome fraction. The fraction (length-weighted LOH burden, no 15 Mb filter, no
   whole-chr exclusion) is a Registry-mandated quantity satisfying `0 ≤ f ≤ 1`; its source-backed core is
   the LOH-segment criterion. Documented as Assumption #1 in the TestSpec/Evidence. Acceptable.
@@ -155,9 +155,26 @@ div-by-zero). No overflow on chromosome-scale bp (≤ ~2.5e8). ✓
 
 - **Stage A: PASS** — description independently confirmed against Abkevich 2012 (PMC full text) and two
   reference implementations (scarHRD, oncoscanR). One stale Registry signature corrected.
-- **Stage B: PASS-WITH-NOTES** — code matches the validated algorithm exactly; two documented,
+- **Stage B: PASS-WITH-NOTES** — code matches the validated algorithm exactly; two documented, **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   source-defensible divergences (oncoscanR-style merge; the definitional LOH-fraction API), neither a defect.
 - **End-state: ✅ CLEAN** — no defect; one test added to lock copy-neutral LOH; description corrected;
   `dotnet build` 0 errors and the FULL unfiltered suite Failed: 0.
 - **Test-quality gate: PASS** — sourced expectations, no green-washing, full branch coverage, honest green.
 - No findings logged in FINDINGS_REGISTER (no defect); a docs-correction note is recorded there for traceability.
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: FAIL (fixed). Stage B: FAIL (fixed).
+State: fixed** (B22.md F9; classification, arm-level LOH and %gLOH: audit WP4). Code now in `OncologyAnalyzer.HrdLoh.cs`.
+
+- HRD-LOH follows scarHRD: alleles ordered, X/Y removed, equal-state segments merged across any gap (not the
+  oncoscanR ≤ 1 bp gap).
+- `CalculateLOHFraction` counts minor == 0, including homozygous deletions (ASCAT / facets-suite); the old rule is
+  `includeHomozygousDeletions: false`.
+- Overlapping segments throw `ArgumentException` (before, the result could depend on input order).
+- Added `ClassifyLohSegment`, `CallLoh` (PureCN `callLOH.R`, including arm-level LOH) and `CalculateGenomicLoh`
+  (percent genomic LOH excluding segments covering ≥ 90% of an arm or chromosome).
+
+Cross-check numbers: `docs/Evidence/ONCO-LOH-001-Evidence.md`.

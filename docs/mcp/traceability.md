@@ -355,12 +355,12 @@
 | pwm_score_thresholds | Analysis | PositionWeightMatrix.ScoreDistribution | MotifFinder.PwmScoring.cs#L376 | 2/2 | ✓ | ✓ | Ready |
 | reversal_distance | Analysis | ComparativeGenomics.CalculateReversalDistance | ComparativeGenomics.cs#L425 | 0/0 | – | – | Build-Ready |
 | rna_complement_base | Analysis | RnaSecondaryStructure.GetComplement | RnaSecondaryStructure.cs#L183 | 0/0 | – | – | Build-Ready |
-| rna_mfe_structure | Analysis | RnaSecondaryStructure.CalculateMfeStructure | RnaSecondaryStructure.cs#L1546 | 2/2 | ✓ | ✓ | Ready |
+| rna_mfe_structure | Analysis | RnaSecondaryStructure.PredictStructureMfe | RnaSecondaryStructure.cs#L1546 | 2/2 | ✓ | ✓ | Ready |
 | rna_partition_function | Analysis | RnaSecondaryStructure.CalculatePartitionFunction | RnaSecondaryStructure.PartitionFunction.cs#L161 | 4/4 | ✓ | ✓ | Ready |
-| rna_pseudoknot_structure | Analysis | RnaSecondaryStructure.PredictStructurePseudoknotRecursive | RnaSecondaryStructure.Pseudoknot.cs#L91 | 3/3 | ✓ | ✓ | Ready |
+| rna_pseudoknot_structure | Analysis | RnaSecondaryStructure.PredictStructurePseudoknotRecursive | RnaSecondaryStructure.Pseudoknot.cs#L99 | 3/3 | ✓ | ✓ | Ready |
 | rna_region_accessibility | Analysis | RnaSecondaryStructure.CalculateRegionUnpairedProbability | RnaSecondaryStructure.PartitionFunction.cs#L367 | 4/4 | ✓ | ✓ | Ready |
 | rna_structure_energy | Analysis | RnaSecondaryStructure.CalculateFreeEnergy | RnaSecondaryStructure.cs#L1783 | 2/2 | ✓ | ✓ | Ready |
-| rna_windowed_accessibility | Analysis | RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities | RnaSecondaryStructure.WindowedPartition.cs#L90 | 5/5 | ✓ | ✓ | Ready |
+| rna_windowed_accessibility | Analysis | RnaSecondaryStructure.CalculateWindowedPartition | RnaSecondaryStructure.WindowedPartition.cs#L90 | 5/5 | ✓ | ✓ | Ready |
 | scan_with_alphabet_pwm | Analysis | MotifFinder.ScanWithAlphabetPwm | MotifFinder.AlphabetPwm.cs#L171 | 1/1 | ✓ | ✓ | Ready |
 | scan_with_pwm | Analysis | MotifFinder.ScanWithPwm | MotifFinder.cs#L455 | 0/0 | – | – | Build-Ready |
 | scan_with_pwm_both_strands | Analysis | MotifFinder.ScanWithPwmBothStrands | MotifFinder.PwmScoring.cs#L172 | 2/2 | ✓ | ✓ | Ready |
