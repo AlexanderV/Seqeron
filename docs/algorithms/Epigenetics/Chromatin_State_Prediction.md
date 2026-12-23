@@ -24,8 +24,8 @@ that locus. The unit has three layers:
    **`Roadmap18`** binarizes each mark at a fixed threshold and returns the single-locus argmax of the published
    18-state model (`PredictRoadmapChromatinState`, stationary prior) collapsed to the nine-class `ChromatinState`;
    `Roadmap15` does the same with the 15-state core-marks model (`PredictRoadmap15ChromatinState`, H3K27ac unused);
-   **`SignatureTable`** is the legacy hand-written present-mark-set rule (a context-free summary of the Roadmap mnemonic
-   definitions [3], not the learned HMM: it agrees with the 18-state model on 39 of the 64 binary patterns; see 2.5).
+   (The unsourced hand-written `SignatureTable` rule, which agreed with the 18-state model on only 39 of the 64 binary patterns,
+   was deleted in R2-A7.3.)
    Verified over all 64 (18-state) / 32 (15-state) patterns against an independent numpy decode of the model files.
 3. **Accessibility peaks and imprinting screens** (`FindAccessibleRegions` = MACS3 `bdgpeakcall`;
    `PredictImprintedGenes[FromAlleleCounts]`), see 5.2.
@@ -72,17 +72,15 @@ H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
 
 ### 2.5 Comparison with Related Methods (Optional)
 
-| Aspect | `SignatureTable` method (legacy) | `ChromHmmModel` / `Roadmap18`, `Roadmap15` methods |
-|--------|----------------------------|-----------------|
-| Parameters | fixed canonical mark→state map | the Roadmap 15/18-state emission/transition probabilities (learned on 127 epigenomes, embedded) |
-| Spatial context | none (per-locus) | HMM transitions across the genome (`Posterior`, `SegmentChromatinStates`); a single locus uses prior × emissions |
-| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnChromHmmModel` training is deterministic given the seed |
+| Aspect | `ChromHmmModel` / `Roadmap18`, `Roadmap15` methods |
+|--------|-----------------|
+| Parameters | the Roadmap 15/18-state emission/transition probabilities (learned on 127 epigenomes, embedded) |
+| Spatial context | HMM transitions across the genome (`Posterior`, `SegmentChromatinStates`); a single locus uses prior × emissions |
+| Determinism | deterministic given the model; `LearnChromHmmModel` training is deterministic given the seed |
 
-Conformance of the legacy `SignatureTable` with the 18-state model (stationary prior, 64 patterns of the six marks, collapsed to the
-nine classes): 39 agree, 25 differ. The differences are the model's finer states: any H3K9me3 together with H3K36me3 or
-H3K4me3 → ZNF/Rpts (the table says Transcribed / ActivePromoter); H3K27ac alone → EnhA2 (table: LowSignal); H3K4me1 or
-H3K27ac with H3K36me3 → genic enhancer (table: Weak/ActiveEnhancer/Transcribed); H3K36me3 + H3K27me3 → ReprPC (table:
-Transcribed). H3K9me3 alone is a near tie (ZNF/Rpts 0.4412 vs Het 0.4156), resolved as Heterochromatin by the table.
+H3K9me3 alone is a near tie in the 18-state model (ZNF/Rpts 0.4412 vs Het 0.4156). The retired `SignatureTable` (R2-A7.3) disagreed
+with the model on 25 of the 64 patterns (e.g. any H3K9me3 with H3K36me3/H3K4me3 → ZNF/Rpts, H3K27ac alone → EnhA2), which is why a
+hand-written table is not offered as a decoder.
 
 ## 3. Contract
 
@@ -209,9 +207,9 @@ float32 bit of an EM mean only.
 methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions
 β between the parental values and within 0.25–0.75; Court et al. 2014, Genome Res 24:554, Methods, PMC3975056 — the Limma
 P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|Δ| > 0.20; the p < 0.001 leg needs read
-counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. The older `PredictImprintedGenes`
-(default `minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`) is kept as the **legacy** overload; its values are declared
-library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. `PredictImprintedGenes(genes)` is the `Akbari2022Delta` call
+(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) survives only as the `[Obsolete]`
+`PredictImprintedGenesLegacy`. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
@@ -248,7 +246,7 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Intentionally simplified (declared):**
 
-- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a fixed presence threshold (default 0.5 on a normalized signal): by default the Roadmap model argmax with the stationary prior (no transition context); the legacy `SignatureTable` is a hand-written rule. Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
+- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a fixed presence threshold (default 0.5 on a normalized signal): by default the Roadmap model argmax with the stationary prior (no transition context); the hand-written `SignatureTable` was deleted (R2-A7.3). Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
 - The collapse of the 15-/18-state mnemonics to the nine-class `ChromatinState` is a library summary (not part of the Roadmap release); the 15-state model has no H3K27ac, so its enhancers are all `WeakEnhancer`.
 
 **Also implemented (audit A9/A10), oracle-checked against `ChromHMM.jar` v1.28:**

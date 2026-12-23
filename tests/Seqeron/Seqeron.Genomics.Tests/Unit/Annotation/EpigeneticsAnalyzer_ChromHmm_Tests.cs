@@ -264,27 +264,7 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
             Assert.That(post[s], Is.EqualTo(raw[s] / total).Within(1e-9));
     }
 
-    // Conformance of the nine-class mark-signature table (PredictChromatinState) with the published 18-state model: over all 64
-    // binary patterns of the six marks the collapsed model argmax (stationary prior, numpy-evaluated independently) agrees with the
-    // table on 39 patterns and differs on 25 (e.g. any H3K9me3 co-occurring with H3K36me3/H3K4me3 -> ZNF/Rpts; H3K27ac alone ->
-    // EnhA2; H3K4me1 + H3K36me3 -> genic enhancer). The table is therefore a summary of the Roadmap mnemonic signatures, not the model.
-    [Test]
-    public void SignatureTable_AgreesWithRoadmap18Model_On39Of64Patterns()
-    {
-        int agree = 0;
-        for (int mask = 0; mask < 64; mask++)
-        {
-            double V(int bit) => (mask >> bit & 1) == 1 ? 0.9 : 0.0;
-            var model = EpigeneticsAnalyzer.PredictRoadmapChromatinState(V(0), V(1), V(2), V(3), V(4), V(5)).State;
-            var table = EpigeneticsAnalyzer.PredictChromatinState(V(0), V(1), V(2), V(3), V(4), V(5), method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable);
-            if (model == table) agree++;
-        }
-
-        Assert.That(agree, Is.EqualTo(39));
-    }
-
-    // H3K9me3 alone is a near tie in the model (posterior ZNF/Rpts 0.441224 vs Het 0.415614, numpy), which the single-locus table
-    // resolves as Heterochromatin (Nicetto 2019); the model call is ZNF/Rpts.
+    // H3K9me3 alone is a near tie in the model (posterior ZNF/Rpts 0.441224 vs Het 0.415614, numpy); the model call (default) is ZNF/Rpts.
     [Test]
     public void K9me3Alone_ModelPosteriorIsNearTieBetweenZnfRptsAndHet()
     {
@@ -292,7 +272,6 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
         double[] post = m.LocusPosterior([0, 0, 0, 0, 0, 1]);
         Assert.That(post[11], Is.EqualTo(0.4412236947197131).Within(1e-9));    // ZNF/Rpts
         Assert.That(post[12], Is.EqualTo(0.41561409366115937).Within(1e-9));   // Het
-        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9, method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable), Is.EqualTo(ChromatinState.Heterochromatin));
         Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 model");
     }
 
