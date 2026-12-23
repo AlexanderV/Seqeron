@@ -717,14 +717,15 @@ public static class BedParser
     }
 
     /// <summary>
-    /// Calculates total block length for BED12 records.
+    /// Calculates total block length for BED12 records. A total beyond <see cref="long.MaxValue"/> (possible only
+    /// for records that break the BED12 block rules) is reported as <see cref="long.MaxValue"/>.
     /// </summary>
     public static long GetTotalBlockLength(BedRecord record)
     {
         if (!record.HasBlocks || record.BlockSizes == null)
             return record.Length;
 
-        return record.BlockSizes.Sum();
+        return SaturateToInt64(SumExact(record.BlockSizes));
     }
 
     /// <summary>
@@ -757,8 +758,21 @@ public static class BedParser
 
     #region Statistics
 
+    // Coordinates are 64-bit, so a sum of lengths needs more than 64 bits.
+    private static Int128 SumExact(IEnumerable<long> values)
+    {
+        Int128 sum = 0;
+        foreach (long value in values)
+            sum += value;
+        return sum;
+    }
+
+    private static long SaturateToInt64(Int128 value) => (long)Int128.Clamp(value, long.MinValue, long.MaxValue);
+
     /// <summary>
-    /// Calculates statistics for BED records.
+    /// Calculates statistics for BED records. <see cref="BedStatistics.TotalBases"/> stays at
+    /// <see cref="long.MaxValue"/> when the sum of the lengths exceeds it;
+    /// <see cref="BedStatistics.AverageLength"/> is computed from the exact sum.
     /// </summary>
     public static BedStatistics CalculateStatistics(IEnumerable<BedRecord> records)
     {
@@ -773,13 +787,14 @@ public static class BedParser
         var chromCounts = recordsList
             .GroupBy(r => r.Chrom, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count());
+        Int128 total = SumExact(lengths);
 
         return new BedStatistics(
             recordsList.Count,
-            lengths.Sum(),
+            SaturateToInt64(total),
             lengths.Min(),
             lengths.Max(),
-            lengths.Average(),
+            (double)total / lengths.Count,
             chromCounts);
     }
 

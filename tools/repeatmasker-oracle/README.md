@@ -43,13 +43,13 @@ tools/repeatmasker-oracle/run.sh compare Dfam-RepeatMasker.lib --planted-seed 1 
 # 2. any FASTA of your own (one sequence per FASTA: hits are compared by position only)
 tools/repeatmasker-oracle/run.sh compare Dfam-RepeatMasker.lib my_region.fa out_region
 
-# RepeatMasker alone (no .NET): writes out_rm/my_region.fa.out
+# RepeatMasker alone (no .NET): writes out_rm/query.fa.out; extra RepeatMasker arguments may follow, e.g. -nolow -s
 tools/repeatmasker-oracle/run.sh rm Dfam-RepeatMasker.lib my_region.fa out_rm
 ```
 
 `run.sh compare` mounts the repository at `/repo`, builds `docs/Evidence/ANNOT-REPEATLIB-001/repeatlib_driver` inside the
 container (`dotnet build -c Release`; writes ignored `bin/`/`obj/` there), runs RepeatMasker
-(`-engine rmblast -lib <lib> -nolow -no_is`) and the driver, and writes `out_*/comparison.json`, `out_*/rm/*.out` and
+(`-engine rmblast -lib <lib> -nolow -no_is`; `--low` drops `-nolow`) and the driver, and writes `out_*/comparison.json`, `out_*/rm/*.out` and
 `out_*/hits_seqeron.tsv`; the same summary is printed. Extra `compare.py` options are passed through, e.g.
 `--rm-extra "-s"` (RepeatMasker slow search), `--threads 8`, `--rm-out <existing .out>`, `--seqeron-tsv <existing tsv>`.
 
@@ -62,7 +62,7 @@ python3 tools/repeatmasker-oracle/mask_compare.py soft_masked.txt RM=run.out Seq
 ```
 
 `-nolow` is used so RepeatMasker does not report simple repeats / low complexity, which `RepeatLibraryAnnotator` does not
-annotate. `-no_is` skips bacterial insertion-sequence screening.
+annotate (measured in F74: the default masking changes the BRCA1 comparison by about 0.1 point). `-no_is` skips bacterial insertion-sequence screening.
 
 ## Output (what the numbers mean)
 
@@ -75,17 +75,15 @@ annotate. `-no_is` skips bacterial insertion-sequence screening.
 * `vs_truth` (planted benchmark only): recall (hit coverage >= 50 % of the planted copy), recall by divergence, base
   precision, hits outside the truth, best-hit label / name correct, boundary errors, for both engines.
 
-## What was actually executed (2026-12-22, build container: Ubuntu 24.04, no Docker daemon)
+## What was actually executed
 
-Executed: the download URLs of every component resolve and the files download; TRF 4.09.1 was built from source with
-`./configure && make`; RMBlast 2.17.1, RepeatMasker 4.1.9 were unpacked and `perl configure -trf_prgm ... -rmblast_dir ...
--hmmer_dir /usr/bin -default_search_engine rmblast` was run exactly as in the Dockerfile; `RepeatMasker -v` printed `4.1.9`;
-RepeatMasker was run on both planted benchmarks and the BRCA1 region (numbers: `docs/Evidence/ANNOT-REPEATLIB-001-Evidence.md` §7);
-`compare.py` ran end to end on those inputs (it reproduced the F69 Seqeron numbers 73/90 and 76/90 exactly); `bash -n` and
-`shellcheck` pass on `run.sh`, `hadolint` reports only warnings (unpinned apt versions, `cd` in `RUN`) on the `Dockerfile`.
+**2026-12-23 (F74), Docker daemon started inside the build container** (`dockerd --storage-driver=vfs --iptables=false --bridge=none`, builds with `--network=host`; the host's egress proxy needed `HTTPS_PROXY`, its CA file and an `https://` apt mirror, which were injected through a scratch copy of the Dockerfile that differs from this one only by a proxy/CA preamble; no other difference):
 
-**Not executed:** `docker build` and `docker run` (no Docker daemon in the build container), therefore the image itself,
-the `compare` target (`COPY --from=mcr.microsoft.com/dotnet/sdk:10.0` of the .NET SDK into Ubuntu 24.04, `libicu74`/`libssl3`)
-and `run.sh compare` / `run.sh rm` with containers are untested. The install steps in the Dockerfile were run by hand
-on the same OS (Ubuntu 24.04, perl 5.38.2) as the base image, so the `repeatmasker` target is expected to build; the
-`compare` target is the part most likely to need a small fix. Please report the first error you see.
+* `docker build --target repeatmasker` and `--target compare`: both succeeded (TRF compiles with warnings only; RMBlast and RepeatMasker download, `perl configure` and `RepeatMasker -v` pass; `COPY --from=mcr.microsoft.com/dotnet/sdk:10.0` plus `libicu74`/`libssl3` work, `dotnet build` of the driver inside the container works). No Dockerfile defect was found, so the Dockerfile is unchanged.
+* `run.sh compare <lib> --planted-seed 1|2` and `run.sh compare <lib> brca1.fa`: ran in the container (`--user`, `HOME=/tmp`, repo mounted at `/repo`); the resulting `comparison.json` equals the committed F73 file in hits, base level, label agreement, hit level and vs-truth sections (seed 1: RepeatMasker 88/90, Seqeron 73/90; seed 2: 88/90, 76/90). `run.sh rm <lib> q.fa dir [RM args]` ran; its output file is `<dir>/query.fa.out` (the query is mounted as `/data/query.fa`).
+* Fixes in F74: `run.sh` gained `SEQERON_RM_DOCKER_ARGS` (extra `docker run` arguments, e.g. `--network=host` or proxy variables) and extra RepeatMasker arguments after `run.sh rm <lib> <fa> <dir>`; `compare.py` gained `--low` (omit `-nolow`).
+* Without a container: RepeatMasker 4.1.9 installed by hand as in the Dockerfile and run with `-s`, `-q`, default masking and `-species Metazoa` / `-species human` (results: `docs/Evidence/ANNOT-REPEATLIB-001-Evidence.md` §7.4). `mask_compare.py` must be run with `python3 mask_compare.py` (not `python3 -I`, which hides its sibling `compare.py`).
+
+**Still not verified:** `./run.sh build` itself (plain `docker build` of the unmodified Dockerfile on a host with direct internet access; only the proxy-preamble variant was built); `-species human` and any taxon partition run (FamDB partition 7 is ~8.9 GB; the image contains only the root partition, and `-lib` cannot be combined with `-species`; to try it, add `famdb` partitions to the image yourself); multi-arch / Docker Desktop on macOS or Windows; building on a non-x86_64 host (the RMBlast tarball is x64-linux only).
+
+**2026-12-22 (F73), earlier, no daemon:** the download URLs, the TRF build, the RMBlast/RepeatMasker configure and the RepeatMasker runs of the first comparison (`-nolow -no_is`); `bash -n` and `shellcheck` pass on `run.sh`, `hadolint` reports only warnings (unpinned apt versions, `cd` in `RUN`).

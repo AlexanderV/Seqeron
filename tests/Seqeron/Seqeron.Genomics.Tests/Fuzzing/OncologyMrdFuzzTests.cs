@@ -67,8 +67,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Panel Poisson p = 1 − e^(−n·IMAF·m) ∈ [0, 1], non-decreasing in m (INV-04).
 ///   • Longitudinal: order preserved; FirstPositiveIndex = earliest positive timepoint, or −1 (INV-05).
 ///   • null panel ⇒ ArgumentNullException; empty panel ⇒ ArgumentException; positivityThreshold &lt; 1,
-///       minSupportingReads &lt; 1, genomeEquivalents &lt; 0 ⇒ ArgumentOutOfRangeException (§3.3). Negative
-///       read counts are clamped to 0 when summing IMAF.
+///       minSupportingReads &lt; 1, genomeEquivalents &lt; 0 ⇒ ArgumentOutOfRangeException (§3.3). Read
+///       counts outside 0 ≤ alt ≤ total ⇒ ArgumentException.
 ///   • Edge cases (§6.1): exactly 1 detected ⇒ negative; 0 detected ⇒ negative; all total reads 0 ⇒
 ///       IMAF 0, p 0; empty panel ⇒ ArgumentException; custom τ = 1 ⇒ single detected ⇒ positive.
 ///   • Worked example (§7.1): panel of 3 markers (3/200, 1/150, 0/180) ⇒ D = 2 ⇒ Positive,
@@ -375,7 +375,7 @@ public sealed class OncologyMrdFuzzTests
 
     #endregion
 
-    #region ONCO-MRD-001 — BE: zero / negative read counts (IMAF 0 on Σt = 0, negatives clamped, no NaN)
+    #region ONCO-MRD-001 — BE: zero / negative read counts (IMAF 0 on Σt = 0, invalid counts rejected, no NaN)
 
     [Test]
     public void DetectMRD_AllZeroDepth_ImafZeroAndProbabilityZero()
@@ -395,22 +395,27 @@ public sealed class OncologyMrdFuzzTests
 
     [Test]
     [CancelAfter(10_000)]
-    public void DetectMRD_NegativeReadCounts_ClampedToZeroInImaf_NoNaN()
+    public void DetectMRD_ArbitraryReadCounts_RejectedUnlessAltWithinTotal()
     {
-        // §3.3: negative read counts are clamped to 0 when summing IMAF. Fuzz negative alt/total across a
-        // panel and assert the result is still well-formed (IMAF ∈ [0, 1], finite) — never a negative or
-        // NaN IMAF. Per-locus detection on a negative alt is simply "not detected" (alt < r_min).
+        // §3.3: a marker needs 0 ≤ alt ≤ total. Fuzz negative and excessive counts across a panel: any invalid marker
+        // rejects the panel, otherwise the result is well-formed (IMAF ∈ [0, 1], finite).
         var rng = new Random(112_003);
         for (int i = 0; i < 200; i++)
         {
             int m = rng.Next(1, 12);
             var panel = Enumerable.Range(0, m)
-                .Select(_ => Marker(alt: rng.Next(-50, 50), total: rng.Next(-50, 5000)))
+                .Select(_ => Marker(alt: rng.Next(-50, 50), total: rng.Next(-5, 5000)))
                 .ToArray();
+            bool valid = panel.All(x => x.PlasmaAltReads >= 0 && x.PlasmaAltReads <= x.PlasmaTotalReads);
 
-            MrdResult r = DetectMRD(panel);
-
-            AssertWellFormedMrd(r, DefaultMrdPositivityThreshold);
+            if (valid)
+            {
+                AssertWellFormedMrd(DetectMRD(panel), DefaultMrdPositivityThreshold);
+            }
+            else
+            {
+                ((Action)(() => DetectMRD(panel))).Should().Throw<ArgumentException>();
+            }
         }
     }
 
@@ -471,7 +476,7 @@ public sealed class OncologyMrdFuzzTests
     public void DetectMRD_RandomPanels_AlwaysSatisfyDocumentedInvariants()
     {
         // INV-01..INV-04 sweep: for any random panel and threshold, D counts exactly the markers with
-        // alt ≥ r_min, Status ⟺ D ≥ τ, IMAF = Σmax(0,alt) / Σmax(0,total) ∈ [0, 1], p ∈ [0, 1]. Never NaN.
+        // alt ≥ r_min, Status ⟺ D ≥ τ, IMAF = Σalt / Σtotal ∈ [0, 1], p ∈ [0, 1]. Never NaN.
         var rng = new Random(112_004);
         for (int i = 0; i < 500; i++)
         {
@@ -486,7 +491,7 @@ public sealed class OncologyMrdFuzzTests
             for (int j = 0; j < m; j++)
             {
                 int total = rng.Next(0, 6000);
-                int alt = total == 0 ? rng.Next(0, 3) : rng.Next(0, total + 1);
+                int alt = rng.Next(0, total + 1);
                 alts[j] = alt;
                 totals[j] = total;
                 panel[j] = Marker(alt, total);
@@ -497,8 +502,8 @@ public sealed class OncologyMrdFuzzTests
             AssertWellFormedMrd(r, tau);
 
             int expectedD = alts.Count(a => a >= rMin);
-            long sumAlt = alts.Sum(a => (long)Math.Max(0, a));
-            long sumTotal = totals.Sum(t => (long)Math.Max(0, t));
+            long sumAlt = alts.Sum(a => (long)a);
+            long sumTotal = totals.Sum(t => (long)t);
             double expectedImaf = sumTotal == 0 ? 0.0 : (double)sumAlt / sumTotal;
 
             r.DetectedVariantCount.Should().Be(expectedD, "D = Σ 1[a_i ≥ r_min] (INV-02)");

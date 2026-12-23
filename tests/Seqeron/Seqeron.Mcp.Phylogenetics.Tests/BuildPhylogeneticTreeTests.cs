@@ -69,4 +69,28 @@ public class BuildPhylogeneticTreeTests
             sequences, distanceMethod: "PDistance", treeMethod: "NeighborJoining");
         Assert.That(nj.Method, Is.EqualTo("NeighborJoining"));
     }
+
+    // ape 5.8: dist.dna(x, "JC69", gamma = 0.5, pairwise.deletion = FALSE).
+    [Test]
+    public void BuildPhylogeneticTree_GammaAndCompleteDeletion_MatchesApe()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["A"] = "ACGTACGTACGTACGTACGTACGTAC",
+            ["B"] = "ACGTACGTACGAACGTACGTTCGTAC",
+            ["C"] = "ACGAACGTTCGAACGTACATTCGTAC",
+            ["D"] = "TCGAACGTTCGAAC--ACATTCGAAC",
+            ["E"] = "TCGAAGGTTCGAACGAACATTCGAGC",
+        };
+
+        var result = PhylogeneticsTools.BuildPhylogeneticTree(
+            sequences, treeMethod: "NeighborJoining", completeDeletion: true, gammaShape: 0.5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.DistanceMatrix[0][1], Is.EqualTo(0.099609375).Within(1e-11));
+            Assert.That(result.DistanceMatrix[0][4], Is.EqualTo(1.125).Within(1e-11));
+            Assert.That(result.DistanceMatrix[2][4], Is.EqualTo(0.244897959184).Within(1e-11));
+        });
+    }
 }

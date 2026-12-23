@@ -22,7 +22,7 @@ Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2237](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2237)
+- Source: [RnaSecondaryStructure.cs#L2426](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2426)
 
 ## Input Schema
 
@@ -39,10 +39,10 @@ Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Dot-bracket string cannot be null or empty (MCP layer; the library itself returns an empty pair list for an empty structure) |
-| 1001 | Unbalanced structure when `strict` is true |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Dot-bracket string cannot be null or empty | dotBracket is null or empty (MCP layer; the library itself returns an empty pair list) |
+| 1001 | Dot-bracket string is not balanced (unmatched opening or closing symbol). | strict = true and unbalanced |
 
 ## Examples
 

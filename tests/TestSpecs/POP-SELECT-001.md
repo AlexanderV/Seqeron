@@ -261,8 +261,9 @@ New tests in `PopulationGeneticsAnalyzer_SelectionScans_Tests.cs` (24) and MCP `
 | `UnphasedIhs_MatchesSelscan`, `UnphasedIhs_ComponentsAreConsistentWithTheScore`, `_MafFilterAndMonomorphicCoreGiveNaN`, `_InvalidArguments_Throw` | selscan 3.2.0 `--ihs --unphased` on a 6-individual, 18-marker data set; 3698 values of 180 data sets agree to the printed digits |
 | `Ihh12_MatchesSelscan`, `Ihh12_ErrorsOnMissingAllelesAndBadCore` | selscan 3.2.0 `--ihh12`; 2661 values of 180 data sets agree to 5e-7 |
 | `Nsl_MatchesScikitAllel`, `Nsl_SharedLengthIsOnePlusTheSumOfTheEhhCurve`, `Nsl_MafFilterAndInvalidArguments` | scikit-allel 1.3.13 `nsl`; SL = 1 + sum of the canonical EHH curve |
+| `NslSelscan_Maf01_TruncOk_NoExtendLimit_MatchesSelscan`, `_KeepLowFreq_GapScale_MaxExtend_`, `_WithoutTruncOk_SkipsCoresWhoseIntegrationReachesTheEdge`, `_ReportsTheIntegratedAreas...`, `_InputRules`; MCP `NslFromHaplotypes_SelscanConvention_*` (round 2 B5) | selscan 3.2.0 `--nsl` (`--maf 0.1 --trunc-ok --max-extend-nsl 0`; `--maf 0 --keep-low-freq --trunc-ok --max-extend-nsl 5 --gap-scale 5000`; `--maf 0.1 --max-extend-nsl 4`), values printed in log10 and converted by ln 10; 13,600 values of 4 x 40-120 random data sets agree to the printed digits; the area test recomputes the integral from `CalculateEhhDecay` |
 | `XpEhh_ScikitAllel_*`, `XpEhh_Selscan_*` | scikit-allel `xpehh` (1e-12) and selscan `--xpehh` (printed digits, pooled-monomorphic sites dropped) |
 | `RehhScan_Phased_/Unphased_/ScaledAndLimitedGaps_MatchRehh`, `RehhScan_UnphasedInesEqualsIes`, `Rsb_*`, `XpEhhFromIes_*`, `RehhCross_*` | rehh 3.2.3 `scan_hh`, `ihh2ihs`, `ines2rsb`, `ies2xpehh`, phased and unphased (1e-9) |
 | `*_InvalidArguments_Throw` | argument validation (null, odd unphased chromosome count, non-digit allele, option ranges, no shared marker) |
 
-Known deviations: rehh's whole-haplogroup-missing quirk (section 8); selscan nSL convention not implemented; selscan XP-EHH and iHH12 reject missing alleles.
+Known deviations: rehh's whole-haplogroup-missing quirk (section 8); selscan XP-EHH and iHH12 reject missing alleles.

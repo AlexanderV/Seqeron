@@ -3,9 +3,9 @@
 **Test Unit ID:** ONCO-EXPR-001
 **Area:** Oncology
 **Algorithm:** Tumor Gene Expression Outlier (z-score) and Signature Score
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-15
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -26,12 +26,12 @@
 1. Per-gene expression z-score: z = (r − μ)/σ, μ and σ over the reference cohort — cBioPortal spec (source 1) and `getZ` in NormalizeExpressionLevels.java (source 2).
 2. σ is the **sample** standard deviation with divisor (n−1) — NormalizeExpressionLevels.java `std()`: `std/(double)(v.length-1)` (source 2). This resolves the n vs n−1 ambiguity the prose leaves open.
 3. Outlier classification is strict: z > 2 ⇒ overexpressed, z < −2 ⇒ underexpressed; ±2 inclusive is NOT altered — cBioPortal FAQ (source 3).
-4. Zero-SD reference is a failure mode: reference impl aborts (`fatalError "… standard deviation of 0.0"`) (source 2).
+4. Zero-SD reference: the reference impl writes NA for that gene and continues with the next one; missing values are left out of μ and σ (source 2).
 5. Signature / pathway activity combined z-score: a = (Σᵢ zᵢ)/√k over the k member genes — Lee et al. (2008) (source 4), corroborated by GSVA (source 5).
 
 ### 1.3 Documented Corner Cases
 
-- Zero-SD (constant) reference cohort → no defined z-score (reference impl aborts). [source 2]
+- Zero-SD (constant) reference cohort → no defined z-score (NA in the reference impl; other genes unaffected). [source 2]
 - Reference cohort of size ≤ 1 → sample SD (n−1) undefined. [source 2]
 - z = ±2 boundary → not an outlier (rule is strict). [source 3]
 - Single-gene signature (k=1) → a = z₁; empty signature (k=0) → a undefined. [source 4]
@@ -51,6 +51,9 @@
 | `CalculateExpressionZScore(double, IReadOnlyList<double>)` | OncologyAnalyzer | Canonical | z=(x−μ)/σ, σ sample SD (n−1) |
 | `IdentifyOutlierGenes(IReadOnlyDictionary<string,double>, IReadOnlyDictionary<string,IReadOnlyList<double>>, double)` | OncologyAnalyzer | Canonical | per-gene z + strict >thr / <−thr classification |
 | `CalculateSignatureScore(IReadOnlyList<double>)` | OncologyAnalyzer | Canonical | combined z-score a = Σz/√k |
+| `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
+| `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
+| `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
 
 ---
@@ -84,7 +87,26 @@
 | M8 | non-outlier excluded | x=4 ⇒ z=0 | not in outlier list | source 3 |
 | M9 | signature combined z-score | z={3,1,−1,1}, k=4 | a = 4/√4 = 2.0 | source 4 |
 | M10 | single-gene signature | z={2.5}, k=1 | a = 2.5 | source 4 (INV-6) |
-| M11 | zero-SD reference throws | cohort {5,5,5} | ArgumentException | source 2 (fatalError) |
+| M11 | zero-SD reference throws | cohort {5,5,5} | ArgumentException | source 2 (NA) |
+
+Added by review B25 (2026-12-23); expected values from the original programs or the papers' equations, see the Evidence file. M12-M14 are in `OncologyAnalyzer_IdentifyOutlierGenes_Tests`, the others in `OncologyAnalyzer_ExpressionOutlierStatistics_Tests`.
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| M12 | outlier detection with constant, single-value, empty cohort or missing value | these genes not reported, the other gene is | NormalizeExpressionLevels.java writes NA |
+| M13 | missing cohort value | left out of μ, σ: z = 3.0 | NormalizeExpressionLevels.java |
+| M14 | NaN threshold | ArgumentOutOfRangeException | contract: threshold > 0 |
+| M15 | diploid z-scores, RPS11 | 18 published values | cBioPortal documentation |
+| M16 | diploid z-scores: missing value, 9 diploids with minimum 10 and 9 | NA rules, 1.0337, -2.1233 | program run |
+| M17 | all-sample z-scores, 4 option combinations | 1.1624, 1.2879, 1.3292, 1.2803 for sample 1 | program run |
+| M18 | COPA q90, q05 of 12 genes | copa package values | copa 1.82.0 |
+| M19 | OS over, under, two-sided; ORT over, under | R values | Eq. 2.2-2.4; Eq. 2.8-2.9 |
+| M20 | MOST over, under; moments of top-k normal sums | scipy values, closed forms | Lian 2008 Eq. 7-8 |
+| M21 | combined z-score, constant gene left out | GSVA values | GSVA zscore |
+| M22 | ssGSEA raw and normalised | GSVA values | GSVA ssgsea |
+| M23 | singscore up, up + down, undirected, uncentred, stable genes | singscore values | singscore |
+| M24 | CORG with negative and positive mean t | G5, -2.0633577580025304; G11 + G4, 5.0048228188464545 | Lee 2008 |
+| M25 | degenerate and invalid input of the new methods | NaN, null or exception as documented | contract |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -183,5 +205,5 @@ In-scope cases: 19; ✅ = 19.
 
 ## 7. Open Questions / Decisions
 
-1. SD divisor (n vs n−1) — RESOLVED: reference implementation uses (n−1) sample SD.
+1. SD divisor (n vs n−1) — RESOLVED: the diploid program uses n−1, the all-sample program n; both are implemented.
 2. Threshold strictness — RESOLVED: strict `>`/`<` per cBioPortal FAQ wording.

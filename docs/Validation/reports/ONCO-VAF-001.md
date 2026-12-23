@@ -3,7 +3,7 @@
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.CalculateVAF(int,int)`, `OncologyAnalyzer.CalculateVAFConfidenceInterval(int,int,double)`, `OncologyAnalyzer.AdjustVAFForPurity(double,double,double)`
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS
+- **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Stage A — Description
 
@@ -15,7 +15,7 @@
    - half-width = (z / (1 + z²/n)) · √( z²/4n² + p̂(1−p̂)/n )
    - interval = center ± half-width
    - The interval is contained in [0,1] and has **non-zero width** at p̂=0 or 1 (unlike Wald).
-   - z = 1.96 for 95% (0.975 standard-normal quantile).
+   - z = 1.96 for 95% (0.975 standard-normal quantile). **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
    These match the algorithm doc §2.2 and the implementation exactly.
 
 2. **Tarabichi et al. 2017, PMC5538405** (WebFetch). Confirms the diploid-heterozygous clonal
@@ -59,7 +59,7 @@ Both routes agree to 10 decimals with the Evidence/TestSpec tables:
 
 `statsmodels.proportion_confint(method='wilson')` was also run; it reproduces the structure and
 differs only in the 5th–6th decimal because it uses the exact quantile z=1.959964 rather than the
-source-cited z=1.96 (e.g. 25/100 lower 0.1754521 vs 0.1754509) — confirming the formula is identical
+source-cited z=1.96 (e.g. 25/100 lower 0.1754521 vs 0.1754509) — confirming the formula is identical **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 and 1.96 is the right constant for the documented assumption.
 
 Purity adjustment recomputed: (0.4,0.8,2)→1.0, (0.35,0.7,2)→1.0, (0.2,0.5,2)→0.8, (0.3,0.5,4)→1.8 —
@@ -74,7 +74,7 @@ None. Description is mathematically and biologically correct and fully sourced.
 - `OncologyAnalyzer.cs:344` `CalculateVAF` → delegates to private `CalculateVaf` (`:617`).
 - `OncologyAnalyzer.cs:367-395` `CalculateVAFConfidenceInterval` (Wilson, clamp to [0,1]).
 - `OncologyAnalyzer.cs:414-435` `AdjustVAFForPurity`.
-- `OncologyAnalyzer.cs:595-611` `ZScoreFor` (z=1.96 only for 0.95).
+- `OncologyAnalyzer.cs:595-611` `ZScoreFor` (z=1.96 only for 0.95). **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - Constants `ZScore95 = 1.96` (`:58`), `NormalDiploidCopyNumber = 2.0` (`:68`).
 
 ### Formula realised correctly?
@@ -121,4 +121,19 @@ None. No code or test change was required.
   sourced values, cover every method/branch/edge case, and the full suite is honestly green.
 - **Test-quality gate:** PASS.
 - **End-state:** CLEAN — no defect found; algorithm fully functional.
-- **Follow-ups:** none.
+- **Follow-ups:** none. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: PASS-with-notes. Stage B: FAIL (fixed). State: fixed**
+(B22.md F2). Code now in `OncologyAnalyzer.SomaticCalling.cs`.
+
+- The Wilson interval accepts any level in (0,1) with z = Φ⁻¹(1 − α/2) (`StatisticsHelper.NormalQuantile`), not only
+  0.95 with z = 1.96. The z = 1.96 table above is superseded; scipy 1.18.1 values: 25/100 at 95%
+  [0.17545211, 0.34304464], 90% [0.185997924, 0.327173436], 99% [0.156429821, 0.374680523].
+- `AdjustVAFForPurity` (4-argument overload) and `PurityVariant.NormalCopyNumber` (default 2) accept a normal copy
+  number other than 2; infinite ploidy is rejected.
+- `EstimatePurityFromVAF` no longer counts uncovered sites as purity 0 ({40/100, 0/0, 0/0}: 0.0 before, 0.8 now;
+  only uncovered sites throw).

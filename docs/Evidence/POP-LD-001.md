@@ -37,10 +37,20 @@ D' = 1, D = -0.25; a monomorphic variant is undefined (scikit-allel `nan`; PLINK
 
 PLINK 1.9 `plink_ld.c` (`haploview_blocks`): founders only, `--haploid` fix sets heterozygous male X calls to
 missing, homozygous male calls count one haplotype. Cross-check against PLINK 1.90b7.2 `--blocks no-pheno-req` on
-3000 simulated data sets (1500 chrX with males and non-founders, 1500 autosomal; 2879 blocks): 2999 identical. The
-differing autosomal set (generator seed 1155) traces to one variant pair whose double-heterozygote cubic has several
-solutions; PLINK takes the D' = 1 solution where this implementation's interval is (0, 0.42). This is a known
-difference. chrX two-variant haplotype frequencies (450 blocks) equal `plink --ld` within 5e-7.
+3000 simulated data sets (1500 chrX with males and non-founders, 1500 autosomal; 2879 blocks): 3000 identical after
+round 2 (2999 before). The one differing autosomal set (generator seed 1155, variants s2 and s4: genotype table
+[[0,0,0],[0,2,9],[0,6,27]], 45 founders) was traced to the following proven cause. The likelihood cubic has two roots,
+x = 0 (D' = 1, `plink --ld` "Solution #1") and the maximum x = h/2, where D = 0 exactly (log-likelihood -58.5774
+against -58.8399 at x = 0). At D = 0 the sign of D in `haploview_blocks_classify` is rounding noise
+(`(freq11 + best_sol) - freqx1 * freq1x` = -1.1e-16 in PLINK's frequency arithmetic), and the sign selects the orientation of
+the D' grid: flipped, the pair's one-sided bounds are (3, 96), not flipped (0, 42). This implementation solved the cubic in
+counts and tested D with different rounding, so it took the other orientation; with (0, 42) the pair counted as
+uninformative instead of showing recombination and the 7-variant candidate block was rejected (PLINK accepts it).
+Fix: `TryEstimateTwoLocus` now follows `em_phase_hethet` of PLINK 1.9 plink_ld.c step by step (frequency-scale cubic,
+`cubic_real_roots` tolerances 2^-30 / 2^-35, root filtering and clamping to [0, h/2N], boundary fallback, first of equal
+likelihoods wins) and `DPrimeConfidenceBounds` the arithmetic of `haploview_blocks_classify` (flip when D < 0.0 in that
+arithmetic, grid from `quantile * (0.01 * dMax) + f1x * fx1`). Test `FindHaplotypeBlocks_CubicWithTwoRoots_MatchesPlink`
+locks the seed-1155 data set. chrX two-variant haplotype frequencies (450 blocks) equal `plink --ld` within 5e-7.
 
 ## Defects of the previous implementation
 

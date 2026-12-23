@@ -24,7 +24,7 @@ any other character is the unknown base `N`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L664](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L664)
+- Source: [RnaSecondaryStructure.cs#L759](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L759)
 
 ## Input Schema
 
@@ -46,10 +46,12 @@ any other character is the unknown base `N`.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
-| 1001 | `n1` or `n2` is negative |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
+| 1002 | n1 ('{value}') must be a non-negative value. | n1 < 0 |
+| 1002 | n2 ('{value}') must be a non-negative value. | n2 < 0 |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

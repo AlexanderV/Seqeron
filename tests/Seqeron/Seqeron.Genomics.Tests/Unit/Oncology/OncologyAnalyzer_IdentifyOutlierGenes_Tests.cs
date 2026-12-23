@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ONCO-EXPR-001-Evidence.md
 // TestSpec: tests/TestSpecs/ONCO-EXPR-001.md
 // Source: cBioPortal mRNA z-score normalization spec — z = (r-mu)/sigma. https://docs.cbioportal.org/z-score-normalization-script/
-//         cBioPortal-core NormalizeExpressionLevels.java — sample SD divisor (n-1); sigma=0 fatal error.
+//         cBioPortal-core NormalizeExpressionLevels.java — sample SD divisor (n-1); sigma=0 or missing data = NA.
 //         cBioPortal FAQ — default threshold ±2, strict ">2 or <-2". https://docs.cbioportal.org/user-guide/faq/
 //         Lee E et al. (2008) PLoS Comput Biol 4(11):e1000217 — combined z-score a = (sum z)/sqrt(k). https://doi.org/10.1371/journal.pcbi.1000217
 //
@@ -80,13 +80,13 @@ public class OncologyAnalyzer_IdentifyOutlierGenes_Tests
             "A single reference value has no sample standard deviation (n-1).");
     }
 
-    // M11 — zero-SD (constant) cohort throws, mirroring the reference implementation's fatal error
+    // M11 — zero-SD (constant) cohort throws: the z-score is NA in the reference implementation
     [Test]
     public void CalculateExpressionZScore_ZeroStandardDeviationCohort_Throws()
     {
         Assert.Throws<ArgumentException>(
             () => OncologyAnalyzer.CalculateExpressionZScore(7.0, new[] { 5.0, 5.0, 5.0 }),
-            "A constant cohort (sd=0) has no defined z-score (NormalizeExpressionLevels.java fatalError).");
+            "A constant cohort (sd=0) has no defined z-score (NA in NormalizeExpressionLevels.java).");
     }
 
     // C1 — INV-03: reflecting the value about the mean negates z. x=10 -> z=3; 2*mean-x = 8-10 = -2 -> z=-3.
@@ -183,6 +183,51 @@ public class OncologyAnalyzer_IdentifyOutlierGenes_Tests
         Assert.Throws<ArgumentException>(
             () => OncologyAnalyzer.IdentifyOutlierGenes(sample, Cohorts()),
             "A gene with no reference cohort cannot be z-scored.");
+    }
+
+    // F31 - NormalizeExpressionLevels.java writes NA for a constant gene and scores the other genes; it must not stop the sample.
+    [Test]
+    public void IdentifyOutlierGenes_GenesWithoutDefinedZScore_AreSkippedAndOthersReported()
+    {
+        var sample = new Dictionary<string, double>
+        {
+            ["CONSTANT"] = 9.0, ["SINGLE"] = 9.0, ["EMPTY"] = 9.0, ["MISSING_VALUE"] = double.NaN, ["OVER"] = 10.0,
+        };
+        var cohorts = new Dictionary<string, IReadOnlyList<double>>
+        {
+            ["CONSTANT"] = new[] { 0.1, 0.1, 0.1 },
+            ["SINGLE"] = new[] { 1.0, double.NaN },
+            ["EMPTY"] = Array.Empty<double>(),
+            ["MISSING_VALUE"] = Cohort(),
+            ["OVER"] = Cohort(),
+        };
+
+        Assert.That(OncologyAnalyzer.IdentifyOutlierGenes(sample, cohorts).Select(o => o.Gene), Is.EqualTo(new[] { "OVER" }));
+    }
+
+    // F32 - missing (NA) reference values are left out of mean and SD: {2,2,4,6,6} + NA gives z(10) = 3.
+    [Test]
+    public void IdentifyOutlierGenes_MissingCohortValue_IsLeftOutOfTheReference()
+    {
+        var cohort = new[] { 2.0, double.NaN, 2.0, 4.0, 6.0, 6.0 };
+        var outliers = OncologyAnalyzer.IdentifyOutlierGenes(
+            new Dictionary<string, double> { ["G"] = 10.0 },
+            new Dictionary<string, IReadOnlyList<double>> { ["G"] = cohort });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outliers, Has.Count.EqualTo(1));
+            Assert.That(outliers[0].ZScore, Is.EqualTo(3.0).Within(Tolerance));
+            Assert.That(OncologyAnalyzer.CalculateExpressionZScore(10.0, cohort), Is.EqualTo(3.0).Within(Tolerance));
+        });
+    }
+
+    // F33 - a NaN threshold is not positive; it used to return an empty result for any sample.
+    [Test]
+    public void IdentifyOutlierGenes_NaNThreshold_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.IdentifyOutlierGenes(
+            new Dictionary<string, double> { ["GENE_OVER"] = 10.0 }, Cohorts(), double.NaN));
     }
 
     // Non-positive threshold guard

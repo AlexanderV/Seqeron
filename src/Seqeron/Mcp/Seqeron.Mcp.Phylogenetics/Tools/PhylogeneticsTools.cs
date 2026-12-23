@@ -21,7 +21,9 @@ public class PhylogeneticsTools
     public static PhyloTreeBuildResult BuildPhylogeneticTree(
         [Description("Aligned sequences keyed by taxon name. All values must be the same length.")] Dictionary<string, string> sequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
-        [Description("Tree construction method: UPGMA | NeighborJoining. Default: UPGMA.")] string? treeMethod = null)
+        [Description("Tree construction method: UPGMA | NeighborJoining. Default: UPGMA.")] string? treeMethod = null,
+        [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default false (pairwise deletion).")] bool completeDeletion = false,
+        [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
@@ -30,7 +32,8 @@ public class PhylogeneticsTools
 
         var dm = ParseDistanceMethod(distanceMethod);
         var tm = ParseTreeMethod(treeMethod);
-        var tree = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BuildTree(sequences, dm, tm);
+        var tree = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BuildTree(
+            sequences, dm, tm, Options(completeDeletion, gammaShape));
         var newick = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(tree.Root);
         return new PhyloTreeBuildResult(
             newick,
@@ -288,15 +291,18 @@ public class PhylogeneticsTools
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance). blockSize=3 resamples whole codons (ape boot.phylo block). supportType TransferBootstrapExpectation (Lemoine et al. 2018, as booster -a tbe) reports splits with at least 2 taxa on each side.")]
+    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The RNG seed defaults to 42, so results are deterministic for identical inputs. completeDeletion / gammaShape apply to the reference and replicate distances. Cost is O(replicates * n^2 * L); replicates is limited to 10000. Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance). blockSize=3 resamples whole codons (ape boot.phylo block). supportType TransferBootstrapExpectation (Lemoine et al. 2018, as booster -a tbe) reports splits with at least 2 taxa on each side.")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
-        [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,
+        [Description("Number of bootstrap replicates (1 to 10000). Default: 100.")] int replicates = 100,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
         [Description("Tree construction method: UPGMA | NeighborJoining. Default: UPGMA.")] string? treeMethod = null,
         [Description("Randomize the taxon order in each replicate so distance ties do not follow input order (ape jumble). Default: true.")] bool jumble = true,
         [Description("Adjacent columns resampled together; 3 = codons. The alignment length must be a multiple of it. Default: 1.")] int blockSize = 1,
-        [Description("Support type: Felsenstein | TransferBootstrapExpectation (or TBE). Default: Felsenstein.")] string? supportType = null)
+        [Description("Support type: Felsenstein | TransferBootstrapExpectation (or TBE). Default: Felsenstein.")] string? supportType = null,
+        [Description("Seed of the column resampling and taxon-order randomization. Default: 42.")] int seed = 42,
+        [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns of the (re)sampled alignment where every sequence has A/C/G/T/U. Default false.")] bool completeDeletion = false,
+        [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
@@ -304,12 +310,15 @@ public class PhylogeneticsTools
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
         if (replicates < 1)
             throw new ArgumentException("At least 1 replicate required.", nameof(replicates));
+        // Bound on the work of one server call (the library itself has no such limit).
+        if (replicates > MaxBootstrapReplicates)
+            throw new ArgumentException($"replicates is limited to {MaxBootstrapReplicates}.", nameof(replicates));
 
         var dm = ParseDistanceMethod(distanceMethod);
         var tm = ParseTreeMethod(treeMethod);
         var st = ParseSupportType(supportType);
         var support = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.Bootstrap(
-            sequences, replicates, dm, tm, jumble: jumble, blockSize: blockSize, supportType: st);
+            sequences, Options(completeDeletion, gammaShape), replicates, dm, tm, seed, jumble, blockSize, st);
         var items = support.Select(kvp => new BootstrapSupportItem(kvp.Key, kvp.Value)).ToList();
         return new BootstrapSupportResult(items);
     }
@@ -317,6 +326,12 @@ public class PhylogeneticsTools
     // ----------------------------------------------------------------------
     // Internal helpers (not MCP tools).
     // ----------------------------------------------------------------------
+
+    private const int MaxBootstrapReplicates = 10_000;
+
+    private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions Options(
+        bool completeDeletion, double? gammaShape) =>
+        new() { CompleteDeletion = completeDeletion, GammaShape = gammaShape };
 
     private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceMethod ParseDistanceMethod(string? s)
     {

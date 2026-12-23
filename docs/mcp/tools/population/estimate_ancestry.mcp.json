@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model, optionally with block-bootstrap standard errors. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -58,7 +58,8 @@
         "type": "integer",
         "description": "Maximum iterations per individual (default 100).",
         "minimum": 0,
-        "default": 100
+        "default": 100,
+        "maximum": 100000
       },
       "algorithm": {
         "type": "string",
@@ -79,7 +80,8 @@
         "type": "integer",
         "description": "Moving-block-bootstrap replicates (ADMIXTURE -B; 0 = none).",
         "minimum": 0,
-        "default": 0
+        "default": 0,
+        "maximum": 10000
       },
       "bootstrapBlockSize": {
         "type": "integer",
@@ -109,6 +111,37 @@
         "type": "integer",
         "description": "Seed (default 43).",
         "default": 43
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood; block algorithm only).",
+        "minimum": 0,
+        "default": 0
+      },
+      "epsilon": {
+        "type": "number",
+        "description": "Penalty shape epsilon (ADMIXTURE -e).",
+        "exclusiveMinimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.1
+      },
+      "haploid": {
+        "type": "string",
+        "description": "Haploid genotypes (ADMIXTURE --haploid): \"*\" or \"sex:chromosomes\" with sex male, female or * and chromosomes * or a comma-separated list, e.g. \"male:23,24\". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid."
+      },
+      "sexes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female."
+      },
+      "snpChromosomes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions."
       }
     },
     "required": [
@@ -168,7 +201,8 @@
     "Reference frequency outside [0,1], panels of different length or duplicate populationId",
     "An individual with no informative genotype",
     "maxIterations or tolerance negative; unknown algorithm",
-    "bootstrapReplicates of 1 or negative, algorithm em with bootstrap, neither block size nor positions, block size not smaller than the SNP count, or (with bootstrap) a genotype count differing from the panels"
+    "bootstrapReplicates of 1 or negative, algorithm em with bootstrap, neither block size nor positions, block size not smaller than the SNP count, or (with bootstrap) a genotype count differing from the panels",
+    "an invalid haploid specification, missing sexes or chromosomes it needs, or a heterozygous haploid genotype"
   ],
   "examples": [
     {

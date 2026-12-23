@@ -1,0 +1,290 @@
+{
+ "low_brca": {
+  "hits": {
+   "repeatmasker": 360,
+   "seqeron": 224
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 54543,
+   "test_bp": 45794,
+   "inter_bp": 45535,
+   "test_precision": 0.9943,
+   "test_recall": 0.8348,
+   "jaccard": 0.8309
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 45535,
+   "class_family_label_agree": 0.8148,
+   "top_level_class_agree": 0.8424,
+   "family_name_agree": 0.3704
+  }
+ },
+ "low_p1": {
+  "hits": {
+   "repeatmasker": 90,
+   "seqeron": 75
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 39695,
+   "test_bp": 33374,
+   "inter_bp": 33324,
+   "test_precision": 0.9985,
+   "test_recall": 0.8395,
+   "jaccard": 0.8384
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 33324,
+   "class_family_label_agree": 0.9996,
+   "top_level_class_agree": 1.0,
+   "family_name_agree": 0.7182
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 90,
+   "recall": "88/90",
+   "recall_by_div": {
+    "0.05": "10/10",
+    "0.10": "13/13",
+    "0.15": "13/13",
+    "0.20": "18/18",
+    "0.25": "24/24",
+    "0.30": "10/12"
+   },
+   "best_hit_label_correct": "86/88",
+   "best_hit_name_correct": "73/88",
+   "base_precision": 0.9911,
+   "hits_outside_truth": 0,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ },
+ "low_p2": {
+  "hits": {
+   "repeatmasker": 93,
+   "seqeron": 80
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 39469,
+   "test_bp": 32685,
+   "inter_bp": 32671,
+   "test_precision": 0.9996,
+   "test_recall": 0.8278,
+   "jaccard": 0.8275
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 32671,
+   "class_family_label_agree": 0.9891,
+   "top_level_class_agree": 0.9921,
+   "family_name_agree": 0.8388
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 93,
+   "recall": "88/90",
+   "recall_by_div": {
+    "0.05": "14/14",
+    "0.10": "14/14",
+    "0.15": "17/17",
+    "0.20": "13/13",
+    "0.25": "16/16",
+    "0.30": "14/16"
+   },
+   "best_hit_label_correct": "88/88",
+   "best_hit_name_correct": "84/88",
+   "base_precision": 0.9861,
+   "hits_outside_truth": 2,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ },
+ "q_brca": {
+  "hits": {
+   "repeatmasker": 304,
+   "seqeron": 224
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 52966,
+   "test_bp": 45794,
+   "inter_bp": 45343,
+   "test_precision": 0.9902,
+   "test_recall": 0.8561,
+   "jaccard": 0.8488
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 45343,
+   "class_family_label_agree": 0.8653,
+   "top_level_class_agree": 0.8897,
+   "family_name_agree": 0.3782
+  }
+ },
+ "q_p1": {
+  "hits": {
+   "repeatmasker": 87,
+   "seqeron": 75
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 39189,
+   "test_bp": 33374,
+   "inter_bp": 33310,
+   "test_precision": 0.9981,
+   "test_recall": 0.85,
+   "jaccard": 0.8486
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 33310,
+   "class_family_label_agree": 1.0,
+   "top_level_class_agree": 1.0,
+   "family_name_agree": 0.7185
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 87,
+   "recall": "86/90",
+   "recall_by_div": {
+    "0.05": "10/10",
+    "0.10": "13/13",
+    "0.15": "13/13",
+    "0.20": "18/18",
+    "0.25": "23/24",
+    "0.30": "9/12"
+   },
+   "best_hit_label_correct": "86/86",
+   "best_hit_name_correct": "73/86",
+   "base_precision": 0.9919,
+   "hits_outside_truth": 0,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ },
+ "q_p2": {
+  "hits": {
+   "repeatmasker": 90,
+   "seqeron": 80
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 39010,
+   "test_bp": 32685,
+   "inter_bp": 32606,
+   "test_precision": 0.9976,
+   "test_recall": 0.8358,
+   "jaccard": 0.8341
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 32606,
+   "class_family_label_agree": 0.9911,
+   "top_level_class_agree": 0.9941,
+   "family_name_agree": 0.8404
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 90,
+   "recall": "86/90",
+   "recall_by_div": {
+    "0.05": "14/14",
+    "0.10": "14/14",
+    "0.15": "17/17",
+    "0.20": "13/13",
+    "0.25": "15/16",
+    "0.30": "13/16"
+   },
+   "best_hit_label_correct": "86/86",
+   "best_hit_name_correct": "82/86",
+   "base_precision": 0.9863,
+   "hits_outside_truth": 2,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ },
+ "s_brca": {
+  "hits": {
+   "repeatmasker": 360,
+   "seqeron": 224
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 55182,
+   "test_bp": 45794,
+   "inter_bp": 45427,
+   "test_precision": 0.992,
+   "test_recall": 0.8232,
+   "jaccard": 0.8178
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 45427,
+   "class_family_label_agree": 0.8192,
+   "top_level_class_agree": 0.845,
+   "family_name_agree": 0.3674
+  }
+ },
+ "s_p1": {
+  "hits": {
+   "repeatmasker": 93,
+   "seqeron": 75
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 40302,
+   "test_bp": 33374,
+   "inter_bp": 33324,
+   "test_precision": 0.9985,
+   "test_recall": 0.8269,
+   "jaccard": 0.8258
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 33324,
+   "class_family_label_agree": 0.9996,
+   "top_level_class_agree": 1.0,
+   "family_name_agree": 0.7182
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 93,
+   "recall": "90/90",
+   "recall_by_div": {
+    "0.05": "10/10",
+    "0.10": "13/13",
+    "0.15": "13/13",
+    "0.20": "18/18",
+    "0.25": "24/24",
+    "0.30": "12/12"
+   },
+   "best_hit_label_correct": "88/90",
+   "best_hit_name_correct": "75/90",
+   "base_precision": 0.9894,
+   "hits_outside_truth": 1,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ },
+ "s_p2": {
+  "hits": {
+   "repeatmasker": 95,
+   "seqeron": 80
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 39800,
+   "test_bp": 32685,
+   "inter_bp": 32655,
+   "test_precision": 0.9991,
+   "test_recall": 0.8205,
+   "jaccard": 0.8199
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 32655,
+   "class_family_label_agree": 0.9896,
+   "top_level_class_agree": 0.9926,
+   "family_name_agree": 0.8392
+  },
+  "vs_truth_repeatmasker": {
+   "hits": 95,
+   "recall": "90/90",
+   "recall_by_div": {
+    "0.05": "14/14",
+    "0.10": "14/14",
+    "0.15": "17/17",
+    "0.20": "13/13",
+    "0.25": "16/16",
+    "0.30": "16/16"
+   },
+   "best_hit_label_correct": "90/90",
+   "best_hit_name_correct": "86/90",
+   "base_precision": 0.9848,
+   "hits_outside_truth": 3,
+   "median_abs_start_err": 1.0,
+   "median_abs_end_err": 1.0
+  }
+ }
+}
