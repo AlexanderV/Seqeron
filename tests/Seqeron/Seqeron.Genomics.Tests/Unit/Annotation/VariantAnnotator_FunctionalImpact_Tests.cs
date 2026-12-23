@@ -211,6 +211,8 @@ public class VariantAnnotator_FunctionalImpact_Tests
             VariantAnnotator.ConsequenceType.StartLost,
             VariantAnnotator.ConsequenceType.SpliceDonorVariant,
             VariantAnnotator.ConsequenceType.SpliceAcceptorVariant,
+            VariantAnnotator.ConsequenceType.FeatureElongation,   // release/112 Constants.pm: HIGH
+            VariantAnnotator.ConsequenceType.FeatureTruncation,
         };
 
         Assert.Multiple(() =>
