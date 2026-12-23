@@ -98,7 +98,7 @@ public class SequenceAssembler_AssemblersRealBinary_R10WP8_Tests
         int resolved = 0;
         foreach (var r in rows)
         {
-            var got = SequenceAssembler.AssembleDeBruijnSpades(Strings(r.GetProperty("reads")), r.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList());
+            var got = SequenceAssembler.AssembleDeBruijnSpades(Strings(r.GetProperty("reads")), r.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList(), disableRepeatResolution: true);
             var before = CanonSorted(Strings(r.GetProperty("contigs")));
             Assert.That(CanonSorted(got.Contigs), Is.EqualTo(before), r.GetProperty("name").GetString());
             if (!CanonSorted(Strings(r.GetProperty("final_contigs"))).SequenceEqual(before)) resolved++;

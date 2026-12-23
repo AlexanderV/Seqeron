@@ -27,7 +27,7 @@ public static partial class SequenceAssembler
     /// </summary>
     /// <summary>The initial edges of the SPAdes graph of the (k+1)-mers of <paramref name="reads"/> (no simplification) with their ids, for tests of <see cref="SpadesEdgeIdOrder"/>.</summary>
     internal static IReadOnlyList<(int Id, string Seq)> SpadesInitialEdges(IReadOnlyList<string> reads, int k, int segments)
-        => SpadesGraph.Build(k, CountCanonicalKPlusOneMers(reads.Select(FoldToAcgt).ToList(), k), Array.Empty<string>(), null, segments).InitialEdges();
+        => SpadesGraph.Build(k, CountCanonicalKPlusOneMers(reads.Select(r => SpadesLongestValidRead(r)).ToList(), k), Array.Empty<string>(), null, segments).InitialEdges();
 
     internal static class SpadesKmerIndexOrder
     {

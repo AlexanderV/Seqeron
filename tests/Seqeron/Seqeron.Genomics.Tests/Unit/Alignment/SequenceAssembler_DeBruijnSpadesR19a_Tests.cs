@@ -295,7 +295,8 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
             pairs.Add((reads.Count - 2, reads.Count - 1));
         }
 
-        var lib = new SpadesPairedLibrary(300, 20, SpadesLibraryOrientation.ForwardReverse, pairs);
+        // the 100-base reads are a library of their own (--s1): as the single reads of the paired library (-1 -2 -s) they would make its read length 100 >= k (real spades 3.15.5 then maps 0 pairs)
+        var lib = new SpadesPairedLibrary(300, 20, SpadesLibraryOrientation.ForwardReverse, pairs) { SeparateSingleReadLibrary = true };
         var info = AssembleDeBruijnSpadesPairInfo(reads, new[] { 55 }, new[] { lib }, null, null, false, KmerIndexOptions);
         Assert.That(info.Libraries, Has.Count.EqualTo(1));
         Assert.That(info.Libraries[0].TotalPairs, Is.EqualTo(1200));
