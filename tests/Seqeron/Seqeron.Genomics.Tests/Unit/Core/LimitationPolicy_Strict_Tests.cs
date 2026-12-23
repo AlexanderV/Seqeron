@@ -380,6 +380,48 @@ public class LimitationPolicy_Strict_Tests
             Assert.DoesNotThrow(() => ImmuneAnalyzer.EstimateTumorPurity(0.5));
     }
 
+    // ONCO-IMMUNE-001: every EstimateInfiltration overload carries the guard (the result's TumorPurity is the Affymetrix-calibrated cosine, and the
+    // scores are on the package scale only with the 10,412-gene common list, which is not bundled). The overload with the platform argument is the core.
+    private static IEnumerable<TestCaseData> EstimateInfiltrationOverloads()
+    {
+        var profile = new Dictionary<string, double> { ["CD2"] = 5, ["CD3D"] = 4, ["DCN"] = 3, ["LUM"] = 2, ["ACTB"] = 1 };
+        var common = new[] { "CD2", "CD3D", "DCN", "LUM", "ACTB" };
+        yield return new TestCaseData((Func<ImmuneAnalyzer.InfiltrationResult>)(() => ImmuneAnalyzer.EstimateInfiltration(profile)))
+            .SetName("EstimateInfiltration_ProfileOnly_ThrowsStrict_AllowedModerate");
+        yield return new TestCaseData((Func<ImmuneAnalyzer.InfiltrationResult>)(() => ImmuneAnalyzer.EstimateInfiltration(profile, null, null, common)))
+            .SetName("EstimateInfiltration_CommonGenes_ThrowsStrict_AllowedModerate");
+        yield return new TestCaseData((Func<ImmuneAnalyzer.InfiltrationResult>)(() => ImmuneAnalyzer.EstimateInfiltration(profile, isAffymetrix: true)))
+            .SetName("EstimateInfiltration_IsAffymetrixTrue_ThrowsStrict_AllowedModerate");
+        yield return new TestCaseData((Func<ImmuneAnalyzer.InfiltrationResult>)(() => ImmuneAnalyzer.EstimateInfiltration(profile, isAffymetrix: false)))
+            .SetName("EstimateInfiltration_IsAffymetrixFalse_ThrowsStrict_AllowedModerate");
+    }
+
+    [TestCaseSource(nameof(EstimateInfiltrationOverloads))]
+    public void EstimateInfiltration_ThrowsStrict_AllowedModerate(Func<ImmuneAnalyzer.InfiltrationResult> call)
+    {
+        using (LimitationPolicy.UseStrict())
+        {
+            var ex = Assert.Throws<SeqeronLimitationException>(() => call())!;
+            Assert.That(ex.LimitationId, Is.EqualTo("ONCO-IMMUNE-001"));
+        }
+        using (LimitationPolicy.Use(LimitationMode.Moderate))
+            Assert.DoesNotThrow(() => call());
+        using (LimitationPolicy.UsePermissive())
+            Assert.DoesNotThrow(() => call());
+    }
+
+    [Test]
+    public void EstimateInfiltration_NullProfile_ThrowsArgumentNull_BeforeTheGuard()
+    {
+        // Argument validation precedes the limitation guard (as in DeconvoluteImmuneCells / RunCibersort).
+        using (LimitationPolicy.UseStrict())
+        {
+            Assert.Throws<ArgumentNullException>(() => ImmuneAnalyzer.EstimateInfiltration(null!));
+            Assert.Throws<ArgumentNullException>(() => ImmuneAnalyzer.EstimateInfiltration(null!, null, null, null));
+            Assert.Throws<ArgumentNullException>(() => ImmuneAnalyzer.EstimateInfiltration(null!, true));
+        }
+    }
+
     // ── helper ───────────────────────────────────────────────────────────────────────────────
 
     private static string? FindRepoRoot()

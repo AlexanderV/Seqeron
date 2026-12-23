@@ -124,4 +124,89 @@ public class SequencingReadToolsTests
             [new EpigeneticsAnalyzer.PeakRegion("chr1", 450, 650, "peak1")], 50, 1.0).Single();
         Assert.That(summits.Single(), Is.EqualTo(new RefinedSummitDto("chr1", expected.Position, "peak1_R", expected.Score)));
     }
+
+    // A small ATAC-like BEDPE set: nucleosome-free fragments at 8 centres flanked by mono-nucleosomal ones, plus background.
+    private static string SimulatedBedpe()
+    {
+        var rng = new Random(20261226);
+        var lines = new List<string>();
+        void Add(double centre, double length, double spread)
+        {
+            int len = Math.Max(20, (int)length);
+            int mid = (int)(centre + ((rng.NextDouble() + rng.NextDouble() + rng.NextDouble() - 1.5) * spread));
+            int start = Math.Max(0, mid - (len / 2));
+            lines.Add($"chr1\t{start}\t{start + len}");
+        }
+
+        for (int k = 0; k < 8; k++)
+        {
+            double c = 6000 + (k * 7000);
+            for (int i = 0; i < 70; i++) Add(c, 50 + (rng.NextDouble() * 30), 160);
+            for (int i = 0; i < 30; i++) Add(c, 190 + (rng.NextDouble() * 40), 260);
+            for (int i = 0; i < 25; i++) { Add(c - 350, 190 + (rng.NextDouble() * 40), 80); Add(c + 350, 190 + (rng.NextDouble() * 40), 80); }
+            for (int i = 0; i < 8; i++) Add(c, 390 + (rng.NextDouble() * 40), 500);
+            for (int i = 0; i < 3; i++) Add(c, 590 + (rng.NextDouble() * 40), 500);
+        }
+
+        for (int i = 0; i < 400; i++) Add(rng.Next(1000, 61000), new[] { 50, 190, 390, 600 }[rng.Next(4)] + (rng.NextDouble() * 20), 0);
+        return string.Join('\n', lines.OrderBy(_ => rng.Next()));
+    }
+
+    [Test]
+    public void CallHmmRatac_DelegatesToLibrary_AndReturnsOracleShapedOutputs()
+    {
+        string bedpe = SimulatedBedpe();
+        var r = AnnotationTools.CallHmmRatac(bedpe, "BEDPE", lowerCutoff: 3, upperCutoff: 30, includeLikelihoods: true);
+        var expected = EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseBedpeFragments(bedpe),
+            new EpigeneticsAnalyzer.HmmRatacOptions { LowerCutoff = 3, UpperCutoff = 30 });
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.AccessibleRegions, Is.Not.Empty);
+            Assert.That(r.AccessibleRegions!.Select(a => (a.Chromosome, a.Start, a.End, a.Summit)),
+                Is.EqualTo(expected.AccessibleRegions.Select(a => (a.Chromosome, a.Start, a.End, a.Summit))));
+            Assert.That(r.NarrowPeak, Is.EqualTo(expected.ToNarrowPeak()));
+            Assert.That(r.ModelJson, Is.EqualTo(expected.Model.ToJson()));
+            Assert.That(r.FragmentMeans, Is.EqualTo(expected.FragmentMeans));
+            Assert.That(r.FragmentCount, Is.EqualTo(expected.FragmentCount));
+            Assert.That(r.CutoffAnalysis, Is.EqualTo(expected.CutoffAnalysis).And.StartWith("score\tnpeaks\tlpeaks\tavelpeak"));
+            Assert.That(r.States!.Select(s => s.State).Distinct().Order(), Is.EqualTo(new[] { "nuc", "open" }));
+            Assert.That(r.Likelihoods!.Open, Is.Not.Empty);
+            Assert.That(r.TrainingRegions, Is.Not.Empty);
+            Assert.That(r.ModelConverged, Is.Not.Null);
+        });
+
+        // a given model skips training; background runs are optional
+        var again = AnnotationTools.CallHmmRatac(bedpe, "BEDPE", modelJson: r.ModelJson, lowerCutoff: 3, upperCutoff: 30, includeBackgroundStates: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(again.NarrowPeak, Is.EqualTo(r.NarrowPeak));
+            Assert.That(again.ModelConverged, Is.Null);
+            Assert.That(again.TrainingRegions, Is.Empty);
+            Assert.That(again.States!.Any(s => s.State == "bg"), Is.True);
+        });
+    }
+
+    [Test]
+    public void CallHmmRatac_CutoffAnalysisOnly_FragAndErrors()
+    {
+        string bedpe = SimulatedBedpe();
+        var only = AnnotationTools.CallHmmRatac(bedpe, cutoffAnalysisOnly: true, cutoffAnalysisSteps: 20);
+        Assert.That(only.CutoffAnalysis, Is.EqualTo(EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseBedpeFragments(bedpe),
+            new EpigeneticsAnalyzer.HmmRatacOptions { CutoffAnalysisSteps = 20 })));
+        Assert.That(only.States, Is.Null);
+
+        // FRAG input: every BEDPE fragment is one line with a count of 2
+        string frag = string.Join('\n', bedpe.Split('\n').Select((l, i) => $"{l}\tBC{i % 3}\t2"));
+        var counted = AnnotationTools.CallHmmRatac(frag, "frag", cutoffAnalysisOnly: true);
+        Assert.That(counted.CutoffAnalysis, Is.EqualTo(EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseFragFragments(frag), new EpigeneticsAnalyzer.HmmRatacOptions())));
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallHmmRatac(null!));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(bedpe, "BAM"));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(bedpe, hmmType: "lstm"));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(bedpe, prescanCutoff: 1));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(frag, "FRAG", removeDuplicates: true));
+        });
+    }
 }

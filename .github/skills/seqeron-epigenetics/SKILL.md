@@ -77,6 +77,9 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Read BED / BEDPE / SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
 | Compare two bedGraphs (MACS3 bdgcmp) | `compare_bedgraphs` / `EpigeneticsAnalyzer.CompareBedGraphs` |
 | Refine peak summits (MACS3 refinepeak) | `refine_peak_summits` / `EpigeneticsAnalyzer.RefinePeakSummits` |
+| ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
+| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
+| Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 
 > Coordinates 0-based; island `end` is exclusive. Methylation levels & β-values are fractions

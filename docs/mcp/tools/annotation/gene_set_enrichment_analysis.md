@@ -22,7 +22,7 @@ Permuting genes ignores the correlation between genes. The score of a single set
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L821](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L821)
+- Source: [TranscriptomeAnalyzer.cs#L750](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L750)
 
 ## Input Schema
 
@@ -112,5 +112,5 @@ Over all 495 sets of four genes the exact p-values are 0.0444 and 0.1067.
 
 ## References
 
-- [TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L821)
+- [TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L750)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

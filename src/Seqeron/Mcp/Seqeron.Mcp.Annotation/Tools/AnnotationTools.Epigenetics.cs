@@ -490,6 +490,107 @@ public partial class AnnotationTools
             .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
     }
 
+    /// <summary>ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).</summary>
+    [McpServerTool(Name = "call_hmmratac", Title = "Epigenetics — HMMRATAC Accessible Regions (MACS3 hmmratac)", ReadOnly = true)]
+    [Description("MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.")]
+    public static CallHmmRatacResult CallHmmRatac(
+        [Description("Fragment file text (BEDPE or FRAG)")] string fragments,
+        [Description("Format: BEDPE (default) or FRAG")] string format = "BEDPE",
+        [Description("Lower fold-change cutoff of the training regions (-l); default 10")] double lowerCutoff = 10,
+        [Description("Upper fold-change cutoff of the training regions (-u); default 20")] double upperCutoff = 20,
+        [Description("Four initial fragment-length means (--means); default 50 200 400 600")] IReadOnlyList<double>? fragmentMeans = null,
+        [Description("Four initial fragment-length stddevs (--stddevs); default 20 20 20 20")] IReadOnlyList<double>? fragmentStandardDeviations = null,
+        [Description("Skip the fragment-length EM (--no-fragem); default false")] bool skipFragmentEm = false,
+        [Description("Minimum fragment probability (--min-frag-p); default 0.001")] double minFragmentProbability = 0.001,
+        [Description("EM jump factor (--jump); default 0.5")] double emJump = 0.5,
+        [Description("HMM bin size (--binsize); default 10")] int binSize = 10,
+        [Description("At most this many training regions, picked with Python random seeded by randomSeed (--maxTrain); default 1000")] int maxTrainingRegions = 1000,
+        [Description("Flanking added to the training and candidate regions, also the gap joining peaks (--training-flanking); default 1000")] int trainingFlanking = 1000,
+        [Description("Emission model: gaussian (default) or poisson (--hmm-type)")] string hmmType = "gaussian",
+        [Description("Fold-change cutoff of the pre-scan for candidate regions (-c), > 1; default 1.2")] double prescanCutoff = 1.2,
+        [Description("Minimum length of an accessible region (--minlen); default 100")] int openRegionMinLength = 100,
+        [Description("Use the short-fragment signal only for the fold-change track (--pileup-short); default false")] bool pileupShort = false,
+        [Description("Random seed of the EM sample, the training pick and the HMM (--randomSeed); default 10151")] int randomSeed = 10151,
+        [Description("Candidate regions decoded together (--decoding-steps); default 5000")] int decodingSteps = 5000,
+        [Description("Remove duplicate fragments (--remove-dup, BEDPE only); default false")] bool removeDuplicates = false,
+        [Description("Training regions as 'chrom start end' lines (-t); used as given, no flanking")] string? trainingRegions = null,
+        [Description("Blacklist as 'chrom start end' lines (-e)")] string? blacklist = null,
+        [Description("Model JSON of a previous run (--model); training is skipped")] string? modelJson = null,
+        [Description("FRAG: keep only these barcodes (--barcodes)")] IReadOnlyList<string>? barcodes = null,
+        [Description("FRAG: cap on the count column (--max-count); default 0 = none")] int maxCount = 0,
+        [Description("Cutoff analysis range maximum (--cutoff-analysis-max); default 100")] double cutoffAnalysisMax = 100,
+        [Description("Cutoff analysis steps (--cutoff-analysis-steps); default 100")] int cutoffAnalysisSteps = 100,
+        [Description("Return only the cutoff analysis table (--cutoff-analysis-only); default false")] bool cutoffAnalysisOnly = false,
+        [Description("Also return the posterior probability bedGraphs of the three states; default false")] bool includeLikelihoods = false,
+        [Description("Also return the background state runs in states; default false (MACS3 writes open and nuc only)")] bool includeBackgroundStates = false)
+    {
+        ArgumentNullException.ThrowIfNull(fragments);
+        static List<EpigeneticsAnalyzer.GenomicInterval>? Intervals(string? text) => string.IsNullOrWhiteSpace(text)
+            ? null
+            : text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(l => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                .Select(f => f.Length < 3 ? throw new ArgumentException("Region lines need 'chrom start end'.") : new EpigeneticsAnalyzer.GenomicInterval(f[0], int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture), int.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)))
+                .ToList();
+        var emission = (hmmType ?? "").ToLowerInvariant() switch
+        {
+            "gaussian" => EpigeneticsAnalyzer.HmmRatacEmission.Gaussian,
+            "poisson" => EpigeneticsAnalyzer.HmmRatacEmission.Poisson,
+            _ => throw new ArgumentException("hmmType must be gaussian or poisson.", nameof(hmmType)),
+        };
+        var options = new EpigeneticsAnalyzer.HmmRatacOptions
+        {
+            FragmentMeans = fragmentMeans ?? [50, 200, 400, 600],
+            FragmentStandardDeviations = fragmentStandardDeviations ?? [20, 20, 20, 20],
+            SkipFragmentEm = skipFragmentEm,
+            MinFragmentProbability = minFragmentProbability,
+            EmJump = emJump,
+            BinSize = binSize,
+            LowerCutoff = lowerCutoff,
+            UpperCutoff = upperCutoff,
+            MaxTrainingRegions = maxTrainingRegions,
+            TrainingFlanking = trainingFlanking,
+            TrainingRegions = Intervals(trainingRegions),
+            Model = string.IsNullOrWhiteSpace(modelJson) ? null : EpigeneticsAnalyzer.HmmRatacModel.FromJson(modelJson),
+            Emission = emission,
+            PrescanCutoff = prescanCutoff,
+            OpenRegionMinLength = openRegionMinLength,
+            PileupShort = pileupShort,
+            RandomSeed = randomSeed,
+            DecodingSteps = decodingSteps,
+            Blacklist = Intervals(blacklist),
+            RemoveDuplicates = removeDuplicates,
+            CutoffAnalysisMax = cutoffAnalysisMax,
+            CutoffAnalysisSteps = cutoffAnalysisSteps,
+            Barcodes = barcodes is null ? null : new HashSet<string>(barcodes),
+            MaxCount = maxCount,
+        };
+        bool frag = (format ?? "").ToUpperInvariant() switch
+        {
+            "BEDPE" => false,
+            "FRAG" => true,
+            _ => throw new ArgumentException("format must be BEDPE or FRAG.", nameof(format)),
+        };
+        if (cutoffAnalysisOnly)
+        {
+            string report = frag
+                ? EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
+                : EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+            return new CallHmmRatacResult(report, null, null, 0, null, null, null, null, null, null, null);
+        }
+
+        var r = frag
+            ? EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
+            : EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+        static List<BedGraphRecordDto> Track(IEnumerable<EpigeneticsAnalyzer.BedGraphRecord> t) => t.Select(b => new BedGraphRecordDto(b.Chromosome, b.Start, b.End, b.Value)).ToList();
+        return new CallHmmRatacResult(
+            r.CutoffAnalysis, r.FragmentMeans, r.FragmentStandardDeviations, r.FragmentCount, r.Model.ToJson(), r.ModelConverged,
+            r.States.Where(s => includeBackgroundStates || s.State != "bg").Select(s => new HmmRatacStateDto(s.Chromosome, s.Start, s.End, s.State)).ToList(),
+            r.AccessibleRegions.Select(a => new HmmRatacAccessibleRegionDto(a.Chromosome, a.Start, a.End, a.Summit, a.Score)).ToList(),
+            r.ToNarrowPeak(),
+            r.TrainingRegions.Select(t => new HmmRatacStateDto(t.Chromosome, t.Start, t.End, "training")).ToList(),
+            includeLikelihoods ? new HmmRatacLikelihoodsDto(Track(r.OpenLikelihood), Track(r.NucleosomalLikelihood), Track(r.BackgroundLikelihood)) : null);
+    }
+
     /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
     [McpServerTool(Name = "align_bisulfite_reads", Title = "Epigenetics — Align Bisulfite Reads (Bismark)", ReadOnly = true)]
     [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned end-to-end with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score and Bismark MAPQ, plus the mapping-report counts. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]

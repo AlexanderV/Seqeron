@@ -79,7 +79,10 @@ public class VariantsCombinatorialTests
             var fi = Predict(pos, "A", "T");
             fi.Consequence.Should().Be(expected, "region determines the consequence outside the CDS");
             fi.Impact.Should().Be(VariantAnnotator.ImpactLevel.Modifier, "UTR/upstream variants are MODIFIER impact");
-            fi.CodonChange.Should().BeNull("no codon change outside the coding sequence");
+            // HGVS: a 5' UTR base is numbered c.-N from the initiator; upstream of the transcript there is no
+            // description (VEP). No protein change outside the coding sequence.
+            fi.CodonChange.Should().Be(region == Region.FivePrimeUtr ? "c.-5A>T" : null);
+            fi.AminoAcidChange.Should().BeNull("no protein change outside the coding sequence");
         }
     }
 

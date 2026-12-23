@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 779 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 786 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 779 | 779 |
-| Schema+Binding tests | 779 | 779 |
-| Docs (.md + .mcp.json) | 779 | 779 |
+| Gold-standard binding | 786 | 786 |
+| Schema+Binding tests | 786 | 786 |
+| Docs (.md + .mcp.json) | 786 | 786 |
 
 ## Per-server summary
 
@@ -21,8 +21,8 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 173 | 173/173 | 173/173 | 173/173 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 179 | 179/179 | 179/179 | 179/179 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 160 tools
+### Analysis (Seqeron.Mcp.Analysis) — 161 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -407,7 +407,9 @@
 | 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 173 tools
+| 161 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
+
+### Annotation (Seqeron.Mcp.Annotation) — 179 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -584,6 +586,12 @@
 | 171 | `parse_alignment_reads` | ☑ | ☑ | ☑ |
 | 172 | `compare_bedgraphs` | ☑ | ☑ | ☑ |
 | 173 | `refine_peak_summits` | ☑ | ☑ | ☑ |
+| 174 | `call_hmmratac` | ☑ | ☑ | ☑ |
+| 175 | `binarize_chromatin_reads` | ☑ | ☑ | ☑ |
+| 176 | `merge_chromatin_binary` | ☑ | ☑ | ☑ |
+| 177 | `convert_gene_table` | ☑ | ☑ | ☑ |
+| 178 | `prune_chromatin_states` | ☑ | ☑ | ☑ |
+| 179 | `eval_chromatin_subset` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
 

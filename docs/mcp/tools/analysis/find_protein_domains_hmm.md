@@ -27,7 +27,7 @@ the WD40 pattern misses most repeats. For any other family pass its profile to [
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1596](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1596)
+- Source: [ProteinMotifFinder.cs#L1707](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1707)
 
 ## Input Schema
 
@@ -49,6 +49,7 @@ the WD40 pattern misses most repeats. For any other family pass its profile to [
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1002 | `databaseSize` must not be negative |
+| 1003 | `minBitScore` must be a number (NaN is rejected) |
 
 ## Examples
 
@@ -74,8 +75,8 @@ the WD40 pattern misses most repeats. For any other family pass its profile to [
       "accession": "PF00018",
       "start": 2,
       "end": 49,
-      "score": 68.5407008761854,
-      "eValue": 1.4528527606917095e-23,
+      "score": 68.54069519042969,
+      "eValue": 1.452860732937177e-23,
       "description": "SH3 domain"
     }
   ]

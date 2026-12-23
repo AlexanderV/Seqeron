@@ -94,3 +94,14 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
 
 - Tests: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/VariantAnnotator*_Tests.cs`
 - [Evidence](../../../docs/Evidence/VARIANT-ANNOT-001-Evidence.md)
+
+## HGVS descriptions
+
+`CodonChange` holds the c. (coding) or n. (non-coding transcript) description and `AminoAcidChange` the p.
+description with one-letter amino acids (HGVS nomenclature, hgvs-nomenclature.org).
+
+- c. numbering: CDS from the initiator A; `c.-N` 5' UTR, `c.*N` 3' UTR, `c.N+M` / `c.N-M` intronic.
+- Deletions, duplications and insertions are moved to the most 3' position in transcript orientation; this
+  needs the reference sequence, and no description is returned when it is missing or ends inside the repeat.
+- No description for upstream / downstream variants or whole-transcript ablation; no p. outside the CDS.
+- Oracle and the departures from Ensembl VEP `--hgvs`: `docs/Validation/review-2026-09/B21.md` F66.

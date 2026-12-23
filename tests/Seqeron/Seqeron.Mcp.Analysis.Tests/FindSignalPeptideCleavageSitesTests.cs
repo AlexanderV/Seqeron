@@ -70,4 +70,9 @@ public class FindSignalPeptideCleavageSitesTests
             Assert.That(AnalysisTools.FindSignalPeptideCleavageSites(protein, minWeight: 0).Items, Is.Empty);
         });
     }
+
+    [Test]
+    public void FindSignalPeptideCleavageSites_NaNMinWeight_IsRejected() =>
+        Assert.That(() => AnalysisTools.FindSignalPeptideCleavageSites(Ach2Drome, minWeight: double.NaN),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
 }

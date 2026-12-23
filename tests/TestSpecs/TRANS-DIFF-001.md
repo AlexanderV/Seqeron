@@ -255,3 +255,16 @@ All three are degenerate-input conventions; none changes any non-degenerate (N�
 | `Wald_AgainstAThreshold_MatchesDESeq2` (four alternatives), `Wald_ThresholdZero_GivesTheTestsAgainstZero`, `Wald_GeneEmptiedByTheOutlierTreatment_IsNeverSignificant`, `TwoGroups_ThresholdTest_IsStricterThanTheFilter` | DESeq2 1.42.0, `diff_threshold_oracle.R` |
 | `Moderated_AgainstAThreshold_MatchesLimmaTreat`, `Moderated_AgainstAThresholdWithTrend_MatchesLimmaTreat`, `Moderated_AgainstAThreshold_LimitCases` | limma 3.58.1 `treat`, `diff_threshold_oracle.R` |
 | `CauchyShrinkage_MatchesApeglm` | apeglm 1.24.0, `diff_apeglm_oracle.R` |
+
+## 10. Additions of 2026-12-23 (weights, factors per gene, shrunken contrasts)
+
+`Unit/Annotation/TranscriptomeAnalyzer_CountWeights_Tests.cs`.
+
+| Test | Expected values from |
+|------|----------------------|
+| `ObservationWeights_MatchDESeq2`, `FactorsPerGene_MatchDESeq2`, `PositiveCounts_MatchDESeq2` | DESeq2 1.42.0, `diff_weights_oracle.R` |
+| `ShrunkenContrasts_MatchDESeq2AndApeglm` | DESeq2 1.42.0, apeglm 1.24.0, `diff_weights_oracle.R` |
+| `ShrunkenContrasts_DoNotDependOnTheReferenceLevel`, `ShrunkenContrasts_OfWeights_AreThoseOfTheSameComparison` | definition; direct maximisation with scipy for the tolerance |
+| `ObservationWeights_OnlyTheirRatiosWithinAGeneMatter`, `…_AnOutlierWithoutWeight_IsNone`, `…_ThatLeaveALevelWithoutCounts_GiveNoResult` | definition |
+| `PositiveCounts_AreMediansOverTheGenesOfTheSample` | calculation by hand |
+| `FactorsPerGene_EqualInAllGenes_AreSizeFactors`, `TwoGroups_UseTheGivenNormalization`, `InvalidFactorsAndWeights_Throw` | contract |

@@ -152,6 +152,7 @@
 | `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_prosite_database` | Analysis | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_database.md) |
+| `scan_prosite_profile` | Analysis | `ProteinMotifFinder.ReadPrositeProfile` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_profile.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -193,6 +194,12 @@
 | `calculate_size_factors` | Annotation | `TranscriptomeAnalyzer.CalculateSizeFactors` | [doc](../../../../docs/mcp/tools/annotation/calculate_size_factors.md) |
 | `calculate_tmm_factors` | Annotation | `TranscriptomeAnalyzer.CalculateTmmFactors` | [doc](../../../../docs/mcp/tools/annotation/calculate_tmm_factors.md) |
 | `calculate_tpm` | Annotation | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../../../docs/mcp/tools/annotation/calculate_tpm.md) |
+| `call_hmmratac` | Annotation | `EpigeneticsAnalyzer.CallHmmRatac` | [doc](../../../../docs/mcp/tools/annotation/call_hmmratac.md) |
+| `binarize_chromatin_reads` | Annotation | `EpigeneticsAnalyzer.BinarizeReads` | [doc](../../../../docs/mcp/tools/annotation/binarize_chromatin_reads.md) |
+| `merge_chromatin_binary` | Annotation | `EpigeneticsAnalyzer.MergeBinary` | [doc](../../../../docs/mcp/tools/annotation/merge_chromatin_binary.md) |
+| `convert_gene_table` | Annotation | `EpigeneticsAnalyzer.ConvertGeneTable` | [doc](../../../../docs/mcp/tools/annotation/convert_gene_table.md) |
+| `prune_chromatin_states` | Annotation | `EpigeneticsAnalyzer.StatePruning` | [doc](../../../../docs/mcp/tools/annotation/prune_chromatin_states.md) |
+| `eval_chromatin_subset` | Annotation | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../../../docs/mcp/tools/annotation/eval_chromatin_subset.md) |
 | `call_peaks` | Annotation | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../../../docs/mcp/tools/annotation/call_peaks.md) |
 | `call_variants` | Annotation | `VariantCaller.CallVariants` | [doc](../../../../docs/mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | Annotation | `VariantCaller.CallVariantsFromAlignment` | [doc](../../../../docs/mcp/tools/annotation/call_variants_from_alignment.md) |

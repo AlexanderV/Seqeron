@@ -165,9 +165,11 @@ public static partial class ProteinMotifFinder
         options ??= MembraneTopologyOptions.Default;
         Validate(options);
 
-        int windowLength = options.CoreWindow + 2 * options.WedgeWindow;
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowLength)
+        long fullWindow = options.CoreWindow + 2L * options.WedgeWindow; // long: both options may be up to int.MaxValue
+        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < fullWindow)
             return new MembraneTopologyPrediction([], []);
+
+        int windowLength = (int)fullWindow;
 
         string sequence = SequenceCase.ToUpperAscii(proteinSequence);
         double[] profile = TrapezoidProfile(sequence, options);
@@ -179,7 +181,7 @@ public static partial class ProteinMotifFinder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(options.CoreWindow);
         ArgumentOutOfRangeException.ThrowIfNegative(options.WedgeWindow);
-        if (options.CoreWindow + options.WedgeWindow == 0)
+        if (options.CoreWindow == 0 && options.WedgeWindow == 0)
             throw new ArgumentOutOfRangeException(nameof(options), "The core and wedge windows cannot both be empty.");
         if (!(options.CertainCutoff >= options.PutativeCutoff))
             throw new ArgumentOutOfRangeException(nameof(options), "The certain cutoff must not be below the putative cutoff.");
@@ -196,7 +198,7 @@ public static partial class ProteinMotifFinder
         double[] values = sequence.Select(c => scale.GetValueOrDefault(c)).ToArray();
 
         double[] weights = new double[options.CoreWindow + 2 * wedge];
-        double weightSum = (wedge + 1) * (options.CoreWindow + wedge);
+        double weightSum = (wedge + 1.0) * (options.CoreWindow + wedge); // the product can exceed int.MaxValue
         for (int j = 0; j < weights.Length; j++)
             weights[j] = Math.Min(Math.Min(j + 1, weights.Length - j), wedge + 1) / weightSum;
 

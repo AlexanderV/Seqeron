@@ -15,7 +15,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `calculate_tpm` | `TranscriptomeAnalyzer.CalculateTPM` | Raw counts + gene lengths → per-gene TPM and FPKM. TPM sums to 1e6; all-zero counts → all 0. | `calculate_tpm.md` |
 | `quantile_normalize` | `TranscriptomeAnalyzer.QuantileNormalize` | Bolstad (2003) quantile normalization: rank-mean across equal-length sample vectors. | `quantile_normalize.md` |
-| `calculate_size_factors` | `TranscriptomeAnalyzer.CalculateSizeFactors` | Median-of-ratios size factors (DESeq2) from raw counts. | `calculate_size_factors.md` |
+| `calculate_size_factors` | `TranscriptomeAnalyzer.CalculateSizeFactors` | Size factors (DESeq2) from raw counts: median of ratios, or `method="poscounts"` for sparse data. | `calculate_size_factors.md` |
 | `calculate_tmm_factors` | `TranscriptomeAnalyzer.CalculateTmmFactors` | TMM factors (edgeR); effective library size = reads × factor. | `calculate_tmm_factors.md` |
 | `log2_transform` | `TranscriptomeAnalyzer.Log2Transform` | `log2(value + pseudocount)` per value (pseudocount default 1) — variance stabilization. | `log2_transform.md` |
 
@@ -26,7 +26,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | Two-group log2FC + p (`method`: `welch-t` on linear values, `moderated-t`/`moderated-t-trend` on log2 values, `negative-binomial` on raw counts) + BH-adjusted p; `isSignificant` iff \|log2FC\|≥`foldChangeThreshold`(1.0) & adjP<`pValueThreshold`(0.05); regulation Up/Down/Unchanged. | `differential_expression.md` |
 | `count_model_wald_test` | `TranscriptomeAnalyzer.CountModel.WaldTest` | Negative binomial model of raw counts with any design (batches, covariates, > 2 groups, matrix); Wald test of one contrast. | `count_model_wald_test.md` |
 | `count_model_likelihood_ratio_test` | `TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest` | Same model against a reduced design: any difference between groups or over time. | `count_model_likelihood_ratio_test.md` |
-| `count_model_shrink_fold_changes` | `TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges` | Shrunken log2FC of one coefficient (`cauchy` = apeglm, `normal`), false sign rates and s-values. | `count_model_shrink_fold_changes.md` |
+| `count_model_shrink_fold_changes` | `TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges` | Shrunken log2FC of one coefficient or contrast (`cauchy` = apeglm, `normal`), false sign rates and s-values. | `count_model_shrink_fold_changes.md` |
 | `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | Exact hypergeometric pathway ORA among DE genes vs `backgroundGeneCount`; per-pathway overlap, enrichmentScore(>1=enriched), p-value, BH-adjusted p. | `over_representation_analysis.md` |
 | `enrichment_score` | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | GSEA running sum over a ranked gene list vs a gene set → max deviation (score); weighted with `rankingMetric`; NES, p and leading edge with `permutations`>0. | `enrichment_score.md` |
 | `gene_set_enrichment_analysis` | `TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis` | Pre-ranked GSEA of many sets: ES, NES, p, BH, GSEA q-value, leading edge. | `gene_set_enrichment_analysis.md` |

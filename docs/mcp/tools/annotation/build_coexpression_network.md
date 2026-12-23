@@ -22,7 +22,7 @@ and are therefore never linked.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1239](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1239)
+- Source: [TranscriptomeAnalyzer.cs#L1271](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1271)
 
 ## Input Schema
 

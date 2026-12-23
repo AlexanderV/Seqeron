@@ -63,33 +63,69 @@ public static partial class OncologyAnalyzer
     /// reproduce it).
     /// </para>
     /// <para>
-    /// Cross-checked against pVACseq (griffithlab/pVACtools <c>fasta_generator.py</c> + <c>output_parser.py</c>):
-    /// for each length k pVACseq builds a (2k−1)-residue window with k−1 flanks around the substitution
-    /// (clamped to the protein ends), tiles every k-mer, and reports only the k-mers whose mutant sequence
-    /// differs from the wild-type k-mer at the same position — exactly the spanning windows emitted here.
-    /// Not reproduced: pVACseq's variant-level drop when <i>every</i> mutant k-mer of its local window already
-    /// occurs in the local wild-type window (possible only in low-complexity repeats); self-similarity
-    /// filtering is left to downstream steps.
+    /// <b>pVACseq equivalence.</b> This method reproduces the missense path of pVACseq (griffithlab/pVACtools
+    /// <c>pvactools/lib/fasta_generator.py</c>, <c>run_utils.py</c>, <c>output_parser.py</c>; the files read are
+    /// byte-identical to the PyPI wheel pvactools 7.1.7). For every length k, independently
+    /// (<c>pipeline.py</c> l.277-288: one FASTA per epitope length, <c>flanking_sequence_length = k − 1</c>):
+    /// </para>
+    /// <list type="number">
+    /// <item><description><b>Window.</b> The wild-type sub-sequence is the (2k−1)-residue window centred on the
+    /// substitution, clamped at the protein ends (<c>get_wildtype_subsequence</c>, l.70-96); the mutant
+    /// sub-sequence is the same window with the residue replaced (l.270).</description></item>
+    /// <item><description><b>Supported residues.</b> One residue that is not one of the 20 upper-case standard amino
+    /// acids (<c>supported_amino_acids()</c>, <c>run_utils.py</c> l.172-173; here
+    /// <see cref="ProteinSequence.StandardAminoAcids"/>) is trimmed from the start and one from the end of the
+    /// wild-type window and, separately, of the mutant window; if any non-standard residue is left inside either
+    /// window the length k is skipped ("unsupported amino acid … Skipping entry", l.272-286). So <c>X</c>, <c>U</c>,
+    /// <c>*</c>, <c>B</c>, <c>Z</c>, <c>J</c>, <c>O</c> and lower-case letters in the protein are tolerated only at the
+    /// very ends of the window (a trailing stop of a translated protein is trimmed this way) and never appear in a
+    /// returned peptide.</description></item>
+    /// <item><description><b>No novel epitope.</b> If every k-mer of the (trimmed) mutant window already occurs in
+    /// the (trimmed) wild-type window, nothing is emitted for this k ("This variant does not result in any novel
+    /// epitopes", l.288-292). This is reachable only in low-complexity repeats: e.g. <c>AGGGGGGGGAGGG</c>, A10G,
+    /// k = 8 yields nothing while k = 9..13 do. It is a per-length, whole-variant decision: when it fires, even the
+    /// spanning windows are dropped. A trimmed window shorter than k also yields nothing (l.297-298).</description></item>
+    /// <item><description><b>Reported rows.</b> The k-mers of the mutant window that differ from the wild-type k-mer
+    /// at the same position (<c>output_parser.py</c> l.564-583, l.1031) are exactly the windows that span the
+    /// substitution; each is paired with the wild-type k-mer at the same protein coordinates.</description></item>
+    /// </list>
+    /// <para>
+    /// Documented divergences from pVACseq (both only matter for non-standard input): (1) pVACseq pairs a mutant
+    /// k-mer with the wild-type k-mer at the same index of the <i>trimmed</i> wild-type window; when the wild-type
+    /// residue AT the substitution is itself non-standard and sits at the window end, only the wild-type window is
+    /// trimmed, the two indexes disagree and pVACseq's own output parser fails (<c>output_parser.py</c> l.568-571,
+    /// <c>pdb.set_trace()</c>) or mis-pairs. Here every pair is taken at identical protein coordinates and a pair whose
+    /// wild-type peptide holds a non-standard residue is not emitted (it cannot be scored). (2) A stop-gain at
+    /// residue 1 makes pVACseq raise <c>IndexError</c> (empty mutant sub-sequence, l.280); here it yields an empty list.
+    /// Self-similarity filtering against the whole proteome is a separate step (NEO-SELF-001).
+    /// </para>
+    /// <para>
+    /// Frameshift, in-frame insertion/deletion and fusion peptides (<c>downstream_sequence_length</c>,
+    /// proximal variants) are other units (NEO-FRAMESHIFT-001, NEO-INFRAME-001, NEO-FUSION-001).
     /// </para>
     /// </summary>
-    /// <param name="wildTypeProtein">The wild-type (reference) protein sequence (one-letter amino-acid codes).</param>
-    /// <param name="mutantResidue">The substituted (mutant) amino acid (one-letter code); <c>'*'</c> denotes a
-    /// stop-gain and yields no peptides.</param>
+    /// <param name="wildTypeProtein">The wild-type (reference) protein sequence (one-letter amino-acid codes, upper
+    /// case). Non-standard residues are handled as described above (trimmed at the window ends, otherwise the length is
+    /// skipped); the sequence itself is not rejected.</param>
+    /// <param name="mutantResidue">The substituted (mutant) amino acid: one of the 20 upper-case standard amino acids
+    /// <c>ACDEFGHIKLMNPQRSTVWY</c>, or <c>'*'</c> for a stop-gain (which yields no peptides). Any other character
+    /// (<c>X</c>, <c>U</c>, <c>B</c>, lower case, a digit, a space, …) is rejected.</param>
     /// <param name="mutationPosition">1-based position of the substituted residue within the protein.</param>
     /// <param name="minLength">Minimum peptide length (default <see cref="MhcClassIMinPeptideLength"/>).</param>
-    /// <param name="maxLength">Maximum peptide length (default <see cref="MhcClassIMaxPeptideLength"/>).</param>
+    /// <param name="maxLength">Maximum peptide length (default <see cref="MhcClassIMaxPeptideLength"/>); lengths above
+    /// the protein length are skipped, so any value up to <see cref="int.MaxValue"/> is safe.</param>
     /// <returns>
     /// All candidate peptides, ordered by length ascending then by start position ascending. Empty if no
-    /// window of any requested length fits within the protein bounds while spanning the mutation, or if
-    /// <paramref name="mutantResidue"/> is the stop symbol <c>'*'</c> (a stop-gain/nonsense substitution
-    /// truncates the protein before the mutated position, so no novel peptide spans it — pVACseq
-    /// <c>fasta_generator.py</c> truncates the mutant sequence at the stop and skips the variant).
+    /// window of any requested length fits within the protein bounds while spanning the mutation, if pVACseq's rules
+    /// above drop every requested length, or if <paramref name="mutantResidue"/> is the stop symbol <c>'*'</c> (a
+    /// stop-gain/nonsense substitution truncates the protein before the mutated position, so no novel peptide spans it
+    /// — pVACseq <c>fasta_generator.py</c> truncates the mutant sequence at the stop and skips the variant).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="wildTypeProtein"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The protein is empty; <paramref name="mutantResidue"/> is not a single character; the wild-type residue
-    /// at the mutation position already equals the mutant residue (not a substitution); or the length range is
-    /// invalid (min &gt; max, or min &lt; 1).
+    /// The protein is empty; <paramref name="mutantResidue"/> is neither a standard amino acid nor <c>'*'</c>; the
+    /// wild-type residue at the mutation position already equals the mutant residue (not a substitution); or the length
+    /// range is invalid (min &gt; max, or min &lt; 1).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="mutationPosition"/> is outside [1, protein length].
@@ -129,6 +165,15 @@ public static partial class OncologyAnalyzer
 
         int mutationIndex = mutationPosition - 1; // 0-based index of the substituted residue.
         char wildTypeResidue = wildTypeProtein[mutationIndex];
+        // The mutant residue is validated like pVACseq's supported_amino_acids() (run_utils.py l.172-173): the 20
+        // upper-case standard amino acids, plus the stop symbol '*' (fasta_generator.py l.192-199).
+        if (mutantResidue != StopCodonSymbol && !IsSupportedNeoantigenResidue(mutantResidue))
+        {
+            throw new ArgumentException(
+                $"Mutant residue '{mutantResidue}' (U+{(int)mutantResidue:X4}) must be one of the 20 upper-case standard " +
+                "amino acids (ACDEFGHIKLMNPQRSTVWY) or the stop symbol '*'.", nameof(mutantResidue));
+        }
+
         if (wildTypeResidue == mutantResidue)
         {
             throw new ArgumentException(
@@ -156,29 +201,119 @@ public static partial class OncologyAnalyzer
         var peptides = new List<NeoantigenPeptide>();
         int proteinLength = wildTypeProtein.Length;
 
-        // For each requested length k, a length-k window starts at 0-based index s and covers [s, s+k-1].
-        // It spans the mutation iff s ≤ mutationIndex ≤ s+k-1, i.e. s ∈ [mutationIndex-k+1, mutationIndex],
-        // additionally clamped to the protein bounds s ∈ [0, proteinLength-k]. This is exactly the set of
-        // 8–11-mers contained in the 21-mer ±10-flank window of pVACtools / ProGeo-neo.
-        for (int k = minLength; k <= maxLength; k++)
+        // Lengths above the protein length have no window (pVACseq: the sub-sequence is shorter than k, so it is
+        // skipped); clamping also keeps maxLength = int.MaxValue from looping (k++ would overflow).
+        int lastLength = Math.Min(maxLength, proteinLength);
+        for (int k = minLength; k <= lastLength; k++)
         {
-            if (k > proteinLength)
-            {
-                continue; // No window of this length fits in the protein.
-            }
-
-            int firstStart = Math.Max(0, mutationIndex - k + 1);
-            int lastStart = Math.Min(mutationIndex, proteinLength - k);
-            for (int start = firstStart; start <= lastStart; start++)
-            {
-                string mutantPeptide = mutantProtein.Substring(start, k);
-                string wildTypePeptide = wildTypeProtein.Substring(start, k);
-                int offset = mutationIndex - start; // 0-based offset of the mutation within the window.
-                peptides.Add(new NeoantigenPeptide(k, start + 1, mutantPeptide, wildTypePeptide, offset));
-            }
+            AppendPvacseqMissensePeptides(peptides, wildTypeProtein, mutantProtein, mutationIndex, k);
         }
 
         return peptides;
+    }
+
+    /// <summary>
+    /// True for the 20 upper-case standard amino acids — pVACtools <c>run_utils.supported_amino_acids()</c>
+    /// (<c>run_utils.py</c> l.172-173). Same set as the canonical <see cref="ProteinSequence.StandardAminoAcids"/>.
+    /// (<see cref="MhcflurryAffinityPredictor.IsSupportedPeptide"/> is not used: it gates the length to 5–15 and accepts
+    /// lower case, as mhcflurry upper-cases peptides, while pVACseq's list is case-sensitive.)
+    /// </summary>
+    private static bool IsSupportedNeoantigenResidue(char residue) => ProteinSequence.StandardAminoAcids.Contains(residue);
+
+    /// <summary>
+    /// pVACseq <c>FastaGenerator.execute</c> for one missense variant and one epitope length k: builds the
+    /// sub-sequences, applies the supported-residue and no-novel-epitope rules and appends the reported k-mers.
+    /// Line references are to <c>pvactools/lib/fasta_generator.py</c> (pvactools 7.1.7 = GitHub master, 2026-12-23).
+    /// </summary>
+    private static void AppendPvacseqMissensePeptides(
+        List<NeoantigenPeptide> peptides, string wildTypeProtein, string mutantProtein, int mutationIndex, int k)
+    {
+        int proteinLength = wildTypeProtein.Length;
+
+        // pipeline.py l.285: flanking_sequence_length = epitope_length - 1. get_wildtype_subsequence (l.70-96): the
+        // window is min(2*flank + 1, L) residues; near the N-terminus it is the protein prefix, near the C-terminus the
+        // protein suffix, otherwise it is centred on the substitution.
+        int flank = k - 1;
+        int windowLength = Math.Min(2 * flank + 1, proteinLength);
+        int windowStart;
+        if (mutationIndex < flank)
+        {
+            windowStart = 0;
+        }
+        else if (proteinLength - 1 - mutationIndex < flank)
+        {
+            windowStart = proteinLength - windowLength;
+        }
+        else
+        {
+            windowStart = mutationIndex - flank;
+        }
+        int windowEnd = windowStart + windowLength;
+
+        // l.272-286: one unsupported residue is cut off each end of the wild-type and of the mutant window; any left
+        // inside → the entry is skipped for this length.
+        (int wtStart, int wtEnd) = TrimUnsupportedEnds(wildTypeProtein, windowStart, windowEnd);
+        (int mtStart, int mtEnd) = TrimUnsupportedEnds(mutantProtein, windowStart, windowEnd);
+        if (!AllSupported(wildTypeProtein, wtStart, wtEnd) || !AllSupported(mutantProtein, mtStart, mtEnd))
+        {
+            return;
+        }
+
+        // l.288-292: determine_neoepitopes(mutant_subsequence, k); if every one of them is a substring of the
+        // wild-type sub-sequence the variant yields no novel epitope for this length. (An empty list, i.e. a trimmed
+        // mutant window shorter than k, is "all in" as well, which is also l.297-298.)
+        ReadOnlySpan<char> wildTypeWindow = wildTypeProtein.AsSpan(wtStart, wtEnd - wtStart);
+        bool anyNovel = false;
+        for (int s = mtStart; s + k <= mtEnd && !anyNovel; s++)
+        {
+            anyNovel = wildTypeWindow.IndexOf(mutantProtein.AsSpan(s, k), StringComparison.Ordinal) < 0;
+        }
+        if (!anyNovel || wtEnd - wtStart < k || mtEnd - mtStart < k)
+        {
+            return;
+        }
+
+        // Reported rows (output_parser.py l.1031): the mutant k-mers that differ from the wild-type k-mer at the same
+        // position are the windows spanning the substitution, s ∈ [mutationIndex-k+1, mutationIndex]; both peptides
+        // must lie inside the trimmed windows (so that neither holds a non-standard residue).
+        int firstStart = Math.Max(Math.Max(wtStart, mtStart), mutationIndex - k + 1);
+        int lastStart = Math.Min(mutationIndex, Math.Min(wtEnd, mtEnd) - k);
+        for (int start = firstStart; start <= lastStart; start++)
+        {
+            peptides.Add(new NeoantigenPeptide(
+                k,
+                start + 1,
+                mutantProtein.Substring(start, k),
+                wildTypeProtein.Substring(start, k),
+                mutationIndex - start));
+        }
+    }
+
+    /// <summary>fasta_generator.py l.273-276 / l.280-283: drop ONE unsupported residue at the start, then ONE at the end.</summary>
+    private static (int Start, int End) TrimUnsupportedEnds(string protein, int start, int end)
+    {
+        if (end > start && !IsSupportedNeoantigenResidue(protein[start]))
+        {
+            start++;
+        }
+        if (end > start && !IsSupportedNeoantigenResidue(protein[end - 1]))
+        {
+            end--;
+        }
+        return (start, end);
+    }
+
+    /// <summary>fasta_generator.py l.277 / l.284: <c>all(c in supported_aas for c in sub_sequence)</c>.</summary>
+    private static bool AllSupported(string protein, int start, int end)
+    {
+        for (int i = start; i < end; i++)
+        {
+            if (!IsSupportedNeoantigenResidue(protein[i]))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     #endregion
@@ -282,7 +417,10 @@ public static partial class OncologyAnalyzer
     /// inequalities, so 50 nM is weak (not strong) and 500 nM is a non-binder (not weak).
     /// <para>
     /// This method does NOT predict the IC50 — that requires a trained MHC-binding model (e.g. NetMHCpan) and
-    /// is caller-supplied / out of scope (ONCO-MHC-001). It only classifies a supplied value.
+    /// is caller-supplied / out of scope (ONCO-MHC-001). It only classifies a supplied value. An IC50 can be
+    /// obtained from the bundled MHCflurry port with a caller-supplied weight pack
+    /// (<see cref="MhcflurryAffinityPredictor.PredictIc50(IReadOnlyList{MhcflurryAffinityPredictor.Network}, string, string)"/>,
+    /// <see cref="MhcflurryAffinityPredictor.PredictAndClassify"/>).
     /// </para>
     /// </summary>
     /// <param name="ic50Nm">Predicted half-maximal inhibitory concentration in nM (must be &gt; 0).</param>
@@ -312,7 +450,12 @@ public static partial class OncologyAnalyzer
     /// &lt; 2%, weak &lt; 10%. The boundaries are strict inequalities (a value exactly at a cutoff falls into
     /// the weaker category).
     /// <para>
-    /// This method does NOT predict the %Rank — the trained model is caller-supplied / out of scope.
+    /// This method does NOT predict the %Rank — the trained model is caller-supplied / out of scope. The bundled
+    /// MHCflurry port can supply a %Rank of its own kind: <see cref="MhcflurryAffinityPredictor.PredictPercentRank"/> /
+    /// <see cref="MhcflurryAffinityPredictor.PredictIc50AndPercentRank"/> return MHCflurry's affinity percent rank
+    /// (<c>prediction_percentile</c>, from the caller-supplied <c>percent_ranks.csv</c> of the model release). It is
+    /// MHCflurry's percentile of the IC50 among random peptides for the allele, not NetMHCpan's %Rank, and applying
+    /// the NetMHCpan cutoffs below to it is the caller's choice; the cutoffs are not changed by this.
     /// </para>
     /// </summary>
     /// <param name="percentRank">Predicted %Rank as a percentile in [0, 100].</param>

@@ -446,6 +446,23 @@ public record BedGraphRecordDto(string Chromosome, int Start, int End, double Va
 /// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
 public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 
+/// <summary>A run of bins of one state in call_hmmratac (0-based, half-open).</summary>
+public record HmmRatacStateDto(string Chromosome, int Start, int End, string State);
+
+/// <summary>An accessible region of call_hmmratac: the refined nucleosome-open-nucleosome open run, with the fold-change score at its summit (MACS3 narrowPeak).</summary>
+public record HmmRatacAccessibleRegionDto(string Chromosome, int Start, int End, int Summit, double Score);
+
+/// <summary>Posterior probabilities of the three states over the decoded bins as bedGraph rows (call_hmmratac, includeLikelihoods).</summary>
+public record HmmRatacLikelihoodsDto(
+    IReadOnlyList<BedGraphRecordDto> Open, IReadOnlyList<BedGraphRecordDto> Nucleosomal, IReadOnlyList<BedGraphRecordDto> Background);
+
+/// <summary>Result of call_hmmratac. Everything but CutoffAnalysis is null when cutoffAnalysisOnly is set; Training* are null/empty when a model was given.</summary>
+public record CallHmmRatacResult(
+    string CutoffAnalysis, IReadOnlyList<double>? FragmentMeans, IReadOnlyList<double>? FragmentStandardDeviations,
+    long FragmentCount, string? ModelJson, bool? ModelConverged, IReadOnlyList<HmmRatacStateDto>? States,
+    IReadOnlyList<HmmRatacAccessibleRegionDto>? AccessibleRegions, string? NarrowPeak,
+    IReadOnlyList<HmmRatacStateDto>? TrainingRegions, HmmRatacLikelihoodsDto? Likelihoods);
+
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
     int Start,
