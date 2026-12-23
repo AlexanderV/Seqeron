@@ -529,7 +529,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (70 tools)
+## MolTools (76 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -577,6 +577,12 @@
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_ivt_assess_linearization` | `MrnaIvtTemplate.AssessLinearization` | [doc](../../mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
+| `mrna_ivt_find_promoters` | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../mcp/tools/moltools/mrna_ivt_find_promoters.md) |
+| `mrna_ivt_linearization_sites` | `MrnaIvtTemplate.FindLinearizationSites` | [doc](../../mcp/tools/moltools/mrna_ivt_linearization_sites.md) |
+| `mrna_ivt_template_check` | `MrnaIvtTemplate.AnalyzeTemplate` | [doc](../../mcp/tools/moltools/mrna_ivt_template_check.md) |
+| `mrna_ivt_termination_signals` | `MrnaIvtTemplate.FindTerminationSignals` | [doc](../../mcp/tools/moltools/mrna_ivt_termination_signals.md) |
+| `mrna_ivt_three_prime_stem` | `MrnaIvtTemplate.ThreePrimeSelfComplementarityStem` | [doc](../../mcp/tools/moltools/mrna_ivt_three_prime_stem.md) |
 | `mrna_linker_build` | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | `MrnaLinkerLibrary.Catalogue` | [doc](../../mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | `MrnaLinkerLibrary.Join` | [doc](../../mcp/tools/moltools/mrna_linker_join.md) |
@@ -669,20 +675,23 @@
 | `vcf_variant_length` | `VcfParser.GetVariantLength` | [doc](../../mcp/tools/parsers/vcf_variant_length.md) |
 | `vcf_write` | `VcfParser.WriteToFile` | [doc](../../mcp/tools/parsers/vcf_write.md) |
 
-## Phylogenetics (15 tools)
+## Phylogenetics (18 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `bootstrap_support` | `PhylogeneticAnalyzer.Bootstrap` | [doc](../../mcp/tools/phylogenetics/bootstrap_support.md) |
 | `build_phylogenetic_tree` | `PhylogeneticAnalyzer.BuildTree` | [doc](../../mcp/tools/phylogenetics/build_phylogenetic_tree.md) |
 | `build_tree_from_matrix` | `PhylogeneticAnalyzer.BuildTreeFromMatrix` | [doc](../../mcp/tools/phylogenetics/build_tree_from_matrix.md) |
+| `consensus_tree` | `PhylogeneticAnalyzer.ConsensusTree` | [doc](../../mcp/tools/phylogenetics/consensus_tree.md) |
 | `distance_matrix` | `PhylogeneticAnalyzer.CalculateDistanceMatrix` | [doc](../../mcp/tools/phylogenetics/distance_matrix.md) |
 | `mrca` | `PhylogeneticAnalyzer.FindMRCA` | [doc](../../mcp/tools/phylogenetics/mrca.md) |
+| `node_depths` | `PhylogeneticAnalyzer.GetNodeDepths` | [doc](../../mcp/tools/phylogenetics/node_depths.md) |
 | `pairwise_distance` | `PhylogeneticAnalyzer.CalculatePairwiseDistance` | [doc](../../mcp/tools/phylogenetics/pairwise_distance.md) |
 | `parse_newick` | `PhylogeneticAnalyzer.ParseNewick` | [doc](../../mcp/tools/phylogenetics/parse_newick.md) |
 | `patristic_distance` | `PhylogeneticAnalyzer.PatristicDistance` | [doc](../../mcp/tools/phylogenetics/patristic_distance.md) |
 | `robinson_foulds_distance` | `PhylogeneticAnalyzer.RobinsonFouldsDistance` | [doc](../../mcp/tools/phylogenetics/robinson_foulds_distance.md) |
 | `to_newick` | `PhylogeneticAnalyzer.ToNewick` | [doc](../../mcp/tools/phylogenetics/to_newick.md) |
+| `transfer_bootstrap_statistics` | `PhylogeneticAnalyzer.TransferBootstrapStatistics` | [doc](../../mcp/tools/phylogenetics/transfer_bootstrap_statistics.md) |
 | `transfer_bootstrap_support` | `PhylogeneticAnalyzer.TransferBootstrapSupport` | [doc](../../mcp/tools/phylogenetics/transfer_bootstrap_support.md) |
 | `tree_depth` | `PhylogeneticAnalyzer.GetTreeDepth` | [doc](../../mcp/tools/phylogenetics/tree_depth.md) |
 | `tree_leaves` | `PhylogeneticAnalyzer.GetLeaves` | [doc](../../mcp/tools/phylogenetics/tree_leaves.md) |

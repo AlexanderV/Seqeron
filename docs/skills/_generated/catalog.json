@@ -3773,6 +3773,48 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
   },
   {
+    "tool": "mrna_ivt_assess_linearization",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.AssessLinearization",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L266"
+  },
+  {
+    "tool": "mrna_ivt_find_promoters",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindT7Promoters",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_find_promoters.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L119"
+  },
+  {
+    "tool": "mrna_ivt_linearization_sites",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindLinearizationSites",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_linearization_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L287"
+  },
+  {
+    "tool": "mrna_ivt_template_check",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.AnalyzeTemplate",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_template_check.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L379"
+  },
+  {
+    "tool": "mrna_ivt_termination_signals",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindTerminationSignals",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_termination_signals.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L156"
+  },
+  {
+    "tool": "mrna_ivt_three_prime_stem",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.ThreePrimeSelfComplementarityStem",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_three_prime_stem.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L230"
+  },
+  {
     "tool": "mrna_linker_build",
     "server": "MolTools",
     "methodId": "MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker",
@@ -4396,6 +4438,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
+    "tool": "consensus_tree",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.ConsensusTree",
+    "docPath": "docs/mcp/tools/phylogenetics/consensus_tree.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
     "tool": "distance_matrix",
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
@@ -4407,6 +4456,13 @@
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.FindMRCA",
     "docPath": "docs/mcp/tools/phylogenetics/mrca.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "node_depths",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.GetNodeDepths",
+    "docPath": "docs/mcp/tools/phylogenetics/node_depths.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {
@@ -4442,6 +4498,13 @@
     "server": "Phylogenetics",
     "methodId": "PhylogeneticAnalyzer.ToNewick",
     "docPath": "docs/mcp/tools/phylogenetics/to_newick.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
+  },
+  {
+    "tool": "transfer_bootstrap_statistics",
+    "server": "Phylogenetics",
+    "methodId": "PhylogeneticAnalyzer.TransferBootstrapStatistics",
+    "docPath": "docs/mcp/tools/phylogenetics/transfer_bootstrap_statistics.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs"
   },
   {

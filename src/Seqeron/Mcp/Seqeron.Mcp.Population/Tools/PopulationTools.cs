@@ -524,7 +524,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "ihs_from_haplotypes", Title = "Population — iHS from phased haplotypes", ReadOnly = true)]
-    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined.")]
+    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined. Optional isAccessible (scikit-allel is_accessible) makes marker distances the accessible fraction of each gap.")]
     public static HaplotypeIhsResult IhsFromHaplotypes(
         [Description("Phased haplotypes, one string per chromosome; equal length, one character per marker.")] string[] haplotypes,
         [Description("Marker positions (strictly increasing), one per character.")] int[] positions,
@@ -536,7 +536,8 @@ public class PopulationTools
         [Description("Null result when a gap wider than this is crossed (default 200000); null disables.")] double? maxGap = 200000,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible): element i is the base at 1-based position i + 1, longer than the last position. Distances between markers are then the accessible fraction of each gap (gapScale is not applied; maxGap still uses the physical gap).")] bool[]? isAccessible = null)
     {
         var options = new PopulationGeneticsAnalyzer.IhsOptions
         {
@@ -545,6 +546,7 @@ public class PopulationTools
             MinMaf = minMaf,
             GapScale = gapScale,
             MaxGap = maxGap,
+            IsAccessible = isAccessible,
             MissingData = ParseMissingHandling(missingAlleleHandling),
             MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
         };
@@ -656,7 +658,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "xpehh_scan", Title = "Population — XP-EHH scan between two populations", ReadOnly = true)]
-    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined.")]
+    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined. Optional isAccessible (scikit_allel method) makes marker distances the accessible fraction of each gap.")]
     public static XpEhhScanResult XpehhScan(
         [Description("Phased haplotypes of population 1, one string per chromosome.")] string[] haplotypes1,
         [Description("Phased haplotypes of population 2 (any number of chromosomes).")] string[] haplotypes2,
@@ -669,7 +671,8 @@ public class PopulationTools
         [Description("Stop at the first marker at least this far from the core; null disables (default).")] double? maxExtend = null,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles (scikit_allel only): assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible; method scikit_allel only): element i is the base at 1-based position i + 1, longer than the last position; marker distances become the accessible fraction of each gap (gapScale not applied).")] bool[]? isAccessible = null)
     {
         var parsed = NormalizeOption(method) switch
         {
@@ -681,6 +684,7 @@ public class PopulationTools
             new PopulationGeneticsAnalyzer.XpEhhOptions
             {
                 Method = parsed, MinEhh = minEhh, IncludeEdges = includeEdges, GapScale = gapScale, MaxGap = maxGap, MaxExtend = maxExtend,
+                IsAccessible = isAccessible,
                 MissingData = ParseMissingHandling(missingAlleleHandling),
                 MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
             }, mapPositions);

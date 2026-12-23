@@ -35,6 +35,7 @@ All phylogenetics Method IDs are on `PhylogeneticAnalyzer`; all population Metho
 | [`tree_depth`](../../../../docs/mcp/tools/phylogenetics/tree_depth.md) | `.GetTreeDepth` | Tree height: max edges from root to any leaf. |
 | [`tree_length`](../../../../docs/mcp/tools/phylogenetics/tree_length.md) | `.CalculateTreeLength` | Sum of all branch lengths. |
 | [`tree_leaves`](../../../../docs/mcp/tools/phylogenetics/tree_leaves.md) | `.GetLeaves` | Enumerate leaf (taxon) nodes with branch lengths. |
+| [`node_depths`](../../../../docs/mcp/tools/phylogenetics/node_depths.md) | `.GetNodeDepths` | Depth of every node (branch-length or unit), as Bio.Phylo `depths()`. |
 | [`mrca`](../../../../docs/mcp/tools/phylogenetics/mrca.md) | `.FindMRCA` | Most Recent Common Ancestor of two taxa (rooted tree). |
 | [`patristic_distance`](../../../../docs/mcp/tools/phylogenetics/patristic_distance.md) | `.PatristicDistance` | Sum of branch lengths along the path between two taxa. |
 
@@ -46,6 +47,8 @@ All phylogenetics Method IDs are on `PhylogeneticAnalyzer`; all population Metho
 | [`unrooted_robinson_foulds_distance`](../../../../docs/mcp/tools/phylogenetics/unrooted_robinson_foulds_distance.md) | `.CalculateUnrootedRobinsonFoulds` / `.CalculateNormalizedUnrootedRobinsonFoulds` | Unrooted (bipartition) RF distance and RF/(2n−6). |
 | [`bootstrap_support`](../../../../docs/mcp/tools/phylogenetics/bootstrap_support.md) | `.Bootstrap` | Bootstrap support for branches (Felsenstein or transfer/TBE; codon blocks). |
 | [`transfer_bootstrap_support`](../../../../docs/mcp/tools/phylogenetics/transfer_bootstrap_support.md) | `.TransferBootstrapSupport` | Transfer bootstrap expectation of a reference tree from supplied replicate trees. |
+| [`transfer_bootstrap_statistics`](../../../../docs/mcp/tools/phylogenetics/transfer_bootstrap_statistics.md) | `.TransferBootstrapStatistics` | booster auxiliary outputs: average transfer distance per branch, transfer index per taxon. |
+| [`consensus_tree`](../../../../docs/mcp/tools/phylogenetics/consensus_tree.md) | `.ConsensusTree` | Strict / majority-rule (p) / extended majority-rule consensus of a set of trees. |
 
 ## Population — allele / genotype frequencies
 
