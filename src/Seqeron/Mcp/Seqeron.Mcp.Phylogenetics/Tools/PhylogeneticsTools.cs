@@ -201,7 +201,7 @@ public class PhylogeneticsTools
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for clades of a reference tree. Resamples alignment columns with replacement and reports the proportion of replicates in which each non-trivial reference clade reappears. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
+    [Description("Non-parametric bootstrap support for the branches of a reference tree. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
         [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,

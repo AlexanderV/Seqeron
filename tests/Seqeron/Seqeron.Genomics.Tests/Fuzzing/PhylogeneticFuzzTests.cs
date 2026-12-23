@@ -303,7 +303,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// is the PROPORTION
 ///   support(c) = #{ r : c ∈ C(Tᵣ) } / B ∈ [0,1]   (Bootstrap_Analysis.md §2.2; ×100 = percentage).
 /// A clade is keyed by its sorted, '|'-joined leaf names; only NON-TRIVIAL clades (more than one
-/// taxon, fewer than all) are scored — exactly C(T₀) (INV-03; CollectClades).
+/// taxon, fewer than all) are scored — exactly C(T₀) (INV-03).
 ///
 /// API entry point (Bootstrap_Analysis.md §3.1, §5.1; PhylogeneticAnalyzer.cs lines 1173–1235):
 ///   • Bootstrap(IReadOnlyDictionary&lt;string,string&gt; sequences, int replicates = 100,
@@ -1490,7 +1490,7 @@ public class PhylogeneticFuzzTests
     /// <summary>
     /// BE "single tree" — the minimal taxon set. A 2-taxon alignment builds a single tree whose
     /// only internal node is the full-tree root: that is the TRIVIAL clade {both taxa} (all taxa),
-    /// which the non-trivial filter excludes (CollectClades: subtreeTaxa.Count &lt; totalLeaves) —
+    /// which the non-trivial filter excludes (clades of fewer than all taxa) —
     /// so the support map is EMPTY (no clade is scorable), never a crash and never a spurious
     /// entry (INV-03). The smallest input yielding ONE scored clade is 3 taxa (the closest pair
     /// forms the single non-trivial clade). Both pinned; the value still obeys [0,1]/quantization.
@@ -1589,12 +1589,9 @@ public class PhylogeneticFuzzTests
 
     /// <summary>
     /// BE "identical sequences" — no phylogenetic signal. All-identical sequences give a
-    /// zero-distance matrix; resampling identical columns yields identical pseudo-alignments, so
-    /// every replicate rebuilds the same degenerate topology. This must NOT NaN or divide by zero,
-    /// and the returned support is DEFINED and ∈ [0,1] for every reported clade
-    /// (Bootstrap_Analysis.md §6.1, INV-05). Whatever non-trivial clades the deterministic
-    /// reference tie-break happens to produce are recovered identically each replicate ⇒ their
-    /// support is 1.0; the contract (finite, [0,1], quantized) is pinned regardless of the tie-break.
+    /// zero-distance matrix in every replicate. This must NOT NaN or divide by zero. Ties are broken
+    /// by the replicate's randomized taxon order (ape <c>boot.phylo(jumble = TRUE)</c>), so the
+    /// arbitrary clades of the reference tree are NOT recovered in every replicate.
     /// </summary>
     [Test]
     [CancelAfter(10_000)]
@@ -1613,10 +1610,10 @@ public class PhylogeneticFuzzTests
 
         SupportMapObeysContract(support, replicates: 40);
 
-        // INV-05: every reference clade is recovered in every replicate (each replicate is the same
-        // degenerate tree), so every reported support is exactly 1.0 — no signal, but fully defined.
-        support.Values.Should().OnlyContain(s => s == 1.0,
-            "identical sequences reproduce one topology each replicate → every reported clade has support 1.0 (§6.1, INV-05)");
+        // UPGMA on 6 tied taxa is a caterpillar in the random order: a reference clade of k taxa
+        // reappears with probability 1/C(6,k) <= 1/6.
+        support.Values.Should().OnlyContain(s => s < 0.5,
+            "no signal: the reference tree's tie-broken clades are not supported");
     }
 
     #endregion

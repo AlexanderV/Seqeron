@@ -146,6 +146,8 @@ public static class PhylogeneticAnalyzer
         var seqs = sequences.Values.ToList();
 
         // Validate alignment
+        if (seqs.Any(s => s is null))
+            throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
         int length = seqs[0].Length;
         if (seqs.Any(s => s.Length != length))
             throw new ArgumentException("All sequences must have the same length (aligned).");
@@ -1172,15 +1174,6 @@ public static class PhylogeneticAnalyzer
         return clusters;
     }
 
-    private static HashSet<string> GetClades(PhyloNode root)
-    {
-        var clades = new HashSet<string>();
-        int totalLeaves = GetLeaves(root).Count();
-
-        CollectClades(root, clades, totalLeaves);
-        return clades;
-    }
-
     /// <summary>
     /// Calculates the <b>unrooted</b> Robinson–Foulds distance between two trees,
     /// as the symmetric difference of their sets of non-trivial <i>bipartitions</i>
@@ -1259,33 +1252,6 @@ public static class PhylogeneticAnalyzer
         if (denominator <= 0) return 0.0;
 
         return (double)rf / denominator;
-    }
-
-    private static List<string> CollectClades(PhyloNode node, HashSet<string> clades, int totalLeaves)
-    {
-        if (node == null) return new List<string>();
-
-        if (node.IsLeaf)
-        {
-            return new List<string> { node.Name };
-        }
-
-        // N-ary: a clade is the set of taxa beneath an internal node, gathered over all children.
-        // A multifurcation contributes a single clade (its own subtree) rather than the nested
-        // clades a fully-resolved binary subtree would, so an unresolved node yields fewer clades.
-        var collected = new List<string>();
-        foreach (var child in node.Children)
-            collected.AddRange(CollectClades(child, clades, totalLeaves));
-        var subtreeTaxa = collected.OrderBy(n => n).ToList();
-
-        // Non-trivial clade: more than one taxon (not a leaf) and fewer than all (not root).
-        // Each clade is represented as the sorted, joined taxon names of the subtree.
-        if (subtreeTaxa.Count > 1 && subtreeTaxa.Count < totalLeaves)
-        {
-            clades.Add(string.Join("|", subtreeTaxa));
-        }
-
-        return subtreeTaxa;
     }
 
     /// <summary>
@@ -1391,23 +1357,42 @@ public static class PhylogeneticAnalyzer
     private const int DefaultBootstrapSeed = 42;
 
     /// <summary>
-    /// Felsenstein's phylogenetic bootstrap: estimates clade support by resampling
+    /// Felsenstein's phylogenetic bootstrap: estimates branch support by resampling
     /// alignment columns (sites) with replacement and rebuilding the tree on each replicate.
     /// </summary>
     /// <remarks>
-    /// Procedure (Felsenstein 1985; Lemoine et al. 2018; Biopython <c>Bio.Phylo.Consensus</c>):
-    /// keep all taxa, resample the alignment columns with replacement to a pseudo-alignment of the
-    /// <em>same length</em> as the original, rebuild a tree, and for every non-trivial clade of the
-    /// reference (original-data) tree count the proportion of replicate trees that contain a clade
-    /// with the identical set of leaf names. The returned support is that proportion in [0,1]
-    /// (multiply by 100 for the published percentage).
+    /// <para>
+    /// Each replicate keeps all taxa and draws as many columns as the alignment has, with replacement
+    /// (Felsenstein 1985), then rebuilds the tree with the same distance and tree methods. The support
+    /// of a branch of the reference (original-data) tree is the proportion of replicate trees that
+    /// contain it, in [0,1] (Lemoine et al. 2018; multiply by 100 for the percentage).
+    /// </para>
+    /// <para>
+    /// What a "branch" is follows the rootedness of the tree, as ape <c>boot.phylo</c>
+    /// (<c>rooted = is.rooted(phy)</c>) does: a <see cref="TreeMethod.UPGMA"/> tree is rooted, so
+    /// <b>clades</b> are counted; a <see cref="TreeMethod.NeighborJoining"/> tree is unrooted, so
+    /// <b>bipartitions</b> (splits) are counted, independently of where a replicate tree happens to be
+    /// drawn from. A split is reported under the leaf set below that node of the reference tree.
+    /// </para>
+    /// <para>
+    /// With <paramref name="jumble"/> (default, as ape <c>boot.phylo(jumble = TRUE)</c>) the order of
+    /// the taxa is randomized in each replicate, so that ties in the distances are not always broken in
+    /// favour of the input order, which would inflate the support of branches the data do not resolve.
+    /// </para>
+    /// <para>
+    /// Keys are the leaf names of the clade in ordinal order joined by <c>|</c>. A name that contains
+    /// <c>|</c> or begins with <c>'</c> is written in single quotes with inner quotes doubled, so a key
+    /// always identifies one leaf set. The map is empty when the tree has no non-trivial branch
+    /// (fewer than 3 taxa, or fewer than 4 for Neighbor-Joining).
+    /// </para>
     /// </remarks>
     /// <param name="sequences">Named aligned sequences (≥2, equal length).</param>
     /// <param name="replicates">Number of bootstrap replicates (≥1).</param>
     /// <param name="distanceMethod">Distance method used to build each tree.</param>
     /// <param name="treeMethod">Tree-construction method used for the reference and replicate trees.</param>
-    /// <param name="seed">RNG seed for column resampling; fixed value makes results reproducible.</param>
-    /// <returns>Map from clade (sorted, '|'-joined leaf names) to bootstrap support in [0,1].</returns>
+    /// <param name="seed">RNG seed; a fixed value makes results reproducible.</param>
+    /// <param name="jumble">Randomize the taxon order in each replicate (tie-breaking).</param>
+    /// <returns>Map from clade key to bootstrap support in [0,1].</returns>
     /// <exception cref="ArgumentNullException">When <paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, <paramref name="replicates"/> &lt; 1,
     /// or the alignment or a resampled replicate yields a non-finite distance (see <see cref="BuildTree"/>).</exception>
@@ -1416,7 +1401,8 @@ public static class PhylogeneticAnalyzer
         int replicates = DefaultBootstrapReplicates,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
         TreeMethod treeMethod = TreeMethod.UPGMA,
-        int seed = DefaultBootstrapSeed)
+        int seed = DefaultBootstrapSeed,
+        bool jumble = true)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (sequences.Count < 2)
@@ -1424,53 +1410,101 @@ public static class PhylogeneticAnalyzer
         if (replicates < 1)
             throw new ArgumentException("At least 1 replicate required.", nameof(replicates));
 
+        // Build reference tree (validates the alignment).
+        var refTree = BuildTree(sequences, distanceMethod, treeMethod);
+
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
         int alignmentLength = seqs[0].Length;
 
-        // Build reference tree
-        var refTree = BuildTree(sequences, distanceMethod, treeMethod);
-        var refClades = GetClades(refTree.Root);
+        // Neighbor-Joining trees are unrooted: compare splits, read from a fixed reference leaf.
+        bool unrooted = treeMethod == TreeMethod.NeighborJoining;
+        string? referenceLeaf = unrooted ? taxa[0] : null;
+        int maxClusterSize = taxa.Count - (unrooted ? 2 : 1);
 
-        // Count support for each clade
-        var supportCounts = new Dictionary<string, int>();
-        foreach (var clade in refClades)
-            supportCounts[clade] = 0;
+        // Day (1985): leaves numbered along the reference tree, so each of its clusters is an interval.
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        CollectClusters(refTree.Root, index, maxClusterSize, referenceLeaf);
+        var branches = GetReferenceBranches(refTree.Root, index, maxClusterSize, referenceLeaf);
+        var supportCounts = branches.Keys.ToDictionary(interval => interval, _ => 0);
 
         var random = new Random(seed);
+        var order = Enumerable.Range(0, taxa.Count).ToArray();
+        var columns = new int[alignmentLength];
+        var sb = new StringBuilder(alignmentLength);
 
         for (int rep = 0; rep < replicates; rep++)
         {
             // Resample alignmentLength columns with replacement (Felsenstein 1985:
-            // pseudo-alignments are the same size as the original; Biopython bootstrap_trees).
-            var resampledSeqs = new Dictionary<string, string>();
-            var columns = new int[alignmentLength];
+            // pseudo-alignments are the same size as the original).
             for (int i = 0; i < alignmentLength; i++)
                 columns[i] = random.Next(alignmentLength);
 
-            for (int t = 0; t < taxa.Count; t++)
+            if (jumble)
+                random.Shuffle(order);
+
+            var repTaxa = new List<string>(taxa.Count);
+            var repSeqs = new List<string>(taxa.Count);
+            foreach (int t in order)
             {
-                var sb = new StringBuilder();
+                sb.Clear();
                 foreach (int col in columns)
                     sb.Append(seqs[t][col]);
-                resampledSeqs[taxa[t]] = sb.ToString();
+                repTaxa.Add(taxa[t]);
+                repSeqs.Add(sb.ToString());
             }
 
             // Build tree from resampled data
-            var bootTree = BuildTree(resampledSeqs, distanceMethod, treeMethod);
-            var bootClades = GetClades(bootTree.Root);
+            var bootTree = BuildTreeFromMatrix(
+                repTaxa, CalculateDistanceMatrix(repSeqs, distanceMethod), treeMethod);
 
-            // Count matching clades
-            foreach (var clade in refClades)
+            foreach (var (min, max, size) in CollectClusters(bootTree.Root, index, maxClusterSize, referenceLeaf))
             {
-                if (bootClades.Contains(clade))
-                    supportCounts[clade]++;
+                if (max - min + 1 == size && supportCounts.ContainsKey((min, max)))
+                    supportCounts[(min, max)]++;
             }
         }
 
         // Convert to proportions
         return supportCounts.ToDictionary(
-            kvp => kvp.Key,
-            kvp => (double)kvp.Value / replicates);
+            kvp => branches[kvp.Key],
+            kvp => (double)kvp.Value / replicates,
+            StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// The non-trivial branches of the reference tree: the interval of each one in the leaf numbering
+    /// (for an unrooted tree, of the side without <paramref name="referenceLeaf"/>) and its output key.
+    /// </summary>
+    private static Dictionary<(int Min, int Max), string> GetReferenceBranches(
+        PhyloNode root, Dictionary<string, int> index, int maxClusterSize, string? referenceLeaf)
+    {
+        var branches = new Dictionary<(int Min, int Max), string>();
+        var pending = new Stack<PhyloNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            foreach (var child in node.Children)
+                pending.Push(child);
+
+            var clade = GetLeaves(node).Select(l => l.Name).ToHashSet(StringComparer.Ordinal);
+            if (clade.Count < 2 || clade.Count > maxClusterSize)
+                continue;
+
+            IEnumerable<string> side = referenceLeaf != null && clade.Contains(referenceLeaf)
+                ? index.Keys.Where(name => !clade.Contains(name))
+                : clade;
+            var numbers = side.Select(name => index[name]).ToList();
+            branches[(numbers.Min(), numbers.Max())] = FormatCladeKey(clade);
+        }
+
+        return branches;
+    }
+
+    /// <summary>Ordinally sorted, <c>|</c>-joined leaf names; names that would be ambiguous are quoted.</summary>
+    private static string FormatCladeKey(IEnumerable<string> names) =>
+        string.Join("|", names
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n => n.Contains('|') || n.StartsWith('\'') ? "'" + n.Replace("'", "''") + "'" : n));
 }
