@@ -30,7 +30,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | CBS-*like* segmentation of sorted probes: new segment on chr change or `|logR − segMean| > changeThreshold` once segment has ≥ `minProbes`. Reports span, meanLogR, `copyNumber = round(2·2^meanLogR)` (0–10), mean BAF, probeCount. Short segments dropped. | `segment_copy_number.md` |
+| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)`, mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
 | `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` and length ≥ `minLength` → **Deletion** (below) / **Duplication** (above). id `CNV1…`, quality = `|logRatio|·50`, supportingReads = probeCount. | `identify_cnvs.md` |
 
 ## SV post-processing
@@ -47,8 +47,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 - **No guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** SV/CNV row; Test-Unit IDs
   `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do not appear there. Nothing throws a
   `SeqeronLimitationException` — do not fabricate a STOP rule. All three algorithms are
-  Implementation-Status **Simplified** (heuristic signature-then-cluster; CBS-*like*, not
-  statistical change-point; longest-clip assembly, not true OLC; no purity/GC model). See
+  Implementation-Status **Simplified** (heuristic signature-then-cluster; longest-clip assembly, not true OLC;
+  CNV calling has CBS segmentation but no purity model). See
   [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md) and the envelope
   note in [`../SKILL.md`](../SKILL.md).
 

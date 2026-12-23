@@ -53,6 +53,7 @@
 | `CalculateSignatureScore(IReadOnlyList<double>)` | OncologyAnalyzer | Canonical | combined z-score a = Σz/√k |
 | `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
 | `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
+| `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
 
@@ -125,6 +126,17 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 |----|-----------|-------------|------------------|-------|
 | C1 | INV-3 reflection | z(2μ−x) = −z(x) for cohort {2,2,4,6,6}, x=10 → 2μ−x=−2 → z=−3 | property | symmetry |
 | C2 | INV-5 equal-z signature | z={c,c,c,c}=√k·c, c=1.5,k=4 → a=3.0 | property | variance stabilization |
+
+### 4.4 Outlier pairs (`OncologyAnalyzer_ExpressionOutlierSignificance_Tests`; expected values from Bioconductor `copa`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| P1 | pairs, no overlap, no normal outlier | 8 pairs, counts and quartile differences of `copa()` in its order |
+| P2 | pairs, overlap 1, one normal outlier | 15 pairs of `copa()` |
+| P3 | `copaPerm`, 20 permutations, seed 1 | same counts per permutation; p 0.2 / 0.35; FDR 35 % / 75 % |
+| P4 | gene percentile 0.9 and 0.95 | G5–G2 only; empty (one gene left) |
+| P5 | invalid matrix, classes, options, permutations; all quantiles 0 | exceptions |
+| P6 | MAD of 0 | NaN by default; 40, 200, −100 with 0.001 (`do.copaFilter` scaling) |
 
 ---
 

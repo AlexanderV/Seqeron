@@ -25,10 +25,7 @@ public class PhylogeneticsTools
         [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default false (pairwise deletion).")] bool completeDeletion = false,
         [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null)
     {
-        if (sequences is null)
-            throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
-        if (sequences.Count < 2)
-            throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
+        RequireTwoSequences(sequences);
 
         var dm = ParseDistanceMethod(distanceMethod);
         var tm = ParseTreeMethod(treeMethod);
@@ -78,11 +75,7 @@ public class PhylogeneticsTools
             throw new ArgumentException("At least one aligned sequence is required.", nameof(alignedSequences));
 
         var dm = ParseDistanceMethod(method);
-        var options = new global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions
-        {
-            CompleteDeletion = completeDeletion,
-            GammaShape = gammaShape
-        };
+        var options = Options(completeDeletion, gammaShape);
         double[,] matrix;
         double[,]? variances = null;
         if (variance)
@@ -95,14 +88,12 @@ public class PhylogeneticsTools
             matrix = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateDistanceMatrix(alignedSequences, dm, options);
         }
         int n = alignedSequences.Length;
-        var cells = new double?[n][];
+        var cells = ToNullableJagged(matrix);
         var nonFinite = new List<NonFiniteDistance>();
         for (int i = 0; i < n; i++)
         {
-            cells[i] = new double?[n];
             for (int j = 0; j < n; j++)
             {
-                cells[i][j] = FiniteOrNull(matrix[i, j]);
                 if (i < j && cells[i][j] is null)
                     nonFinite.Add(new NonFiniteDistance(i, j, DistanceStatus(matrix[i, j])));
             }
@@ -129,11 +120,7 @@ public class PhylogeneticsTools
             throw new ArgumentException("Sequences must have the same length.", nameof(seq2));
 
         var dm = ParseDistanceMethod(method);
-        var options = new global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions
-        {
-            CompleteDeletion = completeDeletion,
-            GammaShape = gammaShape
-        };
+        var options = Options(completeDeletion, gammaShape);
         if (variance)
         {
             var estimate = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.EstimatePairwiseDistance(seq1, seq2, dm, options);
@@ -245,9 +232,7 @@ public class PhylogeneticsTools
     {
         ArgumentNullException.ThrowIfNull(replicateTrees);
         var reference = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(referenceTree);
-        var replicates = replicateTrees
-            .Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t))
-            .ToList();
+        var replicates = ParseTrees(replicateTrees);
         var support = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TransferBootstrapSupport(reference, replicates);
         return new TransferBootstrapSupportResult(
             support.Select(kv => new BootstrapSupportItem(kv.Key, kv.Value)).ToList());
@@ -263,14 +248,14 @@ public class PhylogeneticsTools
         [Description("Compare clades of rooted trees instead of splits. Default: false.")] bool rooted = false)
     {
         ArgumentNullException.ThrowIfNull(trees);
-        var rule = (method ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "") switch
+        var rule = NormalizeOption(method) switch
         {
             "" or "majorityrule" or "majority" or "ml" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.MajorityRule,
             "strict" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.Strict,
             "extendedmajorityrule" or "extended" or "mre" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusMethod.ExtendedMajorityRule,
             _ => throw new ArgumentException($"Unknown consensus method: '{method}'. Expected: Strict | MajorityRule | ExtendedMajorityRule.")
         };
-        var parsed = trees.Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t)).ToList();
+        var parsed = ParseTrees(trees);
         var result = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ConsensusTree(parsed, rule, p, rooted);
         return new ConsensusTreeResult(
             global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(result.Root, includeBranchLengths: false),
@@ -301,9 +286,7 @@ public class PhylogeneticsTools
     {
         ArgumentNullException.ThrowIfNull(replicateTrees);
         var reference = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(referenceTree);
-        var replicates = replicateTrees
-            .Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t))
-            .ToList();
+        var replicates = ParseTrees(replicateTrees);
         var result = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TransferBootstrapStatistics(
             reference, replicates, distanceCutoff);
         return new TransferBootstrapStatisticsResult(
@@ -362,10 +345,7 @@ public class PhylogeneticsTools
         [Description("Complete deletion (ape pairwise.deletion=FALSE): use only columns of the (re)sampled alignment where every sequence has A/C/G/T/U. Default false.")] bool completeDeletion = false,
         [Description("Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only. Default: equal rates.")] double? gammaShape = null)
     {
-        if (sequences is null)
-            throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
-        if (sequences.Count < 2)
-            throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
+        RequireTwoSequences(sequences);
         if (replicates < 1)
             throw new ArgumentException("At least 1 replicate required.", nameof(replicates));
         // Bound on the work of one server call (the library itself has no such limit).
@@ -387,13 +367,29 @@ public class PhylogeneticsTools
 
     private const int MaxBootstrapReplicates = 10_000;
 
+    private static void RequireTwoSequences(Dictionary<string, string> sequences)
+    {
+        if (sequences is null)
+            throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
+        if (sequences.Count < 2)
+            throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
+    }
+
+    private static List<global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode> ParseTrees(
+        IEnumerable<string> newicks) =>
+        newicks.Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t)).ToList();
+
+    // Option names are matched case-insensitively, ignoring '-' and '_'.
+    private static string NormalizeOption(string? value) =>
+        (value ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+
     private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceOptions Options(
         bool completeDeletion, double? gammaShape) =>
         new() { CompleteDeletion = completeDeletion, GammaShape = gammaShape };
 
     private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceMethod ParseDistanceMethod(string? s)
     {
-        var k = (s ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+        var k = NormalizeOption(s);
         return k switch
         {
             "" or "jukescantor" or "jc" or "jc69" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
@@ -406,7 +402,7 @@ public class PhylogeneticsTools
 
     private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TreeMethod ParseTreeMethod(string? s)
     {
-        var k = (s ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+        var k = NormalizeOption(s);
         return k switch
         {
             "" or "upgma" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TreeMethod.UPGMA,
@@ -417,7 +413,7 @@ public class PhylogeneticsTools
 
     private static global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType ParseSupportType(string? s)
     {
-        var k = (s ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+        var k = NormalizeOption(s);
         return k switch
         {
             "" or "felsenstein" or "fbp" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.BootstrapSupportType.Felsenstein,

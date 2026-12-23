@@ -179,7 +179,8 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         double[] expectedStability = new[] { 0.9764671307264632, 0.9435620592878338, 0.8848163846231047 };
 
         (double[][] centroids, double[] stability) =
-            OncologyAnalyzer.PartitionSignatures(ReplicateSignatures, 3, 4, 8, seed: 5);
+            OncologyAnalyzer.PartitionSignatures(
+                ReplicateSignatures, 3, 4, 8, new OncologyAnalyzer.NmfRandomStreams(5, RandomStream.DotNet, 3, 3));
 
         Assert.Multiple(() =>
         {
@@ -300,17 +301,45 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
     public void GaussianMixtureCutoff_WithHypermutators_Matches_SigProfiler()
     {
         double[] totals = new[] { 1720.0, 1568.0, 1392.0, 1248.0, 1121.0, 1504.0, 1338.0, 1326.0, 1456.0, 1490.0, 1045.0, 1685.0, 1095.0, 1872.0, 1618.0, 1406.0, 1769.0, 1504.0, 1638.0, 1521.0, 1719.0, 1712.0, 1319.0, 1378.0, 1569.0, 1458.0, 1043.0, 1905.0, 1065.0, 1084.0, 1245.0, 1613.0, 1859.0, 1453.0, 1422.0, 1535.0, 1427.0, 1516.0, 1272.0, 1588.0, 1579.0, 1013.0, 1478.0, 1533.0, 1612.0, 1337.0, 1234.0, 1310.0, 1610.0, 1330.0, 1347.0, 1729.0, 1343.0, 1320.0, 1482.0, 1540.0, 1708.0, 1324.0, 1186.0, 1476.0, 42000.0, 55000.0, 61000.0 };
-        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length),
-            Is.EqualTo(1877).Within(1.0));
+        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length, 2968811710),
+            Is.EqualTo(1877));
     }
 
     [Test]
     public void GaussianMixtureCutoff_HomogeneousTotals_Matches_SigProfiler()
     {
         double[] totals = new[] { 1629.0, 1204.0, 1403.0, 1561.0, 1546.0, 1517.0, 1449.0, 1340.0, 1314.0, 1731.0, 1277.0, 1746.0, 1237.0, 2081.0, 1152.0, 1821.0, 1321.0, 1477.0, 1487.0, 1370.0, 1946.0, 1519.0, 1236.0, 1629.0, 1642.0, 1271.0, 1607.0, 1514.0, 1664.0, 1642.0, 1498.0, 1418.0, 1682.0, 1563.0, 1202.0, 1391.0, 1403.0, 1448.0, 1957.0, 1425.0 };
-        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length),
-            Is.EqualTo(1933).Within(1.0));
+        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length, 2968811710),
+            Is.EqualTo(1933));
     }
+
+    // k-means++ can end in different optima: scikit-learn 1.10.0 gives 3855 or 2713 for these totals.
+    [TestCase(0u, 3855)]
+    [TestCase(1u, 2713)]
+    [TestCase(4u, 3855)]
+    [TestCase(5u, 2713)]
+    public void GaussianMixtureCutoff_FollowsTheRandomState_AsSklearn(uint randomState, long expected)
+    {
+        double[] totals = { 2424, 3000, 2388, 8392, 6668, 340, 656, 2588, 2124, 3536, 3544 };
+        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length, randomState),
+            Is.EqualTo(expected));
+    }
+
+    // Components of equal size and SD 0: argmax and argmin both name the first label, whose mean is the cutoff.
+    [TestCase(0u, 3600)]
+    [TestCase(1u, 2000)]
+    public void GaussianMixtureCutoff_EqualComponents_UsesFirstLabel_AsSigProfiler(uint randomState, long expected)
+    {
+        double[] totals = { 2000, 2000, 3600, 3600 };
+        Assert.That(OncologyAnalyzer.GaussianMixtureCutoff(ConstantTotals(totals), 4, totals.Length, randomState),
+            Is.EqualTo(expected));
+    }
+
+    // sigpro.py: gmm_random_state = SeedSequence(seed).generate_state(1)[0], whatever stream draws the resamples.
+    [TestCase(RandomStream.DotNet)]
+    [TestCase(RandomStream.NumPyPcg64Dxsm)]
+    public void GaussianMixtureState_IsDerivedFromTheRootSeed_AsSigProfiler(RandomStream stream)
+        => Assert.That(new OncologyAnalyzer.NmfRandomStreams(0, stream, 1, 2).GaussianMixtureState, Is.EqualTo(2968811710u));
 
     private static readonly double[][] NormalizationInput = new double[][]
     {

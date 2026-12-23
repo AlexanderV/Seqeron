@@ -18,7 +18,7 @@ MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & 
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L595](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L595)
+- Source: [DisorderPredictor.cs#L601](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L601)
 - Algorithm: [Disordered_Region_Detection.md](../../../algorithms/ProteinPred/Disordered_Region_Detection.md)
 
 ## Input Schema

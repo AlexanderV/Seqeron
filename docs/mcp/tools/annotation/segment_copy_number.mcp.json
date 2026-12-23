@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.SegmentCopyNumber",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L800",
-  "description": "Segment copy-number probe data into log-ratio plateaus (CBS-like).",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs",
+  "description": "Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,8 +24,13 @@
           "required": ["chromosome", "position", "logRatio", "baf"]
         }
       },
-      "changeThreshold": { "type": "number", "description": "Log-ratio change to start a new segment", "default": 0.3 },
-      "minProbes": { "type": "integer", "description": "Minimum probes per segment", "default": 5 }
+      "alpha": { "type": "number", "description": "Significance level for a change point", "default": 0.01 },
+      "permutations": { "type": "integer", "description": "Number of permutations", "default": 10000 },
+      "minWidth": { "type": "integer", "description": "Minimum probes of a changed segment (2..5)", "default": 2 },
+      "undoSplits": { "type": "string", "description": "none, prune or sdundo", "default": "none" },
+      "smoothOutliers": { "type": "boolean", "description": "DNAcopy smooth.CNA first", "default": false },
+      "seed": { "type": "integer", "description": "R set.seed value", "default": 677613 },
+      "weights": { "type": "array", "description": "Positive weight per probe", "items": { "type": "number" } }
     },
     "required": ["probes"]
   },
@@ -40,7 +45,7 @@
             "chromosome": { "type": "string" },
             "start": { "type": "integer" }, "end": { "type": "integer" },
             "logRatio": { "type": "number" },
-            "copyNumber": { "type": "integer", "description": "round(2 * 2^meanLogR), clamped [0,10]" },
+            "copyNumber": { "type": "integer", "description": "round(2 * 2^meanLogR)" },
             "bAlleleFrequency": { "type": "number" },
             "probeCount": { "type": "integer" }
           },
@@ -51,7 +56,8 @@
     "required": ["segments"]
   },
   "errors": [
-    { "code": 1001, "message": "probes cannot be null" }
+    { "code": 1001, "message": "probes cannot be null" },
+    { "code": 1002, "message": "invalid parameter or weights" }
   ],
   "examples": [
     {
@@ -68,9 +74,9 @@
       "output": { "segments": [ { "start": 100, "end": 500, "logRatio": 0.0, "copyNumber": 2, "probeCount": 5 } ] }
     },
     {
-      "name": "Too few probes",
+      "name": "Short chromosome",
       "input": { "probes": [ { "chromosome": "chr1", "position": 100, "logRatio": 0.0, "baf": 0.5 } ] },
-      "output": { "segments": [] }
+      "output": { "segments": [ { "start": 100, "end": 100, "logRatio": 0.0, "copyNumber": 2, "probeCount": 1 } ] }
     }
   ]
 }
