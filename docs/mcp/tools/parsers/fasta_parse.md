@@ -14,7 +14,7 @@ Parse FASTA format content into sequence entries.
 
 ## Description
 
-Parses FASTA format string into individual sequence entries. Each entry includes the sequence ID (first word of header), optional description (rest of header), the DNA sequence, and its length. FASTA is the most common format for biological sequences.
+Parses FASTA format string into individual sequence entries. Each entry includes the sequence ID (first word of header), optional description (rest of header), the DNA sequence, and its length. FASTA is the most common format for biological sequences. A title line without sequence lines is returned with an empty sequence (as Biopython).
 
 ## Core Documentation Reference
 

@@ -70,7 +70,7 @@ Genotype notation preserved from the current document is:[1]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` or `ParseFileWithHeader(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` or `ParseFileWithHeader(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `[Parse] content` | `string` | required | VCF text passed to `Parse(...)` | Null or empty input yields no records |
 | `[ParseWithHeader] content` | `string` | required | VCF text passed to `ParseWithHeader(...)` | Null input throws; empty content yields a default header and no records |
 | `records` | `IEnumerable<VcfRecord>` | required | Parsed records used by filters and statistics helpers | Enumeration may be traversed multiple times |

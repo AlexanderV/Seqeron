@@ -66,4 +66,25 @@ public class DiversityStatisticsTests
             Assert.That(stats.HeterozygosityExpected, Is.EqualTo(1.0 / 9.0).Within(1e-4));
         });
     }
+
+    [Test]
+    public void DiversityStatistics_AvailableCase_MatchesPixy()
+    {
+        // pixy 2.2.6 on the same haploid calls.
+        var sequences = new[] { "ACGTACGTAC", "ACGTACGTAC", "ACGAACNTAC", "ATGAACGTNC", "ATNAAGGTNC", "NTGAAGGTNN" };
+
+        var stats = PopulationTools.DiversityStatistics(sequences, "available_case");
+        var pi = PopulationTools.NucleotideDiversity(sequences, "Available-Case");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.MissingData, Is.EqualTo("available_case"));
+            Assert.That(stats.NucleotideDiversity, Is.EqualTo(0.211864406779661).Within(1e-14));
+            Assert.That(stats.WattersonTheta, Is.EqualTo(0.13138686131386862).Within(1e-14));
+            Assert.That(stats.TajimasD, Is.EqualTo(1.5412763306915866).Within(1e-12));
+            Assert.That(stats.TotalComparisons, Is.EqualTo(118));
+            Assert.That(pi.Pi, Is.EqualTo(0.211864406779661).Within(1e-14));
+            Assert.Throws<ArgumentException>(() => PopulationTools.DiversityStatistics(sequences, "pairwise"));
+        });
+    }
 }

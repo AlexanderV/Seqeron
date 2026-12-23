@@ -30,19 +30,30 @@ public class EpigeneticsAnalyzer_HistoneAnnotation_Tests
     [Test]
     public void SingleMarkLabel_K9me3_IsHeterochromatin_WhereModelIsNearTieZnfRpts()
     {
-        Assert.That(One("H3K9me3", 0.9), Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(EpigeneticsAnalyzer.AnnotateHistoneModifications(new[] { (0, 1, "H3K9me3", 0.9) },
+            method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable).Single().PredictedState, Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(One("H3K9me3", 0.9), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 argmax");
         Assert.That(EpigeneticsAnalyzer.PredictRoadmapChromatinState(0, 0, 0, 0, 0, 0.9).State, Is.EqualTo(ChromatinState.ZnfRepeats));
     }
 
     // A NaN signal is not a present mark (previously `signal < threshold` was false for NaN, so NaN counted as present).
     [TestCase("H3K4me3")]
     [TestCase("H3K27me3")]
-    [TestCase("H3K9ac")]
     public void NaNSignal_IsAbsent(string mark)
     {
         Assert.That(One(mark, double.NaN), Is.EqualTo(ChromatinState.LowSignal));
         Assert.That(One(mark, double.NegativeInfinity), Is.EqualTo(ChromatinState.LowSignal));
         Assert.That(One(mark, double.PositiveInfinity), Is.Not.EqualTo(ChromatinState.LowSignal));
+    }
+
+    // Legacy single-mark table (H3K9ac → active promoter, Wang 2008): NaN is absent there too. (Under the Roadmap models H3K9ac is not a model mark.)
+    [Test]
+    public void NaNSignal_IsAbsent_InLegacyTable_ForH3K9ac()
+    {
+        ChromatinState Legacy(double signal) => EpigeneticsAnalyzer.AnnotateHistoneModifications(new[] { (0, 1, "H3K9ac", signal) },
+            method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable).Single().PredictedState;
+        Assert.That(Legacy(double.NaN), Is.EqualTo(ChromatinState.LowSignal));
+        Assert.That(Legacy(double.PositiveInfinity), Is.EqualTo(ChromatinState.ActivePromoter));
     }
 
     [Test]

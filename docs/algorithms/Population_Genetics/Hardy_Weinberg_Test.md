@@ -7,7 +7,7 @@
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-HW-001 |
 | Related Projects | N/A |
-| Implementation Status | Complete (biallelic autosomal) |
+| Implementation Status | Complete (biallelic autosomal and X; multi-allelic) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -63,6 +63,26 @@ P(h) = \frac{n!}{n_{rr}!\,h!\,n_{cc}!}\cdot\frac{2^{h}\,n_A!\,n_B!}{(2n)!},\qqua
 $$
 
 with the recursion `P(h+2) = P(h) · 4·n_rr·n_cc / ((h+2)(h+1))`. The exact p-value is the sum of all `P(h)` not larger than `P(h_obs)`.[6] The mid-p value subtracts half of `P(h_obs)` (Graffelman & Moreno 2013);[10] when several configurations tie with the observed one, half of each tied probability is subtracted, the convention of PLINK 1.9.[11] With no observations the value is 1 (mid-p 0.5), and for a monomorphic sample 1 (mid-p 0.5), as PLINK prints.[11]
+
+### 2.2.2 X-chromosomal markers
+
+For a biallelic X marker males are hemizygous: `m_A`, `m_B` males and `f_AA`, `f_AB`, `f_BB` females, `n_t = n_m + 2 n_f` alleles. Under HWE in females and equal allele frequencies in the sexes, conditional on `n_A`, `n_m`, `n_f` (Graffelman & Weir 2016):[12]
+
+$$
+P(m_A, f_{AB}) = \frac{n_A!\,n_B!\,n_m!\,n_f!\,2^{f_{AB}}}{m_A!\,m_B!\,f_{AA}!\,f_{AB}!\,f_{BB}!\,n_t!}
+$$
+
+The exact p-value is the total probability of the tables no more probable than the observed one; mid-p subtracts half of the observed table's probability. Without males the density is the autosomal one. The chi-square test compares the five observed counts with `n_m p_A, n_m p_B, n_f p_A^2, 2 n_f p_A p_B, n_f p_B^2`, `p_A = n_A / n_t`, on 2 degrees of freedom (`φ` estimated).[12] A difference in allele frequency between the sexes rejects the null hypothesis as much as a departure from HW proportions in females.
+
+### 2.2.3 Multi-allelic markers
+
+Conditional on the allele counts `n_a` of `N` diploid genotypes, a genotype table `{n_ij}` with `H` heterozygotes has probability[13]
+
+$$
+P(\{n_{ij}\}) = \frac{N!\,\prod_a n_a!\,2^{H}}{\prod_{i\le j} n_{ij}!\,(2N)!}
+$$
+
+and the exact p-value is the total probability of the tables no more probable than the observed one (mid-p subtracts half of the observed probability). `Exact` enumerates all tables with these allele counts; `MonteCarlo` draws random pairings of the alleles and reports the fraction of replicates no more probable than the observed table (the conventional Monte Carlo method of Guo and Thompson 1992, with standard error `sqrt(p(1-p)/R)`; it can be 0).[14] For an X marker, male allele vectors are enumerated as well and the density becomes `n_m! n_f! prod n_a! 2^H / (prod m_a! prod f_ij! (n_m + 2 n_f)!)`, the multi-allelic form of 2.2.2. The reported chi-square uses `k(k-1)/2` degrees of freedom, or `k(k+1)/2 - 1` with both sexes.
 
 ### 2.3 Modeling Assumptions
 
@@ -154,6 +174,8 @@ The repository exposes the more general p-value form of the same decision rule b
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `TestHardyWeinberg` (chi-square) | `O(1)` | `O(1)` | |
+| `TestHardyWeinbergMultiallelic` | exact: number of tables; Monte Carlo: `O(R n)` | `O(n)` | |
+| `TestHardyWeinbergXLinked` | proportional to the tables with non-negligible probability | `O(1)` | |
 | `TestHardyWeinberg` (exact / mid-p) | at most `O(min(n_A, n_B))`, about `O(sqrt(n))` for large samples | `O(1)` | Terms are followed from the mode until they underflow. |
 
 ## 5. Implementation Notes
@@ -178,10 +200,12 @@ The repository exposes the more general p-value form of the same decision rule b
 - Expected counts `p^2 n`, `2pqn`, and `q^2 n` under Hardy-Weinberg equilibrium.[1][2][5][9]
 - Chi-square goodness-of-fit testing (no continuity correction) and p-value-based decision.[3][5]
 - The exact test of Wigginton, Cutler and Abecasis (2005) and its mid-p variant for biallelic autosomal genotype counts.[6][10][11]
+- `TestHardyWeinbergMultiallelic`: exact enumeration and Monte Carlo tests for any number of alleles, autosomal or X (MCP `hardy_weinberg_multiallelic_test`); ties use a relative 1e-7.[13][14]
+- `TestHardyWeinbergXLinked`: the exact (and mid-p) and chi-square tests of Graffelman and Weir (2016) for biallelic X markers (MCP `hardy_weinberg_x_test`). The joint distribution is walked from its mode with exact neighbour ratios; terms below 1e-18 of the observed probability are omitted, ties use a relative 1e-9.[12]
 
 **Not implemented:**
 
-- The X-chromosome exact test (Graffelman & Weir 2016), which needs male hemizygote counts, and multi-allelic HWE tests.
+- Exact-test shortcuts for very large tables (network algorithm, Aoki 2003; Markov chain of Guo and Thompson). Beyond `maxTables` (default 2e7, about 3 s) the conventional Monte Carlo method is the route.
 
 ### 5.4 Deviations and Assumptions
 
@@ -222,3 +246,6 @@ The repository tests preserve Ford's scarlet tiger moth example from the HWE ref
 9. [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 10. Graffelman, J., and V. Moreno. 2013. The mid p-value in exact tests for Hardy-Weinberg equilibrium. Stat Appl Genet Mol Biol 12(4):433-448.
 11. PLINK 1.9 `--hardy` (`SNPHWE2` in `1.9/plink_stats.c`, chrchang/plink-ng).
+12. Graffelman, J., and B. S. Weir. 2016. Testing for Hardy-Weinberg equilibrium at biallelic genetic markers on the X chromosome. Heredity 116:558-568 (PMC4868269).
+13. Louis, E. J., and E. R. Dempster. 1987. An exact test for Hardy-Weinberg and multiple alleles. Biometrics 43(4):805-811.
+14. Guo, S. W., and E. A. Thompson. 1992. Performing the exact test of Hardy-Weinberg proportion for multiple alleles. Biometrics 48(2):361-372.
