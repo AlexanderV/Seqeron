@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "learn_chromatin_model",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.LearnChromHmmModel",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128",
+  "description": "Learn a ChromHMM chromatin-state model from binarized marks (ChromHMM v1.28 LearnModel, Ernst & Kellis 2012).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "description": "sequences x bins x marks, 0/1/2 (2 = missing)"
+      },
+      "markNames": {
+        "type": "array",
+        "description": "Mark names in column order"
+      },
+      "numStates": {
+        "type": "integer",
+        "description": "Number of states"
+      },
+      "initialization": {
+        "type": "string",
+        "description": "information (default), random, load"
+      },
+      "initialModel": {
+        "type": "string",
+        "description": "Model file text for load"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "-s (999)"
+      },
+      "maxIterations": {
+        "type": "integer",
+        "description": "-r (200)"
+      },
+      "convergenceDifference": {
+        "type": "number",
+        "description": "-d (0.001; negative disables)"
+      },
+      "standardEm": {
+        "type": "boolean",
+        "description": "-p: one M-step per pass"
+      },
+      "pseudocounts": {
+        "type": "boolean",
+        "description": "-pseudo"
+      },
+      "stateOrdering": {
+        "type": "string",
+        "description": "emission (default), transition, fixed"
+      },
+      "informationSmoothing": {
+        "type": "number",
+        "description": "-h (0.02)"
+      },
+      "zeroTransitionPower": {
+        "type": "integer",
+        "description": "-z (8)"
+      }
+    },
+    "required": [
+      "sequences",
+      "markNames",
+      "numStates"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "description": "ChromHMM model file text"
+      },
+      "marks": {
+        "type": "array",
+        "description": "Mark names"
+      },
+      "emissions": {
+        "type": "array",
+        "description": "[state][mark] P(present)"
+      },
+      "transitions": {
+        "type": "array",
+        "description": "[from][to]"
+      },
+      "logLikelihood": {
+        "type": "number",
+        "description": "Estimated log-likelihood"
+      },
+      "iterations": {
+        "type": "integer",
+        "description": "Passes"
+      },
+      "markDisplayOrder": {
+        "type": "array",
+        "description": "ChromHMM's correlation ordering of the marks"
+      }
+    },
+    "required": [
+      "model",
+      "marks",
+      "emissions",
+      "transitions",
+      "logLikelihood",
+      "iterations",
+      "markDisplayOrder"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Empty input, ragged bins, mark count mismatch, unknown option value or missing initial model (ArgumentException)"
+    },
+    {
+      "code": 1002,
+      "message": "The information initialisation cannot support numStates states, or training degenerated (InvalidOperationException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "sequences": [
+          [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        ],
+        "markNames": [
+          "H3K4me3",
+          "H3K36me3"
+        ],
+        "numStates": 2
+      }
+    }
+  ]
+}

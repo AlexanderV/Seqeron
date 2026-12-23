@@ -169,6 +169,9 @@
 | `call_variants` | Annotation | `VariantCaller.CallVariants` | [doc](../../../../docs/mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | Annotation | `VariantCaller.CallVariantsFromAlignment` | [doc](../../../../docs/mcp/tools/annotation/call_variants_from_alignment.md) |
 | `can_pair` | Annotation | `MiRnaAnalyzer.CanPair` | [doc](../../../../docs/mcp/tools/annotation/can_pair.md) |
+| `chromatin_browser_bed` | Annotation | `EpigeneticsAnalyzer.ToBrowserDenseBed` | [doc](../../../../docs/mcp/tools/annotation/chromatin_browser_bed.md) |
+| `chromatin_neighborhood_enrichment` | Annotation | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | [doc](../../../../docs/mcp/tools/annotation/chromatin_neighborhood_enrichment.md) |
+| `chromatin_overlap_enrichment` | Annotation | `EpigeneticsAnalyzer.OverlapEnrichment` | [doc](../../../../docs/mcp/tools/annotation/chromatin_overlap_enrichment.md) |
 | `classify_mutation` | Annotation | `VariantCaller.ClassifyMutation` | [doc](../../../../docs/mcp/tools/annotation/classify_mutation.md) |
 | `classify_pre_mirna` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRna` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna.md) |
 | `classify_pre_mirna_mipred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMiPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_mipred.md) |
@@ -180,6 +183,7 @@
 | `cluster_split_reads` | Annotation | `StructuralVariantAnalyzer.ClusterSplitReads` | [doc](../../../../docs/mcp/tools/annotation/cluster_split_reads.md) |
 | `coding_potential` | Annotation | `GenomeAnnotator.CalculateCodingPotential` | [doc](../../../../docs/mcp/tools/annotation/coding_potential.md) |
 | `codon_usage` | Annotation | `GenomeAnnotator.GetCodonUsage` | [doc](../../../../docs/mcp/tools/annotation/codon_usage.md) |
+| `compare_chromatin_models` | Annotation | `EpigeneticsAnalyzer.CompareModels` | [doc](../../../../docs/mcp/tools/annotation/compare_chromatin_models.md) |
 | `compare_seed_regions` | Annotation | `MiRnaAnalyzer.CompareSeedRegions` | [doc](../../../../docs/mcp/tools/annotation/compare_seed_regions.md) |
 | `compute_branch_length_score` | Annotation | `MiRnaAnalyzer.ComputeBranchLengthScore` | [doc](../../../../docs/mcp/tools/annotation/compute_branch_length_score.md) |
 | `compute_mipred_features` | Annotation | `MiRnaAnalyzer.ComputeMiPredFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_mipred_features.md) |
@@ -243,6 +247,7 @@
 | `is_conserved_by_branch_length` | Annotation | `MiRnaAnalyzer.IsConservedByBranchLength` | [doc](../../../../docs/mcp/tools/annotation/is_conserved_by_branch_length.md) |
 | `is_within_coding_region` | Annotation | `SpliceSitePredictor.IsWithinCodingRegion` | [doc](../../../../docs/mcp/tools/annotation/is_within_coding_region.md) |
 | `is_wobble_pair` | Annotation | `MiRnaAnalyzer.IsWobblePair` | [doc](../../../../docs/mcp/tools/annotation/is_wobble_pair.md) |
+| `learn_chromatin_model` | Annotation | `EpigeneticsAnalyzer.LearnChromHmmModel` | [doc](../../../../docs/mcp/tools/annotation/learn_chromatin_model.md) |
 | `log2_transform` | Annotation | `TranscriptomeAnalyzer.Log2Transform` | [doc](../../../../docs/mcp/tools/annotation/log2_transform.md) |
 | `longest_orfs_per_frame` | Annotation | `GenomeAnnotator.FindLongestOrfsPerFrame` | [doc](../../../../docs/mcp/tools/annotation/longest_orfs_per_frame.md) |
 | `maxent_score` | Annotation | `SpliceSitePredictor.CalculateMaxEntScore` | [doc](../../../../docs/mcp/tools/annotation/maxent_score.md) |
@@ -268,6 +273,7 @@
 | `predict_tf_binding_change` | Annotation | `VariantAnnotator.PredictTfBindingChange` | [doc](../../../../docs/mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | Annotation | `VariantCaller.PredictEffect` | [doc](../../../../docs/mcp/tools/annotation/predict_variant_effect.md) |
 | `quantile_normalize` | Annotation | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../../../docs/mcp/tools/annotation/quantile_normalize.md) |
+| `reorder_chromatin_model` | Annotation | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | [doc](../../../../docs/mcp/tools/annotation/reorder_chromatin_model.md) |
 | `rna_reverse_complement` | Annotation | `MiRnaAnalyzer.GetReverseComplement` | [doc](../../../../docs/mcp/tools/annotation/rna_reverse_complement.md) |
 | `rnaseq_quality_metrics` | Annotation | `TranscriptomeAnalyzer.CalculateQualityMetrics` | [doc](../../../../docs/mcp/tools/annotation/rnaseq_quality_metrics.md) |
 | `score_pre_mirna_features` | Annotation | `MiRnaAnalyzer.ScorePreMiRnaFeatures` | [doc](../../../../docs/mcp/tools/annotation/score_pre_mirna_features.md) |
