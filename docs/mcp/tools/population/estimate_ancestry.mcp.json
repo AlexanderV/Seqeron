@@ -124,6 +124,24 @@
         "exclusiveMinimum": 0,
         "exclusiveMaximum": 1,
         "default": 0.1
+      },
+      "haploid": {
+        "type": "string",
+        "description": "Haploid genotypes (ADMIXTURE --haploid): \"*\" or \"sex:chromosomes\" with sex male, female or * and chromosomes * or a comma-separated list, e.g. \"male:23,24\". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid."
+      },
+      "sexes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female."
+      },
+      "snpChromosomes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions."
       }
     },
     "required": [
@@ -183,7 +201,8 @@
     "Reference frequency outside [0,1], panels of different length or duplicate populationId",
     "An individual with no informative genotype",
     "maxIterations or tolerance negative; unknown algorithm",
-    "bootstrapReplicates of 1 or negative, algorithm em with bootstrap, neither block size nor positions, block size not smaller than the SNP count, or (with bootstrap) a genotype count differing from the panels"
+    "bootstrapReplicates of 1 or negative, algorithm em with bootstrap, neither block size nor positions, block size not smaller than the SNP count, or (with bootstrap) a genotype count differing from the panels",
+    "an invalid haploid specification, missing sexes or chromosomes it needs, or a heterozygous haploid genotype"
   ],
   "examples": [
     {

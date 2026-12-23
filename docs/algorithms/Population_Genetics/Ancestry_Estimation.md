@@ -81,6 +81,17 @@ The non-missing genotypes are partitioned at random into v (default 5) roughly e
 
 Maximize L(Q,F) − λ Σ_ik ln(1 + q_ik/ε) / ln(1 + 1/ε) [2][3, §2.12], an approximate ℓ0 penalty that drives small coefficients to zero; ε ∈ (0,1) (default 0.1, the value ADMIXTURE 1.3.0 applies when `-e` is omitted). Each q update replaces the concave penalty by its tangent at the current q (reweighted ℓ1, the reference the paper cites for the penalty), solves the same quadratic programme and accepts only an increase of the penalized objective. The objective is not concave: the result is a local maximum. Block relaxation only (ADMIXTURE 1.3.0: "Penalized EM algorithm not implemented").
 
+### 2.10 Haploid genotypes (`--haploid`)
+
+`AncestryHaploidy(Specification, Sexes, SnpChromosomes)` takes the `--haploid` argument [3, §2.13]: `*`, or `sex:chromosomes` with sex `male`, `female` or `*` and chromosomes `*` or a comma-separated list (`male:23,24`). It is accepted by `EstimateAncestry`, `EstimateAncestryBootstrap` (parameter `haploidy`) and by the unsupervised, supervised and cross-validation entry points (`UnsupervisedAncestryOptions.Haploidy`). A hemizygous genotype is coded as homozygous (0 or 2); a heterozygote in a haploid cell is an error. A haploid genotype is one allele, so it carries weight w = 1/2 in Eq. 2 (ln p or ln(1−p)) and hence in the EM sums (denominator = number of alleles), the gradients and Hessians of both blocks and the bootstrap replicates; the penalty is not weighted. The manual gives only the syntax and coding; the weight was established against the ADMIXTURE 1.3.0 binary (log-likelihood equal to 6 decimals in projection; Evidence).
+
+Two differences from the binary, both on the side of the manual and of the model:
+
+- A sex of `*` covers every individual. The 1.3.0 binary leaves individuals of unknown sex (.fam code 0) diploid even for `--haploid="*"`, although the manual calls this "All data is haploid".
+- In cross-validation the residual of a haploid genotype is the binomial deviance of one allele, w·d(n, μ̂). The binary reports `CV error = 0.00000` when all data are haploid, so it cannot choose K there.
+
+The binary accepts some malformed specifications silently (`male:1;female:2`); here they are rejected. Chromosome names are compared as text (ADMIXTURE requires numbers). Only one `sex:chromosomes` rule can be given, as in ADMIXTURE.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -162,7 +173,7 @@ Genotypes are indexed parallel to the reference allele-frequency vectors. Empty 
 
 **Also implemented:** `--supervised` (§2.7), `--cv` (§2.8), `-l`/`-e` (§2.9).
 
-**Not implemented:** ADMIXTURE's `--haploid` option (§2.13 of [3]; hemizygous genotypes treated as single draws).
+**Haploid data (`--haploid`):** see §2.10.
 
 ### 5.4 Deviations and Assumptions
 
