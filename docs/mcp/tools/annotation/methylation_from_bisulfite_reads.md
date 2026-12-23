@@ -27,14 +27,24 @@ See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_b
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `chromosomes` | array | Yes | Reference chromosomes (unique names) |
-| `reads` | array | Yes | Single-end reads (name, sequence, optional Phred+33 qualities) |
-| `library` | string | No (default Directional) | Directional, NonDirectional or Pbat |
-| `contexts` | array | No | CpG, CHG and/or CHH; default ["CpG"] |
-| `scoreMinIntercept` | number | No (default 0) | Bismark --score_min intercept |
-| `scoreMinSlope` | number | No (default -0.2) | Bismark --score_min slope |
-| `ignoreFivePrime` | integer | No (default 0) | Bases ignored at the 5' end of every read |
-| `ignoreThreePrime` | integer | No (default 0) | Bases ignored at the 3' end of every read |
-| `minBaseQuality` | integer | No (default 0) | Skip calls of bases with Phred quality below this value (needs qualities) |
+| `reads` | array | Yes | Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64) |
+| `library` | string | No (default Directional) | Library: Directional (default), NonDirectional or Pbat |
+| `contexts` | array | No | Contexts to report: any of CpG, CHG, CHH (case-insensitive); default ["CpG"] |
+| `scoreMinIntercept` | number | No | Bismark --score_min intercept; default 0 end-to-end, 20 local |
+| `scoreMinSlope` | number | No | Bismark --score_min slope; default -0.2 end-to-end, 8 local |
+| `ignoreFivePrime` | integer | No (default 0) | Bases ignored at the 5' end of every read (Bismark --ignore); default 0 |
+| `ignoreThreePrime` | integer | No (default 0) | Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0 |
+| `minBaseQuality` | integer | No (default 0) | Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off |
+| `local` | boolean | No (default false) | Bismark --local |
+| `phred64` | boolean | No (default false) | Bismark --phred64-quals |
+| `seedLength` | integer | No | Bismark -L; default 22 / 20 local |
+| `seedMismatches` | integer | No (default 0) | Bismark -N; default 0 |
+| `maxDpFailures` | integer | No (default 15) | Bismark -D; default 15 |
+| `reseeds` | integer | No (default 2) | Bismark -R; default 2 |
+| `readGapOpen` | integer | No (default 5) | Bismark --rdg open; default 5 |
+| `readGapExtend` | integer | No (default 3) | Bismark --rdg extend; default 3 |
+| `referenceGapOpen` | integer | No (default 5) | Bismark --rfg open; default 5 |
+| `referenceGapExtend` | integer | No (default 3) | Bismark --rfg extend; default 3 |
 
 ## Output Schema
 

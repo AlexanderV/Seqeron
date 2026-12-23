@@ -593,37 +593,64 @@ public partial class AnnotationTools
 
     /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
     [McpServerTool(Name = "align_bisulfite_reads", Title = "Epigenetics — Align Bisulfite Reads (Bismark)", ReadOnly = true)]
-    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned end-to-end with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score and Bismark MAPQ, plus the mapping-report counts. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
+    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
     public static AlignBisulfiteReadsResult AlignBisulfiteReads(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
-        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)")] IReadOnlyList<BisulfiteReadInputDto> reads,
         [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
-        [Description("Bismark --score_min intercept of L,intercept,slope; default 0")] double scoreMinIntercept = 0.0,
-        [Description("Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)")] double scoreMinSlope = -0.2)
+        [Description("Bismark --score_min intercept (L,intercept,slope end-to-end; G,intercept,slope local); default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end (minimum score -0.2 x read length), 8 local (20 + 8 ln length)")] double? scoreMinSlope = null,
+        [Description("Bismark --local: soft-clipped local alignment")] bool local = false,
+        [Description("Bismark --phred64-quals: the qualities are Phred+64")] bool phred64 = false,
+        [Description("Bismark -L: seed length 1..32; default 22 (end-to-end) / 20 (local)")] int? seedLength = null,
+        [Description("Bismark -N: seed mismatches 0 or 1; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D: consecutive seed extension failures; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R: re-seeding rounds; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open: read gap open penalty; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open: reference gap open penalty; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Return the --ambig_bam record (Bowtie 2 line) of reads ambiguous within one instance")] bool includeAmbiguousRecords = false,
+        [Description("Bismark --un: route unaligned (and, without writeAmbiguous, ambiguous) reads to the unmapped list")] bool writeUnmapped = false,
+        [Description("Bismark --ambiguous: route ambiguous reads to the ambiguous list")] bool writeAmbiguous = false)
     {
         var genome = ToGenome(chromosomes);
-        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
+        var routing = EpigeneticsAnalyzer.RouteBisulfiteAlignments(alignments, writeUnmapped, writeAmbiguous);
         return new AlignBisulfiteReadsResult(
             alignments.Select(a => new BisulfiteAlignmentDto(
                 a.ReadName, a.Status.ToString(), a.Chromosome,
                 a.Strand is null ? null : a.Position, a.Strand is null ? null : a.ReferenceEnd,
-                a.Strand?.ToString(), a.Cigar, a.Strand is null ? null : a.Score, a.SecondBestScore, a.Strand is null ? null : a.Mapq)).ToList(),
-            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+                a.Strand?.ToString(), a.Cigar, a.Strand is null ? null : a.Score, a.SecondBestScore, a.Strand is null ? null : a.Mapq,
+                a.NonBisulfiteMismatches, includeAmbiguousRecords ? ToDto(a.FirstAmbiguousAlignment) : null)).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)),
+            ToRoutingDto(routing, alignments.Select(a => a.ReadName).ToList()));
     }
 
     /// <summary>Bismark chain: align bisulfite reads, then call methylation.</summary>
     [McpServerTool(Name = "methylation_from_bisulfite_reads", Title = "Epigenetics — Methylation From Unaligned Bisulfite Reads (Bismark)", ReadOnly = true)]
-    [Description("The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do.")]
+    [Description("The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The alignment options of align_bisulfite_reads (local, phred64, -L -N -D -R, gap penalties) apply.")]
     public static MethylationFromBisulfiteReadsResult MethylationFromBisulfiteReads(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
-        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)")] IReadOnlyList<BisulfiteReadInputDto> reads,
         [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
         [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
-        [Description("Bismark --score_min intercept; default 0")] double scoreMinIntercept = 0.0,
-        [Description("Bismark --score_min slope; default -0.2")] double scoreMinSlope = -0.2,
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
         [Description("Bases ignored at the 5' end of every read (Bismark --ignore); default 0")] int ignoreFivePrime = 0,
         [Description("Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0")] int ignoreThreePrime = 0,
-        [Description("Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off")] int minBaseQuality = 0)
+        [Description("Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off")] int minBaseQuality = 0,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
     {
         var genome = ToGenome(chromosomes);
         var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
@@ -634,11 +661,106 @@ public partial class AnnotationTools
             MinBaseQuality = minBaseQuality,
         };
 
-        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
         var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteAlignments(genome, alignments, contextSet, options);
         return new MethylationFromBisulfiteReadsResult(
             sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
             ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+    }
+
+    /// <summary>Align bisulfite read pairs to a reference (Bismark paired-end).</summary>
+    [McpServerTool(Name = "align_bisulfite_read_pairs", Title = "Epigenetics — Align Bisulfite Read Pairs (Bismark -1/-2)", ReadOnly = true)]
+    [Description("Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The index is rebuilt per pair and instance, so keep the reference to a few hundred kb.")]
+    public static AlignBisulfiteReadPairsResult AlignBisulfiteReadPairs(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Read pairs (name, mate 1 and mate 2 sequences in sequencing orientation, optional qualities)")] IReadOnlyList<BisulfitePairInputDto> pairs,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -I / --minins: minimum fragment length; default 0")] int minFragmentLength = 0,
+        [Description("Bismark -X / --maxins: maximum fragment length; default 500 (must stay below the 1000 N spacer between chromosomes)")] int maxFragmentLength = 500,
+        [Description("Bismark --no_dovetail turns this off: a mate may extend past the start of the other; default true")] bool dovetail = true,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Return the --ambig_bam records of pairs ambiguous within one instance")] bool includeAmbiguousRecords = false,
+        [Description("Bismark --un")] bool writeUnmapped = false,
+        [Description("Bismark --ambiguous")] bool writeAmbiguous = false)
+    {
+        var genome = ToGenome(chromosomes);
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
+            minFragmentLength, maxFragmentLength, dovetail));
+        var routing = EpigeneticsAnalyzer.RouteBisulfitePairAlignments(alignments, writeUnmapped, writeAmbiguous);
+        return new AlignBisulfiteReadPairsResult(
+            alignments.Select(a =>
+            {
+                bool placed = a.Strand is not null;
+                return new BisulfitePairAlignmentDto(
+                    a.PairName, a.Status.ToString(), a.Chromosome, placed ? a.Position1 : null, placed ? a.Position2 : null, placed ? a.ReferenceEnd1 : null, placed ? a.ReferenceEnd2 : null,
+                    a.Strand?.ToString(), a.Cigar1, a.Cigar2, placed ? a.Score1 : null, placed ? a.Score2 : null, placed ? a.ScoreSum : null, a.SecondBestScoreSum, placed ? a.Mapq : null,
+                    a.NonBisulfiteMismatches1, a.NonBisulfiteMismatches2, includeAmbiguousRecords ? ToDto(a.FirstAmbiguousAlignment) : null);
+            }).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfitePairAlignments(alignments)),
+            ToRoutingDto(routing, alignments.Select(a => a.PairName).ToList()));
+    }
+
+    /// <summary>Bismark chain for pairs: align bisulfite read pairs, then call methylation (bismark_methylation_extractor -p).</summary>
+    [McpServerTool(Name = "methylation_from_bisulfite_read_pairs", Title = "Epigenetics — Methylation From Unaligned Bisulfite Read Pairs (Bismark)", ReadOnly = true)]
+    [Description("The Bismark chain for paired-end reads: align_bisulfite_read_pairs, then the methylation extractor in paired mode on the uniquely aligned pairs (per-cytosine calls per chromosome; the overlap of the mates is counted once unless includeOverlap, as bismark_methylation_extractor -p; gapped mates included, 0 differences from the real extractor on 359 pairs; per-mate 5'/3' trimming and a base-quality filter). The alignment options of align_bisulfite_read_pairs apply.")]
+    public static MethylationFromBisulfiteReadsResult MethylationFromBisulfiteReadPairs(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Read pairs (name, mate 1 and mate 2 sequences, optional qualities)")] IReadOnlyList<BisulfitePairInputDto> pairs,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Contexts to report: any of CpG, CHG, CHH; default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
+        [Description("Bases ignored at the 5' end of mate 1 (--ignore); default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end of mate 1 (--ignore_3prime); default 0")] int ignoreThreePrime = 0,
+        [Description("Bases ignored at the 5' end of mate 2 (--ignore_r2); default 0")] int ignoreFivePrimeRead2 = 0,
+        [Description("Bases ignored at the 3' end of mate 2 (--ignore_3prime_r2); default 0")] int ignoreThreePrimeRead2 = 0,
+        [Description("Count the bases of the overlap of the mates twice (--include_overlap); default false")] bool includeOverlap = false,
+        [Description("Skip calls of bases with Phred quality below this value; default 0 = off")] int minBaseQuality = 0,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -I; default 0")] int minFragmentLength = 0,
+        [Description("Bismark -X; default 500")] int maxFragmentLength = 500,
+        [Description("Dovetail pairs allowed (Bismark default); false = --no_dovetail")] bool dovetail = true,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
+    {
+        var genome = ToGenome(chromosomes);
+        var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
+        {
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+            IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+            IncludeOverlap = includeOverlap,
+            MinBaseQuality = minBaseQuality,
+        };
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
+            minFragmentLength, maxFragmentLength, dovetail));
+        var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairAlignments(genome, alignments, contextSet, options);
+        return new MethylationFromBisulfiteReadsResult(
+            sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfitePairAlignments(alignments)));
     }
 
     private static EpigeneticsAnalyzer.BisulfiteGenome ToGenome(IReadOnlyList<BisulfiteChromosomeDto> chromosomes)
@@ -654,9 +776,17 @@ public partial class AnnotationTools
         return reads.Select(r => new EpigeneticsAnalyzer.BisulfiteReadInput(r.Name, r.Sequence, r.Qualities)).ToList();
     }
 
-    private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(string library, double intercept, double slope)
+    private static List<EpigeneticsAnalyzer.BisulfitePairInput> ToPairInputs(IReadOnlyList<BisulfitePairInputDto> pairs)
     {
-        if (double.IsNaN(intercept) || double.IsInfinity(intercept) || double.IsNaN(slope) || double.IsInfinity(slope))
+        ArgumentNullException.ThrowIfNull(pairs);
+        return pairs.Select(p => new EpigeneticsAnalyzer.BisulfitePairInput(p.Name, p.Sequence1, p.Sequence2, p.Qualities1, p.Qualities2)).ToList();
+    }
+
+    private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(
+        string library, double? intercept, double? slope, bool local, bool phred64, int? seedLength, int seedMismatches, int maxDpFailures, int reseeds,
+        int readGapOpen, int readGapExtend, int referenceGapOpen, int referenceGapExtend, int minFragmentLength = 0, int maxFragmentLength = 500, bool dovetail = true)
+    {
+        if (intercept is { } i && !double.IsFinite(i) || slope is { } s && !double.IsFinite(s))
             throw new ArgumentException("The score_min intercept and slope must be finite numbers", nameof(intercept));
         return new EpigeneticsAnalyzer.BisulfiteAlignmentOptions
         {
@@ -664,9 +794,46 @@ public partial class AnnotationTools
                 ("Directional", EpigeneticsAnalyzer.BisulfiteLibrary.Directional),
                 ("NonDirectional", EpigeneticsAnalyzer.BisulfiteLibrary.NonDirectional),
                 ("Pbat", EpigeneticsAnalyzer.BisulfiteLibrary.Pbat)),
-            ScoreMin = new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('L', intercept, slope),
+            Local = local,
+            // Bismark's defaults for the mode: L,0,-0.2 end-to-end, G,20,8 local; either number may be overridden alone.
+            ScoreMin = ScoreMinFunction(local, intercept, slope),
+            QualityEncoding = phred64 ? EpigeneticsAnalyzer.BisulfiteQualityEncoding.Phred64 : EpigeneticsAnalyzer.BisulfiteQualityEncoding.Phred33,
+            Search = new Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions
+            {
+                SeedLength = seedLength,
+                SeedMismatches = seedMismatches,
+                FailStreak = maxDpFailures,
+                Rounds = reseeds,
+            },
+            ReadGap = (readGapOpen, readGapExtend),
+            ReferenceGap = (referenceGapOpen, referenceGapExtend),
+            MinFragmentLength = minFragmentLength,
+            MaxFragmentLength = maxFragmentLength,
+            Dovetail = dovetail,
         };
     }
+
+    private static Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction? ScoreMinFunction(bool local, double? intercept, double? slope)
+    {
+        if (intercept is null && slope is null)
+            return null;
+        return local
+            ? new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('G', intercept ?? 20, slope ?? 8)
+            : new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('L', intercept ?? 0, slope ?? -0.2);
+    }
+
+    private static BisulfiteAmbiguousRecordDto? ToDto(EpigeneticsAnalyzer.BisulfiteAmbiguousRecord? r)
+    {
+        if (r is null)
+            return null;
+        return new BisulfiteAmbiguousRecordDto(r.Chromosome, ToDto(r.Mate1), r.Mate2 is null ? null : ToDto(r.Mate2));
+    }
+
+    private static BisulfiteBowtieRecordDto ToDto(EpigeneticsAnalyzer.BisulfiteBowtieRecord r) =>
+        new(r.Flag, r.Position, r.Mapq, r.Cigar, r.TemplateLength, r.Sequence, r.Qualities, r.Score, r.SecondBestScore);
+
+    private static BisulfiteRoutingDto ToRoutingDto(EpigeneticsAnalyzer.BisulfiteReadRouting r, IReadOnlyList<string> names) =>
+        new(r.Unmapped.Select(i => names[i]).ToList(), r.Ambiguous.Select(i => names[i]).ToList());
 
     private static BisulfiteAlignmentReportDto ToReportDto(EpigeneticsAnalyzer.BisulfiteAlignmentReport r) =>
         new(r.Sequences, r.UniqueBest, r.Unaligned, r.Ambiguous, r.ContextUnavailable, r.PerStrand[0], r.PerStrand[1], r.PerStrand[2], r.PerStrand[3]);

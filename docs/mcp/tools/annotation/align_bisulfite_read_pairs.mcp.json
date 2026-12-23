@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_bisulfite_read_pairs",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReadPairs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L102",
+  "description": "Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The index is rebuilt per pair and instance, so keep the reference to a few hundred kb.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "description": "Reference chromosomes (unique names)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        }
+      },
+      "pairs": {
+        "description": "Read pairs (name, mate 1 and mate 2 sequences in sequencing orientation, optional qualities)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence1": {
+              "type": "string"
+            },
+            "sequence2": {
+              "type": "string"
+            },
+            "qualities1": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "qualities2": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "name",
+            "sequence1",
+            "sequence2"
+          ]
+        }
+      },
+      "library": {
+        "description": "Library: Directional (default), NonDirectional or Pbat",
+        "type": "string",
+        "default": "Directional"
+      },
+      "scoreMinIntercept": {
+        "description": "Bismark --score_min intercept; default 0 end-to-end, 20 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "scoreMinSlope": {
+        "description": "Bismark --score_min slope; default -0.2 end-to-end, 8 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "local": {
+        "description": "Bismark --local",
+        "type": "boolean",
+        "default": false
+      },
+      "phred64": {
+        "description": "Bismark --phred64-quals",
+        "type": "boolean",
+        "default": false
+      },
+      "minFragmentLength": {
+        "description": "Bismark -I / --minins: minimum fragment length; default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "maxFragmentLength": {
+        "description": "Bismark -X / --maxins: maximum fragment length; default 500 (must stay below the 1000 N spacer between chromosomes)",
+        "type": "integer",
+        "default": 500
+      },
+      "dovetail": {
+        "description": "Bismark --no_dovetail turns this off: a mate may extend past the start of the other; default true",
+        "type": "boolean",
+        "default": true
+      },
+      "seedLength": {
+        "description": "Bismark -L; default 22 / 20 local",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "seedMismatches": {
+        "description": "Bismark -N; default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "maxDpFailures": {
+        "description": "Bismark -D; default 15",
+        "type": "integer",
+        "default": 15
+      },
+      "reseeds": {
+        "description": "Bismark -R; default 2",
+        "type": "integer",
+        "default": 2
+      },
+      "readGapOpen": {
+        "description": "Bismark --rdg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "readGapExtend": {
+        "description": "Bismark --rdg extend; default 3",
+        "type": "integer",
+        "default": 3
+      },
+      "referenceGapOpen": {
+        "description": "Bismark --rfg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "referenceGapExtend": {
+        "description": "Bismark --rfg extend; default 3",
+        "type": "integer",
+        "default": 3
+      },
+      "includeAmbiguousRecords": {
+        "description": "Return the --ambig_bam records of pairs ambiguous within one instance",
+        "type": "boolean",
+        "default": false
+      },
+      "writeUnmapped": {
+        "description": "Bismark --un",
+        "type": "boolean",
+        "default": false
+      },
+      "writeAmbiguous": {
+        "description": "Bismark --ambiguous",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "chromosomes",
+      "pairs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pairName": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Unique",
+                "Unaligned",
+                "Ambiguous",
+                "ContextUnavailable"
+              ]
+            },
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "position1": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "0-based forward-strand start of mate 1"
+            },
+            "position2": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "0-based forward-strand start of mate 2"
+            },
+            "referenceEnd1": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "referenceEnd2": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "strand": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "OT",
+                "OB",
+                "CTOT",
+                "CTOB",
+                null
+              ]
+            },
+            "cigar1": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cigar2": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score1": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "score2": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "score": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Sum of the mates' alignment scores"
+            },
+            "secondBestScore": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Second-best sum"
+            },
+            "mapq": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "nonBisulfiteMismatches1": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "--non_bs_mm XA of mate 1"
+            },
+            "nonBisulfiteMismatches2": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "--non_bs_mm XB of mate 2"
+            },
+            "ambiguousRecord": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "--ambig_bam records (mate1, mate2) of a pair ambiguous within one instance"
+            }
+          }
+        }
+      },
+      "report": {
+        "type": "object"
+      },
+      "routing": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "--un / --ambiguous routing: pair names in input order"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Give at least one reference chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "library must be one of: 'Directional', 'NonDirectional', 'Pbat'"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid chromosome name / sequence, pair name / mate sequence / qualities, score_min, fragment limits (maxFragmentLength must be below the 1000 N spacer, minFragmentLength must not exceed maxFragmentLength) or context"
+    }
+  ],
+  "examples": [
+    {
+      "name": "A unique OT pair and an unaligned pair, routed with --un",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "chrT",
+            "sequence": "TTGACTCAGTTAGGCATCGATCCAGTACGTTAACGGATCAGTCATGACCTTAGGCAATCGACTAGCTTAGGATACGCATTCGAACTGATCAGGTCATTCGGACTAACGTAGCATGGTCCAATGCAGATTCGTACCAGTAGGCTTACAAGCTATGGCCATAGTCAGTTCAGGATCGTACAG"
+          }
+        ],
+        "pairs": [
+          {
+            "name": "p1",
+            "sequence1": "TAGGTATTGATTTAGTACGTTAATGGATCAGTTATGATTTTAGGT",
+            "sequence2": "TAATCCAAATAACCTAATCAATTCAAATACATATCCTAAACTAAT"
+          },
+          {
+            "name": "junk",
+            "sequence1": "ACGTACGTTTGCAGCATCGACGGGATTACACATACG",
+            "sequence2": "GTTTAGCATTAGCATGCATGCAGGGATCGATTAGAT"
+          }
+        ],
+        "writeUnmapped": true
+      },
+      "output": {
+        "alignments": [
+          {
+            "pairName": "p1",
+            "status": "Unique",
+            "chromosome": "chrT",
+            "position1": 10,
+            "position2": 60,
+            "referenceEnd1": 55,
+            "referenceEnd2": 105,
+            "strand": "OT",
+            "cigar1": "45M",
+            "cigar2": "45M",
+            "score1": 0,
+            "score2": 0,
+            "score": 0,
+            "mapq": 42,
+            "nonBisulfiteMismatches1": 0,
+            "nonBisulfiteMismatches2": 0
+          },
+          {
+            "pairName": "junk",
+            "status": "Unaligned"
+          }
+        ],
+        "report": {
+          "sequences": 2,
+          "uniqueBest": 1,
+          "unaligned": 1,
+          "ambiguous": 0,
+          "contextUnavailable": 0,
+          "originalTop": 1,
+          "originalBottom": 0,
+          "complementaryToOriginalTop": 0,
+          "complementaryToOriginalBottom": 0
+        },
+        "routing": {
+          "unmapped": [
+            "junk"
+          ],
+          "ambiguous": []
+        }
+      }
+    }
+  ]
+}

@@ -62,6 +62,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Classify C into CpG / CHG / CHH context (sequence-only) | `find_methylation_sites` / `EpigeneticsAnalyzer.FindMethylationSites` |
 | Forward-simulate bisulfite conversion of a strand | `simulate_bisulfite_conversion` / `EpigeneticsAnalyzer.SimulateBisulfiteConversion` |
 | Call per-CpG methylation level from bisulfite reads | `methylation_from_bisulfite` / `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` |
+| Align raw paired-end bisulfite reads (Bismark -1/-2, also --local) and call methylation from them | `align_bisulfite_read_pairs`, `methylation_from_bisulfite_read_pairs` / `EpigeneticsAnalyzer.AlignBisulfiteReadPairs`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs` |
 | Align raw bisulfite reads (Bismark scheme) and call methylation from them | `align_bisulfite_reads`, `methylation_from_bisulfite_reads` / `EpigeneticsAnalyzer.AlignBisulfiteReads`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
 | Read-position methylation bias (M-bias) of bisulfite reads | `bisulfite_mbias` / `EpigeneticsAnalyzer.ComputeMBias` |
 | Imprinting-like allele-specific methylated regions from bisulfite reads (AIMER: per-bin EM, bin extension, scoring) | `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` / `EpigeneticsAnalyzer.CallAimerBin`, `EpigeneticsAnalyzer.ExtendAimerBins`, `EpigeneticsAnalyzer.ScoreAimerRegions` |
