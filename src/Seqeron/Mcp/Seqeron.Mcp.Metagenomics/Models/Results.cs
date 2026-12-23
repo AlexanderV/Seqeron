@@ -33,8 +33,8 @@ public record ContigInput(
 /// <summary>Predicted protein for functional annotation.</summary>
 public record ProteinInput(string GeneId, string ProteinSequence);
 
-/// <summary>Function-database entry (motif → function/pathway/KO).</summary>
-public record FunctionDatabaseEntry(string Motif, string Function, string Pathway, string Ko);
+/// <summary>Function-database entry (motif → function/pathway/KO, optional COG category).</summary>
+public record FunctionDatabaseEntry(string Motif, string Function, string Pathway, string Ko, string? CogCategory = null);
 
 /// <summary>Gene (id + nucleotide sequence) used as input by several tools.</summary>
 public record GeneInput(string GeneId, string Sequence);

@@ -120,6 +120,24 @@ Both E-value expressions agree to machine precision, confirming the algebraic id
 
 ---
 
+## Review 2026-09 (B17) — sources and reference values (2026-12-23)
+
+- NCBI C++ Toolkit `src/algo/blast/core/blast_setup.c` (raw.githubusercontent.com, ncbi/ncbi-cxx-toolkit-public):
+  effective search space = (database length − sequences·ℓ)·(query length − ℓ). The search space of a database
+  search is the whole database, not the matched entry.
+- Same repository, `blast_stat.c` `BLAST_GetAlphaBeta`.
+- Biopython 1.88 `substitution_matrices.load("BLOSUM62")`: diagonal B 4, Z 4, X −1, * 1.
+- BLAST+ 2.12.0 `blastp -comp_based_stats 0 -seg no` (oracle
+  `tools/review/oracles/B17/functional_prediction_oracle.py`): 400 random cases, 1208 queries — 1207 identical
+  best hits (relative E-value and bit-score difference < 5e-6, the printed precision). The one difference was a
+  hit (E = 2.11432) that blastp's preliminary stage dropped at `-evalue 10`; with `-evalue 100` blastp reports
+  it with the same values.
+- Locked values: "WWW" beside a 1000-letter signature (m = 3, n = 1003) E = 0.011318096179195202; "AAAAWW"
+  against {AAAA, WW} (m = 6, n = 6, S = 22) E = 0.004455586661816558; SciPy entropy([2,1,1]) = 1.0397207708399179.
+- The 2026-06 assumption that n is the matched signature length is superseded.
+
+---
+
 ## References
 
 1. Altschul SF, Gish W, Miller W, Myers EW, Lipman DJ (1990). Basic local alignment search tool. J Mol Biol 215(3):403–410. NCBI BLAST tutorial "The Statistics of Sequence Similarity Scores": https://www.ncbi.nlm.nih.gov/BLAST/tutorial/Altschul-1.html
@@ -132,3 +150,4 @@ Both E-value expressions agree to machine precision, confirming the algebraic id
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: B17 review — database search space, NCBI ambiguity-code scores, alignment mode, COG heuristic removed.

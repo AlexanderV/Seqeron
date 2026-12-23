@@ -164,21 +164,38 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Predict functional annotations for proteins via motif containment against
-    /// a function database (KO / pathway / COG category).
+    /// Predict functional annotations for proteins: signature (motif) transfer against a function
+    /// database, or best-hit transfer from a protein database search (KO / pathway / COG category).
     /// </summary>
     [McpServerTool(Name = "predict_functions", Title = "Metagenomics — Predict Functions", ReadOnly = true)]
-    [Description("Predict functional annotations for proteins by motif containment against a function database, returning function/pathway/KO and inferred COG category.")]
+    [Description("Transfer function/pathway/KO/COG annotations to proteins. Supply either functionDatabase (exact motif containment, ungapped BLOSUM62 statistics) or referenceProteins (optimal BLOSUM62 11/1 local alignment, blastp statistics without composition adjustment); the hit with the lowest E-value is reported.")]
     public static PredictFunctionsResult PredictFunctions(
         [Description("Predicted proteins (gene id + amino-acid sequence).")] IReadOnlyList<ProteinInput> proteins,
-        [Description("Function database entries (motif key + function/pathway/KO).")] IReadOnlyList<FunctionDatabaseEntry> functionDatabase)
+        [Description("Motif database entries (motif + function/pathway/KO, optional COG category). Omit when referenceProteins is given.")] IReadOnlyList<FunctionDatabaseEntry>? functionDatabase = null,
+        [Description("Reference proteins (id, sequence, function, pathway, ko, optional cogCategory) to search by alignment. Omit when functionDatabase is given.")] IReadOnlyList<MetagenomicsAnalyzer.FunctionalReference>? referenceProteins = null,
+        [Description("Largest E-value reported by the referenceProteins search (default 10, as blastp).")] double maxEValue = MetagenomicsAnalyzer.DefaultFunctionalMaxEValue)
     {
-        var dict = new Dictionary<string, (string Function, string Pathway, string Ko)>(functionDatabase.Count);
-        foreach (var e in functionDatabase)
-            dict[e.Motif] = (e.Function, e.Pathway, e.Ko);
+        if (functionDatabase is null == referenceProteins is null)
+            throw new ArgumentException("Supply exactly one of functionDatabase or referenceProteins.", nameof(functionDatabase));
 
         var inputs = proteins.Select(p => (p.GeneId, p.ProteinSequence));
-        var annotations = MetagenomicsAnalyzer.PredictFunctions(inputs, dict).ToList();
+        if (referenceProteins is not null)
+        {
+            return new PredictFunctionsResult(
+                MetagenomicsAnalyzer.PredictFunctionsByAlignment(inputs, referenceProteins, maxEValue).ToList());
+        }
+
+        var dict = new Dictionary<string, (string Function, string Pathway, string Ko)>(functionDatabase!.Count);
+        var categories = new Dictionary<string, string>();
+        foreach (var e in functionDatabase)
+        {
+            if (!dict.TryAdd(e.Motif, (e.Function, e.Pathway, e.Ko)))
+                throw new ArgumentException($"Duplicate motif '{e.Motif}' in the function database.", nameof(functionDatabase));
+            if (!string.IsNullOrEmpty(e.CogCategory))
+                categories[e.Motif] = e.CogCategory;
+        }
+
+        var annotations = MetagenomicsAnalyzer.PredictFunctions(inputs, dict, categories).ToList();
         return new PredictFunctionsResult(annotations);
     }
 

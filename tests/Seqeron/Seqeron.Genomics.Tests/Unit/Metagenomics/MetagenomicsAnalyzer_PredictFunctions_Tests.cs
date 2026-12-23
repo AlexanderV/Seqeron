@@ -81,10 +81,10 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
         {
             Assert.That(result.Function, Is.EqualTo("strongHit"),
                 "Best hit is the higher-scoring 'WW' (S=22 > 16), which has the lower E-value.");
-            // WW: m=6 (query len), n=2; S = 2*11 = 22. Sourced E = 0.134*6*2*e^(-0.3176*22)
-            // = 0.0014851955539388528 (hand-computed from the cited formula + lambda/K).
-            Assert.That(result.EValue, Is.EqualTo(0.0014851955539388528).Within(1e-15),
-                "Reported E-value must be the sourced E of the best 'WW' hit (m=6, n=2, S=22).");
+            // WW: m=6 (query length), n=6 (total database letters "AAAA"+"WW"); S = 2*11 = 22.
+            // E = 0.134*6*6*e^(-0.3176*22) (oracle functional_prediction_oracle.py fixed).
+            Assert.That(result.EValue, Is.EqualTo(0.004455586661816558).Within(1e-15),
+                "The search space of a database search is m x total database length (m=6, n=6, S=22).");
         });
     }
 
@@ -153,6 +153,129 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
                 NUnit.Framework.Throws.ArgumentNullException, "Null proteins must throw.");
             Assert.That(() => MetagenomicsAnalyzer.PredictFunctions(new[] { ("g", "WWW") }, null!).ToList(),
                 NUnit.Framework.Throws.ArgumentNullException, "Null database must throw.");
+        });
+    }
+
+    #endregion
+
+    #region Database search space, case, COG category, functional diversity
+
+    // E = K*m*N*e^(-lambda*S) with N = all database letters (NCBI blast_setup.c effective search space):
+    // "WWW" (S=33) beside a 1000-residue non-matching signature, m=3, N=1003.
+    [Test]
+    public void PredictFunctions_EValue_UsesTotalDatabaseLength()
+    {
+        var db = Db(("WWW", "f", "p", "k"), (new string('A', 1000), "other", "p", "k"));
+
+        var result = MetagenomicsAnalyzer.PredictFunctions(new[] { ("g1", "WWW") }, db).Single();
+
+        Assert.That(result.EValue, Is.EqualTo(0.011318096179195202).Within(1e-15));
+    }
+
+    [Test]
+    public void PredictFunctions_LowerCaseResidues_Match()
+    {
+        var result = MetagenomicsAnalyzer.PredictFunctions(new[] { ("g1", "www") }, Db(("WWW", "f", "p", "k"))).Single();
+
+        Assert.That(result.BitScore, Is.EqualTo(18.0202932787533).Within(1e-12));
+    }
+
+    [Test]
+    public void PredictFunctions_CogCategory_ComesFromTheDatabaseOnly()
+    {
+        var proteins = new[] { ("g1", "WWW") };
+        var db = Db(("WWW", "ferric iron ABC transporter", "p", "k"));
+
+        var without = MetagenomicsAnalyzer.PredictFunctions(proteins, db).Single();
+        var with = MetagenomicsAnalyzer.PredictFunctions(
+            proteins, db, new Dictionary<string, string> { ["WWW"] = "P" }).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(without.CogCategory, Is.Empty, "A COG category cannot be derived from the function name.");
+            Assert.That(with.CogCategory, Is.EqualTo("P"));
+        });
+    }
+
+    // Shannon (natural log) over function counts {2,1,1}: scipy.stats.entropy([2,1,1]).
+    [Test]
+    public void CalculateFunctionalDiversity_MatchesScipyEntropy()
+    {
+        var annotations = new[] { "a", "a", "b", "c" }
+            .Select(f => new MetagenomicsAnalyzer.FunctionalAnnotation("g", f, "p", "k", "", 1.0, 1.0));
+
+        var (richness, diversity, _) = MetagenomicsAnalyzer.CalculateFunctionalDiversity(annotations);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(richness, Is.EqualTo(3));
+            Assert.That(diversity, Is.EqualTo(1.0397207708399179).Within(1e-15));
+        });
+    }
+
+    #endregion
+
+    #region PredictFunctionsByAlignment — BLAST+ 2.12 blastp -comp_based_stats 0 -seg no
+
+    private static readonly MetagenomicsAnalyzer.FunctionalReference[] References =
+    {
+        new("lysozyme", "KVFGRCELAAAMKRHGLDNYRGYSLGNWVCAAKFESNFNTQATNRNTDGSTDYGILQINSRWWCNDGRTPGSRNLCNIPCSALLSSDITASVNCAKKIVSDGNGMNAWVAWRNRCKGTDVQAWIRGCRL",
+            "lysozyme", "Peptidoglycan degradation", "K13915", "M"),
+        new("lactalbumin", "KQFTKCELSQLLKDIDGYGGIALPELICTMFHTSGYDTQAIVENNESTEYGLFQISNKLWCKSSQVPQSRNICDISCDKFLDDDITDDIMCAKKILDIKGIDYWLAHKALCTEKLEQWLCEKL",
+            "alpha-lactalbumin", "Lactose synthesis", "K13952"),
+        new("ubiquitin", "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG",
+            "ubiquitin", "Protein turnover", "K08770", "O"),
+    };
+
+    private const string LysozymeQuery =
+        "KVFERCELARTLKRLGMDGYRGISLANWMCLAKWESGYNTRATNYNAGDRSTDYGIFQINSRYWCNDGKTPGAVNACHLSCSALLQDNIADAVACAKRVVRDPQGIRAWVAWRNRCQNRDVRQYVQGCGV";
+
+    // Reference values: tools/review/oracles/B17/functional_prediction_oracle.py fixed
+    // (blastp prints six significant digits).
+    [TestCase(LysozymeQuery, "lysozyme", "M", 7.32568e-63, 176.407)]
+    [TestCase("MQIFVKTLTGKTITLEVESSDTIDNVKSKIQDKEGIPPDQ", "ubiquitin", "O", 1.10921e-25, 76.6406)]
+    [TestCase("GGGGGGPPPPPP", "ubiquitin", "O", 1.81843, 11.1566)]
+    public void PredictFunctionsByAlignment_BestHit_MatchesBlastp(
+        string query, string function, string cog, double eValue, double bits)
+    {
+        var hit = MetagenomicsAnalyzer.PredictFunctionsByAlignment(new[] { ("q", query) }, References).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.Function, Is.EqualTo(function));
+            Assert.That(hit.CogCategory, Is.EqualTo(cog));
+            Assert.That(hit.EValue, Is.EqualTo(eValue).Within(eValue * 1e-5));
+            Assert.That(hit.BitScore, Is.EqualTo(bits).Within(1e-3));
+        });
+    }
+
+    [Test]
+    public void PredictFunctionsByAlignment_AboveThresholdOrEmpty_YieldsNothing()
+    {
+        var proteins = new[] { ("g1", "GGGGGGPPPPPP"), ("g2", ""), ("g3", "   ") };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, maxEValue: 0.001), Is.Empty);
+            Assert.That(MetagenomicsAnalyzer.PredictFunctionsByAlignment(
+                proteins, Array.Empty<MetagenomicsAnalyzer.FunctionalReference>()), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void PredictFunctionsByAlignment_InvalidArguments_Throw()
+    {
+        var proteins = new[] { ("g1", "WWW") };
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(null!, References),
+                NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, null!),
+                NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, 0),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, double.NaN),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
         });
     }
 
@@ -289,8 +412,10 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
             Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore("WACMRN"), Is.EqualTo(40),
                 "Self-score is the sum of BLOSUM62 diagonals: 11+4+9+5+5+6 = 40.");
             Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore(""), Is.EqualTo(0), "Empty segment ⇒ 0.");
-            Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore("XZ"), Is.EqualTo(0),
-                "Unknown residues (not in the 20-AA diagonal) contribute 0.");
+            // NCBI matrix diagonal of the ambiguity codes and stop (Biopython BLOSUM62): B 4, Z 4, X -1, * 1.
+            Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore("BZX*"), Is.EqualTo(8));
+            Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore("J1"), Is.EqualTo(-2), "Letters outside the matrix score as X.");
+            Assert.That(MetagenomicsAnalyzer.Blosum62SelfScore("wacmrn"), Is.EqualTo(40), "Case-insensitive.");
         });
     }
 

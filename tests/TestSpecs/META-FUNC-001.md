@@ -72,7 +72,7 @@
 |----|-----------|-------------|------------------|----------|
 | M1 | Bit score of exact match | Gene contains signature "WWW" (S = 3×11 = 33) | BitScore = 18.0202932787533 (Within 1e-9) | Source 1 + 2 + 3 |
 | M2 | E-value of exact match | Same "WWW" hit, m = n = 3 | EValue = 3.3852730346546e-5 (Within 1e-15) | Source 1 |
-| M3 | Best-hit selection | Gene matches two entries (signatures "AAAA" S=16 and "WW" S=22); transfer entry with lower E-value | Annotation = the "WW" entry (lower E-value / higher bit score) | Source 1 (INV-6) |
+| M3 | Best-hit selection (n = total database letters; E(WW) = 0.004455586661816558) | Gene matches two entries (signatures "AAAA" S=16 and "WW" S=22); transfer entry with lower E-value | Annotation = the "WW" entry (lower E-value / higher bit score) | Source 1 (INV-6) |
 | M4 | ORA worked example | N=8000, M=400, n=100, x=20 | p-value = 7.88e-8 (Within 1e-9) | Source 4 |
 | M5 | ORA no-overlap | Pathway with x = 0 interesting genes | p-value = 1.0 | Source 4 (INV-5) |
 | M6 | Annotation fields | Hit transfers Function/Pathway/KO of the matched database entry | Returned FunctionalAnnotation carries the DB entry's Function, Pathway, KoNumber | Source 1 (homology transfer) |
@@ -96,6 +96,17 @@
 | C2 | ORA p-value bounds | Random valid inputs | p ∈ [0,1] | INV-4 |
 
 ---
+
+### 4.4 Review 2026-09 (B17) additions
+
+| ID | Test Case | Expected | Evidence |
+|----|-----------|----------|----------|
+| R1 | Search space = total database length (m=3, n=1003) | E = 0.011318096179195202 | NCBI `blast_setup.c` |
+| R2 | Lower-case residues match; ambiguity codes scored by the matrix | BZX* = 8 | NCBI BLOSUM62 |
+| R3 | COG category only from the database | empty / supplied letter | no source derives it from names |
+| R4 | Alignment mode best hit (3 queries) | blastp 2.12 E / bits | oracle |
+| R5 | Alignment mode threshold, empty, invalid arguments | nothing / throws | contract |
+| R6 | Functional diversity {2,1,1} | 1.0397207708399179 | SciPy |
 
 ## 5. Audit of Existing Tests
 

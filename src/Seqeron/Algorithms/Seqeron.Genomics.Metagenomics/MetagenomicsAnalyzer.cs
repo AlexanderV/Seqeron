@@ -1,6 +1,8 @@
 using System.Text;
 using Seqeron.Genomics.Phylogenetics;
 
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
@@ -570,18 +572,15 @@ public static partial class MetagenomicsAnalyzer
             PielouEvenness: evenness);
     }
 
+    // Natural-log Shannon index of positive abundances (canonical StatisticsHelper); 0 for no values,
+    // NaN when the total is not finite.
     private static double CalculateShannonIndex(IEnumerable<double> abundances)
     {
-        double sum = abundances.Sum();
-        if (sum == 0) return 0;
-
-        double h = 0;
-        foreach (var p in abundances.Where(a => a > 0))
-        {
-            double pi = p / sum;
-            h -= pi * Math.Log(pi);
-        }
-        return h;
+        var values = abundances.ToList();
+        if (values.Count == 0) return 0;
+        return double.IsFinite(values.Sum())
+            ? StatisticsHelper.ShannonIndexOfWeights(values)
+            : double.NaN;
     }
 
     private static double CalculateSimpsonIndex(IEnumerable<double> abundances)
@@ -1210,48 +1209,49 @@ public static partial class MetagenomicsAnalyzer
 
     #region Functional Profiling
 
-    // Ungapped Karlin-Altschul parameters for the BLOSUM62 scoring system, taken from
-    // the first (ungapped) row of `blosum62_values` in NCBI's BLAST core blast_stat.c.
-    // Source: NCBI C BLAST Toolkit, algo/blast/core/blast_stat.c.
-    private const double Blosum62UngappedLambda = 0.3176;
-    private const double Blosum62UngappedK = 0.134;
+    /// <summary>A characterised reference protein searched by <see cref="PredictFunctionsByAlignment"/>.</summary>
+    /// <param name="Id">Reference identifier.</param>
+    /// <param name="Sequence">Amino-acid sequence (single-letter codes).</param>
+    /// <param name="Function">Function transferred to a query whose best hit is this reference.</param>
+    /// <param name="Pathway">Pathway transferred with the function.</param>
+    /// <param name="Ko">KEGG orthology number transferred with the function.</param>
+    /// <param name="CogCategory">COG functional category of the reference (empty when unknown).</param>
+    public readonly record struct FunctionalReference(
+        string Id,
+        string Sequence,
+        string Function,
+        string Pathway,
+        string Ko,
+        string CogCategory = "");
 
-    // ln(2): the bit-score normalization divides by ln 2 so the score is expressed in bits.
-    // Source: Altschul et al., NCBI BLAST tutorial, "The Statistics of Sequence Similarity Scores".
-    private static readonly double Ln2 = Math.Log(2.0);
-
-    // BLOSUM62 diagonal (self-match) substitution scores per amino acid.
-    // An exact (ungapped) self-alignment of a protein segment scores the sum of these
-    // entries over its residues. Source: NCBI BLOSUM62 matrix file (blast/matrices/BLOSUM62).
-    private static readonly IReadOnlyDictionary<char, int> Blosum62Diagonal = new Dictionary<char, int>
-    {
-        ['A'] = 4, ['R'] = 5, ['N'] = 6, ['D'] = 6, ['C'] = 9, ['Q'] = 5, ['E'] = 5,
-        ['G'] = 6, ['H'] = 8, ['I'] = 4, ['L'] = 4, ['K'] = 5, ['M'] = 5, ['F'] = 6,
-        ['P'] = 7, ['S'] = 4, ['T'] = 5, ['W'] = 11, ['Y'] = 7, ['V'] = 4,
-    };
+    /// <summary>BLAST+ <c>-evalue</c> default: hits with a larger E-value are not reported.</summary>
+    public const double DefaultFunctionalMaxEValue = 10.0;
 
     /// <summary>
-    /// Predicts functional annotations by homology-based annotation transfer: each query
-    /// protein is matched against a signature database; for every database signature that
-    /// occurs exactly in the protein, the ungapped BLOSUM62 raw score of the matched
-    /// segment is converted into a bit score and an E-value using Karlin-Altschul
-    /// statistics, and the annotation (function, pathway, KO) of the single best hit
-    /// (lowest E-value) is transferred to the gene.
+    /// Predicts functional annotations by signature (motif) transfer: every database signature that occurs
+    /// exactly (case-insensitively) in the query protein is an ungapped hit, scored with its BLOSUM62
+    /// self-score (a signature whose self-score is not positive is never a hit), and the annotation of the hit
+    /// with the lowest E-value is transferred. For homology search
+    /// against full-length reference proteins use <see cref="PredictFunctionsByAlignment"/>.
     /// </summary>
     /// <remarks>
-    /// Bit score: S' = (λ·S − ln K) / ln 2; E-value: E = K·m·n·e^(−λ·S), equivalently
-    /// E = m·n·2^(−S'), with the ungapped BLOSUM62 λ = 0.3176, K = 0.134 (NCBI blast_stat.c)
-    /// and the matched-segment raw score S summed from BLOSUM62 diagonal scores. m and n are
-    /// the lengths of the query protein and the matched signature. Source: Altschul et al.,
-    /// NCBI BLAST tutorial.
+    /// Bit score S' = (λ·S − ln K) / ln 2; E-value E = K·m·n·e^(−λ·S) = m·n·2^(−S'), with the ungapped
+    /// BLOSUM62 λ = 0.3176, K = 0.134 (<see cref="BlastStatistics.Blosum62Ungapped"/>), m the query length and
+    /// n the total length of all non-empty database signatures (the database search space, Karlin &amp; Altschul
+    /// 1990; NCBI <c>blast_setup.c</c>). No edge-effect length correction is applied: the correction models
+    /// local alignments between long sequences and is meaningless for motif-length subjects. Among hits with
+    /// equal E-value the first in database enumeration order wins.
     /// </remarks>
     /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs (single-letter amino acids).</param>
     /// <param name="functionDatabase">Maps a signature (subsequence) to its (Function, Pathway, KO).</param>
+    /// <param name="signatureCogCategories">Optional COG category per signature; empty where not supplied
+    /// (a COG category cannot be derived from a function name).</param>
     /// <returns>One best-hit <see cref="FunctionalAnnotation"/> per gene that matched at least one signature.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="functionDatabase"/> is null.</exception>
     public static IEnumerable<FunctionalAnnotation> PredictFunctions(
         IEnumerable<(string GeneId, string ProteinSequence)> proteins,
-        IReadOnlyDictionary<string, (string Function, string Pathway, string Ko)> functionDatabase)
+        IReadOnlyDictionary<string, (string Function, string Pathway, string Ko)> functionDatabase,
+        IReadOnlyDictionary<string, string>? signatureCogCategories = null)
     {
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(functionDatabase);
@@ -1260,37 +1260,44 @@ public static partial class MetagenomicsAnalyzer
 
         IEnumerable<FunctionalAnnotation> Iterate()
         {
+            long databaseLength = functionDatabase.Keys.Sum(k => (long)k.Length);
+
             foreach (var (geneId, sequence) in proteins)
             {
                 if (string.IsNullOrWhiteSpace(sequence))
                     continue;
 
+                string query = SequenceCase.ToUpperAscii(sequence);
                 FunctionalAnnotation? best = null;
 
                 foreach (var entry in functionDatabase)
                 {
                     string signature = entry.Key;
-                    if (string.IsNullOrEmpty(signature) || !sequence.Contains(signature, StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(signature)
+                        || !query.Contains(SequenceCase.ToUpperAscii(signature), StringComparison.Ordinal))
                         continue;
 
                     int rawScore = Blosum62SelfScore(signature);
-                    double bitScore = FunctionalBitScore(rawScore);
-                    // m·n is the search space: query length × matched-signature length.
-                    double eValue = ExpectedValue(rawScore, sequence.Length, signature.Length);
+                    if (rawScore <= 0)
+                        continue; // not a high-scoring segment (e.g. a run of X): BLAST reports positive scores only
+
+                    double eValue = ExpectedValue(rawScore, sequence.Length, checked((int)databaseLength));
+                    if (best is not null && !(eValue < best.Value.EValue))
+                        continue;
 
                     var (function, pathway, ko) = entry.Value;
-                    var candidate = new FunctionalAnnotation(
+                    string cog = signatureCogCategories is not null
+                        && signatureCogCategories.TryGetValue(signature, out var category)
+                            ? category
+                            : string.Empty;
+                    best = new FunctionalAnnotation(
                         GeneId: geneId,
                         Function: function,
                         Pathway: pathway,
                         KoNumber: ko,
-                        CogCategory: InferCogCategory(function),
+                        CogCategory: cog,
                         EValue: eValue,
-                        BitScore: bitScore);
-
-                    // Best hit = lowest E-value (most significant). Source: BLAST E-value ranks significance.
-                    if (best is null || candidate.EValue < best.Value.EValue)
-                        best = candidate;
+                        BitScore: FunctionalBitScore(rawScore));
                 }
 
                 if (best is not null)
@@ -1300,9 +1307,91 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Ungapped BLOSUM62 raw self-alignment score of a protein segment: the sum of the
-    /// BLOSUM62 diagonal scores over its residues. Unknown residues contribute 0.
-    /// Source: NCBI BLOSUM62 matrix file.
+    /// Homology-based function transfer by protein database search: each query is aligned to every reference
+    /// with the optimal BLOSUM62 local alignment (gap existence 11, extension 1;
+    /// <see cref="ProteinAligner.LocalAlignAffine"/>) and the annotation of the best hit is transferred.
+    /// </summary>
+    /// <remarks>
+    /// <para>Statistics are those of BLAST+ <c>blastp -comp_based_stats 0 -seg no</c>: bit score
+    /// (λS − ln K)/ln 2 with the gapped 11/1 λ = 0.267, K = 0.041, and the E-value with Spouge's finite-size
+    /// correction scaled to the total database length (<see cref="BlastStatistics.SpougeEValue"/>). The best hit
+    /// has the lowest E-value, then the highest score, then the earliest database position.</para>
+    /// <para>The search is exhaustive Smith-Waterman (no word seeding), so it also reports hits the BLAST
+    /// heuristic can miss. Composition-based score adjustment (the <c>blastp</c> default,
+    /// <c>-comp_based_stats 2</c>) and SEG masking are not applied, so for compositionally biased sequences
+    /// E-values are smaller than default <c>blastp</c> would report.</para>
+    /// </remarks>
+    /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs.</param>
+    /// <param name="database">Reference proteins; entries with an empty sequence are ignored.</param>
+    /// <param name="maxEValue">Largest E-value reported (BLAST+ default 10).</param>
+    /// <returns>One annotation per gene with a hit of E-value ≤ <paramref name="maxEValue"/>.</returns>
+    /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="database"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">If <paramref name="maxEValue"/> is not positive.</exception>
+    public static IEnumerable<FunctionalAnnotation> PredictFunctionsByAlignment(
+        IEnumerable<(string GeneId, string ProteinSequence)> proteins,
+        IReadOnlyList<FunctionalReference> database,
+        double maxEValue = DefaultFunctionalMaxEValue)
+    {
+        ArgumentNullException.ThrowIfNull(proteins);
+        ArgumentNullException.ThrowIfNull(database);
+        if (!(maxEValue > 0))
+            throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value threshold must be positive.");
+
+        return Iterate();
+
+        IEnumerable<FunctionalAnnotation> Iterate()
+        {
+            var gapped = BlastStatistics.GetBlosum62GappedParameters();
+            var spouge = BlastStatistics.GetBlosum62SpougeParameters();
+            var references = database.Where(r => !string.IsNullOrEmpty(r.Sequence)).ToList();
+            long databaseLength = references.Sum(r => (long)r.Sequence.Length);
+
+            foreach (var (geneId, sequence) in proteins)
+            {
+                if (string.IsNullOrWhiteSpace(sequence))
+                    continue;
+
+                int bestIndex = -1, bestScore = 0;
+                double bestEValue = 0;
+                for (int i = 0; i < references.Count; i++)
+                {
+                    string subject = references[i].Sequence;
+                    int score = ProteinAligner.LocalAlignAffine(sequence, subject).Score;
+                    if (score <= 0)
+                        continue;
+
+                    double eValue = BlastStatistics.SpougeEValue(score, spouge, sequence.Length, subject.Length, databaseLength);
+                    if (eValue > maxEValue)
+                        continue;
+
+                    if (bestIndex < 0 || eValue < bestEValue || (eValue == bestEValue && score > bestScore))
+                    {
+                        bestIndex = i;
+                        bestScore = score;
+                        bestEValue = eValue;
+                    }
+                }
+
+                if (bestIndex < 0)
+                    continue;
+
+                var hit = references[bestIndex];
+                yield return new FunctionalAnnotation(
+                    GeneId: geneId,
+                    Function: hit.Function,
+                    Pathway: hit.Pathway,
+                    KoNumber: hit.Ko,
+                    CogCategory: hit.CogCategory ?? string.Empty,
+                    EValue: bestEValue,
+                    BitScore: BlastStatistics.BitScore(bestScore, gapped));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ungapped BLOSUM62 raw self-alignment score of a protein segment: Σ s(aᵢ, aᵢ) over the NCBI matrix
+    /// (<see cref="ProteinAligner.Score"/>, case-insensitive; B 4, Z 4, X −1, * 1; letters outside the matrix
+    /// score as X).
     /// </summary>
     public static int Blosum62SelfScore(string segment)
     {
@@ -1311,46 +1400,28 @@ public static partial class MetagenomicsAnalyzer
 
         int score = 0;
         foreach (char residue in segment)
-        {
-            if (Blosum62Diagonal.TryGetValue(char.ToUpperInvariant(residue), out int s))
-                score += s;
-        }
+            score += ProteinAligner.Score(residue, residue);
 
         return score;
     }
 
     /// <summary>
-    /// Bit (normalized) score from a raw ungapped BLOSUM62 alignment score:
-    /// S' = (λ·S − ln K) / ln 2. Source: Altschul et al., NCBI BLAST tutorial.
+    /// Bit (normalized) score of a raw ungapped BLOSUM62 alignment score: S' = (λ·S − ln K) / ln 2.
     /// </summary>
     public static double FunctionalBitScore(double rawScore)
-        => (Blosum62UngappedLambda * rawScore - Math.Log(Blosum62UngappedK)) / Ln2;
+        => BlastStatistics.BitScore(rawScore, BlastStatistics.Blosum62Ungapped);
 
     /// <summary>
-    /// Karlin-Altschul E-value of an ungapped BLOSUM62 alignment with raw score
-    /// <paramref name="rawScore"/> over a search space of size m·n:
-    /// E = K·m·n·e^(−λ·S). Source: Altschul et al., NCBI BLAST tutorial.
+    /// Karlin-Altschul E-value of an ungapped BLOSUM62 alignment with raw score <paramref name="rawScore"/>
+    /// over a search space of size m·n: E = K·m·n·e^(−λ·S), without edge-effect length correction
+    /// (for the corrected form see <see cref="BlastStatistics.EValue"/>).
     /// </summary>
     /// <param name="rawScore">Raw alignment score S.</param>
     /// <param name="queryLength">Query length m.</param>
-    /// <param name="subjectLength">Matched-subject length n.</param>
+    /// <param name="subjectLength">Subject (or total database) length n.</param>
     public static double ExpectedValue(double rawScore, int queryLength, int subjectLength)
-        => Blosum62UngappedK * queryLength * subjectLength
-           * Math.Exp(-Blosum62UngappedLambda * rawScore);
-
-    private static string InferCogCategory(string function)
-    {
-        function = function.ToLowerInvariant();
-
-        if (function.Contains("transport")) return "G"; // Carbohydrate transport
-        if (function.Contains("kinase") || function.Contains("phospho")) return "T"; // Signal transduction
-        if (function.Contains("dna") || function.Contains("replica")) return "L"; // DNA replication
-        if (function.Contains("ribosom") || function.Contains("translat")) return "J"; // Translation
-        if (function.Contains("metabol")) return "C"; // Energy metabolism
-        if (function.Contains("membrane")) return "M"; // Cell membrane
-
-        return "S"; // Function unknown
-    }
+        => BlastStatistics.Blosum62Ungapped.K * queryLength * subjectLength
+           * Math.Exp(-BlastStatistics.Blosum62Ungapped.Lambda * rawScore);
 
     /// <summary>
     /// Pathway over-representation (enrichment) analysis using the hypergeometric test.
@@ -1416,72 +1487,19 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>
     /// Right-tail hypergeometric probability P(X ≥ x) for drawing <paramref name="n"/> items
     /// from a population of <paramref name="bigN"/> containing <paramref name="bigM"/> successes:
-    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n)
-    ///          = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M, n−i) / C(N, n).
-    /// The upper tail is summed directly (i = x … min(n, M)) rather than as 1 − lower-tail, to
-    /// avoid catastrophic cancellation when the tail probability is tiny (e.g. 7.88e-8 for the
-    /// PNNL §8.2 example): subtracting a sum ≈ 1 from 1.0 would destroy the small result.
-    /// Each PMF term is computed in log-space (log-Gamma) for numerical stability.
+    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n). Degenerate inputs
+    /// (x, M, n or N ≤ 0) give 1; the value is computed by
+    /// <see cref="StatisticsHelper.HypergeometricUpperTail"/>.
     /// Source: PNNL ORA §8.2; Boyle et al. (2004), Bioinformatics 20(18):3710-3715.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bigM"/> or <paramref name="n"/> exceeds <paramref name="bigN"/>.</exception>
     public static double HypergeometricUpperTail(int x, int bigN, int bigM, int n)
     {
         // Degenerate / empty-sum cases: no over-representation possible ⇒ p = 1.
         if (x <= 0 || bigM <= 0 || n <= 0 || bigN <= 0)
             return 1.0;
 
-        double logDenom = LogChoose(bigN, n);
-        double tail = 0.0; // Σ_{i=x}^{min(n,M)} P(X = i)
-        int upper = Math.Min(n, bigM); // beyond this, C(M,i) = 0 (cannot draw more successes than exist)
-        for (int i = x; i <= upper; i++)
-        {
-            // P(X = i) is 0 when the partial table is infeasible (LogChoose → −∞).
-            double logTerm = LogChoose(bigM, i) + LogChoose(bigN - bigM, n - i) - logDenom;
-            if (!double.IsNegativeInfinity(logTerm))
-                tail += Math.Exp(logTerm);
-        }
-
-        return Math.Clamp(tail, 0.0, 1.0);
-    }
-
-    /// <summary>Log of the binomial coefficient C(n, k) via log-Gamma; −∞ when k ∉ [0, n].</summary>
-    private static double LogChoose(int n, int k)
-    {
-        if (k < 0 || k > n)
-            return double.NegativeInfinity;
-
-        return LogGamma(n + 1) - LogGamma(k + 1) - LogGamma(n - k + 1);
-    }
-
-    /// <summary>Lanczos approximation of ln Γ(x) for x &gt; 0.</summary>
-    private static double LogGamma(double x)
-    {
-        if (x <= 0)
-            return double.PositiveInfinity;
-
-        // Lanczos approximation coefficients.
-        double[] c =
-        {
-            76.18009172947146,
-            -86.50532032941677,
-            24.01409824083091,
-            -1.231739572450155,
-            0.1208650973866179e-2,
-            -0.5395239384953e-5,
-        };
-
-        double y = x;
-        double tmp = x + 5.5;
-        tmp -= (x + 0.5) * Math.Log(tmp);
-
-        double ser = 1.000000000190015;
-        for (int j = 0; j < 6; j++)
-        {
-            y += 1;
-            ser += c[j] / y;
-        }
-
-        return -tmp + Math.Log(2.5066282746310005 * ser / x);
+        return StatisticsHelper.HypergeometricUpperTail(x, bigN, bigM, n);
     }
 
     /// <summary>
@@ -1504,8 +1522,10 @@ public static partial class MetagenomicsAnalyzer
 
         double richness = functionCounts.Count;
 
-        // Shannon diversity of functions — canonical helper shared with alpha diversity.
-        double diversity = CalculateShannonIndex(functionCounts.Values.Select(c => (double)c).ToList());
+        // Shannon diversity of functions (natural log).
+        double diversity = functionCounts.Count == 0
+            ? 0
+            : StatisticsHelper.ShannonIndex(functionCounts.Values.ToList());
 
         return (richness, diversity, pathwayCounts);
     }

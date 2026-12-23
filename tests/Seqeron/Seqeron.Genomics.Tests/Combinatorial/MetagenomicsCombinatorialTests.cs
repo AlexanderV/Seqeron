@@ -572,8 +572,8 @@ public class MetagenomicsCombinatorialTests
             r.Function.Should().Be($"func{idx}", "the best hit is the contained signature");
             int rawScore = MetagenomicsAnalyzer.Blosum62SelfScore(sig);
             r.BitScore.Should().BeApproximately(MetagenomicsAnalyzer.FunctionalBitScore(rawScore), 1e-9, "bit score = (λS−lnK)/ln2");
-            r.EValue.Should().BeApproximately(MetagenomicsAnalyzer.ExpectedValue(rawScore, proteins[idx].Item2.Length, sig.Length), 1e-9,
-                "E-value = K·m·n·e^(−λS)");
+            r.EValue.Should().BeApproximately(MetagenomicsAnalyzer.ExpectedValue(rawScore, proteins[idx].Item2.Length, db.Keys.Sum(k => k.Length)), 1e-9,
+                "E-value = K·m·n·e^(−λS), n = total database length");
             r.EValue.Should().BeGreaterThan(0);
         }
     }
