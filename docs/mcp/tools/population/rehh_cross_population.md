@@ -25,18 +25,24 @@ Scans both populations as `rehh_scan` and merges the markers by position (rehh `
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `haplotypes1` | string[] / integer[] | Yes | The two populations |
-| `positions1` | string[] / integer[] | Yes | The two populations |
-| `haplotypes2` | string[] / integer[] | Yes | The two populations |
-| `positions2` | string[] / integer[] | Yes | The two populations |
+| `haplotypes1` | string[] | Yes | Haplotypes of population 1, one string per chromosome |
+| `positions1` | integer[] | Yes | Marker positions of population 1 (strictly increasing) |
+| `haplotypes2` | string[] | Yes | Haplotypes of population 2, one string per chromosome |
+| `positions2` | integer[] | Yes | Marker positions of population 2 (strictly increasing) |
 | `statistic` | string | No | `rsb` (default) or `xpehh` |
-| `phased` | boolean | No | Default true; false = consecutive pairs are individuals |
+| `phased` | boolean | No | true (default); false = consecutive pairs are individuals |
 | `limEhh` | number | No | EHH(S) limit (0.05) |
-| `scaleGap` | integer \| null | No | Gap cap, integration limit, marker filter; null = none |
-| `maxGap` | integer \| null | No | Gap cap, integration limit, marker filter; null = none |
-| `minNhaplo` | integer \| null | No | Gap cap, integration limit, marker filter; null = none |
+| `scaleGap` | integer \| null | No | Gaps wider than this are integrated as this width; null (default) = no scaling |
+| `maxGap` | integer \| null | No | Integration stops at a gap wider than this; null (default) = no limit |
+| `minNhaplo` | integer \| null | No | Drop markers with fewer evaluated chromosomes than this (both alleles); null (default) = keep all |
 | `discardIntegrationAtBorder` | boolean | No | Null integrals when a curve has not decayed at an edge (default true) |
 | `missingAlleles` | string | No | Missing characters (".?") |
+| `polarized` | boolean | No | Default true |
+| `limEhhs` | number | No | EHHS limit; default = `limEhh` |
+| `limHaplo` | integer | No | Default 2 |
+| `limHomoHaplo` | integer | No | Default 2 |
+| `interpolate` | boolean | No | Default true |
+| `lowerEhhsYBound` | number | No | Lower y bound of the EHHS area; default = the EHHS limit |
 
 ## Output Schema
 

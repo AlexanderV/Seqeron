@@ -60,3 +60,10 @@ Both defects (A1 narrative, B1 green-washed test) were completely fixed this ses
 - **Stage B:** PASS-WITH-NOTES (green-washed M10 test fixed; in-frame mid-codon coverage added).
 - **End-state:** ✅ CLEAN — algorithm fully functional; all defects fixed; full suite green.
 - **Test-quality gate:** PASS (after fix). One green-washed test found and corrected; coverage extended; full unfiltered suite green.
+
+## Round-1 audit update (2026-12, B23 F19-F21 + WP5 A1-12/A1-13)
+The statements above ("frame call only when both sites are Cds", "otherwise NotPredicted", "no code change was needed") are superseded:
+- F19: a frame is predicted through intron/exon/5'UTR 3' sites; 5' 3'UTR = stop-codon; 3'UTR 3' = out-of-frame (shared `ClassifyJunctionFrame`).
+- F20: `PredictFusionProtein` phase = offset mod 3; `StopCodon` effect; `InFrameWithMutation`.
+- F21: AGFusion no-stop `[0:-1]` slice deviation documented.
+- WP5 (executed Arriba): extra rules - < 3 upstream coding bases → out-of-frame; non-CDS 5' without coding base → `.`; retained 5' stop codon → stop-codon (`FivePrimeStopCodonRetained`); < 3 retained 3' coding bases → out-of-frame (`ThreePrimeCodingBases`); intergenic 3' gene retained → phase rule. 98.6 % of the executed vectors reproduced, the rest sequence dependent (peptide path). Biopython cross-check of `IsInFrame`/`PredictFusionProtein`: identical on 150 random CDS pairs.

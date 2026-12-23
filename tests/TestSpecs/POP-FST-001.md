@@ -222,3 +222,13 @@ New tests in `PopulationGeneticsAnalyzer_WeirCockerhamGst_Tests.cs` (24) and MCP
 | `NeiChesser_HedrickEqualsStandardisedForm`, `NeiGst_UndefinedLoci_AreNaNAndLeftOutOfMeans`, `NeiGst_InvalidArguments_Throw` | definitions, NaN/means rule, arguments |
 
 Reference comparison outside the unit tests (not stored): 150 random data sets, every statistic agrees to < 2e-15.
+
+---
+
+## Haploid input (2026-12-23)
+
+| ID | Test (`PopulationGeneticsAnalyzer_HaploidDifferentiation_Tests.cs`) | Status |
+|----|------|--------|
+| H1 | `CalculateWeirCockerhamHaploid_MatchesHierfstatWc` | ✅ |
+| H2 | `CalculateNeiGstHaploid_MatchesHierfstatBasicStats` | ✅ |
+| H3 | `HaploidStatistics_NullInput_Throws` | ✅ |

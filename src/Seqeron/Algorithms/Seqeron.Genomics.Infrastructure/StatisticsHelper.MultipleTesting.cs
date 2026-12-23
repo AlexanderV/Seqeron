@@ -398,6 +398,10 @@ public static partial class StatisticsHelper
     }
 
     // ---------------------------------------------------------------- limma variance squeezing (Smyth 2004)
+
+    // Trigamma / Tetragamma / TrigammaInverse: the members of StatisticsHelper.cs (one copy per class).
+
+
     /// <summary>Result of <see cref="EstimateVariancePrior"/>.</summary>
     /// <param name="DegreesOfFreedom">Prior degrees of freedom d₀ (may be +∞).</param>
     /// <param name="Variance">Prior variance s₀².</param>

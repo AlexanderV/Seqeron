@@ -188,7 +188,7 @@ public sealed class BigBedReader : IDisposable
         uint paddedEnd = end < uint.MaxValue ? end + 1 : end;
 
         var blocks = new List<(long Offset, long Size)>();
-        FindBlocks(_indexRootOffset, chromosome.Id, paddedStart, paddedEnd, blocks, 0);
+        FindBlocks(_indexRootOffset, chromosome.Id, paddedStart, paddedEnd, blocks, new HashSet<long>(), 0);
 
         foreach (var (offset, size) in blocks)
         {
@@ -242,10 +242,14 @@ public sealed class BigBedReader : IDisposable
     // ── Indexes ───────────────────────────────────────────────────────────────────────────
 
     private void FindBlocks(
-        long nodeOffset, uint chromId, uint start, uint end, List<(long Offset, long Size)> blocks, int depth)
+        long nodeOffset, uint chromId, uint start, uint end, List<(long Offset, long Size)> blocks,
+        HashSet<long> visited, int depth)
     {
         if (depth > MaxTreeDepth)
             throw new InvalidDataException("bigBed R-tree is too deep (corrupt index).");
+        // A tree has one path to each node; a node met twice (cycle or shared child) would be read again and again.
+        if (!visited.Add(nodeOffset))
+            throw new InvalidDataException("bigBed R-tree refers to a node twice (corrupt index).");
 
         var nodeHeader = ReadAt(nodeOffset, 4);
         bool isLeaf = nodeHeader[0] != 0;
@@ -268,7 +272,7 @@ public sealed class BigBedReader : IDisposable
             if (isLeaf)
                 blocks.Add((Offset(node, p + 16), Offset(node, p + 24)));
             else
-                FindBlocks(Offset(node, p + 16), chromId, start, end, blocks, depth + 1);
+                FindBlocks(Offset(node, p + 16), chromId, start, end, blocks, visited, depth + 1);
         }
     }
 
@@ -282,13 +286,16 @@ public sealed class BigBedReader : IDisposable
         if (keySize == 0 || keySize > ushort.MaxValue || valueSize != 8)
             throw new InvalidDataException("Unsupported bigBed chromosome tree key/value size.");
 
-        ReadChromosomeNode(treeOffset + 32, (int)keySize, chromosomes, 0);
+        ReadChromosomeNode(treeOffset + 32, (int)keySize, chromosomes, new HashSet<long>(), 0);
     }
 
-    private void ReadChromosomeNode(long nodeOffset, int keySize, List<BigBedChromosome> chromosomes, int depth)
+    private void ReadChromosomeNode(
+        long nodeOffset, int keySize, List<BigBedChromosome> chromosomes, HashSet<long> visited, int depth)
     {
         if (depth > MaxTreeDepth)
             throw new InvalidDataException("bigBed chromosome tree is too deep (corrupt index).");
+        if (!visited.Add(nodeOffset))
+            throw new InvalidDataException("bigBed chromosome tree refers to a node twice (corrupt index).");
 
         var nodeHeader = ReadAt(nodeOffset, 4);
         bool isLeaf = nodeHeader[0] != 0;
@@ -308,7 +315,7 @@ public sealed class BigBedReader : IDisposable
             }
             else
             {
-                ReadChromosomeNode(Offset(node, p + keySize), keySize, chromosomes, depth + 1);
+                ReadChromosomeNode(Offset(node, p + keySize), keySize, chromosomes, visited, depth + 1);
             }
         }
     }

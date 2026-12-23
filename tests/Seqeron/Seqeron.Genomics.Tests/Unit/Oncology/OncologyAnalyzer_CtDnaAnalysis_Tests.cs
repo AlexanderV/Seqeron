@@ -184,36 +184,53 @@ public class OncologyAnalyzer_CtDnaAnalysis_Tests
 
     #region IsCtDnaDetected
 
-    // M5 — above LoD: lambda=15>=1 and p~1>=0.95 => detected.
+    // M5 — above LoD: lambda=15, p~1>=0.95 => detected.
     [Test]
     public void IsCtDnaDetected_AboveLod_ReturnsTrue()
     {
         Assert.That(OncologyAnalyzer.IsCtDnaDetected(15000, 0.001, 1, 0.95), Is.True,
-            "lambda = 15 (>= 1) and p ~ 1 (>= 0.95) => detected (Patent US11085084; Newman 2014).");
+            "lambda = 15 and p ~ 1 (>= 0.95) => detected (Patent US11085084; Newman 2014).");
     }
 
-    // M6 — below detection: n=100, d=0.0001 => lambda=0.01 < 1 => not detected (p=0.00995 << 0.95).
+    // M6 — below detection: n=100, d=0.0001 => lambda=0.01 => p = 0.00995 < 0.95 => not detected.
     [Test]
     public void IsCtDnaDetected_BelowOneMolecule_ReturnsFalse()
     {
         Assert.That(OncologyAnalyzer.IsCtDnaDetected(100, 0.0001, 1, 0.95), Is.False,
-            "lambda = 0.01 < 1 mutant molecule => not detectable regardless of probability threshold.");
+            "lambda = 0.01 => p = 0.00995 < 0.95 => not detected.");
     }
 
-    // M5b — lambda >= 1 but probability below threshold => not detected (the second AND-condition).
+    // S6 — p below threshold => not detected; the decision follows p alone.
     // n=1000, d=0.001, k=1 => lambda=1 (>= 1) but p = 1 - e^(-1) = 0.6321... < 0.95 default threshold.
     [Test]
     public void IsCtDnaDetected_LambdaAtLeastOneButProbabilityBelowThreshold_ReturnsFalse()
     {
-        // lambda = 1 satisfies the >=1 molecule floor, yet p = 0.6321205588 < 0.95 (Patent US11085084 formula).
+        // p = 0.6321205588 < 0.95 (Patent US11085084 formula).
         Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.001, 1), Is.False,
-            "lambda = 1 (>= 1) but p = 1 - e^(-1) = 0.6321 < 0.95 default => not detected.");
+            "lambda = 1: p = 1 - e^(-1) = 0.6321 < 0.95 default => not detected.");
         // The same inputs ARE detected if the caller lowers the threshold below the actual probability.
         Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.001, 1, 0.5), Is.True,
             "Same lambda=1, p=0.6321 >= 0.5 caller threshold => detected.");
     }
 
-    // S6 — minDetectionProbability outside (0, 1] throws (documented contract bound).
+    // S14 (audit A2) — the model has no lambda >= 1 floor: lambda = 0.5 => p = 1 - e^(-0.5) = 0.3934693402873666
+    // (-numpy.expm1(-0.5)). The floor is a separate opt-in rule.
+    [Test]
+    public void IsCtDnaDetected_LambdaBelowOne_FollowsPoissonProbability()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, 0.39), Is.True,
+                "p = 0.3935 >= 0.39 although fewer than one molecule is expected.");
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, 0.40), Is.False, "p = 0.3935 < 0.40.");
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, 0.39, requireExpectedMolecule: true), Is.False,
+                "opt-in floor: lambda = 0.5 < 1.");
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(1000, 0.001, 1, 0.39, requireExpectedMolecule: true), Is.True,
+                "opt-in floor: lambda = 1 satisfies it.");
+        });
+    }
+
+    // S7 — minDetectionProbability outside (0, 1] throws (documented contract bound).
     [Test]
     public void IsCtDnaDetected_ThresholdOutOfRange_Throws()
     {
@@ -324,6 +341,73 @@ public class OncologyAnalyzer_CtDnaAnalysis_Tests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => OncologyAnalyzer.CalculateTumorFraction(variants),
             "A clonal heterozygous diploid SNV cannot have VAF > 0.5 (Antonello 2024).");
+    }
+
+    // M15 (audit A4) — original CNAqc purity_estimation_fun (R/equations.R, d7fa3a28);
+    // tools/review/oracles/B25/ctdna_cnaqc_purity_oracle.R.
+    [TestCase(0.05, 1, 2, 0.1)]                    // 1:1
+    [TestCase(0.05, 1, 1, 0.095238095238095233)]   // 1:0
+    [TestCase(0.05, 1, 3, 0.10526315789473685)]    // 2:1, one copy
+    [TestCase(0.05, 2, 3, 0.051282051282051287)]   // 2:1, two copies
+    [TestCase(0.05, 2, 2, 0.05)]                   // 2:0 (copy-neutral LOH), two copies
+    [TestCase(0.05, 1, 4, 0.11111111111111112)]    // 2:2, one copy
+    [TestCase(0.05, 2, 4, 0.052631578947368425)]   // 2:2, two copies
+    [TestCase(0.66, 2, 3, 0.98507462686567182)]    // VAF above 0.5 is valid at 2:1
+    public void CalculateTumorFractionFromCopyNumber_SingleVariant_MatchesCnaqc(
+        double vaf, int multiplicity, int totalCopyNumber, double expected)
+    {
+        double tf = OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(
+            [new OncologyAnalyzer.PurityVariant(vaf, multiplicity, totalCopyNumber)]);
+
+        Assert.That(tf, Is.EqualTo(expected).Within(1e-15));
+    }
+
+    // M16 (audit A4) — mean over variants (R mean of the CNAqc values).
+    [Test]
+    public void CalculateTumorFractionFromCopyNumber_MixedCopyNumber_ReturnsMean()
+    {
+        double tf = OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(
+        [
+            new OncologyAnalyzer.PurityVariant(0.05, 1, 2),
+            new OncologyAnalyzer.PurityVariant(0.05, 2, 3),
+            new OncologyAnalyzer.PurityVariant(0.08, 1, 4),
+        ]);
+
+        Assert.That(tf, Is.EqualTo(0.11391941391941393).Within(1e-15));
+    }
+
+    // M17 (audit A4) — m = 1, n = 2 reduces to CalculateTumorFraction (2 x mean, not the median of EstimatePurity).
+    [Test]
+    public void CalculateTumorFractionFromCopyNumber_DiploidHeterozygous_EqualsTwiceMeanVaf()
+    {
+        double tf = OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(
+        [
+            new OncologyAnalyzer.PurityVariant(0.01, 1, 2),
+            new OncologyAnalyzer.PurityVariant(0.02, 1, 2),
+            new OncologyAnalyzer.PurityVariant(0.09, 1, 2),
+        ]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tf, Is.EqualTo(0.08).Within(1e-15), "2 * (0.01 + 0.02 + 0.09) / 3.");
+            Assert.That(tf, Is.EqualTo(OncologyAnalyzer.CalculateTumorFraction(
+                [Reporter(1, 100), Reporter(2, 100), Reporter(9, 100)])).Within(1e-15));
+        });
+    }
+
+    // S15 (audit A4) — domain guards.
+    [Test]
+    public void CalculateTumorFractionFromCopyNumber_InvalidInput_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(null!));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.CalculateTumorFractionFromCopyNumber([]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(
+                [new OncologyAnalyzer.PurityVariant(0.6, 1, 2)]), "implies a tumour fraction of 1.2.");
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(
+                [new OncologyAnalyzer.PurityVariant(0.1, 3, 2)]), "multiplicity exceeds the total copy number.");
+        });
     }
 
     #endregion

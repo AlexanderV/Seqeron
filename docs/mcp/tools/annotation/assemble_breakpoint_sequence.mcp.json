@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.AssembleBreakpointSequence",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1759",
-  "description": "Heuristically assemble a breakpoint-junction sequence from split-read clipped fragments; returns the clipped sequence of the read with the longest soft-clip, or null when no reads are given.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L871",
+  "description": "Assemble the junction sequence from the clipped sequences of the split reads of one breakpoint with an overlap-layout-consensus assembler; returns the longest contig, or null without sequences.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -42,11 +42,12 @@
     "required": []
   },
   "errors": [
-    { "code": 1001, "message": "splitReads cannot be null" }
+    { "code": 1001, "message": "splitReads cannot be null" },
+    { "code": 1001, "message": "minOverlap must be at least 1" }
   ],
   "examples": [
     {
-      "name": "Longest split read wins",
+      "name": "Contained clips give the longest clip",
       "input": {
         "splitReads": [
           { "readId": "r1", "chromosome": "chr1", "primaryPosition": 1000, "supplementaryPosition": 5000, "clipLength": 20, "clippedSequence": "ACGTACGTACGTACGTACGT" },

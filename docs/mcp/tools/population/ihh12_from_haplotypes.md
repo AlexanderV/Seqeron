@@ -31,9 +31,9 @@ EHH12(k) = [sum C(n_h,2) - C(n1,2) - C(n2,2) + C(n1+n2,2)] / C(N,2) over all N c
 | `minEhh` | number | No | EHH12 cutoff (default 0.05) |
 | `includeEdges` | boolean | No | Integrate to the edge when EHH12 has not decayed (default false) |
 | `minMaf` | number | No | MAF must exceed this (default 0.05) |
-| `gapScale` | number \| null | No | Gap rules (20000, 200000, off); null disables |
-| `maxGap` | number \| null | No | Gap rules (20000, 200000, off); null disables |
-| `maxExtend` | number \| null | No | Gap rules (20000, 200000, off); null disables |
+| `gapScale` | number \| null | No | Gaps wider than this are rescaled (default 20000); null disables |
+| `maxGap` | number \| null | No | Null result when a gap wider than this is crossed (default 200000); null disables |
+| `maxExtend` | number \| null | No | Stop at the first marker at least this far from the core (selscan default 1000000); null disables (default) |
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
 
 ## Output Schema

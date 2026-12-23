@@ -139,6 +139,19 @@ Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, orac
 
 ---
 
+### 4.4 BMIQ calibration (B15 audit A12, `EpigeneticsAnalyzer_Bmiq_Tests`, `StatisticsHelper_RPorts_Tests`)
+
+| ID | Test | Expected (oracle: R 4.3.3, unmodified `NORMALIZATION.R` + `StepwiseAnalysis.R`, RPMM 1.25) |
+|----|------|------|
+| B1 | Embedded gold standard | 21,368 probes, file values; superset of the 353 clock values |
+| B2 | Real 450K sample GSM4137709 | 20 locked β, profile sum; age 29.179048671 (normalised) / 33.624764407 (raw) |
+| B3 | Synthetic profile | 20 locked β, sum; ages 39.811206175 / 43.823176982; mixture parameters of both fits |
+| B4 | Values outside [0, 1] | `CalibrateUnitInterval` path; age 40.976069028 |
+| B5 | Missing probes (NaN / absent; extra probe ignored) | sum and age 39.903122120 |
+| B6 | 2,137-probe calibration (< nfit) | 10 locked β, sum |
+| B7 | Validation | ≥ 3000 missing, unequal/invalid input, degenerate profile |
+| B8 | `dbeta` / `pbeta` / `qbeta` / `optim` / `sample` ports | values printed by R |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary

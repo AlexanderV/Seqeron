@@ -853,7 +853,14 @@ public record BreakpointDto(
     int Position2,
     char Strand2,
     int SupportingReads,
-    double Quality);
+    double Quality)
+{
+    /// <summary>SV type implied by the breakend orientations; null for a one-sided junction.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>Mean inserted length of a split-read insertion call, otherwise null.</summary>
+    public int? InsertionLength { get; init; }
+}
 
 /// <summary>A copy-number segment.</summary>
 public record CopyNumberSegmentDto(
@@ -884,7 +891,20 @@ public record SplitReadDto(
     int PrimaryPosition,
     int SupplementaryPosition,
     int ClipLength,
-    string ClippedSequence);
+    string ClippedSequence)
+{
+    /// <summary>Clipped end of the alignment: "Left", "Right" or "Unknown" (default).</summary>
+    public string ClipSide { get; init; } = "Unknown";
+}
+
+/// <summary>SAM fields of one alignment record (primary, supplementary or secondary).</summary>
+public record SamAlignmentInputDto(
+    string ReadName,
+    int Flag,
+    string Chromosome,
+    int Position,
+    int MappingQuality,
+    string Cigar);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -955,6 +975,9 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 
 /// <summary>Result of cluster_split_reads.</summary>
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+
+/// <summary>Result of find_split_read_breakpoints.</summary>
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);
