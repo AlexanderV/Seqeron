@@ -12,11 +12,11 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `find_orthologs`: `minIdentity` = 0.3 · `minCoverage` = 0.5 (5-mer Jaccard).
 - `find_reciprocal_best_hits`: `minIdentity` = 0.3, `minCoverage` = 0.5, `method` = `kmer` (or `protein_alignment` for amino-acid sequences, `maxEValue` = 1e-6).
 - `find_syntenic_blocks`: `minBlockSize` = 3 · `maxGap` = 5 (anchor gap, in genes).
-- `reversal_distance`: two **equal-length** integer permutations; result = `⌈breakpoints/2⌉`.
+- `reversal_distance`: two **equal-length** integer permutations; result = the exact reversal distance (`signed` for stranded gene ids).
 - `find_conserved_clusters`: `minClusterSize` = 3 (≥ 2) · `maxGap` = 2 (retained for compat; model
   is strict gap-free). Needs ≥ 2 genomes.
 - `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1).
-- `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 3.
+- `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 5.
 - A `Gene` = `{ id, genomeId, start, end, strand, sequence? }`; `start`/`end` **0-based**.
   `sequence` is **required** for `find_orthologs` / `find_reciprocal_best_hits` / `compare_genomes`.
 
@@ -85,8 +85,7 @@ Caveat: alpha.
 3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap)
    → breakpoint events, each `Inversion` (sign flip) or `Transposition` (order-preserving discontinuity).
    Identical gene order → no events.
-4. **[MCP]** `reversal_distance`(permutation1, permutation2) → lower-bound reversal count
-   `⌈breakpoints/2⌉`. Derive the permutations by relabelling the shared markers to genome-2 rank.
+4. **[MCP]** `reversal_distance`(permutation1, permutation2) → exact reversal distance. Derive the permutations by relabelling the shared markers to genome-2 rank.
 5. Cross-check: an all-forward, single-block synteny (step 2) should coincide with zero events
    (step 3) and distance 0 (step 4).
 
@@ -100,7 +99,7 @@ Provenance
 1) orthologMap ← RBH (pipeline 2)
 2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=3,maxGap=5) → blocks (isInverted)
 3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → Inversion/Transposition (Bafna & Pevzner 1998)
-4) reversal_distance(perm1,perm2) → ⌈breakpoints/2⌉ (lower bound, not exact sorting distance)
+4) reversal_distance(perm1,perm2,signed) → exact reversal distance
 Model floor: only Inversion/Transposition here; del/dup/transloc → bio-chromosome.
 Caveat: alpha.
 ```
@@ -109,7 +108,7 @@ Caveat: alpha.
 
 **Goal.** Run RBH + synteny + rearrangements + core/dispensable in one call.
 
-1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity=0.3, minSyntenicBlockSize=3)
+1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity=0.3, minSyntenicBlockSize=5)
    → `syntenicBlocks`, `orthologs` (RBH), `rearrangements`, `overallSynteny`, `conservedGenes`
    (core), `genomeSpecificGenes1`, `genomeSpecificGenes2` (dispensable, Tettelin 2005).
 
@@ -119,7 +118,7 @@ Caveat: alpha.
 
 ```
 Provenance
-1) compare_genomes(g1Genes,g2Genes,minOrthologIdentity=0.3,minSyntenicBlockSize=3)
+1) compare_genomes(g1Genes,g2Genes,minOrthologIdentity=0.3,minSyntenicBlockSize=5)
    → syntenicBlocks,orthologs,rearrangements,overallSynteny,conservedGenes,genomeSpecificGenes1/2
 Model floor: two genomes only; RBH orthology; Tettelin core/dispensable partition.
 Caveat: alpha.

@@ -41,7 +41,7 @@ public class ComparativeGenomicsTests
 
         int distance = ComparativeGenomics.CalculateReversalDistance(perm1, perm2);
 
-        Assert.That(distance, Is.GreaterThan(0));
+        Assert.That(distance, Is.EqualTo(1));
     }
 
     [Test]
@@ -73,7 +73,7 @@ public class ComparativeGenomicsTests
 
         int distance = ComparativeGenomics.CalculateReversalDistance(perm1, perm2);
 
-        Assert.That(distance, Is.GreaterThanOrEqualTo(1));
+        Assert.That(distance, Is.EqualTo(1));
     }
 
     #endregion
