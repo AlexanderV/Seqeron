@@ -24,6 +24,7 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
+| 1001 | The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number. | energies are not finite or structureEnergy lies so far below ensembleEnergy that the ratio overflows |
 | `structureEnergy` | number | Yes | Free energy of the structure (kcal/mol) |
 | `ensembleEnergy` | number | Yes | Ensemble free energy −RT ln Z (kcal/mol) |
 | `temperature` | number | No | Kelvin, default 310.15 |
@@ -39,6 +40,9 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 | Code | Message | When |
 |------|---------|------|
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+
+A structure energy below the ensemble energy is physically impossible for a structure of that ensemble; only rounding of
+the inputs makes the result exceed 1 by a small amount. Larger values mean the two energies do not belong together.
 
 ## Examples
 

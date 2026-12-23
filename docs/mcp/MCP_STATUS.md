@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 149 | 149/149 | 149/149 | 149/149 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 153 | 153/153 | 153/153 | 153/153 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 149 tools
+### Analysis (Seqeron.Mcp.Analysis) — 150 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|

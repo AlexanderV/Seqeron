@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-LC-001 — Low-Complexity Region Detection (SEG)
 
+> **Superseded in part by B14 F29-F32, F39 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the omission of SEG stage 2 and the region boundaries that follow from it. Regions now equal `blast_seg.c`.
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.FindLowComplexityRegions(string, int windowSize, double triggerComplexity, double extensionComplexity)`; internal `CalculateSegComplexity(ReadOnlySpan<char>)`
 - **Stage A verdict:** PASS-WITH-NOTES

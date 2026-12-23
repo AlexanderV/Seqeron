@@ -824,7 +824,6 @@ public static partial class PopulationGeneticsAnalyzer
         ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
     }
 
-    /// <summary>Checks equal lengths; returns that length.</summary>
     // A limit that is given must be positive (NaN is rejected too).
     private static bool InvalidScanLimits(double? gapScale, double? maxGap, double? maxExtend)
     {
@@ -836,6 +835,7 @@ public static partial class PopulationGeneticsAnalyzer
     private static double SelscanGapScale(double? gapScale, double gap) =>
         gapScale.HasValue ? Math.Min(1.0, gapScale.Value / gap) : 1.0;
 
+    /// <summary>Checks equal lengths; returns that length.</summary>
     private static int ValidateHaplotypeStrings(IReadOnlyList<string> haplotypes, string paramName = "haplotypes")
     {
         if (haplotypes.Count == 0)
