@@ -5,7 +5,7 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages and the three viral-contig filters ported, see 5.5) |
+| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages, the three viral-contig filters, genomic support, confidence and mismappers ported, see 5.5) |
 | Last Reviewed | 2026-09 (B23 review) |
 
 ## 1. Overview
@@ -143,6 +143,7 @@ is reported as `Unknown` rather than guessed.
 - `OncologyAnalyzer.IsInFrame(int, int)`: codon-phase in-frame test.
 - `OncologyAnalyzer.ComputeTotalSupport(FusionCandidate)`: split1 + split2 + discordant.
 - Arriba event-level filters ([OncologyAnalyzer.ArribaFilters.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaFilters.cs)): `IsArribaHomolog`, `FilterArribaHomologs`, `MergeAdjacentFusions`, `EstimateExpectedFusions`, `FilterArribaRelativeSupport`, `FilterArribaNonCodingNeighbors`, `FilterArribaIntragenicBothExonic`, `FilterArribaMinSupport`, `FilterArribaBothIntronic`, `SelectMostSupportedBreakpoints`, `RecoverManySpliced`, `FilterArribaShortAnchor`, `FilterArribaEndToEnd`, `RecoverIsoforms`, `IsLowEntropyFragment`; opt-in homolog stage of `DetectFusions` via `FusionFilterOptions.ArribaGeneSequence`.
+- Arriba genomic support and confidence ([OncologyAnalyzer.ArribaGenomicSupport.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaGenomicSupport.cs)): `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `AssignArribaConfidence`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`; mismappers ([OncologyAnalyzer.ArribaMismappers.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaMismappers.cs)): `ArribaKmerIndex`, `FilterArribaMismappers`.
 
 ### 5.2 Current Behavior
 
@@ -180,8 +181,8 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 Arriba (v2.5.1, `source/arriba.cpp`) is a chain of filters; the order below is the one of `main()` (read-level filters first, then event-level filters). "Done" = ported
 line by line and checked against the **executed** C++ (g++ -O1, htslib `sam.h` stubbed; oracle files `tests/.../TestData/Oncology/arriba_event_filters_oracle.tsv.gz`, `arriba_low_entropy_oracle.tsv.gz`);
 the event-level ports take events in the iteration order of Arriba's `fusions_t` (`unordered_map`) wherever the C++ result depends on it (`homologs` second stage, `select_best` ties,
-`estimate_expected_fusions` partner sets, `recover_isoforms`). A filter is "next-WP" when everything it needs can be supplied by a caller (counts, geometry, sequence strings, coverage/exon callbacks) and
-only the port + oracle is missing; "blocked" when the proof names data no caller-level API of this library carries.
+`estimate_expected_fusions` partner sets, `recover_isoforms`). Everything the filters need is supplied by the caller (counts, geometry, sequence
+strings, coverage, exon index, breakpoint and blacklist lines).
 
 | # | Arriba filter (source) | Needs | Status |
 |---|---|---|---|
@@ -210,13 +211,13 @@ only the port + oracle is missing; "blocked" when the proof names data no caller
 | 23 | `select_best` | counts, exon flags, coordinates | **done** (`SelectMostSupportedBreakpoints`, run twice as in `main()`) |
 | 24 | `marginal_read_through` | gene geometry, coverage numbers | done earlier (`IsMarginalReadThrough`, caller supplies coverage) |
 | 25 | `many_spliced` | counts, spliced flags, geometry | **done** (`RecoverManySpliced`) |
-| 26 | `no_genomic_support`, `genomic_support`, `assign_confidence` | WGS breakpoint list (caller), coverage | next-WP (list parser + coverage callback; 445 lines) |
+| 26 | `no_genomic_support`, `genomic_support`, `assign_confidence` (`filter_genomic_support.cpp`) | WGS breakpoint list (caller, four-column or VCF lines), coverage | **done** (WP12: `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `AssignArribaConfidence`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`) |
 | 27 | `blacklist` (`filter_blacklisted_ranges.cpp`) | blacklist lines (caller; 47-159 MB files are not embedded), gene-name lookup, e-value, insert size | **done** (WP10: `FilterArribaBlacklistedRanges`, `MatchesArribaBlacklistItem`; data supplied as text lines) |
 | 28 | `short_anchor` | anchor starts, spliced flags | **done** (`FilterArribaShortAnchor`) |
 | 29 | `end_to_end` | geometry, strands, counts, per-gene intronic fraction | **done** (`FilterArribaEndToEnd`, intronic fraction supplied as callback = `calculate_intronic_fraction`) |
 | 30 | `no_coverage` | coverage around breakpoints (`coverage_t`), exon index | **done** (WP10: `FilterArribaNoCoverage`; `ArribaCoverage` is a port of `coverage_t` incl. `add_fragment`) |
 | 31 | `homologs` | gene sequences | **done** (`IsArribaHomolog`, `FilterArribaHomologs`, opt-in stage of `DetectFusions`) |
-| 32 | `mismappers` | read sequences, gene sequences, k-mer index, exon index | next-WP (strings only; 360 lines) |
+| 32 | `mismappers` (`filter_mismappers.cpp`) | read sequences, contig sequences, k-mer index, exon index | **done** (WP12: `ArribaKmerIndex`, `FilterArribaMismappers`) |
 | 33 | `isoforms` (recover) | counts, spliced flags | **done** (`RecoverIsoforms`) |
 
 **Record-level filters (A1-34, WP9).** New API in `OncologyAnalyzer.ArribaReadFilters.cs`: `ArribaFragment` (= `mates_t` with its name: 2 alignments for discordant mates, 3 for a split read: MATE1, SPLIT_READ, SUPPLEMENTARY; multimapper and duplicate flags;
@@ -231,7 +232,32 @@ from BAM-like records) or by any caller callback. Reproduced quirk: `add_fragmen
 passed as text lines (format of `database/blacklist_*` / `known_fusions_*`); `parse_blacklist_item` (strand prefix, `chr` stripping, `M` -> `MT`, asterisk contig prefix via the ordered contig map, strtol rules) and `matches_blacklist_item` are ports, bins of 100 kb as in the C++.
 `ArribaExonIndex.GetExons` ports `get_annotation_by_coordinate` including the `make_union = true` default of `combine_annotations` (a range query returns the union of the exons at its two ends when their intersection is empty; found by the oracle: the first
 version used the intersection only and missed ITDs whose second breakpoint lies in an intron). Deviations: C++ dereferences `end()` for an asterisk contig prefix beyond the last contig and for out-of-range window indices (undefined behaviour; treated as 'not found' / exception);
-event filters whose result depends on the `fusions_t` iteration order (ITD recovery with fragments shared between events) take the events in that order. **Still open (DOABLE):** `genomic_support`, `no_genomic_support`, `assign_confidence` (`filter_genomic_support.cpp`, 445 lines) and `mismappers` (`filter_mismappers.cpp`, 360 lines).
+event filters whose result depends on the `fusions_t` iteration order (ITD recovery with fragments shared between events) take the events in that order.
+
+**Genomic support and confidence (A1-35, WP12).** `OncologyAnalyzer.ArribaGenomicSupport.cs`. `ParseArribaGenomicBreakpoints` reads the lines of Arriba's `-d` file; the format is detected per line: first the four columns `contig:position`, `contig:position`, direction, direction
+(`upstream`/`-`, `downstream`/`+`), then VCF with `SVTYPE` = `BND`, `DEL` (downstream/upstream), `DUP` (upstream/downstream) or `INV` (both downstream **and** both upstream). `MarkArribaGenomicSupport` (`-D`, default 100 000; `-l`, default 100) stores the closest structural variant with the same contigs
+and directions: on each side the genomic breakpoint lies between 5 bases on the wrong side of the transcriptomic one and `-D` bases beyond the end of the gene (beyond the breakpoint for intergenic dummy genes); on one contig, deletions need both genomic breakpoints between the transcriptomic ones, inversions one, internal
+tandem duplications distances below `-l`. "Closest" is the smallest sum of the two distances, strict `<`, so the first one wins ties. `AssignArribaConfidence` sets low / medium / high; `FilterArribaNoGenomicSupport` drops low-confidence events without a variant (viral contigs excepted); `RecoverArribaGenomicSupport` undoes
+end_to_end, intronic, mismappers, no_coverage, in_vitro and relative_support. Order in `main()`: mark after `find_fusions`; confidence + `no_genomic_support` before `blacklist`; recovery after `mismappers`, then `select_best` and `isoforms`, then the confidence again.
+
+Behaviour of the reference that looks unintended, reproduced and locked by the executed oracle:
+
+| Where | Behaviour | Effect |
+|---|---|---|
+| `mark_genomic_support`, direction 1 downstream | The search loop steps to lower coordinates for both directions, so only the genomic position nearest to breakpoint 1 is examined | A matching variant is missed when an unrelated one with the same contigs and directions lies closer to breakpoint 1 |
+| `mark_genomic_support`, direction 1 upstream | `lower_bound(breakpoint1 + 5)` followed by a step back | The tolerance is 4 bases there, 5 everywhere else |
+| VCF records | Only `FILTER` = `PASS` is used; `.` is dropped without a warning (the documentation does not say so) | A call set without filtering information gives no support at all |
+| `breakpoint_overlaps_both_genes` in `assign_confidence` | Coordinates are compared without the contig | A translocation between genes whose coordinates overlap by chance is scored like an intragenic event |
+| Search for further spliced breakpoints in `assign_confidence` | Discarded events count too | Confidence can rise because of an event that another filter removed |
+| `extend_split_read` in `mismappers` | `floor(0.7 * n)` matching bases are required | A clipped segment of one base, or one at the very start of a contig, always counts as mis-mapped |
+| `filter_mismappers` | `mismappers >= floor(m * reads)` with at least one (the documentation says "80% or more") | With `-m 0.8`, 1 of 2, 2 of 3 and 3 of 4 mis-mapped reads discard the event |
+
+**Mismappers (A1-35, WP12).** `OncologyAnalyzer.ArribaMismappers.cs`. `ArribaKmerIndex` is `make_kmer_index` (k = 8; genes of the events that are not discarded and not within one gene, flank `max_mate_gap + 2 * mean read length`, positions starting with `N` skipped); Arriba builds it once, before `homologs`.
+`FilterArribaMismappers` (`-m`, default 0.8) re-aligns every chimeric read: a split read is mis-mapped when its clipped segment matches the reference next to the alignment, when that segment aligns to the gene of the split read, or when the mate aligns to the gene of the supplementary alignment; a discordant pair when one mate
+aligns to the gene of the other. The aligner scores +1 per matching base, -1 per mismatch or skipped base (leading ones are free), seeds on 8-mers, may jump once at a mismatch (reads of 30 bases or more) and at every exon end that is a splice-site, and must reach `int(0.8 * length + 0.5)` (lowered by the clipped fraction for discordant mates);
+sequences of 300 bases or more are not aligned. Mis-mapped fragments get the filter and are subtracted from the supporting reads. A fragment shared by several events is judged for the first one only, so the events go in `fusions_t` order.
+
+Not reproduced (undefined behaviour in C++): a reverse split read that ends on the last base of its contig makes the C++ read beyond an empty reference string; here those bases count as mismatches.
 
 **Homologs (A1-9).** `IsArribaHomolog` ports `is_homolog`: same gene or overlapping genes are never homologs; the smaller gene (`end - start`) is reverse-complemented when the strands differ
 (Arriba's `dna_to_complement`, which leaves IUPAC codes unchanged and swaps `[`/`]`); non-overlapping 8-mers (step 8, while `pos + 16 < size`) are looked up in the 8-mer index of the bigger gene
@@ -247,7 +273,7 @@ and other database files" and `documentation/04-Input-files.md` says they are in
 `https://github.com/suhrig/arriba/releases/download/v2.5.1/arriba_v2.5.1.tar.gz` (488 221 878 bytes, md5 `2368f5e611aee356cb1a9437411f8941`) contains `database/blacklist_{hg19_hs37d5_GRCh37,hg38_GRCh38,mm10_GRCm38,mm39_GRCm39}_v2.5.1.tsv.gz`
 (46.6 / 54.8 / 159 / 103 MB), `known_fusions_*_v2.5.1.tsv.gz` (hg38: 12 KB, 1 166 lines, Mitelman Database), `protein_domains_*_v2.5.1.gff3` (hg38: 21.6 MB, Pfam), `cytobands_*`, the viral RefSeq FASTA and a prebuilt `arriba` binary; the
 LICENSE states MIT for "code & executable, documentation, and database files", `database/CREDITS` names the underlying data sources (Mitelman, Pfam, HPA/ENCODE/Roadmap/BodyMap/NCT MASTER, UCSC). Consequences: the blacklist
-filter is **not** implemented here (the data are not in the repository tree as the brief's condition requires, and at 47-159 MB they cannot be embedded; the filter itself is a next-WP with caller-supplied data); the earlier
+data are not embedded (47-159 MB); the filter takes them as lines from the caller (`FilterArribaBlacklistedRanges`, WP10); the earlier
 "BLOCKED: Arriba domain GFF only in release tarball" (A1-31) and "unreachable" (A1-32) premises are obsolete: the files are reachable through the proxy and small enough for the known-fusion list (12 KB) to be embedded after the Mitelman terms of use are checked.
 
 ### 5.4 Deviations and Assumptions (Optional)
@@ -260,6 +286,7 @@ filter is **not** implemented here (the data are not in the repository tree as t
 | 4 | Arriba event filters take events in the iteration order of `fusions_t` | Assumption | `unordered_map` order is libstdc++-specific; ties of `select_best`, `homologs` stage 2, `recover_isoforms` follow it | accepted | Oracle prints the order it executed |
 | 5 | Homolog k-mer index = the gene sequence + caller flank (no whole-genome index) | Assumption | Equal to Arriba whenever the padding (insert size + 2 reads) exceeds 8 bases and the gene is not within 17 bases of the contig end | accepted | Verified on 1 952 gene pairs |
 | 6 | `fusion_partners[...]` default insertion while iterating (C++ UB when the partner is not yet a key) not reproduced; absent partner counts as 0 | Fidelity | only for events sharing identical `(gene, bp1, bp2)` with different partners | accepted | |
+| 7 | Confidence uses the sizes of the read lists (duplicates and discarded reads included) | Input | A caller without fragment lists must set `SplitReadList1Count`, `SplitReadList2Count`, `DiscordantMateListCount`; otherwise the supporting fraction of the coverage is 0 and the confidence at most medium (unless a structural variant supports the event) | accepted | As in Arriba |
 
 ## 6. Edge Cases and Limitations
 

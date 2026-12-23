@@ -335,6 +335,24 @@ public static partial class OncologyAnalyzer
             return at != 0 && NearSpliceSite(gene, direction, breakpoint, map.Values[at - 1]);
         }
 
+        /// <summary><c>get_downstream_splice_sites</c> (<c>filter_mismappers.cpp</c>): ascending index coordinates within the gene that are exon ends used as splice-sites.</summary>
+        internal int[] GetDownstreamSpliceSites(ArribaGene gene)
+        {
+            var sites = new List<int>();
+            if (_contigs.TryGetValue(gene.Contig, out var map))
+            {
+                for (int i = LowerBound(map, gene.Start); i < map.Count && map.Keys[i] <= gene.End; i++)
+                {
+                    if (IsBreakpointSpliced(gene, BreakpointDirection.Downstream, map.Keys[i]))
+                    {
+                        sites.Add(map.Keys[i]);
+                    }
+                }
+            }
+
+            return sites.ToArray();
+        }
+
         /// <summary><c>is_gap_at_splice_site</c> (<c>filter_multimappers.cpp</c>): the breakpoint is spliced for any of the genes.</summary>
         internal bool IsGapAtSpliceSite(int position, BreakpointDirection direction, IReadOnlyList<ArribaGene> genes)
         {

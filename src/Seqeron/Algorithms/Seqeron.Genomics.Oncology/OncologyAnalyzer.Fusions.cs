@@ -1785,8 +1785,8 @@ public static partial class OncologyAnalyzer
     /// The lookup is <b>directional</b>: the key is built with the 5' partner first (per Bruford et al. 2021),
     /// so a reciprocal fusion (partners swapped) is a different designation and does NOT match.
     /// Symbol comparison is case-insensitive (ordinal-ignore-case); the known-fusion set membership and the
-    /// annotation text are entirely caller-supplied — this library bundles no curated fusion database
-    /// (Mitelman / COSMIC / ChimerDB content is the caller's responsibility).
+    /// annotation text come from the caller; <see cref="GetBundledMitelmanFusions"/> is a ready-made set
+    /// (Mitelman Database pairs as distributed with Arriba).
     /// Source (designation format and directional keying): Bruford et al. (2021),
     /// https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/
     /// Real known-fusion lists follow the same convention: Arriba <c>known_fusions</c> — "The order of the given regions is

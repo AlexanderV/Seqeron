@@ -14,8 +14,9 @@ Given a detected gene fusion (a 5'/3' partner pair), this unit (a) formats its H
 `gene5p::gene3p`, and (b) looks that designation up against a caller-supplied set of known fusions to attach
 a clinical annotation. The designation format and the directional 5'→3' keying are specification-driven,
 defined exactly by the HGNC gene-fusion nomenclature [1]. The known-fusion set itself is supplied by the
-caller — the library bundles no curated database — so the unit is a *Framework* algorithm: the format and
-matching rule are source-backed, the data is the caller's responsibility.
+caller, so the unit is a *Framework* algorithm: the format and
+matching rule are source-backed, the data is chosen by the caller. One ready-made set is bundled:
+the Mitelman Database pairs that Arriba v2.5.1 distributes [3][4].
 
 ## 2. Scientific / Formal Basis
 
@@ -101,7 +102,8 @@ itself preserves the input case verbatim. No sequence alphabet is involved.
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 The single reference constant is the separator `::` ([1]). The known-fusion set is a caller-supplied
-dictionary; no constants are bundled.
+dictionary. `GetBundledMitelmanFusions()` returns such a dictionary: 545 directional pairs, tag `Mitelman`, the union of
+Arriba's hg38 (542) and hg19 (545) lists [4].
 
 ### 4.3 Complexity
 
@@ -119,6 +121,9 @@ dictionary; no constants are bundled.
 
 - `OncologyAnalyzer.GetFusionAnnotation(gene5p, gene3p)`: formats the `5'::3'` HGNC designation.
 - `OncologyAnalyzer.MatchKnownFusions(fusion, knownFusions)`: directional lookup against a caller-supplied set.
+- `OncologyAnalyzer.GetBundledMitelmanFusions()`: the bundled set (`OncologyAnalyzer.KnownFusionData.cs`).
+- `OncologyAnalyzer.GetBundledArribaKnownFusionLines(assembly)`: the unmodified coordinate lines (GRCh38 / GRCh37), the input of
+  `RecoverArribaKnownFusions`.
 - `OncologyAnalyzer.KnownFusionMatch`: result record (designation, IsKnown, annotation).
 - `OncologyAnalyzer.FusionDesignationSeparator`: the `::` constant.
 
@@ -147,8 +152,9 @@ the appropriate structure.
 
 **Not implemented:**
 
-- Curated fusion-database content (Mitelman / COSMIC / ChimerDB lists); **users should rely on:** supplying
-  their own `knownFusions` map — membership and annotations are out of scope per the unit mandate.
+- COSMIC and ChimerDB content, and per-fusion disease annotations; **users should rely on:** supplying their own
+  `knownFusions` map. (The COSMIC terms require a licence for commercial use; the bundled Mitelman pairs carry only the
+  source tag, no disease.)
 
 ### 5.4 Deviations and Assumptions
 
@@ -173,7 +179,8 @@ the appropriate structure.
 ### 6.2 Limitations
 
 No transcript/exon-level breakpoint detail (that is ONCO-FUSION-003); read-through events are only distinguished by the caller-/Arriba-supplied `IsReadThrough` flag (hyphen designation); the known set
-and its annotations are supplied by the caller, so coverage/accuracy depend entirely on that data.
+decides the coverage. The bundled Mitelman set is a 2020 snapshot with the gene symbols of that release (e.g. `WHSC1L1`, now
+`NSD3`); membership means "recorded in the Mitelman Database", not clinical significance.
 
 ## 7. Examples and Related Material
 
@@ -207,5 +214,7 @@ OncologyAnalyzer.KnownFusionMatch m = OncologyAnalyzer.MatchKnownFusions(call, k
 1. Bruford EA, Antonescu CR, Carroll AJ, et al. 2021. HUGO Gene Nomenclature Committee (HGNC) recommendations for the designation of gene fusions. *Leukemia* 35(11):3040–3043. https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/ (DOI: 10.1038/s41375-021-01436-6)
 3. Uhrig S et al. 2021. Arriba. *Genome Research* 31(3):448-460; input-file spec https://github.com/suhrig/arriba/wiki/04-Input-files and `source/recover_known_fusions.cpp`, `source/annotate_tags.cpp`.
 2. 2021. Recommendations for future extensions to the HGNC gene fusion nomenclature. *Leukemia* 35(11):3044–3045. https://pmc.ncbi.nlm.nih.gov/articles/PMC8632684/ (DOI: 10.1038/s41375-021-01438-4)
+
+4. Mitelman F, Johansson B, Mertens F (Eds.). Mitelman Database of Chromosome Aberrations and Gene Fusions in Cancer (2020). https://mitelmandatabase.isb-cgc.org (CC BY 4.0), via Arriba v2.5.1 `database/known_fusions_*.tsv.gz` (MIT); notices in `Resources/ARRIBA_NOTICE.txt`.
 
 - **2026-12 (B23, A1-15)**: read-through hyphen designation (`isReadThrough`, `FusionCall.IsReadThrough`); source Bruford 2021 re-read (PMC8550944).

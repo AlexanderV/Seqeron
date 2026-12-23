@@ -6,8 +6,8 @@ namespace Seqeron.Genomics.Oncology;
 /// <c>filter_relative_support.cpp</c>, <c>filter_non_coding_neighbors.cpp</c>, <c>filter_intragenic_both_exonic.cpp</c>,
 /// <c>filter_min_support.cpp</c>, <c>filter_both_intronic.cpp</c>, <c>filter_short_anchor.cpp</c>,
 /// <c>recover_many_spliced.cpp</c>, <c>recover_isoforms.cpp</c>). They need only counts, geometry and (for the homolog filter)
-/// gene sequences supplied by the caller; the record-level (read) filters are in OncologyAnalyzer.ArribaReadFilters.cs, the coverage-level ones are not included
-/// (see docs/algorithms/Oncology/Fusion_Gene_Detection.md for the triage).
+/// gene sequences supplied by the caller; the record-level (read) filters are in OncologyAnalyzer.ArribaReadFilters.cs, the coverage-level ones in OncologyAnalyzer.ArribaCoverage.cs,
+/// the genomic-support and mismapper stages in OncologyAnalyzer.ArribaGenomicSupport.cs and OncologyAnalyzer.ArribaMismappers.cs (see docs/algorithms/Oncology/Fusion_Gene_Detection.md for the triage).
 /// </summary>
 public static partial class OncologyAnalyzer
 {
@@ -112,6 +112,9 @@ public static partial class OncologyAnalyzer
         /// <summary>Number of split-read alignments in gene2 (<c>split_read2_list.size()</c>).</summary>
         public int SplitReadList2Count { get; set; }
 
+        /// <summary>Number of (also discarded) discordant mates of the event (<c>discordant_mate_list.size()</c>) for callers that do not fill <see cref="DiscordantMateList"/>; used by <see cref="AssignArribaConfidence"/>.</summary>
+        public int DiscordantMateListCount { get; set; }
+
         /// <summary>At least one non-discarded split read of the event has a mate overlapping an exon (input of <c>filter_both_intronic</c>); the split-read lists of merged internal tandem duplications are unioned by <see cref="MergeAdjacentFusions"/>, which ORs this flag.</summary>
         public bool HasExonicSplitRead { get; set; }
 
@@ -144,6 +147,9 @@ public static partial class OncologyAnalyzer
 
         /// <summary><c>closest_genomic_breakpoint2</c>.</summary>
         public int ClosestGenomicBreakpoint2 { get; set; } = -1;
+
+        /// <summary><c>confidence</c> (default low as in <c>fusion_t()</c>); set by <see cref="AssignArribaConfidence"/>.</summary>
+        public ArribaConfidence Confidence { get; set; }
 
         /// <summary><c>fusion_t::both_breakpoints_spliced()</c>.</summary>
         public bool BothBreakpointsSpliced => Spliced1 && Spliced2

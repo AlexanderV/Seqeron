@@ -131,3 +131,8 @@ WebFetch of the PMC text.
 - **2026-06-14**: Initial documentation.
 
 - **2026-12 (B23 WP5)**: stale wording refreshed (reciprocal rescue F18, read-through hyphen A1-15).
+
+- **2026-12-23 (B23 A1-32)**: opened the Arriba v2.5.1 release tarball (md5 2368f5e6…): `database/known_fusions_hg38_GRCh38_v2.5.1.tsv.gz` (md5
+  2d6975f9c9379085d67f44cf45eac15f; 542 pairs, 624 range lines), `known_fusions_hg19_hs37d5_GRCh37_v2.5.1.tsv.gz` (md5 2f063a0065c1c88d86c859b924d8d590; 545 pairs, 606 range lines),
+  `LICENSE` ("License of arriba (code & executable), documentation, and database files": MIT/Expat) and `database/CREDITS` (source: Mitelman Database 2020); and
+  https://mitelmandatabase.isb-cgc.org/about ("licensed under a Creative Commons Attribution 4.0 International License"). Both files are bundled unmodified with the notices.
