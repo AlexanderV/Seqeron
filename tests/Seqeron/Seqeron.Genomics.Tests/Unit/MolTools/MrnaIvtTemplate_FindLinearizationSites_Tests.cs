@@ -352,6 +352,68 @@ public class MrnaIvtTemplate_FindLinearizationSites_Tests
         Assert.That(a.ExtraBases, Is.EqualTo(61), "(234 - 204) bases to the end of the numbering + 31");
     }
 
+    #region AG-initiated templates (CleanCap AG, BNT162b2): +1 = A, +2 = G
+    // Sources: TriLink CleanCap AG insert (promoter TAATACGACTCACTATA, then +1 = A, +2 = G; MRNA-TAIL-CAP-001 Evidence S1) and RefSeq NC_001604.1
+    // (+1 is the first RNA nucleotide; phiOL and phi2.5 carry A at +1). The geometry equals the GG-initiated plasmids above with the
+    // 19-nt promoter + AG written for the 18-nt core + filler base, so every expected number is the one of the GG sibling test.
+
+    private const string CoreAg = "TAATACGACTCACTATAAG";
+
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_SiteUpstreamOfPromoter_PlusOneIsTheAdenine()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 204, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(234));
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.Eligible), "outside the transcript (INV-4); +1 is the A at index 63, so the site at 20 is upstream");
+        Assert.That(a.RunOffEnd, Is.EqualTo(31), "Biopython cut 28 - 1 + 4");
+        Assert.That(a.ExtraBases, Is.EqualTo(61), "(234 - 204) bases to the end of the numbering + 31: the AG promoter is recognised, so the run is measured around the circle");
+    }
+
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_TranscriptWrapsOrigin_SiteInsideTranscript()
+    {
+        string plasmid = Filler(20) + new string('A', 40) + Filler(30) + CoreAg + Filler(39) + "GGTCTC" + Filler(5) + Filler(40);
+
+        var a = MrnaIvtTemplate.AssessLinearization(plasmid, 60, "BsaI");
+
+        Assert.That(plasmid.Length, Is.EqualTo(199));
+        Assert.That(a.Status, Is.EqualTo(LinearizationStatus.SiteInsideTranscript), "+1 = 107 (the A); the site at 148 lies between +1 and the wrapped poly(A) end");
+        Assert.That(a.ExtraBases, Is.EqualTo(-100), "same geometry as the GG-initiated test: 52 nt after +1 against 152");
+    }
+
+    // Strand symmetry: the reverse complement of an AG plasmid, with the poly(T) start mirrored, gives the same extra bases.
+    [Test]
+    public void AssessLinearization_Circular_AgInitiated_ReverseComplement_SameExtraBases()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+        string rc = string.Concat(plasmid.Reverse().Select(c => c switch { 'A' => 'T', 'T' => 'A', 'C' => 'G', _ => 'C' }));
+
+        var fwd = MrnaIvtTemplate.AssessLinearization(plasmid, 204, "BsaI");
+        var rev = MrnaIvtTemplate.AssessLinearization(rc, plasmid.Length - 204, "BsaI");
+
+        Assert.That(rev.Status, Is.EqualTo(fwd.Status));
+        Assert.That(rev.ExtraBases, Is.EqualTo(fwd.ExtraBases));
+    }
+
+    [Test]
+    public void AnalyzeTemplate_AgInitiated_ReportsThePromoterAndNoMissingPromoterWarning()
+    {
+        string plasmid = Filler(20) + "GGTCTC" + Filler(20) + CoreAg + Filler(99) + new string('A', 40) + Filler(30);
+
+        var report = MrnaIvtTemplate.AnalyzeTemplate(plasmid, 204);
+
+        Assert.That(report.Promoters, Has.Count.EqualTo(1));
+        Assert.That(report.Promoters[0].Mismatches, Is.EqualTo(0));
+        Assert.That(report.Promoters[0].TranscriptionStart, Is.EqualTo(63));
+        Assert.That(report.Promoters[0].PlusOneBase, Is.EqualTo('A'));
+        Assert.That(report.Warnings, Has.None.Contains("No T7 promoter"));
+    }
+
+    #endregion
+
     // The report follows the transcript across the origin: a PTH motif TTTTCTTG (Macdonald 1994) written at 10..17 lies in the transcript.
     [Test]
     public void AnalyzeTemplate_Circular_TranscriptWrapsOrigin_ChecksTheWholeTranscript()

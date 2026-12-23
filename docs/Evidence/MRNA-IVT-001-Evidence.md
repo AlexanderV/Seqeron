@@ -266,6 +266,15 @@ The 50-nt window above has the U-run at 0-based [43,49) (six T) and ends in G at
 
 ---
 
+## Correction 2026-12-23: the +1 position is variable (defect reported by MRNA-ASSEMBLE-001)
+
+The first version of this unit matched the 18-nt core `TAATACGACTCACTATAG` (-17..+1) and so required +1 = G. The sources already above show that only -17..-1 (`TAATACGACTCACTATA`, 17 nt) is the conserved part: (1) RefSeq NC_001604.1 annotates the promoter as -17..+6 with +1 the first RNA nucleotide; in the 17 annotated promoters +1 is G in 15 and A in 2 (phiOL `TAATACAACTCACTATA|A|AGGAGA`, phi2.5 `TAATACGACTCACTATT|A|AGGGAA`; oracle rows `t7_promoter_refseq`, matching Kuzmine 2003 "15 begin with guanine"); (2) the TriLink CleanCap AG insert (MRNA-TAIL-CAP-001 Evidence, source 1) prescribes promoter `TAATACGACTCACTATA`, then +1 = A, +2 = G, replacing the promoter's G; (3) BNT162b2 (records OR134577.1, PP544446.1; MRNA-TAIL-CAP-001 Evidence S12): `TAATACGACTCACTATA` + `AG` + 51 nt + `ATG` (53 nt from +1 to ATG); (4) Imburgio 2000: T7 RNA polymerase requires a purine at the start.
+
+Effect: `FindT7Promoters(template, 0)` returned nothing for AG-initiated templates (they matched only with at least 1 mismatch, +1 A against G), `AnalyzeTemplate` warned "No T7 promoter", and the circular `AssessLinearization` lost `+1`, measuring the extra bases in the supplied numbering. Numbers: the BNT162b2 start and the CleanCap AG insert gave 0 hits at 0 mismatches and 1 hit at 1 mismatch; the AG test plasmids (234 and 199 nt) gave extra bases -173 and a missing promoter instead of 61 and -100 (the values of the GG sibling plasmids).
+
+Fix (additive): `FindT7PromoterCores` matches the 17-nt upstream part (`T7PromoterUpstream`) and records the +1 base (G or A; C/T not reported); `AnalyzeTemplate` and `AssessLinearization` use it. `FindT7Promoters` and its results are unchanged; the oracle windows and the 17 RefSeq counts (7 exact, 12, 14) are unchanged. `T7PromoterHit.PlusOneBase` is new (default 'G'); the MCP tool `mrna_ivt_find_promoters` gets `plus_one_purine` (default false) and reports `plusOneBase`.
+
 ## Change History
 
 - **2026-12-23**: Initial documentation (MRNA-IVT-001, phases U1-U2).
+- **2026-12-23**: Correction: +1 is variable (G or A); `FindT7PromoterCores` added.

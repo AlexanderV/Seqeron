@@ -47,7 +47,9 @@ public static partial class OncologyAnalyzer
         public bool IsReverse { get; init; }
 
         /// <summary>CIGAR (never empty).</summary>
-        public required IReadOnlyList<ArribaCigarElement> Cigar { get; init; }
+        /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
+        /// <exception cref="ArgumentException">The CIGAR has no element, or an element with a negative length.</exception>
+        public required IReadOnlyList<ArribaCigarElement> Cigar { get; init => field = CheckArribaCigar(value); }
     }
 
     /// <summary>
@@ -96,6 +98,7 @@ public static partial class OncologyAnalyzer
         /// <c>coverage_t::add_fragment</c>. <paramref name="mate2"/> null = single-end data. Note a quirk reproduced from the source: the "clipped => likely split read" tests compare
         /// <c>bam_cigar_type(op)</c> (a 2-bit mask, soft clip = 1) with <c>BAM_CSOFT_CLIP</c> (= 4), which is never true, so a read is chimeric here only when the pair is not proper.
         /// </summary>
+        /// <exception cref="ArgumentException">A mate starts before or ends beyond the track of its contig (the original has undefined behaviour); nothing is counted then.</exception>
         public void AddFragment(ArribaBamRecord mate1, ArribaBamRecord? mate2, bool isChimeric)
         {
             ArgumentNullException.ThrowIfNull(mate1);
@@ -106,6 +109,8 @@ public static partial class OncologyAnalyzer
                 return;
             }
 
+            CheckWithinTrack(mate1, nameof(mate1));
+            CheckWithinTrack(mate2, nameof(mate2));
             const int SoftClipCode = (int)ArribaCigarOperation.SoftClip;
             if (mate1.IsPaired)
             {
@@ -229,6 +234,15 @@ public static partial class OncologyAnalyzer
             }
         }
 
+        private void CheckWithinTrack(ArribaBamRecord mate, string parameter)
+        {
+            long end = mate.Position + mate.Cigar.Sum(e => (CigarType(e.Operation) & 2) != 0 ? (long)e.Length : 0);
+            if (mate.Position < 0 || end / Resolution >= Coverage[mate.Contig].Length)
+            {
+                throw new ArgumentException($"The alignment covers {mate.Position}-{end}, which is not within contig {mate.Contig}.", parameter);
+            }
+        }
+
         /// <inheritdoc/>
         public bool FragmentStartsHere(int contig, int start, int end)
         {
@@ -278,6 +292,7 @@ public static partial class OncologyAnalyzer
         }
 
         /// <inheritdoc/>
+        /// <exception cref="ArgumentOutOfRangeException">The window is outside the track, i.e. <paramref name="position"/> is not on the contig (the original has undefined behaviour).</exception>
         public int GetCoverage(int contig, int position, BreakpointDirection direction)
         {
             if ((uint)contig >= (uint)Coverage.Length || Coverage[contig].Length == 0)
@@ -285,12 +300,15 @@ public static partial class OncologyAnalyzer
                 return -1;
             }
 
-            if (direction == BreakpointDirection.Upstream)
+            if (direction == BreakpointDirection.Upstream && position < Resolution)
             {
-                return position < Resolution ? 0 : Coverage[contig][position / Resolution - 1];
+                return 0;
             }
 
-            return Coverage[contig][position / Resolution + 1];
+            int window = position / Resolution + (direction == BreakpointDirection.Upstream ? -1 : 1);
+            return window >= 0 && window < Coverage[contig].Length
+                ? Coverage[contig][window]
+                : throw new ArgumentOutOfRangeException(nameof(position), position, $"The position is not on contig {contig}.");
         }
     }
 
@@ -305,7 +323,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public static int FilterArribaNoCoverage(IReadOnlyList<ArribaFusionEvent> events, IArribaCoverage coverage, ArribaExonIndex exonIndex)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(coverage);
         ArgumentNullException.ThrowIfNull(exonIndex);
         const int ScanRange = 200;
@@ -412,8 +430,8 @@ public static partial class OncologyAnalyzer
         int maxItdLength = DefaultArribaMaxItdLength, int minSupportingReads = DefaultArribaMinItdSupport,
         float minFractionOfCoverage = DefaultArribaMinItdAlleleFraction, int subsamplingThreshold = DefaultArribaSubsamplingThreshold)
     {
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(allFragments);
+        CheckArribaEvents(events);
+        CheckArribaFragments(allFragments, alignments: false);
         ArgumentNullException.ThrowIfNull(coverage);
         ArgumentNullException.ThrowIfNull(exonIndex);
         const int ProtrudeIntoIntrons = 7;
@@ -519,9 +537,10 @@ public static partial class OncologyAnalyzer
     // ---------------------------------------------------------------------------------------------------------------
 
     /// <summary>Arriba <c>filter_viral_contigs</c>: fragments in which every alignment maps to a viral contig are discarded.</summary>
+    /// <exception cref="ArgumentException">An alignment is on a contig outside <paramref name="viralContigs"/>.</exception>
     public static int FilterArribaViralContigs(IReadOnlyList<ArribaFragment> fragments, IReadOnlyList<bool> viralContigs)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(viralContigs);
         int remaining = 0;
         foreach (ArribaFragment fragment in fragments)
@@ -534,7 +553,7 @@ public static partial class OncologyAnalyzer
             bool hostMapped = false;
             foreach (ArribaAlignment a in fragment.Alignments)
             {
-                if (!viralContigs[a.Contig])
+                if (!ArribaContigFlag(viralContigs, a.Contig))
                 {
                     hostMapped = true;
                     break;
@@ -595,11 +614,12 @@ public static partial class OncologyAnalyzer
     /// (<c>mapped_viral_reads_by_contig</c>) has one count per contig id, <paramref name="assembly"/> maps contig id to its sequence (only lengths and k-mers are used;
     /// contigs missing from it have expression 0), <paramref name="viralContigs"/> / <paramref name="interestingContigs"/> are the contig masks.
     /// </summary>
+    /// <exception cref="ArgumentException">There is no contig, or an alignment is on a contig outside one of the lists.</exception>
     public static int FilterArribaTopExpressedViralContigs(
         IReadOnlyList<ArribaFragment> fragments, int topCount, IReadOnlyList<bool> viralContigs, IReadOnlyList<bool> interestingContigs,
         IReadOnlyList<ulong> mappedViralReadsByContig, IReadOnlyDictionary<int, string> assembly)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(viralContigs);
         ArgumentNullException.ThrowIfNull(interestingContigs);
         ArgumentNullException.ThrowIfNull(mappedViralReadsByContig);
@@ -613,8 +633,12 @@ public static partial class OncologyAnalyzer
         var expression = new float[n];
         for (int c = 0; c < n; c++)
         {
-            expression[c] = assembly.TryGetValue(c, out string? seq) ? (float)(1.0 * mappedViralReadsByContig[c] / seq.Length) : 0f;
+            expression[c] = assembly.GetValueOrDefault(c) is { } seq ? (float)(1.0 * mappedViralReadsByContig[c] / seq.Length) : 0f;
         }
+
+        float ExpressionOf(int contig) => contig < n
+            ? expression[contig]
+            : throw new ArgumentException($"The list of mapped viral reads has {n} contigs, but an alignment is on the viral contig {contig}.");
 
         // sort by expression descending, ties by contig id descending (a strict total order, so the result does not depend on the sort algorithm)
         int[] sorted = Enumerable.Range(0, n).ToArray();
@@ -634,7 +658,7 @@ public static partial class OncologyAnalyzer
         for (int i = 1; i < sorted.Length && expression[sorted[i]] > 0 && remainingTop > 0; ++i)
         {
             correctedTopCount++;
-            if (!assembly.TryGetValue(sorted[i], out string? s1) || !assembly.TryGetValue(sorted[i - 1], out string? s0) || !RelatedViralStrains(s1, s0))
+            if (assembly.GetValueOrDefault(sorted[i]) is not { } s1 || assembly.GetValueOrDefault(sorted[i - 1]) is not { } s0 || !RelatedViralStrains(s1, s0))
             {
                 remainingTop--;
             }
@@ -657,21 +681,21 @@ public static partial class OncologyAnalyzer
         {
             ArribaAlignment? viral = null, host = null;
             ArribaAlignment m1 = fragment.Alignments[0];
-            if (viralContigs[m1.Contig])
+            if (ArribaContigFlag(viralContigs, m1.Contig))
             {
                 viral = m1;
             }
-            else if (interestingContigs[m1.Contig])
+            else if (ArribaContigFlag(interestingContigs, m1.Contig))
             {
                 host = m1;
             }
 
             ArribaAlignment m2 = fragment.Alignments[fragment.Alignments.Count == 3 ? 2 : 1];
-            if (viralContigs[m2.Contig])
+            if (ArribaContigFlag(viralContigs, m2.Contig))
             {
                 viral = m2;
             }
-            else if (interestingContigs[m2.Contig])
+            else if (ArribaContigFlag(interestingContigs, m2.Contig))
             {
                 host = m2;
             }
@@ -720,9 +744,9 @@ public static partial class OncologyAnalyzer
             bool discarded = false;
             foreach (ArribaAlignment mate in fragment.Alignments)
             {
-                if (viralContigs[mate.Contig]
-                    && (expression[mate.Contig] == 0 || expression[mate.Contig] < minExpression)
-                    && (intergenicFraction[mate.Contig] < MinFractionIntergenic || expression[mate.Contig] == 0 || expression[mate.Contig] < minExpressionSpared))
+                if (ArribaContigFlag(viralContigs, mate.Contig)
+                    && ExpressionOf(mate.Contig) is var e && (e == 0 || e < minExpression)
+                    && (intergenicFraction[mate.Contig] < MinFractionIntergenic || e == 0 || e < minExpressionSpared))
                 {
                     fragment.Filter = ArribaFilter.TopExpressedViralContigs;
                     discarded = true;
@@ -744,13 +768,19 @@ public static partial class OncologyAnalyzer
     /// with coverage above 5 % of the mean is below <paramref name="minCoveredFraction"/> or the covered length is at most <paramref name="minCoveredBases"/>.
     /// The windows are those of <see cref="ArribaCoverage.Coverage"/> (the pileup of the viral contigs of the BAM).
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="coverage"/> has fewer contigs than <paramref name="viralContigs"/>, or an alignment is on a contig outside <paramref name="viralContigs"/>.</exception>
     public static int FilterArribaLowCoverageViralContigs(
         IReadOnlyList<ArribaFragment> fragments, ArribaCoverage coverage, IReadOnlyList<bool> viralContigs, float minCoveredFraction, float minCoveredBases)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
+        CheckArribaFragments(fragments);
         ArgumentNullException.ThrowIfNull(coverage);
         ArgumentNullException.ThrowIfNull(viralContigs);
         int n = viralContigs.Count;
+        if (coverage.Coverage.Length < n)
+        {
+            throw new ArgumentException($"The coverage has {coverage.Coverage.Length} contigs, but the list of viral contigs has {n}.", nameof(coverage));
+        }
+
         var average = new float[n];
         for (int c = 0; c < n; c++)
         {
@@ -785,7 +815,7 @@ public static partial class OncologyAnalyzer
             bool discarded = false;
             foreach (ArribaAlignment mate in fragment.Alignments)
             {
-                if (viralContigs[mate.Contig]
+                if (ArribaContigFlag(viralContigs, mate.Contig)
                     && (sufficient[mate.Contig] / coverage.Coverage[mate.Contig].Length < minCoveredFraction
                         || ArribaCoverage.Resolution * sufficient[mate.Contig] <= minCoveredBases))
                 {

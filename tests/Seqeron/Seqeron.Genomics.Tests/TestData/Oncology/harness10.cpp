@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
 				if (stage == "no_coverage") rem = filter_no_coverage(fusions, cov, exon_index);
 				else if (stage == "itd") rem = recover_internal_tandem_duplication(fusions, ca, cov, exon_index, stoi(P("maxitd", "100")), stoi(P("minsup", "10")), stof(P("minfrac", "0.07")), stoi(P("subs", "300")));
 				else if (stage == "known_fusions" || stage == "blacklist") {
-					const char* tmp = "/tmp/claude-0/s/293135437710/scratchpad/wp10/tmp_list.tsv";
+					const char* tmp = argv[2]; // the original reads its lists from a file
 					{ ofstream o(tmp); for (auto& l : (stage == "blacklist" ? bl : kf)) o << l << "\n"; }
 					if (stage == "blacklist") rem = filter_blacklisted_ranges(fusions, tmp, contigs, gnames, stof(P("evcut", "0.3")), stoi(P("gap", "200")));
 					else rem = recover_known_fusions(fusions, tmp, contigs, gnames, cov, stoi(P("gap", "200")));

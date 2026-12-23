@@ -111,19 +111,6 @@ public partial class OncologyAnalyzer_ArribaFrameOracle_Tests
     }
 
     [Test]
-    public void ReadThrough_UsesHgncHyphenDesignation_Bruford2021()
-    {
-        Assert.That(OncologyAnalyzer.GetFusionAnnotation("INS", "IGF2", isReadThrough: true), Is.EqualTo("INS-IGF2"));
-        Assert.That(OncologyAnalyzer.GetFusionAnnotation("BCR", "ABL1"), Is.EqualTo("BCR::ABL1"));
-        var known = new Dictionary<string, string> { ["INS-IGF2"] = "readthrough", ["INS::IGF2"] = "fusion" };
-        var rt = new OncologyAnalyzer.FusionCall("INS", "IGF2", 5, 0, 5, Frame.Unknown, IsReadThrough: true);
-        var fg = rt with { IsReadThrough = false };
-        Assert.That(OncologyAnalyzer.MatchKnownFusions(rt, known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("INS-IGF2", true, "readthrough")));
-        Assert.That(OncologyAnalyzer.MatchKnownFusions(fg, known).Annotation, Is.EqualTo("fusion"));
-        Assert.That(OncologyAnalyzer.MatchKnownFusions(rt, new Dictionary<string, string> { ["INS::IGF2"] = "x" }).IsKnown, Is.False);
-    }
-
-    [Test]
     public void DetectFusions_ReadingFrame_UsesSameSiteRule()
     {
         foreach (var v in Agreeing.Take(60))

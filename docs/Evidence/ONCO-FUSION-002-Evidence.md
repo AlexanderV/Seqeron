@@ -27,8 +27,8 @@ located the Leukemia/PMC article; WebFetch of the PMC full text returned the ver
    gene." → The designation is directional: the 5′ gene is written before `::`, the 3′ gene after.
 3. **Approved symbols:** "genes involved in fusions should be designated by their HGNC approved gene symbols."
 4. **Read-through transcripts use a hyphen, not `::`:** "The HGNC has approved the use of the hyphen
-   separator … for denoting readthrough transcripts, e.g., *INS-IGF2*." The double colon is reserved for true
-   fusion genes; read-throughs keep the hyphen.
+   separator … for denoting readthrough transcripts, e.g., *INS-IGF2*." The double colon "should be used for all
+   types of gene fusions"; the hyphen names read-through transcripts that HGNC has approved.
 5. **Worked example (5′/3′ assignment):** "in the *BCR*::*ABL1* fusion gene—the outcome of the translocation
    t(9;22)(q34.1;q11.2)—the *BCR* gene in chromosome 22 is the 5′ gene, the *ABL1* gene from chromosome 9 is
    the 3′ gene." → `GetFusionAnnotation("BCR","ABL1")` must yield `BCR::ABL1`.
@@ -58,10 +58,13 @@ WebFetch of the PMC text.
    describe two *different* fusions (e.g. a reciprocal fusion). A directional lookup must not treat them as
    equal. (Derived from point 2: order is fixed by 5′/3′ role, not alphabetical.)
 2. **Hyphen ≠ double colon:** `INS-IGF2` (read-through, hyphen) must not be confused with a fusion
-   designation. Updated 2026-12 (B23 WP5, A1-15): the unit now also produces the hyphen designation for read-through
-   events (`GetFusionAnnotation(.., isReadThrough: true)`; `MatchKnownFusions` keys a `FusionCall` with `IsReadThrough` as
-   `A-B`). Source re-read: "The HGNC has approved the use of the hyphen separator" for "denoting readthrough transcripts,
-   e.g., INS-IGF2"; "The double colon (::) should be used for all types of gene fusions". There is no fallback between spellings.
+   designation. `GetFusionAnnotation(.., isReadThrough: true)` writes the hyphen for an established read-through transcript.
+   Corrected 2026-12 (B23, A2-4): `FusionCall.IsReadThrough` does not establish that. It is Arriba's flag, and Arriba prints such
+   events as `deletion/read-through` (`output_fusions.cpp`): "Deletions with a size in the range of introns (<400kb) are flagged as
+   `read-through`, because there is a high chance that the fusion arises from read-through transcription rather than an underlying
+   genomic deletion" (Arriba documentation, 05-Output-files). `GOPC::ROS1`, `STIL::TAL1`, `P2RY8::CRLF2` and `DNAJB1::PRKACA` come from
+   such deletions and are in the Mitelman list with `::`. `MatchKnownFusions` therefore looks up `A::B` first and `A-B` only when that is
+   absent and the geometry does not exclude a read-through. The known-fusion stage of Arriba ignores the flag too (`recover_known_fusions.cpp`).
 3. **Reciprocal key (Arriba, F18):** the reciprocal `B::A` key is tried only when the caller flags the 5'/3' orientation as
    ambiguous (`orientationAmbiguous`, Arriba `known_fusions` spec / `recover_known_fusions.cpp`); the default stays strictly directional.
 
@@ -112,7 +115,7 @@ WebFetch of the PMC text.
 2. **MUST Test:** Direction matters — `GetFusionAnnotation("ABL1","BCR") == "ABL1::BCR"` ≠ `BCR::ABL1` — Evidence: point 2.
 3. **MUST Test:** `MatchKnownFusions` returns the annotation for a designation present in the caller's set, keyed by `5′::3′` — Evidence: points 1,2.
 4. **MUST Test:** `MatchKnownFusions` returns no-match when only the reciprocal `B::A` is in the set (directional, default) — Evidence: corner case 1; reciprocal rescue only with `orientationAmbiguous` (F18).
-4b. **MUST Test:** read-through call → `A-B` designation and key; `A::B` entry does not match (A1-15) — Evidence: Bruford 2021.
+4b. **MUST Test:** an `A::B` entry is found whatever the read-through flag says, for every bundled Mitelman pair whose genes lie within 400 kb; an `A-B` entry is found unless the geometry excludes a read-through (A2-4) — Evidence: Bruford 2021, Arriba output documentation, bundled Arriba coordinates.
 5. **SHOULD Test:** case-insensitive symbol match (`bcr`/`abl1`) — Rationale: Assumption 2.
 6. **MUST Test:** null/empty symbol and null arguments rejected — Rationale: input-validation contract (mirrors sibling methods).
 7. **COULD Test:** annotation string round-trips through `MatchKnownFusions` on a `FusionCall` produced by `DetectFusions` — Rationale: integration with ONCO-FUSION-001.
@@ -131,6 +134,7 @@ WebFetch of the PMC text.
 - **2026-06-14**: Initial documentation.
 
 - **2026-12 (B23 WP5)**: stale wording refreshed (reciprocal rescue F18, read-through hyphen A1-15).
+- **2026-12 (B23 WP16)**: hyphen only for established read-through transcripts; lookup of calls that may be a deletion (A2-4).
 
 - **2026-12-23 (B23 A1-32)**: opened the Arriba v2.5.1 release tarball (md5 2368f5e6…): `database/known_fusions_hg38_GRCh38_v2.5.1.tsv.gz` (md5
   2d6975f9c9379085d67f44cf45eac15f; 542 pairs, 624 range lines), `known_fusions_hg19_hs37d5_GRCh37_v2.5.1.tsv.gz` (md5 2f063a0065c1c88d86c859b924d8d590; 545 pairs, 606 range lines),

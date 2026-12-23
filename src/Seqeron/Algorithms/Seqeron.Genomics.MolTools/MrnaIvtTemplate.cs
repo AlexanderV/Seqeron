@@ -7,8 +7,9 @@ namespace Seqeron.Genomics.MolTools;
 /// <param name="TranscriptionStart">Forward-strand index of +1, the first RNA nucleotide (forward hit: Start + 17; reverse hit: Start, the complement of the core's last base; the transcript then runs towards lower indices).</param>
 /// <param name="IsForwardStrand">True when the core reads on the supplied strand.</param>
 /// <param name="Matched">The window read in promoter orientation (5'->3' on the transcribed-strand sense).</param>
-/// <param name="Mismatches">Differences to <see cref="MrnaIvtTemplate.T7PromoterCore"/>.</param>
-public sealed record T7PromoterHit(int Start, int TranscriptionStart, bool IsForwardStrand, string Matched, int Mismatches);
+/// <param name="Mismatches">Differences to <see cref="MrnaIvtTemplate.T7PromoterCore"/> (<see cref="MrnaIvtTemplate.FindT7Promoters"/>) or to its 17-nt upstream part (<see cref="MrnaIvtTemplate.FindT7PromoterCores"/>).</param>
+/// <param name="PlusOneBase">The template base at +1 read in promoter orientation (G for the standard promoter, A for AG-initiated templates; RefSeq NC_001604.1 has A at +1 in phiOL and phi2.5).</param>
+public sealed record T7PromoterHit(int Start, int TranscriptionStart, bool IsForwardStrand, string Matched, int Mismatches, char PlusOneBase = 'G');
 
 /// <summary>Kind of premature-termination signal of T7 RNA polymerase.</summary>
 public enum IvtTerminationKind
@@ -101,6 +102,13 @@ public static class MrnaIvtTemplate
     /// <summary>Offset of +1 inside the core (0-based): -17..-1 are 17 bases.</summary>
     public const int T7PromoterPlusOneOffset = 17;
 
+    /// <summary>
+    /// The conserved upstream part -17..-1 of the T7 promoter (<c>T7PromoterCore[..17]</c>). +1 is variable: G in the standard
+    /// promoter, A in AG-initiated templates (TriLink CleanCap AG: promoter TAATACGACTCACTATA, then +1 = A, +2 = G;
+    /// RefSeq NC_001604.1: phiOL and phi2.5 have A at +1, the other 15 of 17 promoters G).
+    /// </summary>
+    public const string T7PromoterUpstream = "TAATACGACTCACTATA";
+
     private const string PthMotif = "TTTTCTTG";
     private const int FoldWindow = 60;
     private const int MinThreePrimeStemPairs = 2;
@@ -109,7 +117,8 @@ public static class MrnaIvtTemplate
     #region promoters
 
     /// <summary>
-    /// Finds the T7 promoter core on both strands with at most <paramref name="maxMismatches"/> differences.
+    /// Finds the T7 promoter core (-17..+1, +1 = G) on both strands with at most <paramref name="maxMismatches"/> differences.
+    /// AG-initiated templates (+1 = A) match only with a mismatch here; use <see cref="FindT7PromoterCores"/> for them.
     /// </summary>
     /// <param name="template">DNA (A, C, G, T; case-insensitive).</param>
     /// <param name="maxMismatches">0..18.</param>
@@ -121,7 +130,31 @@ public static class MrnaIvtTemplate
         string t = NormalizeDna(template, nameof(template));
         ArgumentOutOfRangeException.ThrowIfNegative(maxMismatches);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxMismatches, T7PromoterCore.Length);
+        return ScanCore18(t, maxMismatches);
+    }
 
+    /// <summary>
+    /// Finds the T7 promoter by its conserved 17-nt upstream part -17..-1 (<see cref="T7PromoterUpstream"/>) on both strands with at
+    /// most <paramref name="maxMismatches"/> differences, and records the +1 base, which may be G (standard) or A (AG-initiated
+    /// templates: CleanCap AG, BNT162b2). T7 RNA polymerase requires a purine at +1 (Imburgio 2000, Biochemistry 39:10419), so C and T at +1 are not
+    /// reported. <see cref="T7PromoterHit.Matched"/> is the 18-nt window (-17..+1) in promoter orientation,
+    /// <see cref="T7PromoterHit.Mismatches"/> counts differences in -17..-1 only, <see cref="T7PromoterHit.TranscriptionStart"/> is +1.
+    /// </summary>
+    /// <param name="template">DNA (A, C, G, T; case-insensitive).</param>
+    /// <param name="maxMismatches">0..17.</param>
+    /// <exception cref="ArgumentNullException">Null template.</exception>
+    /// <exception cref="ArgumentException">Empty or non-ACGT template (U is RNA).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">maxMismatches outside 0..17.</exception>
+    public static IReadOnlyList<T7PromoterHit> FindT7PromoterCores(string template, int maxMismatches = 0)
+    {
+        string t = NormalizeDna(template, nameof(template));
+        ArgumentOutOfRangeException.ThrowIfNegative(maxMismatches);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxMismatches, T7PromoterUpstream.Length);
+        return ScanUpstream17(t, maxMismatches);
+    }
+
+    private static List<T7PromoterHit> ScanCore18(string t, int maxMismatches)
+    {
         var hits = new List<T7PromoterHit>();
         int n = T7PromoterCore.Length;
         for (int p = 0; p + n <= t.Length; p++)
@@ -134,9 +167,33 @@ public static class MrnaIvtTemplate
                 if (Complement(t[p + n - 1 - k]) != T7PromoterCore[k]) rev++;
             }
             if (fwd <= maxMismatches)
-                hits.Add(new T7PromoterHit(p, p + T7PromoterPlusOneOffset, true, t.Substring(p, n), fwd));
+                hits.Add(new T7PromoterHit(p, p + T7PromoterPlusOneOffset, true, t.Substring(p, n), fwd, t[p + T7PromoterPlusOneOffset]));
             if (rev <= maxMismatches)
-                hits.Add(new T7PromoterHit(p, p, false, ReverseComplement(t.Substring(p, n)), rev));
+                hits.Add(new T7PromoterHit(p, p, false, ReverseComplement(t.Substring(p, n)), rev, Complement(t[p])));
+        }
+        return hits;
+    }
+
+    private static List<T7PromoterHit> ScanUpstream17(string t, int maxMismatches)
+    {
+        var hits = new List<T7PromoterHit>();
+        int n = T7PromoterCore.Length;
+        int up = T7PromoterUpstream.Length;
+        for (int p = 0; p + n <= t.Length; p++)
+        {
+            int fwd = 0;
+            int rev = 0;
+            for (int k = 0; k < up; k++)
+            {
+                if (t[p + k] != T7PromoterUpstream[k]) fwd++;
+                if (Complement(t[p + n - 1 - k]) != T7PromoterUpstream[k]) rev++;
+            }
+            char fwdPlusOne = t[p + up];
+            char revPlusOne = Complement(t[p]);
+            if (fwd <= maxMismatches && fwdPlusOne is 'G' or 'A')
+                hits.Add(new T7PromoterHit(p, p + T7PromoterPlusOneOffset, true, t.Substring(p, n), fwd, fwdPlusOne));
+            if (rev <= maxMismatches && revPlusOne is 'G' or 'A')
+                hits.Add(new T7PromoterHit(p, p, false, ReverseComplement(t.Substring(p, n)), rev, revPlusOne));
         }
         return hits;
     }
@@ -320,7 +377,7 @@ public static class MrnaIvtTemplate
     /// </summary>
     private static (string Seq, int PolyAEnd, bool Reversed, int? PlusOne) Orient(string plasmid, int polyAEnd)
     {
-        var hits = FindT7Promoters(plasmid);
+        var hits = FindT7PromoterCores(plasmid);
         bool hasForward = hits.Any(h => h.IsForwardStrand);
         bool hasReverse = hits.Any(h => !h.IsForwardStrand);
         bool reversed = hasReverse && !hasForward;
@@ -411,7 +468,7 @@ public static class MrnaIvtTemplate
         ArgumentOutOfRangeException.ThrowIfNegative(polyAEnd);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(polyAEnd, p.Length);
 
-        var promoters = FindT7Promoters(p);
+        var promoters = FindT7PromoterCores(p);
         var linearization = FindLinearizationSites(p, polyAEnd, circular);
         var warnings = new List<string>();
         var signals = new List<IvtTerminationSignal>();
@@ -420,7 +477,7 @@ public static class MrnaIvtTemplate
         var (oriented, orientedEnd, _, plusOne) = Orient(p, polyAEnd);
         if (plusOne is not int start)
         {
-            warnings.Add("No T7 promoter (TAATACGACTCACTATAG) found on either strand.");
+            warnings.Add("No T7 promoter (TAATACGACTCACTATA + G or A at +1) found on either strand.");
         }
         else
         {
