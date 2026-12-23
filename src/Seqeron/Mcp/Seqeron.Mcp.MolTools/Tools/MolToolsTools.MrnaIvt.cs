@@ -42,7 +42,7 @@ public partial class MolToolsTools
     [McpServerTool(Name = "mrna_ivt_assess_linearization", Title = "MolTools — Assess Plasmid Linearisation With One Enzyme", ReadOnly = true), Description("Assesses linearising an IVT plasmid with one restriction enzyme (all 754 REBASE enzymes): site count (equal to Biopython search), run-off end = top-strand cut - ovhg, extra non-poly(A) bases appended to the transcript (0 = scarless; Type IIS BspQI/SapI placed in reverse orientation one base after the poly(A) give 0), overhang class and the dsRNA risk of a 3' overhang (Mu 2018; NEB; Grier 2016). Status: Eligible | NoSite | MultipleSites | SiteInsideTranscript | TruncatesPolyA. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static LinearizationDto mrna_ivt_assess_linearization(
         [Description("Plasmid DNA, top strand (A, C, G, T).")] string plasmid,
-        [Description("0-based exclusive end of the poly(A) tract (0..length), in the coordinates of the transcript direction.")] int poly_a_end,
+        [Description("0-based exclusive end of the poly(A) tract (0..length); when only the reverse strand carries a T7 promoter, the first index of the poly(T) tract on the supplied strand.")] int poly_a_end,
         [Description("Enzyme name, e.g. BspQI, SapI, EcoRI (case-insensitive).")] string enzyme,
         [Description("Plasmid is circular (default true).")] bool circular = true)
     {
@@ -54,7 +54,7 @@ public partial class MolToolsTools
     [McpServerTool(Name = "mrna_ivt_linearization_sites", Title = "MolTools — Eligible Linearisation Enzymes", ReadOnly = true), Description("Lists the eligible linearisation enzymes of an IVT plasmid (unique site, run-off at or after the poly(A) end), ordered: extra bases = 0 first, then blunt or 5' overhang before 3' overhang, then extra bases, then name. Default panel = all 754 REBASE enzymes. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static LinearizationSitesResult mrna_ivt_linearization_sites(
         [Description("Plasmid DNA, top strand (A, C, G, T).")] string plasmid,
-        [Description("0-based exclusive end of the poly(A) tract.")] int poly_a_end,
+        [Description("0-based exclusive end of the poly(A) tract; when only the reverse strand carries a T7 promoter, the first index of the poly(T) tract on the supplied strand.")] int poly_a_end,
         [Description("Plasmid is circular (default true).")] bool circular = true,
         [Description("Optional enzyme panel (names); omit for all REBASE enzymes.")] string[]? enzymes = null)
     {
@@ -74,7 +74,7 @@ public partial class MolToolsTools
     [McpServerTool(Name = "mrna_ivt_template_check", Title = "MolTools — IVT Template Design Check", ReadOnly = true), Description("One-call check of an IVT plasmid: T7 promoters, premature-termination signals in the transcript (+1 up to the poly(A) end), the 3'-end self-complementarity stem, the eligible linearisation enzymes, and warnings (no promoter, no eligible enzyme, termination signal, 3' stem). Composition of mrna_ivt_find_promoters, mrna_ivt_termination_signals, mrna_ivt_three_prime_stem and mrna_ivt_linearization_sites. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static IvtTemplateCheckResult mrna_ivt_template_check(
         [Description("Plasmid DNA, top strand (A, C, G, T).")] string plasmid,
-        [Description("0-based exclusive end of the poly(A) tract.")] int poly_a_end,
+        [Description("0-based exclusive end of the poly(A) tract; when only the reverse strand carries a T7 promoter, the first index of the poly(T) tract on the supplied strand.")] int poly_a_end,
         [Description("Plasmid is circular (default true).")] bool circular = true)
     {
         RequireNotEmpty(plasmid, nameof(plasmid), "Plasmid");

@@ -28,7 +28,7 @@ Research-grade, alpha, not for clinical or diagnostic use.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `plasmid` | string | Yes | Plasmid DNA, top strand. |
-| `poly_a_end` | integer | Yes | 0-based exclusive poly(A) end (0..length). |
+| `poly_a_end` | integer | Yes | 0-based exclusive poly(A) end (0..length). For a reverse-strand-only promoter: first index of the poly(T) tract. |
 | `enzyme` | string | Yes | Enzyme name (754 REBASE enzymes; case-insensitive). |
 | `circular` | boolean | No | Circular plasmid (default true). |
 

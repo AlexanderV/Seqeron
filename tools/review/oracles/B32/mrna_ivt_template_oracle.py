@@ -68,7 +68,7 @@ def runs(seq, base, minlen):
     return [[m.start(), m.end()] for m in re.finditer(f"{base}{{{minlen},}}", seq)]
 
 
-def analyse_template(name, seq, polya_end, enzymes):
+def analyse_template(name, seq, polya_end, enzymes, plus1=17):
     """Biopython site finding + run-off geometry for a plasmid (circular) and for the linear molecule."""
     s = Seq(seq)
     out = {}
@@ -84,8 +84,14 @@ def analyse_template(name, seq, polya_end, enzymes):
             top_count = int(circ[0]) - 1  # Biopython: 1-based first base after the top-strand cut
             runoff = top_count - int(e.ovhg)
             recog = [m.start() for m in re.finditer(e.compsite.pattern, seq)]
+            # Circular geometry (U8 F-IVT-1, hand derivation): the polymerase starts at +1 and runs around the circle, so both
+            # the poly(A) end (1..L nt after +1) and the run-off end (0..L-1 nt after +1) are measured from +1 modulo L.
+            n = len(seq)
+            polya_from_plus1 = (polya_end - plus1 - 1) % n + 1
+            runoff_from_plus1 = (runoff - plus1) % n
             unique.append(dict(enzyme=e.__name__, top_cut_count=top_count, runoff_end=runoff,
-                               extra=runoff - polya_end, recognition_starts=recog))
+                               extra=runoff - polya_end, extra_from_plus1=runoff_from_plus1 - polya_from_plus1,
+                               recognition_starts=recog))
     return out, unique
 
 
@@ -121,7 +127,7 @@ def main():
                          t_runs_ge4=runs(v, "T", 4), a_runs_ge4=runs(v, "A", 4), c_runs_ge4=runs(v, "C", 4), g_runs_ge4=runs(v, "G", 4)))
     # restriction templates
     names = [l.split("\t")[0] for l in open(TSV, encoding="utf8") if l.strip() and not l.startswith("#")]
-    enzymes = [e for e in AllEnzymes if e.__name__ in set(names)]
+    enzymes = sorted((e for e in AllEnzymes if e.__name__ in set(names)), key=lambda e: e.__name__)  # sorted: reproducible row order
     rng = random.Random(20261223)
     prom = cons  # 23-mer -17..+6 of the RefSeq phi10 promoter (+1 = G)
     utr, cds, tail = rand(rng, 40), "ATG" + rand(rng, 270), "A" * 40
@@ -139,7 +145,7 @@ def main():
     }
     for nm, seq in specs.items():
         polya_end = seq.index(tail, len(prom + utr)) + len(tail)  # the first A40 run after the promoter/UTR/CDS start
-        sites, unique = analyse_template(nm, seq, polya_end, enzymes)
+        sites, unique = analyse_template(nm, seq, polya_end, enzymes, plus1=17)
         rows.append(dict(kind="restriction_template", name=nm, sequence=seq, length=len(seq),
                          promoter_start0=0, plus1_index0=17, polya_start0=polya_end - 40, polya_end0=polya_end,
                          sites=sites, unique_cutters_circular=unique))
