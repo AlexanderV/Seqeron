@@ -741,7 +741,10 @@ public static partial class VariantAnnotator
     /// benign −1 to −6, Benign ≤ −7; BA1 is stand-alone benign.
     /// <list type="bullet">
     /// <item>PVS1: nonsense, frameshift, canonical splice site, initiation codon or transcript ablation, only
-    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>. PM4: stop loss.</item>
+    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>, at the strength of
+    /// <paramref name="pvs1"/> (ClinGen SVI decision tree, <see cref="AssessPvs1"/>). Without an assessment only
+    /// transcript ablation can be decided (very strong); any other null variant is rejected, because the
+    /// strength depends on the exon structure. PM4: stop loss.</item>
     /// <item>PS3 / BS3: <paramref name="functionalEvidence"/> with a damaging / no damaging effect, at its
     /// strength (Strong by default); an inconclusive result adds nothing.</item>
     /// <item>PM2 (supporting, ClinGen SVI): absent from controls (frequency 0). BA1: frequency &gt; 5%.
@@ -766,6 +769,9 @@ public static partial class VariantAnnotator
     /// <param name="lossOfFunctionIsKnownMechanism">Loss of function is a disease mechanism of the gene.</param>
     /// <param name="maxCredibleAlleleFrequency">Maximum credible allele frequency for the disorder.</param>
     /// <param name="useReputableSourceCriteria">Apply the retired PP5 / BP6 criteria (InterVar behaviour).</param>
+    /// <param name="pvs1">PVS1 decision-tree result for this variant and transcript.</param>
+    /// <exception cref="ArgumentException">A null variant other than transcript ablation in a
+    /// loss-of-function gene without <paramref name="pvs1"/>.</exception>
     /// <returns>
     /// <see cref="PathogenicityPrediction.ClinicalSignificance"/> is the point total (BA1 counted as −8) and
     /// <see cref="PathogenicityPrediction.ConfidenceScore"/> the posterior probability of pathogenicity
@@ -780,7 +786,8 @@ public static partial class VariantAnnotator
         FunctionalEvidence? functionalEvidence = null,
         bool lossOfFunctionIsKnownMechanism = false,
         double? maxCredibleAlleleFrequency = null,
-        bool useReputableSourceCriteria = false)
+        bool useReputableSourceCriteria = false,
+        Pvs1Assessment? pvs1 = null)
     {
         ValidateFrequency(populationFrequency, nameof(populationFrequency));
         ValidateFrequency(maxCredibleAlleleFrequency, nameof(maxCredibleAlleleFrequency));
@@ -797,9 +804,10 @@ public static partial class VariantAnnotator
         bool nullVariant = terms.Any(t => t is ConsequenceType.StopGained or ConsequenceType.FrameshiftVariant
             or ConsequenceType.SpliceDonorVariant or ConsequenceType.SpliceAcceptorVariant
             or ConsequenceType.StartLost or ConsequenceType.TranscriptAblation);
-        bool pvs1 = nullVariant && lossOfFunctionIsKnownMechanism;
-        if (pvs1)
-            Add(VeryStrong, "PVS1: Null variant in a gene where loss of function is a disease mechanism");
+        bool pvs1Applied = false;
+        // The assessment reads truncation from the protein, so it can find a null variant the terms do not name.
+        if ((nullVariant || pvs1?.Strength is not null) && lossOfFunctionIsKnownMechanism)
+            pvs1Applied = AddPvs1(terms, pvs1, Add);
 
         if (terms.Contains(ConsequenceType.StopLost))
             Add(Moderate, "PM4: Protein length change (stop loss)");
@@ -815,7 +823,7 @@ public static partial class VariantAnnotator
         else if (populationFrequency == 0)
             Add(Supporting, "PM2_Supporting: Absent from controls");
 
-        AddComputationalEvidence(annotation, conservationScore, pvs1, Add);
+        AddComputationalEvidence(annotation, conservationScore, pvs1Applied, Add);
 
         bool synonymous = terms.Contains(ConsequenceType.SynonymousVariant);
         bool splice = terms.Any(t => t is ConsequenceType.SpliceRegionVariant or ConsequenceType.SpliceDonorVariant
@@ -854,17 +862,35 @@ public static partial class VariantAnnotator
             throw new ArgumentOutOfRangeException(name, value, "An allele frequency lies in [0, 1].");
     }
 
+    // PVS1 at the strength of the decision tree; false when the tree says it does not apply.
+    private static bool AddPvs1(
+        IReadOnlyList<ConsequenceType> terms, Pvs1Assessment? assessment, Action<int, string> add)
+    {
+        assessment ??= terms.Contains(ConsequenceType.TranscriptAblation)
+            ? new Pvs1Assessment(EvidenceStrength.VeryStrong, "Full gene deletion")
+            : throw new ArgumentException(
+                "PVS1 strength depends on the transcript structure: pass the result of AssessPvs1.", nameof(assessment));
+        if (assessment.Strength is not { } strength)
+            return false;
+
+        string code = strength == EvidenceStrength.VeryStrong ? "PVS1" : $"PVS1_{strength}";
+        add(PointsOf(strength), $"{code}: {assessment.Path}");
+        return true;
+    }
+
+    private static int PointsOf(EvidenceStrength strength) => strength switch
+    {
+        EvidenceStrength.Supporting => Supporting,
+        EvidenceStrength.Moderate => Moderate,
+        EvidenceStrength.Strong => Strong,
+        EvidenceStrength.VeryStrong => VeryStrong,
+        _ => throw new ArgumentOutOfRangeException(nameof(strength), strength, "Unknown evidence strength.")
+    };
+
     // PS3 (damaging) / BS3 (no damaging effect), Richards et al. 2015, at the strength of Brnich et al. 2019.
     private static void AddFunctionalEvidence(FunctionalEvidence evidence, Action<int, string> add)
     {
-        int weight = evidence.Strength switch
-        {
-            EvidenceStrength.Supporting => Supporting,
-            EvidenceStrength.Moderate => Moderate,
-            EvidenceStrength.Strong => Strong,
-            EvidenceStrength.VeryStrong => VeryStrong,
-            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence.Strength, "Unknown evidence strength.")
-        };
+        int weight = PointsOf(evidence.Strength);
         (string code, int sign, string text) = evidence.Outcome switch
         {
             FunctionalStudyOutcome.Damaging => ("PS3", 1, "Functional studies support a damaging effect"),

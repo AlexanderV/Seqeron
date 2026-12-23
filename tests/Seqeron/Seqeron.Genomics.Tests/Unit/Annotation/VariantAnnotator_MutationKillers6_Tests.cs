@@ -76,6 +76,8 @@ public class VariantAnnotator_MutationKillers6_Tests
 
     #region PredictPathogenicity — evidence points
 
+    private static readonly Pvs1Assessment VeryStrongPvs1 = new(EvidenceStrength.VeryStrong, "predicted to undergo NMD");
+
     private static VariantAnnotation Ann(ConsequenceType c, ImpactLevel imp, double? sift = null, double? poly = null) =>
         new(new Variant("chr1", 100, "A", "G", VariantType.SNV),
             "ENST", "ENSG", "GENE", c, imp, null, null, null, null, sift, poly, null, null, null);
@@ -202,7 +204,7 @@ public class VariantAnnotator_MutationKillers6_Tests
         var annotation = Ann(ConsequenceType.StopGained, ImpactLevel.High);
 
         Assert.That(PredictPathogenicity(annotation).ClinicalSignificance, Is.EqualTo(0));
-        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true).ClinicalSignificance, Is.EqualTo(8));
+        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1).ClinicalSignificance, Is.EqualTo(8));
     }
 
     [Test]
@@ -229,7 +231,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // PVS1(8) + PM2_Supporting(1) + PP5(1).
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true,
+            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1,
             useReputableSourceCriteria: true);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(10));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
@@ -240,7 +242,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     public void Classify_Net9_IsLikelyPathogenic()
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            lossOfFunctionIsKnownMechanism: true);
+            lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(9));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
     }
