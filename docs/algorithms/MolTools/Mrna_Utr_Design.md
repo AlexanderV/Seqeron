@@ -4,7 +4,7 @@
 |-------|-------|
 | Algorithm Group | MolTools / mRNA construct design |
 | Test Unit ID | MRNA-UTR-001 |
-| Related Projects | Seqeron.Genomics.Annotation (hosts the class; namespace `Seqeron.Genomics.MolTools`), Seqeron.Mcp.MolTools |
+| Related Projects | Seqeron.Genomics.Annotation (hosts the class and namespace), Seqeron.Mcp.MolTools |
 | Implementation Status | Simplified |
 | Last Reviewed | 2026-12-23 |
 
@@ -118,7 +118,7 @@ Thresholds -50 / -35 / -25 kcal/mol: [Kozak 1986], [Babendure 2006]; cut points 
 
 ### 5.2 Current Behavior
 
-The file lives in the Annotation assembly under namespace `Seqeron.Genomics.MolTools`: `MiRnaAnalyzer` is in Annotation and Annotation references MolTools, so a MolTools-assembly class could not use it without a project cycle. No existing code is edited.
+The file lives in the Annotation assembly and namespace `Seqeron.Genomics.Annotation`: `MiRnaAnalyzer` is in Annotation and Annotation references MolTools, so a MolTools-assembly class could not use it without a project cycle (and architecture rule 22 ties namespace to assembly). No existing code is edited.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -140,7 +140,7 @@ The file lives in the Annotation assembly under namespace `Seqeron.Genomics.MolT
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Threshold cut points | Assumption | Risk class boundaries | accepted | ASM-05, ASM-07 |
-| 2 | Hosting assembly | Deviation | Class in Annotation, namespace MolTools | accepted | Avoids a project cycle |
+| 2 | Hosting assembly | Deviation | Class in the Annotation assembly/namespace, not MolTools | accepted | Avoids a project cycle |
 
 ## 6. Edge Cases and Limitations
 

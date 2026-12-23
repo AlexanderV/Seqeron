@@ -68,12 +68,13 @@ public partial class MolToolsTools
         RequireNotEmpty(three_prime_utr, nameof(three_prime_utr), "3'UTR");
         if (mirnas is null || mirnas.Length == 0)
             throw new System.ArgumentException("At least one miRNA is required.", nameof(mirnas));
-        var list = mirnas.Select(m =>
+        var list = new List<MiRnaAnalyzer.MiRna>(mirnas.Length);
+        foreach (MiRnaInput m in mirnas)
         {
             if (m is null || string.IsNullOrWhiteSpace(m.Sequence))
                 throw new System.ArgumentException("Every miRNA needs a non-empty sequence.", nameof(mirnas));
-            return MiRnaAnalyzer.CreateMiRna(m.Name ?? string.Empty, m.Sequence);
-        }).ToList();
+            list.Add(MiRnaAnalyzer.CreateMiRna(m.Name ?? string.Empty, m.Sequence));
+        }
 
         return new MiRnaScreenResult(MrnaUtrDesign.ScreenMiRnaSites(three_prime_utr, list, min_score)
             .Select(sc => new MiRnaSiteScreenDto(sc.MiRnaName,
@@ -93,6 +94,29 @@ public partial class MolToolsTools
             throw new System.ArgumentOutOfRangeException(nameof(copies), "copies must be at least 1.");
         string design = MrnaUtrDesign.DesignTargetSites(MiRnaAnalyzer.CreateMiRna(mirna_name ?? string.Empty, mirna_sequence), copies, spacer ?? string.Empty);
         return new TargetSiteDesignResult(design, copies, design.Length);
+    }
+
+    #endregion
+
+    #region MrnaImmunostim
+
+    [McpServerTool(Name = "mrna_immunostim_profile", Title = "MolTools — mRNA Innate-Immune-Sensing Profile", ReadOnly = true), Description("Profiles the innate-immune-sensing liabilities of an in-vitro-transcribed mRNA sequence: occurrences of the TLR7/8 stimulatory motifs (RNA40 of Heil 2004, GUCCUUCAA of Hornung 2005, UGUGU / UGU of Judge 2005), uridine count and unmodified-uridine count U x (1 - f) for a declared modified-uridine fraction f (Kariko 2005, 2008), dsRNA hazards of the minimum-free-energy fold (longest uninterrupted helix with the 30 / 40 / 500 bp length-scale flags, 5' paired blunt end for RIG-I when uncapped, 3' self-priming hairpin; Hornung 2006, Schlee 2009, Gholamalipour 2018, Mu 2018) and CpG content (informational, DNA-only; never changes the risk). The Low / Elevated / High class is a transparent decision table, not a validated score; the antisense by-product is not modelled. Research-grade, alpha, not for clinical or diagnostic use.")]
+    public static ImmunostimProfileResult mrna_immunostim_profile(
+        [Description("Transcript, RNA or DNA coding strand (ACGUT, any case).")] string transcript,
+        [Description("Fraction of uridines replaced by a modified nucleoside, 0..1 (default 0); only 1 suppresses the TLR7/8 ssRNA channel.")] double modified_uridine_fraction = 0.0,
+        [Description("True when the transcript carries a 5' cap (default false: raw T7 transcript with 5' triphosphate).")] bool is_capped = false)
+    {
+        RequireNotEmpty(transcript, nameof(transcript), "Transcript");
+        if (double.IsNaN(modified_uridine_fraction) || modified_uridine_fraction < 0.0 || modified_uridine_fraction > 1.0)
+            throw new System.ArgumentException("modified_uridine_fraction must be within [0, 1].", nameof(modified_uridine_fraction));
+
+        ImmunostimReport r = MrnaImmunostim.Analyze(transcript, new ImmunostimOptions(modified_uridine_fraction, is_capped));
+        return new ImmunostimProfileResult(
+            r.Motifs.Select(m => new ImmunostimMotifDto(m.Motif, m.Source, m.Start, m.Length)).ToList(),
+            new UridineProfileDto(r.Uridines.Length, r.Uridines.Uridines, r.Uridines.UridineFraction, r.Uridines.UnmodifiedUridines, r.Uridines.GuFraction, r.Uridines.Tlr78SsRnaChannelActive),
+            new DsRnaProfileDto(r.DsRna.Structure, r.DsRna.LongestUninterruptedHelix, r.DsRna.LongestHelixStart, r.DsRna.ThreePrimeTerminalHelix, r.DsRna.FivePrimePartner, r.DsRna.FivePrimeThreePrimeOverhang, r.DsRna.PairedFraction),
+            new CpgProfileDto(r.Cpg.CgCount, r.Cpg.ObservedExpected, r.Cpg.KriegHexamerStarts, r.Cpg.Tlr9RelevantToRna),
+            r.RigI5pppRisk, r.ThreePrimeExtensionHazard, r.HelixAtLeast30, r.HelixAtLeast40, r.HelixAtLeast500, r.Risk.ToString(), r.Notes);
     }
 
     #endregion

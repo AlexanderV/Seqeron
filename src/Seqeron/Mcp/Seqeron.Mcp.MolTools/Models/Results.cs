@@ -166,3 +166,21 @@ public sealed record MiRnaSiteDto(int Start, int End, string Type, string Target
 public sealed record MiRnaSiteScreenDto(string MiRnaName, IReadOnlyList<MiRnaSiteDto> Sites);
 public sealed record MiRnaScreenResult(IReadOnlyList<MiRnaSiteScreenDto> Screens);
 public sealed record TargetSiteDesignResult(string Sequence, int Copies, int Length);
+
+// MRNA-IMMUNOSTIM-001 result wrappers (research-grade, alpha, not for clinical or diagnostic use)
+public sealed record ImmunostimMotifDto(string Motif, string Source, int Start, int Length);
+public sealed record UridineProfileDto(int Length, int Uridines, double UridineFraction, double UnmodifiedUridines, double GuFraction, bool Tlr78SsRnaChannelActive);
+public sealed record DsRnaProfileDto(string Structure, int LongestUninterruptedHelix, int LongestHelixStart, int ThreePrimeTerminalHelix, int FivePrimePartner, int FivePrimeThreePrimeOverhang, double PairedFraction);
+public sealed record CpgProfileDto(int CgCount, double? ObservedExpected, IReadOnlyList<int> KriegHexamerStarts, bool Tlr9RelevantToRna);
+public sealed record ImmunostimProfileResult(
+    IReadOnlyList<ImmunostimMotifDto> Motifs,
+    UridineProfileDto Uridines,
+    DsRnaProfileDto DsRna,
+    CpgProfileDto Cpg,
+    bool RigI5pppRisk,
+    bool ThreePrimeExtensionHazard,
+    bool HelixAtLeast30,
+    bool HelixAtLeast40,
+    bool HelixAtLeast500,
+    string Risk,
+    IReadOnlyList<string> Notes);

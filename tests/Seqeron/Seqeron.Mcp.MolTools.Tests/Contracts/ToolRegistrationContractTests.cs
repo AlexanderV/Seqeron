@@ -60,6 +60,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "longest_dinucleotide_repeat",
         "longest_homopolymer",
         "oligo_concentration_from_absorbance",
+        "mrna_immunostim_profile",
         "mrna_linker_build",
         "mrna_linker_catalogue",
         "mrna_linker_join",

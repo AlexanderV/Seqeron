@@ -1,7 +1,6 @@
 using Seqeron.Genomics.Analysis;
-using Seqeron.Genomics.Annotation;
 
-namespace Seqeron.Genomics.MolTools;
+namespace Seqeron.Genomics.Annotation;
 
 /// <summary>Which end of the mRNA a <see cref="UtrElement"/> belongs to.</summary>
 public enum UtrPart { FivePrime, ThreePrime }
@@ -73,8 +72,8 @@ public sealed record MiRnaSiteScreen(string MiRnaName, IReadOnlyList<MiRnaAnalyz
 /// block scanning), Jain 2018 Nucleic Acid Ther 28:285 and Brown 2006 Nat Med 12:585 (miRNA detargeting), WHO INN 11889,
 /// Moderna 3.2.S.1.2, GenBank PP544446.1/PP544445.1 and RefSeq records (library). The fold is
 /// <see cref="RnaSecondaryStructure.CalculateMfeStructure"/>, the site finder is <see cref="MiRnaAnalyzer.FindTargetSites"/>.
-/// The class lives in the Annotation assembly (namespace Seqeron.Genomics.MolTools) because MiRnaAnalyzer is there and
-/// MolTools is referenced by Annotation. BLOCKED, not implemented: the numeric Noderer PWM (Supplementary Table S1)
+/// The class lives in the Annotation assembly and namespace because MiRnaAnalyzer is there and Annotation references
+/// MolTools (a MolTools-assembly class could not use MiRnaAnalyzer: project cycle; architecture rule 22 fixes the namespace). BLOCKED, not implemented: the numeric Noderer PWM (Supplementary Table S1)
 /// and the hBg / 2hBg 3'UTR elements (Orlandini 2019 supplement).
 /// </remarks>
 public static class MrnaUtrDesign
