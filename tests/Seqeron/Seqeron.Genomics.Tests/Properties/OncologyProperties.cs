@@ -9465,9 +9465,9 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
     // Theory (Korbel & Campbell 2013; Cortés-Ciriano 2020; Magrangeas 2011):
     //   • Oscillation count = adjacent copy-number state transitions, in [0, n−1].   (R count ≥ 0)
-    //   • Breakpoint clustering: gaps exponential under the random null (CV=1); CV>1 ⇒ clustered.
+    //   • Breakpoint clustering: gaps exponential under the random null (CV=1); rejected (KS p<0.05) with CV>1 ⇒ clustered.
     //   • Chromothripsis ⟺ 2–3 distinct CN states ∧ ≥10 oscillations ∧ ≥6 clustered SVs.  (P pattern)
-    //   • Confidence: oscillating segments ≥7 ⇒ High, ≥4 ⇒ Low, else None.
+    //   • Confidence: longest contiguous two-state run ≥7 segments ⇒ High, ≥4 ⇒ Low, else None.
     //
     // The transition count, the gap-CV clustering test and the hallmark gate are
     // reconstructed independently — NOT routed through production — so a wrong
@@ -9503,7 +9503,7 @@ public class OncologyProperties
     /// <summary>
     /// R (breakpoint count ≥ 0) + clustering: <c>TestBreakpointClustering</c> reports the breakpoint count and
     /// matches the independent gap-CV oracle — fewer than three breakpoints (or coincident ones) are not
-    /// clustered; otherwise IsClustered ⟺ CV(gaps) &gt; 1. (Korbel & Campbell 2013 exponential null)
+    /// clustered; otherwise IsClustered ⟺ CV(gaps) &gt; 1 and the Kolmogorov–Smirnov p-value is below 0.05. (Korbel & Campbell 2013 exponential null)
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property TestBreakpointClustering_MatchesGapCvOracle()
@@ -9538,7 +9538,7 @@ public class OncologyProperties
                     double cv = Math.Sqrt(variance) / mean;
                     oracleOk = Math.Abs(result.MeanGap - mean) < SvTolerance * Math.Max(1.0, mean)
                                && Math.Abs(result.CoefficientOfVariation - cv) < 1e-6 * Math.Max(1.0, cv)
-                               && result.IsClustered == (cv > 1.0);
+                               && result.IsClustered == (cv > 1.0 && result.PValue < 0.05);
                 }
             }
 
@@ -9573,7 +9573,20 @@ public class OncologyProperties
                 }
             }
 
-            int oscSeg = osc > 0 ? osc + 1 : 0;
+            // Brute force: longest sub-profile without equal neighbours (duplicates removed first) that uses only two states.
+            var merged = t.states.Where((s, i) => i == 0 || s != t.states[i - 1]).ToArray();
+            int oscSeg = 0;
+            for (int from = 0; from < merged.Length; from++)
+            {
+                for (int to = from + 2; to <= merged.Length; to++)
+                {
+                    if (merged[from..to].Distinct().Count() == 2)
+                    {
+                        oscSeg = Math.Max(oscSeg, to - from);
+                    }
+                }
+            }
+
             int distinct = t.states.Length == 0 ? 0 : t.states.Distinct().Count();
             var conf = oscSeg >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
                 : oscSeg >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low

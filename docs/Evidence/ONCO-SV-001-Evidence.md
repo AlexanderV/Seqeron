@@ -14,7 +14,7 @@
 **Accessed:** 2026-06-15
 **Authority rank:** 1 (peer-reviewed primary paper)
 
-**Retrieved via:** WebSearch query `"Korbel Campbell 2013 criteria hallmarks chromothripsis Cell"` → returned the Cell article and citing reviews; the criteria content was extracted by fetching the open-access review PMC3861665 (Maher & Wilson 2012, "Chromothripsis and beyond"), which enumerates the Korbel & Campbell hallmark criteria verbatim.
+**Retrieved via:** WebSearch query `"Korbel Campbell 2013 criteria hallmarks chromothripsis Cell"` → returned the Cell article and citing reviews; the criteria content was extracted by fetching the open-access review PMC3861665 (Zhang et al. 2013, "Chromothripsis and beyond"), which enumerates the Korbel & Campbell hallmark criteria verbatim.
 
 **Key Extracted Points:**
 
@@ -24,7 +24,7 @@
 4. **Heterozygosity (criterion C):** interspersed retention and loss of heterozygosity along the affected region (verified from SNP-array / sequencing genotype information).
 5. **Clustering necessary-but-not-sufficient:** clustering alone is "necessary but not sufficient" for a chromothripsis diagnosis (PMC3861665).
 
-### Maher & Wilson / "Chromothripsis and beyond" review (PMC3861665)
+### Zhang et al. (2013), "Chromothripsis and beyond", Genes Dev 27:2513–2530 (PMC3861665)
 
 **URL:** https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/
 **Accessed:** 2026-06-15
@@ -53,6 +53,41 @@
 3. **Canonical event:** "more than 60% of the CN segments in the affected region oscillated between two states" (verbatim) characterises canonical (two-state) chromothripsis.
 4. **Minimum SV burden:** focal events "comprising fewer than six SVs" were excluded → a practical minimum of **6 clustered intrachromosomal SVs**.
 5. **Multi-state caveat:** "a considerable fraction of the events involves multiple chromosomes as well as additional structural alterations"; canonical profiles oscillate between two CN states but real events may show more.
+
+### Cortés-Ciriano et al. (2020) — Supplementary Note (added 2026-12-23)
+
+**URL:** Supplementary Information PDF of https://doi.org/10.1038/s41588-019-0576-7 (static-content.springer.com, HTTP 200)
+**Authority rank:** 1
+
+1. §1.1: graph of interleaved SVs (overlapping, not nested); largest connected component per chromosome; chromosome Y excluded; fragment
+   joins, chromosomal enrichment (binomial, mappability-corrected) and exponential-distribution tests; "The P values from these three
+   tests were corrected using the FDR method. The level of significance was set to q ≤ 0.2"; the LOH criterion was not used for calling.
+2. §1.2: criteria (i), (ii), (iii) for high confidence and the criterion for low confidence (table in the algorithm document, §2.2).
+3. §1.3: visual inspection removed 165 high-confidence events (8.5 %) and 136 low-confidence calls (10.4 %).
+4. §1.6: regions joined by ≥ 2 interchromosomal SVs within ±10 kb are one event, transitively.
+5. §1.7: canonical ≥ 60 % of segments between two states; timing relative to polyploidization. §2: the walk "is not used in practice".
+
+### Reference code (read and run, not stored)
+
+- **ShatterSeek** @3b3f4cddb23ff06a5d14d2ab5633d184e4f8d122 (`R/shatterseek.R`, `R/function_criteria.R`), run in R 4.3.3 with
+  `tools/review/oracles/B25/sv_shatterseek_oracle.R`. Four defects of that code are listed in the algorithm document §5.4. The oracle
+  patches the two that affect region content and recomputes the enrichment / exponential p-values with `binom.test` / `ks.test`.
+- **gGnome** `chromoplexy()` (`R/eventCallers.R`), run with `tools/review/oracles/B25/sv_gGnome_chromoplexy_oracle.R`.
+
+**Cross-checks (2026-12-23), one-off, C# against the original programs:**
+
+| Comparison | Result |
+|---|---|
+| 60 random tumours + ShatterSeek example tumour DO17373 (167 region rows): region, SV counts, join counts, segments, two-state run, joins / enrichment / exponential p-values | equal except: (a) DO17373 chr21 has 436 segments here, 438 in ShatterSeek, whose input holds two equal neighbours that are merged here (run length 70 in both); (b) in 5 rows ShatterSeek gives no run length because the region has < 4 segments, and this code gives 2 or 3 (below every tier) |
+| DO17373 calls | events {2, 3} and {21, X}, all high confidence, as in the ShatterSeek tutorial |
+| 60 random junction sets against gGnome `chromoplexy()` (28 with a chain) | identical |
+| 1,100 random inputs of the three tests against R | equal; `ks.test` limit-distribution values within 4e-5 (R stops the series at 1e-6), confirmed with `scipy.special.kolmogorov` |
+| Share of random (exponential) breakpoint sets with CV > 1, 5,000 sets of 10 / 20 / 50 gaps | 26 % / 32 % / 37 %; with the test p < 0.05 added 0.1 % / 0.2 % / 0.2 % |
+
+### Not reachable
+
+Korbel & Campbell 2013 and Baca et al. 2013 full texts (publisher answers HTTP 403). The K&C criteria are quoted from the review above
+and from [2]; the ChainFinder probability model is therefore not documented here.
 
 ---
 
@@ -101,14 +136,18 @@
 |-----------|-------|--------|----------|
 | 2,1,2,1,2,1,2,1,2,1,2 (11 segments) | 10 | {1,2} (2 states) | Chromothripsis (10 ≥ 10, 2 states) |
 | 2,1,2,1,2,1 (6 segments) | 5 | {1,2} | NotComplex (5 < 10) |
-| 2,3,4,5,6,7 (monotone rising) | 0 (no down-up reversals) | 6 states | NotComplex (progressive amplification, not 2-state oscillation) |
+| 2,3,4,5,6,7 (monotone rising) | 5 changes, longest two-state run 2 | 6 states | NotComplex (progressive amplification, not 2-state oscillation) |
 
 ---
 
 ## Assumptions
 
-1. **ASSUMPTION: Oscillation = adjacent-segment state reversal count.** Korbel & Campbell / Magrangeas count "oscillating copy number changes". We operationalise an *oscillation* as a segment whose CN state differs from its predecessor (a state transition), and we additionally require the profile to alternate between a bounded number of states (≤ 3, canonically 2) per criterion B. The exact bracketing used by each tool varies; the count of state-transitions is the directly source-supported quantity. Justification: the screen is explicitly a "first-pass" count of CN changes; transition counting is the minimal faithful realisation.
-2. **ASSUMPTION: Clustering test summarised as fraction of short inter-breakpoint gaps vs exponential null.** Korbel & Campbell only state that random breakpoints give exponentially distributed inter-breakpoint distances; they do not fix one goodness-of-fit statistic. We expose the inter-breakpoint distances and the mean, and flag clustering when the coefficient of variation exceeds 1 (the exponential distribution has CV = 1; over-dispersion toward short gaps with a few large gaps gives CV > 1). This is a transparent, source-anchored summary, not a clinical caller.
+1. **Screen only:** `OscillationCount` counts copy-number changes between neighbouring segments (first-pass screen, ≥ 10). The confidence
+   tier uses the longest run of contiguous segments alternating between two states, as in Cortés-Ciriano et al. (corrected 2026-12-23;
+   the change count was used before).
+2. The former assumption "clustered = CV > 1" is withdrawn: 26–37 % of random breakpoint sets exceed it. The Kolmogorov–Smirnov test
+   against the exponential null decides, CV gives the direction.
+3. Choices not stated in the sources are listed in the algorithm document §5.4.
 
 ---
 
@@ -120,7 +159,7 @@
 4. **MUST Test:** Oscillation counting matches per-segment state-transition count on hand inputs. — Evidence: Magrangeas / Korbel & Campbell.
 5. **MUST Test:** SV burden below 6 → not eligible for chromothripsis (focal exclusion). — Evidence: Cortés-Ciriano 2020.
 6. **SHOULD Test:** Confidence tier ≥7 oscillating segments → high vs 4–6 → low. — Rationale: Cortés-Ciriano 2020 tiering.
-7. **SHOULD Test:** Breakpoint clustering CV>1 flagged, regular spacing (CV≈0) not flagged. — Rationale: exponential null (Korbel & Campbell).
+7. **SHOULD Test:** Breakpoint clustering (p < 0.05 and CV > 1) flagged, regular spacing (CV≈0) not flagged. — Rationale: exponential null (Korbel & Campbell).
 8. **COULD Test:** Empty / null / single-segment inputs handled with explicit validation. — Rationale: API robustness.
 
 ---
@@ -130,10 +169,11 @@
 1. Korbel JO, Campbell PJ. (2013). Criteria for Inference of Chromothripsis in Cancer Genomes. Cell 152(6):1226–1236. https://doi.org/10.1016/j.cell.2013.02.023 (PMID 23498933)
 2. Cortés-Ciriano I, Lee JJ-K, Xi R, et al. (2020). Comprehensive analysis of chromothripsis in 2,658 human cancers using whole-genome sequencing. Nature Genetics 52:331–341. https://doi.org/10.1038/s41588-019-0576-7 (PMCID PMC7058534)
 3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. (2011). Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069 (first-pass ≥10 oscillating-CN-change screen, cited via PMC3861665)
-4. Maher CA, Wilson RK. (2012). Chromothripsis and human disease: piecing together the shattering process / "Chromothripsis and beyond". (open-access review enumerating the Korbel & Campbell criteria). https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/
+4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
 
 ---
 
 ## Change History
 
 - **2026-06-15**: Initial documentation (ONCO-SV-001).
+- **2026-12-23**: Review campaign B25: Supplementary Note, ShatterSeek and gGnome added; cross-checks; citation of PMC3861665 corrected (was "Maher & Wilson").
