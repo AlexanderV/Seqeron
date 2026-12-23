@@ -84,6 +84,8 @@ public class DetectAneuploidyTests
 
     [TestCase("detect_aneuploidy")]
     [TestCase("identify_whole_chromosome_aneuploidy")]
+    [TestCase("find_synteny_blocks")]
+    [TestCase("detect_rearrangements")]
     public void ToolDoc_MatchesAdvertisedSchema(string tool)
     {
         var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);

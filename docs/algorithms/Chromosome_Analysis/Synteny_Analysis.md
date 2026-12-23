@@ -4,48 +4,59 @@
 |-------|-------|
 | Algorithm Group | Chromosome Analysis |
 | Test Unit ID | CHROM-SYNT-001 |
-| Related Projects | N/A |
-| Implementation Status | N/A |
-| Last Reviewed | 2026-04-30 |
+| Related Projects | Seqeron.Genomics.Infrastructure (`CollinearityChainer`) |
+| Implementation Status | MCScanX pairwise collinearity (without the self-comparison tandem check); block-level adaptation of SyRI |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Synteny analysis identifies conserved blocks of gene order between two genomes and uses those blocks to summarize candidate chromosomal rearrangements. In this repository, `FindSyntenyBlocks` groups ortholog pairs by chromosome pair, looks for collinear runs with consistent orientation and bounded gaps, and emits `SyntenyBlock` values. `DetectRearrangements` then inspects those blocks for inversions, translocations, deletions, and duplications. The implementation is coordinate-based and heuristic, so it is suited to comparative block finding rather than full whole-genome alignment or sequence-identity analysis.[1][3]
+Synteny analysis finds blocks of conserved gene order between two genomes and derives chromosomal rearrangements from them.
+
+| Method | Use |
+|--------|-----|
+| `FindSyntenyBlocks` | Blocks from ortholog coordinates with simple cutoffs: number of genes and distance in Mb. Input for `DetectRearrangements`. |
+| `FindCollinearBlocks` | MCScanX with its own cutoffs (score, 25 intervening genes, E-value 1e-5), score and E-value per block. C# only. |
+| `DetectRearrangements` | Inversions, translocations, duplications, deletions and insertions from blocks, after SyRI. |
 
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
 
-Synteny originally referred to loci located on the same chromosome; in comparative genomics it is commonly used in the stronger sense of conserved gene order, or collinearity, between species.[4][5] Conserved synteny is useful for evolutionary analysis, orthology support, and cross-species genome comparison.[4][5]
+Synteny originally referred to loci on the same chromosome; in comparative genomics it commonly means conserved gene order, or collinearity.[4][5]
 
-The current repository documentation identifies four rearrangement types that can disrupt synteny.[6]
+### 2.2 Collinear chaining (MCScanX)[1]
 
-| Type | Description | Detection Signature |
-|------|-------------|---------------------|
-| Inversion | Segment reversed in orientation | Strand change within the same chromosome pair |
-| Translocation | Segment moved to a different chromosome | Change in the target chromosome between adjacent blocks |
-| Deletion | Segment missing in one genome relative to the other | Asymmetric gap between adjacent blocks |
-| Duplication | Segment copied | Overlapping source blocks that map to different target locations |
+Genes are ranked by position on their chromosome. For the ortholog pairs of two chromosomes, in order of the first genome:
 
-### 2.2 Core Model
+```
+S(v) = max( 50, max over u before v of S(u) + 50 − max(genes between on chr 1, genes between on chr 2) )
+```
 
-The repository model is a coordinate-and-order view of synteny: ortholog pairs are first grouped by chromosome pair and ordered by the first genome, then split into blocks when orientation changes or the inter-gene gap exceeds a threshold. Rearrangement inference is then performed from the relationships among the resulting blocks rather than from base-level sequence comparison.[1][3]
+with at most 25 genes between two pairs. Matches of one gene to partners at most 5 genes apart are first collapsed to one. Chains are taken by decreasing score (cutoff 250) and may not share pairs within an orientation; after a conflict the search is repeated on the remaining pairs. Inverted chains are found the same way with the second genome mirrored. A block with `m` of the `N` matches in its region has the expectation (Wang et al. 2006, as implemented in MCScanX)
 
-### 2.3 Modeling Assumptions
+```
+E = 2 · N!/(N−m)! · Π (l1ᵢ·l2ᵢ) / (L1·L2)^(m−1)
+```
 
-| ID | Assumption | Consequence if Violated |
-|----|------------|--------------------------|
-| ASM-01 | The input ortholog pairs are correct and represent comparable loci between the two genomes. | Collinear blocks and inferred rearrangements can reflect orthology errors rather than real genome structure. |
-| ASM-02 | A megabase-scale `maxGap` threshold is appropriate for deciding whether adjacent orthologs belong to the same block. | Blocks can split too aggressively or merge across biologically distinct regions. |
+where `l` are the distances between neighbouring pairs and `L` the extents of the block. Five evenly spaced pairs reach E = 0.0037 and seven 4.6e-6, so short blocks do not pass the default cutoff.
+
+### 2.3 Rearrangements (SyRI)[2]
+
+1. Chromosomes with the same names in both genomes are homologous; otherwise the pairs with the greatest length in common.
+2. The highest-scoring collinear chain of `+` blocks of homologous chromosomes is syntenic. Score: (length 1 + length 2) × identity. Homologous chromosomes without any `+` block are compared in reverse orientation (SyRI asks the user to reverse such an assembly).
+3. Chains of `-` blocks are inversions when they score more than 1.1 times the syntenic blocks they displace; the most profitable compatible set is used.
+4. All other blocks are out of place: *Translocation* when both regions are free, *Duplication* when one is, ignored when none is. Free means more than 1000 bp or more than half of the region is not covered by blocks in place, and no larger out-of-place block contains it or overlaps more than 80 % of it.
+5. Neighbouring blocks in place, with no rearranged block between them, are compared as described in 4.2.
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | `SyntenyBlock.Strand` is always `'+'` or `'-'`. | The implementation derives orientation from monotonicity in the second genome and emits only those two values. |
-| INV-02 | `Species1Start <= Species1End` and `Species2Start <= Species2End`. | Block boundaries are built from the minimum/maximum coordinates of the first and last genes in the run. |
-| INV-03 | `SequenceIdentity` is `NaN` for coordinate-only input. | The implementation explicitly emits `double.NaN` because it does not compute sequence identity. |
-| INV-04 | Rearrangement `Type` is one of `Inversion`, `Translocation`, `Deletion`, or `Duplication`. | `DetectRearrangements` emits only those labels. |
+| INV-01 | `SyntenyBlock.Strand` is `'+'` or `'-'`. | A chain has one of two orientations. |
+| INV-02 | `Species1Start <= Species1End`, `Species2Start <= Species2End`, `GeneCount >= max(minGenes, 2)`. | Extents are minimum and maximum over all genes; genes that end before they start are rejected. |
+| INV-03 | `SequenceIdentity` is `NaN` for blocks found from coordinates. | No sequences are given. |
+| INV-04 | `Type` is `Inversion`, `Translocation`, `Duplication`, `Deletion` or `Insertion`. | Only these are emitted. |
+| INV-05 | One event per rearranged region; a single block gives none. | Events describe regions, not changes between neighbouring blocks. |
 
 ## 3. Contract
 
@@ -53,141 +64,105 @@ The repository model is a coordinate-and-order view of synteny: ortholog pairs a
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `[FindSyntenyBlocks] orthologPairs` | `IEnumerable<(string Chr1, int Start1, int End1, string Gene1, string Chr2, int Start2, int End2, string Gene2)>` | required | Ortholog gene pairs with coordinates in both genomes. | Empty input or fewer than `minGenes` total pairs produce no blocks. |
-| `[FindSyntenyBlocks] minGenes` | `int` | `3` | Minimum number of genes required for a block. | Runs shorter than this threshold are discarded. |
-| `[FindSyntenyBlocks] maxGap` | `int` | `10` | Maximum allowed inter-gene gap in megabases. | The implementation multiplies the value by `1,000,000` before comparing gaps. |
-| `[DetectRearrangements] syntenyBlocks` | `IEnumerable<SyntenyBlock>` | required | Synteny blocks to inspect for rearrangements. | Empty or single-block input produces no rearrangements. |
+| `orthologPairs` | tuples `(Chr1, Start1, End1, Gene1, Chr2, Start2, End2, Gene2)` | required | Ortholog pairs with coordinates in both genomes. | Not null; `End >= Start`. |
+| `[FindSyntenyBlocks] minGenes` | `int` | `3` | Smallest number of pairs in a block. | ≥ 1; 1 acts as 2, because one pair has no order. |
+| `[FindSyntenyBlocks] maxGap` | `int` | `10` | Largest distance between neighbouring genes, in Mb, in either genome. | ≥ 0 |
+| `[FindCollinearBlocks] species1Genes`, `species2Genes` | `(Chromosome, Start, Gene)` | none | All genes, to count intervening genes as MCScanX does. Without them only genes with an ortholog count. | |
+| `[FindCollinearBlocks] options` | `CollinearityChainer.Options` | MCScanX defaults | Scores and cutoffs. | |
+| `[DetectRearrangements] syntenyBlocks` | `IEnumerable<SyntenyBlock>` | required | Blocks of all chromosomes. | `End >= Start`; strand `+`/`-`; identity ≥ 0 and finite, or `NaN` (counts as 1). |
+
+Invalid input throws `ArgumentNullException`, `ArgumentOutOfRangeException` or `ArgumentException` when the method is called.
 
 ### 3.2 Output / Return Value
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `SyntenyBlock.Species1Chromosome` | `string` | Chromosome name from the first genome. |
-| `SyntenyBlock.Species1Start` | `int` | Start coordinate of the block in the first genome. |
-| `SyntenyBlock.Species1End` | `int` | End coordinate of the block in the first genome. |
-| `SyntenyBlock.Species2Chromosome` | `string` | Chromosome name from the second genome. |
-| `SyntenyBlock.Species2Start` | `int` | Start coordinate of the block in the second genome. |
-| `SyntenyBlock.Species2End` | `int` | End coordinate of the block in the second genome. |
-| `SyntenyBlock.Strand` | `char` | Relative orientation of the block (`'+'` or `'-'`). |
-| `SyntenyBlock.GeneCount` | `int` | Number of ortholog pairs retained in the block. |
-| `SyntenyBlock.SequenceIdentity` | `double` | `NaN` placeholder because sequence identity is not computed from coordinate-only input. |
-| `ChromosomalRearrangement.Type` | `string` | Rearrangement class. |
-| `ChromosomalRearrangement.Chromosome1` | `string` | Chromosome in the first genome where the event is reported. |
-| `ChromosomalRearrangement.Position1` | `int` | Primary breakpoint or anchor position. |
-| `ChromosomalRearrangement.Chromosome2` | `string?` | Secondary chromosome when relevant, such as translocations or duplications. |
-| `ChromosomalRearrangement.Position2` | `int?` | Secondary breakpoint or target position when relevant. |
-| `ChromosomalRearrangement.Size` | `int?` | Event size when computed by the heuristic. |
-| `ChromosomalRearrangement.Description` | `string?` | Human-readable summary assembled by the implementation. |
+`SyntenyBlock`: chromosomes and extents in both genomes, `Strand`, `GeneCount`, `SequenceIdentity`. `CollinearBlock` adds `Score`, `EValue` and the gene pairs.
 
-### 3.3 Preconditions and Validation
+`ChromosomalRearrangement`:
 
-`FindSyntenyBlocks` materializes the ortholog-pair sequence and returns no output when the total pair count is below `minGenes`. The method groups input by `(Chr1, Chr2)` and interprets `maxGap` in megabases by multiplying it by `1,000,000`. `DetectRearrangements` sorts blocks by first-genome chromosome and start coordinate before applying its event-specific heuristics, and it does not require sequence data beyond the block coordinates and strand.
+| Type | `Position1` | `Chromosome2` / `Position2` | `Size` |
+|------|-------------|-----------------------------|--------|
+| Inversion | Start of the inverted region | null / its end on `Chromosome1` | Length |
+| Translocation, Duplication | Start of the region | Start of its counterpart in genome 2 | Length; for a tandem duplication the overlap |
+| Deletion | End of the block before | null / start of the block after | Net length |
+| Insertion | End of the block before | Start of the extra sequence in genome 2 | Net length |
+
+Genome 1 is the reference: a deletion is missing from genome 2.
 
 ## 4. Algorithm
 
-### 4.1 High-Level Steps
+### 4.1 `FindSyntenyBlocks`
 
-1. Materialize the ortholog pairs and group them by chromosome pair.
-2. Sort each chromosome-pair group by the first-genome coordinate.
-3. Track collinear runs by comparing orientation and gap size between consecutive pairs.
-4. Emit a `SyntenyBlock` when a run ends and contains at least `minGenes` orthologs.
-5. Sort emitted blocks by first-genome chromosome and coordinate.
-6. Compare adjacent blocks for inversions, translocations, and deletions.
-7. Compare block pairs for overlapping first-genome intervals that map to different targets, and emit duplications when found.
+1. Chain the pairs of each chromosome pair as in 2.2, limited by `maxGap` instead of 25 genes, keeping chains of at least `minGenes` pairs whatever their score. Inverted chains are searched among all pairs.
+2. A pair that belongs to a forward and an inverted chain stays where its nearest neighbour is closer.
+3. Cut a chain between two neighbours when another chain has at least `minGenes` pairs between them, in either genome. MCScanX chains span such segments; `DetectRearrangements` needs them separate.
+4. Drop pieces with fewer than `minGenes` pairs.
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+### 4.2 Neighbouring blocks in place
 
-The rearrangement signatures preserved from the original file are:
-
-| Type | Heuristic Signature |
-|------|---------------------|
-| Inversion | Same first-genome chromosome, same second-genome chromosome, opposite strand |
-| Translocation | Same first-genome chromosome, different second-genome chromosome |
-| Deletion | Same first-genome chromosome and strand, but a much larger gap in genome 1 than in genome 2 |
-| Duplication | Overlapping genome-1 blocks that map to different genome-2 locations |
-
-`FindSyntenyBlocks` emits `SequenceIdentity = NaN` because identity is not computable from coordinate-only input.
+| Situation | Event |
+|-----------|-------|
+| Blocks overlap by more than 5 bp in genome 1 only | Duplication (tandem) |
+| … in genome 2 only | Deletion (copy lost) |
+| … in both | The one with the larger overlap; none if they differ by less than 10 % |
+| Distance in genome 1 > 2 × distance in genome 2 | Deletion of the difference |
+| Distance in genome 2 > 2 × distance in genome 1 | Insertion of the difference |
 
 ### 4.3 Complexity
 
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| `FindSyntenyBlocks` | `O(n log n)` | `O(n)` | Sorting chromosome-pair groups dominates the scan. |
-| `DetectRearrangements` | `O(n^2)` | `O(n)` | The adjacent-block pass is linear after sorting, but duplication detection uses an all-pairs overlap scan. |
+`k` pairs per chromosome pair, `b` blocks: chaining is O(k²) per round in the worst case, limited by the gap cutoffs. `DetectRearrangements` is O(b³) in the number of inverted blocks of one chromosome pair (0.9 s for 800) and O(b²) otherwise.
 
 ## 5. Implementation Notes
 
-### 5.1 Location and Entry Points
+### 5.1 Location
 
-**Implementation location:** [ChromosomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs)
+- [ChromosomeAnalyzer.Synteny.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs)
+- [ChromosomeAnalyzer.Rearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs)
+- [CollinearityChainer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/CollinearityChainer.cs)
 
-- `ChromosomeAnalyzer.FindSyntenyBlocks(...)`: detects collinear forward or reverse blocks from ortholog coordinates.
-- `ChromosomeAnalyzer.DetectRearrangements(...)`: infers inversions, translocations, deletions, and duplications from `SyntenyBlock` values.
+`ComparativeGenomics.DetectRearrangements` answers another question: which breakpoints separate two signed gene orders of one chromosome.
 
-### 5.2 Current Behavior
+### 5.2 Conformance
 
-The implementation multiplies `maxGap` by `1,000,000`, so the public parameter is interpreted in megabases. It determines block orientation from the direction of movement in the second genome and sets `SequenceIdentity` to `double.NaN`. Deletions are called only when the gap in genome 1 is more than twice the corresponding gap in genome 2, and duplications are called when overlapping source blocks map to different target coordinates.
+| Item | Status |
+|------|--------|
+| `FindCollinearBlocks` | Same blocks as MCScanX `-b 2` on its two sample datasets (Arabidopsis/grape 857, rice/sorghum 384 blocks): scores, orientation, gene pairs, order, E-values to the printed precision. MCScanX leaves the order of equal-scoring chains to `std::sort`; here it is the input order. |
+| MCScanX within one genome (`-b 1`), multiple alignment of blocks | Not implemented |
+| `DetectRearrangements` | Model and constants of SyRI, on blocks instead of alignments. Not compared with SyRI output. |
 
-### 5.3 Conformance to Theory / Spec
+### 5.3 Deviations from SyRI
 
-**Implemented (verbatim from the cited theory/spec):**
-
-- Conserved forward and reverse collinearity are represented as synteny blocks with `+` and `-` strand labels.[1][4]
-- The repository reports inversions, translocations, deletions, and duplications as rearrangement classes.[6]
-
-**Intentionally simplified:**
-
-- Block detection uses only coordinate order, chromosome pairing, and gap thresholds; **consequence:** sequence-level conservation and gene-family scoring are not part of the block definition.
-- Rearrangement detection is heuristic and based on pairwise block relationships; **consequence:** complex rearrangements are summarized through a limited set of signatures.
-
-**Not implemented:**
-
-- Sequence-identity calculation for `SyntenyBlock`; **users should rely on:** no current alternative.
-- Whole-genome alignment or multi-genome synteny chaining; **users should rely on:** no current alternative.
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | `SequenceIdentity` is always `NaN`. | Deviation | Downstream consumers cannot treat the field as a real similarity estimate. | accepted | Explicitly tested in [CHROM-SYNT-001.md](../../../tests/TestSpecs/CHROM-SYNT-001.md). |
+| # | Item | Reason / Impact |
+|---|------|-----------------|
+| 1 | Overlapping out-of-place blocks are chosen by decreasing length. | SyRI tries all sets for small groups and samples at random for large ones. The choice is deterministic here, but can differ. |
+| 2 | Neighbouring translocated or duplicated blocks are not merged. | One event per block. |
+| 3 | The factor 2 for deletions and insertions is not from SyRI. | SyRI labels a distance on both sides as highly diverged. Blocks do not show whether the sequence between them is conserved, so only clearly unequal distances are called. |
 
 ## 6. Edge Cases and Limitations
 
-### 6.1 Edge Cases
+| Case | Behavior |
+|------|----------|
+| Empty input, or fewer pairs than `minGenes` | Empty result |
+| One pair out of order inside a run | The run stays one block |
+| Overlapping or abutting genes | Orientation follows the order of the starts |
+| All blocks of a chromosome pair inverted | No events (assembly in the other orientation) |
 
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Empty ortholog input | No synteny blocks are emitted. | The implementation returns immediately when the input is empty. |
-| Fewer than `minGenes` ortholog pairs | No blocks are emitted. | The total pair count is checked before scanning. |
-| Single synteny block | No rearrangements are emitted. | Rearrangement heuristics require comparisons between blocks. |
-| Collinear blocks without signature changes | No rearrangements are emitted. | None of the inversion/translocation/deletion/duplication rules are triggered. |
-| Gap larger than `maxGap` | The run is split into separate blocks. | Gap thresholds terminate the current collinear block. |
-
-### 6.2 Limitations
-
-This implementation is coordinate-only and heuristic. It does not compute sequence identity, does not evaluate more elaborate genome-rearrangement models, and uses a bounded set of signatures for event calling. As a result, the output is best interpreted as a synteny-and-rearrangement summary rather than a complete comparative-genomics analysis.
+Not detected: sequence without blocks, and rearrangements inside a block. In particular a deletion shorter than `maxGap` does not split a block. For base-level events use a whole-genome aligner with SyRI.
 
 ## 7. Examples and Related Material
 
-### 7.1 Worked Example
-
-**API usage example:**
-
 ```csharp
-var orthologPairs = new List<(string, int, int, string, string, int, int, string)>
+var pairs = new List<(string, int, int, string, string, int, int, string)>
 {
     ("chr1", 1000, 2000, "gene1", "chrA", 1000, 2000, "geneA"),
     ("chr1", 3000, 4000, "gene2", "chrA", 3000, 4000, "geneB"),
     ("chr1", 5000, 6000, "gene3", "chrA", 5000, 6000, "geneC"),
 };
 
-var blocks = ChromosomeAnalyzer.FindSyntenyBlocks(orthologPairs, minGenes: 3, maxGap: 10);
+var blocks = ChromosomeAnalyzer.FindSyntenyBlocks(pairs, minGenes: 3, maxGap: 10);
 var rearrangements = ChromosomeAnalyzer.DetectRearrangements(blocks);
 ```
 
-### 7.3 Related Tests, Evidence, or Documents
-
-- Tests: [ChromosomeAnalyzer_Synteny_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_Synteny_Tests.cs) — covers `INV-01`, `INV-02`, `INV-03`, `INV-04`
+- Tests: [ChromosomeAnalyzer_Synteny_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_Synteny_Tests.cs)
 - Test specification: [CHROM-SYNT-001.md](../../../tests/TestSpecs/CHROM-SYNT-001.md)
 
 ## 8. References

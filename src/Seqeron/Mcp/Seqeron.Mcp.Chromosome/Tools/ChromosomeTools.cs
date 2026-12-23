@@ -149,11 +149,11 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_synteny_blocks", Title = "Synteny — From orthologs", ReadOnly = true)]
-    [Description("Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs.")]
+    [Description("Synteny blocks between two genomes from ortholog gene pairs: runs of at least minGenes pairs in conserved ('+') or reversed ('-') order, chained as in MCScanX, with neighbours at most maxGap Mb apart. sequenceIdentity is \"NaN\" (unknown).")]
     public static SyntenyBlocksResult FindSyntenyBlocks(
         [Description("Ortholog gene pairs across the two genomes.")] IReadOnlyList<OrthologPair> orthologPairs,
-        [Description("Minimum genes per block (default 3).")] int minGenes = 3,
-        [Description("Maximum gap between consecutive genes in Mb (default 10).")] int maxGap = 10)
+        [Description("Minimum genes per block (default 3; at least 2 are needed, 1 acts as 2).")] int minGenes = 3,
+        [Description("Maximum distance between neighbouring genes in Mb, in either genome (>= 0, default 10).")] int maxGap = 10)
     {
         if (orthologPairs is null)
             throw new ArgumentException("Ortholog pairs cannot be null", nameof(orthologPairs));
@@ -166,9 +166,9 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Rearrangements — Detect from synteny", ReadOnly = true)]
-    [Description("Detect chromosomal rearrangements (inversions, translocations, deletions, duplications) from synteny blocks.")]
+    [Description("Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.")]
     public static RearrangementsResult DetectRearrangements(
-        [Description("Synteny blocks (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks)
+        [Description("Synteny blocks between the two genomes, all chromosomes together (typically from find_synteny_blocks).")] IReadOnlyList<SourceCa.SyntenyBlock> syntenyBlocks)
     {
         if (syntenyBlocks is null)
             throw new ArgumentException("Synteny blocks cannot be null", nameof(syntenyBlocks));

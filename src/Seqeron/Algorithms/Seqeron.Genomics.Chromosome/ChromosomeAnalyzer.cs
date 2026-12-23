@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Chromosome;
 /// Provides chromosome-level analysis algorithms.
 /// Includes karyotyping, centromere/telomere detection, synteny analysis, and aneuploidy detection.
 /// </summary>
-public static class ChromosomeAnalyzer
+public static partial class ChromosomeAnalyzer
 {
     #region Constants
 
@@ -229,8 +229,17 @@ public static class ChromosomeAnalyzer
         double MeanReferenceIdentity);
 
     /// <summary>
-    /// Synteny block between species.
+    /// Synteny block between two genomes.
     /// </summary>
+    /// <param name="Species1Chromosome">Chromosome of the first genome.</param>
+    /// <param name="Species1Start">Lowest gene start on the first chromosome.</param>
+    /// <param name="Species1End">Highest gene end on the first chromosome.</param>
+    /// <param name="Species2Chromosome">Chromosome of the second genome.</param>
+    /// <param name="Species2Start">Lowest gene start on the second chromosome.</param>
+    /// <param name="Species2End">Highest gene end on the second chromosome.</param>
+    /// <param name="Strand">'+' when the gene order is the same in both genomes, '-' when it is reversed.</param>
+    /// <param name="GeneCount">Number of ortholog pairs in the block.</param>
+    /// <param name="SequenceIdentity">Sequence identity; NaN when unknown, as for blocks found from coordinates.</param>
     public readonly record struct SyntenyBlock(
         string Species1Chromosome,
         int Species1Start,
@@ -240,11 +249,19 @@ public static class ChromosomeAnalyzer
         int Species2End,
         char Strand,
         int GeneCount,
-        double SequenceIdentity);
+        [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double SequenceIdentity);
 
     /// <summary>
-    /// Chromosomal rearrangement.
+    /// Chromosomal rearrangement of the second genome relative to the first.
     /// </summary>
+    /// <param name="Type">"Inversion", "Translocation", "Duplication", "Deletion" or "Insertion".</param>
+    /// <param name="Chromosome1">Chromosome of the first genome.</param>
+    /// <param name="Position1">Start of the affected region on <paramref name="Chromosome1"/>.</param>
+    /// <param name="Chromosome2">Chromosome of the second genome that <paramref name="Position2"/> refers to; null when
+    /// <paramref name="Position2"/> is the end of the region on <paramref name="Chromosome1"/>.</param>
+    /// <param name="Position2">End of the region on the first genome, or the start of its counterpart on the second.</param>
+    /// <param name="Size">Length of the affected region (end − start), for deletions and insertions the net length.</param>
+    /// <param name="Description">Summary for display.</param>
     public readonly record struct ChromosomalRearrangement(
         string Type,
         string Chromosome1,
@@ -1598,195 +1615,6 @@ public static class ChromosomeAnalyzer
             return "Centromeric";
 
         return "Constitutive";
-    }
-
-    #endregion
-
-    #region Synteny Analysis
-
-    /// <summary>
-    /// Identifies synteny blocks between two genomes.
-    /// </summary>
-    public static IEnumerable<SyntenyBlock> FindSyntenyBlocks(
-        IEnumerable<(string Chr1, int Start1, int End1, string Gene1,
-                    string Chr2, int Start2, int End2, string Gene2)> orthologPairs,
-        int minGenes = 3,
-        int maxGap = 10)
-    {
-        var pairs = orthologPairs.ToList();
-
-        if (pairs.Count < minGenes)
-            yield break;
-
-        // Group by chromosome pairs
-        var chromPairs = pairs.GroupBy(p => (p.Chr1, p.Chr2));
-
-        foreach (var group in chromPairs)
-        {
-            // Sort by position in first genome
-            var sorted = group.OrderBy(p => p.Start1).ToList();
-
-            // Find collinear runs
-            int blockStart = 0;
-            bool isForward = true;
-
-            for (int i = 1; i < sorted.Count; i++)
-            {
-                var prev = sorted[i - 1];
-                var curr = sorted[i];
-
-                // Check if positions are collinear
-                bool collinear = false;
-                bool currentForward = curr.Start2 > prev.End2;
-
-                if (i == 1)
-                    isForward = currentForward;
-
-                if (currentForward == isForward)
-                {
-                    int gap1 = curr.Start1 - prev.End1;
-                    int gap2 = Math.Abs(curr.Start2 - prev.End2);
-
-                    if (gap1 <= maxGap * 1000000 && gap2 <= maxGap * 1000000)
-                        collinear = true;
-                }
-
-                if (!collinear || i == sorted.Count - 1)
-                {
-                    int blockEnd = collinear ? i : i - 1;
-                    int geneCount = blockEnd - blockStart + 1;
-
-                    if (geneCount >= minGenes)
-                    {
-                        var blockGenes = sorted.Skip(blockStart).Take(geneCount).ToList();
-                        var first = blockGenes[0];
-                        var last = blockGenes[^1];
-
-                        yield return new SyntenyBlock(
-                            group.Key.Chr1,
-                            first.Start1,
-                            last.End1,
-                            group.Key.Chr2,
-                            Math.Min(first.Start2, last.Start2),
-                            Math.Max(first.End2, last.End2),
-                            isForward ? '+' : '-',
-                            geneCount,
-                            double.NaN); // Not computable from coordinate-only input
-                    }
-
-                    blockStart = i;
-                    if (i < sorted.Count - 1)
-                        isForward = sorted[i + 1].Start2 > curr.End2;
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Detects chromosomal rearrangements from synteny blocks.
-    /// </summary>
-    public static IEnumerable<ChromosomalRearrangement> DetectRearrangements(
-        IEnumerable<SyntenyBlock> syntenyBlocks)
-    {
-        var blocks = syntenyBlocks.OrderBy(b => b.Species1Chromosome)
-                                  .ThenBy(b => b.Species1Start)
-                                  .ToList();
-
-        for (int i = 0; i < blocks.Count - 1; i++)
-        {
-            var current = blocks[i];
-            var next = blocks[i + 1];
-
-            // Same chromosome in species1
-            if (current.Species1Chromosome == next.Species1Chromosome)
-            {
-                // Check for inversion
-                if (current.Species2Chromosome == next.Species2Chromosome &&
-                    current.Strand != next.Strand)
-                {
-                    yield return new ChromosomalRearrangement(
-                        "Inversion",
-                        current.Species1Chromosome,
-                        current.Species1End,
-                        null,
-                        next.Species1Start,
-                        next.Species1Start - current.Species1End,
-                        $"Inversion between {current.Species1Chromosome}:{current.Species1End}-{next.Species1Start}");
-                }
-
-                // Check for translocation
-                if (current.Species2Chromosome != next.Species2Chromosome)
-                {
-                    yield return new ChromosomalRearrangement(
-                        "Translocation",
-                        current.Species1Chromosome,
-                        current.Species1End,
-                        next.Species2Chromosome,
-                        next.Species2Start,
-                        null,
-                        $"Translocation from {current.Species2Chromosome} to {next.Species2Chromosome}");
-                }
-
-                // Check for deletion (same species2 chromosome, same strand, asymmetric gap)
-                // Per Wikipedia (Chromosomal rearrangement): deletion = segment is removed
-                if (current.Species2Chromosome == next.Species2Chromosome &&
-                    current.Strand == next.Strand)
-                {
-                    int gap1 = next.Species1Start - current.Species1End;
-                    int gap2 = current.Strand == '+'
-                        ? next.Species2Start - current.Species2End
-                        : current.Species2Start - next.Species2End;
-
-                    if (gap1 > 0 && gap2 >= 0 && gap1 > gap2 * 2)
-                    {
-                        yield return new ChromosomalRearrangement(
-                            "Deletion",
-                            current.Species1Chromosome,
-                            current.Species1End,
-                            null,
-                            next.Species1Start,
-                            gap1 - Math.Max(0, gap2),
-                            $"Deletion in species 2: {current.Species1Chromosome}:{current.Species1End}-{next.Species1Start}");
-                    }
-                }
-            }
-        }
-
-        // Detect duplications: overlapping species 1 regions mapping to different species 2 locations
-        // Per Wikipedia (Chromosomal rearrangement): duplication = segment is copied
-        for (int i = 0; i < blocks.Count; i++)
-        {
-            for (int j = i + 1; j < blocks.Count; j++)
-            {
-                if (blocks[i].Species1Chromosome == blocks[j].Species1Chromosome)
-                {
-                    bool overlaps = blocks[i].Species1Start < blocks[j].Species1End &&
-                                   blocks[j].Species1Start < blocks[i].Species1End;
-
-                    if (overlaps)
-                    {
-                        bool sameTarget = blocks[i].Species2Chromosome == blocks[j].Species2Chromosome &&
-                            blocks[i].Species2Start == blocks[j].Species2Start &&
-                            blocks[i].Species2End == blocks[j].Species2End;
-
-                        if (!sameTarget)
-                        {
-                            int overlapStart = Math.Max(blocks[i].Species1Start, blocks[j].Species1Start);
-                            int overlapEnd = Math.Min(blocks[i].Species1End, blocks[j].Species1End);
-
-                            yield return new ChromosomalRearrangement(
-                                "Duplication",
-                                blocks[i].Species1Chromosome,
-                                overlapStart,
-                                blocks[j].Species2Chromosome,
-                                blocks[j].Species2Start,
-                                overlapEnd - overlapStart,
-                                $"Duplication: {blocks[i].Species1Chromosome}:{overlapStart}-{overlapEnd} maps to multiple locations");
-                        }
-                    }
-                }
-            }
-        }
     }
 
     #endregion

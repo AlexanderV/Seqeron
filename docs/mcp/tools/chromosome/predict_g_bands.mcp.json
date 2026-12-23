@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.PredictGBands",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1492",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1509",
   "description": "Predict a cytogenetic G-band pattern from sequence GC content (gpos100/gpos50/gneg, simplified).",
   "inputSchema": {
     "type": "object",

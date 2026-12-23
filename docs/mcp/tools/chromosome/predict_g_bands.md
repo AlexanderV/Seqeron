@@ -21,7 +21,7 @@ substitute for reference cytogenetic ideograms.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1492](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1492)
+- Source: [ChromosomeAnalyzer.cs#L1509](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1509)
 
 ## Input Schema
 
@@ -54,4 +54,4 @@ substitute for reference cytogenetic ideograms.
 
 ## References
 
-- [ChromosomeAnalyzer.PredictGBands](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1492)
+- [ChromosomeAnalyzer.PredictGBands](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1509)

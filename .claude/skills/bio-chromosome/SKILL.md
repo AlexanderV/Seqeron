@@ -62,7 +62,7 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 | Heterochromatin regions (repeat-content windows) | `find_heterochromatin_regions` / `…FindHeterochromatinRegions` |
 | GC-based cytogenetic G-bands | `predict_g_bands` / `ChromosomeAnalyzer.PredictGBands` |
 | Synteny blocks from ortholog pairs | `find_synteny_blocks` / `ChromosomeAnalyzer.FindSyntenyBlocks` |
-| Rearrangements (inv/transloc/del/dup) from blocks | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
+| Rearrangements (inv/transloc/dup/del/ins) from blocks | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
 | Synteny blocks between two **assemblies** (k-mer) | `find_syntenic_blocks_assemblies` / `GenomeAssemblyAnalyzer.FindSyntenicBlocks` |
 | Assembly stats (N50/L50, GC, gaps) | `assembly_statistics` / `GenomeAssemblyAnalyzer.CalculateStatistics` |
 | Nx/Lx at a threshold · full Nx curve · auN | `nx_statistics` · `nx_curve` · `au_n` (`GenomeAssemblyAnalyzer.CalculateNx / CalculateNxCurve / CalculateAuN`) |
@@ -100,7 +100,7 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 
 ### (c) Ortholog pairs → synteny blocks → large structural rearrangements
 1. **[MCP]** `find_synteny_blocks`(orthologPairs=[{chr1,start1,end1,gene1,chr2,start2,end2,gene2}], minGenes?=3, maxGap?=10) → collinear blocks + strand.
-2. **[MCP]** `detect_rearrangements`(syntenyBlocks) → inversion / translocation / deletion / duplication events + breakpoints.
+2. **[MCP]** `detect_rearrangements`(syntenyBlocks of all chromosomes) → one inversion / translocation / duplication / deletion / insertion event per rearranged region.
 - **[C# API]** `ChromosomeAnalyzer.FindSyntenyBlocks(...)` → `.DetectRearrangements(blocks)`.
 - Assembly-vs-assembly (no genes): `find_syntenic_blocks_assemblies`(assembly1, assembly2, minBlockSize?) → k-mer-anchored blocks with orientation flags.
 - **Variant-level breakpoints/CNV (read evidence)** → cross-link **[`seqeron-structural-variants`](../seqeron-structural-variants/SKILL.md)**.

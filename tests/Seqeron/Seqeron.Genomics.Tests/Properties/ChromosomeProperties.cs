@@ -1632,7 +1632,7 @@ public class ChromosomeProperties
     //
     // The forward-block CONTENT oracle recomputes the expected block independently from the
     // generated run (first/last gene coordinates), proving the exact block contract — not echoing
-    // the implementation. INV-04 is proven by the rearrangement Type ∈ the four-label set, with
+    // the implementation. INV-04 is proven by the rearrangement Type ∈ the five-label set, with
     // hand-built inversion/translocation anchors. maxGap megabase semantics is proven by a split.
 
     // Ortholog tuple type used by FindSyntenyBlocks.
@@ -1643,9 +1643,9 @@ public class ChromosomeProperties
     /// <summary>One MB in base pairs — the factor <c>FindSyntenyBlocks</c> multiplies <c>maxGap</c> by.</summary>
     private const int OneMegabase = 1_000_000;
 
-    /// <summary>The four valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
+    /// <summary>The valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
     private static readonly string[] ValidRearrangementTypes =
-        { "Inversion", "Translocation", "Deletion", "Duplication" };
+        { "Inversion", "Translocation", "Deletion", "Insertion", "Duplication" };
 
     // ===================== Helpers (independent constructions) =====================
 
@@ -2007,9 +2007,9 @@ public class ChromosomeProperties
         new(chr1, s1, e1, chr2, s2, e2, strand, genes, double.NaN);
 
     /// <summary>
-    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the four
+    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the five
     /// valid labels. Blocks are generated with mixed chromosomes, strands and overlapping intervals so
-    /// all four detection branches can fire.
+    /// all detection branches can fire.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectRearrangements_TypesAlwaysValid()

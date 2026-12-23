@@ -19,7 +19,7 @@ Assumes telomeres shorten by a fixed amount per division:
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L2021](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L2021)
+- Source: [ChromosomeAnalyzer.cs#L1849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1849)
 
 ## Input Schema
 
@@ -49,4 +49,4 @@ Assumes telomeres shorten by a fixed amount per division:
 
 ## References
 
-- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L2021)
+- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1849)

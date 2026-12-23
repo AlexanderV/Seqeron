@@ -19,7 +19,7 @@ scales a known reference: `telomereLength = referenceLength * tsRatio / referenc
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L708](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L708)
+- Source: [ChromosomeAnalyzer.cs#L725](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L725)
 
 ## Input Schema
 
@@ -48,4 +48,4 @@ scales a known reference: `telomereLength = referenceLength * tsRatio / referenc
 
 ## References
 
-- [ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L708)
+- [ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L725)

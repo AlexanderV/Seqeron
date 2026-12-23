@@ -40,7 +40,7 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_synteny_blocks` | `ChromosomeAnalyzer.FindSyntenyBlocks` | Ortholog pairs → collinear blocks (≥ `minGenes`, `maxGap` Mb) + strand. | `find_synteny_blocks.md` |
-| `detect_rearrangements` | `ChromosomeAnalyzer.DetectRearrangements` | Blocks → inversion / translocation / deletion / duplication + breakpoints. | `detect_rearrangements.md` |
+| `detect_rearrangements` | `ChromosomeAnalyzer.DetectRearrangements` | Blocks of all chromosomes → inversion / translocation / duplication / deletion / insertion regions (SyRI model). | `detect_rearrangements.md` |
 | `find_syntenic_blocks_assemblies` | `GenomeAssemblyAnalyzer.FindSyntenicBlocks` | K-mer-anchored collinear blocks between two assemblies (≥ `minBlockSize`), orientation flags. | `find_syntenic_blocks_assemblies.md` |
 
 ## Assembly QC — contiguity / gaps / completeness

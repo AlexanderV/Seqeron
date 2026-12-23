@@ -21,7 +21,7 @@ Contiguous marked windows are merged into a region and classified by its midpoin
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1552](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1552)
+- Source: [ChromosomeAnalyzer.cs#L1569](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1569)
 
 ## Input Schema
 
@@ -50,4 +50,4 @@ Contiguous marked windows are merged into a region and classified by its midpoin
 
 ## References
 
-- [ChromosomeAnalyzer.FindHeterochromatinRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1552)
+- [ChromosomeAnalyzer.FindHeterochromatinRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1569)

@@ -17,7 +17,7 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 | `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes listed separately and assessed by total number (45,X = monosomy, 47,XXY = trisomy; `expectedSexChromosomeCount` overrides) |
 | `detect_aneuploidy` | `binSize=1000000`; `logRatio=log2(meanDepth/medianDepth)`, `copyNumber=round(ploidy×2^logRatio)`, `ploidy=2`, capped at `maxCopyNumber=10`; `purity` < 1 corrects for normal cells (mosaic/tumour); leave out assembly gaps (zero depth = CN 0) |
 | `detect_ploidy` | `ploidy=round(median/expectedDiploidDepth × 2)` clamped [1,`maxPloidy`=8]; depths must keep the diploid scale (mean-normalized depths always give 2) |
-| `find_synteny_blocks` | `minGenes=3` (>0), `maxGap=10` (Mb) |
+| `find_synteny_blocks` | `minGenes=3` (≥1), `maxGap=10` (Mb, ≥0) |
 | `find_syntenic_blocks_assemblies` | `minBlockSize` (k-mer anchors) |
 | `assembly_statistics` | in: `[{id,sequence}]`; length reported with and without N gaps; GC over non-N bases |
 | `nx_statistics` / `nx_curve` | **descending-sorted lengths + explicit totalLength**; `threshold` in [0,100] (50→N50); inclusive "≥ x%" (QUAST) |

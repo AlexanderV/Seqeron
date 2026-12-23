@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1924",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1752",
   "description": "Identify whole-chromosome aneuploidies (Nullisomy/Monosomy/Trisomy/.../Polysomy) from per-bin copy-number states: the dominant copy number covers >= minFraction of the bins and differs from the expected one.",
   "inputSchema": {
     "type": "object",

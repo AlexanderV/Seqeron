@@ -26,7 +26,7 @@ assembly gaps. Correct GC and mappability bias beforehand.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1827](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1827)
+- Source: [ChromosomeAnalyzer.cs#L1655](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1655)
 
 ## Input Schema
 
@@ -65,5 +65,5 @@ Depth 34.5 with `purity = 0.3` (trisomy in 30 % of the cells) → `copyNumber: 3
 
 ## References
 
-- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1827)
+- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1655)
 - [identify_whole_chromosome_aneuploidy](identify_whole_chromosome_aneuploidy.md)

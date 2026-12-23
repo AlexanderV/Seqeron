@@ -26,7 +26,7 @@ Normalizes the input to `r = long arm / short arm ≥ 1` (accepting either p/q o
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L2000](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L2000)
+- Source: [ChromosomeAnalyzer.cs#L1828](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1828)
 
 ## Input Schema
 
@@ -53,4 +53,4 @@ Normalizes the input to `r = long arm / short arm ≥ 1` (accepting either p/q o
 ## References
 
 - Levan A, Fredga K, Sandberg AA (1964). *Hereditas* 52(2):201–220.
-- [ChromosomeAnalyzer.ClassifyChromosomeByArmRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L2000)
+- [ChromosomeAnalyzer.ClassifyChromosomeByArmRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1828)

@@ -25,7 +25,7 @@ Monosomy.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1924](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1924)
+- Source: [ChromosomeAnalyzer.cs#L1752](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1752)
 
 ## Input Schema
 
@@ -56,5 +56,5 @@ Three bins all at copy number 3 → `{ chromosome: "chr1", copyNumber: 3, type: 
 
 ## References
 
-- [ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1924)
+- [ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1752)
 - [detect_aneuploidy](detect_aneuploidy.md)

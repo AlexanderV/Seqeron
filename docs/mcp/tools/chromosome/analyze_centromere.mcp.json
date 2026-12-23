@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnalyzeCentromere",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L744",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L761",
   "description": "Locate the centromere region of a chromosome sequence by alpha-satellite-like repeat content and classify its type per Levan et al. (1964).",
   "inputSchema": {
     "type": "object",

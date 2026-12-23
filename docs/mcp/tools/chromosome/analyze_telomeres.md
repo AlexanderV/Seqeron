@@ -22,7 +22,7 @@ and "critically short" when a present telomere is shorter than `criticalLength`.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L596](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L596)
+- Source: [ChromosomeAnalyzer.cs#L613](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L613)
 
 ## Input Schema
 
@@ -73,4 +73,4 @@ with `CCCTAA` so no 5' telomere is called.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L596)
+- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L613)
