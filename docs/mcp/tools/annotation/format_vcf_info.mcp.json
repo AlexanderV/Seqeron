@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.FormatAsVcfInfo",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1484",
-  "description": "Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN).",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN), values percent-encoded per VCF 4.3.",
   "inputSchema": {
     "type": "object",
     "properties": {

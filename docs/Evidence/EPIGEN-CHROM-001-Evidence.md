@@ -125,6 +125,20 @@
 
 1. **Transcribed gene body mark:** H3K36me3 is "often associated with gene bodies"; the J Hum Genet review states "Gene bodies of actively transcribed genes are associated with trimethylated H3K36 (H3K36me3)." Roadmap maps it to the Tx "Strong transcription" / TxWk states.
 
+### B15 review (2026-10-16) — sources opened and reference oracles
+
+| Source | How opened | Used for |
+|---|---|---|
+| Roadmap Epigenomics `model_15_coreMarks.txt`, `emissions_15_coreMarks.txt`, `labelmap_15_coreMarks.tab`, `model_18_core_K27ac.txt`, `emissions_18_core_K27ac.txt`, `labelmap_18_core_K27ac.tab` (`egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/`) | curl, neutral User-Agent | the real ChromHMM model parameters (probinit, transitions, Bernoulli emissions) embedded in the library; sha256 in `src/.../Data/roadmap_chromhmm_models.LICENSE.md` |
+| `ChromHMM.jar` v1.28 (`raw.githubusercontent.com/jernst98/ChromHMM/master/ChromHMM.jar`) + `ChromHMM_manual.pdf` (`compbio.mit.edu/ChromHMM/`) | curl; `java -jar ChromHMM.jar MakeSegmentation / BinarizeSignal` run | numerical oracle for posterior decoding, segmentation, Poisson binarization (rules established by black-box runs: present iff count ≥ max{t : P(X≥t) ≥ p}, λ = mean count; control: λ_i = mean · s_i/mean(s), s_i = Σ_{|k−i|≤w}(c_k+u)/(2w+1); `-f`: count ≥ fold·λ; `-g`: count ≥ g; count 0 never present; missing −1 → 2) |
+| MACS3 3.1.0 (`pip install macs3`; sdist `MACS3/Signal/BedGraph.py` `call_peaks`/`__close_peak`) | PyPI, `macs3 bdgpeakcall` run | numerical oracle for `FindAccessibleRegions` (cutoff `>=`, gap `<= max_gap`, length `>= min_length`, summit = middle tied maximum) |
+| Akbari et al. 2022, eLife 11:e77898 (`api.elifesciences.org/articles/77898`) | curl (JSON body) | allelic-DMR criterion p < 0.001 and \|Δ methylation\| > 0.20; well-characterised imprinted DMRs show 0.35–0.65 partial methylation |
+| Court et al. 2014, Genome Res 24:554 | WebSearch snippets only (publisher pages 429/403) | screen: ≥ 3 consecutive probes with mean \|Δβ\| > 0.3 between UPD samples, intermediate average 0.25–0.75 |
+| Luedi et al. 2005/2007 (Genome Res 15:875, 17:1723) | WebSearch snippets only | sequence-feature classifiers (SMLR-trained); model parameters not obtainable here — not implemented |
+| AIMER (ZhaoLab-TMU/AIMER, README via raw.githubusercontent.com; Comput Struct Biotechnol J 2023) | curl README | SNP-independent imprinting-like AMR caller from aligned bisulfite reads (EM read grouping + trained probability); different input type — recorded, not implemented |
+
+Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com` (403).
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -164,6 +178,8 @@
 
 ## Assumptions
 
+0. **(B15, 2026-10-16) Superseded for the full model:** ChromHMM's own binarization (Poisson tail, `BinarizeReadCounts`) and the published Roadmap emission/transition parameters are now implemented; the assumptions below concern only the *six-signal signature table* `PredictChromatinState`, whose fixed numeric threshold (default 0.5) and promoter-over-enhancer precedence are not from the model (the 18-state model assigns H3K4me3+H3K4me1 to TssFlnk/TssFlnkD/TssFlnkU, i.e. the promoter family, consistent with Assumption 2).
+
 1. **ASSUMPTION: presence-call threshold value** — ChromHMM performs binarization with a Poisson background model from raw read counts; a single fixed numeric threshold on an already-normalized [0,1] signal is not specified by the sources. The implementation exposes the presence threshold as a caller-supplied parameter (default 0.5 on a normalized [0,1] enrichment signal) and documents it; the *state-assignment logic given the present/absent pattern* is fully source-backed and is what the tests verify. Tests choose mark magnitudes unambiguously above/below the call so the result does not depend on the exact default.
 
 2. **ASSUMPTION: precedence of promoter over enhancer when both H3K4me3 and H3K4me1 are present without repressive marks** — Roadmap separates TSS (H3K4me3) from enhancer (H3K4me1) states; when both active marks co-occur at one locus we classify as promoter (H3K4me3 dominates), consistent with TSS states ranking above enhancer states in the Roadmap mnemonic ordering. Marked as assumption because Roadmap derives this from spatial HMM context, not a single-locus rule.
@@ -198,4 +214,5 @@
 
 ## Change History
 
+- **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

@@ -53,8 +53,8 @@ public class VariantAnnotator_MutationKillers3_Tests
 
     [Test]
     public void SpliceRegion()
-        // 3..8 bp into the intron after exon1 (153..158).
-        => Assert.That(Consequence(155, "A", "G", VariantType.SNV), Is.EqualTo(ConsequenceType.SpliceRegionVariant));
+        // Intron base +7 after exon1 (end 150): splice_region only (+5 is splice_donor_5th_base_variant).
+        => Assert.That(Consequence(157, "A", "G", VariantType.SNV), Is.EqualTo(ConsequenceType.SpliceRegionVariant));
 
     [Test]
     public void StartLost()
@@ -73,8 +73,12 @@ public class VariantAnnotator_MutationKillers3_Tests
 
     [Test]
     public void InframeInsertion()
-        // 3-bp coding insertion (length change ≡ 0 mod 3, net gain).
-        => Assert.That(Consequence(130, "A", "ATGC", VariantType.Insertion), Is.EqualTo(ConsequenceType.InframeInsertion));
+        // TGC inserted between codons 4 and 5 (CDS starts at 120). Inside a codon (after 130) VEP 115 reports
+        // protein_altering_variant (K -> NA).
+    {
+        Assert.That(Consequence(131, "A", "ATGC", VariantType.Insertion), Is.EqualTo(ConsequenceType.InframeInsertion));
+        Assert.That(Consequence(130, "A", "ATGC", VariantType.Insertion), Is.EqualTo(ConsequenceType.ProteinAlteringVariant));
+    }
 
     [Test]
     public void CodingSnv_DefaultsToMissense()

@@ -5,7 +5,7 @@
 **Algorithm:** Phylogenetic Marker Selection (single-copy core genes ranked by parsimony-informative sites)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -35,7 +35,8 @@
 - Below core threshold (absent from ≥ 1 genome) → excluded [2].
 - Fully conserved single-copy core cluster (0 parsimony-informative sites) → excluded (no variable positions) [1].
 - Monomorphic column → 0 PIS; singleton column → 0 PIS; two-state-each-≥2 column → 1 PIS [4].
-- Member sequences of unequal length → no common alignment → PIS 0 (Assumption 1).
+- Members are aligned before counting; unaligned rows of unequal length given to the counter → 0.
+- Gaps, N, X and ambiguity codes are not states (IQ-TREE).
 
 ### 1.4 Known Failure Modes / Pitfalls
 
@@ -91,7 +92,13 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Unequal-length members | cluster members of differing length | PIS 0 → not selected | Assumption 1 |
+| S1 | Unequal-length members | `AACC/AAC/GGCC/GGCC` | aligned (`AAC-`), 2 sites → selected | MAFFT 7, IQ-TREE 2 |
+| S4 | Internal deletion | 4 genes, 3-nt deletion | rows equal MAFFT's, 2 sites | MAFFT 7 |
+| S5 | Equal length, shifted | deletion + insertion | 0 sites (26 unaligned) | MAFFT L-INS-i, IQ-TREE 2 |
+| S6 | Shared gene ids | `gene1` in every genome | each genome's sequence used | ids unique per genome |
+| S7 | State handling | DNA and protein single columns | IQ-TREE values | IQ-TREE 2.0.7 |
+| S8 | Caller aligner | delegate; wrong row count | used; `InvalidOperationException` | contract |
+| S9 | Core alignment | indel, absent gene, paralog | gaps, padding, cluster dropped | Roary merge |
 | S2 | Single sequence / fewer than 2 rows | one aligned sequence | PIS 0 | no state can occur in ≥ 2 rows |
 | S3 | Empty alignment list / empty strings | no rows or zero-length rows | PIS 0 | INV-1 lower bound |
 
@@ -177,7 +184,7 @@
 | M10 | ✅ | `SelectPhylogeneticMarkers_OrdersByDescendingPis` |
 | M11 | ✅ | `SelectPhylogeneticMarkers_MaxMarkers_CapsToMostInformative` |
 | M12 | ✅ | `SelectPhylogeneticMarkers_NullOrEmpty_ReturnsEmpty` |
-| S1 | ✅ | `SelectPhylogeneticMarkers_UnequalLengthMembers_NotSelected` |
+| S1 | ✅ | `SelectPhylogeneticMarkers_UnequalLengthMembers_AlignedThenSelected` (2026-12-23; S4–S9 added in the same file) |
 | S2 | ✅ | `CountParsimonyInformativeSites_SingleSequence_ReturnsZero` |
 | S3 | ✅ | `CountParsimonyInformativeSites_EmptyOrNull_ReturnsZero` |
 | C1 | ✅ | `CountParsimonyInformativeSites_RowOrderPermuted_Unchanged` |
@@ -193,7 +200,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Per-cluster member alignment = equal-length member sequences (ungapped, position-wise); unequal lengths → PIS 0. Affects only how the alignment is obtained, not the PIS criterion. | `CountParsimonyInformativeSites`, `SelectPhylogeneticMarkers` (S1) |
+| 1 | Default per-cluster aligner is centre-star (BLASTN scores), not MAFFT/PRANK; replaceable by the caller. | `AlignGeneSequences`, `SelectPhylogeneticMarkers`, `CreateCoreGenomeAlignments` |
 
 ---
 

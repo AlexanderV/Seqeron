@@ -965,6 +965,229 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Natural logarithm of the hypergeometric probability of a 2×2 contingency table with cells
+        /// <c>[[a, b], [c, d]]</c> under fixed margins:
+        /// ln[(a+b)!(c+d)!(a+c)!(b+d)! / (a! b! c! d! n!)], n = a+b+c+d (Fisher 1922, 1935). Each ln k! is the
+        /// O(1) Stirling-error form (<see cref="LogFactorial"/>), so the cost does not depend on the counts.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        public static double LogFisherTableProbability(long a, long b, long c, long d)
+        {
+            if (a < 0 || b < 0 || c < 0 || d < 0)
+                throw new ArgumentOutOfRangeException(nameof(a), "Contingency-table cells must be non-negative.");
+            long n = a + b + c + d;
+            return LogFactorial(a + b) + LogFactorial(c + d) + LogFactorial(a + c) + LogFactorial(b + d)
+                 - LogFactorial(a) - LogFactorial(b) - LogFactorial(c) - LogFactorial(d) - LogFactorial(n);
+        }
+
+        /// <summary>
+        /// Hypergeometric probability of a single 2×2 table <c>[[a, b], [c, d]]</c> with fixed margins (see
+        /// <see cref="LogFisherTableProbability"/>); 1 for the empty table.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        public static double FisherTableProbability(long a, long b, long c, long d)
+            => Math.Exp(LogFisherTableProbability(a, b, c, d));
+
+        /// <summary>
+        /// Two-sided Fisher's exact test p-value of the 2×2 table <c>[[a, b], [c, d]]</c> (odds-ratio 1, no
+        /// confidence interval): the sum of the hypergeometric probabilities of every table with the observed margins
+        /// whose probability does not exceed that of the observed table by more than the relative tolerance 1e−7.
+        /// Equals R <c>fisher.test(matrix(c(a, c, b, d), 2))$p.value</c> and <c>scipy.stats.fisher_exact(..)</c> (and
+        /// methylKit <c>fast.fisher</c>, a cut-down <c>fisher.test</c>), which use the same <c>relErr = 1 + 10^-7</c> rule.
+        /// Cost is O(min(a+b, a+c, …)) — one table per admissible top-left cell, each probability O(1).
+        /// </summary>
+        /// <returns>The p-value in [0, 1]; 1 when a row or column total is 0 (only one table exists) or the table is empty.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        public static double FisherExactTwoSidedPValue(long a, long b, long c, long d)
+        {
+            if (a < 0 || b < 0 || c < 0 || d < 0)
+                throw new ArgumentOutOfRangeException(nameof(a), "Contingency-table cells must be non-negative.");
+
+            long row1 = a + b, row2 = c + d, col1 = a + c;
+            long lo = Math.Max(0, col1 - row2);
+            long hi = Math.Min(row1, col1);
+            if (hi <= lo)
+                return 1.0; // single admissible table (zero margin or empty table)
+
+            // R: logdc = dhyper(support, m, n, k, log = TRUE); d = exp(logdc - max); d / sum(d);
+            // p = sum(d[d <= d[x - lo + 1] * (1 + 1e-7)]).
+            int count = checked((int)(hi - lo + 1));
+            var logPmf = new double[count];
+            double max = double.NegativeInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                long x = lo + i;
+                logPmf[i] = LogFisherTableProbability(x, row1 - x, col1 - x, row2 - (col1 - x));
+                if (logPmf[i] > max)
+                    max = logPmf[i];
+            }
+
+            for (int i = 0; i < count; i++)
+                logPmf[i] = Math.Exp(logPmf[i] - max);
+
+            // R sums in an 80-bit accumulator (sum(d), sum(d[mask])); reproduced exactly (ExtendedPrecisionSum). The tail
+            // is divided by the total once, so a tail covering every table is exactly 1 (SLIM compares p < lambda up
+            // to lambda = 1: 1 - 2^-52 would change the pi0 estimate).
+            double total = ExtendedPrecisionSum(logPmf);
+
+            const double RelativeTolerance = 1.0 + 1e-7;
+            double observed = logPmf[(int)(a - lo)] * RelativeTolerance;
+            var tail = new List<double>(count);
+            for (int i = 0; i < count; i++)
+            {
+                if (logPmf[i] <= observed)
+                    tail.Add(logPmf[i]);
+            }
+
+            double sum = ExtendedPrecisionSum(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(tail)) / total;
+
+            return Math.Min(1.0, sum);
+        }
+
+        /// <summary>
+        /// SLIM q-values (Wang, Tuominen &amp; Tsai 2011, "SLIM: a sliding linear model for estimating the proportion of
+        /// true null hypotheses in datasets with dependence structures", Bioinformatics 27:225–231) as used by
+        /// methylKit <c>p.adjusted(p, "SLIM")</c> (its default multiple-testing method): the proportion of true nulls
+        /// π0 is estimated by <see cref="SlimPi0"/> and q_i = π0 · m · p_(i) / i made monotone from the largest p
+        /// (<c>QValuesfun</c>), i.e. π0 times the Benjamini–Hochberg adjustment (<see cref="BenjaminiHochbergAdjust"/>).
+        /// </summary>
+        /// <remarks>
+        /// The estimate is meaningful for many tests only (methylKit applies it genome-wide): with a handful of
+        /// p-values the sliding-window slopes are 0 and π0 = 0, so q = 0 for every test — the reference behaviour,
+        /// reproduced here. The result is clamped to [0, 1] (the reference may return −1e−50 from a −1e−50 slope).
+        /// </remarks>
+        /// <param name="pValues">Raw p-values in [0, 1].</param>
+        /// <returns>q-values in the order of <paramref name="pValues"/>.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1].</exception>
+        public static double[] SlimQValues(IReadOnlyList<double> pValues)
+        {
+            double[] bh = BenjaminiHochbergAdjust(pValues);
+            if (bh.Length == 0)
+                return bh;
+
+            double pi0 = SlimPi0(pValues);
+            for (int i = 0; i < bh.Length; i++)
+                bh[i] = Math.Clamp(pi0 * bh[i], 0.0, 1.0);
+            return bh;
+        }
+
+        /// <summary>
+        /// SLIM estimate of π0 (methylKit <c>SLIMfunc(rawp, STA = 0.1, Divi = 10, Pz = 0.05, B = 100)$pi0_Est</c>; Wang,
+        /// Tuominen &amp; Tsai 2011): the slopes of the cumulative p-value distribution γ(λ) = #{p &lt; λ}/m, fitted by least
+        /// squares on <paramref name="divisions"/> sliding λ-segments of [<paramref name="start"/>, 1] (11 points each),
+        /// give π0 candidates; the candidate is the <c>q</c>-quantile (R type 7) of the slopes for q = 0.01, 0.02, …, 0.99 and the
+        /// q whose BH-type selection rate #{q-value &lt; π0·Pz/(1−(1−Pz)π0)}/m best matches the observed #{p ≤ Pz}/m is kept.
+        /// </summary>
+        /// <param name="pValues">Raw p-values in [0, 1] (at least one).</param>
+        /// <param name="start">λ1 (methylKit STA, default 0.1).</param>
+        /// <param name="divisions">Number of λ segments (methylKit Divi, default 10).</param>
+        /// <param name="pz">Maximum p-value of the alternative tests (methylKit Pz, default 0.05).</param>
+        /// <param name="quantilePoints">Number of quantile points B (methylKit B, default 100; the grid is seq(0.01, 0.99, 1/B)).</param>
+        /// <returns>π0 estimate, ≤ 1 (may be marginally negative on degenerate input, as in the reference).</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1]; or a parameter is out of range.</exception>
+        /// <exception cref="ArgumentException"><paramref name="pValues"/> is empty.</exception>
+        public static double SlimPi0(IReadOnlyList<double> pValues, double start = 0.1, int divisions = 10,
+            double pz = 0.05, int quantilePoints = 100)
+        {
+            ArgumentNullException.ThrowIfNull(pValues);
+            if (pValues.Count == 0)
+                throw new ArgumentException("At least one p-value is required.", nameof(pValues));
+            if (!(start >= 0.0 && start < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(start), start, "start must be in [0, 1).");
+            ArgumentOutOfRangeException.ThrowIfLessThan(divisions, 1);
+            if (!(pz > 0.0 && pz < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(pz), pz, "pz must be in (0, 1).");
+            if (quantilePoints <= 1)
+                quantilePoints = 100; // SLIMfunc: if (B <= 1) B = 100
+
+            int m = pValues.Count;
+            for (int i = 0; i < m; i++)
+            {
+                if (!(pValues[i] >= 0.0 && pValues[i] <= 1.0))
+                    throw new ArgumentOutOfRangeException(nameof(pValues), pValues[i], "p-values must be in [0, 1].");
+            }
+
+            var sorted = new double[m];
+            for (int i = 0; i < m; i++)
+                sorted[i] = pValues[i];
+            Array.Sort(sorted);
+
+            // f1(cutoff) = #{p < cutoff} / m — strict inequality, via the sorted copy.
+            double Gamma(double cutoff)
+            {
+                int lo = 0, hi = m;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi) >>> 1;
+                    if (sorted[mid] < cutoff) lo = mid + 1; else hi = mid;
+                }
+                return (double)lo / m;
+            }
+
+            // Sliding linear model: slope of gamma ~ lambda on 11 points per segment (R: seq(cutoff - itv, cutoff, itv / 10)).
+            double itv = (1 - start) / divisions;
+            var slopes = new double[divisions];
+            for (int i = 1; i <= divisions; i++)
+            {
+                double cutoff = start + ((double)i / divisions) * (1 - start);
+                const int Points = 11;
+                double by = itv / 10;
+                double sx = 0, sy = 0;
+                var xs = new double[Points];
+                var ys = new double[Points];
+                for (int k = 0; k < Points; k++)
+                {
+                    xs[k] = (cutoff - itv) + k * by;
+                    ys[k] = Gamma(xs[k]);
+                    sx += xs[k];
+                    sy += ys[k];
+                }
+                double mx = sx / Points, my = sy / Points, sxy = 0, sxx = 0;
+                for (int k = 0; k < Points; k++)
+                {
+                    sxy += (xs[k] - mx) * (ys[k] - my);
+                    sxx += (xs[k] - mx) * (xs[k] - mx);
+                }
+                slopes[i - 1] = sxy / sxx;
+            }
+
+            // Search the quantile grid seq(0.01, 0.99, 1/B) (R seq: from + (0:n) * by, n = floor((to - from)/by + 1e-10)).
+            double bStep = 1.0 / quantilePoints;
+            int gridCount = (int)((0.99 - 0.01) / bStep + 1e-10) + 1;
+            double observedAlt = 0;
+            for (int i = 0; i < m; i++)
+                if (sorted[i] <= pz) observedAlt++;
+            observedAlt /= m;
+
+            double bestAbsDiff = double.PositiveInfinity;
+            double bestPi0 = 1.0;
+            for (int g = 0; g < gridCount; g++)
+            {
+                double quantilePoint = Math.Min(0.01 + g * bStep, 0.99);
+                double pi0 = Math.Min(SampleQuantileType7(slopes, quantilePoint), 1.0);
+                double maxFdr = pz * pi0 / (1 - (1 - pz) * pi0);
+
+                // QValuesfun(sorted p, pi0): pi0 * m * p_(i) / i, reverse cumulative minimum; count q < maxFdr.
+                double running = double.PositiveInfinity;
+                int selected = 0;
+                for (int i = m; i >= 1; i--)
+                {
+                    running = Math.Min(running, pi0 * m * sorted[i - 1] / i);
+                    if (running < maxFdr) selected++;
+                }
+
+                double absDiff = Math.Abs(observedAlt - (double)selected / m);
+                if (absDiff < bestAbsDiff) // which.min: first minimum
+                {
+                    bestAbsDiff = absDiff;
+                    bestPi0 = pi0;
+                }
+            }
+
+            return Math.Min(1.0, bestPi0);
+        }
+
+        /// <summary>
         /// Natural logarithm of the binomial upper tail ln P(X ≥ <paramref name="successes"/>), X ~ Binomial(n, p), with the
         /// success probability given as <paramref name="logP"/> = ln p (so p may be far below the double range, e.g. the
         /// expected frequency 4^−k of a long oligonucleotide). Equals <c>scipy.stats.binom.logsf(successes − 1, n, p)</c>.
@@ -1250,6 +1473,44 @@ namespace Seqeron.Genomics.Infrastructure
             ValidateBetaShape(degreesOfFreedom, nameof(degreesOfFreedom));
             double halfTail = 0.5 * StudentTTwoSidedTail(t, degreesOfFreedom);
             return t < 0.0 ? halfTail : 1.0 - halfTail;
+        }
+
+        /// <summary>
+        /// Quantile function of Student's t distribution (R <c>qt(p, df)</c>, <c>scipy.stats.t.ppf</c>): the t with
+        /// P(T ≤ t) = <paramref name="probability"/>, found by bisection of the two-sided tail P(|T| &gt; t) down to
+        /// adjacent doubles. E.g. qt(0.975, 1) = 12.706204736174694, qt(0.975, 9) = 2.262157162798205 (R 4.3.3).
+        /// </summary>
+        /// <param name="probability">Cumulative probability in (0, 1).</param>
+        /// <param name="degreesOfFreedom">ν &gt; 0 (finite; non-integer allowed).</param>
+        /// <exception cref="ArgumentOutOfRangeException">p ∉ (0, 1), or ν is not a finite positive number.</exception>
+        public static double StudentTQuantile(double probability, double degreesOfFreedom)
+        {
+            if (!(probability > 0.0 && probability < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "The probability must lie in (0, 1).");
+            ValidateBetaShape(degreesOfFreedom, nameof(degreesOfFreedom));
+            if (probability == 0.5)
+                return 0.0;
+
+            double tail = 2.0 * Math.Min(probability, 1.0 - probability);
+            double low = 0.0, high = 1.0;
+            while (StudentTTwoSidedTail(high, degreesOfFreedom) > tail)
+            {
+                low = high;
+                high *= 2.0;
+                if (double.IsPositiveInfinity(high))
+                    break; // the quantile exceeds the double range
+            }
+
+            while (true)
+            {
+                double middle = low + (high - low) / 2.0;
+                if (middle <= low || middle >= high)
+                    break;
+                if (StudentTTwoSidedTail(middle, degreesOfFreedom) > tail) low = middle;
+                else high = middle;
+            }
+
+            return probability < 0.5 ? -high : high;
         }
 
         /// <summary>
@@ -1650,8 +1911,16 @@ namespace Seqeron.Genomics.Infrastructure
         private const double LogSqrt2Pi = 0.91893853320467274178032973640562;  // ln √(2π)
 
         // ln n! = stirlerr(n) + (n + ½)·ln n − n + ln √(2π) (definition of the Stirling error), exact for n = 0.
-        private static double LogFactorial(long n)
-            => n == 0 ? 0.0 : StirlingError(n) + (n + 0.5) * Math.Log(n) - n + LogSqrt2Pi;
+        /// <summary>
+        /// ln n! by the Stirling-error form ln n! = stirlerr(n) + (n + ½)·ln n − n + ln √(2π) (R nmath <c>stirlerr</c>); O(1), accurate to
+        /// a few ulps for any n ≥ 0.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+        public static double LogFactorial(long n)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(n);
+            return n == 0 ? 0.0 : StirlingError(n) + (n + 0.5) * Math.Log(n) - n + LogSqrt2Pi;
+        }
 
         // stirlerr(n) = ln n! − (n + ½)·ln n + n − ln √(2π) for integer n ≥ 1 (R nmath stirlerr.c; table values for
         // n ≤ 15 re-derived with mpmath at 40 digits).

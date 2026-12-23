@@ -42,15 +42,38 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
-    /// Represents a differentially methylated region.
+    /// Represents a differentially methylated region (a methylKit tiling window called differentially methylated).
     /// </summary>
+    /// <param name="Start">0-based position of the first covered cytosine of the window.</param>
+    /// <param name="End">0-based position of the last covered cytosine of the window.</param>
+    /// <param name="MeanDifference">Window methylation difference, treatment − control, as a fraction in [−1, 1]:
+    /// methylKit <c>meth.diff</c> = C₂/(C₂+T₂) − C₁/(C₁+T₁) of the window's pooled read counts (coverage-weighted).</param>
+    /// <param name="PValue">Two-sided Fisher's exact test p-value of the pooled 2×2 table.</param>
+    /// <param name="CpGCount">Number of distinct covered cytosine positions in the window (union of both samples).</param>
+    /// <param name="Annotation">"Hypermethylated" / "Hypomethylated" (or a feature label after <see cref="AnnotateDMRs"/>).</param>
+    /// <param name="QValue">Multiple-testing-adjusted p-value over all tested windows (methylKit <c>qvalue</c>);
+    /// <see cref="double.NaN"/> when the region was constructed without one.</param>
     public readonly record struct DifferentiallyMethylatedRegion(
         int Start,
         int End,
         double MeanDifference,
         double PValue,
         int CpGCount,
-        string Annotation);
+        string Annotation,
+        double QValue = double.NaN);
+
+    /// <summary>
+    /// Multiple-testing adjustment of the per-window Fisher p-values in <see cref="FindDMRs(IEnumerable{MethylationSite}, IEnumerable{MethylationSite}, int, double, int, double, DmrQValueMethod)"/>
+    /// (methylKit <c>calculateDiffMeth(adjust = ...)</c>).
+    /// </summary>
+    public enum DmrQValueMethod
+    {
+        /// <summary>SLIM (Wang, Tuominen &amp; Tsai 2011) — the methylKit default.</summary>
+        Slim,
+
+        /// <summary>Benjamini–Hochberg FDR (methylKit <c>adjust = "BH"</c>).</summary>
+        BenjaminiHochberg
+    }
 
     /// <summary>
     /// Represents a methylation profile.
@@ -100,7 +123,13 @@ public static partial class EpigeneticsAnalyzer
         BivalentEnhancer,
 
         /// <summary>Quiescent / low signal (Roadmap Quies) — no mark present.</summary>
-        LowSignal
+        LowSignal,
+
+        /// <summary>
+        /// ZNF genes &amp; repeats (Roadmap ZNF/Rpts) — H3K36me3 together with H3K9me3. Returned by
+        /// <see cref="EpigeneticsAnalyzer.PredictRoadmapChromatinState"/>; appended so the existing ordinals are unchanged.
+        /// </summary>
+        ZnfRepeats
     }
 
     /// <summary>
@@ -121,7 +150,11 @@ public static partial class EpigeneticsAnalyzer
         int End,
         double AccessibilityScore,
         string PeakType,
-        IReadOnlyList<string> NearbyGenes);
+        IReadOnlyList<string> NearbyGenes)
+    {
+        /// <summary>Peak summit position (MACS3 convention: the middle bin among those tied for the maximum score).</summary>
+        public int SummitPosition { get; init; }
+    }
 
     /// <summary>
     /// Represents an imprinted gene prediction.
@@ -132,7 +165,14 @@ public static partial class EpigeneticsAnalyzer
         int End,
         double ImprintingScore,
         string ParentalOrigin,
-        bool HasDMR);
+        bool HasDMR)
+    {
+        /// <summary>Fisher exact p-value of the allelic difference (set by <see cref="EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts"/>).</summary>
+        public double? PValue { get; init; }
+
+        /// <summary>Benjamini–Hochberg adjusted p-value (set by <see cref="EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts"/>).</summary>
+        public double? QValue { get; init; }
+    }
 
     /// <summary>
     /// Represents a genomic feature annotation (e.g. a gene or regulatory element)
@@ -239,7 +279,7 @@ public static partial class EpigeneticsAnalyzer
     /// position. <see cref="MethylationSite.MethylationLevel"/> and
     /// <see cref="MethylationSite.Coverage"/> are 0 here because sequence-only input
     /// carries no bisulfite read evidence; measured levels come from
-    /// <see cref="CalculateMethylationFromBisulfite"/> or caller-supplied sites.
+    /// <see cref="CalculateMethylationFromBisulfite(string,IEnumerable{BisulfiteRead},IReadOnlySet{MethylationType})"/> or caller-supplied sites.
     /// Only the supplied strand is scanned; use <see cref="FindMethylationSites(string,bool)"/> to include
     /// the cytosines of the complementary strand.
     /// </remarks>
@@ -272,12 +312,10 @@ public static partial class EpigeneticsAnalyzer
             MethylationType? context = GetMethylationContext(sequence, i, reverseStrand: false);
             if (context is not null)
             {
-                // Context window: 3 bases when available, otherwise the terminal CpG pair.
-                int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
                 yield return new MethylationSite(
                     Position: i,
                     Type: context.Value,
-                    Context: SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize)),
+                    Context: ContextString(sequence, i, reverseStrand: false),
                     MethylationLevel: 0, // Unknown without bisulfite data
                     Coverage: 0);
                 continue;
@@ -290,12 +328,10 @@ public static partial class EpigeneticsAnalyzer
             if (context is null)
                 continue;
 
-            int start = Math.Max(0, i - (MethylationContextWindow - 1));
             yield return new MethylationSite(
                 Position: i,
                 Type: context.Value,
-                Context: SequenceExtensions.ReverseComplementAcgt(
-                    sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true),
+                Context: ContextString(sequence, i, reverseStrand: true),
                 MethylationLevel: 0,
                 Coverage: 0,
                 ReverseStrand: true);
@@ -304,6 +340,22 @@ public static partial class EpigeneticsAnalyzer
 
     // CpG/CHG/CHH context spans the cytosine plus up to two downstream bases.
     private const int MethylationContextWindow = 3;
+
+    // Context string of the cytosine at forward index i, read 5'→3' on the strand that carries it: the cytosine and up to two
+    // downstream bases (the terminal CpG pair at the end of the sequence); for the bottom strand the reverse complement of the
+    // forward G and its (up to) two upstream bases.
+    private static string ContextString(string sequence, int i, bool reverseStrand)
+    {
+        if (!reverseStrand)
+        {
+            int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
+            return SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize));
+        }
+
+        int start = Math.Max(0, i - (MethylationContextWindow - 1));
+        return SequenceExtensions.ReverseComplementAcgt(
+            sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true);
+    }
 
     // Marks a context position that lies beyond the end of the sequence.
     private const char NoBase = '\0';
@@ -567,7 +619,10 @@ public static partial class EpigeneticsAnalyzer
     /// leaves cytosines whose 0-based index is in <paramref name="methylatedPositions"/>
     /// as cytosines, and returns every non-cytosine base unchanged. Only the supplied
     /// strand is converted; the complementary strand is a separate molecule and is not
-    /// synthesized or merged (Frommer's protocol is strand-specific).
+    /// synthesized or merged (Frommer's protocol is strand-specific). The bottom strand
+    /// (<c>G</c>→<c>A</c> in forward orientation) and incomplete, seeded conversion are the additive overloads
+    /// <see cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},bool)"/> and
+    /// <see cref="SimulateBisulfiteConversion(string,IReadOnlySet{int},double,int,bool)"/>.
     /// </remarks>
     /// <param name="sequence">DNA sequence to convert. Null or empty yields an empty string.</param>
     /// <param name="methylatedPositions">
@@ -576,39 +631,8 @@ public static partial class EpigeneticsAnalyzer
     /// <returns>The bisulfite-converted strand; same length as <paramref name="sequence"/>.</returns>
     public static string SimulateBisulfiteConversion(
         string sequence,
-        IReadOnlySet<int>? methylatedPositions = null)
-    {
-        if (string.IsNullOrEmpty(sequence))
-            return "";
-
-        methylatedPositions ??= new HashSet<int>();
-        var result = new StringBuilder(sequence.Length);
-
-        for (int i = 0; i < sequence.Length; i++)
-        {
-            char c = sequence[i];
-
-            if (c == 'C' || c == 'c')
-            {
-                // Methylated cytosines are protected from conversion
-                if (methylatedPositions.Contains(i))
-                {
-                    result.Append(c);
-                }
-                else
-                {
-                    // Unmethylated C converts to T (U in bisulfite chemistry)
-                    result.Append(c == 'C' ? 'T' : 't');
-                }
-            }
-            else
-            {
-                result.Append(c);
-            }
-        }
-
-        return result.ToString();
-    }
+        IReadOnlySet<int>? methylatedPositions = null) =>
+        ConvertStrand(sequence, methylatedPositions, reverseStrand: false, nonConversionRate: 0.0, random: null);
 
     /// <summary>
     /// Calls per-CpG methylation levels from aligned bisulfite reads against a reference.
@@ -622,69 +646,29 @@ public static partial class EpigeneticsAnalyzer
     /// <c>methylated / (methylated + unmethylated)</c> and <c>Coverage</c> is the number of
     /// valid C/T calls. CpG sites with zero coverage have an undefined percentage and are
     /// excluded from the result. Read bases falling outside the reference are ignored.
+    /// Top-strand CpG only; every context on both strands is
+    /// <see cref="CalculateMethylationFromBisulfite(string,IEnumerable{BisulfiteRead},IReadOnlySet{MethylationType})"/>
+    /// (this method is its CpG / top-strand case). Case is folded with the ASCII rule
+    /// (<see cref="SequenceCase.ToUpperAscii(string)"/>), so a non-ASCII letter is never read as a base; exceptions for null
+    /// arguments are thrown eagerly.
     /// </remarks>
     /// <param name="referenceSequence">Reference DNA sequence (case-insensitive).</param>
     /// <param name="bisulfiteReads">Aligned reads as (read sequence, 0-based start position) pairs.</param>
     /// <returns>One <see cref="MethylationSite"/> per covered CpG site, in reference order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="bisulfiteReads"/> is null.</exception>
+    /// <exception cref="ArgumentException">A read sequence is null.</exception>
     public static IEnumerable<MethylationSite> CalculateMethylationFromBisulfite(
         string referenceSequence,
         IEnumerable<(string ReadSequence, int StartPosition)> bisulfiteReads)
     {
-        if (string.IsNullOrEmpty(referenceSequence))
-            yield break;
-
-        referenceSequence = referenceSequence.ToUpperInvariant();
-
-        // Find all CpG sites
-        var cpgSites = FindCpGSites(referenceSequence).ToList();
-        var siteData = cpgSites.ToDictionary(
-            site => site,
-            site => (Methylated: 0, Total: 0));
-
-        foreach (var (readSeq, startPos) in bisulfiteReads)
-        {
-            string read = readSeq.ToUpperInvariant();
-
-            for (int i = 0; i < read.Length && startPos + i < referenceSequence.Length - 1; i++)
-            {
-                int refPos = startPos + i;
-
-                if (siteData.TryGetValue(refPos, out (int Methylated, int Total) value))
-                {
-                    var (meth, total) = value;
-
-                    // C in read at CpG site means methylated (protected from conversion)
-                    // T in read means unmethylated (C converted to T)
-                    if (read[i] == 'C')
-                    {
-                        siteData[refPos] = (meth + 1, total + 1);
-                    }
-                    else if (read[i] == 'T')
-                    {
-                        siteData[refPos] = (meth, total + 1);
-                    }
-                }
-            }
-        }
-
-        foreach (var site in cpgSites)
-        {
-            var (meth, total) = siteData[site];
-            if (total == 0)
-                continue;
-
-            string context = site + 2 < referenceSequence.Length
-                ? referenceSequence.Substring(site, 3)
-                : referenceSequence.Substring(site);
-
-            yield return new MethylationSite(
-                Position: site,
-                Type: MethylationType.CpG,
-                Context: context,
-                MethylationLevel: (double)meth / total,
-                Coverage: total);
-        }
+        ArgumentNullException.ThrowIfNull(bisulfiteReads);
+        return CalculateMethylationFromBisulfite(
+            referenceSequence,
+            bisulfiteReads.Select(r => new BisulfiteRead(r.ReadSequence, r.StartPosition)),
+            CpGOnly);
     }
+
+    private static readonly HashSet<MethylationType> CpGOnly = new() { MethylationType.CpG };
 
     /// <summary>
     /// Generates a methylation profile (per-context weighted methylation levels and
@@ -914,51 +898,144 @@ public static partial class EpigeneticsAnalyzer
     private const double DefaultMinDifference = 0.25;
 
     // A DMR is a region of *adjacent* CpG sites (Akalin et al. 2012); a single
-    // site is not a region. Minimum number of covered cytosines per reported region.
+    // site is not a region. Minimum number of covered cytosines per sample and window
+    // (methylKit tileMethylCounts cov.bases, there default 0; the repository default is 3).
     private const int DefaultMinCpGCount = 3;
 
+    // methylKit getMethylDiff default q-value cutoff (qvalue = 0.01).
+    private const double DefaultMaxQValue = 0.01;
+
     /// <summary>
-    /// Identifies differentially methylated regions (DMRs) between two single-sample
-    /// methylation profiles using the methylKit tiling-window model: positions are
-    /// grouped into fixed-size genomic windows; within each window the per-site
-    /// methylation differences (sample2 − sample1, in fraction units) are averaged,
-    /// and significance is assessed with a two-sided Fisher's exact test on the pooled
-    /// methylated/unmethylated read counts of the window.
+    /// Identifies differentially methylated regions (DMRs) between two single-sample methylation profiles
+    /// with the methylKit pipeline (Akalin et al. 2012): <c>tileMethylCounts</c> → <c>unite</c> →
+    /// <c>calculateDiffMeth</c> (Fisher's exact test, SLIM q-values) → <c>getMethylDiff</c>, with methylKit's
+    /// defaults (q-value &lt; 0.01, |difference| &gt; 25 %). See the full overload for the exact rules.
     /// </summary>
     /// <param name="sample1">Control sample methylation sites (per-site level + coverage).</param>
     /// <param name="sample2">Treatment sample methylation sites.</param>
-    /// <param name="windowSize">Tiling window width in bp. Default 1000 (methylKit win.size).</param>
-    /// <param name="minDifference">
-    /// Minimum absolute mean methylation difference to report, as a fraction in [0,1].
-    /// Default 0.25 (methylKit difference=25%). The cutoff is strict: |meanDiff| must be
-    /// greater than this value (methylKit getMethylDiff uses <c>meth.diff &gt; difference</c>).
-    /// </param>
-    /// <param name="minCpGCount">Minimum number of covered cytosines for a window to be a region. Default 3.</param>
-    /// <returns>
-    /// DMRs ordered by start position. Each region is annotated "Hypermethylated" when the
-    /// treatment has higher methylation than control (positive difference) and
-    /// "Hypomethylated" when lower (negative difference), per methylKit getMethylDiff.
-    /// </returns>
+    /// <param name="windowSize">Tiling window width in bp (win.size = step.size). Default 1000.</param>
+    /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1], strict. Default 0.25.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window. Default 3.</param>
+    /// <returns>DMRs ordered by window position.</returns>
     /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
     public static IEnumerable<DifferentiallyMethylatedRegion> FindDMRs(
         IEnumerable<MethylationSite> sample1,
         IEnumerable<MethylationSite> sample2,
         int windowSize = DefaultWindowSize,
         double minDifference = DefaultMinDifference,
         int minCpGCount = DefaultMinCpGCount)
-    {
-        ArgumentNullException.ThrowIfNull(sample1);
-        ArgumentNullException.ThrowIfNull(sample2);
+        => FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount, DefaultMaxQValue, DmrQValueMethod.Slim);
 
-        return FindDMRsIterator(sample1, sample2, windowSize, minDifference, minCpGCount);
-    }
-
-    private static IEnumerable<DifferentiallyMethylatedRegion> FindDMRsIterator(
+    /// <summary>
+    /// Identifies differentially methylated regions (DMRs) between two single-sample methylation profiles with the
+    /// methylKit pipeline (Akalin et al. 2012, Genome Biology 13:R87), reproduced rule by rule:
+    /// <list type="number">
+    /// <item><description><b>Tiling</b> (<c>tileMethylCounts</c>, win.size = step.size = <paramref name="windowSize"/>): fixed,
+    /// non-overlapping genomic windows anchored at coordinate 0 — position p belongs to window ⌊p / windowSize⌋. Per sample
+    /// the window's methylated reads C, unmethylated reads T and number of covered cytosines are summed over its sites
+    /// (C = round(level · coverage); a site with coverage 0 is not covered). A window is kept for a sample when it has at
+    /// least <paramref name="minCpGCount"/> covered cytosines (<c>cov.bases</c>).</description></item>
+    /// <item><description><b>Unite</b>: only windows kept in <em>both</em> samples are tested; a window missing in one sample
+    /// is not tested (no zero-fill).</description></item>
+    /// <item><description><b>Test</b> (<c>calculateDiffMeth</c>, one sample per group): two-sided Fisher's exact test on the pooled
+    /// 2×2 table [[C₁,T₁],[C₂,T₂]]; the window difference is <c>meth.diff</c> = C₂/(C₂+T₂) − C₁/(C₁+T₁) (treatment −
+    /// control, coverage-weighted, as a fraction); q-values are computed over <em>all</em> tested windows
+    /// (<paramref name="qValueMethod"/>).</description></item>
+    /// <item><description><b>Select</b> (<c>getMethylDiff</c>): q-value &lt; <paramref name="maxQValue"/> and |meth.diff| &gt;
+    /// <paramref name="minDifference"/> (both strict); hyper-methylated when meth.diff &gt; 0, hypo-methylated when &lt; 0.</description></item>
+    /// </list>
+    /// With ≥ 2 samples per group methylKit uses logistic regression instead; that regime is not covered here.
+    /// </summary>
+    /// <param name="sample1">Control sample methylation sites (per-site level + coverage; one record per position, the last wins).</param>
+    /// <param name="sample2">Treatment sample methylation sites.</param>
+    /// <param name="windowSize">Tiling window width in bp (&gt; 0).</param>
+    /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1] (methylKit <c>difference</c>/100), strict.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 1; methylKit <c>cov.bases</c>).</param>
+    /// <param name="maxQValue">q-value cutoff in (0,1] (methylKit <c>qvalue</c>, strict <c>&lt;</c>).</param>
+    /// <param name="qValueMethod">Adjustment of the Fisher p-values (methylKit <c>adjust</c>; default SLIM).</param>
+    /// <returns>
+    /// DMRs ordered by window position; <see cref="DifferentiallyMethylatedRegion.Start"/>/<see cref="DifferentiallyMethylatedRegion.End"/>
+    /// are the first/last covered cytosine of the window.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
+    public static IEnumerable<DifferentiallyMethylatedRegion> FindDMRs(
         IEnumerable<MethylationSite> sample1,
         IEnumerable<MethylationSite> sample2,
         int windowSize,
         double minDifference,
-        int minCpGCount)
+        int minCpGCount,
+        double maxQValue,
+        DmrQValueMethod qValueMethod = DmrQValueMethod.Slim)
+    {
+        ArgumentNullException.ThrowIfNull(sample1);
+        ArgumentNullException.ThrowIfNull(sample2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minCpGCount, 1);
+        if (!(minDifference >= 0.0 && minDifference <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "Minimum difference must be in [0, 1].");
+        if (!(maxQValue > 0.0 && maxQValue <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(maxQValue), maxQValue, "q-value cutoff must be in (0, 1].");
+        if (!Enum.IsDefined(qValueMethod))
+            throw new ArgumentOutOfRangeException(nameof(qValueMethod), qValueMethod, "Unknown q-value method.");
+
+        var list1 = sample1.ToList();
+        var list2 = sample2.ToList();
+        ValidateProfileSites(list1);
+        ValidateProfileSites(list2);
+
+        return FindDMRsIterator(list1, list2, windowSize, minDifference, minCpGCount, maxQValue, qValueMethod);
+    }
+
+    // Per-sample, per-window pooled counts (methylKit regionCounts: sum of numCs, numTs and the number of covered bases).
+    private sealed class TileCounts
+    {
+        public long Methylated;
+        public long Unmethylated;
+        public readonly List<int> Positions = new();
+        public int Covered => Positions.Count;
+    }
+
+    private static SortedDictionary<long, TileCounts> TileSample(
+        Dictionary<int, MethylationSite> sites, int windowSize, int minCovered)
+    {
+        var tiles = new SortedDictionary<long, TileCounts>();
+        foreach (var (position, site) in sites)
+        {
+            if (site.Coverage <= 0)
+                continue; // not a covered base: methylKit input contains covered bases only
+
+            long tile = FloorDiv(position, windowSize);
+            if (!tiles.TryGetValue(tile, out var counts))
+                tiles[tile] = counts = new TileCounts();
+
+            long methylated = MethylatedReads(site);
+            counts.Methylated += methylated;
+            counts.Unmethylated += site.Coverage - methylated;
+            counts.Positions.Add(position);
+        }
+
+        foreach (var key in tiles.Where(t => t.Value.Covered < minCovered).Select(t => t.Key).ToList())
+            tiles.Remove(key); // regionCounts: sum.dt[covered >= cov.bases]
+
+        return tiles;
+    }
+
+    private static long FloorDiv(int value, int divisor)
+    {
+        long q = value / divisor;
+        return value % divisor < 0 ? q - 1 : q;
+    }
+
+    private static IEnumerable<DifferentiallyMethylatedRegion> FindDMRsIterator(
+        List<MethylationSite> sample1,
+        List<MethylationSite> sample2,
+        int windowSize,
+        double minDifference,
+        int minCpGCount,
+        double maxQValue,
+        DmrQValueMethod qValueMethod)
     {
         var sites1 = new Dictionary<int, MethylationSite>();
         foreach (var s in sample1)
@@ -968,94 +1045,52 @@ public static partial class EpigeneticsAnalyzer
         foreach (var s in sample2)
             sites2[s.Position] = s;
 
-        var allPositions = sites1.Keys.Union(sites2.Keys).OrderBy(p => p).ToList();
-        if (allPositions.Count == 0)
+        var tiles1 = TileSample(sites1, windowSize, minCpGCount);
+        var tiles2 = TileSample(sites2, windowSize, minCpGCount);
+
+        // unite(): windows kept in both samples, in window order.
+        var tested = tiles1.Keys.Where(tiles2.ContainsKey).ToList();
+        if (tested.Count == 0)
             yield break;
 
-        int start = allPositions[0];
-        var window = new List<int>();
-
-        foreach (var pos in allPositions)
+        var pValues = new double[tested.Count];
+        for (int i = 0; i < tested.Count; i++)
         {
-            // methylKit tiling: a window spans [start, start+windowSize). A position
-            // at or beyond windowSize from the window start opens a new window.
-            if (pos - start >= windowSize)
-            {
-                if (TryBuildRegion(window, sites1, sites2, start, minDifference, minCpGCount, out var dmr))
-                    yield return dmr;
-
-                start = pos;
-                window.Clear();
-            }
-
-            window.Add(pos);
+            var t1 = tiles1[tested[i]];
+            var t2 = tiles2[tested[i]];
+            pValues[i] = StatisticsHelper.FisherExactTwoSidedPValue(t1.Methylated, t1.Unmethylated, t2.Methylated, t2.Unmethylated);
         }
 
-        if (TryBuildRegion(window, sites1, sites2, start, minDifference, minCpGCount, out var lastDmr))
-            yield return lastDmr;
-    }
+        double[] qValues = qValueMethod == DmrQValueMethod.Slim
+            ? StatisticsHelper.SlimQValues(pValues)
+            : StatisticsHelper.BenjaminiHochbergAdjust(pValues);
 
-    private static bool TryBuildRegion(
-        List<int> positions,
-        IReadOnlyDictionary<int, MethylationSite> sites1,
-        IReadOnlyDictionary<int, MethylationSite> sites2,
-        int start,
-        double minDifference,
-        int minCpGCount,
-        out DifferentiallyMethylatedRegion region)
-    {
-        region = default;
-
-        if (positions.Count < minCpGCount)
-            return false;
-
-        double sumDiff = 0;
-        // Pooled 2x2 contingency table for the window's Fisher's exact test:
-        //              methylated      unmethylated
-        //   sample1    numC1           numT1
-        //   sample2    numC2           numT2
-        long numC1 = 0, numT1 = 0, numC2 = 0, numT2 = 0;
-
-        foreach (var pos in positions)
+        for (int i = 0; i < tested.Count; i++)
         {
-            double level1 = sites1.TryGetValue(pos, out var s1) ? s1.MethylationLevel : 0;
-            double level2 = sites2.TryGetValue(pos, out var s2) ? s2.MethylationLevel : 0;
-            sumDiff += level2 - level1;
+            var t1 = tiles1[tested[i]];
+            var t2 = tiles2[tested[i]];
 
-            // Reconstruct integer C/T read counts from fractional level x coverage.
-            // methylKit operates on numCs/numTs directly (C/(C+T)); MethylationSite
-            // stores a fraction + coverage, so counts are recovered by rounding.
-            if (sites1.TryGetValue(pos, out var c1) && c1.Coverage > 0)
-            {
-                long meth = (long)Math.Round(c1.MethylationLevel * c1.Coverage);
-                numC1 += meth;
-                numT1 += c1.Coverage - meth;
-            }
+            // meth.diff = 100 * C2/(C2+T2) - 100 * C1/(C1+T1), as a fraction.
+            double meanDiff = (double)t2.Methylated / (t2.Methylated + t2.Unmethylated)
+                            - (double)t1.Methylated / (t1.Methylated + t1.Unmethylated);
 
-            if (sites2.TryGetValue(pos, out var c2) && c2.Coverage > 0)
-            {
-                long meth = (long)Math.Round(c2.MethylationLevel * c2.Coverage);
-                numC2 += meth;
-                numT2 += c2.Coverage - meth;
-            }
+            // getMethylDiff: qvalue < qvalue.cutoff & |meth.diff| > difference (both strict).
+            if (!(qValues[i] < maxQValue) || Math.Abs(meanDiff) <= minDifference)
+                continue;
+
+            var covered = new HashSet<int>(t1.Positions);
+            covered.UnionWith(t2.Positions);
+
+            yield return new DifferentiallyMethylatedRegion(
+                Start: covered.Min(),
+                End: covered.Max(),
+                MeanDifference: meanDiff,
+                PValue: pValues[i],
+                CpGCount: covered.Count,
+                // hyper = treatment higher than control; hypo = lower (Akalin et al. 2012).
+                Annotation: meanDiff > 0 ? "Hypermethylated" : "Hypomethylated",
+                QValue: qValues[i]);
         }
-
-        double meanDiff = sumDiff / positions.Count;
-
-        // methylKit getMethylDiff cutoff is STRICT: |meth.diff| > difference.
-        if (Math.Abs(meanDiff) <= minDifference)
-            return false;
-
-        region = new DifferentiallyMethylatedRegion(
-            Start: start,
-            End: positions[^1],
-            MeanDifference: meanDiff,
-            PValue: FisherExactTwoSided(numC1, numT1, numC2, numT2),
-            CpGCount: positions.Count,
-            // hyper = treatment higher than control; hypo = lower (Akalin et al. 2012).
-            Annotation: meanDiff > 0 ? "Hypermethylated" : "Hypomethylated");
-
-        return true;
     }
 
     /// <summary>
@@ -1104,82 +1139,11 @@ public static partial class EpigeneticsAnalyzer
     /// Probability of a single 2×2 contingency table under fixed margins
     /// (the hypergeometric probability that underlies Fisher's exact test):
     /// p = (a+b)!(c+d)!(a+c)!(b+d)! / (a! b! c! d! n!), with n = a+b+c+d.
+    /// Delegates to <see cref="StatisticsHelper.FisherTableProbability"/>.
     /// </summary>
     /// <remarks>Fisher's exact test, hypergeometric form (Fisher 1922, 1935).</remarks>
     public static double FisherExactProbability(long a, long b, long c, long d)
-    {
-        if (a < 0 || b < 0 || c < 0 || d < 0)
-            throw new ArgumentOutOfRangeException(nameof(a), "Contingency-table cells must be non-negative.");
-
-        long n = a + b + c + d;
-        if (n == 0)
-            return 1.0;
-
-        // Compute in log space to avoid factorial overflow, then exponentiate.
-        double logP = LogFactorial(a + b) + LogFactorial(c + d)
-                    + LogFactorial(a + c) + LogFactorial(b + d)
-                    - LogFactorial(a) - LogFactorial(b)
-                    - LogFactorial(c) - LogFactorial(d) - LogFactorial(n);
-
-        return Math.Exp(logP);
-    }
-
-    /// <summary>
-    /// Two-sided Fisher's exact test p-value for a 2×2 table: the sum of the
-    /// probabilities of every table with the same margins whose hypergeometric
-    /// probability is ≤ that of the observed table (Fisher's exact test, two-sided rule).
-    /// </summary>
-    private static double FisherExactTwoSided(long a, long b, long c, long d)
-    {
-        long n = a + b + c + d;
-        if (n == 0)
-            return 1.0;
-
-        long row1 = a + b;          // sample1 total reads
-        long colMeth = a + c;       // total methylated reads
-        // Degenerate margins (a row or column total is 0) admit only one table → p = 1.
-        if (row1 == 0 || (c + d) == 0 || colMeth == 0 || (b + d) == 0)
-            return 1.0;
-
-        double pObserved = FisherExactProbability(a, b, c, d);
-
-        // Enumerate all tables sharing the fixed margins by varying the top-left cell x.
-        // Constraints: x in [max(0, colMeth - (c+d)), min(row1, colMeth)].
-        long xMin = Math.Max(0, colMeth - (c + d));
-        long xMax = Math.Min(row1, colMeth);
-
-        // Numerical tolerance so a table tied with the observed one is included.
-        const double Tolerance = 1e-7;
-
-        double pValue = 0;
-        for (long x = xMin; x <= xMax; x++)
-        {
-            long xa = x;
-            long xb = row1 - x;
-            long xc = colMeth - x;
-            long xd = (c + d) - (colMeth - x);
-
-            double p = FisherExactProbability(xa, xb, xc, xd);
-            if (p <= pObserved * (1 + Tolerance))
-                pValue += p;
-        }
-
-        return Math.Min(1.0, pValue);
-    }
-
-    private static double LogFactorial(long k)
-    {
-        // log(k!) = lgamma(k+1). Math has no Lgamma; use the standard series via
-        // sum of logs for the modest counts arising from read coverage.
-        if (k < 2)
-            return 0.0;
-
-        double sum = 0;
-        for (long i = 2; i <= k; i++)
-            sum += Math.Log(i);
-
-        return sum;
-    }
+        => StatisticsHelper.FisherTableProbability(a, b, c, d);
 
     #endregion
 
@@ -1287,6 +1251,13 @@ public static partial class EpigeneticsAnalyzer
         IEnumerable<(int Start, int End, string Mark, double Signal)> modifications,
         double presenceThreshold = DefaultMarkPresenceThreshold)
     {
+        ArgumentNullException.ThrowIfNull(modifications);
+        return AnnotateHistoneModificationsCore(modifications, presenceThreshold);
+    }
+
+    private static IEnumerable<HistoneModification> AnnotateHistoneModificationsCore(
+        IEnumerable<(int Start, int End, string Mark, double Signal)> modifications, double presenceThreshold)
+    {
         foreach (var (start, end, mark, signal) in modifications)
         {
             var state = InferStateFromMark(mark, signal, presenceThreshold);
@@ -1300,14 +1271,15 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
-    private static ChromatinState InferStateFromMark(string mark, double signal, double presenceThreshold)
+    private static ChromatinState InferStateFromMark(string? mark, double signal, double presenceThreshold)
     {
-        // Mark not present (below the ChromHMM-style binarization call) → no enrichment.
-        if (signal < presenceThreshold)
+        // Mark not present (below the ChromHMM-style binarization call, or not a number) → no enrichment.
+        // `!(signal >= t)` rather than `signal < t`: a NaN signal is absent, not present.
+        if (!(signal >= presenceThreshold) || mark == null)
             return ChromatinState.LowSignal;
 
-        // Single-mark Roadmap signature mapping (Roadmap Epigenomics 15/18-state models).
-        return mark.ToUpperInvariant() switch
+        // Single-mark Roadmap signature mapping (Roadmap Epigenomics 15/18-state models); ASCII case fold (mark names are ASCII).
+        return SequenceCase.ToUpperAscii(mark) switch
         {
             "H3K4ME3" => ChromatinState.ActivePromoter,       // TssA (Liang 2004)
             "H3K4ME1" => ChromatinState.WeakEnhancer,         // Enh, weak without H3K27ac (Rada-Iglesias 2018)
@@ -1325,81 +1297,130 @@ public static partial class EpigeneticsAnalyzer
     #region Chromatin Accessibility
 
     /// <summary>
-    /// Identifies accessible chromatin regions (ATAC-seq like analysis).
+    /// Identifies accessible chromatin regions from a per-position accessibility score track (ATAC-/DNase-seq): the
+    /// <b>MACS3 <c>bdgpeakcall</c></b> narrow-peak caller (Zhang et al. 2008, Genome Biol 9:R137; MACS3
+    /// <c>BedGraph.call_peaks</c>) applied to a score track, each sample being a 1-bp bedGraph bin
+    /// <c>[Position, Position + 1)</c>. For tracks binned wider than 1 bp use the overload with <c>binWidth</c>.
     /// </summary>
+    /// <remarks>
+    /// A sample is above the cutoff when <c>Signal &gt;= threshold</c> (MACS <c>-c</c>); successive above-cutoff bins are
+    /// merged while the gap between them (next start − previous end, in bp) is <b>&lt;= maxGap</b> (MACS <c>-g</c>); a merged
+    /// peak is kept when its length (last end − first start) is <b>&gt;= minWidth</b> (MACS <c>-l</c>). Unsampled positions
+    /// count as below the cutoff. <see cref="AccessibilityRegion.Start"/> is the first bin's start and
+    /// <see cref="AccessibilityRegion.End"/> the last covered base (inclusive; the MACS bed end is <c>End + 1</c>);
+    /// <see cref="AccessibilityRegion.AccessibilityScore"/> is the maximum signal and
+    /// <see cref="AccessibilityRegion.SummitPosition"/> the MACS summit (the middle one of the runs of equal-valued adjacent bins that tie for the maximum; a run's position is its midpoint).
+    /// <see cref="AccessibilityRegion.PeakType"/> is a presentation label only (not part of MACS).
+    /// Verified bin-for-bin against <c>macs3 bdgpeakcall</c> 3.1.0 (EPIGEN-CHROM-001 oracle).
+    /// </remarks>
+    /// <param name="accessibilitySignal">(position, score) samples; order is irrelevant, positions must be distinct.</param>
+    /// <param name="threshold">Score cutoff (inclusive).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
         double threshold = 0.5,
         int minWidth = 100,
         int maxGap = 50)
+        => FindAccessibleRegions(accessibilitySignal, threshold, minWidth, maxGap, binWidth: 1);
+
+    /// <inheritdoc cref="FindAccessibleRegions(IEnumerable{ValueTuple{int, double}}, double, int, int)"/>
+    /// <param name="accessibilitySignal">(bin start, score) samples; each covers <c>[Position, Position + binWidth)</c>.</param>
+    /// <param name="threshold">Score cutoff (inclusive).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <param name="binWidth">Width of every sample's bin in bp (&gt;= 1). <see cref="AccessibilityRegion.End"/> is the
+    /// last covered base, <c>lastBinStart + binWidth − 1</c>.</param>
+    public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
+        IEnumerable<(int Position, double Signal)> accessibilitySignal,
+        double threshold,
+        int minWidth,
+        int maxGap,
+        int binWidth)
     {
+        ArgumentNullException.ThrowIfNull(accessibilitySignal);
+        if (double.IsNaN(threshold))
+            throw new ArgumentOutOfRangeException(nameof(threshold), "The threshold must not be NaN.");
+        ArgumentOutOfRangeException.ThrowIfNegative(minWidth);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+        ArgumentOutOfRangeException.ThrowIfLessThan(binWidth, 1);
+
         var signalList = accessibilitySignal.OrderBy(s => s.Position).ToList();
-
-        if (signalList.Count == 0)
-            yield break;
-
-        int? regionStart = null;
-        int lastPosition = 0;
-        double maxSignal = 0;
-
-        foreach (var (pos, signal) in signalList)
+        for (int i = 0; i < signalList.Count; i++)
         {
-            if (signal >= threshold)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = pos;
-                    maxSignal = signal;
-                }
-                else if (pos - lastPosition > maxGap)
-                {
-                    // End previous region, start new one
-                    if (lastPosition - regionStart.Value >= minWidth)
-                    {
-                        yield return new AccessibilityRegion(
-                            Start: regionStart.Value,
-                            End: lastPosition,
-                            AccessibilityScore: maxSignal,
-                            PeakType: ClassifyPeakType(maxSignal),
-                            NearbyGenes: new List<string>());
-                    }
-                    regionStart = pos;
-                    maxSignal = signal;
-                }
-                else
-                {
-                    maxSignal = Math.Max(maxSignal, signal);
-                }
-
-                lastPosition = pos;
-            }
-            else if (regionStart != null && pos - lastPosition > maxGap)
-            {
-                if (lastPosition - regionStart.Value >= minWidth)
-                {
-                    yield return new AccessibilityRegion(
-                        Start: regionStart.Value,
-                        End: lastPosition,
-                        AccessibilityScore: maxSignal,
-                        PeakType: ClassifyPeakType(maxSignal),
-                        NearbyGenes: new List<string>());
-                }
-                regionStart = null;
-                maxSignal = 0;
-            }
+            if (double.IsNaN(signalList[i].Signal))
+                throw new ArgumentException($"The score at position {signalList[i].Position} is NaN.", nameof(accessibilitySignal));
+            if (i > 0 && signalList[i].Position == signalList[i - 1].Position)
+                throw new ArgumentException($"Position {signalList[i].Position} occurs more than once.", nameof(accessibilitySignal));
         }
 
-        // Handle final region
-        if (regionStart != null && lastPosition - regionStart.Value >= minWidth)
-        {
-            yield return new AccessibilityRegion(
-                Start: regionStart.Value,
-                End: lastPosition,
-                AccessibilityScore: maxSignal,
-                PeakType: ClassifyPeakType(maxSignal),
-                NearbyGenes: new List<string>());
-        }
+        return CallAccessiblePeaks(signalList, threshold, minWidth, maxGap, binWidth);
     }
+
+    // MACS3 BedGraph.call_peaks / __close_peak (v3.1.0) on one chromosome. MACS loads a bedGraph with add_loc, which merges
+    // adjacent rows of equal value into one interval, so the summit candidates are runs of equal-valued contiguous bins.
+    private static IEnumerable<AccessibilityRegion> CallAccessiblePeaks(
+        List<(int Position, double Signal)> bins, double cutoff, int minLength, int maxGap, int binWidth)
+    {
+        var runs = new List<(int Start, int End, double Value)>();
+        foreach (var (pos, value) in bins)
+        {
+            if (value < cutoff)
+                continue;
+            if (runs.Count > 0 && runs[^1].End == pos && runs[^1].Value == value)
+                runs[^1] = (runs[^1].Start, pos + binWidth, value);
+            else
+                runs.Add((pos, pos + binWidth, value));
+        }
+
+        bool open = false;
+        int peakStart = 0, lastEnd = 0;
+        double summitValue = 0;
+        var summits = new List<int>();
+
+        foreach (var (start, end, value) in runs)
+        {
+            if (open && start - lastEnd > maxGap)
+            {
+                if (lastEnd - peakStart >= minLength)
+                    yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+                open = false;
+            }
+
+            if (!open)
+            {
+                open = true;
+                peakStart = start;
+                summitValue = 0;
+                summits.Clear();
+            }
+
+            // MACS: `if not summit_value or summit_value < tvalue` restarts the tie list; equal values extend it.
+            int mid = (int)Math.Truncate((start + (double)end) / 2.0);
+            if (summitValue == 0 || summitValue < value)
+            {
+                summits.Clear();
+                summits.Add(mid);
+                summitValue = value;
+            }
+            else if (summitValue == value)
+            {
+                summits.Add(mid);
+            }
+
+            lastEnd = end;
+        }
+
+        if (open && lastEnd - peakStart >= minLength)
+            yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+    }
+
+    private static AccessibilityRegion MakePeak(int start, int endExclusive, double score, List<int> summits) =>
+        new(start, endExclusive - 1, score, ClassifyPeakType(score), new List<string>())
+        {
+            SummitPosition = summits[(int)((summits.Count + 1) / 2.0) - 1]   // MACS: tsummit[int((len+1)/2)-1]
+        };
 
     // Descriptive strength labels for an accessibility peak's normalized [0,1] score.
     // These cutoffs set only the cosmetic PeakType label; they do not affect which
@@ -1422,11 +1443,44 @@ public static partial class EpigeneticsAnalyzer
     #region Imprinting Analysis
 
     /// <summary>
-    /// Predicts imprinted genes based on allele-specific methylation.
+    /// Flags candidate imprinted genes from allele-specific methylation: a gene is reported when its maternal-allele and
+    /// paternal-allele methylation fractions differ by at least <paramref name="minDifference"/> — the allelic-DMR criterion
+    /// of genome-wide imprinting screens (|Δ methylation| &gt; 0.30 over ≥ 3 probes, Court et al. 2014, Genome Res
+    /// 24:554; |Δ| &gt; 0.20 with p &lt; 0.001, Akbari et al. 2022, eLife 11:e77898).
     /// </summary>
+    /// <remarks>
+    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice
+    /// stricter than both published values; <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| / (maternal + paternal +
+    /// 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
+    /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
+    /// hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele. For a statistical
+    /// allele-specific test on read counts use <see cref="PredictImprintedGenesFromAlleleCounts"/>. Sequence/epigenomic-feature
+    /// classifiers (Luedi et al. 2005/2007) are trained models whose parameters are not published, and are not implemented.
+    /// </remarks>
+    /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
+    /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite, or <paramref name="minDifference"/> is not in (0, 1].</exception>
     public static IEnumerable<ImprintedGene> PredictImprintedGenes(
         IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
         double minDifference = 0.4)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (!(minDifference > 0 && minDifference <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in (0, 1].");
+
+        var list = genes.ToList();
+        foreach (var (geneId, _, _, maternal, paternal) in list)
+        {
+            if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
+                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
+        }
+
+        return PredictImprintedGenesCore(list, minDifference);
+    }
+
+    private static IEnumerable<ImprintedGene> PredictImprintedGenesCore(
+        List<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
+        double minDifference)
     {
         foreach (var (geneId, start, end, maternal, paternal) in genes)
         {
@@ -1448,6 +1502,72 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
+    /// <summary>
+    /// Allele-specific methylation test on read counts: per gene, a two-sided Fisher exact test of the 2×2 table
+    /// (maternal methylated/unmethylated × paternal methylated/unmethylated) (<c>scipy.stats.fisher_exact</c>), Benjamini–Hochberg
+    /// adjusted over all genes; a gene is reported when q &lt; <paramref name="maxQValue"/> and |Δ| &gt; <paramref name="minDifference"/>
+    /// (Akbari et al. 2022, eLife 11:e77898: allelic DMRs at p &lt; 0.001 and |Δ methylation| &gt; 0.20 — defaults here;
+    /// the BH adjustment of p is this library's addition).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ImprintedGene.ImprintingScore"/> is |Δ| = |maternal fraction − paternal fraction|;
+    /// <see cref="ImprintedGene.HasDMR"/> is <c>true</c> (the gene passed the allelic-DMR criterion);
+    /// <see cref="ImprintedGene.PValue"/>/<see cref="ImprintedGene.QValue"/> are set. A gene with no informative reads on an
+    /// allele cannot be tested (p = 1) and is never reported.
+    /// </remarks>
+    /// <param name="genes">(id, start, end, maternal methylated, maternal unmethylated, paternal methylated, paternal unmethylated) read counts.</param>
+    /// <param name="maxQValue">Adjusted p-value cutoff in (0, 1] (strict).</param>
+    /// <param name="minDifference">Minimum |Δ| in [0, 1] (strict).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative or a cutoff is out of range.</exception>
+    public static IEnumerable<ImprintedGene> PredictImprintedGenesFromAlleleCounts(
+        IEnumerable<(string GeneId, int Start, int End, long MaternalMethylated, long MaternalUnmethylated, long PaternalMethylated, long PaternalUnmethylated)> genes,
+        double maxQValue = 0.001,
+        double minDifference = 0.20)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (!(maxQValue > 0 && maxQValue <= 1))
+            throw new ArgumentOutOfRangeException(nameof(maxQValue), maxQValue, "The q-value cutoff must lie in (0, 1].");
+        if (!(minDifference >= 0 && minDifference <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in [0, 1].");
+
+        var list = genes.ToList();
+        var pValues = new double[list.Count];
+        var delta = new double[list.Count];
+        for (int i = 0; i < list.Count; i++)
+        {
+            var (id, _, _, mm, mu, pm, pu) = list[i];
+            if (mm < 0 || mu < 0 || pm < 0 || pu < 0)
+                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{id}': read counts must be non-negative.");
+            long mTotal = mm + mu, pTotal = pm + pu;
+            if (mTotal == 0 || pTotal == 0)
+            {
+                pValues[i] = 1.0;
+                continue;
+            }
+
+            delta[i] = (double)mm / mTotal - (double)pm / pTotal;
+            pValues[i] = StatisticsHelper.FisherExactTwoSidedPValue(mm, mu, pm, pu);
+        }
+
+        double[] q = StatisticsHelper.BenjaminiHochbergAdjust(pValues);
+        var result = new List<ImprintedGene>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            double abs = Math.Abs(delta[i]);
+            if (q[i] < maxQValue && abs > minDifference)
+            {
+                var g = list[i];
+                result.Add(new ImprintedGene(g.GeneId, g.Start, g.End, abs, delta[i] > 0 ? "Maternal" : "Paternal", HasDMR: true)
+                {
+                    PValue = pValues[i],
+                    QValue = q[i]
+                });
+            }
+        }
+
+        return result;
+    }
+
     #endregion
 
     #region DNA Methylation Age (Epigenetic Clock)
@@ -1459,29 +1579,74 @@ public static partial class EpigeneticsAnalyzer
     private const double HorvathAdultAge = 20.0;
 
     /// <summary>
+    /// How a clock CpG that has no usable methylation value (absent from the supplied map, or
+    /// <see cref="double.NaN"/>) is treated by the epigenetic-clock calculators.
+    /// </summary>
+    public enum ClockMissingCpGHandling
+    {
+        /// <summary>
+        /// Replace the missing β by the CpG's reference mean (the "gold standard" of the Horvath 2013 clock,
+        /// or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
+        /// (<c>StepwiseAnalysis.R</c>: <c>datMethUsed[i, NA] = probeAnnotation21kdatMethUsed$goldstandard2</c>).
+        /// Throws <see cref="ArgumentException"/> if a missing CpG has no reference mean.
+        /// </summary>
+        ImputeReferenceMeans = 0,
+
+        /// <summary>
+        /// Throw <see cref="ArgumentException"/> naming the missing CpGs. The reference scripts stop with an
+        /// error when clock CpGs are not in the input, and biolearn raises "Missing required CpG sites".
+        /// </summary>
+        Throw = 1,
+
+        /// <summary>
+        /// Skip missing CpGs: they contribute 0 to the linear predictor (a partial sum over the supplied
+        /// CpGs). This is <b>not</b> a published procedure — it equals imputing β = 0 — and yields a
+        /// meaningful age only for a complete profile or a deliberately sparse, caller-defined clock.
+        /// </summary>
+        Skip = 2,
+    }
+
+    /// <summary>
     /// Estimates DNA methylation (epigenetic) age from methylation β-values using the
     /// <b>published Horvath (2013) 353-CpG multi-tissue clock</b> embedded in this library.
     /// </summary>
     /// <remarks>
     /// Computes DNAmAge = anti.trafo(<see cref="HorvathMultiTissueIntercept"/> + Σ coef_i · β_i)
-    /// over the clock CpGs present in <paramref name="methylationAtClockCpGs"/>, using the
-    /// built-in <see cref="HorvathMultiTissueCoefficients"/> table (intercept 0.695507258 and the
-    /// 353 <c>CoefficientTraining</c> weights from Additional file 3 of the paper). CpGs absent
-    /// from the supplied map contribute nothing to the sum, exactly as in the reference R code
-    /// where the clock vector is multiplied only by the methylation matrix columns provided
-    /// (Horvath 2013, StepwiseAnalysis.R). The inverse calibration F⁻¹ is
-    /// <see cref="HorvathAntiTransform"/> with adult.age = 20.
+    /// over all 353 clock CpGs, using the built-in <see cref="HorvathMultiTissueCoefficients"/> table
+    /// (intercept 0.695507258 and the 353 <c>CoefficientTraining</c> weights from Additional file 3 of the
+    /// paper; Horvath 2013, <c>StepwiseAnalysis.R</c>). The inverse calibration F⁻¹ is
+    /// <see cref="HorvathAntiTransform"/> with adult.age = 20. CpGs that are not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> A clock CpG that is absent from the map or NaN is "missing". By default
+    /// (<see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>) it takes the gold-standard mean β of
+    /// <see cref="HorvathMultiTissueGoldStandard"/>, exactly as the reference script does for NA values
+    /// (the script itself stops when a clock probe is not in the input at all; use
+    /// <see cref="ClockMissingCpGHandling.Throw"/> for that behaviour). A sample with many missing CpGs is
+    /// dominated by the gold-standard profile — check coverage before trusting the age.
+    /// </para>
+    /// <para>
+    /// The reference web calculator may additionally BMIQ-normalise the whole 27K/450K array before
+    /// prediction; that step needs the complete array and is not performed here — supply already
+    /// normalised β-values.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: gold-standard imputation).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath multi-tissue clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="missingHandling"/> is <see cref="ClockMissingCpGHandling.Throw"/> and a clock CpG is missing.
+    /// </exception>
     public static double CalculateEpigeneticAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathMultiTissueCoefficientsTable,
-            HorvathMultiTissueIntercept);
+            HorvathMultiTissueIntercept,
+            missingHandling,
+            HorvathMultiTissueGoldStandardTable);
     }
 
     /// <summary>
@@ -1490,10 +1655,13 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes the linear predictor Y = intercept + Σ(coefficient_i · β_i) over the CpGs present in
-    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/>, then maps it
-    /// to age with the Horvath (2013) inverse calibration F⁻¹ (<see cref="HorvathAntiTransform"/>).
-    /// Clock coefficients (e.g. the 353-CpG Horvath set) are large published tables and are NOT bundled;
-    /// the caller MUST supply the coefficient table and intercept for the clock they intend to use.
+    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/> — a sparse dot
+    /// product: clock CpGs without a value are skipped (<see cref="ClockMissingCpGHandling.Skip"/>), i.e.
+    /// contribute 0. Use the overload with a <see cref="ClockMissingCpGHandling"/> argument to impute or
+    /// reject missing CpGs. Y is mapped to age with the Horvath (2013) inverse calibration F⁻¹
+    /// (<see cref="HorvathAntiTransform"/>). Published clock tables are available as the built-in clocks
+    /// (<see cref="CalculateEpigeneticAge(IReadOnlyDictionary{string,double},ClockMissingCpGHandling)"/>,
+    /// <see cref="CalculateSkinBloodAge"/>); for any other clock the caller supplies the table and intercept.
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="coefficients">Clock coefficients keyed by CpG identifier. Required.</param>
@@ -1506,25 +1674,108 @@ public static partial class EpigeneticsAnalyzer
         IReadOnlyDictionary<string, double> coefficients,
         double intercept = 0.0)
     {
+        return CalculateEpigeneticAge(
+            methylationAtClockCpGs, coefficients, intercept, ClockMissingCpGHandling.Skip);
+    }
+
+    /// <summary>
+    /// Epigenetic age from a caller-supplied clock with explicit treatment of missing clock CpGs.
+    /// </summary>
+    /// <remarks>
+    /// Y = intercept + Σ coef_i · β_i over <b>all</b> CpGs of <paramref name="coefficients"/>, where a CpG
+    /// absent from <paramref name="methylationAtClockCpGs"/> (or NaN) is handled per
+    /// <paramref name="missingHandling"/>; then age = <see cref="HorvathAntiTransform"/>(Y).
+    /// </remarks>
+    /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="coefficients">Clock coefficients keyed by CpG identifier. Required, non-empty.</param>
+    /// <param name="intercept">Model intercept added before the inverse transform.</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs.</param>
+    /// <param name="referenceMeans">
+    /// Reference mean β per CpG, used by <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>
+    /// (e.g. cohort means of the clock's training data).
+    /// </param>
+    /// <returns>Estimated DNAm age in years.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> or <paramref name="coefficients"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="coefficients"/> is empty, or a clock CpG is missing and cannot be imputed.
+    /// </exception>
+    public static double CalculateEpigeneticAge(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
+    {
+        double linearPredictor = ClockLinearPredictor(
+            methylationAtClockCpGs, coefficients, intercept, missingHandling, referenceMeans);
+        return HorvathAntiTransform(linearPredictor);
+    }
+
+    // Linear predictor Y = intercept + Σ coef_i · β_i shared by every clock.
+    // Source: Horvath (2013) reference R code — predictedAge = anti.trafo(
+    //   CoefficientTraining[1] + datMethClock %*% CoefficientTraining[-1]).
+    private static double ClockLinearPredictor(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans)
+    {
         ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
         ArgumentNullException.ThrowIfNull(coefficients);
         if (coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
+        if (!Enum.IsDefined(missingHandling))
+            throw new ArgumentOutOfRangeException(nameof(missingHandling), missingHandling, "Unknown missing-CpG handling.");
 
-        // Linear predictor: Y = intercept + Σ coef_i · β_i over the clock CpGs.
-        // Source: Horvath (2013) reference R code — predictedAge = anti.trafo(
-        //   CoefficientTraining[1] + datMethClock %*% CoefficientTraining[-1]).
         double linearPredictor = intercept;
 
-        foreach (var (cpg, methylation) in methylationAtClockCpGs)
+        if (missingHandling == ClockMissingCpGHandling.Skip)
         {
-            if (coefficients.TryGetValue(cpg, out double coef))
+            foreach (var (cpg, beta) in methylationAtClockCpGs)
             {
-                linearPredictor += coef * methylation;
+                if (coefficients.TryGetValue(cpg, out double coef))
+                    linearPredictor += coef * beta;
             }
+
+            return linearPredictor;
         }
 
-        return HorvathAntiTransform(linearPredictor);
+        List<string>? unresolved = null;
+        foreach (var (cpg, coef) in coefficients)
+        {
+            double beta;
+            if (methylationAtClockCpGs.TryGetValue(cpg, out beta) && !double.IsNaN(beta))
+            {
+                // measured value
+            }
+            else if (missingHandling == ClockMissingCpGHandling.ImputeReferenceMeans
+                     && referenceMeans is not null
+                     && referenceMeans.TryGetValue(cpg, out beta))
+            {
+                // imputed from the reference mean
+            }
+            else
+            {
+                (unresolved ??= []).Add(cpg);
+                continue;
+            }
+
+            linearPredictor += coef * beta;
+        }
+
+        if (unresolved is not null)
+        {
+            string reason = missingHandling == ClockMissingCpGHandling.Throw
+                ? "have no methylation value"
+                : "have no methylation value and no reference mean to impute from (supply referenceMeans)";
+            throw new ArgumentException(
+                $"{unresolved.Count} of {coefficients.Count} clock CpGs {reason}, e.g. " +
+                string.Join(", ", unresolved.Take(5)) + ".",
+                nameof(methylationAtClockCpGs));
+        }
+
+        return linearPredictor;
     }
 
     /// <summary>
@@ -1547,22 +1798,34 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes DNAmAge = anti.trafo(<see cref="HorvathSkinBloodIntercept"/> + Σ coef_i · β_i)
-    /// over the clock CpGs present in <paramref name="methylationAtClockCpGs"/>, using the built-in
-    /// <see cref="HorvathSkinBloodCoefficients"/> table (intercept -0.447119319 and the 391 weights
-    /// from Supplementary Dataset 2 of the paper). The skin &amp; blood clock uses the SAME inverse
-    /// calibration F⁻¹ as the 2013 multi-tissue clock (<see cref="HorvathAntiTransform"/>, adult.age = 20).
-    /// CpGs absent from the supplied map contribute nothing to the sum.
+    /// over all 391 clock CpGs, using the built-in <see cref="HorvathSkinBloodCoefficients"/> table
+    /// (intercept -0.447119319 and the 391 weights from Supplementary Dataset 2 of the paper). The skin
+    /// &amp; blood clock uses the SAME inverse calibration F⁻¹ as the 2013 multi-tissue clock
+    /// (<see cref="HorvathAntiTransform"/>, adult.age = 20). CpGs that are not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, so the default is
+    /// <see cref="ClockMissingCpGHandling.Throw"/> (as biolearn does). Pass
+    /// <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with <paramref name="referenceMeans"/>
+    /// (e.g. cohort means) to impute, or <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathSkinBloodCoefficientsTable,
-            HorvathSkinBloodIntercept);
+            HorvathSkinBloodIntercept,
+            missingHandling,
+            referenceMeans);
     }
 
     /// <summary>
@@ -1570,23 +1833,35 @@ public static partial class EpigeneticsAnalyzer
     /// 513-CpG PhenoAge clock</b> embedded in this library.
     /// </summary>
     /// <remarks>
-    /// Computes DNAm PhenoAge = <see cref="PhenoAgeIntercept"/> + Σ weight_i · β_i over the clock CpGs
-    /// present in <paramref name="methylationAtClockCpGs"/>, using the built-in
-    /// <see cref="PhenoAgeCoefficients"/> table (intercept 60.664 and the 513 weights from
+    /// Computes DNAm PhenoAge = <see cref="PhenoAgeIntercept"/> + Σ weight_i · β_i over all 513 clock CpGs,
+    /// using the built-in <see cref="PhenoAgeCoefficients"/> table (intercept 60.664 and the 513 weights from
     /// Supplementary Dataset 2). Unlike the Horvath clocks, PhenoAge applies <b>no</b> log/anti-log
-    /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs absent
-    /// from the supplied map contribute nothing to the sum.
+    /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs that are
+    /// not in the clock are ignored.
+    /// <para>
+    /// <b>Missing CpGs.</b> The paper publishes no reference means, so the default is
+    /// <see cref="ClockMissingCpGHandling.Throw"/>; see <see cref="CalculateSkinBloodAge"/> for the options.
+    /// This is the <i>DNA-methylation</i> estimator; the blood-chemistry Phenotypic Age it was trained to
+    /// predict is <see cref="CalculatePhenotypicAge"/>.
+    /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
+    /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
-        IReadOnlyDictionary<string, double> methylationAtClockCpGs)
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculatePhenoAge(
             methylationAtClockCpGs,
             PhenoAgeCoefficientsTable,
-            PhenoAgeIntercept);
+            PhenoAgeIntercept,
+            missingHandling,
+            referenceMeans);
     }
 
     /// <summary>
@@ -1595,7 +1870,8 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// Computes age = <paramref name="intercept"/> + Σ(coefficient_i · β_i) over the CpGs present in
-    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/>, and returns it
+    /// both <paramref name="methylationAtClockCpGs"/> and <paramref name="coefficients"/> (clock CpGs without
+    /// a value are skipped — <see cref="ClockMissingCpGHandling.Skip"/>), and returns it
     /// directly (no anti.trafo). This matches the Levine et al. (2018) PhenoAge formula, where the
     /// linear predictor is already in years. For Horvath-style clocks that require the inverse log
     /// transform, use <see cref="CalculateEpigeneticAge(IReadOnlyDictionary{string,double},IReadOnlyDictionary{string,double},double)"/> instead.
@@ -1611,24 +1887,39 @@ public static partial class EpigeneticsAnalyzer
         IReadOnlyDictionary<string, double> coefficients,
         double intercept = 0.0)
     {
-        ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
-        ArgumentNullException.ThrowIfNull(coefficients);
-        if (coefficients.Count == 0)
-            throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
+        return CalculatePhenoAge(
+            methylationAtClockCpGs, coefficients, intercept, ClockMissingCpGHandling.Skip);
+    }
 
+    /// <summary>
+    /// DNAm PhenoAge-style linear clock (no transform) from a caller-supplied table with explicit
+    /// treatment of missing clock CpGs.
+    /// </summary>
+    /// <remarks>
+    /// age = intercept + Σ weight_i · β_i over <b>all</b> CpGs of <paramref name="coefficients"/>; a CpG that
+    /// is absent from the map (or NaN) is handled per <paramref name="missingHandling"/>.
+    /// </remarks>
+    /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
+    /// <param name="coefficients">Clock weights keyed by CpG identifier. Required, non-empty.</param>
+    /// <param name="intercept">Model intercept; the result is returned untransformed.</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs.</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>.</param>
+    /// <returns>Estimated age in years.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> or <paramref name="coefficients"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="coefficients"/> is empty, or a clock CpG is missing and cannot be imputed.
+    /// </exception>
+    public static double CalculatePhenoAge(
+        IReadOnlyDictionary<string, double> methylationAtClockCpGs,
+        IReadOnlyDictionary<string, double> coefficients,
+        double intercept,
+        ClockMissingCpGHandling missingHandling,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
+    {
         // Linear predictor in years (no transform): age = intercept + Σ weight_i · β_i.
         // Source: Levine et al. (2018) — "DNAm PhenoAge = intercept + CpG1×β1 + … CpG513×β513".
-        double age = intercept;
-
-        foreach (var (cpg, methylation) in methylationAtClockCpGs)
-        {
-            if (coefficients.TryGetValue(cpg, out double coef))
-            {
-                age += coef * methylation;
-            }
-        }
-
-        return age;
+        return ClockLinearPredictor(
+            methylationAtClockCpGs, coefficients, intercept, missingHandling, referenceMeans);
     }
 
     #endregion

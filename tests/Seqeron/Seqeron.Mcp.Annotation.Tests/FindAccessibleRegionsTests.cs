@@ -51,4 +51,23 @@ public class FindAccessibleRegionsTests
         var narrow = Enumerable.Range(0, 6).Select(i => new AccessibilitySignalDto(i * 10, 0.9)).ToList();
         Assert.That(AnnotationTools.FindAccessibleRegions(narrow).Regions, Is.Empty);
     }
+
+    [Test]
+    public void FindAccessibleRegions_MacsSummitAndBinWidth_AreForwarded()
+    {
+        // 5 bins of width 10 at 0..40 (score 0.9 at 20, else 0.6): MACS peak = bins 0..49 (length 50 >= minWidth 50),
+        // End = last covered base 49, summit = midpoint of the run [20,30) = 25.
+        var signal = new[] { 0.6, 0.6, 0.9, 0.6, 0.6 }.Select((v, i) => new AccessibilitySignalDto(i * 10, v)).ToList();
+        var result = AnnotationTools.FindAccessibleRegions(signal, 0.5, 50, 0, binWidth: 10);
+        Assert.That(result.Regions, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Regions[0].Start, Is.EqualTo(0));
+            Assert.That(result.Regions[0].End, Is.EqualTo(49));
+            Assert.That(result.Regions[0].SummitPosition, Is.EqualTo(25));
+            Assert.That(result.Regions[0].AccessibilityScore, Is.EqualTo(0.9).Within(1e-9));
+        });
+        // The same samples as 1-bp bins (gap 9 bp > maxGap 0) do not merge.
+        Assert.That(AnnotationTools.FindAccessibleRegions(signal, 0.5, 1, 0).Regions, Has.Count.EqualTo(5));
+    }
 }

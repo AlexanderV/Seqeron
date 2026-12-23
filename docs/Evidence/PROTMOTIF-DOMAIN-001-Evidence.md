@@ -813,3 +813,23 @@ kinase, while PKA (P17612), Src and ABL1 gave no kinase hit.
 `scanPattern` (as `ps_scan -x 0`) with the PA lines read from `prosite.dat`. Input: 603 human reviewed UniProt proteins
 (up to 150 each from PS00028, PS00678, PS00107 and keyword KW-0342 GTP-binding queries, plus the named proteins), each also in a copy with D/N→B, E/Q→Z and X substitutions.
 `FindDomains` returned the same 3119 hits (1970 PS00028, 535 PS00678, 306 PS00107, 308 PS00017).
+
+---
+
+## Addendum 2026-12-23 — bundled-profile domain search equals hmmsearch (PROTMOTIF-HMM-001)
+
+**Sources opened:** HMMER 3.4 source (`hmmer-3.4.tar.gz`, eddylab.org): `p7_hmmfile.c` `read_asc30hmm`, `modelconfig.c`,
+`generic_viterbi.c`, `generic_fwdback.c`, `p7_hmm.c` `p7_hmm_SetComposition`, `p7_pipeline.c`; User's Guide source `formats.tex`
+(COMPO is for the "filter null"; `GA <f> <f>`; STATS "all three lines or none"); Easel `esl_alphabet.c` `create_amino` (U = C, O = K).
+InterPro API: PF00018.35 and PF00595.30 served today have the parameters of the bundled files (only the DATE and SM lines differ);
+PF00400 is now at version .40, the bundled .39 is an older genuine release.
+
+**Defects of the 2026-06-25 layer:** (1) the bundled-profile methods scored the whole protein with the glocal model, a 10-bit
+cut-off and `STATS LOCAL` E-values: human SRC (P12931) had no SH3 domain, `hmmsearch` reports it at 90-137 (62.0 bits, i-Evalue
+1.6e-18 for Z = 1000). (2) The glocal score used `COMPO` as the null model and let BEGIN be entered after any residue:
+SRC against PF00018 is -340.94 nats in HMMER, -29.07 with the free prefix. The "observed Viterbi (bits)" of the table in
+the first 2026-06-25 addendum (60 / 83 / 36) are such values. (3) The parser accepted files that `hmmsearch` rejects.
+
+**Cross-check:** `hmmsearch` 3.4 on 69 proteins (61 human UniProt entries, the test domains, ambiguity-code copies, homopolymers) with
+`--cut_ga`, `-T 10 --domT 10` and `--max`; `p7_GViterbi` / `p7_GForward` on the same 207 pairs. Scripts:
+`tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c`.

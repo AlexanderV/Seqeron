@@ -8,62 +8,47 @@ public class CalculateConservationTests
 {
     private static ConservationPositionInputDto Pos(string alleles) => new("chr1", 100, alleles);
 
+    private const string Tree = "((hg:0.1,mm:0.3):0.05,(dog:0.2,cow:0.15):0.06,chk:0.8);";
+
+    private static CalculateConservationResult Score(string alleles) =>
+        AnnotationTools.CalculateConservation(new List<ConservationPositionInputDto> { Pos(alleles) }, Tree);
+
     [Test]
     public void CalculateConservation_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AnnotationTools.CalculateConservation(
-            new List<ConservationPositionInputDto> { Pos("AAAA") }));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateConservation(null!));
+        Assert.DoesNotThrow(() => Score("AAAAA"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateConservation(null!, Tree));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateConservation(
-            new List<ConservationPositionInputDto>()));
+            new List<ConservationPositionInputDto>(), Tree));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateConservation(
+            new List<ConservationPositionInputDto> { Pos("AAAAA") }));
     }
 
     [Test]
-    public void CalculateConservation_FullyConserved_MaxScores()
+    public void CalculateConservation_MatchesLibraryModel()
     {
-        // 10 identical alleles: fraction = 1.0 -> PhyloP = (1-0.5)*12 = 6, PhastCons = 1,
-        // GERP = clamp((10 - 2.5)/max(1,7.5) * 6) = 6, conserved = 10.
-        var result = AnnotationTools.CalculateConservation(
-            new List<ConservationPositionInputDto> { Pos("AAAAAAAAAA") });
+        var conserved = Score("AAAAA").Scores[0];
+        var variable = Score("AGATC").Scores[0];
 
-        Assert.That(result.Scores, Has.Count.EqualTo(1));
-        var s = result.Scores[0];
         Assert.Multiple(() =>
         {
-            Assert.That(s.PhyloP, Is.EqualTo(6.0).Within(1e-9));
-            Assert.That(s.PhastCons, Is.EqualTo(1.0).Within(1e-9));
-            Assert.That(s.Gerp, Is.EqualTo(6.0).Within(1e-9));
-            Assert.That(s.ConservedSpeciesCount, Is.EqualTo(10));
+            Assert.That(conserved.PhyloP, Is.GreaterThan(0));
+            Assert.That(conserved.Gerp, Is.EqualTo(0.1 + 0.3 + 0.05 + 0.2 + 0.15 + 0.06 + 0.8).Within(1e-6));
+            Assert.That(conserved.ConservedSpeciesCount, Is.EqualTo(5));
+            Assert.That(variable.PhyloP, Is.LessThan(0));
+            Assert.That(variable.PhastCons, Is.LessThan(conserved.PhastCons));
         });
     }
 
     [Test]
-    public void CalculateConservation_HalfConserved_MidScores()
+    public void CalculateConservation_MissingData_ZeroScores()
     {
-        // "AATT": ref = A, conserved = 2/4 = 0.5 -> PhyloP = 0, PhastCons = 0.5,
-        // GERP = clamp((2 - 1)/max(1,3) * 6) = 2, conserved = 2.
-        var s = AnnotationTools.CalculateConservation(
-            new List<ConservationPositionInputDto> { Pos("AATT") }).Scores[0];
-        Assert.Multiple(() =>
-        {
-            Assert.That(s.PhyloP, Is.EqualTo(0.0).Within(1e-9));
-            Assert.That(s.PhastCons, Is.EqualTo(0.5).Within(1e-9));
-            Assert.That(s.Gerp, Is.EqualTo(2.0).Within(1e-9));
-            Assert.That(s.ConservedSpeciesCount, Is.EqualTo(2));
-        });
-    }
-
-    [Test]
-    public void CalculateConservation_EmptyAlleles_ZeroScores()
-    {
-        var s = AnnotationTools.CalculateConservation(
-            new List<ConservationPositionInputDto> { Pos("") }).Scores[0];
+        var s = Score("NNNNN").Scores[0];
         Assert.Multiple(() =>
         {
             Assert.That(s.PhyloP, Is.EqualTo(0.0));
             Assert.That(s.PhastCons, Is.EqualTo(0.0));
             Assert.That(s.Gerp, Is.EqualTo(0.0));
-            Assert.That(s.ConservedSpeciesCount, Is.EqualTo(0));
         });
     }
 }

@@ -1,6 +1,6 @@
 # normalize_variant
 
-Normalize a variant by trimming common prefixes/suffixes, then classify its type.
+Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.
 
 ## Overview
 
@@ -14,16 +14,12 @@ Normalize a variant by trimming common prefixes/suffixes, then classify its type
 
 ## Description
 
-Normalizes a variant to its minimal representation: the alleles are uppercased, then their common
-**suffix** is trimmed, then their common **prefix** is trimmed (advancing the position by one per
-trimmed prefix base). The resulting minimal ref/alt pair is classified via
-[`classify_variant`](classify_variant.md), and the normalized `chromosome`, `position`, alleles, and
-`type` are returned. The optional `referenceSequence` is reserved for left-alignment and currently
-unused.
+Without a reference the alleles are trimmed (suffix, then prefix). With a reference the indel is also left-aligned
+and returned VCF-padded; the reference allele must match the sequence.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L224](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L224)
+- Source: [VariantAnnotator.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs)
 
 ## Input Schema
 
@@ -31,9 +27,10 @@ unused.
 |-----------|------|----------|-------------|
 | `chromosome` | string | Yes | Chromosome / contig identifier |
 | `position` | integer | Yes | 1-based genomic position of the reference allele |
-| `reference` | string | Yes | Reference allele |
-| `alternate` | string | Yes | Alternate allele |
-| `referenceSequence` | string | No | Optional reference sequence (reserved for left-alignment) |
+| `reference` | string | Yes | Reference allele (`-` = empty) |
+| `alternate` | string | Yes | Alternate allele (`-` = empty) |
+| `referenceSequence` | string | No | Forward-strand reference; enables left-alignment |
+| `sequenceStart` | integer | No | Position of its first base (default 1) |
 
 ## Output Schema
 
