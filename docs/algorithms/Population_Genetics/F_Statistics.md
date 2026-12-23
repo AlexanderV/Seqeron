@@ -211,6 +211,8 @@ $$ \tilde H_S = \frac{\tilde n}{\tilde n-1}\left[1-\overline{\textstyle\sum p^2}
 
 $D'_{ST}=\frac{s}{s-1}D_{ST}$, $H'_T = \tilde H_S + D'_{ST}$, $G'_{ST}=D'_{ST}/H'_T$ (hierfstat `Fstp`), Jost's $D = D'_{ST}/(1-\tilde H_S)$ (`Dest`), $F_{IS}=1-\bar H_o/\tilde H_S$. Overall values use the means over loci of $H_o, H_S, H_T, D_{ST}, H'_T, D'_{ST}$ (a locus whose statistic is infinite or undefined is left out of that mean). `AlleleSampling` (R mmod): $\tilde H_S = \frac{2\tilde n}{2\tilde n-1}\overline{(1-\sum p^2)}$, $\tilde H_T = (1-\sum\bar x_u^2)+\tilde H_S/(2\tilde n s)$ (no observed-heterozygosity term), Hedrick's $G'_{ST}=s D_{ST}/((s H_T-H_S)(1-H_S))$ and Jost's $D=D_{ST}/(1-H_S)\cdot s/(s-1)$.
 
+**Haploid data** (`CalculateWeirCockerhamHaploid`, `CalculateNeiGstHaploid`; hierfstat `wc` / `basic.stats` with `diploid=FALSE`). Weir & Cockerham has two components per allele, b = MSW = Σ n_i p_i(1−p_i)/(N−r) and a = (MSA − MSW)/n_c with MSA = Σ n_i (p_i − p̄)²/(r−1); θ = Σa/Σ(a+b); c, F_IT, F_IS are undefined. Gene diversities: H̃s = ñ/(ñ−1)·(1 − mean Σp²), H̃t = 1 − Σx̄² + H̃s/(ñ·s); H_o, F_IS undefined; the other statistics as above. The mmod allele-sampling form assumes 2ñ gametes and is not offered for haploids.
+
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points

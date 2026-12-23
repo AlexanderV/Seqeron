@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 683 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 709 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 683 | 683 |
-| Schema+Binding tests | 683 | 683 |
-| Docs (.md + .mcp.json) | 683 | 683 |
+| Gold-standard binding | 709 | 709 |
+| Schema+Binding tests | 709 | 709 |
+| Docs (.md + .mcp.json) | 709 | 709 |
 
 ## Per-server summary
 
@@ -20,12 +20,12 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 144 | 144/144 | 144/144 | 144/144 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 132 | 132/132 | 132/132 | 132/132 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 149 | 149/149 | 149/149 | 149/149 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
-| MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
+| MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 144 tools
+### Analysis (Seqeron.Mcp.Analysis) — 149 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -391,7 +391,12 @@
 | 142 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 143 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 144 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 132 tools
+| 145 | `classify_disorder_flavor` | ☑ | ☑ | ☑ |
+| 146 | `disorder_flavor_subregions` | ☑ | ☑ | ☑ |
+| 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
+| 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
+| 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 150 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -526,7 +531,25 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 | 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
-| 132 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 132 | `learn_chromatin_model` | ☑ | ☑ | ☑ |
+| 133 | `reorder_chromatin_model` | ☑ | ☑ | ☑ |
+| 134 | `compare_chromatin_models` | ☑ | ☑ | ☑ |
+| 135 | `chromatin_overlap_enrichment` | ☑ | ☑ | ☑ |
+| 136 | `chromatin_neighborhood_enrichment` | ☑ | ☑ | ☑ |
+| 137 | `chromatin_browser_bed` | ☑ | ☑ | ☑ |
+| 138 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 139 | `phenotypic_age` | ☑ | ☑ | ☑ |
+| 140 | `horvath_anti_transform` | ☑ | ☑ | ☑ |
+| 141 | `hybrid_impute_clock_matrix` | ☑ | ☑ | ☑ |
+| 142 | `bmiq_calibrate` | ☑ | ☑ | ☑ |
+| 143 | `predict_roadmap_chromatin_state` | ☑ | ☑ | ☑ |
+| 144 | `segment_chromatin_states` | ☑ | ☑ | ☑ |
+| 145 | `binarize_read_counts` | ☑ | ☑ | ☑ |
+| 146 | `predict_imprinted_genes_from_allele_counts` | ☑ | ☑ | ☑ |
+| 147 | `annotate_dmrs` | ☑ | ☑ | ☑ |
+| 148 | `fisher_exact_test` | ☑ | ☑ | ☑ |
+| 149 | `get_methylation_context` | ☑ | ☑ | ☑ |
+| 150 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 

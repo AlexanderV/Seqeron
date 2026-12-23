@@ -163,3 +163,22 @@ Sources: Alexander et al. (2009) (block relaxation, convergence, five EM priming
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: ADMIXTURE 1.3.0 / scipy cross-check; block relaxation default; validation rules.
 - **2026-12-23**: unsupervised estimation and bootstrap standard errors.
+
+## Supervised mode, cross-validation and penalized estimation (2026-12-23)
+
+Sources opened: Alexander & Lange (2011) BMC Bioinformatics 12:246 (PDF, BioMed Central); ADMIXTURE manual §2.1, §2.10, §2.12 (dalexander.github.io PDF). Oracle: ADMIXTURE 1.3.0 binary.
+
+- `--supervised`, 30 x 500, K=3: logL -14620.3309 (ADMIXTURE) vs -14620.3308, max |dQ| 7e-6; columns follow first appearance of the labels; K different from the number of labels is rejected by ADMIXTURE ("Error reading .pop file").
+- `-l`/`-e`: the binary's "Objective function" equals L - lambda * sum ln(1+q/e)/ln(1+1/e) of its own `.Q` (lambda 5 and 20, e 0.1 and 0.5); omitted `-e` = 0.1. Supervised lambda=10: -15005.807955 in both. Projection lambda=5, 20: objectives within 0.004, max |dQ| 1.4e-4 (the objective is not concave).
+- `--cv`: with as many folds as genotypes the binary reproduces the analytic leave-one-out mean of d(n, mu) (0.62708 vs 0.627113), which fixes the definition (mean of d, not 2d). I=60, J=1000, mean over 5 seeds, ADMIXTURE vs here: K=1 0.6186/0.6174, K=2 0.6312/0.6307, K=3 0.6474/0.6474, K=4 0.6933/0.6957.
+- Observed, not copied: ADMIXTURE draws an independent fold per genotype (fold sizes vary); here the folds are equal-sized as the paper states. With 2 folds and K=1 ADMIXTURE's 3 re-estimation iterations are not converged (mean 0.685; with `-c=100` 0.654, the converged value).
+
+## Haploid data (`--haploid`), 2026-12-23
+
+Sources: ADMIXTURE 1.3.0 manual section 2.13 (opened: syntax, coding of hemizygous genotypes, heterozygote error) and the ADMIXTURE 1.3.0 Linux binary (run). The manual does not state the likelihood; it was identified numerically.
+
+- Projection, 8 individuals x 40 SNPs, K=2, specifications `*`, `male:*`, `female:*`, `male:23`, `female:23`, `*:23`: the binary's log-likelihood equals Eq. 2 with weight 1/2 on haploid genotypes to 6 decimals; max |dQ| 5e-7 against an independent scipy bounded maximisation.
+- Unsupervised 30 x 200 (`male:23`), EM, `-l 5`/`-l 50`: the binary's Q, P and log-likelihood satisfy the KKT conditions of the weighted model (not of the unweighted one, gradient 14.8); penalty unweighted (objective = weighted logL - penalty).
+- Observed in the binary: with `*` as sex, individuals of .fam sex 0 stay diploid; `--cv` reports 0.00000 for all-haploid data; `male:1;female:2` is accepted. See the algorithm doc, section 2.10, for what the library does instead.
+- Test data (8 x 12, `male:23`, `-C=1e-10`): projection Q(A) = 0.99999, 0.99999, 0.611018, 0.223701, 0.672104, 0.431553, 0.663622, 0.679739, logL -101.375958; unsupervised best of 10 seeds -79.301002; supervised -81.014406; `-l 5` objective -146.389964.
+- Not compared with the binary: bootstrap standard errors with mixed ploidy (independent random streams).

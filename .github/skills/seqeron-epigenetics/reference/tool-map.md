@@ -36,13 +36,31 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `epigenetic_age` | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | Horvath 2013 clock: linear predictor `intercept + Σ coef·β` over shared CpGs → years via inverse calibration (adult.age=20; exp branch for x<0, linear for x≥0). Caller supplies the coefficient table (clock-agnostic wrapper). | `epigenetic_age.md` |
+| `epigenetic_age` | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | Horvath 2013 clock: linear predictor `intercept + Σ coef·β` over shared CpGs → years via inverse calibration (adult.age=20; exp branch for x<0, linear for x≥0). Default model: caller coefficient table; `model` = horvath2013 / skin_blood / phenoage selects an embedded clock with imputation, `custom_linear` omits the transform. | `epigenetic_age.md` |
+| `phenotypic_age` | `EpigeneticsAnalyzer.CalculatePhenotypicAge` | Clinical (blood-chemistry) Phenotypic Age of Levine et al. | `phenotypic_age.md` |
+| `horvath_anti_transform` | `EpigeneticsAnalyzer.HorvathAntiTransform` | Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20. | `horvath_anti_transform.md` |
+| `hybrid_impute_clock_matrix` | `EpigeneticsAnalyzer.HybridImputeClockMatrix` | Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). | `hybrid_impute_clock_matrix.md` |
+| `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | Beta-mixture quantile calibration of one methylation profile to a gold-standard profile of the same probes (Horvath's BMIQcalibration, NORMALIZATION.R, default arguments). | `bmiq_calibrate.md` |
+| `predict_roadmap_chromatin_state` | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | Decode one locus without genomic context with a ChromHMM model: P(state \| marks) ∝ prior · Π P(mark \| state). | `predict_roadmap_chromatin_state.md` |
+| `segment_chromatin_states` | `EpigeneticsAnalyzer.SegmentChromatinStates` | Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. | `segment_chromatin_states.md` |
+| `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). | `binarize_read_counts.md` |
+| `predict_imprinted_genes_from_allele_counts` | `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts` | Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and \|maternal - paternal fraction\| > minDifference (defaults 0.001 and 0.20, Akbari et al. | `predict_imprinted_genes_from_allele_counts.md` |
+| `annotate_dmrs` | `EpigeneticsAnalyzer.AnnotateDMRs` | Replace the annotation of every DMR (e.g. | `annotate_dmrs.md` |
+| `fisher_exact_test` | `EpigeneticsAnalyzer.FisherExactProbability` | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. | `fisher_exact_test.md` |
+| `get_methylation_context` | `EpigeneticsAnalyzer.GetMethylationContext` | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. | `get_methylation_context.md` |
+| `merge_methylation_strands` | `EpigeneticsAnalyzer.MergeStrands` | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). | `merge_methylation_strands.md` |
 
 ## Chromatin state / accessibility
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | ChromHMM-style (Ernst & Kellis 2012) over six marks binarised at 0.5, priority: BivalentPromoter → BivalentEnhancer → ActivePromoter → Active/WeakEnhancer → Transcribed → Repressed → Heterochromatin → LowSignal. Signals **0..1** or throws. | `predict_chromatin_state.md` |
+| `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | ChromHMM LearnModel (Baum-Welch) on binarized mark matrices; jar defaults. | `learn_chromatin_model.md` |
+| `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | ChromHMM Reorder. | `reorder_chromatin_model.md` |
+| `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | ChromHMM CompareModels (best emission correlation per state). | `compare_chromatin_models.md` |
+| `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | ChromHMM OverlapEnrichment of a segmentation for annotations. | `chromatin_overlap_enrichment.md` |
+| `chromatin_neighborhood_enrichment` | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | ChromHMM NeighborhoodEnrichment around anchors. | `chromatin_neighborhood_enrichment.md` |
+| `chromatin_browser_bed` | `EpigeneticsAnalyzer.ToBrowserDenseBed` | ChromHMM MakeBrowserFiles dense/expanded BED; Roadmap palettes. | `chromatin_browser_bed.md` |
 | `annotate_histone_modifications` | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | Per-interval `{start,end,mark,signal}` → canonical Roadmap state for one mark (H3K4me3→ActivePromoter, H3K4me1→WeakEnhancer, H3K27ac→ActiveEnhancer, H3K36me3→Transcribed, H3K27me3→Repressed, H3K9me3→Heterochromatin, H3K9ac→ActivePromoter); below 0.5 → LowSignal. | `annotate_histone_modifications.md` |
 | `find_accessible_regions` | `EpigeneticsAnalyzer.FindAccessibleRegions` | Merge position-sorted signal ≥ `threshold`, split at gaps > `maxGap`, keep spans ≥ `minWidth`; `accessibilityScore`=max signal, `peakType` Strong(>0.8)/Moderate(>0.5)/Weak; `nearbyGenes` empty here. Defaults 0.5 / 100 / 50. | `find_accessible_regions.md` |
 

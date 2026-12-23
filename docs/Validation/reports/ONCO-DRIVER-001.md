@@ -91,3 +91,7 @@ Supersedes the 2026-06-16 verdicts. **Stage A: FAIL (fixed). Stage B: FAIL (fixe
 3. In-frame indels could not be recurrent; translation-start-site loss was not inactivating; `ClassifyGene` silently accepted mixed genes.
 
 Added `DriverGeneRuleOptions` (count floors, recurrence minimum). Sources and cross-check: `docs/Evidence/ONCO-DRIVER-001-Evidence.md`.
+
+Later the same day (audit WP1): the tumor-suppressor inactivating-count floor (`MinTumorSuppressorInactivatingMutations`,
+7 in `VogelsteinCountThresholds`) is also required when a gene meets the recurrent-missense criterion but exceeds the
+5% inactivating ceiling; below the floor it is Ambiguous. With `Default` options (no floors) nothing changes.

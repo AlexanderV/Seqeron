@@ -67,6 +67,28 @@
       "missingAlleles": {
         "type": "string",
         "default": ".?"
+      },
+      "lowerEhhYBound": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower y bound of the integrated EHH area (0 for hapbin compatibility); null = limEhh."
+      },
+      "lowerEhhsYBound": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower y bound of the integrated EHHS area; null = limEhhs."
+      },
+      "minNhaplo": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Markers with fewer evaluated chromosomes for either allele are left out of the iHS standardisation; null = keep all.",
+        "minimum": 2
       }
     },
     "required": [

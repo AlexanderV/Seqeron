@@ -81,7 +81,8 @@
 | M2 | Parse three-field | `HLA-B*07:02:01` | Gene B, F1=07, F2=02, F3=01 | Source 1 |
 | M3 | Parse four-field | `HLA-C*07:02:01:03` | Gene C, fields 07/02/01/03 | Source 1 |
 | M4 | Parse with suffix | `HLA-A*24:02:01:02L` | fields 24/02/01/02, suffix L (Low) | Source 1 |
-| M5 | Reject missing prefix | `A*02:01` | throws FormatException | Source 1 |
+| M5 | Prefix left out | one name of each of the 41 `HLA-` genes, e.g. `A*01:01:01:02N` | equals the prefixed name; `Name` has `HLA-` | IPD-IMGT/HLA 3.66.0 `Allelelist.txt` |
+| M5b | No prefix, not a database gene, or malformed | `CYP2D6*04:01`, `ZZ*01:01`, `DRB*01:01`, `Cw*07:02`, `A*02`, `A*2:01`, `A*02:01X` | throws FormatException | Source 1, 2; release gene list |
 | M6 | Reject single field | `HLA-A*02` | throws FormatException (two-field min) | Source 1, 2 |
 | M7 | Reject five fields | `HLA-A*02:01:01:01:01` | throws FormatException (four-field max) | Source 1, 2 |
 | M8 | Reject bad suffix | `HLA-A*02:01X` | throws FormatException (X∉{N,L,S,C,A,Q}) | Source 1 |
@@ -96,6 +97,7 @@
 | M17 | MICA, MICB, HFE, TAP names | `MICA*005`, `TAP1*01:01`, `hla-mica*008:01` | valid, `Name` without prefix | IPD-IMGT/HLA 3.66.0 |
 | M18 | Value equality | two parses of one name | equal, same hash | record semantics |
 | M19 | Group codes | `A*01:01P`, `A*01:01:01G` and malformed | parsed / FormatException | P Groups, G Groups pages |
+| M19b | Group codes without prefix | `A*01:01P`, `DRB1*01:01P`, `A*01:01:01G`, `DPB1*01:01:01G` | equals the prefixed code | `hla_nom_p.txt`, `hla_nom_g.txt` 3.66.0 |
 | M20 | Coverage estimate, 6 synthetic loci | copy numbers + CI, p values, logR, LOH | relative error ≤ 1e-11 | Source 4 run in R (`hla_lohhla_oracle.R`) |
 | M21 | Per-bin median option | `HlaBinSummary.SiteMedian` | same oracle | Source 3, step 5 |
 | M22 | Mismatch sites | affine local alignments, gapped and trimmed | (7,7) (20,20) (21,20) (36,34); (12,9) | Source 4 + Biostrings |
@@ -119,7 +121,8 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | Both alleles < 0.5 | CN(0.20, 0.30), p=0.001 | HomozygousLoss (assumption) | ASSUMPTION row |
+| C1 | Both alleles < 0.5 | CN(0.20, 0.30), p=0.001 | LOH=false, `Both` | ASSUMPTION row |
+| C1b | Both alleles < 0.5, no significant imbalance | CN(0.20, 0.20), p = 0.01, 0.05, 1 | LOH=false, `Both`, imbalance flag false | ASSUMPTION row |
 | C2 | Lowercase gene normalized | `hla-a*02:01` | Gene A (uppercased) | Normalization |
 
 ---
@@ -195,7 +198,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Both alleles CN < 0.5 with significant imbalance → reported as `HomozygousLoss`, not allele-specific LOH (source defines lost-allele as one CN < 0.5 only). | C1 |
+| 1 | Both alleles CN < 0.5 → reported as homozygous loss (`HlaLostAllele.Both`) at any p value, not as allele-specific LOH. The source defines a lost allele by CN < 0.5 and uses p < 0.01 only to avoid over-calling LOH; `AllelicImbalanceSignificant` reports the p test. | C1, C1b |
 
 ---
 

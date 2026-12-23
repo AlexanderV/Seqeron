@@ -18,7 +18,7 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L754](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L754)
+- Source: [RnaSecondaryStructure.cs#L849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L849)
 
 ## Input Schema
 
@@ -39,10 +39,14 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | positions out of range or not ordered i < p < q < j, or temperature invalid |
-| 1001 | rnaSequence empty, or a closing/inner pair is not canonical |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | Closing pair ({i},{j}) must satisfy 0 <= i < j < {n}. | closing pair out of range or i >= j |
+| 1002 | Inner pair ({p},{q}) must satisfy {i} < p < q < {j} (or p = q = -1 for a hairpin loop). | inner pair not strictly inside the closing pair |
+| 1001 | Closing pair ({i},{j}) is not a canonical pair. | bases at i, j cannot pair |
+| 1001 | Inner pair ({p},{q}) is not a canonical pair. | bases at p, q cannot pair |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

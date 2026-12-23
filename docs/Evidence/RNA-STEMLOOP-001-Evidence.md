@@ -299,3 +299,6 @@ neighbours (no NNDB-only term can occur), and checks both the optimum and `eval_
 (`TurnerModel`); for `maxInternalLoopSize > 0` the stem choice itself depends on it (e.g. `GCGGGGCGUGACGAGCGGGGGGC`: `((..(......)..))` at
 273.15 K, `((....(((.....)))....))` at 310.15 K, both equal to ViennaRNA's fold of the stem-loop extent). Locked in
 `RnaSecondaryStructure_Temperature_Tests` against ViennaRNA 2.7.2 `eval_structure`.
+
+### Special G·U closure and stem extension (audit iteration 5)
+The bonus of a G·U closing pair after GG counts for the isolated motif only if the stem reaches two nucleotides 5′ of the pair; the former DP took argmin G(p,q) and missed the optimum (the earlier checks used sequences without NNDB-only terms). `AGGGGGGGGUCACGGUCAGG`, M = 30, hairpin (3,9): 3.02 → 1.36 at 310.15 K; `GGGCGAAAGCGGUCGGUCAUC` (2,12): −1.79 → −9.35 at 5 K. Brute force over every unbranched chain scored by `CalculateFreeEnergy` (1-500 K, M 1-4 and 30): 205 065 stems, 13 119 with a special G·U closing pair, no mismatch. The same 6 375 sequences show no mismatch for MFE / traceback, window MFE, partition function, windowed (W = n and W < n) and region accessibility: there the closure depends on the sequence (and the fragment start) only, never on the chosen structure. Pseudoknot predictions equal the brute-force MFE when they report no knot.

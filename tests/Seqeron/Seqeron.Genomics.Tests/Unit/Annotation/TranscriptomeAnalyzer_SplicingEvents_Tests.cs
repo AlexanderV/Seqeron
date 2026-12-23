@@ -64,6 +64,63 @@ public class TranscriptomeAnalyzer_SplicingEvents_Tests
     }
 
     [Test]
+    public void Events_VariableBoundaries_EqualSuppa()
+    {
+        // suppa.py generateEvents -b V -t 20
+        Assert.That(Describe(FindAlternativeSplicingEvents(Fixture('+'), SplicingBoundary.Variable, 20)), Is.EquivalentTo(new[]
+        {
+            "G;A3:c:300:420:+ t5 t6 1.0000000000",
+            "G;A3:c:300:480:+ t5 t1,t2,t3,t4,t6,t7 0.1666666667",
+            "G;A3:c:300:500:+ t5 t1,t2,t3,t4,t6,t7 0.1666666667",
+            "G;A3:c:480:500:+ t4 t1,t2,t3,t6,t7 0.1500000000",
+            "G;A5:c:600:400:+ t5 t1,t3,t4,t7 0.2222222222",
+            "G;A5:c:600:450:+ t5 t6 1.0000000000",
+            "G;A5:c:640:600:+ t3 t1,t2,t4,t5,t6,t7 0.0416666667",
+            "G;AF:c:10:50-300:100:200-300:+ t7 t1,t3,t4,t5 0.4444444444",
+            "G;AL:c:600-700:800:600-900:950:+ t1,t2,t4,t5,t7 t6 1.0000000000",
+            "G;MX:c:200-300:400-500:200-420:450-500:+ t1,t3 t6 1.0000000000",
+            "G;RI:c:400-480:+ t5 t1,t3,t4,t7 0.2222222222",
+            "G;RI:c:400-500:+ t5 t1,t3,t4,t7 0.2222222222",
+            "G;RI:c:450-500:+ t5 t6 1.0000000000",
+            "G;SE:c:200-300:400-500:+ t1,t3 t2 0.3333333333",
+            "G;SE:c:200-420:450-500:+ t6 t2 0.0000000000",
+        }));
+    }
+
+    [Test]
+    public void Events_VariableBoundaries_ZeroTolerance_NeedsNoSharedPartnerSite()
+    {
+        // Strict boundaries give no event: the exons next to the alternative donor differ.
+        TranscriptIsoform[] isoforms = [Iso("a", (100, 200), (300, 400)), Iso("b", (100, 180), (350, 400))];
+        Assert.That(FindAlternativeSplicingEvents(isoforms), Is.Empty);
+        Assert.That(FindAlternativeSplicingEvents(isoforms, SplicingBoundary.Variable, 0).Select(e => (e.EventId, e.Start, e.End)),
+            Is.EquivalentTo(new[] { ("G;A5:c:200:180:+", 100, 200), ("G;A3:c:300:350:+", 300, 400) }));
+    }
+
+    [TestCase(5, "a|c", "b|d", "g|h")]
+    [TestCase(10, "a,b|c,d", "a,b,g|c,d,h", "b,g|d,h")]
+    public void Events_VariableBoundaries_MergeDirectNeighboursOnly(int tolerance, string left200, string left205, string left212)
+    {
+        // Flanks 200/500, 205/508 and 212/508 of the skipped exon 300-400. At tolerance 10 the first and the last are
+        // neighbours of the middle one but not of each other; SUPPA, merging in place, gives "a,b,g|c,d,h" for the last.
+        TranscriptIsoform[] isoforms =
+        [
+            Iso("a", (100, 200), (300, 400), (500, 600)), Iso("b", (100, 205), (300, 400), (508, 600)),
+            Iso("c", (100, 200), (500, 600)), Iso("d", (100, 205), (508, 600)),
+            Iso("g", (100, 212), (300, 400), (508, 600)), Iso("h", (100, 212), (508, 600)),
+        ];
+        var forms = FindAlternativeSplicingEvents(isoforms, SplicingBoundary.Variable, tolerance)
+            .Where(e => e.Type == SplicingEventType.SkippedExon)
+            .Select(e => $"{string.Join(',', e.InclusionTranscripts)}|{string.Join(',', e.ExclusionTranscripts)}");
+        Assert.That(forms, Is.EquivalentTo(new[] { left200, left205, left212 }));
+    }
+
+    [Test]
+    public void Events_NegativeTolerance_Throws() =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FindAlternativeSplicingEvents([], SplicingBoundary.Variable, -1).ToList());
+
+    [Test]
     public void Events_TwoDifferencesInOnePair_AreBothReported()
     {
         // Skipped exon 300-400 and alternative donor of exon 500.
@@ -216,6 +273,57 @@ public class TranscriptomeAnalyzer_SplicingEvents_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => DetectDifferentialSplicing([], double.NaN));
     }
 
+    private static readonly (string, IReadOnlyList<double>, IReadOnlyList<double>)[] RankEvents =
+    [
+        ("up", [0.1, 0.15, 0.2, 0.12, 0.18, 0.11], [0.5, 0.45, 0.62, 0.4, 0.55, 0.58]),
+        ("same", [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
+        ("ties", [0.2, 0.2, 0.3, 0.4, 0.4, 0.1], [0.3, 0.4, 0.5, 0.6, 0.6, 0.6]),
+        ("missing", [0.1, double.NaN, 0.3, 0.2, 0.25, 0.35], [0.4, 0.6, 0.5, 0.45, 0.7, 0.3]),
+        ("small", [0.31, 0.42, 0.28, 0.35, 0.4, 0.37], [0.36, 0.45, 0.25, 0.43, 0.41, 0.47]),
+    ];
+
+    private static IEnumerable<TestCaseData> RankCases()
+    {
+        // SUPPA2 diffSplice -m classical with scipy 1.18.1; rows: ΔPSI, p, adjusted p over the tested events.
+        double nan = double.NaN;
+        yield return new TestCaseData(false, false, 0.0,
+            new[] { 0.3733333333333333, 0, 0.23333333333333334, nan, 0.040000000000000036 },
+            new[] { 0.0021645021645021645, 1, 0.02248668250757252, nan, 0.24025974025974026 },
+            new[] { 0.008658008658008658, 1, 0.04497336501514504, nan, 0.3203463203463203 });
+        yield return new TestCaseData(true, false, 0.2,
+            new[] { 0.3733333333333333, 0, 0.23333333333333334, 0.2516666666666666, 0.040000000000000036 },
+            new[] { 0.03125, 1, 0.03125, 0.125, 0.125 },
+            new[] { 0.078125, 1, 0.078125, 0.15625, 0.15625 });
+        yield return new TestCaseData(false, true, 0.2,
+            new[] { 0.39, 0, 0.3, 0.225, 0.06 },
+            new[] { 0.0021645021645021645, 1, 0.02248668250757252, 0.017365464062047378, 0.24025974025974026 },
+            new[] { 0.010822510822510822, 1, 0.03747780417928753, 0.03747780417928753, 0.3003246753246753 });
+    }
+
+    [TestCaseSource(nameof(RankCases))]
+    public void RankTest_EqualsSuppaClassical(
+        bool paired, bool median, double missing, double[] delta, double[] p, double[] adjusted)
+    {
+        var results = TestDifferentialSplicingByRank(RankEvents, paired, median, missing);
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Select(r => r.EventId), Is.EqualTo(new[] { "up", "same", "ties", "missing", "small" }));
+            Assert.That(results.Select(r => r.DeltaPSI), Is.EqualTo(delta).Within(1e-12));
+            Assert.That(results.Select(r => r.PValue), Is.EqualTo(p).Within(1e-12));
+            Assert.That(results.Select(r => r.AdjustedPValue), Is.EqualTo(adjusted).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void RankTest_InvalidInput_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => TestDifferentialSplicingByRank([("e", [], [0.1])]));
+        Assert.Throws<ArgumentException>(() => TestDifferentialSplicingByRank([("e", [0.1, 0.2], [0.1])], paired: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TestDifferentialSplicingByRank([("e", [1.1], [0.1])]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TestDifferentialSplicingByRank([], maximumMissingFraction: 1.5));
+        Assert.Throws<ArgumentNullException>(() => TestDifferentialSplicingByRank(null!));
+    }
+
     #endregion
 
     #region PSI from reads
@@ -266,6 +374,68 @@ public class TranscriptomeAnalyzer_SplicingEvents_Tests
         var (_, down, up, score) = DetectIsoformSwitching([(Iso("a"), 60, 1), (Iso("b"), 30, 2), (Iso("c"), 10, 7)]).Single();
         Assert.That((down, up), Is.EqualTo(("a", "c")));
         Assert.That(score, Is.EqualTo(1.1).Within(1e-12));
+    }
+
+    /// <summary>Isoform expression in 3 + 3 replicates; E is not expressed in one of them.</summary>
+    private static readonly (string Gene, double[][] Isoforms)[] Usage =
+    [
+        ("A", [[60, 50, 70, 20, 15, 25], [30, 40, 20, 25, 30, 20], [10, 10, 10, 55, 55, 55]]),
+        ("B", [[8, 9, 10, 9, 8, 10], [2, 1, 2, 2, 2, 1]]),
+        ("C", [[100, 110, 90, 120, 95, 105]]),
+        ("D", [[5, 6, 4, 1, 2, 1], [1, 2, 1, 6, 5, 7]]),
+        ("E", [[0, 1, 2, 3, 2, 1], [0, 2, 1, 1, 2, 3]]),
+        ("H", [[9, 5, 1, 1, 2, 9], [1, 5, 9, 9, 8, 1]]),
+        ("F", [[40, 42, 38, 41, 39, 44], [40, 36, 43, 38, 42, 41]]),
+    ];
+
+    private static IEnumerable<(TranscriptIsoform, IReadOnlyList<double>, IReadOnlyList<double>)> UsageData() =>
+        Usage.SelectMany(g => g.Isoforms.Select((e, i) =>
+            (new TranscriptIsoform($"{g.Gene}{i}", g.Gene, 0, 0, 0, true, []), (IReadOnlyList<double>)e[..3], (IReadOnlyList<double>)e[3..])));
+
+    [Test]
+    public void IsoformSwitch_WithReplicates_HasSuppaPValues()
+    {
+        // SUPPA2 diffSplice -m empirical on transcript usage (ioi).
+        var switches = TestIsoformSwitching(UsageData());
+        Assert.That(switches.Select(s => (s.GeneId, s.DecreasedTranscript, s.IncreasedTranscript)),
+            Is.EqualTo(new[] { ("A", "A0", "A2"), ("D", "D0", "D1") }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(switches[0].DecreasedUsageChange, Is.EqualTo(-0.4).Within(1e-12));
+            Assert.That(switches[0].IncreasedUsageChange, Is.EqualTo(0.45).Within(1e-12));
+            Assert.That(switches[0].SwitchScore, Is.EqualTo(0.85).Within(1e-12));
+            Assert.That(switches[1].IncreasedUsageChange, Is.EqualTo(0.6099206349206348).Within(1e-12));
+            foreach (var s in switches)
+            {
+                Assert.That(s.DecreasedPValue, Is.EqualTo(0.041666666666666685).Within(1e-12));
+                Assert.That(s.IncreasedPValue, Is.EqualTo(0.041666666666666685).Within(1e-12));
+                Assert.That(s.DecreasedAdjustedPValue, Is.EqualTo(0.125).Within(1e-12));
+                Assert.That(s.IncreasedAdjustedPValue, Is.EqualTo(0.125).Within(1e-12));
+            }
+        });
+    }
+
+    [Test]
+    public void IsoformSwitch_WithReplicates_SelectsTheGenesOfDetectIsoformSwitching()
+    {
+        // One replicate per condition: the same genes and scores, but no replicate difference to test with.
+        var single = UsageData().Select(d => (d.Item1, (IReadOnlyList<double>)[d.Item2[1]], (IReadOnlyList<double>)[d.Item3[1]])).ToList();
+        var expected = DetectIsoformSwitching(single.Select(d => (d.Item1, d.Item2[0], d.Item3[0])), 0.1).ToList();
+        var switches = TestIsoformSwitching(single, 0.1);
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(switches.Select(s => (s.GeneId, s.DecreasedTranscript, s.IncreasedTranscript)),
+            Is.EqualTo(expected.Select(e => (e.GeneId, e.TranscriptId1, e.TranscriptId2))));
+        Assert.That(switches.Select(s => s.SwitchScore), Is.EqualTo(expected.Select(e => e.SwitchScore)).Within(1e-12));
+        Assert.That(switches.Select(s => s.DecreasedPValue), Is.All.NaN);
+    }
+
+    [Test]
+    public void IsoformSwitch_InvalidReplicates_Throw()
+    {
+        Assert.Throws<ArgumentException>(() => TestIsoformSwitching([(Iso("a"), [1, 2], [1]), (Iso("b"), [1], [1])]));
+        Assert.Throws<ArgumentException>(() => TestIsoformSwitching([(Iso("a"), [], [1])]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TestIsoformSwitching([(Iso("a"), [-1], [1])]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TestIsoformSwitching([], double.NaN));
     }
 
     #endregion
