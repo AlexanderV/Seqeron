@@ -1684,7 +1684,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.CalculateConservation",
     "docPath": "docs/mcp/tools/annotation/calculate_conservation.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1180"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "calculate_mfe_index",
@@ -2293,7 +2293,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.NormalizeVariant",
     "docPath": "docs/mcp/tools/annotation/normalize_variant.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L224"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "over_representation_analysis",
@@ -2391,7 +2391,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.PredictPathogenicity",
     "docPath": "docs/mcp/tools/annotation/predict_pathogenicity.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1004"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "predict_tf_binding_change",
@@ -3196,7 +3196,7 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.CreateCoreGenomeAlignment",
     "docPath": "docs/mcp/tools/metagenomics/core_genome_alignment.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L824"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562"
   },
   {
     "tool": "differential_abundance",
@@ -3703,6 +3703,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BedParser.cs#L102"
   },
   {
+    "tool": "contig_assemble",
+    "server": "Parsers",
+    "methodId": "GenBankParser.AssembleContig",
+    "docPath": "docs/mcp/tools/parsers/contig_assemble.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs#L340"
+  },
+  {
     "tool": "embl_features",
     "server": "Parsers",
     "methodId": "EmblParser.GetFeatures",
@@ -3743,6 +3750,13 @@
     "methodId": "FastaParser.WriteFile",
     "docPath": "docs/mcp/tools/parsers/fasta_write.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastaParser.cs#L98"
+  },
+  {
+    "tool": "fastq_combine_overlap",
+    "server": "Parsers",
+    "methodId": "QualityScoreAnalyzer.CombineOverlap",
+    "docPath": "docs/mcp/tools/parsers/fastq_combine_overlap.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/QualityScoreAnalyzer.cs#L1058"
   },
   {
     "tool": "fastq_detect_encoding",
@@ -3794,6 +3808,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L277"
   },
   {
+    "tool": "fastq_position_quality",
+    "server": "Parsers",
+    "methodId": "QualityScoreAnalyzer.CalculatePerPositionQualityDistribution",
+    "docPath": "docs/mcp/tools/parsers/fastq_position_quality.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/QualityScoreAnalyzer.cs#L575"
+  },
+  {
     "tool": "fastq_statistics",
     "server": "Parsers",
     "methodId": "FastqParser.CalculateStatistics",
@@ -3805,7 +3826,7 @@
     "server": "Parsers",
     "methodId": "FastqParser.TrimAdapter",
     "docPath": "docs/mcp/tools/parsers/fastq_trim_adapter.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L367"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs"
   },
   {
     "tool": "fastq_trim_quality",
@@ -3855,6 +3876,20 @@
     "methodId": "GenBankParser.Statistics",
     "docPath": "docs/mcp/tools/parsers/genbank_statistics.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs"
+  },
+  {
+    "tool": "gff_convert",
+    "server": "Parsers",
+    "methodId": "GffParser.WriteToStream",
+    "docPath": "docs/mcp/tools/parsers/gff_convert.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L979"
+  },
+  {
+    "tool": "gff_document",
+    "server": "Parsers",
+    "methodId": "GffParser.ParseDocument",
+    "docPath": "docs/mcp/tools/parsers/gff_document.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L521"
   },
   {
     "tool": "gff_filter",
@@ -3946,6 +3981,13 @@
     "methodId": "VcfParser.CalculateStatistics",
     "docPath": "docs/mcp/tools/parsers/vcf_statistics.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L759"
+  },
+  {
+    "tool": "vcf_validate",
+    "server": "Parsers",
+    "methodId": "VcfParser.Validate",
+    "docPath": "docs/mcp/tools/parsers/vcf_validate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L144"
   },
   {
     "tool": "vcf_variant_length",
@@ -4078,7 +4120,7 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateFStatistics",
     "docPath": "docs/mcp/tools/population/f_statistics.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L674"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L996"
   },
   {
     "tool": "filter_variants_by_maf",
@@ -4092,21 +4134,21 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateFst",
     "docPath": "docs/mcp/tools/population/fst.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L609"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L893"
   },
   {
     "tool": "haplotype_blocks",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
     "docPath": "docs/mcp/tools/population/haplotype_blocks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L787"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1412"
   },
   {
     "tool": "hardy_weinberg_test",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.TestHardyWeinberg",
     "docPath": "docs/mcp/tools/population/hardy_weinberg_test.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L424"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
     "tool": "inbreeding_from_roh",
@@ -4127,7 +4169,7 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateLD",
     "docPath": "docs/mcp/tools/population/linkage_disequilibrium.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L729"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1158"
   },
   {
     "tool": "minor_allele_frequency",
@@ -4148,7 +4190,7 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculatePairwiseFst",
     "docPath": "docs/mcp/tools/population/pairwise_fst.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L651"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952"
   },
   {
     "tool": "runs_of_homozygosity",

@@ -25,6 +25,7 @@ Parses VCF format content into variant records. VCF is the standard format for s
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `content` | string | Yes | VCF format content to parse |
+| `decodeValues` | boolean | No | Also return `records[].infoValues` (default false) |
 
 ## Output Schema
 
@@ -39,6 +40,7 @@ Parses VCF format content into variant records. VCF is the standard format for s
 | `records[].qual` | number? | Phred-scaled quality score |
 | `records[].filter` | string[] | Filter status (PASS or filter names) |
 | `records[].info` | object | INFO field key-value pairs |
+| `records[].infoValues` | object? | With `decodeValues`: each INFO value split at ',' and percent-decoded, '.' as null (VCF 4.3) |
 | `records[].variantType` | string | Type of the first ALT allele: SNP, MNP, Insertion, Deletion, Complex, Symbolic, Reference |
 | `count` | integer | Number of records parsed |
 

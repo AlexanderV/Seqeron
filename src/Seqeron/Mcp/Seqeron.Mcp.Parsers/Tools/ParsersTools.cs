@@ -145,6 +145,47 @@ public class ParsersTools
             stats.GcContent);
     }
 
+    [McpServerTool(Name = "fastq_position_quality", Title = "FASTQ — Per-Position Quality", ReadOnly = true)]
+    [Description("Per-position Phred quality distribution of the reads (mean, median, quartiles, 10th/90th percentile), as FastQC 'Per base sequence quality' with --nogroup.")]
+    public static FastqPositionQualityResult FastqPositionQuality(
+        [Description("FASTQ format content to analyze")] string content,
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+
+        var records = FastqParser.Parse(content, ParseQualityEncoding(encoding)).ToList();
+        // The parser already decoded to Phred (Solexa converted); hand the analyzer Phred+33 text.
+        var positions = QualityScoreAnalyzer
+            .CalculatePerPositionQualityDistribution(records.Select(r => FastqParser.EncodeQualityScores(r.QualityScores)))
+            .Select(p => new FastqPositionResult(
+                p.Position, p.Count, p.Mean, p.Median, p.LowerQuartile, p.UpperQuartile, p.Percentile10, p.Percentile90))
+            .ToList();
+
+        return new FastqPositionQualityResult(positions, records.Count);
+    }
+
+    [McpServerTool(Name = "fastq_combine_overlap", Title = "FASTQ — Combine Overlap", ReadOnly = true)]
+    [Description("Combine two aligned, equally long overlap segments of a read pair (read 2 already reverse-complemented) into consensus bases and qualities with the FLASH rule.")]
+    public static FastqCombineOverlapResult FastqCombineOverlap(
+        [Description("Overlap bases of read 1")] string sequence1,
+        [Description("Quality string of sequence1")] string quality1,
+        [Description("Overlap bases of read 2, in read-1 orientation")] string sequence2,
+        [Description("Quality string of sequence2")] string quality2,
+        [Description("Quality encoding: 'phred33' (default), 'phred64', 'solexa', or 'auto'")] string encoding = "phred33")
+    {
+        if (string.IsNullOrEmpty(sequence1))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence1));
+        ArgumentNullException.ThrowIfNull(quality1);
+        ArgumentNullException.ThrowIfNull(sequence2);
+        ArgumentNullException.ThrowIfNull(quality2);
+
+        var (sequence, quality) = QualityScoreAnalyzer.CombineOverlap(
+            sequence1, quality1, sequence2, quality2, ParseQualityEncoding(encoding));
+
+        return new FastqCombineOverlapResult(sequence, quality, sequence.Length);
+    }
+
     [McpServerTool(Name = "fastq_filter", Title = "FASTQ — Filter by Quality", ReadOnly = true)]
     [Description("Filter FASTQ reads by minimum average quality score. Returns reads meeting the quality threshold.")]
     public static FastqFilterResult FastqFilter(
@@ -513,7 +554,8 @@ public class ParsersTools
     [McpServerTool(Name = "vcf_parse", Title = "VCF — Parse", ReadOnly = true)]
     [Description("Parse VCF (Variant Call Format) content into variant records. Returns chromosome, position, reference/alternate alleles, quality, and filter status.")]
     public static VcfParseResult VcfParse(
-        [Description("VCF format content to parse")] string content)
+        [Description("VCF format content to parse")] string content,
+        [Description("Also return infoValues: each INFO value list split at ',' and percent-decoded, '.' as null (VCF 4.3; default: false)")] bool decodeValues = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
@@ -528,10 +570,29 @@ public class ParsersTools
             r.Qual,
             r.Filter.ToList(),
             r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
-            VcfParser.ClassifyVariant(r).ToString()
-        )).ToList();
+            VcfParser.ClassifyVariant(r).ToString())
+        {
+            InfoValues = decodeValues
+                ? r.Info.Keys.ToDictionary(k => k, k => VcfParser.GetInfoValues(r, k)!.ToList())
+                : null
+        }).ToList();
 
         return new VcfParseResult(results, results.Count);
+    }
+
+    [McpServerTool(Name = "vcf_validate", Title = "VCF — Validate", ReadOnly = true)]
+    [Description("Check VCF data lines against VCF 4.3 (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line; header lines are not checked.")]
+    public static VcfValidateResult VcfValidate(
+        [Description("VCF format content to validate")] string content)
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+
+        var diagnostics = VcfParser.Validate(content)
+            .Select(d => new VcfDiagnosticResult(d.Line, d.Kind.ToString(), d.Field, d.SampleIndex, d.RejectedByHtslib, d.Message))
+            .ToList();
+
+        return new VcfValidateResult(diagnostics.Count == 0, diagnostics.Count, diagnostics);
     }
 
     [McpServerTool(Name = "vcf_statistics", Title = "VCF — Statistics", ReadOnly = true)]
@@ -807,26 +868,19 @@ public class ParsersTools
     // GFF/GTF Tools
     // ========================
 
-    [McpServerTool(Name = "gff_parse", Title = "GFF — Parse", ReadOnly = true)]
-    [Description("Parse GFF3/GTF format content into feature records. Supports GFF3, GTF, and GFF2 formats for gene annotations.")]
-    public static GffParseResult GffParse(
-        [Description("GFF/GTF format content to parse")] string content,
-        [Description("Format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto")
+    private static GffParser.GffFormat ParseGffFormat(string format) => format.ToLowerInvariant() switch
     {
-        if (string.IsNullOrEmpty(content))
-            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+        "gff3" => GffParser.GffFormat.GFF3,
+        "gtf" => GffParser.GffFormat.GTF,
+        "gff2" => GffParser.GffFormat.GFF2,
+        "auto" => GffParser.GffFormat.Auto,
+        _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
+    };
 
-        var gffFormat = format.ToLowerInvariant() switch
-        {
-            "gff3" => GffParser.GffFormat.GFF3,
-            "gtf" => GffParser.GffFormat.GTF,
-            "gff2" => GffParser.GffFormat.GFF2,
-            "auto" => GffParser.GffFormat.Auto,
-            _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
-        };
-
-        var records = GffParser.Parse(content, gffFormat).ToList();
-        var results = records.Select(r => new GffRecordResult(
+    private static GffRecordResult ToGffRecordResult(GffParser.GffRecord r)
+    {
+        var target = GffParser.GetTarget(r);
+        return new GffRecordResult(
             r.Seqid,
             r.Source,
             r.Type,
@@ -837,8 +891,93 @@ public class ParsersTools
             r.Strand.ToString(),
             r.Phase,
             r.Attributes.ToDictionary(kv => kv.Key, kv => kv.Value),
-            GffParser.GetGeneName(r)
-        )).ToList();
+            GffParser.GetGeneName(r))
+        {
+            Target = target is { } t
+                ? new GffTargetResult(t.TargetId, t.Start, t.End, t.Strand?.ToString())
+                : null,
+            Gap = GffParser.GetGap(r)?.Select(o => new GffGapOperationResult(o.Code.ToString(), o.Length)).ToList()
+        };
+    }
+
+    private static SequenceAlphabet ParseSequenceAlphabet(string alphabet) => alphabet.ToLowerInvariant() switch
+    {
+        "nucleotide" => SequenceAlphabet.IupacNucleotide,
+        "protein" => SequenceAlphabet.Protein,
+        "any" => SequenceAlphabet.Any,
+        _ => throw new ArgumentException($"Invalid sequenceAlphabet: {alphabet}. Use 'nucleotide', 'protein', or 'any'", nameof(alphabet))
+    };
+
+    [McpServerTool(Name = "gff_document", Title = "GFF — Parse Document", ReadOnly = true)]
+    [Description("Parse a whole GFF3 document: version, ##sequence-region lines, other ## directives, feature records (with Target/Gap), comment and ### lines with their positions, and the ##FASTA sequences.")]
+    public static GffDocumentResult GffDocumentParse(
+        [Description("GFF document content")] string content,
+        [Description("Format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto",
+        [Description("Alphabet of the ##FASTA sequences: 'nucleotide' (IUPAC, default), 'protein', or 'any'")] string sequenceAlphabet = "nucleotide")
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+
+        var document = GffParser.ParseDocument(content, ParseGffFormat(format), ParseSequenceAlphabet(sequenceAlphabet));
+
+        return new GffDocumentResult(
+            document.Version,
+            document.SequenceRegions.Select(r => new GffSequenceRegionResult(r.Seqid, r.Start, r.End)).ToList(),
+            document.Directives.ToList(),
+            document.Records.Select(ToGffRecordResult).ToList(),
+            document.Comments.Select(c => new GffCommentResult(c.RecordIndex, c.Text)).ToList(),
+            document.Sequences.Select(f => new GffSequenceResult(f.Id, f.Description, f.Sequence, f.Sequence.Length)).ToList(),
+            document.Records.Count);
+    }
+
+    [McpServerTool(Name = "gff_convert", Title = "GFF — Convert / Rewrite", ReadOnly = true)]
+    [Description("Rewrite GFF/GTF content as GFF3, GTF or GFF2 text. GTF gene_id/transcript_id are derived from the GFF3 ID/Parent hierarchy as gffread -T does; GFF3 output keeps directives, comments, ### and ##FASTA.")]
+    public static GffConvertResult GffConvert(
+        [Description("GFF/GTF content to convert")] string content,
+        [Description("Output format: 'gff3', 'gtf', or 'gff2'")] string outputFormat,
+        [Description("Input format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto",
+        [Description("Alphabet of the ##FASTA sequences: 'nucleotide' (IUPAC, default), 'protein', or 'any'")] string sequenceAlphabet = "nucleotide")
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+
+        var output = outputFormat?.ToLowerInvariant() switch
+        {
+            "gff3" => GffParser.GffFormat.GFF3,
+            "gtf" => GffParser.GffFormat.GTF,
+            "gff2" => GffParser.GffFormat.GFF2,
+            _ => throw new ArgumentException($"Invalid outputFormat: {outputFormat}. Use 'gff3', 'gtf', or 'gff2'", nameof(outputFormat))
+        };
+
+        var document = GffParser.ParseDocument(content, ParseGffFormat(format), ParseSequenceAlphabet(sequenceAlphabet));
+        using var writer = new StringWriter { NewLine = "\n" };
+        if (output == GffParser.GffFormat.GFF3)
+            GffParser.WriteDocument(writer, document);
+        else
+            GffParser.WriteToStream(writer, document.Records, output);
+
+        // FASTA lines come from the FASTA writer, which uses the platform newline.
+        string text = writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+        int lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .TakeWhile(l => l != "##FASTA")
+            .Count(l => !l.StartsWith('#'));
+
+        return new GffConvertResult(text, output.ToString().ToLowerInvariant(), lines);
+    }
+
+    [McpServerTool(Name = "gff_parse", Title = "GFF — Parse", ReadOnly = true)]
+    [Description("Parse GFF3/GTF format content into feature records. Supports GFF3, GTF, and GFF2 formats for gene annotations. Target and Gap attributes are also returned parsed.")]
+    public static GffParseResult GffParse(
+        [Description("GFF/GTF format content to parse")] string content,
+        [Description("Format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto")
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+
+        var gffFormat = ParseGffFormat(format);
+
+        var records = GffParser.Parse(content, gffFormat).ToList();
+        var results = records.Select(ToGffRecordResult).ToList();
 
         return new GffParseResult(results, results.Count);
     }
@@ -852,14 +991,7 @@ public class ParsersTools
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var gffFormat = format.ToLowerInvariant() switch
-        {
-            "gff3" => GffParser.GffFormat.GFF3,
-            "gtf" => GffParser.GffFormat.GTF,
-            "gff2" => GffParser.GffFormat.GFF2,
-            "auto" => GffParser.GffFormat.Auto,
-            _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
-        };
+        var gffFormat = ParseGffFormat(format);
 
         var records = GffParser.Parse(content, gffFormat).ToList();
         var stats = GffParser.CalculateStatistics(records);
@@ -886,14 +1018,7 @@ public class ParsersTools
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var gffFormat = format.ToLowerInvariant() switch
-        {
-            "gff3" => GffParser.GffFormat.GFF3,
-            "gtf" => GffParser.GffFormat.GTF,
-            "gff2" => GffParser.GffFormat.GFF2,
-            "auto" => GffParser.GffFormat.Auto,
-            _ => throw new ArgumentException($"Invalid format: {format}. Use 'gff3', 'gtf', 'gff2', or 'auto'", nameof(format))
-        };
+        var gffFormat = ParseGffFormat(format);
 
         if (regionStart.HasValue != regionEnd.HasValue || (regionStart.HasValue && string.IsNullOrEmpty(seqid)))
             throw new ArgumentException("A region filter needs seqid, regionStart and regionEnd together", nameof(regionStart));
@@ -920,19 +1045,7 @@ public class ParsersTools
         }
 
         var filteredList = filtered.ToList();
-        var results = filteredList.Select(r => new GffRecordResult(
-            r.Seqid,
-            r.Source,
-            r.Type,
-            r.Start,
-            r.End,
-            r.End - r.Start + 1,
-            r.Score,
-            r.Strand.ToString(),
-            r.Phase,
-            r.Attributes.ToDictionary(kv => kv.Key, kv => kv.Value),
-            GffParser.GetGeneName(r)
-        )).ToList();
+        var results = filteredList.Select(ToGffRecordResult).ToList();
 
         return new GffFilterResult(
             results,
@@ -1134,6 +1247,67 @@ public class ParsersTools
             location.IsJoin,
             locationString);
     }
+
+    [McpServerTool(Name = "contig_assemble", Title = "GenBank / EMBL — Assemble CON Record", ReadOnly = true)]
+    [Description("Build the sequence of GenBank CONTIG / EMBL CO records (join of accession.version spans, complement, gaps) from the referenced sequences supplied as FASTA. No network access; a missing or short entry is an error.")]
+    public static ContigAssembleResult ContigAssemble(
+        [Description("GenBank or EMBL flat file content holding CON records")] string content,
+        [Description("FASTA of the referenced entries; each ID is the name used in CONTIG/CO, e.g. 'AB000001.1'")] string referencesFasta,
+        [Description("Flat file format: 'genbank', 'embl', or 'auto' (default)")] string format = "auto",
+        [Description("Number of N written for gap(), which states no length (required only then)")] int? unknownGapLength = null)
+    {
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Content cannot be null or empty", nameof(content));
+        if (string.IsNullOrEmpty(referencesFasta))
+            throw new ArgumentException("Referenced sequences cannot be null or empty", nameof(referencesFasta));
+        if (unknownGapLength is < 0)
+            throw new ArgumentException("unknownGapLength must not be negative", nameof(unknownGapLength));
+
+        var references = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in FastaParser.Parse(referencesFasta, SequenceAlphabet.IupacNucleotide))
+        {
+            if (!references.TryAdd(entry.Id, entry.Sequence))
+                throw new ArgumentException($"Referenced sequence {entry.Id} is given twice.", nameof(referencesFasta));
+        }
+
+        string? Resolve(string accession, int? version) =>
+            references.GetValueOrDefault(version is { } v ? $"{accession}.{v}" : accession);
+
+        bool embl = format.ToLowerInvariant() switch
+        {
+            "genbank" => false,
+            "embl" => true,
+            "auto" => content.TrimStart().StartsWith("ID ", StringComparison.Ordinal),
+            _ => throw new ArgumentException($"Invalid format: {format}. Use 'genbank', 'embl', or 'auto'", nameof(format))
+        };
+
+        List<ContigRecordResult> results;
+        try
+        {
+            results = embl
+                ? EmblParser.Parse(content).Where(r => r.Construct is not null)
+                    .Select(r => EmblParser.AssembleContig(r, Resolve, unknownGapLength))
+                    .Select(r => ToContigResult(r.Accession, r.Sequence, r.Diagnostics))
+                    .ToList()
+                : GenBankParser.Parse(content).Where(r => r.Contig is not null)
+                    .Select(r => GenBankParser.AssembleContig(r, Resolve, unknownGapLength))
+                    .Select(r => ToContigResult(r.Accession, r.Sequence, r.Diagnostics))
+                    .ToList();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+        {
+            throw new ArgumentException(ex.Message, nameof(content), ex);
+        }
+
+        if (results.Count == 0)
+            throw new ArgumentException("No record with a CONTIG / CO line was found.", nameof(content));
+
+        return new ContigAssembleResult(results, results.Count);
+    }
+
+    private static ContigRecordResult ToContigResult(
+        string accession, string sequence, IReadOnlyList<FlatFileDiagnostic> diagnostics) =>
+        new(accession, sequence.Length, sequence, diagnostics.Select(d => d.Message).ToList());
 
     // ========================
     // EMBL Tools
