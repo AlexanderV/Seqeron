@@ -2666,31 +2666,32 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Selects how each bootstrap replicate of the mutational catalog is resampled in
-    /// <see cref="BootstrapExposures"/>. Both schemes are described by Senkin (2021), MSA
-    /// (<i>BMC Bioinformatics</i> 22:540, https://pmc.ncbi.nlm.nih.gov/articles/PMC8567580/), which notes that
-    /// "the conditional distribution of a vector of independent Poisson variables is equivalent to multinomial
-    /// distribution" — the two differ only in whether the total mutational burden N is held fixed.
+    /// <see cref="BootstrapExposures"/>. The schemes differ in whether the total mutational burden N = Σ catalog
+    /// is held fixed and in the per-channel variance. Samplers are ports of NumPy's
+    /// <c>random/src/distributions/distributions.c</c>.
     /// </summary>
     public enum BootstrapResampling
     {
         /// <summary>
-        /// Fixed-N multinomial resample: the observed total N = Σ catalog mutations is redistributed across
-        /// channels with probabilities pₖ = catalogₖ / N, so every replicate has exactly N mutations.
-        /// This is the sigminer <c>sig_fit_bootstrap</c> scheme,
-        /// <c>sample(K, total, replace=TRUE, prob=catalog/sum(catalog))</c>
-        /// (https://github.com/ShixiangWang/sigminer/blob/master/R/sig_fit_bootstrap.R). Default — preserves the
-        /// historical behaviour of <see cref="BootstrapExposures"/> byte-for-byte.
+        /// Default. Fixed-N multinomial resample: N mutations are redistributed across channels with probabilities
+        /// pₖ = catalogₖ / N (sigminer <c>sig_fit_bootstrap</c>,
+        /// <c>sample(K, total, replace=TRUE, prob=catalog/sum(catalog))</c>).
         /// </summary>
         Multinomial = 0,
 
         /// <summary>
-        /// Poisson resample (Senkin 2021, MSA): each channel count is drawn independently as
-        /// Poisson(observedₖ), so "for any given mutation category … the distribution of bootstrapped mutation
-        /// counts follows a Poisson distribution" and "the total mutational burden is no longer fixed". This is
-        /// the Poisson noise variant of the MSA parametric bootstrap, where the variance of each channel equals
-        /// its mean (the observed count).
+        /// Per-channel Poisson resample: channel k is drawn independently as Poisson(catalogₖ), so N is not fixed and
+        /// each channel has variance equal to its mean. This is the Poisson accumulation model that Senkin (2021),
+        /// MSA, assumes for mutation classes; MSA itself samples the <see cref="Binomial"/> scheme.
         /// </summary>
         Poisson = 1,
+
+        /// <summary>
+        /// Independent-binomial resample, the MSA default (Senkin 2021; <c>bin/run_NNLS.py</c>
+        /// <c>bootstrap_method='binomial'</c>: <c>np.random.binomial(N, p)</c>): channel k is drawn independently as
+        /// Binomial(N, catalogₖ / N). N is not fixed; the channel variance is catalogₖ·(1 − pₖ).
+        /// </summary>
+        Binomial = 2,
     }
 
     /// <summary>
@@ -2729,7 +2730,9 @@ public static partial class OncologyAnalyzer
     /// N = Σ catalog mutations from the multinomial distribution with per-channel probabilities
     /// pₖ = catalogₖ / N (fixed total N).</item>
     /// <item><see cref="BootstrapResampling.Poisson"/> — each channel count is drawn independently as
-    /// Poisson(observedₖ); the total burden is no longer fixed (Senkin 2021, MSA Poisson variant).</item>
+    /// Poisson(observedₖ); the total burden is not fixed.</item>
+    /// <item><see cref="BootstrapResampling.Binomial"/> — each channel count is drawn independently as
+    /// Binomial(N, pₖ); the total burden is not fixed (Senkin 2021, MSA default).</item>
     /// </list>
     /// <para>
     /// Sources: Huang X., Wojtowicz D., Przytycka T.M. (2018), <i>Bioinformatics</i> 34(2):330–337 — bootstrap
@@ -2753,8 +2756,8 @@ public static partial class OncologyAnalyzer
     /// <param name="confidence">Two-sided confidence level in (0, 1); default <see cref="DefaultBootstrapConfidence"/>.</param>
     /// <param name="seed">RNG seed for the resampling; fixed value makes results reproducible.</param>
     /// <param name="resampling">
-    /// The bootstrap resampling scheme; <see cref="BootstrapResampling.Multinomial"/> (the historical default,
-    /// fixed N) or <see cref="BootstrapResampling.Poisson"/> (Senkin 2021 Poisson variant).
+    /// The bootstrap resampling scheme: <see cref="BootstrapResampling.Multinomial"/> (default, fixed N),
+    /// <see cref="BootstrapResampling.Poisson"/> or <see cref="BootstrapResampling.Binomial"/>.
     /// </param>
     /// <returns>One <see cref="ExposureConfidenceInterval"/> per signature, in signature order.</returns>
     /// <exception cref="ArgumentNullException">Any argument (or a signature vector) is null.</exception>
@@ -2794,7 +2797,7 @@ public static partial class OncologyAnalyzer
                 nameof(confidence), confidence, "Confidence must be in the open interval (0, 1).");
         }
 
-        if (resampling != BootstrapResampling.Multinomial && resampling != BootstrapResampling.Poisson)
+        if (!Enum.IsDefined(resampling))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(resampling), resampling, "Unrecognised bootstrap resampling scheme.");
@@ -2831,13 +2834,17 @@ public static partial class OncologyAnalyzer
         var resampled = new double[channelCount];
         for (int rep = 0; rep < replicates; rep++)
         {
-            if (resampling == BootstrapResampling.Poisson)
+            switch (resampling)
             {
-                PoissonResample(observed, random, resampled);
-            }
-            else
-            {
-                MultinomialResample(observed, total, random, resampled);
+                case BootstrapResampling.Poisson:
+                    PoissonResample(observed, random, resampled);
+                    break;
+                case BootstrapResampling.Binomial:
+                    BinomialResample(observed, total, random, resampled);
+                    break;
+                default:
+                    MultinomialResample(observed, total, random, resampled);
+                    break;
             }
 
             IReadOnlyList<double> exposures = FitSignatures(resampled, signatures).Exposures;
@@ -2854,9 +2861,9 @@ public static partial class OncologyAnalyzer
         for (int j = 0; j < signatureCount; j++)
         {
             double[] distribution = replicateExposures[j];
-            double mean = Mean(distribution);
-            double lower = Percentile(distribution, lowerProbability);
-            double upper = Percentile(distribution, upperProbability);
+            double mean = distribution.Average();
+            double lower = StatisticsHelper.SampleQuantileType7(distribution, lowerProbability);
+            double upper = StatisticsHelper.SampleQuantileType7(distribution, upperProbability);
             intervals[j] = new ExposureConfidenceInterval(
                 pointEstimate[j], mean, lower, upper, confidence);
         }
@@ -2885,6 +2892,10 @@ public static partial class OncologyAnalyzer
         long remaining = total;
         double remainingProbabilityMass = observed.Sum(); // un-normalized mass; equals N for integer counts.
 
+        // As numpy random_multinomial, the last category takes what is left, so rounding of fractional weights
+        // cannot lose draws.
+        int lastPositive = Array.FindLastIndex(observed, w => w > 0.0);
+
         for (int k = 0; k < channelCount && remaining > 0; k++)
         {
             double weight = observed[k];
@@ -2892,7 +2903,7 @@ public static partial class OncologyAnalyzer
             {
                 // Conditional probability of falling in channel k among the not-yet-assigned channels.
                 double p = remainingProbabilityMass > 0.0 ? weight / remainingProbabilityMass : 0.0;
-                if (p >= 1.0)
+                if (k == lastPositive || p >= 1.0)
                 {
                     // Last channel with any mass: it takes all remaining draws.
                     destination[k] = remaining;
@@ -2911,56 +2922,94 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Draws one Poisson resample of the catalog: each channel k is independently assigned
-    /// Poisson(observedₖ) mutations, written into <paramref name="destination"/>. Implements the Senkin (2021)
-    /// MSA Poisson-noise variant — "for any given mutation category … the distribution of bootstrapped mutation
-    /// counts follows a Poisson distribution" with mean equal to the observed count (variance = mean) — so the
-    /// total mutational burden is not fixed across replicates. Source: Senkin S. (2021), MSA,
-    /// <i>BMC Bioinformatics</i> 22:540 (https://pmc.ncbi.nlm.nih.gov/articles/PMC8567580/). A channel whose
-    /// observed count is 0 has mean 0 and therefore always resamples to 0.
+    /// Draws one Poisson resample of the catalog: each channel k is independently assigned Poisson(observedₖ)
+    /// mutations. A channel with observed count 0 always resamples to 0.
     /// </summary>
     private static void PoissonResample(double[] observed, Random random, double[] destination)
     {
-        int channelCount = observed.Length;
-        for (int k = 0; k < channelCount; k++)
+        for (int k = 0; k < observed.Length; k++)
         {
             destination[k] = SamplePoisson(observed[k], random);
         }
     }
 
     /// <summary>
-    /// Samples a Poisson(lambda) variate by Knuth's multiplication-of-uniforms algorithm: draw uniforms until
-    /// their running product falls below e^(−lambda); the number of draws minus one is the variate. Source:
-    /// Knuth D.E., <i>The Art of Computer Programming</i>, Vol. 2 (Seminumerical Algorithms), §3.4.1 — the
-    /// standard exact algorithm for generating Poisson deviates. lambda ≤ 0 returns 0 (degenerate mean-0 case).
+    /// Draws one independent-binomial resample of the catalog (MSA <c>np.random.binomial(N, p)</c>): channel k is
+    /// assigned Binomial(N, observedₖ / N) mutations. When N = 0 the resample is all zeros.
     /// </summary>
-    private static long SamplePoisson(double lambda, Random random)
+    private static void BinomialResample(double[] observed, long total, Random random, double[] destination)
+    {
+        for (int k = 0; k < observed.Length; k++)
+        {
+            destination[k] = total == 0 ? 0 : SampleBinomial(total, observed[k] / total, random);
+        }
+    }
+
+    /// <summary>
+    /// Samples a Poisson(lambda) variate as NumPy <c>random_poisson</c>: the multiplication-of-uniforms method
+    /// (Knuth, TAOCP Vol. 2, §3.4.1) for lambda &lt; 10 and Hörmann's transformed rejection PTRS
+    /// (<i>Insurance: Mathematics and Economics</i> 12, 1993, 39–45) for lambda ≥ 10. The multiplication method
+    /// alone cannot be used for large means: e^(−lambda) underflows to 0 near lambda = 745 and the variate
+    /// saturates there. lambda ≤ 0 returns 0.
+    /// </summary>
+    internal static long SamplePoisson(double lambda, Random random)
     {
         if (lambda <= 0.0)
         {
             return 0;
         }
 
-        double limit = Math.Exp(-lambda);
-        long count = 0;
-        double product = random.NextDouble();
-        while (product > limit)
+        if (lambda < 10.0)
         {
-            count++;
-            product *= random.NextDouble();
+            double limit = Math.Exp(-lambda);
+            long count = 0;
+            double product = random.NextDouble();
+            while (product > limit)
+            {
+                count++;
+                product *= random.NextDouble();
+            }
+
+            return count;
         }
 
-        return count;
+        double b = 0.931 + (2.53 * Math.Sqrt(lambda));
+        double a = -0.059 + (0.02483 * b);
+        double inverseAlpha = 1.1239 + (1.1328 / (b - 3.4));
+        double vr = 0.9277 - (3.6224 / (b - 2));
+
+        while (true)
+        {
+            double u = random.NextDouble() - 0.5;
+            double v = random.NextDouble();
+            double us = 0.5 - Math.Abs(u);
+            long k = (long)Math.Floor((((2 * a / us) + b) * u) + lambda + 0.43);
+            if (us >= 0.07 && v <= vr)
+            {
+                return k;
+            }
+
+            if (k < 0 || (us < 0.013 && v > us))
+            {
+                continue;
+            }
+
+            if (Math.Log(v) + Math.Log(inverseAlpha) - Math.Log((a / (us * us)) + b)
+                <= StatisticsHelper.LogPoissonRangeProbability(k, k, lambda))
+            {
+                return k;
+            }
+        }
     }
 
     /// <summary>
-    /// Samples a Binomial(n, p) variate by summing n independent Bernoulli(p) trials. Exact for the
-    /// per-channel sample sizes encountered in mutational catalogs. Source: standard definition of the
-    /// Binomial distribution as the number of successes in n independent Bernoulli(p) trials.
+    /// Samples a Binomial(n, p) variate as NumPy <c>random_binomial</c>: inversion when n·min(p, 1 − p) ≤ 30,
+    /// otherwise the BTPE rejection algorithm (Kachitvichyanukul &amp; Schmeiser, <i>CACM</i> 31, 1988, 216–222).
+    /// The expected cost does not grow with n.
     /// </summary>
-    private static long SampleBinomial(long n, double p, Random random)
+    internal static long SampleBinomial(long n, double p, Random random)
     {
-        if (p <= 0.0)
+        if (n == 0 || p <= 0.0)
         {
             return 0;
         }
@@ -2970,60 +3019,174 @@ public static partial class OncologyAnalyzer
             return n;
         }
 
-        long successes = 0;
-        for (long i = 0; i < n; i++)
+        double r = p <= 0.5 ? p : 1.0 - p;
+        long y = r * n <= 30.0 ? SampleBinomialInversion(n, r, random) : SampleBinomialBtpe(n, r, random);
+        return p <= 0.5 ? y : n - y;
+    }
+
+    /// <summary>NumPy <c>random_binomial_inversion</c> (p ≤ 0.5, n·p ≤ 30): sequential search of the CDF.</summary>
+    private static long SampleBinomialInversion(long n, double p, Random random)
+    {
+        double q = 1.0 - p;
+        double qn = Math.Exp(n * StatisticsHelper.Log1P(-p));
+        double np = n * p;
+        long bound = (long)Math.Min(n, np + (10.0 * Math.Sqrt((np * q) + 1)));
+
+        long x = 0;
+        double px = qn;
+        double u = random.NextDouble();
+        while (u > px)
         {
-            if (random.NextDouble() < p)
+            x++;
+            if (x > bound)
             {
-                successes++;
+                x = 0;
+                px = qn;
+                u = random.NextDouble();
+            }
+            else
+            {
+                u -= px;
+                px = ((n - x + 1) * p * px) / (x * q);
             }
         }
 
-        return successes;
-    }
-
-    /// <summary>Arithmetic mean of a non-empty array.</summary>
-    private static double Mean(double[] values)
-    {
-        double sum = 0.0;
-        foreach (double value in values)
-        {
-            sum += value;
-        }
-
-        return sum / values.Length;
+        return x;
     }
 
     /// <summary>
-    /// Computes the empirical percentile (quantile) of <paramref name="values"/> at probability
-    /// <paramref name="probability"/> ∈ [0, 1] using linear interpolation between order statistics on the
-    /// 0-based rank h = probability·(n − 1) (the "linear interpolation of the modes for the order statistics"
-    /// /R type-7 / NumPy default convention): result = x₍⌊h⌋₎ + (h − ⌊h⌋)·(x₍⌊h⌋₊₁₎ − x₍⌊h⌋₎) over the sorted
-    /// values. Source: Hyndman R.J. &amp; Fan Y. (1996), <i>The American Statistician</i> 50(4):361–365
-    /// (sample-quantile type 7); used to realise the Efron (1979) percentile bootstrap interval.
+    /// NumPy <c>random_binomial_btpe</c> for r ≤ 0.5 and n·r &gt; 30: triangle / parallelogram / exponential-tail
+    /// envelope (steps 10–40) with squeeze and Stirling-corrected acceptance tests (steps 50–52).
     /// </summary>
-    private static double Percentile(double[] values, double probability)
+    private static long SampleBinomialBtpe(long n, double r, Random random)
     {
-        int n = values.Length;
-        if (n == 1)
+        double q = 1.0 - r;
+        double fm = (n * r) + r;
+        long m = (long)Math.Floor(fm);
+        double p1 = Math.Floor((2.195 * Math.Sqrt(n * r * q)) - (4.6 * q)) + 0.5;
+        double xm = m + 0.5;
+        double xl = xm - p1;
+        double xr = xm + p1;
+        double c = 0.134 + (20.5 / (15.3 + m));
+        double a = (fm - xl) / (fm - (xl * r));
+        double laml = a * (1.0 + (a / 2.0));
+        a = (xr - fm) / (xr * q);
+        double lamr = a * (1.0 + (a / 2.0));
+        double p2 = p1 * (1.0 + (2.0 * c));
+        double p3 = p2 + (c / laml);
+        double p4 = p3 + (c / lamr);
+        double nrq = n * r * q;
+
+        while (true)
         {
-            return values[0];
+            double u = random.NextDouble() * p4;
+            double v = random.NextDouble();
+            long y;
+            if (u <= p1)
+            {
+                return (long)Math.Floor(xm - (p1 * v) + u); // triangular region: immediate accept
+            }
+
+            if (u <= p2)
+            {
+                double x = xl + ((u - p1) / c);
+                v = (v * c) + 1.0 - (Math.Abs(m - x + 0.5) / p1);
+                if (v > 1.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(x);
+            }
+            else if (u <= p3)
+            {
+                if (v == 0.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(xl + (Math.Log(v) / laml));
+                if (y < 0)
+                {
+                    continue;
+                }
+
+                v = v * (u - p2) * laml;
+            }
+            else
+            {
+                if (v == 0.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(xr - (Math.Log(v) / lamr));
+                if (y > n)
+                {
+                    continue;
+                }
+
+                v = v * (u - p3) * lamr;
+            }
+
+            long k = Math.Abs(y - m);
+            if (k <= 20 || k >= (nrq / 2.0) - 1)
+            {
+                // Explicit evaluation of f(y)/f(m).
+                double s = r / q;
+                double g = s * (n + 1);
+                double f = 1.0;
+                for (long i = m + 1; i <= y; i++)
+                {
+                    f *= (g / i) - s;
+                }
+
+                for (long i = y + 1; i <= m; i++)
+                {
+                    f /= (g / i) - s;
+                }
+
+                if (v <= f)
+                {
+                    return y;
+                }
+
+                continue;
+            }
+
+            double rho = (k / nrq) * ((((k * ((k / 3.0) + 0.625)) + 0.16666666666666666) / nrq) + 0.5);
+            double t = -(double)k * k / (2 * nrq);
+            double logV = Math.Log(v);
+            if (logV < t - rho)
+            {
+                return y;
+            }
+
+            if (logV > t + rho)
+            {
+                continue;
+            }
+
+            double x1 = y + 1.0;
+            double f1 = m + 1.0;
+            double z = n + 1.0 - m;
+            double w = n - y + 1.0;
+            double bound = (xm * Math.Log(f1 / x1))
+                + ((n - m + 0.5) * Math.Log(z / w))
+                + ((y - m) * Math.Log(w * r / (x1 * q)))
+                + BtpeStirlingCorrection(f1) + BtpeStirlingCorrection(z)
+                - BtpeStirlingCorrection(x1) - BtpeStirlingCorrection(w); // signs as NumPy (corrects the 1988 paper)
+            if (logV <= bound)
+            {
+                return y;
+            }
         }
+    }
 
-        var sorted = (double[])values.Clone();
-        Array.Sort(sorted);
-
-        double rank = probability * (n - 1);
-        int lowerIndex = (int)Math.Floor(rank);
-        int upperIndex = (int)Math.Ceiling(rank);
-        double fraction = rank - lowerIndex;
-
-        if (lowerIndex == upperIndex)
-        {
-            return sorted[lowerIndex];
-        }
-
-        return sorted[lowerIndex] + fraction * (sorted[upperIndex] - sorted[lowerIndex]);
+    private static double BtpeStirlingCorrection(double x)
+    {
+        double x2 = x * x;
+        return (13860.0 - ((462.0 - ((132.0 - ((99.0 - (140.0 / x2)) / x2)) / x2)) / x2)) / x / 166320.0;
     }
 
     #endregion
