@@ -2,7 +2,7 @@
 
 MCP server — **FASTA/FASTQ/GenBank/EMBL/GFF/BED/VCF parsing, conversion and quality utilities.**
 
-Exposes **47 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **56 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/parsers/`](../../../../docs/mcp/tools/parsers). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,14 +15,17 @@ dotnet run --project Seqeron.Mcp.Parsers
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Parsers"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (47)
+## Tools (56)
 
 | Tool | Description |
 |------|-------------|
+| `bcf_read` | Read a BCF 2.2 file (BGZF, gzip or uncompressed) into the records vcf_parse would give for its VCF text, with FORMAT and sample values. |
 | `bed_filter` | Filter BED records by chromosome, region, strand, length, or score. |
 | `bed_intersect` | Find intersecting regions between two BED datasets. |
 | `bed_merge` | Merge overlapping BED records into single intervals. |
 | `bed_parse` | Parse BED format content into genomic region records. |
+| `bigbed_read` | Read a bigBed file: header, chromosomes, autoSql and items (0-based, half-open), either all or those overlapping a region, as bigBedToBed -chrom -start -end. |
+| `clustal_parse` | Parse a Clustal alignment (Biopython 'clustal'): CLUSTAL-compatible header, blocks of 'name sequence [count]' lines; residues are kept as written. |
 | `contig_assemble` | Build the sequence of GenBank CONTIG / EMBL CO records from supplied referenced sequences. |
 | `embl_features` | Extract features from EMBL records by feature type (gene, CDS, mRNA, etc.). |
 | `embl_parse` | Parse EMBL flat file format into structured records. |
@@ -53,6 +56,11 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `gff_filter` | Filter GFF/GTF records by feature type, sequence ID, or genomic region. |
 | `gff_parse` | Parse GFF3/GTF format content into feature records. |
 | `gff_statistics` | Calculate statistics for GFF/GTF annotations. |
+| `phylip_parse` | Parse a PHYLIP alignment (Biopython 'phylip', 'phylip-sequential', 'phylip-relaxed' layouts). |
+| `phylip_write` | Write aligned sequences to a PHYLIP file as Biopython's writers do. |
+| `sam_parse` | Parse SAM text (SAMv1): header lines, @SQ reference dictionary, and alignment records with all 11 mandatory fields and optional TAG:TYPE:VALUE fields. |
+| `sam_write` | Validate SAM text (SAMv1) and write header and alignment records to a file (LF line ends). |
+| `tabix_query` | Lines of a BGZF-compressed, tabix/CSI-indexed tab-delimited file (BED, GFF, SAM, VCF or generic) that overlap a region, as tabix file seq:start-end (1-based, inclusive, whatever the file's own convention), with the header lines and indexed sequence names. |
 | `vcf_classify` | Classify variant type for a VCF record. |
 | `vcf_filter` | Filter VCF variants by type, quality, chromosome, or PASS status. |
 | `vcf_has_flag` | Check if a VCF INFO field flag is present. |
@@ -62,6 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `vcf_is_indel` | Check if a variant is an indel (insertion or deletion). |
 | `vcf_is_snp` | Check if a variant is a SNP (Single Nucleotide Polymorphism). |
 | `vcf_parse` | Parse VCF (Variant Call Format) content into variant records. |
+| `vcf_query_region` | Records of a BGZF-compressed VCF (.tbi/.csi) or BCF (.csi) file that overlap a region, as bcftools view -r chrom:start-end (1-based, inclusive). |
 | `vcf_statistics` | Calculate statistics for VCF variants. |
 | `vcf_validate` | Check VCF data lines against VCF 4.3. |
 | `vcf_variant_length` | Get the length difference of a variant (absolute difference between ref and alt lengths). |

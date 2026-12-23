@@ -79,6 +79,12 @@ public record VcfRecordResult(
 {
     /// <summary>INFO values split and percent-decoded ('.' as null); only when requested.</summary>
     public Dictionary<string, List<string?>>? InfoValues { get; init; }
+
+    /// <summary>FORMAT keys; only the BCF / indexed VCF file tools fill it.</summary>
+    public List<string>? Format { get; init; }
+
+    /// <summary>One FORMAT key/value map per sample; only the BCF / indexed VCF file tools fill it.</summary>
+    public List<Dictionary<string, string>>? Samples { get; init; }
 }
 public record VcfDiagnosticResult(int Line, string Kind, string Field, int? SampleIndex, bool RejectedByHtslib, string Message);
 public record VcfValidateResult(bool Valid, int Count, List<VcfDiagnosticResult> Diagnostics);
@@ -291,3 +297,58 @@ public record EmblStatisticsResult(
     List<string> Divisions,
     int GeneCount,
     int CdsCount);
+
+// SAM / PHYLIP / Clustal
+public record SamHeaderLineResult(string RecordType, Dictionary<string, string> Fields, string? Comment);
+public record SamReferenceResult(string Name, int Length);
+public record SamTagResult(string Name, string Type, string Value);
+public record SamRecordResult(
+    string ReadName,
+    int Flag,
+    string ReferenceName,
+    int Position,
+    int MappingQuality,
+    string Cigar,
+    string MateReferenceName,
+    int MatePosition,
+    int TemplateLength,
+    string Sequence,
+    string Quality,
+    List<SamTagResult> Tags);
+public record SamParseResult(
+    List<SamHeaderLineResult> Header,
+    List<SamReferenceResult> References,
+    List<SamRecordResult> Records,
+    int Count,
+    bool Truncated);
+public record SamWriteResult(string FilePath, int HeaderLinesWritten, int RecordsWritten);
+public record AlignmentEntryInput(string Name, string Sequence);
+public record AlignmentEntryResult(string Name, string Sequence, int Length);
+public record AlignmentParseResult(List<AlignmentEntryResult> Entries, int Count);
+public record PhylipWriteResult(string FilePath, int SequencesWritten, int AlignmentLength);
+
+// bigBed / BCF / indexed VCF / tabix
+public record BigBedChromosomeResult(string Name, long Size);
+public record BigBedItemResult(string Chrom, long Start, long End, List<string> Rest);
+public record BigBedReadResult(
+    int Version,
+    int FieldCount,
+    int DefinedFieldCount,
+    long ItemCount,
+    string? AutoSql,
+    List<BigBedChromosomeResult> Chromosomes,
+    List<BigBedItemResult> Items,
+    int Count,
+    bool Truncated);
+public record VcfFileResult(
+    string FileFormat,
+    List<string> SampleNames,
+    List<VcfRecordResult> Records,
+    int Count,
+    bool Truncated);
+public record TabixQueryResult(
+    List<string> SequenceNames,
+    List<string> HeaderLines,
+    List<string> Lines,
+    int Count,
+    bool Truncated);

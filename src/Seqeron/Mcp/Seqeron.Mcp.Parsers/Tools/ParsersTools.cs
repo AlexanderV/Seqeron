@@ -4,7 +4,7 @@ using ModelContextProtocol.Server;
 namespace Seqeron.Mcp.Parsers.Tools;
 
 [McpServerToolType]
-public class ParsersTools
+public partial class ParsersTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private ParsersTools() { }
@@ -14,20 +14,34 @@ public class ParsersTools
     // ========================
 
     [McpServerTool(Name = "fasta_parse", Title = "FASTA — Parse", ReadOnly = true)]
-    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython).")]
+    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython). Default: DNA (A/C/G/T) only, upper-cased, ';' lines are comments.")]
     public static FastaParseResult FastaParse(
-        [Description("FASTA format content to parse")] string content)
+        [Description("FASTA format content to parse")] string content,
+        [Description("Alphabet the sequences are validated against: 'dna' (A/C/G/T, default), 'rna' (A/C/G/U), 'nucleotide' (IUPAC codes, U and '-'), 'protein', or 'any' (no check)")] string alphabet = "dna",
+        [Description("Keep sequence letters as written (soft-masking survives); default false: upper-cased")] bool preserveCase = false,
+        [Description("Also accept a ';' title line for the first record (legacy Pearson FASTA, fasta36); default false")] bool legacySemicolonTitle = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var entries = FastaParser.Parse(content).ToList();
-        var results = entries.Select(e => new FastaEntryResult(
-            e.Id,
-            e.Description,
-            e.Sequence.Sequence,
-            e.Sequence.Length
-        )).ToList();
+        var options = new FastaReadOptions
+        {
+            Alphabet = alphabet?.ToLowerInvariant() switch
+            {
+                "dna" => SequenceAlphabet.StrictDna,
+                "rna" => SequenceAlphabet.Rna,
+                "nucleotide" => SequenceAlphabet.IupacNucleotide,
+                "protein" => SequenceAlphabet.Protein,
+                "any" => SequenceAlphabet.Any,
+                _ => throw new ArgumentException($"Invalid alphabet: {alphabet}. Use 'dna', 'rna', 'nucleotide', 'protein', or 'any'", nameof(alphabet))
+            },
+            PreserveCase = preserveCase,
+            LegacySemicolonTitle = legacySemicolonTitle
+        };
+
+        var results = FastaParser.Parse(content, options)
+            .Select(e => new FastaEntryResult(e.Id, e.Description, e.Sequence, e.Sequence.Length))
+            .ToList();
 
         return new FastaParseResult(results, results.Count);
     }
@@ -551,6 +565,17 @@ public class ParsersTools
     // VCF Tools
     // ========================
 
+    private static VcfRecordResult ToVcfRecordResult(VcfParser.VcfRecord r) => new(
+        r.Chrom,
+        r.Pos,
+        r.Id,
+        r.Ref,
+        r.Alt.ToList(),
+        r.Qual,
+        r.Filter.ToList(),
+        r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
+        VcfParser.ClassifyVariant(r).ToString());
+
     [McpServerTool(Name = "vcf_parse", Title = "VCF — Parse", ReadOnly = true)]
     [Description("Parse VCF (Variant Call Format) content into variant records. Returns chromosome, position, reference/alternate alleles, quality, and filter status.")]
     public static VcfParseResult VcfParse(
@@ -561,16 +586,7 @@ public class ParsersTools
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
         var records = VcfParser.Parse(content).ToList();
-        var results = records.Select(r => new VcfRecordResult(
-            r.Chrom,
-            r.Pos,
-            r.Id,
-            r.Ref,
-            r.Alt.ToList(),
-            r.Qual,
-            r.Filter.ToList(),
-            r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
-            VcfParser.ClassifyVariant(r).ToString())
+        var results = records.Select(r => ToVcfRecordResult(r) with
         {
             InfoValues = decodeValues
                 ? r.Info.Keys.ToDictionary(k => k, k => VcfParser.GetInfoValues(r, k)!.ToList())
@@ -685,17 +701,7 @@ public class ParsersTools
         }
 
         var filteredList = filtered.ToList();
-        var results = filteredList.Select(r => new VcfRecordResult(
-            r.Chrom,
-            r.Pos,
-            r.Id,
-            r.Ref,
-            r.Alt.ToList(),
-            r.Qual,
-            r.Filter.ToList(),
-            r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
-            VcfParser.ClassifyVariant(r).ToString()
-        )).ToList();
+        var results = filteredList.Select(ToVcfRecordResult).ToList();
 
         return new VcfFilterResult(
             results,

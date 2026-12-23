@@ -16,10 +16,13 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
 
     protected override string[] ExpectedToolNames { get; } =
     {
+        "bcf_read",
         "bed_filter",
         "bed_intersect",
         "bed_merge",
         "bed_parse",
+        "bigbed_read",
+        "clustal_parse",
         "contig_assemble",
         "embl_features",
         "embl_parse",
@@ -50,6 +53,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "gff_filter",
         "gff_parse",
         "gff_statistics",
+        "phylip_parse",
+        "phylip_write",
+        "sam_parse",
+        "sam_write",
+        "tabix_query",
         "vcf_classify",
         "vcf_filter",
         "vcf_has_flag",
@@ -59,6 +67,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "vcf_is_indel",
         "vcf_is_snp",
         "vcf_parse",
+        "vcf_query_region",
         "vcf_statistics",
         "vcf_validate",
         "vcf_variant_length",

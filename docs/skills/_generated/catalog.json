@@ -3675,6 +3675,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/ProbeDesigner.cs#L2155"
   },
   {
+    "tool": "bcf_read",
+    "server": "Parsers",
+    "methodId": "BcfReader.ReadRecords",
+    "docPath": "docs/mcp/tools/parsers/bcf_read.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BcfReader.cs#L18"
+  },
+  {
     "tool": "bed_filter",
     "server": "Parsers",
     "methodId": "BedParser.FilterBy*",
@@ -3701,6 +3708,20 @@
     "methodId": "BedParser.Parse",
     "docPath": "docs/mcp/tools/parsers/bed_parse.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BedParser.cs#L102"
+  },
+  {
+    "tool": "bigbed_read",
+    "server": "Parsers",
+    "methodId": "BigBedReader.Query",
+    "docPath": "docs/mcp/tools/parsers/bigbed_read.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs#L30"
+  },
+  {
+    "tool": "clustal_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ParseClustal",
+    "docPath": "docs/mcp/tools/parsers/clustal_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L283"
   },
   {
     "tool": "contig_assemble",
@@ -3913,6 +3934,41 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L867"
   },
   {
+    "tool": "phylip_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ParsePhylip",
+    "docPath": "docs/mcp/tools/parsers/phylip_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L46"
+  },
+  {
+    "tool": "phylip_write",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ToPhylip",
+    "docPath": "docs/mcp/tools/parsers/phylip_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L178"
+  },
+  {
+    "tool": "sam_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ReadSam",
+    "docPath": "docs/mcp/tools/parsers/sam_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197"
+  },
+  {
+    "tool": "sam_write",
+    "server": "Parsers",
+    "methodId": "SequenceIO.WriteSam",
+    "docPath": "docs/mcp/tools/parsers/sam_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392"
+  },
+  {
+    "tool": "tabix_query",
+    "server": "Parsers",
+    "methodId": "TabixReader.Query",
+    "docPath": "docs/mcp/tools/parsers/tabix_query.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/TabixReader.cs#L10"
+  },
+  {
     "tool": "vcf_classify",
     "server": "Parsers",
     "methodId": "VcfParser.ClassifyVariant",
@@ -3974,6 +4030,13 @@
     "methodId": "VcfParser.Parse",
     "docPath": "docs/mcp/tools/parsers/vcf_parse.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L135"
+  },
+  {
+    "tool": "vcf_query_region",
+    "server": "Parsers",
+    "methodId": "IndexedVcfReader.Query",
+    "docPath": "docs/mcp/tools/parsers/vcf_query_region.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedVcfReader.cs#L12"
   },
   {
     "tool": "vcf_statistics",
