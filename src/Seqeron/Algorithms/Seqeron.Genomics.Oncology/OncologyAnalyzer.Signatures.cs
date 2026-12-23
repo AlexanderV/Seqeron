@@ -3212,7 +3212,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public enum MutationalProcess
     {
-        /// <summary>Signature label not mapped to any recognized COSMIC aetiology.</summary>
+        /// <summary>Signature label not mapped to any recognized COSMIC aetiology ("Unknown" proposed aetiology).</summary>
         Unknown = 0,
 
         /// <summary>
@@ -3227,44 +3227,136 @@ public static partial class OncologyAnalyzer
         /// </summary>
         Apobec,
 
-        /// <summary>Tobacco smoking. COSMIC SBS4 ("Tobacco smoking").</summary>
+        /// <summary>Tobacco smoking. COSMIC SBS4, SBS92, SBS100, SBS109 ("Tobacco smoking").</summary>
         TobaccoSmoking,
 
-        /// <summary>Ultraviolet light exposure. COSMIC SBS7a/7b/7c/7d ("Ultraviolet light exposure").</summary>
+        /// <summary>
+        /// Ultraviolet light exposure. COSMIC SBS7a/7b/7c/7d ("Ultraviolet light exposure") and SBS38
+        /// ("Indirect effect of ultraviolet light").
+        /// </summary>
         UltravioletLight,
 
         /// <summary>
-        /// Defective DNA mismatch repair. COSMIC SBS6, SBS15, SBS26 ("Defective DNA mismatch repair") and
+        /// Defective DNA mismatch repair. COSMIC SBS6, SBS15, SBS21, SBS26, SBS44 ("Defective DNA mismatch
+        /// repair"), SBS14 ("Concurrent polymerase epsilon mutation and defective DNA mismatch repair") and
         /// SBS20 ("Concurrent POLD1 mutations and defective DNA mismatch repair").
         /// </summary>
         MismatchRepairDeficiency,
+
+        // ---- Values below were appended (existing numeric values unchanged; ties order by enum value). ----
+
+        /// <summary>Defective homologous-recombination DNA damage repair. COSMIC SBS3.</summary>
+        HomologousRecombinationDeficiency,
+
+        /// <summary>
+        /// Polymerase proofreading (exonuclease-domain) defects. COSMIC SBS10a/10b ("Polymerase epsilon
+        /// exonuclease domain mutations") and SBS10c/10d ("Defective POLD1 proofreading").
+        /// </summary>
+        PolymeraseProofreadingDeficiency,
+
+        /// <summary>Polymerase eta somatic hypermutation activity. COSMIC SBS9.</summary>
+        PolymeraseEtaHypermutation,
+
+        /// <summary>Damage by reactive oxygen species. COSMIC SBS18.</summary>
+        ReactiveOxygenSpecies,
+
+        /// <summary>
+        /// Activation-induced cytidine deaminase (AID). COSMIC SBS84 ("Activity of activation-induced cytidine
+        /// deaminase (AID)") and SBS85 ("Indirect effects of activation-induced cytidine deaminase (AID)").
+        /// </summary>
+        ActivationInducedDeaminase,
+
+        /// <summary>
+        /// Defective DNA base-excision repair. COSMIC SBS30 (NTHL1 mutations) and SBS36 (MUTYH mutations).
+        /// </summary>
+        BaseExcisionRepairDeficiency,
+
+        /// <summary>Temozolomide treatment. COSMIC SBS11.</summary>
+        TemozolomideTreatment,
+
+        /// <summary>Platinum chemotherapy treatment. COSMIC SBS31 and SBS35.</summary>
+        PlatinumChemotherapy,
+
+        /// <summary>
+        /// Thiopurine-class treatment. COSMIC SBS32 ("Azathioprine treatment") and SBS87 ("Thiopurine
+        /// chemotherapy treatment").
+        /// </summary>
+        ThiopurineTreatment,
+
+        /// <summary>
+        /// Other chemotherapy / drug exposure. COSMIC SBS25 ("Chemotherapy treatment"), SBS86 ("Unknown
+        /// chemotherapy treatment"), SBS90 ("Duocarmycin exposure"), SBS99 ("Melphalan exposure") and SBS113
+        /// ("Ganciclovir exposure").
+        /// </summary>
+        OtherChemotherapyOrDrugExposure,
+
+        /// <summary>Aristolochic acid exposure. COSMIC SBS22a/22b/22c.</summary>
+        AristolochicAcid,
+
+        /// <summary>Aflatoxin exposure. COSMIC SBS24.</summary>
+        Aflatoxin,
+
+        /// <summary>Tobacco chewing. COSMIC SBS29.</summary>
+        TobaccoChewing,
+
+        /// <summary>Haloalkane exposure. COSMIC SBS42.</summary>
+        Haloalkane,
+
+        /// <summary>Colibactin exposure (E. coli carrying the pks island). COSMIC SBS88.</summary>
+        Colibactin,
+
+        /// <summary>
+        /// Possible sequencing artefact. COSMIC "Artefact" signatures SBS27, SBS43, SBS45–SBS60, SBS95.
+        /// </summary>
+        SequencingArtefact,
     }
 
     /// <summary>
-    /// COSMIC SBS signature label → mutational process map, taken verbatim from the COSMIC SBS catalogue
-    /// proposed-aetiology strings (https://cancer.sanger.ac.uk/signatures/sbs/; Alexandrov et al. 2020).
-    /// Only the five canonical processes named for ONCO-SIG-004 are mapped: Aging (SBS1, SBS5),
-    /// APOBEC (SBS2, SBS13), Tobacco smoking (SBS4), UV (SBS7a–d), MMR deficiency (SBS6, SBS15, SBS20, SBS26).
-    /// Labels are matched case-insensitively. Signatures outside this map resolve to
-    /// <see cref="MutationalProcess.Unknown"/>.
+    /// COSMIC SBS signature label → mutational process map, from the COSMIC v3.6 SBS catalogue
+    /// "Proposed Aetiology" strings (https://cancer.sanger.ac.uk/signatures/sbs/, opened 2026-12-23; Alexandrov
+    /// et al. 2020). Every COSMIC SBS signature whose proposed aetiology is not "Unknown" is mapped; signatures
+    /// whose aetiology is "Unknown" (SBS8, 12, 16, 17a/b, 19, 23, 28, 33, 34, 37, 39, 40a–c, 41, 89, 91, 93, 94,
+    /// 96–98, 101–108, 110–112) resolve to <see cref="MutationalProcess.Unknown"/>. Labels are matched
+    /// case-insensitively.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, MutationalProcess> SbsToProcess =
-        new Dictionary<string, MutationalProcess>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, MutationalProcess> SbsToProcess = BuildSbsToProcess();
+
+    private static IReadOnlyDictionary<string, MutationalProcess> BuildSbsToProcess()
+    {
+        var map = new Dictionary<string, MutationalProcess>(StringComparer.OrdinalIgnoreCase);
+        void Add(MutationalProcess process, params string[] labels)
         {
-            ["SBS1"] = MutationalProcess.Aging,
-            ["SBS5"] = MutationalProcess.Aging,
-            ["SBS2"] = MutationalProcess.Apobec,
-            ["SBS13"] = MutationalProcess.Apobec,
-            ["SBS4"] = MutationalProcess.TobaccoSmoking,
-            ["SBS7a"] = MutationalProcess.UltravioletLight,
-            ["SBS7b"] = MutationalProcess.UltravioletLight,
-            ["SBS7c"] = MutationalProcess.UltravioletLight,
-            ["SBS7d"] = MutationalProcess.UltravioletLight,
-            ["SBS6"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS15"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS20"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS26"] = MutationalProcess.MismatchRepairDeficiency,
-        };
+            foreach (string label in labels)
+            {
+                map[label] = process;
+            }
+        }
+
+        Add(MutationalProcess.Aging, "SBS1", "SBS5");
+        Add(MutationalProcess.Apobec, "SBS2", "SBS13");
+        Add(MutationalProcess.TobaccoSmoking, "SBS4", "SBS92", "SBS100", "SBS109");
+        Add(MutationalProcess.UltravioletLight, "SBS7a", "SBS7b", "SBS7c", "SBS7d", "SBS38");
+        Add(MutationalProcess.MismatchRepairDeficiency, "SBS6", "SBS14", "SBS15", "SBS20", "SBS21", "SBS26", "SBS44");
+        Add(MutationalProcess.HomologousRecombinationDeficiency, "SBS3");
+        Add(MutationalProcess.PolymeraseProofreadingDeficiency, "SBS10a", "SBS10b", "SBS10c", "SBS10d");
+        Add(MutationalProcess.PolymeraseEtaHypermutation, "SBS9");
+        Add(MutationalProcess.ReactiveOxygenSpecies, "SBS18");
+        Add(MutationalProcess.ActivationInducedDeaminase, "SBS84", "SBS85");
+        Add(MutationalProcess.BaseExcisionRepairDeficiency, "SBS30", "SBS36");
+        Add(MutationalProcess.TemozolomideTreatment, "SBS11");
+        Add(MutationalProcess.PlatinumChemotherapy, "SBS31", "SBS35");
+        Add(MutationalProcess.ThiopurineTreatment, "SBS32", "SBS87");
+        Add(MutationalProcess.OtherChemotherapyOrDrugExposure, "SBS25", "SBS86", "SBS90", "SBS99", "SBS113");
+        Add(MutationalProcess.AristolochicAcid, "SBS22a", "SBS22b", "SBS22c");
+        Add(MutationalProcess.Aflatoxin, "SBS24");
+        Add(MutationalProcess.TobaccoChewing, "SBS29");
+        Add(MutationalProcess.Haloalkane, "SBS42");
+        Add(MutationalProcess.Colibactin, "SBS88");
+        Add(MutationalProcess.SequencingArtefact,
+            "SBS27", "SBS43", "SBS45", "SBS46", "SBS47", "SBS48", "SBS49", "SBS50", "SBS51", "SBS52", "SBS53",
+            "SBS54", "SBS55", "SBS56", "SBS57", "SBS58", "SBS59", "SBS60", "SBS95");
+        return map;
+    }
 
     /// <summary>
     /// Resolves a COSMIC SBS signature label (e.g. <c>"SBS2"</c>, <c>"SBS7a"</c>) to its mutational process
@@ -3383,9 +3475,11 @@ public static partial class OncologyAnalyzer
         foreach ((string signature, double exposure) in exposures)
         {
             double contribution = exposure / total;
-            if (contribution < contributionCutoff)
+            if (contribution < contributionCutoff || contribution <= 0.0)
             {
-                continue; // deconstructSigs: weights[weights < signature.cutoff] <- 0
+                // deconstructSigs: weights[weights < signature.cutoff] <- 0; a zero weight is an absent
+                // signature, so it never activates a process even when the cutoff is 0.
+                continue;
             }
 
             MutationalProcess process = GetMutationalProcess(signature);

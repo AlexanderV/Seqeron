@@ -87,7 +87,7 @@ case-insensitive; labels outside the COSMIC map resolve to `Unknown` and contrib
 
 1. Validate inputs; compute total `T = Σ eᵢ`.
 2. If `T ≤ 0`, return empty active set and `Unknown` dominant (INV-05).
-3. For each signature: `wᵢ = eᵢ / T`; skip if `wᵢ < τ` (cutoff) or if its process is `Unknown`.
+3. For each signature: `wᵢ = eᵢ / T`; skip if `wᵢ < τ` (cutoff), if `wᵢ = 0` (absent signature, even when τ = 0), or if its process is `Unknown`.
 4. Accumulate surviving `wᵢ` into a per-process sum.
 5. Order active processes by descending contribution (then by process enum); dominant = first.
 
@@ -95,15 +95,28 @@ case-insensitive; labels outside the COSMIC map resolve to `Unknown` and contrib
 
 **Presence cutoff:** `τ = 0.06` (deconstructSigs `signature.cutoff`) [1][2].
 
-**COSMIC SBS → process map** (proposed aetiologies, verbatim) [3]:
+**COSMIC SBS → process map** (every COSMIC v3.6 SBS signature with a non-"Unknown" proposed aetiology; strings verbatim from the COSMIC SBS page, opened 2026-12-23) [3]:
 
-| Process | SBS signatures | COSMIC aetiology string |
-|---------|----------------|--------------------------|
-| Aging (clock-like) | SBS1, SBS5 | "Spontaneous deamination of 5-methylcytosine (clock-like)"; "Unknown (clock-like)" |
+| Process (enum) | SBS signatures | COSMIC aetiology string |
+|----------------|----------------|--------------------------|
+| Aging (clock-like) | SBS1, SBS5 | "Spontaneous deamination of 5-methylcytosine (clock-like signature)"; "Unknown (clock-like signature)" |
 | APOBEC | SBS2, SBS13 | "Activity of APOBEC family of cytidine deaminases" |
-| Tobacco smoking | SBS4 | "Tobacco smoking" |
-| Ultraviolet light | SBS7a, SBS7b, SBS7c, SBS7d | "Ultraviolet light exposure" |
-| MMR deficiency | SBS6, SBS15, SBS20, SBS26 | "Defective DNA mismatch repair"; SBS20 "Concurrent POLD1 mutations and defective DNA mismatch repair" |
+| TobaccoSmoking | SBS4, SBS92, SBS100, SBS109 | "Tobacco smoking" |
+| UltravioletLight | SBS7a-d, SBS38 | "Ultraviolet light exposure"; "Indirect effect of ultraviolet light" |
+| MismatchRepairDeficiency | SBS6, SBS15, SBS21, SBS26, SBS44; SBS14; SBS20 | "Defective DNA mismatch repair"; SBS14 "Concurrent polymerase epsilon mutation and defective DNA mismatch repair"; SBS20 "Concurrent POLD1 mutations and defective DNA mismatch repair" |
+| HomologousRecombinationDeficiency | SBS3 | "Defective homologous recombination DNA damage repair" |
+| PolymeraseProofreadingDeficiency | SBS10a, SBS10b; SBS10c, SBS10d | "Polymerase epsilon exonuclease domain mutations"; "Defective POLD1 proofreading" |
+| PolymeraseEtaHypermutation | SBS9 | "Polimerase eta somatic hypermutation activity" (sic) |
+| ReactiveOxygenSpecies | SBS18 | "Damage by reactive oxygen species" |
+| ActivationInducedDeaminase | SBS84, SBS85 | "Activity of activation-induced cytidine deaminase (AID)"; "Indirect effects of ..." |
+| BaseExcisionRepairDeficiency | SBS30, SBS36 | "Defective DNA base excision repair due to NTHL1 / MUTYH mutations" |
+| TemozolomideTreatment | SBS11 | "Temozolomide treatment" |
+| PlatinumChemotherapy | SBS31, SBS35 | "Platinum chemotherapy treatment" |
+| ThiopurineTreatment | SBS32, SBS87 | "Azathioprine treatment"; "Thiopurine chemotherapy treatment" |
+| OtherChemotherapyOrDrugExposure | SBS25, SBS86, SBS90, SBS99, SBS113 | "Chemotherapy treatment"; "Unknown chemotherapy treatment"; "Duocarmycin exposure"; "Melphalan exposure"; "Ganciclovir exposure" |
+| AristolochicAcid / Aflatoxin / TobaccoChewing / Haloalkane / Colibactin | SBS22a-c / SBS24 / SBS29 / SBS42 / SBS88 | the corresponding exposure strings |
+| SequencingArtefact | SBS27, SBS43, SBS45-SBS60, SBS95 | "Artefact" |
+| Unknown (excluded) | SBS8, 12, 16, 17a/b, 19, 23, 28, 33, 34, 37, 39, 40a-c, 41, 89, 91, 93, 94, 96-98, 101-108, 110-112 | "Unknown" |
 
 ### 4.3 Complexity
 
@@ -116,7 +129,7 @@ case-insensitive; labels outside the COSMIC map resolve to `Unknown` and contrib
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
 - `OncologyAnalyzer.ClassifyMutationalProcess(exposures, contributionCutoff)`: normalizes exposures, applies the 6% cutoff, aggregates surviving contributions by COSMIC process, returns active set + dominant.
 - `OncologyAnalyzer.GetMutationalProcess(signatureLabel)`: case-insensitive COSMIC SBS label → `MutationalProcess`.
@@ -135,11 +148,13 @@ repository suffix tree is not applicable.
 
 - Normalized relative contributions `wᵢ = eᵢ / Σe` [1].
 - Presence cutoff `τ = 0.06` with strict `<` (a 0.06 contribution is retained) [1][2].
-- COSMIC SBS→aetiology map for Aging, APOBEC, Tobacco, UV, MMR deficiency [3].
+- COSMIC v3.6 SBS→aetiology map for all signatures with a known proposed aetiology (see §4.2) [3].
+- deconstructSigs semantics: weights `w/sum(w)`, `weights[weights < cutoff] <- 0`, no renormalization afterwards (`unknown <- 1 - sum(weights)`) [2]; a zero weight is an absent signature.
 
 **Intentionally simplified:**
 
-- Only the five aetiologies named for ONCO-SIG-004 are mapped; other COSMIC signatures resolve to `Unknown`; **consequence:** processes such as platinum chemotherapy or AID are not reported. Extend `SbsToProcess` to add them.
+- Signatures that COSMIC itself lists with aetiology "Unknown" resolve to `Unknown`. Aetiologies are grouped into enum categories (e.g. SBS10a-d proofreading deficiency, SBS31/35 platinum); the grouping is a design choice, the per-label aetiology is verbatim COSMIC.
+- The map is the COSMIC v3.6 SBS set; legacy v2 labels without a/b suffix (e.g. "SBS7", "SBS10") are not mapped.
 
 **Not implemented:**
 

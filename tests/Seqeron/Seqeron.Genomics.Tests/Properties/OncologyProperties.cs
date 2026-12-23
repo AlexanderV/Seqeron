@@ -5468,7 +5468,7 @@ public class OncologyProperties
 
     /// <summary>
     /// Label pool blending every mapped COSMIC aetiology subtype (so aggregation, ties and dominance are
-    /// exercised) with unmapped/unknown-aetiology labels (SBS3, SBS8, SBS99) that must contribute to no
+    /// exercised) with unmapped/unknown-aetiology labels (SBS8, SBS12 = COSMIC "Unknown" aetiology; SBS999 absent from COSMIC) that must contribute to no
     /// process. Lower-case "sbs2" probes the documented case-insensitive lookup.
     /// </summary>
     private static readonly string[] SigLabelPool =
@@ -5476,7 +5476,7 @@ public class OncologyProperties
         "SBS1", "SBS5", "SBS2", "SBS13", "SBS4",
         "SBS7a", "SBS7b", "SBS7c", "SBS7d",
         "SBS6", "SBS15", "SBS20", "SBS26",
-        "sbs2", "SBS3", "SBS8", "SBS99",
+        "sbs2", "SBS8", "SBS12", "SBS999",
     };
 
     /// <summary>
@@ -5518,9 +5518,9 @@ public class OncologyProperties
         foreach ((string label, double exposure) in exposures)
         {
             double contribution = exposure / total;
-            if (contribution < cutoff)
+            if (contribution < cutoff || contribution == 0.0)
             {
-                continue;
+                continue; // deconstructSigs: weights < cutoff -> 0; a 0 weight is an absent signature
             }
 
             if (!SigProcessOracleMap.TryGetValue(label, out OncologyAnalyzer.MutationalProcess process))
@@ -5753,7 +5753,7 @@ public class OncologyProperties
     [Category("Property")]
     public void ClassifyMutationalProcess_OnlyUnmappedLabels_YieldNoProcess()
     {
-        var exposures = new (string, double)[] { ("SBS3", 500), ("SBS8", 300), ("SBS99", 200) };
+        var exposures = new (string, double)[] { ("SBS8", 500), ("SBS12", 300), ("SBS999", 200) };
         var result = OncologyAnalyzer.ClassifyMutationalProcess(exposures);
 
         Assert.Multiple(() =>
