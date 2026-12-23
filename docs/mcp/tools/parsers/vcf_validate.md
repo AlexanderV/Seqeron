@@ -1,6 +1,6 @@
 # vcf_validate
 
-Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.
+Check VCF content against VCF 4.3: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax). Reports each violation and whether htslib rejects the line.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Check VCF content against VCF 4.3: header (##fileformat, meta-information lines,
 
 ## Description
 
-Kinds: ColumnCount, InvalidChrom, InvalidPosition, InvalidId, InvalidRef, InvalidAlt, InvalidQual, InvalidFilter, InvalidKey, DuplicateKey, UndeclaredField, ValueCount, ValueType, InvalidGenotype, InvalidFileFormat, InvalidMetaLine, MissingMetaAttribute, InvalidMetaValue, DuplicateMetaId, ReservedKeyMismatch (files declaring VCFv4.3), InvalidHeaderLine. Parsing tools stay lenient.
+Kinds: ColumnCount, InvalidChrom, InvalidPosition, InvalidId, InvalidRef, InvalidAlt, InvalidQual, InvalidFilter, InvalidKey, DuplicateKey, UndeclaredField, ValueCount, ValueType, InvalidGenotype, InvalidFileFormat, InvalidMetaLine, MissingMetaAttribute, InvalidMetaValue, DuplicateMetaId, ReservedKeyMismatch (files declaring VCFv4.3), InvalidHeaderLine, ByteOrderMark, MissingFinalNewline, InvalidLineSeparator and InvalidCharacter (files declaring VCFv4.3+), NonContiguousChrom, UnsortedPosition, DuplicateAltAllele, AltEqualsRef, DuplicateVariant, ValueOutOfRange (AF; GP/CNP from VCFv4.3), InvalidCigar. The content must end with a line separator, as the last line of a VCF file does. Parsing tools stay lenient.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.Validation.cs#L144](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L144)
+- Source: [VcfParser.Validation.cs#L230](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L230)
 
 ## Input Schema
 

@@ -4176,7 +4176,7 @@
     "server": "Parsers",
     "methodId": "VcfParser.Validate",
     "docPath": "docs/mcp/tools/parsers/vcf_validate.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L144"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L230"
   },
   {
     "tool": "vcf_variant_length",

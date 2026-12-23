@@ -601,7 +601,7 @@ public partial class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_validate", Title = "VCF — Validate", ReadOnly = true)]
-    [Description("Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.")]
+    [Description("Check VCF content against VCF 4.3: file (not empty, no byte order mark, final line separator), header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, sorted contiguous CHROM/POS, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes, GP/CNP in 0..1), plus EBI vcf-validator record rules (no repeated or ALT=REF allele, no repeated variant, AF in 0..1, INFO CIGAR syntax). Reports each violation and whether htslib rejects the line.")]
     public static VcfValidateResult VcfValidate(
         [Description("VCF format content to validate")] string content)
     {

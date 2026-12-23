@@ -276,3 +276,12 @@ Fixtures `TestData/Htslib` and expected values from htslib / bcftools 1.24 (pysa
 ## Audit R2-WP4 tests
 
 `BinaryWriterTests` (BGZF blocks and EOF marker; TBI/CSI equal to htslib's; BCF bytes of `bcftools view`; unsorted, TBI-limit and undeclared-name errors); MCP `BinaryWriteToolTests`.
+
+## Audit R3-WP1: file and record rules of `Validate`
+
+`Unit/IO/VcfParser_FileRecordRules_Tests.cs` (verdicts from VCF 4.3 §1.2/§1.6 and EBI vcf-validator 0.10.2):
+empty file; missing final newline; lone CR and control characters (4.3+); BOM (UTF-8, gzip, UTF-16) and
+non-UTF-8 bytes through `ValidateFile`; unsorted POS and split CHROM blocks (`<1>` = `1`); repeated ALT, ALT =
+REF, repeated variant (symbolic alleles exempt); AF, GP, CNP in [0, 1] (GP not for 4.2); INFO CIGAR syntax.
+`Unit/Core/CigarTests.cs`: the SAM CIGAR grammar, 28-bit lengths, clip placement, query/reference lengths.
+

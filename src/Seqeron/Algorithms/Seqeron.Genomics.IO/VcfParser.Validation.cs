@@ -1,10 +1,14 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
+using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.IO;
 
-// Percent encoding (VCF 4.3 §1.2) and opt-in validation against VCF 4.3 §1.3-§1.6 and §5.4.
+// Percent encoding (VCF 4.3 §1.2) and opt-in validation against VCF 4.3 §1.2-§1.6 and §5.4, plus the record
+// rules EBI vcf-validator 0.10.2 adds (duplicate and ALT = REF alleles, AF range, INFO CIGAR).
 public static partial class VcfParser
 {
     #region Percent encoding
@@ -125,7 +129,29 @@ public static partial class VcfParser
         /// <summary>A reserved INFO or FORMAT key is declared with another Number or Type than VCF 4.3 gives it.</summary>
         ReservedKeyMismatch,
         /// <summary>The <c>#CHROM</c> header line is missing, repeated, not the first non-meta line or malformed.</summary>
-        InvalidHeaderLine
+        InvalidHeaderLine,
+        /// <summary>The file starts with a byte order mark.</summary>
+        ByteOrderMark,
+        /// <summary>The last line has no line separator.</summary>
+        MissingFinalNewline,
+        /// <summary>A line ends with a lone CR (VCF 4.3 allows CR+LF and LF).</summary>
+        InvalidLineSeparator,
+        /// <summary>A control character VCF 4.3 disallows, or bytes that are not UTF-8.</summary>
+        InvalidCharacter,
+        /// <summary>The records of a CHROM do not form one contiguous block.</summary>
+        NonContiguousChrom,
+        /// <summary>POS is lower than that of an earlier record of the same CHROM.</summary>
+        UnsortedPosition,
+        /// <summary>An ALT allele is listed twice in a record.</summary>
+        DuplicateAltAllele,
+        /// <summary>An ALT allele equals REF.</summary>
+        AltEqualsRef,
+        /// <summary>A variant (CHROM, POS, REF, ALT after trimming shared bases) repeats in a later record.</summary>
+        DuplicateVariant,
+        /// <summary>An AF, GP or CNP value lies outside [0, 1].</summary>
+        ValueOutOfRange,
+        /// <summary>An INFO CIGAR value is not a SAM CIGAR string.</summary>
+        InvalidCigar
     }
 
     /// <summary>One violation of VCF 4.3 on one line.</summary>
@@ -144,46 +170,145 @@ public static partial class VcfParser
         string Message);
 
     /// <summary>
-    /// Validates a VCF file (plain or gzip/BGZF); see <see cref="Validate(string)"/>.
+    /// Validates a VCF file (plain or gzip/BGZF, or BCF through its VCF text); see <see cref="Validate(string)"/>.
+    /// The bytes are inspected as stored: a byte order mark and bytes that are not UTF-8 are reported.
     /// </summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
-    public static IReadOnlyList<VcfDiagnostic> ValidateFile(string filePath) => Validate(ReadText(filePath));
+    public static IReadOnlyList<VcfDiagnostic> ValidateFile(string filePath)
+    {
+        if (IsBcfContent(filePath))
+            return Validate(ReadText(filePath));
+
+        byte[] bytes;
+        using (var stream = OpenDecompressed(filePath))
+        using (var buffer = new MemoryStream())
+        {
+            stream.CopyTo(buffer);
+            bytes = buffer.ToArray();
+        }
+
+        // UTF-16: decode it, so that the only complaint about the encoding is the byte order mark.
+        if (bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
+        {
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            return Validate('\uFEFF' + reader.ReadToEnd());
+        }
+
+        // GetString keeps a UTF-8 byte order mark as U+FEFF, which Validate reports.
+        string content = Encoding.UTF8.GetString(bytes);
+        var diagnostics = (List<VcfDiagnostic>)Validate(content);
+        if (!Utf8.IsValid(bytes))
+        {
+            int line = 1;
+            foreach (var (text, _) in SplitLines(content))
+            {
+                if (text.Contains('\uFFFD'))
+                    break;
+                line++;
+            }
+
+            diagnostics.Add(new VcfDiagnostic(line, VcfDiagnosticKind.InvalidCharacter, "encoding", null, false,
+                "The file is not UTF-8."));
+        }
+
+        return diagnostics;
+    }
 
     /// <summary>
-    /// Checks VCF content against VCF 4.3. Header (§1.4, §1.5): <c>##fileformat</c> first, well-formed
-    /// meta-information lines, the required attributes and value rules of INFO, FORMAT, FILTER, ALT, contig and
-    /// other structured lines, unique IDs, the reserved key definitions (files declaring VCFv4.3) and the
-    /// <c>#CHROM</c> line. Data lines: fixed columns, REF/ALT alphabet and syntax, INFO/FORMAT/FILTER
-    /// declarations, value counts (<c>Number</c>) and types (<c>Type</c>), and genotypes.
+    /// Checks VCF content against VCF 4.3. File (§1.2): not empty, no byte order mark, a line separator after the
+    /// last line, and (files declaring VCFv4.3 or later) only CR+LF or LF separators and no disallowed control
+    /// characters. Header (§1.4, §1.5): <c>##fileformat</c> first, well-formed meta-information lines, the
+    /// required attributes and value rules of INFO, FORMAT, FILTER, ALT, contig and other structured lines, unique
+    /// IDs, the reserved key definitions (files declaring VCFv4.3) and the <c>#CHROM</c> line. Data lines: fixed
+    /// columns, each CHROM in one block sorted by POS (§1.6.1), REF/ALT alphabet and syntax, INFO/FORMAT/FILTER
+    /// declarations, value counts (<c>Number</c>) and types (<c>Type</c>), genotypes, and GP/CNP in [0, 1] (VCFv4.3
+    /// or later). As EBI vcf-validator does, also: no repeated or ALT = REF allele, no variant listed twice
+    /// (symbolic alleles are not compared), AF in [0, 1] and INFO CIGAR values that are SAM CIGAR strings.
     /// Parsing is not affected: <see cref="Parse"/> stays lenient and keeps values as written. An empty
     /// result means that no violation was found.
     /// </summary>
     public static IReadOnlyList<VcfDiagnostic> Validate(string content)
     {
         var diagnostics = new List<VcfDiagnostic>();
-        if (string.IsNullOrEmpty(content))
+        content ??= "";
+        if (content.StartsWith('\uFEFF'))
+        {
+            diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.ByteOrderMark, "file", null, true,
+                "VCF files must not contain a byte order mark."));
+            content = content[1..];
+        }
+
+        if (content.Length == 0)
+        {
+            diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.InvalidFileFormat, "fileformat", null, true,
+                "The file is empty; the ##fileformat line is required."));
             return diagnostics;
+        }
 
         using var reader = new StringReader(content);
         var header = ParseHeader(reader, out _);
         var context = new ValidationContext(header, diagnostics);
+        bool version43 = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
 
         var headerCheck = new HeaderValidation(header.FileFormat, diagnostics);
-        using var lines = new StringReader(content);
         int number = 0;
         int columns = 0;
-        while (lines.ReadLine() is { } line)
+        foreach (var (line, separator) in SplitLines(content))
         {
             number++;
+            if (version43 && line.AsSpan().IndexOfAny(DisallowedCharacters) is int bad and >= 0)
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.InvalidCharacter, "line", null, false,
+                    $"Control character U+{(int)line[bad]:X4} is not allowed."));
+            }
+
             headerCheck.CheckLine(number, line);
             if (line.StartsWith("#CHROM", StringComparison.Ordinal))
                 columns = line.Split('\t').Length;
             else if (!string.IsNullOrWhiteSpace(line) && line[0] != '#')
                 context.CheckLine(number, line.Split('\t'), columns);
+
+            if (separator.Length == 0)
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.MissingFinalNewline, "line", null, false,
+                    "The last line must end with a line separator."));
+            }
+            else if (version43 && separator == "\r")
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.InvalidLineSeparator, "line", null, false,
+                    "Line separators must be CR+LF or LF."));
+            }
         }
 
         headerCheck.Finish(number);
         return diagnostics;
+    }
+
+    // VCF 4.3 §1.2: U+0000-U+0008, U+000B-U+000C and U+000E-U+001F are disallowed.
+    private static readonly SearchValues<char> DisallowedCharacters = SearchValues.Create(
+        Enumerable.Range(0, 0x20).Where(c => c is not ('\t' or '\n' or '\r')).Select(c => (char)c).ToArray());
+
+    private static bool IsVersionAtLeast(string fileFormat, string version) =>
+        fileFormat.StartsWith("VCFv4.", StringComparison.Ordinal) && string.CompareOrdinal(fileFormat, version) >= 0;
+
+    // The lines StringReader yields, each with its separator ("" for a last line without one).
+    private static IEnumerable<(string Line, string Separator)> SplitLines(string content)
+    {
+        int start = 0;
+        while (start < content.Length)
+        {
+            int end = content.AsSpan(start).IndexOfAny('\r', '\n');
+            if (end < 0)
+            {
+                yield return (content[start..], "");
+                yield break;
+            }
+
+            end += start;
+            string separator = content.AsSpan(end).StartsWith("\r\n") ? "\r\n" : content.Substring(end, 1);
+            yield return (content[start..end], separator);
+            start = end + separator.Length;
+        }
     }
 
     #region Header validation
@@ -551,7 +676,14 @@ public static partial class VcfParser
         private readonly HashSet<string> _filters = new(StringComparer.Ordinal) { "PASS" };
         private readonly List<VcfDiagnostic> _diagnostics;
         private readonly bool _leadingPhase;
+        private readonly bool _probabilityRange;
         private int _line;
+
+        // Order of the records (§1.6.1) and variants already seen on the current CHROM.
+        private readonly HashSet<string> _chroms = new(StringComparer.Ordinal);
+        private readonly HashSet<(long Position, string Ref, string Alt)> _variants = new();
+        private string? _chrom;
+        private int _previousPosition;
 
         public ValidationContext(VcfHeader header, List<VcfDiagnostic> diagnostics)
         {
@@ -559,8 +691,9 @@ public static partial class VcfParser
             foreach (var f in header.FormatFields) _format[f.Id] = (f.Number, f.Type);
             foreach (var f in header.FilterFields) _filters.Add(f.Id);
             _diagnostics = diagnostics;
-            _leadingPhase = header.FileFormat.StartsWith("VCFv4.", StringComparison.Ordinal) &&
-                            string.CompareOrdinal(header.FileFormat, "VCFv4.4") >= 0;
+            _leadingPhase = IsVersionAtLeast(header.FileFormat, "VCFv4.4");
+            // VCF 4.1 and 4.2 define GP as phred-scaled; from 4.3 it is a probability.
+            _probabilityRange = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
         }
 
         private void Add(VcfDiagnosticKind kind, string field, string message, bool rejected = false, int? sample = null) =>
@@ -585,8 +718,10 @@ public static partial class VcfParser
 
             if (fields[0].Length == 0 || fields[0].Any(char.IsWhiteSpace))
                 Add(VcfDiagnosticKind.InvalidChrom, "CHROM", $"'{fields[0]}' is empty or contains white space.");
-            if (!int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            bool hasPosition = int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out int position);
+            if (!hasPosition)
                 Add(VcfDiagnosticKind.InvalidPosition, "POS", $"'{fields[1]}' is not a non-negative integer.", rejected: true);
+            CheckOrder(fields[0], hasPosition ? position : null);
 
             CheckList(fields[2], "ID", VcfDiagnosticKind.InvalidId);
 
@@ -599,6 +734,8 @@ public static partial class VcfParser
                 if (!AltRegex().IsMatch(alt))
                     Add(VcfDiagnosticKind.InvalidAlt, "ALT", $"'{alt}' is not a VCF 4.3 allele.");
             }
+
+            CheckAlleles(fields[3], fields[4].Split(','), hasPosition ? position : null);
 
             if (fields[5] != "." && !FloatRegex().IsMatch(fields[5]))
                 Add(VcfDiagnosticKind.InvalidQual, "QUAL", $"'{fields[5]}' is not a Float.");
@@ -618,6 +755,107 @@ public static partial class VcfParser
             CheckInfo(fields[7], alts.Length);
             if (fields.Length > 8)
                 CheckSamples(fields, alts.Length, headerColumns);
+        }
+
+        // §1.6.1: "All entries for a specific CHROM must form a contiguous block" and "Positions are sorted
+        // numerically, in increasing order, within each reference sequence CHROM" (equal positions are allowed).
+        // vcf-validator compares an angle-bracketed CHROM "<ID>" as ID (its corpus has "<1>" inside the block of "1").
+        private void CheckOrder(string chrom, int? position)
+        {
+            if (chrom is ['<', .., '>'])
+                chrom = chrom[1..^1];
+
+            if (!string.Equals(chrom, _chrom, StringComparison.Ordinal))
+            {
+                if (!_chroms.Add(chrom))
+                    Add(VcfDiagnosticKind.NonContiguousChrom, "CHROM", $"The records of '{chrom}' are not contiguous.");
+                _chrom = chrom;
+                _previousPosition = 0;
+                _variants.Clear();
+            }
+
+            if (position is not int current)
+                return;
+            if (current < _previousPosition)
+                Add(VcfDiagnosticKind.UnsortedPosition, "POS", $"Position {current} follows {_previousPosition} on '{chrom}'.");
+            else
+                _previousPosition = current;
+        }
+
+        // Rules of EBI vcf-validator 0.10.2 (Record::check_alternate_allele_structure and the duplicate variant
+        // cache). Allele case is not significant (§1.6.1). Symbolic <ID> alleles are not compared: records may list
+        // them more than once (SVLEN tells them apart), and vcf-validator only warns.
+        private void CheckAlleles(string reference, string[] alts, int? position)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var alt in alts)
+            {
+                if (alt.Length == 0 || alt[0] == '<')
+                    continue;
+
+                if (!seen.Add(alt))
+                {
+                    Add(VcfDiagnosticKind.DuplicateAltAllele, "ALT", $"Allele '{alt}' is listed twice.");
+                }
+                else if (string.Equals(alt, reference, StringComparison.OrdinalIgnoreCase))
+                {
+                    Add(VcfDiagnosticKind.AltEqualsRef, "ALT", $"Allele '{alt}' equals REF.");
+                }
+                else if (position is int pos)
+                {
+                    var variant = Trim(pos, reference.ToUpperInvariant(), alt.ToUpperInvariant());
+                    if (!_variants.Add(variant))
+                    {
+                        Add(VcfDiagnosticKind.DuplicateVariant, "ALT",
+                            $"Variant {_chrom}:{variant.Position}:{variant.Ref}>{variant.Alt} occurs in an earlier record.");
+                    }
+                }
+            }
+        }
+
+        // Removes the shared suffix, then the shared prefix, of REF and ALT (vcf-validator's normalize).
+        private static (long Position, string Ref, string Alt) Trim(long position, string reference, string alt)
+        {
+            int end = 0;
+            while (end < reference.Length && end < alt.Length && reference[^(end + 1)] == alt[^(end + 1)])
+                end++;
+            reference = reference[..^end];
+            alt = alt[..^end];
+
+            int start = 0;
+            while (start < reference.Length && start < alt.Length && reference[start] == alt[start])
+                start++;
+            return (position + start, reference[start..], alt[start..]);
+        }
+
+        // Every value of AF (vcf-validator) and of GP / CNP (§1.6.2) lies in [0, 1]; non-numbers are a Type matter.
+        private void CheckProbabilities(string key, string value, int? sample)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (!FloatRegex().IsMatch(item))
+                    continue;
+
+                bool outside = item.Contains("inf", StringComparison.OrdinalIgnoreCase) ||
+                    double.TryParse(item, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) &&
+                    (number < 0 || number > 1);
+                if (outside)
+                    Add(VcfDiagnosticKind.ValueOutOfRange, key, $"'{key}' value {item} is not in [0, 1].", sample: sample);
+            }
+        }
+
+        // vcf-validator: each INFO CIGAR value is a SAM CIGAR string ('*' is not one here; '.' is missing).
+        private void CheckCigars(string value)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (item == ".")
+                    continue;
+
+                var cigar = DecodePercentEncoding(item);
+                if (cigar == "*" || !Cigar.TryParse(cigar, out _, out _))
+                    Add(VcfDiagnosticKind.InvalidCigar, "CIGAR", $"'{item}' is not a CIGAR string.");
+            }
         }
 
         // ID and FILTER: ';'-separated, no white space, no repeats.
@@ -649,6 +887,11 @@ public static partial class VcfParser
                     Add(VcfDiagnosticKind.InvalidKey, key, $"'{key}' is not a valid INFO key.");
                 if (!seen.Add(key))
                     Add(VcfDiagnosticKind.DuplicateKey, key, $"INFO key '{key}' is repeated.");
+
+                if (value != null && key == "AF")
+                    CheckProbabilities(key, value, sample: null);
+                else if (value != null && key == "CIGAR")
+                    CheckCigars(value);
 
                 if (!_info.TryGetValue(key, out var definition))
                 {
@@ -713,6 +956,8 @@ public static partial class VcfParser
 
                 for (int k = 0; k < keys.Length && k < values.Length; k++)
                 {
+                    if (_probabilityRange && keys[k] is "GP" or "CNP")
+                        CheckProbabilities(keys[k], values[k], sample);
                     if (k != gt && _format.TryGetValue(keys[k], out var definition))
                         CheckValues(keys[k], values[k], definition, altCount, ploidy, sample);
                 }

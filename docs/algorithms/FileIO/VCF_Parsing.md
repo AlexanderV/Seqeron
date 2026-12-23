@@ -173,6 +173,19 @@ and then decode `%3A %3B %3D %25 %2C %0D %0A %09` (VCF 4.3 §1.2; other `%` sequ
 `Validate(content)` / `ValidateFile(path)` return `VcfDiagnostic(Line, Kind, Field, SampleIndex,
 RejectedByHtslib, Message)`; parsing itself is unchanged.
 
+File (VCF 4.3 §1.2, §1.6): not empty (the `##fileformat` line is required), no byte order mark
+(`ValidateFile` looks at the stored bytes, after gzip/BGZF decompression, and also reports bytes that are not
+UTF-8), a line separator after the last line (vcf-validator requires it of header lines too); from VCFv4.3 only
+CR+LF or LF separators and no U+0000-0008, U+000B-000C, U+000E-001F.
+
+Records (§1.6.1): the lines of one CHROM are contiguous and POS does not decrease within it (equal positions
+are allowed; `<ID>` is compared as `ID`, as vcf-validator does). Rules vcf-validator 0.10.2 enforces beyond the
+text: no ALT listed twice, no ALT equal to REF, no variant repeated in a later record (CHROM, POS, REF, ALT
+after trimming the shared suffix, then prefix), all compared without regard to case (§1.6.1; vcf-validator
+compares bytes); symbolic `<ID>` alleles are not compared (vcf-validator only warns). INFO `AF` lies in [0, 1]
+(NaN passes); `GP` and `CNP` lie in [0, 1] from VCFv4.3 (§1.6.2; 4.1/4.2 define GP as phred-scaled); each INFO
+`CIGAR` value, percent-decoded, is a SAM CIGAR string (`Seqeron.Genomics.Core.Cigar`; `*` is not accepted).
+
 Header (VCF 4.3 §1.4-1.5): `##fileformat=VCFvX.Y` first and once; `##key=value` lines, structured `<...>` lists
 for INFO/FORMAT/FILTER/ALT/contig/META/SAMPLE/PEDIGREE (`##pedigreeDB` / `##assembly` take a URL); ID required,
 unique per key and first; INFO/FORMAT start with ID, Number, Type, Description; Number, Type, Flag=0, quoted
