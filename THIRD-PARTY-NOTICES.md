@@ -284,13 +284,14 @@ Mash also distributes kseq.h (MIT, Genome Research Ltd), MurmurHash3 (public dom
 
 ---
 
-## parasail 1.3.4
+## parasail 1.3.4 / 2.6.2
 
-- Used for: Score API and variants of parasail (ParasailAligner.cs; behaviour reproduced and checked against parasail 1.3.4).
+- Used for: port of the score API, the vector kernels (striped, scan, anti-diagonal, blocked, banded), the function names, the traceback / CIGAR functions, the matrix reader and the built-in matrices
+  (ParasailAligner.cs, ParasailSimd.cs, ParasailKernels*.cs, ParasailFunction.cs, ParasailTraceback.cs, ParasailMatrix.cs, ParasailMatrices.txt) and of the program apps/parasail_aligner.cpp
+  (ParasailAlignerProgram.cs); checked against parasail 1.3.4 (Python package, libparasail 2.6.1) and the Ubuntu parasail 2.6.2 program. parasail's bundled third-party code (SIMDe, sais-lite, kseq.h, the SSW
+  library) was not copied: the FASTA / FASTQ reader and the suffix array are the library's own.
 - Copyright: Copyright (c) 2015, Battelle Memorial Institute
 - Licence: BSD 3-Clause License (parasail)
-
-    404: Not Found
 
     Pairwise Sequence Alignment Library (parasail)
 

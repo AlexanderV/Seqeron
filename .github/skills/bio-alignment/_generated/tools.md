@@ -103,6 +103,8 @@
 | `muscle_msa_command` | Alignment | `SequenceAligner.MuscleProfileAlign` | [doc](../../../../docs/mcp/tools/alignment/muscle_msa_command.md) |
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
 | `pairwise_aligner` | Alignment | `PairwiseAligner.Align` | [doc](../../../../docs/mcp/tools/alignment/pairwise_aligner.md) |
+| `parasail_align` | Alignment | `ParasailFunction.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_align.md) |
+| `parasail_aligner_command` | Alignment | `ParasailAlignerProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_aligner_command.md) |
 | `parasail_score` | Alignment | `ParasailAligner.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_score.md) |
 | `parse_alignment_text` | Alignment | `AlignmentFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_alignment_text.md) |
 | `parse_big_alignment` | Alignment | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../../../docs/mcp/tools/alignment/parse_big_alignment.md) |

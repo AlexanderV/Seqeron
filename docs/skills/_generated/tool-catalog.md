@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (126 tools)
+## Alignment (128 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -105,6 +105,8 @@
 | `muscle_msa_command` | `SequenceAligner.MuscleProfileAlign` | [doc](../../mcp/tools/alignment/muscle_msa_command.md) |
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `pairwise_aligner` | `PairwiseAligner.Align` | [doc](../../mcp/tools/alignment/pairwise_aligner.md) |
+| `parasail_align` | `ParasailFunction.Run` | [doc](../../mcp/tools/alignment/parasail_align.md) |
+| `parasail_aligner_command` | `ParasailAlignerProgram.Run` | [doc](../../mcp/tools/alignment/parasail_aligner_command.md) |
 | `parasail_score` | `ParasailAligner.Run` | [doc](../../mcp/tools/alignment/parasail_score.md) |
 | `parse_alignment_text` | `AlignmentFormats.Parse` | [doc](../../mcp/tools/alignment/parse_alignment_text.md) |
 | `parse_big_alignment` | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../mcp/tools/alignment/parse_big_alignment.md) |

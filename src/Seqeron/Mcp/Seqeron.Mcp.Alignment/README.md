@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **126 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **128 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (126)
+## Tools (128)
 
 | Tool | Description |
 |------|-------------|
@@ -73,6 +73,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `multiple_seq_alignment` | The legacy Bio.Align.MultipleSeqAlignment of Biopython 1.88: rows / columns / slices / add / sort / substitutions / alignment / append / extend / delete and the column annotations on an alignment of records. |
 | `parse_alignment_text` | Reads fasta / a2m / clustal / phylip / nexus / stockholm alignments as Bio.Align.parse does, with the full Bio.Nexus reader (sets, trees, matchchar, ambiguity codes) and the Stockholm alignment.operations. |
 | `parasail_score` | parasail 1.3.4 score API: optimal score with end coordinates, statistics (matches / similar / length) without a traceback, score tables and the last row / column, for nw / sw and every sg variant with affine gaps; one query against many references (profile reuse, optional parallel); O(min(m, n)) memory. |
+| `parasail_align` | Any function of parasail by its name for one query against many references: score, end coordinates, saturation flag, statistics, tables, CIGAR, traceback rows and text, banded, `sg_flags`, built-in matrices or a matrix file text |
+| `parasail_aligner_command` | The program `parasail_aligner` 2.6.2 as its command line over FASTA / FASTQ / matrix files: prefilter, CSV / edge / graph / EMBOSS / SSW / SAM outputs, messages and exit status |
 | `banded_align` | Banded (Ukkonen / Chao-Pearson-Miller) and X-drop alignment: global with an exact doubling mode and a proof, local and semi-global by diagonal range, linear or affine gaps, scalar or matrix scoring; O(length1 x band) time and memory. |
 | `local_align_co_optimal` | ALL distinct co-optimal local alignments (Biopython `PairwiseAligner(mode='local').align` set), capped at `maxAlignments`; linear or `affine` gaps, scalar or `matrix` scoring. |
 | `merge_contigs` | Concatenates two contigs, collapsing the specified suffix/prefix overlap of overlapLength bases. |

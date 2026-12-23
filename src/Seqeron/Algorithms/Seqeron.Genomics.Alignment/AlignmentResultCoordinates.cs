@@ -207,7 +207,7 @@ public static class AlignmentResultCoordinates
         return Build(result, name1, sequence1.Length, sequence1, name2, sequence2.Length, sequence2, options);
     }
 
-    private static string RunText(IEnumerable<(char Op, int Length)> runs)
+    internal static string RunText(IEnumerable<(char Op, int Length)> runs)
     {
         var sb = new StringBuilder();
         foreach (var (op, n) in runs)

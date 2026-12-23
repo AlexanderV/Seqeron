@@ -779,6 +779,17 @@ public record ParasailScoreItem(
 /// <summary>The results of <c>parasail_score</c>: the function that ran and one item per reference, in order.</summary>
 public record ParasailScoreResult(string Function, int Count, ParasailScoreItem[] Results);
 
+/// <summary>One alignment of <c>parasail_align</c>: the score part, the saturation flag of a vector function and, for a <c>_trace</c> function, the CIGAR with its begin coordinates, the three rows of the traceback, the text of parasail_traceback_generic and the flags of the cells.</summary>
+public record ParasailAlignItem(
+    ParasailScoreItem Scores, bool Saturated, string? Cigar, int? BeginQuery, int? BeginReference,
+    string? AlignedQuery, string? Comparison, string? AlignedReference, string? Text, int[][]? TraceTable);
+
+/// <summary>The results of <c>parasail_align</c>: the full name of the function and one item per reference, in order.</summary>
+public record ParasailAlignResult(string Function, int Count, ParasailAlignItem[] Results);
+
+/// <summary>parasail_aligner: exit code, standard output, standard error, and the files the program wrote (name to text).</summary>
+public record ParasailAlignerCommandResultDto(int ExitCode, string Stdout, string Stderr, Dictionary<string, string> Files);
+
 /// <summary>The result of <c>banded_align</c>: the alignment, the diagonals j - i of the band that was computed, whether the banded optimum is proven to be the full optimum (exact mode), the rounds and the number of band cells filled.</summary>
 public record BandedAlignResult(AlignmentResultDto Alignment, int DiagonalLow, int DiagonalHigh, bool? Proven, int Rounds, long Cells);
 public record FindAdapterMatchResult(AdapterMatchDto? Match);

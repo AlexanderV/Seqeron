@@ -275,7 +275,7 @@ public static partial class Minimap2Program
     // ---------------------------------------------------------------------------------------------------- sequence files (bseq.c / kseq.h)
 
     // kseq.h (shipped with minimap2 v2.26) on an in-memory text: ks_getc, ks_getuntil / ks_getuntil2 and kseq_read
-    private sealed class KSeq(string text)
+    internal sealed class KSeq(string text)
     {
         private int pos;
         private int lastChar;

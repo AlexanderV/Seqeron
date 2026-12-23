@@ -207,7 +207,7 @@ public sealed class BwaMemIndex
     private static int Nt4(char c) => c switch { 'A' or 'a' => 0, 'C' or 'c' => 1, 'G' or 'g' => 2, 'T' or 't' => 3, _ => 4 };
 
     /// <summary>Suffix array of <paramref name="text"/> + '$' by prefix doubling; row 0 is the terminator suffix.</summary>
-    private static int[] BuildSuffixArray(byte[] text)
+    internal static int[] BuildSuffixArray(byte[] text)
     {
         int n = text.Length;
         int total = n + 1;

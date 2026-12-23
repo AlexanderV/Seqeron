@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 849 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 851 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 849 | 849 |
-| Schema+Binding tests | 849 | 849 |
-| Docs (.md + .mcp.json) | 849 | 849 |
+| Gold-standard binding | 851 | 851 |
+| Schema+Binding tests | 851 | 851 |
+| Docs (.md + .mcp.json) | 851 | 851 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 126 | 126/126 | 126/126 | 126/126 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 128 | 128/128 | 128/128 | 128/128 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 169 | 169/169 | 169/169 | 169/169 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 126 tools
+### Alignment (Seqeron.Mcp.Alignment) — 128 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -281,6 +281,8 @@
 | 124 | `sga_filter_reads` | ☑ | ☑ | ☑ |
 | 125 | `sspace_scaffold` | ☑ | ☑ | ☑ |
 | 126 | `trim_read_pairs` | ☑ | ☑ | ☑ |
+| 127 | `parasail_align` | ☑ | ☑ | ☑ |
+| 128 | `parasail_aligner_command` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 

@@ -102,6 +102,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "muscle_msa_command",
         "pairwise_aligner",
         "parasail_score",
+        "parasail_align",
+        "parasail_aligner_command",
         "parse_big_alignment",
         "parse_coordinate_alignment",
         "quality_trim_reads",

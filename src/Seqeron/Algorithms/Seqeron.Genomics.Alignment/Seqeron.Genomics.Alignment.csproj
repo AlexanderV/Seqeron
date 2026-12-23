@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- B09 WP115 (F555): the built-in matrices of parasail 2.6; written by scripts/alignment/generate_parasail_matrices.py -->
+    <EmbeddedResource Include="ParasailMatrices.txt" LogicalName="Seqeron.Genomics.Alignment.ParasailMatrices.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Analysis" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Chromosome" />

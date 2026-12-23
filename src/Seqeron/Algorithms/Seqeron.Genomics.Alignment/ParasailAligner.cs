@@ -1,5 +1,3 @@
-using Seqeron.Genomics.Infrastructure;
-
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>The kind of dynamic program of a <see cref="ParasailAligner"/> call (parasail <c>nw</c>, <c>sw</c>, <c>sg</c> and the <c>sg_*</c> variants).</summary>
@@ -63,76 +61,6 @@ public readonly record struct ParasailEndGaps(bool S1Begin = false, bool S1End =
     }
 }
 
-/// <summary>A substitution matrix of integer scores for a <see cref="ParasailAligner"/> (parasail <c>parasail_matrix_t</c>): the letters of the alphabet and their pair scores. Letters outside the alphabet are refused.</summary>
-public sealed class ParasailMatrix
-{
-    private readonly int[,] _scores;
-    private readonly int[] _index = new int[128];
-
-    private ParasailMatrix(string name, string alphabet, int[,] scores)
-    {
-        Name = name;
-        Alphabet = alphabet;
-        _scores = scores;
-        Array.Fill(_index, -1);
-        for (int i = 0; i < alphabet.Length; i++)
-            _index[alphabet[i]] = i;
-    }
-
-    /// <summary>The name of the matrix.</summary>
-    public string Name { get; }
-
-    /// <summary>The letters (upper case).</summary>
-    public string Alphabet { get; }
-
-    /// <summary>The matrix of <paramref name="matrix"/> (every score must be an integer).</summary>
-    /// <exception cref="ArgumentException">The matrix has fractional scores.</exception>
-    public static ParasailMatrix From(SubstitutionMatrix matrix)
-    {
-        ArgumentNullException.ThrowIfNull(matrix);
-        if (matrix.IsFractional)
-            throw new ArgumentException($"The matrix {matrix.Name} has fractional scores; the parasail-style score API takes integer scores.", nameof(matrix));
-        string alphabet = SequenceCase.ToUpperAscii(matrix.Alphabet);
-        var scores = new int[alphabet.Length, alphabet.Length];
-        for (int i = 0; i < alphabet.Length; i++)
-            for (int j = 0; j < alphabet.Length; j++)
-                scores[i, j] = matrix.TryGetScore(alphabet[i], alphabet[j], out int s) ? s : 0;
-        return new ParasailMatrix(matrix.Name, alphabet, scores);
-    }
-
-    /// <summary>The identity matrix of <paramref name="alphabet"/>: <paramref name="match"/> on the diagonal, <paramref name="mismatch"/> elsewhere (parasail <c>matrix_create</c>).</summary>
-    public static ParasailMatrix Create(string alphabet, int match, int mismatch)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(alphabet);
-        string a = new([.. SequenceCase.ToUpperAscii(alphabet).Distinct()]);
-        var scores = new int[a.Length, a.Length];
-        for (int i = 0; i < a.Length; i++)
-            for (int j = 0; j < a.Length; j++)
-                scores[i, j] = i == j ? match : mismatch;
-        return new ParasailMatrix($"{match}/{mismatch}", a, scores);
-    }
-
-    /// <summary>The identity matrix over the letters of the sequences given (and nothing else).</summary>
-    public static ParasailMatrix Create(IEnumerable<string> sequences, int match, int mismatch) => Create(string.Concat(sequences), match, mismatch);
-
-    internal int Code(char c)
-    {
-        char u = SequenceCase.ToUpperAscii(c);
-        int index = u < 128 ? _index[u] : -1;
-        return index >= 0 ? index : throw new ArgumentException($"The letter '{c}' is not in the alphabet '{Alphabet}' of the matrix {Name}.");
-    }
-
-    internal int[] Encode(string sequence)
-    {
-        var codes = new int[sequence.Length];
-        for (int i = 0; i < codes.Length; i++)
-            codes[i] = Code(sequence[i]);
-        return codes;
-    }
-
-    internal int Score(int a, int b) => _scores[a, b];
-}
-
 /// <summary>The tables of a <see cref="ParasailAligner"/> call that asked for them: <c>[i, j]</c> is the cell of query residue i and reference residue j (0-based), the values of <c>score_table</c> and, with statistics, <c>matches_table</c>, <c>similar_table</c>, <c>length_table</c>.</summary>
 /// <param name="Score">The score of every cell.</param>
 /// <param name="Matches">The identities of the alignment ending in each cell (statistics only).</param>
@@ -160,7 +88,14 @@ public sealed record ParasailRowCol(int[] ScoreRow, int[] ScoreColumn, int[]? Ma
 /// <param name="Length">Columns of the alignment, gaps included (<c>length</c>).</param>
 /// <param name="Tables">The tables (<c>_table</c> functions) or null.</param>
 /// <param name="RowCol">The last row and column (<c>_rowcol</c> functions) or null.</param>
-public sealed record ParasailResult(int Score, int EndQuery, int EndReference, int? Matches, int? Similar, int? Length, ParasailTables? Tables, ParasailRowCol? RowCol);
+public sealed record ParasailResult(int Score, int EndQuery, int EndReference, int? Matches, int? Similar, int? Length, ParasailTables? Tables, ParasailRowCol? RowCol)
+{
+    /// <summary>The fixed-width program of a <see cref="ParasailFunction"/> left the range of its integers (parasail <c>parasail_result_is_saturated</c>): score and end coordinates are not the optimum.</summary>
+    public bool Saturated { get; init; }
+
+    /// <summary>The traceback flags of a <c>_trace</c> function, or null.</summary>
+    public ParasailTrace? Trace { get; init; }
+}
 
 /// <summary>What a <see cref="ParasailAligner"/> call returns besides the score and the end coordinates.</summary>
 /// <param name="Statistics">Matches, similar and length of the optimal alignment without a traceback (<c>*_stats</c>).</param>
@@ -209,9 +144,11 @@ public static class ParasailAligner
     public static ParasailResult Sg(string variant, string query, string reference, int open, int gap, ParasailMatrix matrix, ParasailOutput output = default) =>
         Run(query, reference, open, gap, matrix, ParasailMode.SemiGlobal, ParasailEndGaps.TryParse(variant, out var flags) ? flags : throw new ArgumentException($"'{variant}' is not a semi-global variant (sg, sg_qb, sg_qe, sg_db, sg_de, sg_qx, sg_dx, sg_qb_db, ...).", nameof(variant)), output);
 
-    internal static ParasailResult Run(int[] s1, int[] s2, int open, int gap, ParasailMatrix mx, ParasailMode mode, ParasailEndGaps ends, ParasailOutput output)
+    internal static ParasailResult Run(int[] s1, int[] s2, int open, int gap, ParasailMatrix mx, ParasailMode mode, ParasailEndGaps ends, ParasailOutput output, byte[]? trace = null)
     {
-        int n1 = s1.Length, n2 = s2.Length;
+        int n1 = mx.IsPssm ? mx.Length : s1.Length, n2 = s2.Length;
+        if (mx.IsPssm && output.Statistics && s1.Length != n1)
+            throw new ArgumentException("Statistics with a position-specific matrix need the query it describes, one letter per row.");
         if (n1 == 0 || n2 == 0)
             throw new ArgumentException("Both sequences must be non-empty.");
         if (open < 0 || gap < 0)
@@ -221,7 +158,7 @@ public static class ParasailAligner
         if (!sg)
             ends = default;
         // the shorter sequence is the inner dimension (O(min(m, n)) cells): the outer loop runs over the longer one; a table needs the original orientation
-        bool transposed = n1 < n2 && !table;
+        bool transposed = n1 < n2 && !table && trace is null;
         int rows = transposed ? n2 : n1, cols = transposed ? n1 : n2;
         bool outerBeg = transposed ? ends.S2Begin : ends.S1Begin, innerBeg = transposed ? ends.S1Begin : ends.S2Begin;
 
@@ -295,7 +232,8 @@ public static class ParasailAligner
                 f[c] = Math.Max(fOpen, fExt);
                 int eOpen = wh - open, eExt = e - gap;
                 e = Math.Max(eOpen, eExt);
-                int sub = mx.Score(s1[i], s2[j]);
+                // a position-specific matrix has one row per query position
+                int sub = mx.Score(mx.IsPssm ? i : s1[i], s2[j]);
                 int hDiag = nwh + sub;
                 wh = local ? Math.Max(hDiag, 0) : hDiag;
                 wh = Math.Max(wh, e);
@@ -321,7 +259,7 @@ public static class ParasailAligner
                     // tie order of the original loop: the diagonal, then the vertical gap (a gap in the reference), then the horizontal one; transposed, the roles of E and F change places
                     if (wh == hDiag)
                     {
-                        whm = nwm + (s1[i] == s2[j] ? 1 : 0);
+                        whm = nwm + (i < s1.Length && s1[i] == s2[j] ? 1 : 0);
                         whs = nws + (sub > 0 ? 1 : 0);
                         whl = nwl + 1;
                     }
@@ -347,6 +285,19 @@ public static class ParasailAligner
                 else if (local && wh <= 0)
                 {
                     wh = 0;
+                }
+
+                if (trace is not null)
+                {
+                    // parasail scalar *_trace: the source of the cell and whether the two gap states were opened here (not transposed)
+                    int bits = (fOpen > fExt ? ParasailTraceBits.DiagF : ParasailTraceBits.DelF) | (eOpen > eExt ? ParasailTraceBits.DiagE : ParasailTraceBits.InsE);
+                    if (wh == hDiag)
+                        bits |= ParasailTraceBits.Diag;
+                    else
+                        bits |= wh == f[c] ? ParasailTraceBits.Del : ParasailTraceBits.Ins;
+                    if (local && wh == 0)
+                        bits &= ParasailTraceBits.ZeroMask;
+                    trace[i * n2 + j] = (byte)bits;
                 }
 
                 h[c] = wh;
