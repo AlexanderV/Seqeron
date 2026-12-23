@@ -24,11 +24,8 @@
 > into its own unit `PROTMOTIF-SP-001`** (`tests/TestSpecs/PROTMOTIF-SP-001.md`,
 > `ProteinMotifFinder_PredictSignalPeptide_Tests.cs`) and the implementation was rewritten to the
 > von Heijne (1986) position-specific weight-matrix / EMBOSS `sigcleave` method
-> (`PredictSignalPeptide(sequence, prokaryote, minWeight)`). The signal-peptide rows below
-> (sources 1,2,8; evidence points 3–7; methods/invariants/test-cases referring to a tripartite
-> n/h/c heuristic with `Score ∈ (0,1]`/`Probability`) describe the **superseded** combined model
-> and are retained here only as historical context — they are validated under PROTMOTIF-SP-001,
-> not by this unit's tests.
+> (`PredictSignalPeptide(sequence, prokaryote, minWeight)`). The rows of the earlier combined
+> n/h/c heuristic were removed on 2026-12-23; that code no longer exists.
 
 ---
 
@@ -38,14 +35,12 @@
 
 | # | Source | Authority Rank | DOI or URL | Accessed |
 |---|--------|---------------|------------|----------|
-| 1 | von Heijne G (1986). Signal sequences. J Mol Biol | 1 | https://doi.org/10.1016/0022-2836(85)90046-4 | 2026-02-13 |
 | 2 | von Heijne G (1983). Patterns near cleavage sites. Eur J Biochem | 1 | https://doi.org/10.1111/j.1432-1033.1983.tb07624.x | 2026-02-13 |
 | 3 | Walker JE et al. (1982). ATP synthase subunits. EMBO J | 1 | https://doi.org/10.1002/j.1460-2075.1982.tb01276.x | 2026-02-13 |
 | 4 | PROSITE PS00028 — Zinc finger C2H2 | 2 | https://prosite.expasy.org/PS00028 | 2026-02-13 |
 | 5 | PROSITE PS00017 — P-loop (Walker A) | 2 | https://prosite.expasy.org/PS00017 | 2026-02-13 |
 | 6 | Krishna et al. (2003). Zinc finger classification. NAR | 1 | https://doi.org/10.1093/nar/gkg161 | 2026-02-13 |
 | 7 | Pfam PF00096, PF00400, PF00018, PF00595, PF00069 | 5 | https://www.ebi.ac.uk/interpro/ | 2026-02-13 |
-| 8 | Owji et al. (2018). Signal peptides review. Eur J Cell Biol | 1 | https://doi.org/10.1016/j.ejcb.2018.06.003 | 2026-02-13 |
 | 9 | PROSITE PS00678 — WD-repeats signature (WD_REPEATS_1) | 2 | https://prosite.expasy.org/PS00678 | 2026-06-24 |
 | 10 | PROSITE pattern syntax (ScanProsite doc) | 2 | https://prosite.expasy.org/scanprosite/scanprosite_doc.html | 2026-06-24 |
 | 11 | PROSITE PS50002 (SH3) / PS50106 (PDZ) — PROFILES, no pattern | 2 | https://prosite.expasy.org/PDOC50002 ; PDOC50106 | 2026-06-24 |
@@ -64,24 +59,18 @@
 2b. SH3 (PS50002) and PDZ (PS50106) are PROSITE **PROFILES** (weight matrices) — no deterministic
    pattern → not reproducible as an exact regex → NOT detected (honest residual).
 2c. Real WD40 positive: GBB1_HUMAN (P62873) matches PS00678 at 0-based starts 69, 156, 284.
-3. Signal peptide tripartite: n-region (charged), h-region (hydrophobic, 7–15 aa), c-region (cleavage) — von Heijne (1985, 1986)
-4. (-1,-3) rule: Small amino acids {A, G, S} at positions -1 and -3 from cleavage — von Heijne (1983)
-5. Signal peptide length: 16–30 aa — Owji et al. (2018)
-6. H-region weighting: "both necessary and sufficient for membrane targeting" — von Heijne (1985)
-7. N-region mean charge: ≈ +2.0 (eukaryotic +1.7, prokaryotic +2.3) — von Heijne (1986)
 
 ### 1.3 Documented Corner Cases
 
-1. **Empty/null sequence:** Both methods must handle gracefully (return empty/null).
-2. **Short sequence:** Signal peptide requires minimum ~15 aa; domain patterns require minimum pattern length.
-3. **No matching pattern:** Charged-only sequences should have no signal peptide; random short peptides should have no domains.
+1. **Empty/null sequence:** returns empty.
+2. **Short sequence:** Domain patterns require minimum pattern length.
+3. **No matching pattern:** Random short peptides should have no domains.
 4. **Case insensitivity:** Protein sequences may be upper or lower case.
 
 ### 1.4 Known Failure Modes / Pitfalls
 
 1. **False positives from short patterns:** A deterministic PROSITE pattern is shorter and more permissive than the full Pfam HMM profile, so it may match sequences that do not fold into the expected domain. This is inherent to pattern-vs-HMM detection and is the honest residual: the exact PROSITE pattern is reproduced faithfully, but it is not equivalent to the trained HMM profile.
 1a. **Profile-only domains absent:** SH3 (PS50002) and PDZ (PS50106) have no deterministic pattern; `FindDomains` does not detect them. This is intentional — fabricating a pattern would be a defect.
-2. **Signal peptide scoring is evidence-based but simplified:** The 1:2:1 weighting (von Heijne 1985) and region scoring formulas are derived from literature statistics, not trained on specific datasets. Boundary cases may not match empirical Signal P or similar tools.
 
 ---
 
@@ -102,15 +91,7 @@
 | INV-1 | FindDomains on null/empty → yields nothing | Yes | Trivial |
 | INV-2 | FindDomains returns ProteinDomain with non-empty Name, Accession | Yes | Pfam |
 | INV-3 | FindDomains Start ≤ End for every result | Yes | Trivial |
-| INV-4 | PredictSignalPeptide on null/empty → null | Yes | Trivial |
-| INV-5 | PredictSignalPeptide on short (<15 aa) → null | Yes | von Heijne (1986) |
-| INV-6 | PredictSignalPeptide cleavage position ∈ [15, 35] | Yes | Implementation constraint |
-| INV-7 | PredictSignalPeptide Score ∈ (0, 1] | Yes | Scoring formula |
-| INV-8 | PredictSignalPeptide Probability = Score | Yes | Direct quality measure |
-| INV-9 | PredictSignalPeptide returns non-empty N, H, C regions when not null | Yes | von Heijne (1986) |
 | INV-10 | Case insensitivity: upper and lower input yield same result | Yes | Standard convention |
-| INV-11 | H-region length ≥ 7 | Yes | von Heijne (1985) |
-| INV-12 | Positions -1 and -3 from cleavage are in {A, G, S} | Yes | von Heijne (1983) |
 
 ---
 
@@ -133,15 +114,6 @@
 | M11 | FindDomains_ProteinKinase_MatchesPrositePS00107 | Full KAPCA_HUMAN (P17612) and SRC_HUMAN (P12931) | One PF00069 hit each: 49..72 and 275..297; no P-loop | PS00107; InterPro PROSITE matches; ps_scan.pl |
 | M12 | FindDomains_HRasGtpase_IsPLoopNotProteinKinase | Full RASH_HUMAN (P01112) | One PS00017 hit 9..16; no PF00069 | PDOC00017; ps_scan.pl |
 | M13 | FindDomains_AmbiguityCodes_FollowPsScan | GBB1 WD repeat with D→B, and with D→X | B: same WD40 hit 4..18; X: none | ps_scan.pl `prositeToRegexp` (`-x 0`) |
-| ~~M7s–M15s~~ | PredictSignalPeptide_* | **Superseded — moved to PROTMOTIF-SP-001** | — | von Heijne (1986) |
-| M8 | PredictSignalPeptide_MinusOneMinusThreeRule | Cleavage at position where -1 and -3 are small amino acids | Detected; chars at -1,-3 ∈ {A,G,S} | von Heijne (1983) |
-| M9 | PredictSignalPeptide_NoSignal_AllCharged | Fully charged sequence (no hydrophobic region) | Returns null | von Heijne (1986) |
-| M10 | PredictSignalPeptide_ShortSequence | Sequence < 15 aa | Returns null | von Heijne (1986) |
-| M11 | PredictSignalPeptide_NullInput | Null input | Returns null | Trivial |
-| M12 | PredictSignalPeptide_EmptyInput | Empty string | Returns null | Trivial |
-| M13 | PredictSignalPeptide_CaseInsensitive | Upper and lower case same sequence produce identical results | signalLower == signalUpper | Convention |
-| M14 | PredictSignalPeptide_ScoreAndProbabilityInRange | Score ∈ (0,1], Probability = Score | INV-7, INV-8 | Scoring formula |
-| M15 | PredictSignalPeptide_RejectsThreonineAtMinusThree | Sequence with T at -3 for only cleavage candidate | Returns null | von Heijne (1983) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -149,8 +121,6 @@
 |----|-----------|-------------|------------------|-------|
 | S4 | FindDomains_NoMatchingDomains | Random/short sequence | Empty result | Design |
 | S5 | FindDomains_NoFabricatedSH3OrPDZ_ProfileOnlyDomains | Canonical Src SH3 core sequence | No SH3/PDZ domain reported | PS50002/PS50106 are profiles |
-| S5 | PredictSignalPeptide_CleavagePositionRange | Cleavage ∈ [15, 35] on AlternateSignalPeptide | Exact cleavage=18, within bounds | Implementation |
-| S6 | PredictSignalPeptide_HRegionMinLength | H-region must be ≥ 7 aa on AlternateSignalPeptide | Exact length=8, ≥ 7 | von Heijne (1985) |
 | S7 | FindDomains_CaseInsensitive | Upper and lower case produce identical domains | domainsLower == domainsUpper | INV-10, Convention |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -158,7 +128,6 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | FindDomains_MultipleDomainTypes | Sequence containing both zinc finger and P-loop motifs | Both detected | Architecture |
-| C2 | PredictSignalPeptide_MaxLengthParameter | Custom maxLength limits search range | Affects result | API behavior |
 
 ---
 

@@ -21,7 +21,7 @@ window) and the peak window score.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L997](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L997)
+- Source: [ProteinMotifFinder.cs#L1109](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1109)
 
 ## Input Schema
 

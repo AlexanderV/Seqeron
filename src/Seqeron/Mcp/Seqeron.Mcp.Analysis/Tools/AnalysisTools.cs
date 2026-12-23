@@ -2330,16 +2330,20 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_signal_peptide", Title = "Protein — Signal Peptide (von Heijne)", ReadOnly = true)]
-    [Description("von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave).")]
+    [Description("von Heijne (1986) weight-matrix signal-peptide cleavage-site prediction (EMBOSS sigcleave). Scans the whole chain by default; set searchLength=40 (original paper) to decide whether a protein has a signal peptide.")]
     public static SignalPeptideResult PredictSignalPeptide(
         [Description("Protein sequence.")] string proteinSequence,
-        [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false)
+        [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
+        [Description("Acceptance threshold for isLikelySignalPeptide (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
+        [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
 
         var sp = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictSignalPeptide(proteinSequence, prokaryote);
+            .PredictSignalPeptide(proteinSequence,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
+                    prokaryote, minWeight, searchLength ?? int.MaxValue));
         if (sp is null)
             return new SignalPeptideResult(false, 0, 0.0, "", "", false);
         var v = sp.Value;
