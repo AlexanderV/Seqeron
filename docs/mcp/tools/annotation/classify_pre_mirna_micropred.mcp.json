@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_pre_mirna_micropred",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMicroPred",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.MicroPredClassifier.cs#L77",
+  "description": "Published microPred SVM pre-miRNA classifier (Batuwita & Palade 2009): 21 features, authors' trained model.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Candidate hairpin (RNA or DNA, at most 250 nt; without dotBracket other characters than A/C/G/T/U are dropped; T read as U)"
+      },
+      "dotBracket": {
+        "type": "string",
+        "description": "Structure in .() notation of the same length (default: canonical MFE structure)"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the System.Random driving the zD shuffles (default 1); fixed seed = reproducible",
+        "default": 1
+      },
+      "shuffleCount": {
+        "type": "integer",
+        "description": "Dinucleotide shuffles of zD, 2..10000 (default 1000 = package value)",
+        "default": 1000
+      },
+      "minLoopSize": {
+        "type": "integer",
+        "description": "Minimum hairpin loop size of the folder (NNDB minimum 3)",
+        "default": 3
+      },
+      "zeroDiversityLikePackage": {
+        "type": "boolean",
+        "description": "Use 0 for the scaled Diversity like the shipped package pipeline (default false = all 21 features)",
+        "default": false
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "found": {
+        "type": "boolean",
+        "description": "False when nothing remains of the sequence or a feature is undefined"
+      },
+      "sequence": {
+        "type": "string",
+        "description": "Cleaned sequence (upper case RNA)"
+      },
+      "dotBracket": {
+        "type": "string",
+        "description": "Structure the features refer to"
+      },
+      "freeEnergy": {
+        "type": "number",
+        "description": "dG of that structure at 37 C (kcal/mol, 0.01)"
+      },
+      "features": {
+        "type": "array",
+        "description": "The 21 raw features in SVM order; null when not found"
+      },
+      "scaledFeatures": {
+        "type": "array",
+        "description": "The features after the package's svm-scale range; null when not found"
+      },
+      "decisionValue": {
+        "type": "number",
+        "description": "libsvm decision value (positive = pre-miRNA candidate)"
+      },
+      "isPreMiRna": {
+        "type": "boolean",
+        "description": "decisionValue > 0"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed used"
+      },
+      "shuffleCount": {
+        "type": "integer",
+        "description": "Shuffles used"
+      }
+    },
+    "required": [
+      "found"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "sequence must be at most 250 nt"
+    },
+    {
+      "code": 1001,
+      "message": "shuffleCount must be in [2, 10000]"
+    },
+    {
+      "code": 1001,
+      "message": "minLoopSize must be >= 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "hsa-mir-21 hairpin",
+      "input": {
+        "sequence": "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA"
+      },
+      "output": {
+        "found": true,
+        "freeEnergy": -35.13,
+        "decisionValue": 684.85,
+        "isPreMiRna": true,
+        "seed": 1,
+        "shuffleCount": 1000
+      }
+    }
+  ]
+}
