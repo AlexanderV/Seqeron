@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "contig_assemble",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenBankParser.AssembleContig",
+  "docRef": "Seqeron.Genomics.IO/GenBankParser.cs#L340",
+  "description": "Build the sequence of GenBank CONTIG / EMBL CO records (join of accession.version spans, complement, gaps) from the referenced sequences supplied as FASTA. No network access; a missing or short entry is an error.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "GenBank or EMBL content with CON records",
+        "minLength": 1
+      },
+      "referencesFasta": {
+        "type": "string",
+        "description": "FASTA of the referenced entries",
+        "minLength": 1
+      },
+      "format": {
+        "type": "string",
+        "description": "Flat file format",
+        "enum": [
+          "genbank",
+          "embl",
+          "auto"
+        ],
+        "default": "auto"
+      },
+      "unknownGapLength": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Number of N for gap()",
+        "default": null
+      }
+    },
+    "required": [
+      "content",
+      "referencesFasta"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "records": {
+        "type": "array",
+        "description": "accession, length, sequence, diagnostics",
+        "items": {
+          "type": "object"
+        }
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of assembled records"
+      }
+    },
+    "required": [
+      "records",
+      "count"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Referenced sequences cannot be null or empty / duplicated"
+    },
+    {
+      "code": 1003,
+      "message": "Entry cannot be resolved, is too short, or the expression is malformed"
+    },
+    {
+      "code": 1004,
+      "message": "No record with a CONTIG / CO line was found"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Assemble a CON record",
+      "input": {
+        "content": "LOCUS       CON1                      12 bp    DNA     linear   CON 01-JAN-2000\nACCESSION   CON1\nCONTIG      join(AB1.1:1..4,gap(2),complement(AB2.1:1..6))\n//\n",
+        "referencesFasta": ">AB1.1\nAACCGG\n>AB2.1\nAAACGT\n"
+      },
+      "output": {
+        "records": [
+          {
+            "accession": "CON1",
+            "length": 12,
+            "sequence": "AACCNNACGTTT",
+            "diagnostics": []
+          }
+        ],
+        "count": 1
+      }
+    }
+  ]
+}

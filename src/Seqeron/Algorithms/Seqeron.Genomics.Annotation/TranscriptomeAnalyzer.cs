@@ -510,41 +510,49 @@ public static partial class TranscriptomeAnalyzer
 
     /// <summary>
     /// Differential expression of two groups with the moderated t-test (Smyth 2004; limma <c>lmFit</c> + <c>eBayes</c>): the
-    /// variance of every gene is shrunk towards a common value estimated from all genes, which adds degrees of freedom when
-    /// there are few replicates.
+    /// variance of every gene is shrunk towards a common value, or a trend over the mean expression, estimated from all genes. This
+    /// adds degrees of freedom when there are few replicates.
     /// </summary>
     /// <param name="genes">Per-gene replicate values on the log2 scale (for example from <see cref="Log2Transform"/>).</param>
     /// <param name="alpha">A significant gene has a Benjamini-Hochberg adjusted p-value below this.</param>
     /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+    /// <param name="meanVarianceTrend">Let the prior variance depend on the mean log2 value of the gene ("limma-trend"; limma
+    /// <c>eBayes(trend = TRUE)</c>). For log2 counts per million, whose variance falls with the expression, when the library
+    /// sizes are similar.</param>
     /// <returns>One result per gene in input order; the log2 fold change is mean(condition 2) − mean(condition 1).</returns>
     /// <remarks>
     /// Smyth (2004), Stat Appl Genet Mol Biol 3:3, sections 3 and 6.2: with the pooled variance s² on d degrees of freedom,
     /// e = ln s² − ψ(d/2) + ln(d/2), ψ′(d₀/2) = var(e) − mean ψ′(d/2), s₀² = exp(ē + ψ(d₀/2) − ln(d₀/2)), posterior variance
-    /// s̃² = (d₀s₀² + ds²)/(d₀ + d), t̃ on d₀ + d degrees of freedom (at most the sum of all d, as limma). No mean-variance
-    /// trend is fitted. When var(e) does not exceed mean ψ′(d/2), d₀ is infinite and s̃² is the pooled variance of all genes.
+    /// s̃² = (d₀s₀² + ds²)/(d₀ + d), t̃ on d₀ + d degrees of freedom (at most the sum of all d, as limma).
+    /// When var(e) does not exceed mean ψ′(d/2), d₀ is infinite and s̃² is the pooled variance of all genes.
     /// Variances below 10⁻⁵ of the median, among them zeros, are raised to that value when d₀ and s₀² are
     /// estimated, as limma does.
+    /// <para>With <paramref name="meanVarianceTrend"/> (Law et al. 2014, Genome Biol 15:R29) ē is a regression spline of e on the
+    /// mean log2 value A over all samples, so s₀² depends on A, and var(e) is the residual variance of that regression. The
+    /// spline is a natural cubic one with 4 degrees of freedom, 3 for fewer than 30 genes and 2 (a line) for fewer than 6; its
+    /// inner knots are quantiles of A. With an infinite d₀, s̃² = exp(ē). Fewer than 3 genes give no trend.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, a gene lacks values in a group, or no gene has a
     /// replicate.</exception>
     public static IReadOnlyList<DifferentialExpression> FindDifferentiallyExpressedModerated(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
-        double log2FoldChangeThreshold = 1.0)
+        double log2FoldChangeThreshold = 1.0,
+        bool meanVarianceTrend = false)
     {
         ArgumentNullException.ThrowIfNull(genes);
         var fits = genes.Select(g => FitTwoGroups(g.GeneId, g.Condition1, g.Condition2)).ToList();
         if (fits.Count == 0) return [];
 
         var (priorDf, priorVariance) = EstimateVariancePrior(
-            fits.Where(f => f.Df > 0).Select(f => (f.Variance, f.Df)).ToList());
+            fits.Where(f => f.Df > 0).Select(f => (f.Variance, f.Df, f.MeanValue)).ToList(), meanVarianceTrend);
         double pooledDf = fits.Sum(f => (double)f.Df);
 
         var tests = fits.Select(f =>
         {
             double variance = double.IsPositiveInfinity(priorDf)
-                ? priorVariance
-                : (priorDf * priorVariance + f.Df * f.Variance) / (priorDf + f.Df);
+                ? priorVariance(f.MeanValue)
+                : (priorDf * priorVariance(f.MeanValue) + f.Df * f.Variance) / (priorDf + f.Df);
             double t = f.Log2FoldChange / Math.Sqrt(variance * f.UnscaledVariance);
             double df = Math.Min(priorDf + f.Df, pooledDf);
             // Without any variance t is 0/0 or ±∞: the same limits as in the Welch test.
@@ -595,8 +603,8 @@ public static partial class TranscriptomeAnalyzer
         return Math.Abs(mean1 - mean2) <= RelativeRounding * Math.Max(Math.Abs(mean1), Math.Abs(mean2)) ? 1.0 : 0.0;
     }
 
-    private static (string GeneId, double Log2FoldChange, double Variance, int Df, double UnscaledVariance) FitTwoGroups(
-        string geneId, IReadOnlyList<double> group1, IReadOnlyList<double> group2)
+    private static (string GeneId, double Log2FoldChange, double MeanValue, double Variance, int Df, double UnscaledVariance)
+        FitTwoGroups(string geneId, IReadOnlyList<double> group1, IReadOnlyList<double> group2)
     {
         if (group1 is null || group2 is null || group1.Count == 0 || group2.Count == 0)
             throw new ArgumentException($"Gene '{geneId}' has no value in one of the conditions.", nameof(group1));
@@ -607,31 +615,54 @@ public static partial class TranscriptomeAnalyzer
         double squares = group1.Count * StatisticsHelper.PopulationVariance(group1)
                          + group2.Count * StatisticsHelper.PopulationVariance(group2);
         return (geneId, StatisticsHelper.RMean(group2) - StatisticsHelper.RMean(group1),
+            StatisticsHelper.RMean(group1.Concat(group2).ToArray()),
             df > 0 ? squares / df : 0, df, 1.0 / group1.Count + 1.0 / group2.Count);
     }
 
-    // Smyth (2004), section 6.2.
-    private static (double Df, double Variance) EstimateVariancePrior(IReadOnlyList<(double Variance, int Df)> genes)
+    // Smyth (2004), section 6.2; with a trend Law et al. (2014), "limma-trend". The prior variance is a function of the mean value.
+    private static (double Df, Func<double, double> Variance) EstimateVariancePrior(
+        IReadOnlyList<(double Variance, int Df, double MeanValue)> genes, bool withTrend)
     {
         const double SmallestRelativeVariance = 1e-5;
         if (genes.Count == 0)
             throw new ArgumentException("No gene has a replicate, so no variance can be estimated.", nameof(genes));
         if (genes.Count == 1)
-            return (0, genes[0].Variance);
+            return (0, _ => genes[0].Variance);
 
         double median = StatisticsHelper.Median(genes.Select(g => g.Variance).ToList());
         if (median == 0) median = 1; // as limma when more than half of the variances are zero
 
         double[] e = genes.Select(g => Math.Log(Math.Max(g.Variance, SmallestRelativeVariance * median))
                                        - StatisticsHelper.Digamma(g.Df / 2.0) + Math.Log(g.Df / 2.0)).ToArray();
-        double mean = e.Average();
-        double excess = StatisticsHelper.RSampleVariance(e) - genes.Average(g => StatisticsHelper.Trigamma(g.Df / 2.0));
+        double samplingVariance = genes.Average(g => StatisticsHelper.Trigamma(g.Df / 2.0));
+        double[] means = genes.Select(g => g.MeanValue).ToArray();
+        // The degrees of freedom are not in the paper; they were found by comparison with the output of limma 3.58.1.
+        int splineDf = genes.Count switch { >= 30 => 4, >= 6 => 3, >= 3 => 2, _ => 1 };
+        if (withTrend && splineDf > 1 && NaturalCubicSpline.Fit(means, e, splineDf) is { DegreesOfFreedom: > 1 } trend)
+        {
+            double residual = e.Zip(means, (value, at) => Math.Pow(value - trend.Evaluate(at), 2)).Sum()
+                              / (genes.Count - trend.DegreesOfFreedom);
+            if (residual <= samplingVariance)
+                return (double.PositiveInfinity, at => Math.Exp(trend.Evaluate(at)));
+
+            double df = 2 * StatisticsHelper.TrigammaInverse(residual - samplingVariance);
+            return (df, at => PriorVariance(trend.Evaluate(at), df));
+        }
+
+        double excess = StatisticsHelper.RSampleVariance(e) - samplingVariance;
         // All variances are then estimates of one common variance, whose maximum-likelihood estimate is the pooled one.
         if (excess <= 0)
-            return (double.PositiveInfinity, genes.Sum(g => g.Df * g.Variance) / genes.Sum(g => (double)g.Df));
+        {
+            double pooled = genes.Sum(g => g.Df * g.Variance) / genes.Sum(g => (double)g.Df);
+            return (double.PositiveInfinity, _ => pooled);
+        }
 
-        double halfDf = StatisticsHelper.TrigammaInverse(excess);
-        return (2 * halfDf, Math.Exp(mean + StatisticsHelper.Digamma(halfDf) - Math.Log(halfDf)));
+        double priorDf = 2 * StatisticsHelper.TrigammaInverse(excess);
+        double common = PriorVariance(e.Average(), priorDf);
+        return (priorDf, _ => common);
+
+        static double PriorVariance(double meanLog, double df) =>
+            Math.Exp(meanLog + StatisticsHelper.Digamma(df / 2) - Math.Log(df / 2));
     }
 
     #endregion
@@ -731,7 +762,15 @@ public static partial class TranscriptomeAnalyzer
         double NormalizedEnrichmentScore,
         double PValue,
         double AdjustedPValue,
-        IReadOnlyList<string> LeadingEdge);
+        IReadOnlyList<string> LeadingEdge)
+    {
+        /// <summary>
+        /// False discovery rate of GSEA (Subramanian et al. 2005): among the scores of the same sign, the fraction of null
+        /// normalised scores of all gene sets at least as extreme as this one, divided by the fraction of observed ones; at
+        /// most 1. NaN when <see cref="NormalizedEnrichmentScore"/> is NaN.
+        /// </summary>
+        public double FdrQValue { get; init; } = double.NaN;
+    }
 
     /// <summary>
     /// Calculates the GSEA enrichment score of a gene set (Subramanian et al. 2005): the largest deviation from zero of
@@ -760,7 +799,7 @@ public static partial class TranscriptomeAnalyzer
 
     /// <summary>
     /// Gene set enrichment analysis of a pre-ranked gene list (GSEA "preranked"): enrichment score, normalised score,
-    /// permutation p-value and leading edge of every gene set.
+    /// permutation p-value, false discovery rate and leading edge of every gene set.
     /// </summary>
     /// <param name="genes">Genes with their ranking metric in any order (for example a log2 fold change or a test statistic);
     /// they are sorted by decreasing metric, equal ones in input order.</param>
@@ -773,8 +812,10 @@ public static partial class TranscriptomeAnalyzer
     /// <remarks>
     /// Subramanian et al. (2005), PNAS 102:15545. The p-value is (1 + number of null scores of the same sign at least as
     /// extreme) / (1 + number of null scores of the same sign), which cannot be 0 (Phipson &amp; Smyth 2010), and is adjusted
-    /// with Benjamini-Hochberg as in fgsea (Korotkevich et al.); GSEA's own FDR q-value is not computed. Permuting genes
-    /// ignores the correlation between genes, a limit of every pre-ranked analysis.
+    /// with Benjamini-Hochberg as in fgsea (Korotkevich et al.). <see cref="GeneSetEnrichment.FdrQValue"/> is the q-value of
+    /// GSEA itself (Appendix, "Multiple Hypothesis Testing"), which pools the normalised null scores of all gene sets tested:
+    /// it needs many sets to be informative, can be 0, and need not rise with the p-value. Permuting genes ignores the
+    /// correlation between genes, a limit of every pre-ranked analysis.
     /// </remarks>
     /// <exception cref="ArgumentException">A gene occurs twice or a metric is not finite.</exception>
     public static IReadOnlyList<GeneSetEnrichment> PerformGeneSetEnrichmentAnalysis(
@@ -808,9 +849,7 @@ public static partial class TranscriptomeAnalyzer
             .ToList();
         var observed = tested.Select(s => RunningSumExtreme(steps, s.Hits)).ToList();
 
-        var sameSign = new int[tested.Count];
-        var atLeastAsExtreme = new int[tested.Count];
-        var magnitude = new double[tested.Count];
+        double[][] nullScores = tested.Select(_ => new double[permutations]).ToArray();
         var random = new Random(seed);
         int[] permuted = Enumerable.Range(0, ranked.Count).ToArray();
         for (int iteration = 0; iteration < permutations; iteration++)
@@ -818,26 +857,96 @@ public static partial class TranscriptomeAnalyzer
             random.Shuffle(permuted);
             for (int s = 0; s < tested.Count; s++)
             {
-                double score = RunningSumExtreme(steps, tested[s].Hits.Select(h => permuted[h]).Order().ToArray()).Score;
-                if (score >= 0 != observed[s].Score >= 0) continue;
-                sameSign[s]++;
-                magnitude[s] += Math.Abs(score);
-                if (Math.Abs(score) >= Math.Abs(observed[s].Score) - ScoreRounding) atLeastAsExtreme[s]++;
+                nullScores[s][iteration] =
+                    RunningSumExtreme(steps, tested[s].Hits.Select(h => permuted[h]).Order().ToArray()).Score;
             }
         }
 
-        double[] pValues = tested.Select((_, s) => (1.0 + atLeastAsExtreme[s]) / (1.0 + sameSign[s])).ToArray();
+        double[] pValues = tested.Select((_, s) =>
+        {
+            double score = observed[s].Score;
+            int sameSign = nullScores[s].Count(x => x >= 0 == score >= 0);
+            int atLeastAsExtreme = nullScores[s]
+                .Count(x => x >= 0 == score >= 0 && Math.Abs(x) >= Math.Abs(score) - ScoreRounding);
+            return (1.0 + atLeastAsExtreme) / (1.0 + sameSign);
+        }).ToArray();
         double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(pValues);
+        double[] normalized = observed.Select((o, s) => NormalizeScores(nullScores[s], o.Score)).ToArray();
+        double[] falseDiscoveryRates = GseaFalseDiscoveryRates(normalized, nullScores);
         return tested.Select((set, s) => new GeneSetEnrichment(
             set.PathwayId,
             set.PathwayName,
             set.Hits.Length,
             observed[s].Score,
-            observed[s].Score / (magnitude[s] / sameSign[s]),
+            normalized[s],
             pValues[s],
             adjusted[s],
-            set.Hits.Skip(observed[s].LeadingFrom).Take(observed[s].LeadingCount).Select(h => ranked[h].GeneId).ToList()))
+            set.Hits.Skip(observed[s].LeadingFrom).Take(observed[s].LeadingCount).Select(h => ranked[h].GeneId).ToList())
+            { FdrQValue = falseDiscoveryRates[s] })
             .ToList();
+    }
+
+    // Divides the null scores of one gene set in place by the mean magnitude of those of the same sign, and returns the observed
+    // score divided in the same way; NaN when no null score has its sign.
+    private static double NormalizeScores(double[] nullScores, double observedScore)
+    {
+        double positive = MeanMagnitude(x => x >= 0), negative = MeanMagnitude(x => x < 0);
+        double Normalize(double score) => score / (score >= 0 ? positive : negative);
+        double observed = Normalize(observedScore);
+        for (int i = 0; i < nullScores.Length; i++) nullScores[i] = Normalize(nullScores[i]);
+        return observed;
+
+        double MeanMagnitude(Func<double, bool> ofSign) =>
+            nullScores.Where(ofSign).Select(Math.Abs).DefaultIfEmpty(double.NaN).Average();
+    }
+
+    /// <summary>
+    /// FDR q-value of every normalised enrichment score (Subramanian et al. 2005, Appendix, "Multiple Hypothesis Testing", step 4).
+    /// </summary>
+    /// <param name="observed">Normalised score of every gene set.</param>
+    /// <param name="nullScores">Normalised null scores of every gene set.</param>
+    internal static double[] GseaFalseDiscoveryRates(double[] observed, double[][] nullScores)
+    {
+        var rates = new double[observed.Length];
+        Array.Fill(rates, double.NaN);
+        foreach (int sign in new[] { 1, -1 })
+        {
+            // Zero counts as positive, as in the p-value.
+            bool ofSign(double score) => sign > 0 ? score >= 0 : score < 0;
+            double[] magnitudes = observed.Where(ofSign).Select(Math.Abs).Order().ToArray();
+            if (magnitudes.Length == 0) continue;
+
+            // Index of the first of the ordered values that is not below the given one.
+            int LowerBound(double value)
+            {
+                int low = 0, high = magnitudes.Length;
+                while (low < high)
+                {
+                    int middle = (low + high) / 2;
+                    if (magnitudes[middle] < value) low = middle + 1;
+                    else high = middle;
+                }
+
+                return low;
+            }
+
+            // reached[k]: null scores at least as large as exactly the k smallest observed ones.
+            var reached = new long[magnitudes.Length + 1];
+            foreach (double score in nullScores.SelectMany(s => s).Where(ofSign))
+                reached[LowerBound(Math.Abs(score) + ScoreRounding)]++;
+            for (int k = magnitudes.Length - 1; k >= 0; k--) reached[k] += reached[k + 1];
+
+            for (int s = 0; s < observed.Length; s++)
+            {
+                if (!ofSign(observed[s])) continue;
+                int below = LowerBound(Math.Abs(observed[s]) - ScoreRounding);
+                double nullFraction = reached[below + 1] / (double)reached[0];
+                double observedFraction = (magnitudes.Length - below) / (double)magnitudes.Length;
+                rates[s] = Math.Min(1, nullFraction / observedFraction);
+            }
+        }
+
+        return rates;
     }
 
     // Deviations closer than this are equal; the running sum carries rounding errors of about this size.

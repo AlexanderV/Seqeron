@@ -160,16 +160,18 @@ public class MrnaLinkerLibrary_Tests
     [Test]
     public void LibraryLists_AreDeterministicAndReadOnly()
     {
+        var firstCatalogue = MrnaLinkerLibrary.Catalogue.Select(e => e.Sequence).ToList();
+        var firstSpacers = MrnaLinkerLibrary.PvacvectorDefaultSpacers.ToList();
         Assert.That(MrnaLinkerLibrary.Catalogue.Select(e => e.Sequence),
-            Is.EqualTo(MrnaLinkerLibrary.Catalogue.Select(e => e.Sequence)), "repeated calls return the same sequence of entries");
-        Assert.That(MrnaLinkerLibrary.PvacvectorDefaultSpacers, Is.EqualTo(MrnaLinkerLibrary.PvacvectorDefaultSpacers),
+            Is.EqualTo(firstCatalogue), "repeated calls return the same sequence of entries");
+        Assert.That(MrnaLinkerLibrary.PvacvectorDefaultSpacers, Is.EqualTo(firstSpacers),
             "repeated calls return the same ordered list");
 
         var catalogue = (ICollection<EpitopeLinker>)MrnaLinkerLibrary.Catalogue;
         var spacers = (ICollection<string>)MrnaLinkerLibrary.PvacvectorDefaultSpacers;
         Assert.That(catalogue.IsReadOnly, Is.True, "design (TestSpec S6): Catalogue is read-only");
         Assert.That(spacers.IsReadOnly, Is.True, "design (TestSpec S6): PvacvectorDefaultSpacers is read-only");
-        Assert.That(() => spacers.Add("XX"), Throws.InstanceOf<NotSupportedException>(), "read-only list rejects mutation");
+        Assert.That(() => spacers.Add("XX"), NUnit.Framework.Throws.InstanceOf<NotSupportedException>(), "read-only list rejects mutation");
     }
 
     #endregion
@@ -190,7 +192,7 @@ public class MrnaLinkerLibrary_Tests
     [TestCase(-1)]
     public void BuildFlexibleLinker_NonPositiveRepeats_Throws(int n)
     {
-        Assert.That(() => MrnaLinkerLibrary.BuildFlexibleLinker(n), Throws.TypeOf<ArgumentOutOfRangeException>(),
+        Assert.That(() => MrnaLinkerLibrary.BuildFlexibleLinker(n), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(),
             "TestSpec M8: (GGGGS)n requires n >= 1 (Chen 2013)");
     }
 
@@ -212,7 +214,7 @@ public class MrnaLinkerLibrary_Tests
     [TestCase(0)]
     public void BuildRigidLinker_OutsideTwoToFive_Throws(int n)
     {
-        Assert.That(() => MrnaLinkerLibrary.BuildRigidLinker(n), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.BuildRigidLinker(n), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "Chen 2013 / Arai 2001: the A(EAAAK)nA series is defined for n = 2..5");
     }
 
@@ -279,9 +281,9 @@ public class MrnaLinkerLibrary_Tests
     [Test]
     public void Join_WrongLinkerCount_Throws()
     {
-        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HDH" }), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HDH" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "INV-3: 3 epitopes need 2 linkers (1 given)");
-        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HDH", "HH", "AAY" }), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HDH", "HH", "AAY" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "INV-3: 3 epitopes need 2 linkers (3 given)");
     }
 
@@ -299,15 +301,15 @@ public class MrnaLinkerLibrary_Tests
     [Test]
     public void Join_InvalidInput_Throws()
     {
-        Assert.That(() => MrnaLinkerLibrary.Join(null!, SchubertLinkers), Throws.InstanceOf<ArgumentException>(), "null epitope list");
-        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, (IReadOnlyList<string>)null!), Throws.InstanceOf<ArgumentException>(), "null linker list");
-        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLLEEVLLL", null!, "SVASTTTGV" }, SchubertLinkers), Throws.InstanceOf<ArgumentException>(), "null epitope");
-        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLLEEVLLL", "", "SVASTTTGV" }, SchubertLinkers), Throws.InstanceOf<ArgumentException>(), "empty epitope");
-        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLX", "ALADGVQKV", "SVASTTTGV" }, SchubertLinkers), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.Join(null!, SchubertLinkers), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "null epitope list");
+        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, (IReadOnlyList<string>)null!), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "null linker list");
+        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLLEEVLLL", null!, "SVASTTTGV" }, SchubertLinkers), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "null epitope");
+        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLLEEVLLL", "", "SVASTTTGV" }, SchubertLinkers), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "empty epitope");
+        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "KLX", "ALADGVQKV", "SVASTTTGV" }, SchubertLinkers), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "X is outside ACDEFGHIKLMNPQRSTVWY (Assumption 4)");
-        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "k l", "ALADGVQKV", "SVASTTTGV" }, SchubertLinkers), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.Join(new[] { "k l", "ALADGVQKV", "SVASTTTGV" }, SchubertLinkers), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "space is outside the standard-20 alphabet (Assumption 4)");
-        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HXH", "HH" }), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.Join(SchubertEpitopes, new[] { "HXH", "HH" }), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "linker residues are validated against the standard-20 alphabet (Assumption 4)");
     }
 
@@ -361,16 +363,16 @@ public class MrnaLinkerLibrary_Tests
     [TestCase(-3)]
     public void GetJunctionKmers_KBelowOne_Throws(int k)
     {
-        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLLEEVLLL", "HDH", "ALADGVQKV", k), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLLEEVLLL", "HDH", "ALADGVQKV", k), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "TestSpec M12: k < 1 is invalid");
     }
 
     [Test]
     public void GetJunctionKmers_InvalidSequences_Throw()
     {
-        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers(null!, "HDH", "ALADGVQKV", 9), Throws.InstanceOf<ArgumentException>(), "null left");
-        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLLEEVLLL", "HDH", "", 9), Throws.InstanceOf<ArgumentException>(), "empty right epitope");
-        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLX", "HDH", "ALADGVQKV", 9), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers(null!, "HDH", "ALADGVQKV", 9), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "null left");
+        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLLEEVLLL", "HDH", "", 9), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "empty right epitope");
+        Assert.That(() => MrnaLinkerLibrary.GetJunctionKmers("KLX", "HDH", "ALADGVQKV", 9), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "X outside the standard-20 alphabet (Assumption 4)");
     }
 
