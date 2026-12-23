@@ -2481,7 +2481,7 @@ public class AnalysisTools
     [Description("Expected number of random matches of a PROSITE pattern in a given number of residues (Swiss-Prot composition), the statistic ScanProsite prints for a user pattern. A large value means that a hit alone is weak evidence.")]
     public static PrositeExpectedMatchesResult PrositeExpectedMatches(
         [Description("PROSITE-format pattern.")] string prositePattern,
-        [Description("Number of residues searched, >= 0 (default 50000000, as ScanProsite; use the protein length for one protein). Memory grows with this number when the pattern has a Kleene star (*).")] int residueCount = 50_000_000)
+        [Description("Number of residues searched, >= 0 (default 50000000, as ScanProsite; use the protein length for one protein). Run time grows with this number when the pattern has a Kleene star (*).")] int residueCount = 50_000_000)
     {
         if (string.IsNullOrEmpty(prositePattern))
             throw new ArgumentException("PROSITE pattern cannot be null or empty", nameof(prositePattern));

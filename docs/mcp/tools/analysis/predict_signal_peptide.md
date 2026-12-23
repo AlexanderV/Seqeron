@@ -30,7 +30,7 @@ For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT t
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L968](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L968)
+- Source: [ProteinMotifFinder.cs#L1060](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1060)
 
 ## Input Schema
 

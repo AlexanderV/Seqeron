@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1352",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1444",
   "description": "Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): K1 trigger / K2 extension on window Shannon entropy, then each raw segment is reduced to its lowest-probability subsequence.",
   "inputSchema": {
     "type": "object",

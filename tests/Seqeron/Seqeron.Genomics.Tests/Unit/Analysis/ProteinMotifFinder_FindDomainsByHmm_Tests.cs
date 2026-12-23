@@ -544,6 +544,21 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
             "A negative database size Z is invalid.");
     }
 
+    [Test]
+    public void EValueMethods_NaNDatabaseSize_Throw()
+    {
+        var hmm = Plan7ProfileHmm.Parse(ReadEmbedded("PF00018_SH3_1.hmm"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Plan7ProfileHmm.EValue(0.5, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => hmm.ViterbiEValue(HandBitScore, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => hmm.ForwardEValue(HandBitScore, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ProteinMotifFinder.ScoreDomainHmmEValue(Sh3TruePositive, Sh3Accession, double.NaN));
+        });
+    }
+
     #endregion
 
     #region H16 — end-to-end true-positive small-E, negative large-E
