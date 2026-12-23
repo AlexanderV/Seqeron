@@ -233,7 +233,7 @@ public partial class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; 'zebrafish' = Ensembl 116 + NCBI RefSeq GRCz11, cutoff 0.42500: each trained by this library on open data) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
         [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
@@ -250,7 +250,7 @@ public partial class AnnotationTools
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
         [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
-        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
+        [Description("Built-in model name ('human', 'mouse', 'fly' or 'zebrafish'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
