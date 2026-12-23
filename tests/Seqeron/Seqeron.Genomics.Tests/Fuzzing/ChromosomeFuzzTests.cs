@@ -223,8 +223,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The aneuploidy-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// `DetectAneuploidy(IEnumerable&lt;(string Chromosome, int Position, double Depth)&gt;
-///      depthData, double medianDepth, int binSize = 1000000)`
-///   (ChromosomeAnalyzer.cs lines 832–876) is a LAZY iterator (`yield`), so any
+///      depthData, double medianDepth, int binSize = 1000000, …)`
+///   validates its arguments eagerly and then returns a LAZY iterator (`yield`), so any
 ///   exception or hang surfaces only when the result is *enumerated* — every fuzz
 ///   case below forces evaluation with `.ToList()`, otherwise the guard and the
 ///   per-bin arithmetic would never run. It emits one `CopyNumberState`
@@ -253,26 +253,15 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     in-range integer 0 — the documented "very low depth ⇒ floored at 0" case
 ///     (§6.1). No crash, no spurious gain.
 ///   • NEGATIVE DEPTH values (biologically impossible, with a valid baseline) →
-///     `meanDepth / median` is negative → `log2(negative)` = NaN → `2^NaN` = NaN →
-///     `(int)round(NaN)` = 0 (ECMA-335 NaN→int conversion) → clamp keeps 0. The
-///     method does NOT validate or reject a negative read depth, but it ALSO never
-///     produces a garbage NON-zero copy-number GAIN: the call collapses to
-///     copyNumber 0. The cost of not validating is that LogRatio and Confidence are
-///     emitted as NaN for that bin (the NaN propagates through the ratio). We pin
-///     this ACTUAL contract — no throw, CopyNumber in [0,10] and specifically 0, with
-///     LogRatio/Confidence NaN documented in line — rather than weaken to a falsely
-///     clean expectation. A negative depth is impossible input; the disciplined
-///     outcome we require is "no crash, no spurious aneuploidy call", which holds.
+///     ArgumentException. They used to collapse through NaN to copy number 0, i.e. a
+///     spurious whole-chromosome "Nullisomy"; NaN and infinite depths are rejected too.
 ///   • EXTREMELY HIGH depth → `(2^logRatio)*2` is enormous but the rounded copy
 ///     number is CLAMPED to 10 (line 860); the result is a finite, in-range integer
 ///     with no overflow (§6.1 "very high depth ratios ⇒ capped at 10").
 ///
 /// Invariants asserted (Aneuploidy_Detection.md §2.4):
 ///   • INV-01: every emitted CopyNumber is an integer in [0, 10] (round + clamp).
-///   • INV-02: Confidence ∈ [0, 1] — for FINITE input. (We document that negative
-///     depth, which is out-of-domain garbage, propagates NaN into Confidence; INV-02
-///     is stated for valid depth, and the negative-depth test pins the real NaN
-///     behaviour instead of pretending the bound holds on impossible input.)
+///   • INV-02: Confidence ∈ [0, 1] (invalid depths are rejected, so NaN cannot occur).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Citations
@@ -1313,35 +1302,20 @@ public class ChromosomeFuzzTests
     #region BE — Boundary: negative depth values (impossible input, must not mis-call)
 
     /// <summary>
-    /// BE (negative depth): NEGATIVE depth values are biologically impossible. The
-    /// method does NOT validate or reject them — but, crucially, it must NOT crash and
-    /// must NOT emit a garbage NON-zero copy-number GAIN. `meanDepth / median` is
-    /// negative → `log2(negative)` = NaN → `2^NaN` = NaN → `(int)round(NaN)` = 0 → clamp
-    /// keeps 0. So every bin collapses to copyNumber 0, the disciplined "no spurious
-    /// aneuploidy call" outcome. The cost of skipping validation is that LogRatio and
-    /// Confidence propagate as NaN; we pin that ACTUAL behaviour honestly rather than
-    /// weaken the test to a falsely clean expectation. (Verified against net10.0
-    /// NaN→int semantics; Aneuploidy_Detection.md §3.3 — no validation beyond the
-    /// baseline/empty checks.)
+    /// BE (impossible depth): a negative, NaN or infinite depth is rejected with a documented ArgumentException. It must
+    /// never reach the copy-number arithmetic, where NaN converts to copy number 0 and reads as a nullisomy.
     /// </summary>
-    [Test]
-    public void DetectAneuploidy_NegativeDepthValues_CollapseToCopyNumberZeroNoGarbageGain()
+    [TestCase(-15.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void DetectAneuploidy_ImpossibleDepthValues_AreRejected(double depth)
     {
-        var depthData = DepthProfile("chr1", depth: -15.0, bins: 5);
+        var depthData = DepthProfile("chr1", depth, bins: 5);
 
         var act = () => ChromosomeAnalyzer.DetectAneuploidy(depthData, AneuBaseline, AneuBinSize).ToList();
-        act.Should().NotThrow("negative depth produces NaN ratios but never an unhandled exception");
 
-        var result = ChromosomeAnalyzer.DetectAneuploidy(depthData, AneuBaseline, AneuBinSize).ToList();
-
-        result.Should().HaveCount(5, "one bin per planted observation; the method does not drop negative-depth bins");
-        result.Should().OnlyContain(s => s.CopyNumber == 0,
-            "a negative depth ratio yields NaN → (int)round(NaN) = 0; the call collapses to 0, never a spurious gain");
-        result.Should().OnlyContain(s => s.CopyNumber >= 0 && s.CopyNumber <= 10,
-            "INV-01: even on impossible input the emitted copy number stays in [0, 10]");
-        // Honest contract: the un-validated negative input propagates NaN, not a clean ratio.
-        result.Should().OnlyContain(s => double.IsNaN(s.LogRatio),
-            "log2 of a negative ratio is NaN; the method does not sanitize impossible negative depth");
+        act.Should().Throw<ArgumentException>().WithParameterName("depthData");
     }
 
     #endregion

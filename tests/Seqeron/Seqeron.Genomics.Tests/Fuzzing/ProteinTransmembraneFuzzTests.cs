@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// public entry point under test is
 /// <see cref="ProteinMotifFinder.PredictTransmembraneHelices(string, int, double)"/>,
 /// which computes the arithmetic-mean hydropathy over a sliding window
-/// (private <c>CalculateHydropathyProfile</c> + <c>HydropathyScale</c>) and reports
+/// (<see cref="SequenceStatistics.CalculateHydrophobicityProfile(string, int, double)"/>) and reports
 /// each maximal run of above-threshold windows as a candidate segment. Sibling
 /// ProteinMotif units — motif finding (PROTMOTIF-FIND-001, row 82), PROSITE
 /// (row 83), domains (row 84), signal peptide / coiled-coil / low-complexity /
@@ -316,7 +316,7 @@ public class ProteinTransmembraneFuzzTests
 
     #endregion
 
-    #region BE — non-standard residues: excluded from the mean, never NaN
+    #region BE — non-standard residues: score 0, never NaN
 
     /// <summary>
     /// Defends the documented non-standard-residue handling (Transmembrane_Helix_Prediction.md §3.3,

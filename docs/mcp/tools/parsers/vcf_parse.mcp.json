@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.Parse",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L116",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L135",
   "description": "Parse VCF (Variant Call Format) content into variant records. Returns chromosome, position, reference/alternate alleles, quality, and filter status.",
   "inputSchema": {
     "type": "object",

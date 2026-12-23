@@ -160,12 +160,10 @@ public class OncologyAnalyzer_IdentifyDriverMutations_Tests
         Assert.That(c.Role, Is.EqualTo(Role.Ambiguous), "neither fraction exceeds 0.20 → ambiguous");
     }
 
-    // Dual-pass tie-break — both criteria exceed 0.20; dominant fraction wins (Assumption #1; INV-02/03).
-    // Construction: pos X carries 3 missense (recurrent) and pos Y 3 missense (recurrent) → f_OG = 6/10 = 0.60;
-    // 3 nonsense → f_TSG = 3/10 = 0.30; 1 Other pads the denominator. Both > 0.20, f_OG dominant → Oncogene.
-    // Evidence: Vogelstein 2013 well-documented genes "far surpass" one criterion; dominant-signal resolution.
+    // Oncogene criterion met AND inactivating fraction > 5% → TSG, whatever the dominant fraction.
+    // Evidence: Pereira 2016 (ONC > 0.2 and TSG > 0.05 → TSG); KarchinLab vogelstein_classifier.py.
     [Test]
-    public void ClassifyGene_DualPassOncogeneDominant_ClassifiesOncogene()
+    public void ClassifyGene_RecurrentDominantWithInactivatingAboveFivePercent_ClassifiesTumorSuppressor()
     {
         var muts = new List<GM>
         {
@@ -179,33 +177,121 @@ public class OncologyAnalyzer_IdentifyDriverMutations_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.60).Within(1e-10), "6/10 recurrent missense");
-            Assert.That(c.TruncatingFraction, Is.EqualTo(0.30).Within(1e-10), "3/10 truncating");
-            Assert.That(c.Role, Is.EqualTo(Role.Oncogene), "both > 0.20; f_OG (0.60) dominates f_TSG (0.30)");
+            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.60).Within(1e-10));
+            Assert.That(c.TruncatingFraction, Is.EqualTo(0.30).Within(1e-10));
+            Assert.That(c.Role, Is.EqualTo(Role.TumorSuppressor));
         });
     }
 
-    // Dual-pass exact tie — both fractions equal and > 0.20 → Ambiguous (Assumption #1: exact tie is ambiguous).
-    // Construction: pos X carries 3 missense (recurrent) → f_OG = 3/10 = 0.30; 3 nonsense → f_TSG = 3/10 = 0.30;
-    // 4 Other pad the denominator. f_OG == f_TSG, both > 0.20 → genuinely ambiguous.
-    [Test]
-    public void ClassifyGene_DualPassExactTie_ClassifiesAmbiguous()
+    // 5% boundary: TSG score exactly 0.05 stays oncogene ("> 0.05" / "del_pct <= .05").
+    [TestCase(1, Role.Oncogene)]
+    [TestCase(2, Role.TumorSuppressor)]
+    public void ClassifyGene_FivePercentInactivatingBoundary(int truncating, Role expected)
     {
-        var muts = new List<GM>
+        var muts = Spectrum(recurrent: 10, truncating, total: 20);
+
+        Assert.That(OncologyAnalyzer.ClassifyGene(muts).Role, Is.EqualTo(expected));
+    }
+
+    // Differential against KarchinLab/2020plus vogelstein_classifier.py predict_by_cts
+    // (expected columns: onco_min=0,tsg_min=0 | constructor defaults onco_min=10,tsg_min=7).
+    // No row sits exactly on 20% (the script uses >=, the paper ">20%").
+    [TestCase(10, 0, 10, Role.Oncogene, Role.Oncogene)]
+    [TestCase(6, 3, 10, Role.TumorSuppressor, Role.Ambiguous)]
+    [TestCase(3, 3, 10, Role.TumorSuppressor, Role.Ambiguous)]
+    [TestCase(12, 1, 20, Role.Oncogene, Role.Oncogene)]
+    [TestCase(12, 2, 20, Role.TumorSuppressor, Role.Ambiguous)]
+    [TestCase(30, 5, 100, Role.Oncogene, Role.Oncogene)]
+    [TestCase(25, 8, 40, Role.TumorSuppressor, Role.TumorSuppressor)]
+    [TestCase(9, 0, 12, Role.Oncogene, Role.Ambiguous)]
+    [TestCase(12, 6, 30, Role.TumorSuppressor, Role.Ambiguous)]
+    [TestCase(5, 7, 20, Role.TumorSuppressor, Role.TumorSuppressor)]
+    [TestCase(2, 8, 10, Role.TumorSuppressor, Role.TumorSuppressor)]
+    [TestCase(12, 6, 100, Role.Ambiguous, Role.Ambiguous)]
+    [TestCase(30, 6, 100, Role.TumorSuppressor, Role.Ambiguous)]
+    [TestCase(3, 0, 10, Role.Oncogene, Role.Ambiguous)]
+    public void ClassifyGene_MatchesKarchinLabVogelsteinClassifier(
+        int recurrent, int truncating, int total, Role noFloors, Role withFloors)
+    {
+        var muts = Spectrum(recurrent, truncating, total);
+
+        Assert.Multiple(() =>
         {
-            new("TIE", 10, Cons.Missense), new("TIE", 10, Cons.Missense), new("TIE", 10, Cons.Missense),
-            new("TIE", 30, Cons.Nonsense), new("TIE", 31, Cons.Nonsense), new("TIE", 32, Cons.Nonsense),
-            new("TIE", 40, Cons.Other), new("TIE", 41, Cons.Other), new("TIE", 42, Cons.Other), new("TIE", 43, Cons.Other),
+            Assert.That(OncologyAnalyzer.ClassifyGene(muts).Role, Is.EqualTo(noFloors));
+            Assert.That(OncologyAnalyzer.ClassifyGene(muts,
+                OncologyAnalyzer.DriverGeneRuleOptions.VogelsteinCountThresholds).Role, Is.EqualTo(withFloors));
+        });
+    }
+
+    private static List<GM> Spectrum(int recurrent, int truncating, int total)
+    {
+        var muts = new List<GM>();
+        for (int i = 0; i < recurrent; i++) muts.Add(new GM("G", 12, Cons.Missense));
+        for (int i = 0; i < truncating; i++) muts.Add(new GM("G", 100 + i, Cons.Nonsense));
+        while (muts.Count < total) muts.Add(new GM("G", 1000 + muts.Count, Cons.Other));
+        return muts;
+    }
+
+    // In-frame indels and missense at the same codon are recurrent (Pereira 2016).
+    [Test]
+    public void ClassifyGene_InframeIndelAtRecurrentCodon_CountsTowardOncogeneScore()
+    {
+        var muts = new[]
+        {
+            new GM("EGFR", 746, Cons.InframeIndel), new GM("EGFR", 746, Cons.InframeIndel),
+            new GM("EGFR", 858, Cons.Missense), new GM("EGFR", 858, Cons.InframeIndel),
+            new GM("EGFR", 900, Cons.InframeIndel),
         };
 
         var c = OncologyAnalyzer.ClassifyGene(muts);
 
         Assert.Multiple(() =>
         {
-            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.30).Within(1e-10), "3/10 recurrent missense");
-            Assert.That(c.TruncatingFraction, Is.EqualTo(0.30).Within(1e-10), "3/10 truncating");
-            Assert.That(c.Role, Is.EqualTo(Role.Ambiguous), "exact tie of two passing criteria → ambiguous");
+            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.80).Within(1e-10), "4/5");
+            Assert.That(c.Role, Is.EqualTo(Role.Oncogene));
         });
+    }
+
+    // Translation-start-site loss is inactivating (KarchinLab feature_utils.py deleterious set).
+    [Test]
+    public void ClassifyGene_TranslationStartSite_IsInactivating()
+    {
+        var c = OncologyAnalyzer.ClassifyGene(new[]
+        {
+            new GM("VHL", 1, Cons.TranslationStartSite), new GM("VHL", 50, Cons.Missense),
+        });
+
+        Assert.That(c.TruncatingFraction, Is.EqualTo(0.50).Within(1e-10));
+        Assert.That(c.Role, Is.EqualTo(Role.TumorSuppressor));
+    }
+
+    [Test]
+    public void ClassifyGene_RecurrentPositionMinCountOption_IsApplied()
+    {
+        var muts = Spectrum(recurrent: 2, truncating: 0, total: 4);
+        var three = new OncologyAnalyzer.DriverGeneRuleOptions { RecurrentPositionMinCount = 3 };
+
+        Assert.That(OncologyAnalyzer.ClassifyGene(muts).Role, Is.EqualTo(Role.Oncogene));
+        Assert.That(OncologyAnalyzer.ClassifyGene(muts, three).RecurrentMissenseFraction, Is.Zero);
+    }
+
+    [Test]
+    public void DriverGeneRuleOptions_InvalidValues_Throw()
+    {
+        Assert.Throws<System.ArgumentOutOfRangeException>(
+            () => _ = new OncologyAnalyzer.DriverGeneRuleOptions { MinOncogeneRecurrentMutations = -1 });
+        Assert.Throws<System.ArgumentOutOfRangeException>(
+            () => _ = new OncologyAnalyzer.DriverGeneRuleOptions { MinTumorSuppressorInactivatingMutations = -1 });
+        Assert.Throws<System.ArgumentOutOfRangeException>(
+            () => _ = new OncologyAnalyzer.DriverGeneRuleOptions { RecurrentPositionMinCount = 1 });
+    }
+
+    [Test]
+    public void ClassifyGene_MixedGenes_Throws()
+    {
+        var muts = new[] { new GM("A", 1, Cons.Missense), new GM("B", 1, Cons.Missense) };
+
+        Assert.Throws<System.ArgumentException>(() => OncologyAnalyzer.ClassifyGene(muts));
     }
 
     // Other-consequence counts toward the denominator only (neither truncating nor missense).
@@ -343,7 +429,7 @@ public class OncologyAnalyzer_IdentifyDriverMutations_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(drivers, Has.Count.EqualTo(20), "10 IDH1 + 10 TP53 driver mutations; PASS excluded");
+            Assert.That(drivers, Has.Count.EqualTo(18), "10 IDH1 recurrent + 8 TP53 inactivating; TP53 singleton missense are passengers");
             Assert.That(drivers.All(m => m.Gene is "IDH1" or "TP53"), Is.True, "only driver-gene mutations retained");
             Assert.That(drivers.Any(m => m.Gene == "PASS"), Is.False, "ambiguous gene mutations excluded");
             Assert.That(drivers.All(input.Contains), Is.True, "INV-01: result ⊆ input");
@@ -367,6 +453,50 @@ public class OncologyAnalyzer_IdentifyDriverMutations_Tests
             Assert.That(drivers, Has.Count.EqualTo(1), "only the hotspot mutation is a driver");
             Assert.That(drivers[0].ProteinPosition, Is.EqualTo(600), "the retained mutation is the hotspot");
         });
+    }
+
+    // A driver gene also carries passengers (Vogelstein 2013, "Drivers Versus Passenger Mutations"):
+    // only the mutations that make up the score are drivers (Pereira 2016).
+    [Test]
+    public void IdentifyDriverMutations_OncogenePassengers_AreExcluded()
+    {
+        var input = new List<GM>(Idh1Recurrent())
+        {
+            new("IDH1", 50, Cons.Missense),  // singleton
+            new("IDH1", 132, Cons.Other),    // silent at the hotspot codon
+        };
+        var hotspots = new HashSet<(string, int)> { ("IDH1", 132) };
+
+        var drivers = OncologyAnalyzer.IdentifyDriverMutations(input, hotspots);
+
+        Assert.That(drivers, Is.EqualTo(Idh1Recurrent()));
+    }
+
+    // TP53 pattern: both criteria met → TSG, recurrent and inactivating mutations are both drivers (Pereira 2016).
+    [Test]
+    public void IdentifyDriverMutations_TsgPassingBothCriteria_KeepsRecurrentAndInactivating()
+    {
+        var input = new List<GM>
+        {
+            new("TP53", 175, Cons.Missense), new("TP53", 175, Cons.Missense), new("TP53", 175, Cons.Missense),
+            new("TP53", 213, Cons.Nonsense), new("TP53", 306, Cons.Nonsense),
+            new("TP53", 90, Cons.Missense),
+        };
+
+        var drivers = OncologyAnalyzer.IdentifyDriverMutations(input);
+
+        Assert.That(drivers, Is.EqualTo(input.Take(5)));
+    }
+
+    // Count floors leave a small gene unclassified.
+    [Test]
+    public void IdentifyDriverMutations_CountThresholds_SuppressSmallGenes()
+    {
+        var input = DispersedTsg().Take(5).ToList(); // 5 nonsense < 7
+
+        Assert.That(OncologyAnalyzer.IdentifyDriverMutations(input), Has.Count.EqualTo(5));
+        Assert.That(OncologyAnalyzer.IdentifyDriverMutations(input, null,
+            OncologyAnalyzer.DriverGeneRuleOptions.VogelsteinCountThresholds), Is.Empty);
     }
 
     // C3 — Property: every returned mutation is present in the input (INV-01), and order is preserved.

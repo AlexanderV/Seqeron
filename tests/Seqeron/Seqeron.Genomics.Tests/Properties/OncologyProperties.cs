@@ -852,13 +852,12 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Literal 95% standard-normal quantile z = 1.96 (Wilson 1927, via the binomial-proportion
-    /// confidence-interval specification). Declared as a LOCAL literal so the oracle never routes
-    /// through the production <c>ZScore95</c> constant.
+    /// Literal 95% standard-normal quantile Φ⁻¹(0.975) = 1.959963984540054 (scipy <c>ndtri</c>). Declared as a
+    /// LOCAL literal so the oracle never routes through the production <c>NormalQuantile</c>.
     /// </summary>
-    private const double VafZScore95 = 1.96;
+    private const double VafZScore95 = 1.959963984540054;
 
-    /// <summary>The only supported (and default) confidence level for the Wilson interval.</summary>
+    /// <summary>The default confidence level for the Wilson interval.</summary>
     private const double VafConfidence95 = 0.95;
 
     /// <summary>
@@ -869,7 +868,7 @@ public class OncologyProperties
         totalReads == 0 ? 0.0 : (double)altReads / totalReads;
 
     /// <summary>
-    /// Independent Wilson score interval oracle (§2.2) with literal z = 1.96:
+    /// Independent Wilson score interval oracle (§2.2) with a literal 95% z:
     /// <c>center = (p̂ + z²/2n)/(1 + z²/n)</c>,
     /// <c>margin = (z/(1 + z²/n))·√(p̂(1−p̂)/n + z²/4n²)</c>, then bounds clamped to [0, 1].
     /// Returns (lower, upper).
@@ -1013,7 +1012,7 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-02 + INV-03: the returned Wilson bounds match the independent z = 1.96 oracle (§2.2) and obey
+    /// INV-02 + INV-03: the returned Wilson bounds match the independent literal-z oracle (§2.2) and obey
     /// <c>0 ≤ Lower ≤ Upper ≤ 1</c>; the <c>Vaf</c> field equals the empirical p̂ and <c>Confidence == 0.95</c>.
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -1053,8 +1052,8 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// §7.1 worked example anchor: 25/100 at 95% (z = 1.96) ⇒ Vaf 0.25, Lower ≈ 0.1754509,
-    /// Upper ≈ 0.3430465 (the exact §7.1 numbers, within 1e-6), Confidence 0.95.
+    /// §7.1 worked example anchor: 25/100 at 95% ⇒ Vaf 0.25, Lower ≈ 0.1754521,
+    /// Upper ≈ 0.3430446 (the exact §7.1 numbers, within 1e-6), Confidence 0.95.
     /// </summary>
     [Test]
     [Category("Property")]
@@ -1064,8 +1063,8 @@ public class OncologyProperties
         Assert.Multiple(() =>
         {
             Assert.That(ci.Vaf, Is.EqualTo(0.25).Within(1e-12));
-            Assert.That(ci.Lower, Is.EqualTo(0.1754509).Within(1e-6));
-            Assert.That(ci.Upper, Is.EqualTo(0.3430465).Within(1e-6));
+            Assert.That(ci.Lower, Is.EqualTo(0.1754521).Within(1e-6));
+            Assert.That(ci.Upper, Is.EqualTo(0.3430446).Within(1e-6));
             Assert.That(ci.Confidence, Is.EqualTo(0.95));
         });
     }
@@ -1193,17 +1192,14 @@ public class OncologyProperties
         Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateVAFConfidenceInterval(0, 0));
 
     /// <summary>
-    /// Edge (§3.3): a confidence level outside (0, 1), or any level other than the supported 0.95,
-    /// ⇒ ArgumentOutOfRangeException.
+    /// Edge (§3.3): a confidence level outside (0, 1) ⇒ ArgumentOutOfRangeException.
     /// </summary>
     [TestCase(-0.01)]
     [TestCase(0.0)]
-    [TestCase(0.90)]
-    [TestCase(0.99)]
     [TestCase(1.0)]
     [TestCase(1.5)]
     [Category("Property")]
-    public void Vaf_ConfidenceInterval_UnsupportedConfidence_Throws(double confidence) =>
+    public void Vaf_ConfidenceInterval_ConfidenceOutsideUnitInterval_Throws(double confidence) =>
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100, confidence));
 
@@ -1239,14 +1235,6 @@ public class OncologyProperties
     // recurrent-position min count, and the truncating consequence set are LOCAL
     // literals here, so a self-consistent-but-wrong production constant is caught.
     //
-    // DOC AMBIGUITY (resolved against the SOURCE): the doc's INV-02 phrases the
-    // dual-pass tie-break as "Oncogene needs f_OG ≥ f_TSG", which would label an
-    // exact f_OG == f_TSG tie Oncogene; but §4.1/§5.3/§6 (and the implementation,
-    // OncologyAnalyzer.ClassifyGene) treat an EXACT tie with BOTH fractions > 0.20
-    // as Ambiguous. We follow the SOURCE: the property generators are constructed so
-    // they NEVER emit an exact-tie dual-pass case (we assert dominant-fraction roles
-    // only), and the exact-tie corner is pinned in a dedicated [Test] anchor below
-    // (Driver_DualPassExactTie_IsAmbiguous) with this note.
     // -------------------------------------------------------------------------
 
     /// <summary>Literal 20/20-rule driver fraction threshold (strict <c>&gt;</c>), Vogelstein 2013 / Tokheim 2020.</summary>
@@ -1255,11 +1243,12 @@ public class OncologyProperties
     /// <summary>Literal recurrent-position minimum count: a position is recurrent at ≥ 2 missense (Miller 2017).</summary>
     private const int RecurrentMinCount = 2;
 
+    /// <summary>Literal TSG-score ceiling for an oncogene call (Pereira 2016; KarchinLab vogelstein_classifier).</summary>
+    private const double OncogeneMaxInactivating = 0.05;
+
     /// <summary>
-    /// INV-05 fraction oracle, recomputed INDEPENDENTLY of the production grouping:
-    /// N = total mutations; recurrentMissenseCount = sum over protein positions with ≥ 2 missense of their
-    /// FULL missense count; truncatingCount = #(consequence ∈ {Nonsense, Frameshift, SpliceSite});
-    /// f_OG = recurrentMissenseCount / N, f_TSG = truncatingCount / N (both 0 on empty).
+    /// INV-05 fraction oracle: f_OG = missense/in-frame mutations at codons carrying ≥ 2 of them, over N;
+    /// f_TSG = inactivating mutations over N (both 0 on empty).
     /// </summary>
     private static (double fOg, double fTsg) ExpectedFractions(IReadOnlyList<OncologyAnalyzer.GeneMutation> mutations)
     {
@@ -1269,56 +1258,63 @@ public class OncologyProperties
             return (0.0, 0.0);
         }
 
-        int truncatingCount = mutations.Count(IsTruncatingOracle);
-
-        int recurrentMissenseCount = mutations
-            .Where(m => m.Consequence == OncologyAnalyzer.MutationConsequence.Missense)
-            .GroupBy(m => m.ProteinPosition)
-            .Where(g => g.Count() >= RecurrentMinCount)
-            .Sum(g => g.Count());
-
-        return ((double)recurrentMissenseCount / n, (double)truncatingCount / n);
+        var recurrent = RecurrentCodonsOracle(mutations);
+        return ((double)mutations.Count(m => IsProteinChangeOracle(m) && recurrent.Contains(m.ProteinPosition)) / n,
+            (double)mutations.Count(IsTruncatingOracle) / n);
     }
 
-    /// <summary>Independent truncating predicate: nonsense, frameshift, or splice-site (Schroeder 2014; Miller 2017).</summary>
+    private static HashSet<int> RecurrentCodonsOracle(IReadOnlyList<OncologyAnalyzer.GeneMutation> mutations) =>
+        mutations.Where(IsProteinChangeOracle)
+            .GroupBy(m => m.ProteinPosition)
+            .Where(g => g.Count() >= RecurrentMinCount)
+            .Select(g => g.Key)
+            .ToHashSet();
+
+    private static bool IsProteinChangeOracle(OncologyAnalyzer.GeneMutation m) =>
+        m.Consequence is OncologyAnalyzer.MutationConsequence.Missense
+            or OncologyAnalyzer.MutationConsequence.InframeIndel;
+
     private static bool IsTruncatingOracle(OncologyAnalyzer.GeneMutation m) =>
         m.Consequence is OncologyAnalyzer.MutationConsequence.Nonsense
             or OncologyAnalyzer.MutationConsequence.Frameshift
-            or OncologyAnalyzer.MutationConsequence.SpliceSite;
+            or OncologyAnalyzer.MutationConsequence.SpliceSite
+            or OncologyAnalyzer.MutationConsequence.TranslationStartSite;
 
     /// <summary>
-    /// INV-02/INV-03 role oracle (full 20/20 rule, transcribed from the SOURCE — NOT the doc's literal
-    /// INV-02 phrasing): only f_OG &gt; 0.20 ⇒ Oncogene; only f_TSG &gt; 0.20 ⇒ TumorSuppressor; both &gt; 0.20
-    /// with a STRICTLY dominant fraction ⇒ that fraction's role; both &gt; 0.20 with an EXACT tie ⇒ Ambiguous
-    /// (the documented dual-pass tie behavior, §4.1/§5.3/§6); neither ⇒ Ambiguous. The dedicated-role property
-    /// generators never emit an exact tie, but this oracle is also used by the multi-gene membership property
-    /// (which CAN), so it must encode the exact-tie⇒Ambiguous resolution to stay an honest independent oracle.
+    /// INV-02/INV-03 role oracle: f_OG &gt; 0.20 ⇒ Oncogene if f_TSG ≤ 0.05 else TumorSuppressor;
+    /// otherwise f_TSG &gt; 0.20 ⇒ TumorSuppressor; else Ambiguous.
     /// </summary>
     private static OncologyAnalyzer.DriverGeneRole ExpectedRole(double fOg, double fTsg)
     {
-        bool isOg = fOg > DriverThreshold;
-        bool isTsg = fTsg > DriverThreshold;
-
-        if (isOg && isTsg)
+        if (fOg > DriverThreshold)
         {
-            if (fOg > fTsg)
-            {
-                return OncologyAnalyzer.DriverGeneRole.Oncogene;
-            }
-
-            return fTsg > fOg
-                ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
-                : OncologyAnalyzer.DriverGeneRole.Ambiguous; // exact tie
+            return fTsg <= OncogeneMaxInactivating
+                ? OncologyAnalyzer.DriverGeneRole.Oncogene
+                : OncologyAnalyzer.DriverGeneRole.TumorSuppressor;
         }
 
-        if (isOg)
-        {
-            return OncologyAnalyzer.DriverGeneRole.Oncogene;
-        }
-
-        return isTsg
+        return fTsg > DriverThreshold
             ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
             : OncologyAnalyzer.DriverGeneRole.Ambiguous;
+    }
+
+    /// <summary>Driver-mutation oracle for one gene's mutations (hotspots handled by the caller).</summary>
+    private static Func<OncologyAnalyzer.GeneMutation, bool> DriverMutationOracle(
+        IReadOnlyList<OncologyAnalyzer.GeneMutation> gene)
+    {
+        var (fOg, fTsg) = ExpectedFractions(gene);
+        var role = ExpectedRole(fOg, fTsg);
+        var codons = RecurrentCodonsOracle(gene);
+        bool Recurrent(OncologyAnalyzer.GeneMutation m) =>
+            IsProteinChangeOracle(m) && codons.Contains(m.ProteinPosition);
+
+        return role switch
+        {
+            OncologyAnalyzer.DriverGeneRole.Oncogene => Recurrent,
+            OncologyAnalyzer.DriverGeneRole.TumorSuppressor =>
+                m => IsTruncatingOracle(m) || (fOg > DriverThreshold && Recurrent(m)),
+            _ => _ => false,
+        };
     }
 
     // -------------------------------------------------------------------------
@@ -1336,6 +1332,8 @@ public class OncologyProperties
         OncologyAnalyzer.MutationConsequence.Frameshift,
         OncologyAnalyzer.MutationConsequence.SpliceSite,
         OncologyAnalyzer.MutationConsequence.Other,
+        OncologyAnalyzer.MutationConsequence.InframeIndel,
+        OncologyAnalyzer.MutationConsequence.TranslationStartSite,
     };
 
     /// <summary>A single random mutation: a gene from the pool, a position in a SMALL range (to force recurrence), any consequence.</summary>
@@ -1454,16 +1452,14 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-02/INV-03: <c>Role</c> matches the independent 20/20-rule oracle for the UNAMBIGUOUS cases. The
-    /// fraction generator is built so an exact f_OG == f_TSG dual pass is impossible: a pure-oncogene gene has
-    /// f_TSG = 0, a pure-TSG gene has f_OG = 0, an ambiguous gene has both 0. Thus the role is fully determined
-    /// by the single non-zero criterion (or Ambiguous when neither exceeds 0.20).
+    /// INV-02/INV-03: <c>Role</c> matches the independent 20/20-rule oracle over arbitrary single-gene spectra
+    /// and over constructed pure-oncogene / pure-TSG / ambiguous genes.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Driver_Role_MatchesOracle_NoExactTie()
+    public Property Driver_Role_MatchesOracle()
     {
-        // Each scenario yields f_OG=0 XOR f_TSG=0 (or both 0) ⇒ never an exact dual-pass tie over 0.20.
-        var scenarioGen =
+        var scenarioGen = Gen.OneOf(
+            SingleGeneMutationsArbitrary().Generator,
             from gene in Gen.Elements(DriverGenePool)
             from kind in Gen.Choose(0, 2)
             from major in Gen.Choose(1, 10)
@@ -1473,7 +1469,7 @@ public class OncologyProperties
                 0 => BuildPureOncogene(gene, major + 1, filler), // ≥ 2 missense ⇒ recurrent
                 1 => BuildPureTsg(gene, major, filler),
                 _ => BuildAmbiguous(gene, filler),
-            };
+            });
 
         return Prop.ForAll(scenarioGen.ToArbitrary(), mutations =>
         {
@@ -1550,8 +1546,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-01 + P: <c>IdentifyDriverMutations</c> returns a SUBSET of the input in INPUT ORDER, and every
-    /// returned mutation is justified — its gene is a driver gene (Oncogene/TumorSuppressor by the independent
-    /// oracle) OR its (gene, position) is a known hotspot. Conversely no NON-driver, NON-hotspot mutation is
+    /// returned mutation is justified — it makes up its driver gene's score (independent oracle) OR it is a
+    /// non-<c>Other</c> mutation at a known hotspot. Conversely no passenger, non-hotspot mutation is
     /// returned. Driven with a random hotspot set built from the input's own (gene, position) keys.
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -1573,19 +1569,14 @@ public class OncologyProperties
 
             var drivers = OncologyAnalyzer.IdentifyDriverMutations(t.mutations, hotspotSet);
 
-            // Independent oracle: a gene is a driver gene iff its oracle role != Ambiguous.
-            var driverGenes = t.mutations
+            var geneOracles = t.mutations
                 .GroupBy(m => m.Gene, StringComparer.Ordinal)
-                .Where(g =>
-                {
-                    var (fOg, fTsg) = ExpectedFractions(g.ToList());
-                    return ExpectedRole(fOg, fTsg) != OncologyAnalyzer.DriverGeneRole.Ambiguous;
-                })
-                .Select(g => g.Key)
-                .ToHashSet(StringComparer.Ordinal);
+                .ToDictionary(g => g.Key, g => DriverMutationOracle(g.ToList()), StringComparer.Ordinal);
 
             bool IsExpectedDriver(OncologyAnalyzer.GeneMutation m) =>
-                driverGenes.Contains(m.Gene) || hotspots.Contains((m.Gene, m.ProteinPosition));
+                geneOracles[m.Gene](m)
+                || (m.Consequence != OncologyAnalyzer.MutationConsequence.Other
+                    && hotspots.Contains((m.Gene, m.ProteinPosition)));
 
             // Expected = exactly the input mutations satisfying the predicate, in input order.
             var expected = t.mutations.Where(IsExpectedDriver).ToList();
@@ -1600,7 +1591,7 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// P (construction): an Oncogene-classified gene ⇒ ALL its mutations are returned; a hotspot-only mutation
+    /// P (construction): all recurrent mutations of an Oncogene-classified gene are returned; a hotspot-only mutation
     /// in an Ambiguous gene ⇒ returned IFF its (gene, position) ∈ knownHotspots.
     /// </summary>
     [Test]
@@ -1673,10 +1664,12 @@ public class OncologyProperties
     {
         return Prop.ForAll(MultiGeneMutationsArbitrary(), mutations =>
         {
-            var c1 = OncologyAnalyzer.ClassifyGene(mutations);
-            var c2 = OncologyAnalyzer.ClassifyGene(mutations);
-            double s1 = OncologyAnalyzer.ScoreDriverPotential(mutations);
-            double s2 = OncologyAnalyzer.ScoreDriverPotential(mutations);
+            // ClassifyGene / ScoreDriverPotential take one gene's mutations.
+            var oneGene = mutations.Where(m => m.Gene == mutations[0].Gene).ToArray();
+            var c1 = OncologyAnalyzer.ClassifyGene(oneGene);
+            var c2 = OncologyAnalyzer.ClassifyGene(oneGene);
+            double s1 = OncologyAnalyzer.ScoreDriverPotential(oneGene);
+            double s2 = OncologyAnalyzer.ScoreDriverPotential(oneGene);
             var d1 = OncologyAnalyzer.IdentifyDriverMutations(mutations);
             var d2 = OncologyAnalyzer.IdentifyDriverMutations(mutations);
 
@@ -1790,32 +1783,6 @@ public class OncologyProperties
         };
         var c = OncologyAnalyzer.ClassifyGene(mutations);
         Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.0));
-    }
-
-    /// <summary>
-    /// Dual-pass EXACT-TIE corner (DOC AMBIGUITY): a gene with f_OG == f_TSG, BOTH strictly &gt; 0.20, is
-    /// Ambiguous per the SOURCE (OncologyAnalyzer.ClassifyGene resolves an exact tie to Ambiguous; §4.1/§5.3/§6),
-    /// NOT Oncogene as a literal reading of doc INV-02's "f_OG ≥ f_TSG" would suggest. Construction: 2 recurrent
-    /// missense (one position) + 2 nonsense over N=4 ⇒ f_OG = f_TSG = 0.50.
-    /// </summary>
-    [Test]
-    [Category("Property")]
-    public void Driver_DualPassExactTie_IsAmbiguous()
-    {
-        var mutations = new[]
-        {
-            new OncologyAnalyzer.GeneMutation("BRAF", 600, OncologyAnalyzer.MutationConsequence.Missense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 600, OncologyAnalyzer.MutationConsequence.Missense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 1, OncologyAnalyzer.MutationConsequence.Nonsense),
-            new OncologyAnalyzer.GeneMutation("BRAF", 2, OncologyAnalyzer.MutationConsequence.Nonsense),
-        };
-        var c = OncologyAnalyzer.ClassifyGene(mutations);
-        Assert.Multiple(() =>
-        {
-            Assert.That(c.RecurrentMissenseFraction, Is.EqualTo(0.50).Within(1e-12));
-            Assert.That(c.TruncatingFraction, Is.EqualTo(0.50).Within(1e-12));
-            Assert.That(c.Role, Is.EqualTo(OncologyAnalyzer.DriverGeneRole.Ambiguous));
-        });
     }
 
     /// <summary>
@@ -8261,7 +8228,8 @@ public class OncologyProperties
     //   • CHIP heuristic: gene in the driver panel AND plasma VAF ≥ 2% (default).   (P gene ∧ VAF band)
     //   • IdentifyCHIPVariants keeps the input subset meeting the heuristic, in order.
     //   • FilterCHIP retains a cfDNA variant iff it is NOT in the matched WBC at the    (P survivors ⊆ input)
-    //     same locus (alt ≥ cutoff) AND does NOT meet the CHIP heuristic.
+    //     same locus (alt ≥ cutoff) AND does NOT meet the CHIP heuristic — except that a locus genotyped
+    //     negative in the WBC (all entries 0 alt reads, VAF 0) is retained whatever its gene (Razavi 2019).
     //
     // The panel membership, heuristic and matched-WBC subtraction are reconstructed
     // independently — NOT routed through production — so a wrong gene set, VAF sense,
@@ -8276,6 +8244,19 @@ public class OncologyProperties
 
     private static bool OracleInPanel(string gene) =>
         ChipPanelOracle.Any(g => string.Equals(g, gene, StringComparison.OrdinalIgnoreCase));
+
+    // Loci genotyped in the matched WBC with no mutant signal in any entry.
+    private static HashSet<(string, int, string, string)> OracleWbcNegativeLoci(OncologyAnalyzer.ChipVariant[] wbc) =>
+        wbc.GroupBy(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
+            .Where(g => g.All(w => w.AltReads == 0 && w.Vaf == 0.0))
+            .Select(g => g.Key)
+            .ToHashSet();
+
+    // WBC genotypes: a third of them are negative (0 alt reads, VAF 0).
+    private static Gen<OncologyAnalyzer.ChipVariant> WbcGenotypeGen() =>
+        from variant in ChipVariantGen()
+        from negative in Gen.Elements(true, false, false)
+        select negative ? variant with { Vaf = 0.0, AltReads = 0 } : variant;
 
     private static Gen<OncologyAnalyzer.ChipVariant> ChipVariantGen() =>
         from chrom in Gen.Elements("1", "2")
@@ -8314,7 +8295,7 @@ public class OncologyProperties
     public Property FilterCHIP_RetainsNonWbcNonChipSubset_InOrder()
     {
         var arb = (from variants in ChipVariantGen().ArrayOf()
-                   from wbc in ChipVariantGen().ArrayOf()
+                   from wbc in WbcGenotypeGen().ArrayOf()
                    from minVafMilli in Gen.Choose(10, 200)
                    from minWbc in Gen.Choose(1, 3)
                    select (variants, wbc, minVaf: minVafMilli / 1000.0, minWbc)).ToArbitrary();
@@ -8326,9 +8307,11 @@ public class OncologyProperties
             var wbcLoci = t.wbc.Where(w => w.AltReads >= t.minWbc)
                 .Select(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
                 .ToHashSet();
+            var negative = OracleWbcNegativeLoci(t.wbc);
             var expected = t.variants.Where(v =>
                 !wbcLoci.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
-                && !(OracleInPanel(v.Gene) && v.Vaf >= t.minVaf)).ToList();
+                && (negative.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
+                    || !(OracleInPanel(v.Gene) && v.Vaf >= t.minVaf))).ToList();
 
             return retained.SequenceEqual(expected).Label($"retained {retained.Count} ≠ oracle {expected.Count}");
         });
@@ -8342,7 +8325,7 @@ public class OncologyProperties
     public Property FilterCHIP_Survivors_AreCleanInputVariants()
     {
         var arb = (from variants in ChipVariantGen().ArrayOf()
-                   from wbc in ChipVariantGen().ArrayOf()
+                   from wbc in WbcGenotypeGen().ArrayOf()
                    select (variants, wbc)).ToArbitrary();
 
         return Prop.ForAll(arb, t =>
@@ -8352,10 +8335,12 @@ public class OncologyProperties
                 .Select(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
                 .ToHashSet();
 
+            var negative = OracleWbcNegativeLoci(t.wbc);
             return retained.All(v =>
                 t.variants.Contains(v)
                 && !wbcLoci.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
-                && !(OracleInPanel(v.Gene) && v.Vaf >= OncologyAnalyzer.ChipVafThreshold))
+                && (negative.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
+                    || !(OracleInPanel(v.Gene) && v.Vaf >= OncologyAnalyzer.ChipVafThreshold)))
                 .Label("a retained variant was a WBC/CHIP confounder or not an input");
         });
     }
@@ -8392,6 +8377,34 @@ public class OncologyProperties
             bool filterOk = OncologyAnalyzer.FilterCHIP(t.variants, t.wbc, ChipPanelOracle)
                 .SequenceEqual(OncologyAnalyzer.FilterCHIP(t.variants, t.wbc, ChipPanelOracle));
             return (idOk && filterOk).Label("CHIP filtering is not deterministic for identical arguments");
+        });
+    }
+
+    /// <summary>
+    /// P (joint cfDNA–WBC model, US 11,961,589 B2): the posterior lies in [0, 1], rises with the plasma alt reads and falls with
+    /// the WBC alt reads (the fold k is non-decreasing in the WBC allele frequency), with and without sequencing noise.
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property CfDnaExceedsWbcProbability_IsBoundedAndMonotone()
+    {
+        var arb = (from dpCf in Gen.Choose(1, 5000)
+                   from adCf in Gen.Choose(0, Math.Min(dpCf, 400) - 1)
+                   from dpWbc in Gen.Choose(1, 5000)
+                   from adWbc in Gen.Choose(0, Math.Min(dpWbc, 400) - 1)
+                   from noise in Gen.Elements(0.0, 2e-4)
+                   select (adCf, dpCf, adWbc, dpWbc, noise)).ToArbitrary();
+
+        return Prop.ForAll(arb, t =>
+        {
+            var model = new OncologyAnalyzer.CfDnaOriginModel
+            {
+                CfDnaNoiseRate = t.noise, CfDnaNoiseDispersion = 2.0, WbcNoiseRate = t.noise, WbcNoiseDispersion = 2.0,
+            };
+            double p = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf, t.dpCf, t.adWbc, t.dpWbc, model);
+            double moreCfDna = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf + 1, t.dpCf, t.adWbc, t.dpWbc, model);
+            double moreWbc = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf, t.dpCf, t.adWbc + 1, t.dpWbc, model);
+            return (p is >= 0 and <= 1 && moreCfDna >= p - 1e-9 && moreWbc <= p + 1e-9)
+                .Label($"{t}: p={p:R}, +cfDNA={moreCfDna:R}, +WBC={moreWbc:R}");
         });
     }
 

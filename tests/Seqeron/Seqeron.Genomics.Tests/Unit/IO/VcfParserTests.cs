@@ -647,9 +647,9 @@ chr1	100	.	A	G	99	PASS	DB";
 
         Assert.That(lines[0], Is.EqualTo("##fileformat=VCFv4.3"));
         Assert.That(lines[1], Is.EqualTo("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"));
-        Assert.That(lines[2], Is.EqualTo("chr1\t100\t.\tA\tAT\t99.00\tPASS\t."));
-        Assert.That(lines[3], Is.EqualTo("chr1\t200\t.\tATG\tA\t99.00\tPASS\t."));
-        Assert.That(lines[4], Is.EqualTo("chr1\t300\t.\tA\tG\t99.00\tPASS\t."));
+        Assert.That(lines[2], Is.EqualTo("chr1\t100\t.\tA\tAT\t99\tPASS\t."));
+        Assert.That(lines[3], Is.EqualTo("chr1\t200\t.\tATG\tA\t99\tPASS\t."));
+        Assert.That(lines[4], Is.EqualTo("chr1\t300\t.\tA\tG\t99\tPASS\t."));
     }
 
     [Test]

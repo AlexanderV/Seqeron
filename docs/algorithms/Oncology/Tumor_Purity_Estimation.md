@@ -38,7 +38,8 @@ For a clonal **heterozygous** SNV at a **copy-neutral diploid** locus (m = 1, n_
 |----|------------|--------------------------|
 | ASM-01 | Mutations are clonal (cancer cell fraction c = 1) | A subclonal mutation (c<1) has depressed VAF (v ∝ c); purity is underestimated [1] |
 | ASM-02 | For the VAF-only estimator: m = 1 and n_tot = 2 (copy-neutral diploid heterozygous) | On amplified/LOH segments ρ = 2·VAF is wrong; use the allele-specific `EstimatePurity` with explicit (m, n_tot) [1] |
-| ASM-03 | Normal cells are diploid (2 copies) | The 2(1−π) term and the closed form no longer hold |
+| ASM-03 | Normal cells are diploid (2 copies) for the VAF-only estimators; `EstimatePurity` takes `PurityVariant.NormalCopyNumber` (default 2, 1 on the non-PAR X/Y of XY): π = CN_n·v / [m + v(CN_n − n_tot)] | On XY sex chromosomes ρ = 2·VAF is wrong |
+| ASM-04 | A variant with totalReads = 0 carries no VAF (0/0) | `EstimatePurityFromVAF` leaves it out of the median; only uncovered variants ⇒ `ArgumentException` |
 
 ### 2.4 Properties and Invariants
 

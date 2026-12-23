@@ -18,15 +18,15 @@ Filters VCF variants using multiple optional criteria. All filters can be combin
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L431](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L431)
+- Source: [VcfParser.cs#L539](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L539)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | VCF format content to filter |
-| `variantType` | string | No | - | Filter by type: 'snp', 'indel', 'insertion', 'deletion', 'complex' |
-| `chrom` | string | No | - | Filter by chromosome name |
+| `variantType` | string | No | - | Keep records with any ALT allele of the type: 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', 'symbolic' (as `bcftools view -v`) |
+| `chrom` | string | No | - | Filter by chromosome name (exact, case-sensitive) |
 | `minQuality` | number | No | - | Minimum quality score |
 | `passOnly` | boolean | No | false | Only include PASS variants |
 

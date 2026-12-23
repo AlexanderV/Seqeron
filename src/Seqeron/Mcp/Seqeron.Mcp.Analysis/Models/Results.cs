@@ -741,8 +741,24 @@ public record SignalPeptideResult(
 /// <summary>A scored region (start, end, score) — used for TM helices and coiled-coils.</summary>
 public record RegionScoreItem(int Start, int End, double Score);
 
-/// <summary>Result of <c>predict_transmembrane_helices</c>.</summary>
-public record PredictTransmembraneHelicesResult(RegionScoreItem[] Items);
+/// <summary>
+/// Result of <c>predict_transmembrane_helices</c>: predicted segments and, with the TopPred method only, the ranked
+/// topologies (null with Kyte-Doolittle).
+/// </summary>
+public record PredictTransmembraneHelicesResult(RegionScoreItem[] Items, MembraneTopologyItem[]? Topologies = null);
+
+/// <summary>One TopPred topology; <c>NTerminus</c> is Cytoplasmic, Extracytoplasmic or Undecided.</summary>
+public record MembraneTopologyItem(
+    RegionScoreItem[] Segments,
+    MembraneLoopItem[] Loops,
+    int ChargeBias,
+    string NTerminus,
+    double CytExtDifference,
+    int NTerminalChargeDifference,
+    double Probability);
+
+/// <summary>A loop of a TopPred topology: 0-based inclusive span, its Lys+Arg count and membrane side.</summary>
+public record MembraneLoopItem(int Start, int End, int LysArgCount, string Side);
 
 /// <summary>Result of <c>predict_coiled_coils</c>.</summary>
 public record PredictCoiledCoilsResult(RegionScoreItem[] Items);

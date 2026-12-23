@@ -278,6 +278,111 @@ public class PanGenomeAnalyzer_FitHeapsLaw_Tests
 
     #endregion
 
+    #region All-orderings (exact) fit
+
+    // Rows from 0/1 strings (one per genome, one character per cluster).
+    private static List<PanGenomeAnalyzer.GenePresenceRow> BitRows(params string[] genomes) =>
+        genomes.Select((bits, g) =>
+        {
+            var presence = bits.Select((b, c) => (c, b)).ToDictionary(t => $"c{t.c}", t => t.b == '1');
+            return new PanGenomeAnalyzer.GenePresenceRow($"g{g}", presence, bits.Length, bits.Count(b => b == '1'));
+        }).ToList();
+
+    // Reference: brute force over all G! orderings + scipy bounded minimization of the micropan
+    // objective. 5 genomes: mean curve [1.9, 1.3, 1.0, 0.8] -> K=3.637161, alpha=0.936260.
+    // The 100-shuffle fit gave alpha 1.098 (closed) in this order and 0.825 (open) reversed.
+    [TestCase(3.6371611, 0.93626032, true,
+        "0011010001", "0000100000", "0110010101", "1110000001", "0010000000")]
+    // 8 genomes x 40 clusters, 40320 orderings -> K=14.194996, alpha=1.397770.
+    [TestCase(14.19499552, 1.39777012, false,
+        "1001101100010000011010011100100000000100", "1011110000010001001010010000000000010110",
+        "0001110000000000001010011111100010010100", "0001100100010000011010010011100001010100",
+        "1001100100110000011010010110100100000110", "1001100100110000011010111110100001000000",
+        "0001111100110010001011110110000000000100", "0001110011010010011011110010100011010100")]
+    public void FitHeapsLaw_Default_AveragesAllOrderings_InAnyRowOrder(
+        double expectedK, double expectedAlpha, bool expectedOpen, params string[] genomes)
+    {
+        var rows = BitRows(genomes);
+
+        foreach (var order in new[] { rows, Enumerable.Reverse(rows).ToList() })
+        {
+            var fit = PanGenomeAnalyzer.FitHeapsLaw(order);
+            Assert.Multiple(() =>
+            {
+                Assert.That(fit.Intercept, Is.EqualTo(expectedK).Within(1e-5));
+                Assert.That(fit.Alpha, Is.EqualTo(expectedAlpha).Within(1e-6));
+                Assert.That(fit.IsOpen, Is.EqualTo(expectedOpen));
+            });
+        }
+    }
+
+    [Test]
+    public void FitHeapsLaw_SampledOrderings_DoNotDependOnRowOrder()
+    {
+        var rows = BitRows("0011010001", "0000100000", "0110010101", "1110000001", "0010000000");
+
+        var forward = PanGenomeAnalyzer.FitHeapsLaw(rows, permutations: 100);
+        var reversed = PanGenomeAnalyzer.FitHeapsLaw(Enumerable.Reverse(rows), permutations: 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reversed.Alpha, Is.EqualTo(forward.Alpha));
+            Assert.That(reversed.Intercept, Is.EqualTo(forward.Intercept));
+        });
+    }
+
+    // Two genomes give one abscissa (N=2): only K·2^(-alpha) is determined, so alpha is
+    // micropan's start value 1. Mean new count over the two orderings of {a} / {a,b} is 0.5.
+    [Test]
+    public void FitHeapsLaw_TwoGenomes_AlphaNotDetermined()
+    {
+        var fit = PanGenomeAnalyzer.FitHeapsLaw(BitRows("10", "11"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fit.Alpha, Is.EqualTo(1.0));
+            Assert.That(fit.Intercept, Is.EqualTo(1.0));
+            Assert.That(fit.PredictNewGenes(2), Is.EqualTo(0.5));
+            Assert.That(fit.IsOpen, Is.False);
+        });
+    }
+
+    [Test]
+    public void FitHeapsLaw_NoNewGenes_ZeroInterceptNotOpen()
+    {
+        var fit = PanGenomeAnalyzer.FitHeapsLaw(BitRows("11", "11", "11"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fit.Intercept, Is.EqualTo(0.0));
+            Assert.That(fit.Alpha, Is.EqualTo(1.0));
+            Assert.That(fit.IsOpen, Is.False);
+        });
+    }
+
+    // Two cluster entries sharing an id are one matrix column: present if either lists the genome.
+    [Test]
+    public void CreatePresenceAbsenceMatrix_RepeatedClusterId_IsOneColumn()
+    {
+        var genomes = new Dictionary<string, IReadOnlyList<(string GeneId, string Sequence)>>
+        {
+            ["g1"] = new List<(string, string)>(),
+            ["g2"] = new List<(string, string)>()
+        };
+        var clusters = new[]
+        {
+            new PanGenomeAnalyzer.GeneCluster("x", new[] { "a" }, new[] { "g1" }, 1, 1.0, "A"),
+            new PanGenomeAnalyzer.GeneCluster("x", new[] { "b" }, new[] { "g2" }, 1, 1.0, "A")
+        };
+
+        var matrix = PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(genomes, clusters).ToList();
+
+        Assert.That(matrix.Select(r => (r.TotalGenes, r.PresentGenes, r.GenePresence["x"])),
+            Is.All.EqualTo((1, 1, true)));
+    }
+
+    #endregion
+
     #region CreatePresenceAbsenceMatrix (canonical)
 
     // M8 — Presence/absence flags and counts are exact per genome (INV-02/INV-03).

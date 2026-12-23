@@ -169,7 +169,7 @@ All 12 weak tests were strengthened (exact values, unconditional asserts, assert
 | `PredictTransmembraneHelices_NoHydrophobic_ReturnsEmpty` | TM-001 | ✅ OK |
 | `PredictTransmembraneHelices_MultipleTM_FindsAll` | TM-001 | ✅ Strengthened — exact count=3, start positions |
 | `PredictTransmembraneHelices_ShortSequence_ReturnsEmpty` | TM-001 | ✅ OK |
-| `PredictDisorderedRegions_DisorderProne_FindsRegions` | DISORDER | ✅ Strengthened — was `≥0` (always passes), now exact count=1, positions, score |
+| `PredictDisorderedRegions_EqualsDisorderPredictor` | DISORDER | ✅ Replaces `PredictDisorderedRegions_DisorderProne_FindsRegions`: the method now delegates to `DisorderPredictor` (TOP-IDP) |
 | `PredictDisorderedRegions_Ordered_ReturnsEmpty` | DISORDER | ✅ OK |
 | `PredictDisorderedRegions_ShortSequence_ReturnsEmpty` | DISORDER | ✅ OK |
 | `PredictCoiledCoils_HeptadPattern_FindsCoil` | CC-001 | ✅ Strengthened — was `≥0` (always passes), now exact count=5, start, score |

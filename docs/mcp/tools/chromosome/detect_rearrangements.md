@@ -14,13 +14,24 @@ Detect chromosomal rearrangements from synteny blocks.
 
 ## Description
 
-Examines synteny blocks (typically from `find_synteny_blocks`) for signatures of inversions,
-translocations, deletions and duplications, and reports each detected event with its type, breakpoint
-positions and optional size/description. A single collinear forward block yields no rearrangements.
+Classifies synteny blocks (typically from `find_synteny_blocks`) with the model of SyRI (Goel et al. 2019):
+the best collinear path of forward blocks between homologous chromosomes is syntenic, the other blocks are
+rearranged. One event per rearranged region:
+
+| Type | Meaning | `position1` / `position2` |
+|------|---------|---------------------------|
+| Inversion | Reversed segment in place | Start / end on `chromosome1` |
+| Translocation | Segment at another place, also on the same chromosome | Start / start on `chromosome2` |
+| Duplication | One of the two regions is used by another block too | Start / start on `chromosome2` |
+| Deletion | Distance in genome 1 more than twice that in genome 2, or a copy lost | Start / end on `chromosome1` |
+| Insertion | Distance in genome 2 more than twice that in genome 1 | Site / start on `chromosome2` |
+
+Pass the blocks of all chromosomes together, because homologous chromosomes are paired by shared length
+unless the names are the same in both genomes.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1681](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1681)
+- Source: [ChromosomeAnalyzer.Rearrangements.cs#L46](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L46)
 
 ## Input Schema
 
@@ -39,12 +50,15 @@ positions and optional size/description. A single collinear forward block yields
 | Code | Message |
 |------|---------|
 | 1001 | Synteny blocks cannot be null |
+| 1002 | A block ends before it starts, its strand is not `+` or `-`, or its identity is negative or infinite |
 
 ## Example
 
 A single collinear forward block → `{ "items": [] }`.
+`chr1:1000-50000 → chrA:1000-50000 (+)` and `chr1:60000-100000 → chrA:60000-100000 (-)` → one `Inversion`,
+`position1 = 60000`, `position2 = 100000`, `size = 40000`.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1681)
+- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L46)
 - [find_synteny_blocks](find_synteny_blocks.md)

@@ -133,10 +133,10 @@ public class ProteinMotifFinder_PredictTransmembraneHelices_Tests
             "A sequence shorter than the 19-residue window yields no profile and no segments.");
     }
 
-    // S1 — A non-standard residue (X) carries no KD value and is excluded from the window mean;
-    // the window of 18 Leu + 1 X averages to 3.8 (mean over the 18 scored residues).
+    // S1 — A letter without a KD value adds 0 and stays in the divisor (Biopython 1.88 protein_scale(kd, 19) on
+    // L9 X L9 = 3.6): 18 * 3.8 / 19 = 3.6.
     [Test]
-    public void PredictTransmembraneHelices_NonStandardResidueInWindow_ExcludedFromMean()
+    public void PredictTransmembraneHelices_NonStandardResidueInWindow_CountsAsZero()
     {
         string sequence = new string('L', 9) + "X" + new string('L', 9); // length 19
 
@@ -144,8 +144,8 @@ public class ProteinMotifFinder_PredictTransmembraneHelices_Tests
 
         Assert.That(segments, Has.Count.EqualTo(1),
             "One window with 18 Leu and one X still exceeds the threshold.");
-        Assert.That(segments[0].Score, Is.EqualTo(LeuKd).Within(1e-10),
-            "X has no scale value; mean is taken over the 18 Leu residues = 3.8.");
+        Assert.That(segments[0].Score, Is.EqualTo(3.6).Within(1e-10),
+            "X adds 0 to the sum; the divisor stays the window size: 18 * 3.8 / 19 = 3.6.");
     }
 
     // S2 — Custom higher threshold suppresses a weak (Ala, 1.8) segment that passes at 1.6.
@@ -190,6 +190,47 @@ public class ProteinMotifFinder_PredictTransmembraneHelices_Tests
         var segments = ProteinMotifFinder.PredictTransmembraneHelices(new string('L', 30), windowSize: 0).ToList();
 
         Assert.That(segments, Is.Empty, "A window size of 0 is invalid and yields no segments.");
+    }
+
+    // S5 — Kyte & Doolittle (1982), p. 119: the average must be "greater than +1.6". L8 A2 G9 sums to
+    // 8*3.8 + 2*1.8 - 9*0.4 = 30.4 = 19*1.6, an exact tie, but binary summation lands on either side of 1.6
+    // depending on the residue order, so every order has to give the same answer.
+    [Test]
+    public void PredictTransmembraneHelices_MeanEqualToThreshold_IsNotReportedInAnyResidueOrder()
+    {
+        char[] window = "LLLLLLLLAAGGGGGGGGG".ToCharArray();
+        var random = new Random(1);
+
+        for (int i = 0; i < 500; i++)
+        {
+            random.Shuffle(window);
+            string sequence = new(window);
+            Assert.That(ProteinMotifFinder.PredictTransmembraneHelices(sequence), Is.Empty, sequence);
+        }
+    }
+
+    // S6 — One G replaced by A gives 32.6 / 19 = 1.7158 > 1.6 (the smallest step up from the tie of S5 with these letters).
+    [Test]
+    public void PredictTransmembraneHelices_MeanJustAboveThreshold_IsReported()
+    {
+        var segments = ProteinMotifFinder.PredictTransmembraneHelices("LLLLLLLLAAAGGGGGGGG").ToList();
+
+        Assert.That(segments, Has.Count.EqualTo(1));
+        Assert.That(segments[0].Score, Is.EqualTo(32.6 / 19).Within(1e-10));
+    }
+
+    // S7 — Bacteriorhodopsin (UniProt P02945): runs of windows > 1.6 of the Biopython 1.88 protein_scale(kd, 19) profile.
+    [Test]
+    public void PredictTransmembraneHelices_Bacteriorhodopsin_MatchesBiopythonProfile()
+    {
+        var segments = ProteinMotifFinder.PredictTransmembraneHelices(MembraneProteinSequences.Bacteriorhodopsin).ToList();
+
+        (int, int, double)[] expected =
+        [
+            (23, 41, 1.842105), (56, 75, 1.821053), (60, 78, 1.652632),
+            (118, 139, 1.810526), (147, 170, 1.884211), (217, 237, 2.115789),
+        ];
+        Assert.That(segments.Select(s => (s.Start, s.End, Math.Round(s.Score, 6))), Is.EqualTo(expected));
     }
 
     // C1 — Property: every reported segment satisfies INV-01 (peak ≥ threshold) and INV-02 (Start ≤ End,
