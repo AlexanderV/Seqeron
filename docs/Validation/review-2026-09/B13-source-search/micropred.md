@@ -24,7 +24,7 @@ data/{691_xtrclust,dme_500,anolis_positive,anolis_negative_pred,positive,negativ
   (mean diff -121 cal/mol/K, 3/691 within 1 unit) -> ViennaRNA's DH tables are NOT UNAfold's. Not equivalent, no shortcut.
 - Way out: UNAfold source + DH tables are on GitHub (rcallahan/UNAFold src/energy.c, ct-energy.c; pelinakan/UBD unafold/*.DH; also
   LinearFold/RNAiFold/eFISHent data_tables/*.dh, mfold-3.1.2 dat/*.dh). A DH-table evaluator + UNAfold-style MFE would reproduce dS; the 1973 shipped dS values are the oracle.
-  Not tested here (est. 2-3 days; GPL code: port from text, licence owner decision). Note dS depends on UNAfold's own MFE structure, not RNAfold's.
+  Not tested here (est. 2-3 days; UNAfold 3.x is under the RPI academic non-commercial licence, NOT GPL: its code and *.DH tables must not be copied; clean-room from published Turner enthalpies only). Note dS depends on UNAfold's own MFE structure, not RNAfold's.
 ## (c) Turner 1999
 - ViennaRNA 2.8 + RNA.params_load_RNA_Turner1999(), default dangles: RNAfold MFE structure identical for 636/691 (92%); energy of the shipped
   structure equal for 653/691 (94.5%; rest differ by 0.1-1.3 kcal: 1.6.4/1.8.5 vs 2.8 parameter-file differences).
