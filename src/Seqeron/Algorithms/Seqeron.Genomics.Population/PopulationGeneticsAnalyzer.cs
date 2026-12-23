@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Population;
 /// <summary>
 /// Provides algorithms for population genetics analysis.
 /// </summary>
-public static class PopulationGeneticsAnalyzer
+public static partial class PopulationGeneticsAnalyzer
 {
     #region Records and Types
 
@@ -3415,6 +3415,12 @@ public static class PopulationGeneticsAnalyzer
             _remaining = chromosomes.Count;
         }
 
+        /// <summary>Sizes of the haplotype classes after the last step (one class holding everyone before the first).</summary>
+        public IReadOnlyList<int> Sizes => _sizes;
+
+        /// <summary>Class of the chromosome at <paramref name="index"/> (position in the chromosome list), -1 if removed.</summary>
+        public int ClassOf(int index) => _classOf[index];
+
         public double Step(int marker)
         {
             var refined = new Dictionary<(int Class, char Allele), int>();
@@ -3538,6 +3544,11 @@ public static class PopulationGeneticsAnalyzer
         /// <c>max_gap</c>). null = off.</summary>
         public double? MaxGap { get; init; } = 200000;
 
+        /// <summary>The integration stops once a marker at least this far (position units) from the core has been
+        /// integrated, without requiring EHH to have decayed (selscan <c>--max-extend</c>, default 1,000,000 there;
+        /// the iHH is kept, not NaN). null = no limit (Voight, scikit-allel).</summary>
+        public double? MaxExtend { get; init; }
+
         /// <summary>How a missing allele in a haplotype enters EHH (default scikit-allel: sharing continues;
         /// rehh: the chromosome is removed). Without missing alleles the two agree.</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
@@ -3594,10 +3605,11 @@ public static class PopulationGeneticsAnalyzer
         if (coreIndex < 0 || coreIndex >= positions.Count)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
         if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
-            || options.GapScale is <= 0 || options.MaxGap is <= 0
+            || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
             || (options.GapScale.HasValue && double.IsNaN(options.GapScale.Value))
-            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value)))
-            throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap limits positive.");
+            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value))
+            || (options.MaxExtend.HasValue && double.IsNaN(options.MaxExtend.Value)))
+            throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap and extension limits positive.");
         if (options.MissingAlleles is null || options.MissingAlleles.Contains('0') || options.MissingAlleles.Contains('1'))
             throw new ArgumentOutOfRangeException(nameof(options), "MissingAlleles must be a string without '0' and '1'.");
         ValidateMissingHandling(options.MissingData);
@@ -3807,7 +3819,25 @@ public static class PopulationGeneticsAnalyzer
             coreIndex, positions.Count, step);
 
         // At the core itself every core-carrying chromosome is identical, so EHH = 1.
-        double previousEhh = 1;
+        return IntegrateWithStepper(stepper, 1, positions, map, coreIndex, step, options);
+    }
+
+    /// <summary>
+    /// Trapezoid integration of the EHH curve produced by <paramref name="stepper"/> from the core outwards
+    /// (stops at the first marker with EHH ≤ <see cref="IhsOptions.MinEhh"/>; gap rules of <paramref name="options"/>).
+    /// <paramref name="startEhh"/> is the EHH at the core (1 for core-carrying chromosomes, the site homozygosity
+    /// for the whole sample as in XP-EHH).
+    /// </summary>
+    private static double IntegrateWithStepper(
+        IEhhStepper stepper,
+        double startEhh,
+        IReadOnlyList<int> positions,
+        IReadOnlyList<double> map,
+        int coreIndex,
+        int step,
+        IhsOptions options)
+    {
+        double previousEhh = startEhh;
         double area = 0;
         int previous = coreIndex;
 
@@ -3828,6 +3858,10 @@ public static class PopulationGeneticsAnalyzer
 
             // Stop at the first marker where EHH has fallen to the cutoff (that trapezoid is included).
             if (ehh <= options.MinEhh)
+                return area;
+
+            // selscan --max-extend: stop at the first integrated marker at least MaxExtend from the core.
+            if (options.MaxExtend.HasValue && Math.Abs((double)positions[marker] - positions[coreIndex]) >= options.MaxExtend.Value)
                 return area;
 
             previousEhh = ehh;

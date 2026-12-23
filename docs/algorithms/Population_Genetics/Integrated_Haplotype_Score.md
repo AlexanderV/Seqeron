@@ -220,7 +220,7 @@ problem. Two other public members exist besides the canonical pipeline:
 
 **Not implemented:**
 
-- Unphased (`--unphased`) iHS, nSL, iHH12, XPEHH / Rsb,
+- selscan's own `--nsl` convention (see 6.4),
   accessibility-based distances (scikit-allel `is_accessible`).
 
 ### 5.4 Deviations and Assumptions
@@ -305,3 +305,20 @@ long derived haplotype (candidate positive selection on the derived allele) [1].
 3. Szpiech ZA, Hernandez RD. 2014. selscan: an efficient multi-threaded program to perform EHH-based scans for positive selection. Molecular Biology and Evolution 31(10):2824–2827. https://doi.org/10.1093/molbev/msu211
 4. Gautier M, Klassmann A, Vitalis R. rehh package vignette. CRAN. https://cran.r-project.org/web/packages/rehh/vignettes/rehh.html
 5. Miles A et al. scikit-allel 1.3.13 `allel.ihs`, `allel.ehh_decay`, `allel/opt/stats.pyx` (`ihh01_scan`, `ssl2ihh`), `compute_ihh_gaps`.
+
+### 6.4 Selection scans beyond phased iHS: unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, audit A18-A20)
+
+All of them reuse the EHH steppers, the trapezoid integration and the stopping rules of section 4 (`IntegrateWithStepper`); only the haplotype
+grouping, the integration range or the combination of the integrals differs. Source: `PopulationGeneticsAnalyzer.SelectionScans.cs`
+(selscan / scikit-allel based) and `PopulationGeneticsAnalyzer.RehhScan.cs` (rehh port).
+
+| Method | Definition | Oracle and agreement |
+|--------|-----------|----------------------|
+| `CalculateUnphasedIHS` | selscan MLG: individuals grouped by identical 0/1/2 genotype strings from the core; iHH0 / iHH2 integrate the homozygous classes to `MinEhh`, ciHH0 / ciHH2 the complements over the whole run; score = ln(iHH2/ciHH2) or -ln(iHH0/ciHH0), the larger positive side; natural log | selscan 3.2.0 `--unphased`, 3 x 60 data sets, 3698 finite values, identical skipped markers, 1.1e-5 (printed digits) |
+| `CalculateNsl` | scikit-allel `nsl`: SL = mean shared suffix length of pairs of core-allele chromosomes, no cutoff, core counted per direction (SL = 2 + sum of EHH on each side); ln(SL_derived / SL_ancestral), opposite sign to Voight's iHS | scikit-allel 1.3.13, 60 data sets with missing alleles, 1464 values, 1.9e-15. selscan's `--nsl` trapezoid convention differs from scikit-allel by a constant shift and is not implemented |
+| `CalculateIhh12` | selscan: EHH12 = [sum C(n_h,2) - C(n1,2) - C(n2,2) + C(n1+n2,2)] / C(N,2) over all chromosomes, 1 at the core, trapezoid-integrated | selscan 3.2.0 `--ihh12`, 3 x 60 data sets, 2661 values, 5e-7 relative |
+| `ScanXpEhh` (`ScikitAllel`) | ln(iHH1/iHH2), each population's whole-sample site-inclusive EHH integrated to its own cutoff | scikit-allel 1.3.13 `xpehh`, 40 data sets, 833 values, 2.8e-17 |
+| `ScanXpEhh` (`Selscan`) | both populations integrated over the range where the pooled EHH exceeds the cutoff, first EHH = core homozygosity; sites monomorphic in the pooled sample removed beforehand | selscan 3.2.0 `--xpehh`, 3 x 50 data sets, 2915 values, 4.4e-6 relative |
+| `ScanRehh`, `StandardizeRehhIhs`, `CompareRehhPopulations` | rehh 3.2.3 `scan_hh` (iHH of both alleles, iES, inES; phased and unphased by individuals), `ihh2ihs`, `ines2rsb` (median centre), `ies2xpehh` (mean centre); `integrate` with interpolated last segment, lower bound, `scaleGap` cap, `maxGap`, border discard | rehh 3.2.3, ~130 data sets, ~60,000 values, 1e-9 relative |
+
+Limitations: rehh's `update_hap` mishandles the group after a wholly missing haplogroup (the documented removal is implemented; such data sets are excluded from the comparison); selscan's iHH12 and XP-EHH define no missing alleles, so they are rejected; scikit-allel returns infinities for a zero iHH where this library returns NaN.
