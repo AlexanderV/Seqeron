@@ -98,7 +98,7 @@ Parsimony-informative column test (Zvelebil & Baum 2008 [4]): tally states in th
 
 ### 5.2 Current Behavior
 
-PIS is counted directly over the cluster's member sequences treated as an alignment (equal-length, ungapped, position-wise — the same convention CD-HIT global identity uses elsewhere in this class). No suffix tree is used: this is a column-wise statistic over a fixed set of equal-length rows and a per-cluster filter, not a substring/occurrence search, so the repository suffix tree is not applicable. Tie-breaking on equal PIS is by ordinal cluster id for determinism.
+PIS is counted directly over the cluster's member sequences treated as an alignment (equal-length, ungapped, position-wise). No suffix tree is used: this is a column-wise statistic over a fixed set of equal-length rows and a per-cluster filter, not a substring/occurrence search, so the repository suffix tree is not applicable. Tie-breaking on equal PIS is by ordinal cluster id for determinism.
 
 ### 5.3 Conformance to Theory / Spec
 
