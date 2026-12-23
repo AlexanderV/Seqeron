@@ -66,7 +66,7 @@ The best hit is chosen by sorting candidates "from highest to lowest bit-score, 
 
 ### 3.3 Preconditions and Validation
 
-Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null or empty are skipped (similarity is undefined without a sequence). An empty genome (no sequence-bearing genes) yields no pairs. Two genes with a sequence and the same id within one genome throw `ArgumentException` (the same id may occur in both genomes). A pair sharing no 5-mer is not a hit whatever the thresholds, so sequences shorter than k = 5 never pair. Comparison is case-insensitive (k-mers upper-cased) and forward-strand only (give coding sequences).
+Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null or empty are skipped (similarity is undefined without a sequence). An empty genome (no sequence-bearing genes) yields no pairs. Two genes with a sequence and the same id within one genome throw `ArgumentException` (the same id may occur in both genomes). A pair sharing no 5-mer is not a hit whatever the thresholds, so sequences shorter than k = 5 never pair. Nucleotide pairs of 50 nt or more must also pass the significance gate (§4.2). Comparison is case-insensitive (k-mers upper-cased) and forward-strand only (give coding sequences).
 
 ## 4. Algorithm
 
@@ -79,7 +79,9 @@ Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null 
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures (Optional)
 
-Best-hit selection: maximum similarity score; ties broken by larger coverage, then by ordinal gene id, making the winner unique (mapping the bit-score → E-value tie-break of [1] onto the alignment-free score). A candidate must share at least one 5-mer with the query. Significance gate: `identity ≥ minIdentity (0.3)` and `coverage ≥ minCoverage (0.5)` [1]. Similarity is a 5-mer Jaccard index (alignment-free; ASM-01).
+Best-hit selection: maximum similarity score; ties broken by larger coverage, then by ordinal gene id, making the winner unique (mapping the bit-score → E-value tie-break of [1] onto the alignment-free score). A candidate must share at least one 5-mer with the query. Gates: `identity ≥ minIdentity (0.3)` and `coverage ≥ minCoverage (0.5)` [1]. Similarity is a 5-mer Jaccard index (alignment-free; ASM-01).
+
+**Significance gate (nucleotide pairs, both ≥ 50 nt).** 5-mers cannot separate homology from chance in long DNA (4⁵ = 1024 words): two unrelated 900-nt sequences have Jaccard ≈ 0.4 and passed the two gates above. A hit must therefore also reach E ≤ 1×10⁻⁶ [1] computed as BLASTN would: 11-mer seeds (the `blastn` word size), best ungapped segment on a seeded diagonal with reward 2 / penalty −3, `E = K·m'·n'·e^(−λS)` (`BlastStatistics.EValue`, database = the genes searched). On 960 simulated pairs (60–3000 nt, GC 0.5/0.7, unrelated and 70–95 % identical) the accept/reject decision equalled that of BLAST+ 2.12.0 `blastn -task blastn -dust no -evalue 1e-6` in every case. Sequences under 50 nt (BLAST+ `blastn-short` range; chance 5-mer Jaccard < 0.05) and protein sequences are not tested.
 
 ### 4.3 Complexity
 

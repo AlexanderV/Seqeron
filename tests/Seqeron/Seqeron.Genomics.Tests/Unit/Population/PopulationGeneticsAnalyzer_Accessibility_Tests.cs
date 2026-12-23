@@ -89,4 +89,18 @@ public class PopulationGeneticsAnalyzer_Accessibility_Tests
         Assert.Throws<ArgumentException>(() => ScanXpEhh(Pop1, Pop2, Positions, new XpEhhOptions { Method = XpEhhMethod.Selscan, IsAccessible = Mask() }));
         Assert.Throws<ArgumentException>(() => CalculateIhh12(Pop1, Positions, 2, new IhsOptions { IsAccessible = Mask() }));
     }
+
+    [Test]
+    public void IsAccessible_IsCopiedWhenTheOptionsAreBuilt_SoAReusedArrayIsReadAfresh()
+    {
+        var mask = Mask().ToArray();
+        var before = Ihs(new IhsOptions { MinMaf = 0, IncludeEdges = true, IsAccessible = mask });
+        var options = new IhsOptions { MinMaf = 0, IncludeEdges = true, IsAccessible = mask };
+        Array.Fill(mask, true);
+        var after = Ihs(new IhsOptions { MinMaf = 0, IncludeEdges = true, IsAccessible = mask });
+        var full = Ihs(new IhsOptions { MinMaf = 0, IncludeEdges = true, GapScale = null });
+
+        Assert.That(Ihs(options), Is.EqualTo(before).Within(1e-12).Or.NaN);
+        Assert.That(after, Is.EqualTo(full).Within(1e-12).Or.NaN);
+    }
 }
