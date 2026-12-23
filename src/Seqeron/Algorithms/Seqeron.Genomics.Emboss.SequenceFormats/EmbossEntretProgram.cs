@@ -56,9 +56,10 @@ public static class EmbossEntretProgram
     }
 
     /// <summary>The loop of <c>entret.c</c>: the text of every entry read (<c>ajSeqGetEntryS</c>), shared with the command-line runner <see cref="EmbossSequencePrograms.Entret"/>.</summary>
-    internal static (string Text, int Entries) Entries(EmbossSeqall seqall, EmbossFeatureReadContext context, bool firstOnly, bool toStderr = false)
+    internal static (string Text, int Entries) Entries(EmbossSeqall seqall, EmbossFeatureReadContext context, bool firstOnly, bool toStderr = false, Action<Func<string>>? written = null)
     {
         var sb = new StringBuilder();
+        written?.Invoke(sb.ToString);
         int entries = 0;
         while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
         {

@@ -18,7 +18,7 @@ DegScore 2.1 (Leppek 2022, Nat Commun 13:1536; eternagame/DegScore) of an mRNA: 
 
 ## Core Documentation Reference
 
-- Source: [MrnaStability.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs)
+- Source: [MrnaStability.cs#L260](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L260)
 - Algorithm doc: [Mrna_Stability](../../../algorithms/MolTools/Mrna_Stability.md)
 
 ## Input Schema

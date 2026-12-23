@@ -289,6 +289,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 env['PATH'] = alias + os.pathsep + env['PATH']
             if extra.get('acdroot'):                                       # B09 WP112u: the ACD files of the run are the files acd/<program>.acd of the row (EMBOSS_ACDROOT = the relative directory acd/)
                 env['EMBOSS_ACDROOT'] = 'acd/'
+            env.update(extra.get('env', {}))                               # B09 WP112z: environment variables of the row (the function @(value:name) of an ACD file)
             ukw = {'auto': extra.get('auto', True), 'stdin_text': extra.get('stdin')}
             rkw = dict(ukw)
             if 'display' in extra:                                         # B09 WP112c: a run with an X display (the helper presses Return in its windows) or one without (DISPLAY removed)

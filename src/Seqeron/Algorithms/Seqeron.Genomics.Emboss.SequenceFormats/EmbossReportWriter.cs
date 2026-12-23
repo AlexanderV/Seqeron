@@ -121,6 +121,40 @@ public static partial class EmbossReportWriter
     /// <exception cref="EmbossReportException">A format that needs more tags than the program has (<c>diffseq</c>), or a format not written for the sequence type (embl / genbank for proteins, pir / swiss for nucleotides): the program writes an empty file.</exception>
     public static string WriteFile(EmbossReportOptions options, IReadOnlyList<EmbossReport> tables, Func<int, (long Sequences, long Length)>? totals = null)
     {
+        var (st, flags, stoppedAt) = WriteTables(options, tables);
+        if (st.O.Format == EmbossReportFormat.DasGff && st.Opened)
+            st.Out.Append("  </GFF>\n</DASGFF>\n");
+        if (totals is not null)
+        {
+            var (sequences, length) = totals(stoppedAt);
+            st.O = st.O with { TotalSequences = sequences, TotalLength = length };
+        }
+
+        if (flags.Header && st.O.WriteFooter)
+        {
+            if (st.CountSeq == 0)
+                Header(st, null, null);
+            Tail(st, null, null);
+        }
+
+        return st.Out.ToString();
+    }
+
+    /// <summary>The text of the report file after <c>ajReportWrite</c> of <paramref name="tables"/>, before <c>ajReportClose</c>; empty when the format does not write the tables.</summary>
+    public static string WrittenSoFar(EmbossReportOptions options, IReadOnlyList<EmbossReport> tables)
+    {
+        try
+        {
+            return WriteTables(options, tables).State.Out.ToString();
+        }
+        catch (EmbossReportException)
+        {
+            return "";
+        }
+    }
+
+    private static (State State, (bool Nuc, bool Prot, bool Header, int MinTags) Flags, int StoppedAt) WriteTables(EmbossReportOptions options, IReadOnlyList<EmbossReport> tables)
+    {
         ArgumentNullException.ThrowIfNull(options);
         Validate(options, tables);
         if (!Enum.IsDefined(options.Format))
@@ -139,22 +173,7 @@ public static partial class EmbossReportWriter
             }
         }
 
-        if (st.O.Format == EmbossReportFormat.DasGff && st.Opened)
-            st.Out.Append("  </GFF>\n</DASGFF>\n");
-        if (totals is not null)
-        {
-            var (sequences, length) = totals(stoppedAt);
-            st.O = st.O with { TotalSequences = sequences, TotalLength = length };
-        }
-
-        if (flags.Header && st.O.WriteFooter)
-        {
-            if (st.CountSeq == 0)
-                Header(st, null, null);
-            Tail(st, null, null);
-        }
-
-        return st.Out.ToString();
+        return (st, flags, stoppedAt);
     }
 
     private static string FormatName(State st) => st.O.FormatText ?? EmbossReportFormats.Name(st.O.Format);

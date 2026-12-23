@@ -86,9 +86,11 @@ internal sealed class EmbossLineFile(string text, int start = 0)
             string prefix = name[..(slash + 1)];
             if (prefix == "./")
                 prefix = "";
-            string? match = files.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k.AsSpan(prefix.Length).Contains('/') && EmbossWild.Match(k[prefix.Length..], wild))
-                .Order(StringComparer.Ordinal).FirstOrDefault();
-            return match is null ? null : new EmbossLineFile(files[match]);
+            string? match = EmbossSeqall.Entries(files, prefix, entry => EmbossWild.Match(entry, wild)).FirstOrDefault();
+            if (match is null)
+                return null;
+            string printed = (slash < 0 ? "./" : name[..(slash + 1)]) + match[prefix.Length..];            // a subdirectory: its first read ends the run
+            return EmbossSeqall.InputText(files, match, printed) is { } found ? new EmbossLineFile(found) : null;
         }
 
         return EmbossSeqall.InputText(files, name) is { } text ? new EmbossLineFile(text) : null;

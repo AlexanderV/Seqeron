@@ -147,6 +147,7 @@ public static class EmbossTwofeatProgram
         int sensei = r.Sense switch { "A" => SnAny, "S" => SnSame, "O" => SnOpposite, _ => throw new InvalidOperationException($"Unknown sense code: {r.Sense}") };
 
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(reportFile, options, tables);
         long count = 0, total = 0;
         try
         {

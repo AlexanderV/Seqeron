@@ -688,7 +688,7 @@ public static class EmbossQueryParse
         if (env.Matching is { } matching && queryDb.AsSpan().IndexOfAny('*', '?') >= 0 && matching(queryDb).Count > 0)
         {
             qry.Filename = queryDb;
-            return new ReadResult(true, null, queryDb, false) { Texts = [.. matching(queryDb).Select(n => env.Files(n) ?? "")] };
+            return new ReadResult(true, null, queryDb, false) { Texts = [.. matching(queryDb).Select(n => env.Files(n.Contains('/', StringComparison.Ordinal) ? n : "./" + n) ?? "")] };       // the name the messages print
         }
 
         string? text = env.Files(queryDb);

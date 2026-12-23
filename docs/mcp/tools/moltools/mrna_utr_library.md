@@ -18,7 +18,7 @@ Lists the published UTR elements (DNA alphabet) with the citation of the opened 
 
 ## Core Documentation Reference
 
-- Source: [MrnaUtrDesign.cs#L97](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L97)
+- Source: [MrnaUtrDesign.cs#L96](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L96)
 - Algorithm doc: [Mrna_Utr_Design](../../../algorithms/MolTools/Mrna_Utr_Design.md)
 
 ## Input Schema

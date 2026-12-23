@@ -368,6 +368,8 @@ public static partial class EmbossOrfPrograms
         if (!TcodeReadData(table, dataText))
             return EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in tcode.c at line 164:\nIncorrect format Testcode data file");
         var tables = new List<EmbossReport>();
+        if (report is not null)
+            EmbossReportArgs.Live(report, tables);
         var graphText = new System.Text.StringBuilder();                         // the codes of the pages of the terminal devices when they do not share the standard output with the report
         long count = 0, total = 0;
         // the report and the terminal devices of the plots write to the same standard output when the report goes there: the text of every table is in the buffer of the file before the page of its plot (ajReportWrite
@@ -406,7 +408,7 @@ public static partial class EmbossOrfPrograms
             string piece = "";
             if (incremental)
             {
-                string now = ReportPrefix(report!, tables);
+                string now = EmbossReportWriter.WrittenSoFar(report!.Options, tables);
                 if (now.StartsWith(written, StringComparison.Ordinal))
                 {
                     piece = now[written.Length..];
@@ -460,19 +462,6 @@ public static partial class EmbossOrfPrograms
         if (shared && incremental && text.StartsWith(written, StringComparison.Ordinal))
             return result with { Stdout = interleaved + text[written.Length..] + created };
         return result with { Stdout = result.Stdout + graphText + created };
-    }
-
-    // the text of the report file after ajReportWrite of the tables (without the footer that ajReportClose writes); empty when the format does not write the tables
-    private static string ReportPrefix(EmbossReportArgs.Opened report, IReadOnlyList<EmbossReport> tables)
-    {
-        try
-        {
-            return EmbossReportWriter.WriteFile(report.Options with { WriteFooter = false }, tables, null);
-        }
-        catch (EmbossReportException)
-        {
-            return "";
-        }
     }
 
     // the plot of one sequence: the mean position of every window against its statistic, with the lines at 0.74 (red) and 0.95 (green)

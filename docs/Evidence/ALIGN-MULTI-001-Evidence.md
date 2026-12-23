@@ -1115,3 +1115,7 @@ Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c` (`acdSetAll`, the `acdSet*`, `acdPrompt
 ## B09 WP112y2 (F580 - F583): data inputs and attributes of edited ACD files, one file named twice
 
 Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c`, `ajax/core/ajphylo.c`, `ajquery.c`, `ajoboread.c`, `ajresourceread.c`, `ajtaxread.c`, `ajrefseqread.c`, `ajvarread.c`, `ajassemread.c`, `ajfile.c` read as text, and the installed programs as the oracle; invented ACD files, data files and databases (no installed ACD prose is stored, F568). Rows: see B09.md WP112y2. The long-input cases rest on the stdio behaviour of the installed library (4096-byte blocks, checked with `strace`).
+
+## B09 WP112z (F591 - F598): values of ACD references, a directory as a data input, a program that reads its own output
+
+Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c` (`acdSetAll`, `acdFindItem`, `acdGetAttr`, `acdSetFeatures`), `ajax/core/ajfile.c`, `ajreport.c`, `ajalign.c`, `ajseqread.c` (`ajSeqParseNcbi`) read as text, and the installed programs as the oracle; invented ACD files and data (no installed ACD prose is stored, F568). Rows: B09.md WP112z, Evidence (1 327 rows; `scripts/alignment/generate_emboss_prog_wp112z_oracle.py`).

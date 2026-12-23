@@ -197,7 +197,7 @@ public static class EmbossFastaReader
 
     private static bool IsWord(string s) => s.All(c => !char.IsWhiteSpace(c));
 
-    /// <summary>Reads every record of a plain FASTA text.</summary>
+    /// <summary>Reads every record of a plain FASTA text. As the reference program, it stops without a message at a header it cannot parse (an identifier of bars with at most one token between them, as in <c>&gt;|x</c>).</summary>
     public static IReadOnlyList<EmbossFastaRecord> Read(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -212,6 +212,9 @@ public static class EmbossFastaReader
             {
                 if (header is not null)
                     records.Add(Make(header, body.ToString(), ref unnamed));
+                EmbossNcbiHeader.Parse(line, out bool refused);
+                if (refused)
+                    return records;
                 header = line;
                 body.Clear();
             }

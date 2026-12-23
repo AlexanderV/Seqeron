@@ -20,8 +20,13 @@ public sealed record EmbossNcbiHeader(string Id, string Accession, string Sequen
     /// first word, or a PIR header with <c>;</c> at position 3: the plain <see cref="EmbossFastaReader"/> branch applies). The program tokenises with <c>ajStrToken*</c>: leading delimiters are skipped when a string is
     /// assigned and runs of delimiters are skipped after every token.
     /// </summary>
-    internal static EmbossNcbiHeader? Parse(string header)
+    internal static EmbossNcbiHeader? Parse(string header) => Parse(header, out _);
+
+    /// <summary><see cref="Parse(string)"/>; <paramref name="refused"/> is true when the header is an NCBI-style one that <c>ajSeqParseNcbi</c> fails on (fewer than two barred tokens, as in <c>&gt;|x</c>): the entry is then not read and the
+    /// plain header parser is not tried.</summary>
+    internal static EmbossNcbiHeader? Parse(string header, out bool refused)
     {
+        refused = false;
         if (header.Length > 3 && header[3] == ';')
             return null;
         if (header.Length == 0 || header[0] != '>')
@@ -32,10 +37,12 @@ public sealed record EmbossNcbiHeader(string Id, string Accession, string Sequen
         string reststr = idTok.Next(out _) ? idTok.Last : "";
         if (idstr.Length == 0 || !idstr.Contains('|'))
             return null;
-        return Core(idstr, reststr);
+        var h = Core(idstr, reststr);
+        refused = h is null;
+        return h;
     }
 
-    private static EmbossNcbiHeader Core(string idstr, string reststr)
+    private static EmbossNcbiHeader? Core(string idstr, string reststr)
     {
         string db = "", gi = "", acc = "", sv = "", id = "";
         var t = new Tokenizer(idstr, "|");
@@ -55,6 +62,8 @@ public sealed record EmbossNcbiHeader(string Id, string Accession, string Sequen
             // formatdb: the rest of the line is the real header (parsed again); numtoken is never set by the program, so a failed parse leaves the id empty
             string inner = ">" + reststr;
             var rec = ParseAny(inner);
+            if (rec is null)
+                return new EmbossNcbiHeader("", "", "", gi, "", "");   // "recursive failed - use gnl id": the id, never set, is empty
             return rec with { Db = rec.Db.Length == 0 ? "BL_ORD_ID" : rec.Db };
         }
 
@@ -131,7 +140,7 @@ public sealed record EmbossNcbiHeader(string Id, string Accession, string Sequen
         if (idstr[^1] == '|')
             nt++;
         if (nt < 2)
-            return new EmbossNcbiHeader("", "", "", gi, "", reststr);   // not reachable: the id holds a '|'
+            return null;                                                  // an id of bars with at most one token between them ("|", "|x"): ajSeqParseNcbi fails
 
         var u = new Tokenizer(idstr, "|");
         // for (i = 0; i < nt - 3; ++i) with unsigned arithmetic: nt = 2 wraps to 4294967295 steps, which consume every token (the program needs ~28 s for it)
@@ -170,10 +179,10 @@ public sealed record EmbossNcbiHeader(string Id, string Accession, string Sequen
     }
 
     // the recursion of gnl|BL_ORD_ID: ajSeqParseNcbi on the rest of the line; a header without '|' goes through ajSeqParseFasta
-    private static EmbossNcbiHeader ParseAny(string header)
+    private static EmbossNcbiHeader? ParseAny(string header)
     {
-        var ncbi = Parse(header);
-        if (ncbi is not null)
+        var ncbi = Parse(header, out bool refused);
+        if (ncbi is not null || refused)
             return ncbi;
         var (name, accession, description) = EmbossFastaReader.ParsePlainRaw(header);
         return new EmbossNcbiHeader(name, accession, "", "", "", description);

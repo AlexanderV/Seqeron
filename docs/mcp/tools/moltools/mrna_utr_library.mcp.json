@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaUtrDesign.Library",
-  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L97",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L96",
   "description": "Lists the published UTR elements (DNA alphabet) with the citation of the opened source and their natural-gene segments: BNT162b2 5'UTR (52 nt) and 3'UTR (295 nt = AES 136 nt + mtRNR1 139 nt; WHO INN 11889), mRNA-1273 5'UTR (56 nt) and 3'UTR (116 nt; Moderna 3.2.S.1.2), human HBA1, HBA2 and HBB 5'/3'UTR (RefSeq). Optional id selects one element, optional part filters. The hBg / 2hBg 3'UTR elements are not included (source unreachable). Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

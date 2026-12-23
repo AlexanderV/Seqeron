@@ -820,6 +820,7 @@ public static partial class EmbossPairwisePrograms
         if (directory is not null)
             return ProfileDirectoryResult(ctx, directory, outfile);
         var o = new StringBuilder();
+        a.OutputWritten(outfile, o.ToString);
         try
         {
             var inf = new ProfileLines(text);

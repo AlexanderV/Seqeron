@@ -28,6 +28,9 @@ using Seqeron.Genomics.Analysis;
 public sealed record EmbossCoderetRequest(string Sequence, IReadOnlyDictionary<string, string> Files, EmbossSequenceQualifiers? Qualifiers = null, string? CdsOutSeq = null, string? MrnaOutSeq = null, string? TranslationOutSeq = null,
     string? RestOutSeq = null, string? CdsFormat = null, string? MrnaFormat = null, string? TranslationFormat = null, string? RestFormat = null)
 {
+    /// <summary>Called once with a function that gives the report as written so far (a program that reads its own report file reads what is written by then).</summary>
+    public Action<Func<string>>? Written { get; init; }
+
     /// <summary><c>-osdbname3</c> .. <c>-osdbname6</c> (<c>outseq-&gt;Setoutdb</c>): the database name that the writers put in front of the names or into the identifiers, of the CDS, mRNA, translation and non-coding outputs.</summary>
     public string? CdsOutDbName { get; init; }
 
@@ -198,6 +201,7 @@ public static class EmbossCoderetProgram
         }
 
         var log = new StringBuilder();
+        r.Written?.Invoke(log.ToString);
         void Logged()
         {
             shared?.Write(logStream, log.ToString(logged, log.Length - logged));

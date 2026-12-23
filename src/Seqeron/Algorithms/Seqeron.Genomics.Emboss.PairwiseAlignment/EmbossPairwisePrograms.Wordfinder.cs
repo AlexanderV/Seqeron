@@ -114,6 +114,7 @@ public static partial class EmbossPairwisePrograms
         foreach (var q in qrySet.Seqs)
             EmbossSeqRange.Trim(q);
         var log = new OutLog(ctx);
+        a.OutputWritten(errfile, () => log.Written(1));
         bool showsSequences = align.Format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score);
         int itrg = 0;
         while (EmbossSeqretPrograms.TryNext(trgAll, ctx, out var trg))

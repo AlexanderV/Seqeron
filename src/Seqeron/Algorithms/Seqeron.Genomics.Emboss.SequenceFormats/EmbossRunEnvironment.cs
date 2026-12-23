@@ -73,6 +73,21 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The variable <c>EMBOSS_RCHOME</c>: whether the library reads <c>$HOME/.embossrc</c> (<c>ajStrToBool</c> of the value: anything but a true value switches the file off); null = the variable is not set (the file is read).</summary>
     public string? RcHome { get; init; }
 
+    /// <summary>The environment variables of the run that the library looks up by name (the function <c>@(value:name)</c> of an ACD file, <c>ajNamGetValueS</c> / <c>ajNamGetenvS</c>); null = none.</summary>
+    public IReadOnlyDictionary<string, string>? Variables { get; init; }
+
+    /// <summary>
+    /// <c>ajNamGetValueS</c> of <paramref name="name"/>, else <c>ajNamGetenvS</c>: the environment variable <c>EMBOSS_&lt;NAME&gt;</c> (upper case), else the definition of the configuration files (<paramref name="definitions"/>),
+    /// else the environment variable of the name as it is written.
+    /// </summary>
+    internal string? NamedValue(string name, Func<string, string?> definitions)
+    {
+        string prefixed = (name.StartsWith("EMBOSS_", StringComparison.OrdinalIgnoreCase) ? name : "EMBOSS_" + name).ToUpperInvariant();
+        if (Variables is not null && Variables.TryGetValue(prefixed, out string? set))
+            return set;
+        return definitions(name) ?? (Variables is not null && Variables.TryGetValue(name, out string? plain) ? plain : null);
+    }
+
     /// <summary>
     /// <c>ajSysFileWhich</c> as <c>acdSetAppl</c> uses it for the <c>external:</c> programs of an application: the command is the value of <c>EMBOSS_&lt;PROGRAM&gt;</c> when it is set in the environment (<see cref="ProgramCommands"/>), else the variable of that name
     /// (or, without the prefix, of the program's name) in the definitions of the configuration files (<paramref name="names"/>, <see cref="EmbossConfigurationFiles.Read"/>: <c>SET emboss_clustalw cwalt</c> in <c>.embossrc</c>; <c>ajNamGetValueS</c>), else the program;

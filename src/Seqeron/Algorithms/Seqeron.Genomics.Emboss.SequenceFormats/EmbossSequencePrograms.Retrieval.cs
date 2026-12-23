@@ -181,7 +181,7 @@ public static partial class EmbossSequencePrograms
             return EmbossProgramBase.Died(ctx, e);
         }
 
-        var (text, _) = EmbossEntretProgram.Entries(all, ctx, firstonly, outfile is "stderr" or "/dev/stderr");
+        var (text, _) = EmbossEntretProgram.Entries(all, ctx, firstonly, outfile is "stderr" or "/dev/stderr", o => a.OutputWritten(outfile, o));
         if (ctx.Fatal)
             return DiedWithOutfile(EmbossRunResults.From(new EmbossSeqretOutput("", "", 0, [.. ctx.Messages]) { Died = true }), outfile);
         return OutfileResult(ctx, outfile, text);

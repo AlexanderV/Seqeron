@@ -1125,8 +1125,8 @@ public sealed partial class EmbossSeqin
             return null;
         if (line.Length == 0 || line[0] != '>')
             return null;
-        var h = EmbossNcbiHeader.Parse(line);
-        if (h is not null)
+        var h = EmbossNcbiHeader.Parse(line, out bool refused);
+        if (h is not null || refused)
             return h;
         return ParseFasta(line, out string id, out string acc, out string sv, out string desc) ? new EmbossNcbiHeader(id, acc, sv, "", "", desc) : null;
     }

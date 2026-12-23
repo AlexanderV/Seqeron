@@ -64,6 +64,9 @@ internal static partial class EmbossAcdPrompts
         public bool FirstInput = true;
         public bool CrashAtExit;
         public readonly List<bool> Frequencies = [];
+        public string? TypedDefault;                          // the text the command line gave to the item that is set
+        public string LastOutputName = "";                    // acdOutFullFName
+        public bool SequenceTypeSaved, FeatureTypeSaved;      // acdInTypeSeqName, acdInTypeFeatName are set: an input has been met (its type, perhaps empty, is the type of the outputs that have none)
         private int _rangeWarnings;
 
         // acdUserSavereply: the lines "-item reply"; a second reply of the same item replaces the first
@@ -317,6 +320,8 @@ internal static partial class EmbossAcdPrompts
             msg = def[AcdNode.DefPrompt];
         else if (def[AcdNode.DefInfo].Length > 0)
             msg = def[AcdNode.DefInfo];
+        else if (std.Contains(CounterAddress, StringComparison.Ordinal))
+            throw Unsupported("the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard): not a defined text");
         else if (std.Length > 0)
             msg = std;
         else if (def[AcdNode.DefHelp].Length > 0)
@@ -627,8 +632,11 @@ internal static partial class EmbossAcdPrompts
     {
         2 => "Second " + text,
         3 => "Third " + text,
-        _ => throw Unsupported("the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard): not a defined text"),
+        _ => CounterAddress,
     };
+
+    // the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard); the text is refused where it is printed (Message)
+    private const string CounterAddress = "\u0001";
 
     private static string Alt(string[] def, int count, string first, string alt)
     {
@@ -676,7 +684,7 @@ internal static partial class EmbossAcdPrompts
             1 when function == "Tree" => "Input tree file",                                     // acdPromptStandardAlt: the first prompt has words of its own
             1 => EmbossAcdHelp.Title(plain),
             2 or 3 => Ordinal(count, plain),
-            _ => throw Unsupported("the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard): not a defined text"),
+            _ => CounterAddress,
         };
         if (function == "Features")
             withCount = withCount.Length > 0 ? withCount : plain;

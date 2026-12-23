@@ -55,6 +55,7 @@ public static partial class EmbossOrfPrograms
         }
 
         var log = new OutLog(ctx);
+        a.OutputWritten(outfile, () => log.Written(0));
         bool addedAsterisk = false;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {

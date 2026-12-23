@@ -110,7 +110,7 @@ public static partial class EmbossMotifPrograms
 
         try
         {
-            return ShowseqRun(ctx, all, outfile, mfileName, methylText, formatname, things, translate, revtranslate, uppercase, highlight, annotation, enzymes, matchsource, matchtype, matchsense, minscore, maxscore, matchtag, matchvalue,
+            return ShowseqRun(a, ctx, all, outfile, mfileName, methylText, formatname, things, translate, revtranslate, uppercase, highlight, annotation, enzymes, matchsource, matchtype, matchsense, minscore, maxscore, matchtag, matchvalue,
                 stricttags, flat, mincuts, maxcuts, sitelen, single, blunt, sticky, ambiguity, plasmid, methyl, commercial, limit, orfminsize, threeletter, numberseq, width, length, margin, nameseq, description, offset, html, files);
         }
         catch (EmbossProgramFatalException e)
@@ -120,7 +120,7 @@ public static partial class EmbossMotifPrograms
         }
     }
 
-    private static EmbossRunResult ShowseqRun(EmbossFeatureReadContext ctx, EmbossSeqall all, string outfile, string mfileName, string? methylText, string formatname, IReadOnlyList<string> things, IReadOnlyList<EmbossRangeElement> translate,
+    private static EmbossRunResult ShowseqRun(EmbossAcdArgs a, EmbossFeatureReadContext ctx, EmbossSeqall all, string outfile, string mfileName, string? methylText, string formatname, IReadOnlyList<string> things, IReadOnlyList<EmbossRangeElement> translate,
         IReadOnlyList<EmbossRangeElement> revtranslate, IReadOnlyList<EmbossRangeElement> uppercase, IReadOnlyList<EmbossRangeElement> highlight, IReadOnlyList<EmbossRangeElement> annotation, string enzymes, string matchsource, string matchtype,
         int matchsense, float minscore, float maxscore, string matchtag, string matchvalue, bool stricttags, bool flat, int mincuts, int maxcuts, int sitelen, bool single, bool blunt, bool sticky, bool ambiguity, bool plasmid, bool methyl,
         bool commercial, bool limit, int orfminsize, bool threeletter, bool numberseq, int width, int length, int margin, bool nameseq, bool description, int offset, bool html, IReadOnlyDictionary<string, string> files)
@@ -202,6 +202,7 @@ public static partial class EmbossMotifPrograms
         }
 
         var report = new StringBuilder();
+        a.OutputWritten(outfile, report.ToString);
         try
         {
             while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))

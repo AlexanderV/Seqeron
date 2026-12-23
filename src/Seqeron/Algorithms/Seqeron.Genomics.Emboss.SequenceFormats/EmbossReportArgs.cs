@@ -113,6 +113,23 @@ public static class EmbossReportArgs
     public static string Write(Opened report, IReadOnlyList<EmbossReport> tables, EmbossFeatureReadContext context, long sequences, long length)
         => Write(report, tables, context, _ => (sequences, length));
 
+    /// <summary>
+    /// The report file holds the tables of <paramref name="tables"/> (a list the program goes on filling) as far as they are written: what a program that reads its own report finds in it. <paramref name="report"/> gives the options of the
+    /// writing.
+    /// </summary>
+    public static void Live(Opened report, IReadOnlyList<EmbossReport> tables) => Live(report.File, report.Options, tables);
+
+    /// <summary><see cref="Live(Opened, IReadOnlyList{EmbossReport})"/> for a report a library routine opened.</summary>
+    public static void Live(string file, EmbossReportOptions options, IReadOnlyList<EmbossReport> tables)
+    {
+        var disk = EmbossAcdArgs.CurrentRun?.Disk;
+        if (disk is null)
+            return;
+        if (!disk.IsOutput(file))
+            disk.Open(file);                                             // a report a library routine opened
+        disk.Live(file, () => EmbossReportWriter.WrittenSoFar(options, tables));
+    }
+
     /// <summary>The message of the library when <c>ajReportWrite</c> refuses <paramref name="table"/> in the format of the report (null when it writes it); a program that goes on reading sequences prints it when it writes the table, between its other messages.</summary>
     public static string? Refusal(Opened report, EmbossReport table)
     {

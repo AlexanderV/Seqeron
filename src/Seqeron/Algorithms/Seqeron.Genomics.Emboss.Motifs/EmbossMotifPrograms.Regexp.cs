@@ -43,13 +43,13 @@ public static partial class EmbossMotifPrograms
     }
 
     /// <summary><see cref="ReadRegexpItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
-    internal static void ReadRegexpValue(EmbossAcdArgs args, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context)
-        => _ = ReadRegexpItem(args, args.Raw("pattern") ?? "", context, files);
+    internal static void ReadRegexpValue(EmbossAcdArgs args, string item, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context)
+        => _ = ReadRegexpItem(args, args.Raw(item) ?? "", context, files, item);
 
     /// <summary><c>acdSetRegexp</c> and <c>ajPatlistRegexRead</c> (upper case): the pattern item with <c>-pname</c> and <c>-pformat</c>; a pattern file is read from <paramref name="files"/>.</summary>
-    private static List<RegexEntry> ReadRegexpItem(EmbossAcdArgs a, string spec, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files)
+    private static List<RegexEntry> ReadRegexpItem(EmbossAcdArgs a, string spec, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files, string item = "pattern")
     {
-        string patname = a.RawAssoc("pattern", "pname") ?? "", format = a.RawAssoc("pattern", "pformat") ?? "";
+        string patname = a.RawAssoc(item, "pname") ?? "", format = a.RawAssoc(item, "pformat") ?? "";
         string namestr = patname.Length > 0 ? patname : "regex";
         int ifmt = 0;
         if (format.Length > 0)
@@ -76,7 +76,7 @@ public static partial class EmbossMotifPrograms
         if (text is null)
         {
             ctx.Error($"Unable to open regular expression file '{path}'");
-            throw a.Die("pattern", $"Error: Bad regular expression pattern:\n   '{spec}'");
+            throw a.Die(item, $"Error: Bad regular expression pattern:\n   '{spec}'");
         }
 
         var lines = text.Split('\n').ToList();
@@ -287,6 +287,7 @@ public static partial class EmbossMotifPrograms
 
         var list = new RegexList(patterns);
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(report, tables);
         string? refusal = null;
         var lengths = new List<long>();
         var marks = new List<int>();                  // the messages printed when each table is written (the search of its sequence has run)

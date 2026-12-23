@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaModifiedNucleosides.PredictDuplexFreeEnergy",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L191",
   "description": "Predicted dG37 (kcal/mol) of a perfect RNA duplex (top strand 5'-3' with its complement) with pseudouridine at the given positions: Hudson, Bloomingdale and Znosko 2013 Eq. 5 = 4.09 + nearest-neighbour stacks (Psi-A from Table 3, Watson-Crick from Turner 2004 / Xia 1998) + end penalties (0.31 terminal Psi-A, 0.45 terminal U-A). Reproduces the 24 published predictions within 0.011. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

@@ -555,6 +555,7 @@ public static partial class EmbossMotifPrograms
 
         var options = report.Options with { Header = "Motif: " + motif + "\n" };
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(report with { Options = options }, tables);
         long count = 0, total = 0;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {

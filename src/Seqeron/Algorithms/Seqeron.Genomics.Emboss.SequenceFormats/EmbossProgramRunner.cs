@@ -157,7 +157,7 @@ public static class EmbossProgramRunner
         {
             try
             {
-                acd = AcdFile.Parse(program, acdText, AcdFile.Key(program), name => configuration.Value.ValueOf(name));
+                acd = AcdFile.Parse(program, acdText, AcdFile.Key(program), name => EmbossRunEnvironment.Current.NamedValue(name, configuration.Value.ValueOf));
             }
             catch (EmbossAcdFileException e)
             {
@@ -192,7 +192,7 @@ public static class EmbossProgramRunner
 
         EmbossApplicationQualifiers app;
         EmbossAcdPrompts.SetAllResult? items = null;
-        Configure(parsed, program, files, configuration, acd);
+        var fileValues = Configure(parsed, program, files, configuration, acd);
         try
         {
             // acdSetAll sets the general qualifiers first, in the order of the list (auto stdout filter options debug verbose help warning error fatal die version): a variable reference in the value is resolved and the value must be a Y/N (B09 WP112n, F460)
@@ -254,6 +254,12 @@ public static class EmbossProgramRunner
                 items = SetItems(program, args, files, environment, configuration, acd, app, parsed.Bool("options", false), autoRun, parsed.Bool("filter", false), doc, readers);
                 if (items?.End is { } end)
                     return end with { Stderr = early + end.Stderr };
+                if (items is not null)
+                {
+                    // the program reads what the pass of acdSetAll has set: the values of the references and of the entries
+                    parsed.AdoptResolved(items.Resolved);
+                    fileValues!.Adopt(items.Values);
+                }
             }
 
             parsed.SetApplicationDefaults(parsed.Bool("stdout", false), parsed.Bool("filter", false));
@@ -365,12 +371,12 @@ public static class EmbossProgramRunner
     }
 
     // what the reading of the items of a command line needs of the run: the variables of the configuration files, the ACD file of the run and the values its items get
-    private static void Configure(EmbossAcdArgs parsed, string program, IReadOnlyDictionary<string, string> files, Lazy<EmbossNames> configuration, AcdFile? acd)
+    private static AcdValues? Configure(EmbossAcdArgs parsed, string program, IReadOnlyDictionary<string, string> files, Lazy<EmbossNames> configuration, AcdFile? acd)
     {
-        parsed.NamedValues = name => configuration.Value.ValueOf(name);
+        parsed.NamedValues = name => EmbossRunEnvironment.Current.NamedValue(name, configuration.Value.ValueOf);
         parsed.FileOfRun = acd;
         if (acd is null)
-            return;
+            return null;
         var fileValues = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files);
         parsed.FileDefault = fileValues.FileDefault;
         parsed.FileAssocDefault = fileValues.AssocAttribute;
@@ -383,6 +389,8 @@ public static class EmbossProgramRunner
             if (node.Defined && !(node.Name == "auto" && EmbossRunEnvironment.Current.AutoByDefault))
                 parsed.SetApplicationValue(node.Name, node.DefStr![AcdNode.DefDefault]);
         }
+
+        return fileValues;
     }
 
     // acdSetAll of the items on a command line of its own (the replies and the values it reads are not those of the program's run); with -auto a part the port cannot evaluate is left to the program
@@ -390,10 +398,9 @@ public static class EmbossProgramRunner
         AcdFile acd, EmbossApplicationQualifiers app, bool options, bool auto, bool filter, string doc, IReadOnlyDictionary<string, EmbossAcdItemReader>? readers)
     {
         // the items of the ACD file are resolved in place: a copy of the file for the pass
-        var copy = AcdFile.Parse(program, AcdFile.TextOf(program, files)!, AcdFile.Key(program), name => configuration.Value.ValueOf(name));
+        var copy = AcdFile.Parse(program, AcdFile.TextOf(program, files)!, AcdFile.Key(program), name => EmbossRunEnvironment.Current.NamedValue(name, configuration.Value.ValueOf));
         var scratch = EmbossAcdArgs.Parse(program, args);
         Configure(scratch, program, files, configuration, copy);
-        scratch.ResolveReferences(false);
         var settings = new EmbossAcdPrompts.SetAllSettings
         {
             Options = options,

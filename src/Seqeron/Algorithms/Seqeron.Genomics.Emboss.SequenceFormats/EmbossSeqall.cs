@@ -75,7 +75,7 @@ public sealed class EmbossSeqall
 
     // the text of a file of the run by the path the library opens ("./name" is the file "name" of the run, as the index files of a database in the directory "." are named)
     internal static string? RunFileText(IReadOnlyDictionary<string, string> files, string name)
-        => InputText(files, name) ?? InputText(files, EmbossOutPath.Listed(name));
+        => InputText(files, name) ?? InputText(files, EmbossOutPath.Listed(name), name);
 
     // the text of an ACD infile item: ajFileNewInNamePathS gives a name without a path the current directory ("./name"), which is the name the file messages print
     internal static string? InfileText(IReadOnlyDictionary<string, string> files, string name)
@@ -90,6 +90,15 @@ public sealed class EmbossSeqall
             throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{printed ?? name}' ferror:1 21: Is a directory\n");
         return null;
     }
+
+    // the entries of a directory that match a wildcard name (files and subdirectories, as the keys of the run name them), in ordinal order; "directory" is empty or ends in '/'
+    internal static IEnumerable<string> Entries(IReadOnlyDictionary<string, string> files, string directory, Func<string, bool> matches)
+        => files.Keys
+            .Where(key => key.StartsWith(directory, StringComparison.Ordinal))
+            .Select(key => key.IndexOf('/', directory.Length) is var end && end < 0 ? key : key[..end])
+            .Where(entry => matches(entry[directory.Length..]))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
 
     // the names of the files of a directory (the keys of the files that have the directory as their path); null when no file lies in it
     internal static IReadOnlyList<string>? ListDirectory(IReadOnlyDictionary<string, string> files, string dir)

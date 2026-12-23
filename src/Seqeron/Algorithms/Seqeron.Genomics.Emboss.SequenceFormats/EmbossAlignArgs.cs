@@ -39,7 +39,7 @@ public static class EmbossAlignArgs
     }
 
     // the minimum and maximum number of sequences of the format table of ajalign.c (0 = no limit)
-    private static (int Min, int Max) FormatLimits(EmbossAlignFormat f) => f switch
+    internal static (int Min, int Max) FormatLimits(EmbossAlignFormat f) => f switch
     {
         EmbossAlignFormat.Markx0 or EmbossAlignFormat.Markx1 or EmbossAlignFormat.Markx2 or EmbossAlignFormat.Markx3 or EmbossAlignFormat.Markx10
             or EmbossAlignFormat.Match or EmbossAlignFormat.Pair or EmbossAlignFormat.Sam or EmbossAlignFormat.Score or EmbossAlignFormat.SrsPair => (2, 2),

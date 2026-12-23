@@ -103,7 +103,7 @@ internal static class EmbossFeatureToolsCommandPrograms
             return Died(ctx, e);
         }
 
-        var o = EmbossCoderetProgram.Coderet(request);
+        var o = EmbossCoderetProgram.Coderet(request with { Written = text => a.OutputWritten(outfile, text) });
         if (outfile is "stderr" && !o.Died)
         {
             // the log goes to the error stream as the loop writes it: the warnings of the closing of the sequence outputs come after it
@@ -225,7 +225,7 @@ internal static class EmbossFeatureToolsCommandPrograms
             return Died(ctx, e);
         }
 
-        var o = EmbossShowfeatProgram.Showfeat(request);
+        var o = EmbossShowfeatProgram.Showfeat(request with { Written = text => a.OutputWritten(outfile, text) });
         return Result(ctx, o.Messages, o.Died, outfile, o.Died ? "" : o.Text, null);
     }
 

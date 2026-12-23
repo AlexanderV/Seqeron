@@ -115,7 +115,9 @@ public sealed class EmbossFeatout
         }
 
         a.NoteOpened(path);
-        return new EmbossFeatout(context, program, index, formatstr, path, date, file) { Ufo = ufo };
+        var featout = new EmbossFeatout(context, program, index, formatstr, path, date, file) { Ufo = ufo };
+        a.OutputWritten(path, () => featout.Text);                                       // what Write has put into the file so far
+        return featout;
     }
 
     /// <summary><c>ajFeattableWrite</c> of a table.</summary>

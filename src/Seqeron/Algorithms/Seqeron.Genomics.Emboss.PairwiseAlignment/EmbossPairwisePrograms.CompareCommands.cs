@@ -312,6 +312,7 @@ public static partial class EmbossPairwisePrograms
             throw new InvalidOperationException("est2genome -align with a width of 0 or less never ends (the alignment loop adds the width): the reference program has no defined result.");
         EmbossSeqRange.Trim(genome);
         var log = new OutLog(ctx);
+        a.OutputWritten(outfile, () => log.Written(0));
         IEnumerable<EmbossEst2genomePrograms.Est> Stream()
         {
             while (EmbossSeqretPrograms.TryNext(all, ctx, out var est))

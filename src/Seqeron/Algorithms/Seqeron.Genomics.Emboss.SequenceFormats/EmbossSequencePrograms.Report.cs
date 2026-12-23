@@ -143,6 +143,7 @@ public static partial class EmbossSequencePrograms
         if (delimiter == "\\t")
             delimiter = "\t";
         var o = new StringBuilder();
+        a.OutputWritten(outfile, o.ToString);
         var st = new InfoseqLine();
         bool instring = false, firsttime = true;
         if (html)
@@ -288,6 +289,7 @@ public static partial class EmbossSequencePrograms
         }
 
         var o = new StringBuilder();
+        a.OutputWritten(outfile, o.ToString);
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
             var xrefs = seq.Xreflist.ToList();

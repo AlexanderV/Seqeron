@@ -108,6 +108,7 @@ internal static partial class EmbossRepeatCommandPrograms
                 : "einverted writes the last two elements of a row of maxrepeat - 1 integers (t1[maxsave-2], t1[maxsave-1]): the reference program corrupts its heap with -maxrepeat 1.");
         bool seqToStdout = !noSeqout && StripUsaFormat(outOptions.OutSeq) == "stdout" && !outOptions.Single;
         var ordered = new StringBuilder();
+        a.OutputWritten(outfile, st.Out.ToString);
         int reportTaken = 0, takenLen = 0;
         // two outputs that name one file (or /dev/stdout) are two streams on it
         EmbossSharedOutputs? shared = !noSeqout && !outOptions.Single && !(outfile == "stdout" && seqToStdout) && EmbossSharedOutputs.SameTarget(outfile, stream!.MainPath) ? new() : null;

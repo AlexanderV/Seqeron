@@ -97,6 +97,7 @@ public static partial class EmbossMotifPrograms
                     throw new InvalidOperationException("vectorstrip writes an output file of more than 8 MiB (every 5-prime match combined with every 3-prime match): the reference program has no defined result (it is killed by the file size limit).");
             },
         };
+        a.OutputWritten(outfile, () => log.Written(0));
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
             foreach (var vector in vectors)

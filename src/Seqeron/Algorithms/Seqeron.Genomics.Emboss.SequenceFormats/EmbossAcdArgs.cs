@@ -217,6 +217,34 @@ public sealed class EmbossAcdArgs
             _calculated[item] = attributes;
     }
 
+    /// <summary>The calculated attributes of the item <paramref name="name"/> that the reading recorded (none: empty).</summary>
+    internal IReadOnlyDictionary<string, string> CalculatedAll(string name) => Find(name) is { } item && _calculated.TryGetValue(item, out var attributes) ? attributes : new Dictionary<string, string>();
+
+    /// <summary>
+    /// The values of the command line are resolved by <paramref name="resolve"/>: the pass of <c>acdSetAll</c> over the ACD file of the run resolves a reference in the value of an item when it processes the item
+    /// (B09 WP112z).
+    /// </summary>
+    internal void ResolveWith(Func<AcdItem, string, string> resolve) =>
+        _line.Resolver = (item, value) =>
+        {
+            if (_resolved.TryGetValue(item, out var cached) && cached.Raw == value)
+                return cached.Result;
+            string result = resolve(item, value);
+            _resolved[item] = (value, result);
+            return result;
+        };
+
+    /// <summary>The values of the command line that have been resolved.</summary>
+    internal IReadOnlyDictionary<AcdItem, (string Raw, string Result)> Resolved => _resolved;
+
+    /// <summary>The program takes over the values that the pass of <c>acdSetAll</c> resolved: a failure of a reference has ended the run in the pass, its warnings are printed there.</summary>
+    internal void AdoptResolved(IReadOnlyDictionary<AcdItem, (string Raw, string Result)> pass)
+    {
+        foreach (var (item, resolved) in pass)
+            _resolved[item] = resolved;
+        (_pending, _pendingIndex) = (null, int.MaxValue);
+    }
+
     /// <summary>The calculated attribute of the sequence item <paramref name="name"/> (see <see cref="Calculated"/>); null = no such attribute or the item is not recorded.</summary>
     internal string? CalculatedOf(string name, string attribute) => Find(name) is { } item ? Calculated(item, attribute) : null;
 
@@ -652,6 +680,9 @@ public sealed class EmbossAcdArgs
 
     /// <summary>An output of the program opens <paramref name="path"/>: the file is emptied for the inputs that read it (<c>fopen</c> "w").</summary>
     public void OutputOpens(string path) => Disk.Open(path);
+
+    /// <summary>The output that opened <paramref name="path"/> gives the text it has written at any moment through <paramref name="written"/>: a program that reads its own output finds in the file what is written so far (whole blocks).</summary>
+    public void OutputWritten(string path, Func<string> written) => Disk.Live(path, written);
 
     /// <summary>An output item opened <paramref name="path"/> (a name of the work directory; the standard streams and absolute names are no files of it); with <paramref name="append"/> the file keeps what it holds.</summary>
     public void NoteOpened(string path, bool append = false)

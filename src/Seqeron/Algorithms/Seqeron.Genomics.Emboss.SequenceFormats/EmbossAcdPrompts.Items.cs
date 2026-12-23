@@ -12,9 +12,9 @@ using Seqeron.Genomics.Analysis;
 
 /// <summary>
 /// The reader of an item of a type whose library code lives in another assembly of the port (the regular expressions of the pattern programs): it reads the item through <paramref name="args"/> (the reply of a prompt is its value),
-/// prints the messages of the reading to <paramref name="context"/> and throws <see cref="EmbossAcdDieException"/> when the value cannot be used.
+/// prints the messages of the reading to <paramref name="context"/> and throws <see cref="EmbossAcdDieException"/> when the value cannot be used. <paramref name="item"/> is the name of the item in the ACD file of the run.
 /// </summary>
-public delegate void EmbossAcdItemReader(EmbossAcdArgs args, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context);
+public delegate void EmbossAcdItemReader(EmbossAcdArgs args, string item, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context);
 
 /// <summary>
 /// <c>acdSetAll</c> of <c>ajacd.c</c> (B09 WP112y): every item of the ACD file of the run is set in the order of the file, before the program runs. A value that is required is asked for and read from the standard input
@@ -93,6 +93,12 @@ internal static partial class EmbossAcdPrompts
 
         /// <summary>The items of the type <c>frequencies</c> in order: whether each has a value (the line <c>acdDelPhyloFreq</c> of the end of the run).</summary>
         public IReadOnlyList<bool> Frequencies { get; set; } = [];
+
+        /// <summary>What the pass has stored in the entries of its ACD file (<c>ValStr</c>, the attribute default, the calculated attributes).</summary>
+        public AcdValues Values { get; set; } = null!;
+
+        /// <summary>The values of the command line the pass resolved.</summary>
+        public IReadOnlyDictionary<AcdItem, (string Raw, string Result)> Resolved { get; set; } = new Dictionary<AcdItem, (string, string)>();
     }
 
     /// <summary>Sets every item of the ACD file in order (<c>acdSetAll</c>); <paramref name="parsed"/> is a command line of its own (the replies are stored in it).</summary>
@@ -113,6 +119,8 @@ internal static partial class EmbossAcdPrompts
         };
         state.Files = files;
         state.Settings = settings;
+        // a reference in a value of the command line is resolved when the library processes the item of the value (B09 WP112z)
+        parsed.ResolveWith(state.Values.ResolveGiven);
         state.Stdin = settings.Stdin ?? "";
         state.Text.Append(settings.Documentation);
         // acdprompts: the number of tries of a reply ("SET acdprompts 3"), 2 by default, 1 with -auto
@@ -121,12 +129,9 @@ internal static partial class EmbossAcdPrompts
         var result = new SetAllResult();
         try
         {
-            foreach (var node in acd.List)
+            for (int i = 0; i < acd.List.Count; i++)
             {
-                if (!node.IsQtype || node.Assoc || node.Level == AcdLevel.Appl || IsGeneral(acd, node))
-                    continue;
-                CheckAssociated(state, node);
-                SetItem(state, node);
+                SetEntry(state, acd, i);
                 state.Flush();
             }
         }
@@ -162,6 +167,8 @@ internal static partial class EmbossAcdPrompts
         result.StdinRead = state.SequenceStdin ?? state.StdinPos;
         result.CrashAtExit = state.CrashAtExit;
         result.Frequencies = state.Frequencies;
+        result.Values = state.Values;
+        result.Resolved = parsed.Resolved;
         return result;
     }
 
@@ -172,23 +179,92 @@ internal static partial class EmbossAcdPrompts
         return AcdCommandLine.TryToInt(parsed.NamedValue("acdprompts") ?? "", out int tries) ? Math.Max(tries, 1) : 2;
     }
 
-    // the associated qualifiers of an item come in front of it in the list: acdSetInt, acdSetBool ... of a value the command line gave
-    private static void CheckAssociated(State s, AcdNode node)
+    // acdSetAll: every entry but the sections is set in the order of the list: the general qualifiers, the application, the variables and relations and the items with the qualifiers associated with them in front of them
+    private static void SetEntry(State s, AcdFile acd, int index)
     {
-        for (var pa = node.AssocQuals; pa is { Assoc: true }; pa = pa.Next)
+        var node = acd.List[index];
+        switch (node.Level)
         {
-            string type = pa.Type?.Name ?? "";
-            if (type is not ("integer" or "float" or "boolean" or "toggle") || s.Parsed.RawAssoc(node.Name, pa.Name, node.PNum) is not { } value)
-                continue;
-            s.Flush();
-            if (EmbossAcdArgs.BadValue(type, value) is { } error)
-                throw new EmbossAcdDieException([error, $"Died: {s.Program} terminated: Bad value for '-{pa.Name}' with -auto defined"]);
+            case AcdLevel.Section or AcdLevel.EndSection:
+                return;
+            case AcdLevel.Appl:
+                s.Values.Record(node, node.Name);                                   // acdSetAppl (the documentation line is printed before the pass)
+                return;
+            case AcdLevel.Var:
+                SetVariable(s, node);
+                return;
+        }
+
+        if (IsGeneral(acd, node))
+            SetGeneral(s, node);
+        else if (node.Assoc)
+            SetAssociated(s, node, acd.List.Skip(index).First(n => !n.Assoc));
+        else
+            SetItem(s, node);
+    }
+
+    // acdSetVar: the text of the variable, its references resolved here (today is set when the file is read)
+    private static void SetVariable(State s, AcdNode node)
+    {
+        string text = node.Name == "today" ? AcdValues.Today() : node.ValStr ?? "";
+        s.Values.Record(node, AcdValues.HasReference(text) ? s.Values.Resolve(node, text) : text);
+    }
+
+    // acdSetBool of a general qualifier: the run has set it before the pass and has printed the warnings of its value there
+    private static void SetGeneral(State s, AcdNode node)
+    {
+        s.Flush();
+        string attribute = node.DefStr![AcdNode.DefDefault];
+        bool byDefault = node.Name == "auto" && EmbossRunEnvironment.Current.AutoByDefault;       // the oracle runs a program with -auto in front of its arguments
+        string? typed = s.Parsed.Typed(node.Name) ?? (byDefault ? "Y" : null);
+        bool value = s.Parsed.Bool(node.Name, byDefault || (AcdCommandLine.TryToBool(attribute, out bool on) && on));
+        s.Values.Warnings.Clear();
+        s.Parsed.AcdMessages.Clear();
+        s.Values.Record(node, value ? "Yes" : "No");
+        s.Values.StoreDefault(node, typed ?? (attribute.Length > 0 ? attribute : "N"));
+    }
+
+    // acdSetBoolean, acdSetInt, acdSetFloat, acdSetString of a qualifier associated with an item: it is never asked; the value of the command line, else the default of the ACD file or of the type
+    private static void SetAssociated(State s, AcdNode node, AcdNode master)
+    {
+        s.Flush();
+        string type = node.Type!.Name;
+        string attribute = node.DefStr![AcdNode.DefDefault];
+        string constant = type switch { "boolean" or "toggle" => "N", "integer" => "0", "float" => "0.0", _ => "" };
+        string fallback = attribute.Length > 0 || node.Defined ? attribute : constant;
+        s.Values.StoreDefault(node, s.Parsed.TypedAssoc(master.Name, node.Name, master.PNum) ?? fallback);
+        string reply = s.Parsed.RawAssoc(master.Name, node.Name, master.PNum) ?? (AcdValues.HasReference(fallback) ? s.Values.Resolve(node, fallback) : fallback);
+        s.Flush();
+        if (EmbossAcdArgs.BadValue(type, reply) is { } error)
+            throw new EmbossAcdDieException([error, $"Died: {s.Program} terminated: Bad value for '-{node.Name}' with -auto defined"]);
+
+        switch (type)
+        {
+            case "boolean" or "toggle":
+                s.Values.Record(node, AcdCommandLine.TryToBool(reply, out bool on) && on ? "Yes" : "No");
+                break;
+            case "integer":
+                _ = AcdCommandLine.TryToInt(reply, out int i);          // "default" is 0
+                s.Values.Record(node, i.ToString(CultureInfo.InvariantCulture));
+                break;
+            case "float":
+                s.Values.Record(node, CStr.ToFloat(reply, out float f) ? CFormat.Fixed(f, 3) : "0.000");
+                break;
+            default:
+                s.Values.Record(node, reply);
+                s.Values.RecordCalculated(node, AcdValues.Length(reply));
+                break;
         }
     }
+
+    // acdReplyInit: the attribute default keeps the text of the command line or of the ACD file, else the default that the setter made
+    private static void Store(State s, AcdNode node, string def)
+        => s.Values.StoreDefault(node, s.TypedDefault ?? (node.DefStr![AcdNode.DefDefault] is { Length: > 0 } attribute ? attribute : def));
 
     private static void SetItem(State s, AcdNode node)
     {
         string type = node.Type!.Name;
+        s.TypedDefault = s.Parsed.Typed(node.Name);
         // the attributes of the limits are read before the item is asked (acdSetInt, acdSetFloat)
         AcdValues.NumberLimits? limits = type is "integer" or "float" ? s.Values.Limits(node) : null;
         s.Flush();
@@ -353,6 +429,7 @@ internal static partial class EmbossAcdPrompts
         string type = node.Type!.Name;
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         AcdValues.ItemValue value = default;
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
@@ -362,6 +439,8 @@ internal static partial class EmbossAcdPrompts
         });
         s.Flush();
         s.Values.Record(node, value.Text);
+        if (type == "string")
+            s.Values.RecordCalculated(node, AcdValues.Length(text));
         if (!typed)
             return;
         s.Reply(node, type switch
@@ -380,12 +459,16 @@ internal static partial class EmbossAcdPrompts
         int min = AcdCommandLine.TryToInt(s.Attribute(node, "minimum"), out int low) ? low : 1;
         int max = AcdCommandLine.TryToInt(s.Attribute(node, "maximum"), out int high) ? high : 1;
         bool exactCase = Flag(s, node, "casesensitive");
+        Store(s, node, def);
+        List<string> selected = [];
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             string values = s.Values.ListValues(node, "selection");
-            var (_, messages) = EmbossAcdArgs.SelectValues(reply, values, node.AttrValueStr("delimiter", ";"), exactCase, min, max);
+            var (chosen, messages) = EmbossAcdArgs.SelectValues(reply, values, node.AttrValueStr("delimiter", ";"), exactCase, min, max);
+            selected = chosen;
             return messages.Count == 0 ? [] : [[.. messages, $"Error: Bad select option '{reply}'"]];
         });
+        s.Values.Record(node, string.Join(';', selected));
         if (typed)
             s.Reply(node, text);
     }
@@ -397,6 +480,7 @@ internal static partial class EmbossAcdPrompts
         bool nullok = Flag(s, node, "nullok");
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
@@ -418,8 +502,20 @@ internal static partial class EmbossAcdPrompts
             string fixedName = reply.EndsWith('/') ? reply : reply + "/";                     // ajDirnameFixExists
             return [[$"Error: Unable to open directories '{fixedName}' for input"]];
         });
+        // the reply of a list of directories is fixed (fileOpenDir), that of a list of files is not, that of an output directory only with fullpath
+        bool fullpath = type != "filelist" && Flag(s, node, "fullpath");
+        s.Values.Record(node, text.Length > 0 && (type == "dirlist" || (type == "outdir" && fullpath)) ? DirectoryName(text, fullpath) : text);
         if (typed)
             s.Reply(node, text);
+    }
+
+    // fileOpenDir: the reply of a directory gets a "/" at its end (ajDirnameFixExists); fullpath: the path from the root (ajDirnameFillPath)
+    private static string DirectoryName(string reply, bool fullpath)
+    {
+        string name = reply.EndsWith('/') ? reply : reply + "/";
+        if (!fullpath || name[0] == '/')
+            return name;
+        return EmbossConfigurationFiles.WorkDirectory + "/" + (name == "./" ? "" : name);
     }
 
     // acdSetTree, acdSetDistances, acdSetFrequencies, acdSetDiscretestates, acdSetProperties: the data is read by the reader of ajphylo.c (EmbossPhylo)
@@ -433,6 +529,7 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = InputDefault(s, node);
         s.Flush();
+        Store(s, node, def);
         EmbossPhylo.Value? value = null;
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
@@ -498,6 +595,7 @@ internal static partial class EmbossAcdPrompts
     private static void SetData(State s, AcdNode node, string value, Dictionary<string, string> calculated)
     {
         s.Values.Record(node, value);
+        s.Values.RecordCalculated(node, calculated);
         s.Parsed.Record(node.Name, value);
         s.Parsed.RecordCalculated(node.Name, calculated);
     }
@@ -526,8 +624,11 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = s.Parsed.Raw(node.Name) ?? (node.DefStr![AcdNode.DefDefault].Length > 0 ? ReplyDefault(s, node) : string.Join(' ', Enumerable.Repeat(CFormat.Fixed(sum / size, precision), size)));
         s.Flush();
+        Store(s, node, def);
+        List<float> stored = [];
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
+            stored = [];
             var errors = new List<string[]>();
             var values = Regex.Matches(reply, "[+-]?[0-9.]+", RegexOptions.CultureInvariant).Select(m => CStr.ToFloat(m.Value, out float t) ? t : 0f).ToList();
             var messages = new List<string>();
@@ -554,6 +655,7 @@ internal static partial class EmbossAcdPrompts
                 }
 
                 total += v;
+                stored.Add(v);
             }
 
             if (warnrange)
@@ -566,6 +668,7 @@ internal static partial class EmbossAcdPrompts
                 errors.Add([$"Warning: Bad total {CFormat.Fixed(total, precision)}, required total is {CFormat.Fixed(sum, precision)} with tolerance {CFormat.Fixed(tolerance, precision)}", $"Error: Invalid array value '{reply}', please try again"]);
             return errors;
         });
+        s.Values.Record(node, string.Join(' ', stored.Select(v => CFormat.Fixed(v, precision))));       // ajFloatStr
         if (typed)
             s.Reply(node, text);
     }
@@ -585,6 +688,7 @@ internal static partial class EmbossAcdPrompts
 
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             string? warning;
@@ -603,6 +707,7 @@ internal static partial class EmbossAcdPrompts
             string error = $"Error: Bad range specification '{reply}'";
             return [warning.Length == 0 ? [error] : ["Warning: " + warning, error]];
         });
+        s.Values.Record(node, text);
         if (typed)
             s.Reply(node, text);
     }
@@ -625,6 +730,7 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = s.Parsed.Raw(node.Name) ?? (node.DefStr![AcdNode.DefDefault].Length > 0 ? ReplyDefault(s, node) : name);
         s.Flush();
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
@@ -637,6 +743,7 @@ internal static partial class EmbossAcdPrompts
                 s.Say("Warning: " + warning, true);
             return read ? [] : [[$"Error: Unable to read matrix '{reply}'"]];
         });
+        s.Values.Record(node, text);
         if (typed)
             s.Reply(node, text);
     }
@@ -649,12 +756,14 @@ internal static partial class EmbossAcdPrompts
         string def = s.Parsed.Raw(node.Name) ?? ReplyDefault(s, node);
         s.Flush();
         string directory = s.Attribute(node, "directory");
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length > 0)
                 return DataFileExists(s, reply, directory) ? [] : [[$"Error: Unable to open data file '{reply}' for input"]];
             return nullok ? [] : [["Error: Input file is required"]];
         });
+        s.Values.Record(node, text);
         if (typed)
             s.Reply(node, text);
     }
@@ -683,12 +792,14 @@ internal static partial class EmbossAcdPrompts
         string format = s.Parsed.RawAssoc(node.Name, "format") ?? "";
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length > 0)
                 return EmbossCodonUsage.Read(reply, format, s.Files) is null ? [[$"Error: Unable to read codon usage '{reply}'"]] : [];
             return nullok ? [] : [["Error: Codon file is required"]];
         });
+        s.Values.Record(node, text);
         if (typed)
             s.Reply(node, text);
         if (text.Length > 0)
@@ -703,6 +814,7 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = InputDefault(s, node);
         s.Flush();
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
@@ -714,6 +826,7 @@ internal static partial class EmbossAcdPrompts
             string shown = directory.Length > 0 && !path ? directory + "/" + reply : reply;
             return [[$"Error: Unable to open file '{shown}' for input"]];
         });
+        s.Values.Record(node, text);
         if (typed)
             s.Reply(node, text);
         if (text.Length > 0)
@@ -728,6 +841,7 @@ internal static partial class EmbossAcdPrompts
         // acdReplyInit of a directory: the default attribute, else "." (empty for a nullok and nulldefault item)
         string def = s.Parsed.Raw(node.Name) ?? ReplyDefault(s, node);
         s.Flush();
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
@@ -737,6 +851,7 @@ internal static partial class EmbossAcdPrompts
             string fixedName = reply.EndsWith('/') ? reply : reply + "/";
             return [[$"Error: Unable to open directory '{fixedName}'"]];
         });
+        s.Values.Record(node, text.Length > 0 ? DirectoryName(text, Flag(s, node, "fullpath")) : text);
         if (typed)
             s.Reply(node, text);
     }
@@ -749,6 +864,7 @@ internal static partial class EmbossAcdPrompts
         int max = AcdCommandLine.TryToInt(s.Attribute(node, "maxlength"), out int high) ? high : int.MaxValue;
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             var errors = new List<string[]>();
@@ -764,7 +880,7 @@ internal static partial class EmbossAcdPrompts
                 var context = new EmbossFeatureReadContext { Program = s.Program };
                 try
                 {
-                    reader(s.Parsed, s.Files, context);
+                    reader(s.Parsed, node.Name, s.Files, context);
                     foreach (string message in context.Messages)
                         s.Say(message, true);
                 }
@@ -785,6 +901,8 @@ internal static partial class EmbossAcdPrompts
                 errors.Add([$"Error: Unable to open pattern file '{reply[1..]}'", $"Error: Bad pattern definition:\n   '{reply}'"]);
             return errors;
         });
+        s.Values.Record(node, text);
+        s.Values.RecordCalculated(node, AcdValues.Length(text));
         if (typed)
             s.Reply(node, text);
     }
@@ -797,10 +915,12 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = InputDefault(s, node);
         s.Flush();
+        Store(s, node, def);
         var (usa, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
                 return nullok ? [] : [["Error: Failed to open filename ''", "Error: Unable to read sequence ''"]];
+            s.SequenceTypeSaved = s.FeatureTypeSaved = true;                 // acdInTypeSeqSave, in front of the reading
             s.Parsed.SetReply(node.Name, reply);
             bool standardInput = reply == "stdin" || reply.EndsWith("::stdin", StringComparison.Ordinal);
             int start = s.StdinPos;
@@ -827,11 +947,22 @@ internal static partial class EmbossAcdPrompts
 
             return [];
         });
+        s.Values.Record(node, usa);
         if (usa.Length == 0)
+        {
+            // no sequence is read: the attributes of acdCalcSeq are zero and empty
+            s.Values.RecordCalculated(node, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["begin"] = "0", ["end"] = "0", ["length"] = "0", ["protein"] = "N", ["nucleic"] = "N", ["name"] = "", ["usa"] = "",
+            });
             return;
+        }
+
         if (typed)
             s.Reply(node, usa);
         Ask(s, node, usa);
+        if (type is "sequence" or "seqall")
+            s.Values.RecordCalculated(node, s.Parsed.CalculatedAll(node.Name));
     }
 
     /// <summary><c>sask</c>: after the sequence is read the program asks for the begin, the end and (a nucleotide sequence) the reverse strand, with the replies <c>start</c>, <c>end</c> and <c>N</c>.</summary>
@@ -894,6 +1025,9 @@ internal static partial class EmbossAcdPrompts
         string std = StdPrompt(s, node);
         string def = InputDefault(s, node);
         s.Flush();
+        Store(s, node, def);
+        CheckFeatureType(s, node);
+        s.FeatureTypeSaved = true;                                           // acdInTypeFeatSave
         string? format = s.Parsed.RawAssoc(node.Name, "fformat"), openFile = s.Parsed.RawAssoc(node.Name, "fopenfile");
         for (int itry = s.Tries; itry > 0; itry--)
         {
@@ -903,38 +1037,109 @@ internal static partial class EmbossAcdPrompts
             foreach (string message in context.Messages)
                 s.Say(message, table is not null);
             if (table is null)
+            {
+                // the query of the input opens the file of the reply, behind its "format::"
+                string named = Regex.Match(reply, "^[A-Za-z0-9][A-Za-z0-9]+:+(.*)$", RegexOptions.CultureInvariant | RegexOptions.Singleline) is { Success: true } m ? m.Groups[1].Value : reply;
+                if (!s.Files.ContainsKey(named))
+                    s.Say($"Error: Failed to open filename '{named}'", false);
                 continue;
+            }
+
             if (typed)
                 s.Reply(node, reply);
             s.Parsed.SaveInput(table.SeqId, reply, noSequence: true);         // nothing, when a sequence in front has given the name
-            if (s.Parsed.RawAssoc(node.Name, "fask") is { } fask && AcdFile.ToBool(fask, out bool ask) && ask)
-                AskFeatures(s, node, table.Length);
+            SetFeatureRange(s, node, reply, table);
             return;
         }
 
         throw NoMoreRetries(s, node);
     }
 
-    private static void AskFeatures(State s, AcdNode node, int length)
+    // acdSetFeatures after the table is read: fbegin (else 1), fend (else the length) and freverse are the values of the qualifiers that the command line or the ACD file gave; -fask asks for the others; then the
+    // calculated attributes (acdCalcFeat) of the range that ajFeattableSetRange sets
+    private static void SetFeatureRange(State s, AcdNode node, string reply, EmbossSeqFeatureTable table)
     {
-        void Number(string qualifier, string prompt, string word)
+        // the value of the item ($(name)) is the last text the library held: the reply of the table, then that of every position and of the reverse strand that no qualifier gave (acdSetFeatures)
+        string value = reply;
+        bool ask = s.Parsed.RawAssoc(node.Name, "fask") is { } fask && AcdFile.ToBool(fask, out bool on) && on;
+        int Number(string qualifier, string prompt, int byDefault)
         {
-            if (s.Parsed.RawAssoc(node.Name, qualifier) is { Length: > 0 })
-                return;
-            int value = 0;
-            var (_, typed) = AssocLoop(s, node, qualifier, prompt, word, reply => AcdCommandLine.TryToInt(reply, out value) ? null : $"Error: Invalid integer value '{reply}'");
-            if (typed)
-                s.ReplyAssociated(node, qualifier, value.ToString(CultureInfo.InvariantCulture));
+            // acdQualToInt: a value that is given (acdGetValueAssoc: the qualifier is defined) and not empty
+            if (Given(s, node, qualifier) is { Length: > 0 } given)
+            {
+                string number = given == "default" ? "0" : given;
+                return AcdCommandLine.TryToInt(number, out int typed)
+                    ? typed
+                    : throw s.Values.ItemError(node, $"{qualifier}: Bad associated qualifier integer value -{qualifier} = {number}\n");
+            }
+
+            int position = byDefault;
+            value = byDefault.ToString(CultureInfo.InvariantCulture);
+            if (ask)
+            {
+                var (text, answered) = AssocLoop(s, node, qualifier, prompt, value,
+                    answer => AcdCommandLine.TryToInt(answer, out position) ? null : $"Error: Invalid integer value '{answer}'");
+                value = text;
+                if (answered)
+                    s.ReplyAssociated(node, qualifier, position.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return position;
         }
 
-        Number("fbegin", " Begin at position", "1");
-        Number("fend", "   End at position", length.ToString(CultureInfo.InvariantCulture));
-        if (s.Parsed.RawAssoc(node.Name, "freverse") is { Length: > 0 })
-            return;
-        bool reverse = false;
-        var (_, answered) = AssocLoop(s, node, "freverse", "    Reverse strand", "N", reply => AcdCommandLine.TryToBool(reply, out reverse) ? null : $"Error: Invalid Y/N value '{reply}'");
-        if (answered && reverse)
-            s.ReplyAssociated(node, "freverse", "Y");
+        int begin = Number("fbegin", " Begin at position", 1);
+        int end = Number("fend", "   End at position", table.Length);
+        if (Given(s, node, "freverse") is not { Length: > 0 })
+        {
+            value = "N";
+            if (ask)
+            {
+                bool reverse = false;
+                var (text, answered) = AssocLoop(s, node, "freverse", "    Reverse strand", value, answer => AcdCommandLine.TryToBool(answer, out reverse) ? null : $"Error: Invalid Y/N value '{answer}'");
+                value = text;
+                if (answered && reverse)
+                    s.ReplyAssociated(node, "freverse", "Y");
+            }
+        }
+
+        // ajFeattableSetRange, ajFeattableGetBegin, ajFeattableGetEnd (unsigned arithmetic: a position before the first one wraps to the last)
+        uint length = (uint)table.Length;
+        static uint Position(uint length, uint minimum, int position)
+        {
+            uint p = position > 0 ? (uint)position : 1;
+            if (position < 0)
+                p = unchecked(length + (uint)position + 1);
+            return Math.Max(Math.Min(p, length), minimum);
+        }
+
+        uint start = Position(length, 1, begin), stop = Position(length, start, end);
+        uint first = start == 0 ? 1 : Position(length, 1, unchecked((int)start));
+        uint last = stop == 0 ? length : Position(length, first, unchecked((int)stop));
+        s.Values.Record(node, value);
+        s.Values.RecordCalculated(node, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["fbegin"] = first.ToString(CultureInfo.InvariantCulture),
+            ["fend"] = last.ToString(CultureInfo.InvariantCulture),
+            ["flength"] = length.ToString(CultureInfo.InvariantCulture),
+            ["fprotein"] = table.Type == "N" ? "N" : "Y",                   // a table of unknown type is both
+            ["fnucleic"] = table.Type == "P" ? "N" : "Y",
+            ["fname"] = table.SeqId,
+            ["fsize"] = table.Features.Count.ToString(CultureInfo.InvariantCulture),
+        });
+    }
+
+    // the value of an associated qualifier that the command line or the ACD file gave; null = the qualifier is not defined
+    private static string? Given(State s, AcdNode node, string qualifier)
+    {
+        if (s.Parsed.RawAssoc(node.Name, qualifier, node.PNum) is { } typed)
+            return typed;
+        for (var pa = node.AssocQuals; pa is { Assoc: true }; pa = pa.Next)
+        {
+            if (pa.Name == qualifier)
+                return pa.Defined ? s.Values.ValStr(pa) : null;
+        }
+
+        return null;
     }
 
     // acdSetOutfile, acdSetSeqout, acdSetAlign, acdSetReport, acdSetFeatout, acdSetOutresource: the default name is made (acdOutFilename) and the file is opened
@@ -966,8 +1171,12 @@ internal static partial class EmbossAcdPrompts
         if (CallsOutFilename(s, node))
             s.OutFiles++;
         s.Flush();
+        if (type == "featout" && !s.FeatureTypeSaved && s.Attribute(node, "type").Length == 0)
+            s.Say($"Warning: No output type specified for '{node.Name}'", false);
         string std = StdPrompt(s, node);
         bool nullok = Flag(s, node, "nullok");
+        Store(s, node, def);
+        bool untyped = type is "seqout" or "seqoutall" or "seqoutset" && !s.SequenceTypeSaved && node.AttrValueStr("type", "").Length == 0;
         string full = "";
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
@@ -980,11 +1189,23 @@ internal static partial class EmbossAcdPrompts
                     "featout" => "Error: Output UFO is required",
                     _ => "Error: Output file is required",
                 }]];
+            if (untyped)
+                s.Say($"Warning: No output type specified for '{node.Name}'", false);
             return OpenOutput(s, node, reply, out full);
         }, type == "report" ? _ => ReportRetryDefault(s, node) : null);
         if (typed)
             s.Reply(node, text);
-        s.Values.Record(node, full);
+        // ValStr: the sequence and feature outputs keep the reply; the others the full name of the file, which the library holds in one variable for all of them: an alignment, report or data output that is left
+        // empty keeps the name of the output in front of it
+        if (type is "seqout" or "seqoutall" or "seqoutset" or "featout")
+        {
+            s.Values.Record(node, text);
+            return;
+        }
+
+        if (text.Length > 0 || type == "outfile")
+            s.LastOutputName = full;
+        s.Values.Record(node, s.LastOutputName);
     }
 
     // acdSetReport reads its associated qualifiers inside the loop, each into acdReplyDef: the next try has the last of them, rmaxseq, for its default
@@ -1043,6 +1264,8 @@ internal static partial class EmbossAcdPrompts
             return OpenResource(s, node, reply, out full);
         if (type == "align")
             CheckAlignment(s, node);
+        else if (type == "report")
+            CheckReport(s, node);
         // ajFilenameReplacePathS: the directory of -odirectory / -rdirectory / -adirectory is put in front of a name without one, "stdout" included (it is a file of that name then)
         string qualifier = type switch { "report" => "rdirectory", "align" => "adirectory", _ => "odirectory" };
         string dir = EmbossOutPath.FixDirectory(s.Parsed.RawAssoc(node.Name, qualifier));
@@ -1073,19 +1296,20 @@ internal static partial class EmbossAcdPrompts
         string format = s.Parsed.RawAssoc(node.Name, "oformat") ?? OutTypes[type].Format;
         string directory = EmbossOutPath.FixDirectory(s.Parsed.RawAssoc(node.Name, "odirectory"));
         full = directory.Length > 0 && !reply.Contains('/', StringComparison.Ordinal) ? directory + reply : reply;
-        int split = full.IndexOf("::", StringComparison.Ordinal);
+        string file = full;
+        int split = file.IndexOf("::", StringComparison.Ordinal);
         if (split > 0)
         {
-            format = full[..split];
-            full = split + 2 < full.Length ? full[(split + 2)..] : full[^1..];
+            format = file[..split];
+            file = split + 2 < file.Length ? file[(split + 2)..] : file[^1..];
         }
 
-        if (full != "stdout")
+        if (file != "stdout")
         {
-            int failed = EmbossOutPath.OpenError(s.Files, full);
+            int failed = EmbossOutPath.OpenError(s.Files, file);
             if (failed != 0)
                 throw new InvalidOperationException($"An output file of the type '{type}' that cannot be opened (error {failed}): the reference program dies by a segmentation fault.");
-            s.Open(full);
+            s.Open(file);
         }
 
         var (formats, listed) = OutFormats[type];
@@ -1099,10 +1323,55 @@ internal static partial class EmbossAcdPrompts
     private static void CheckAlignment(State s, AcdNode node)
     {
         string format = s.Parsed.RawAssoc(node.Name, "aformat") ?? AssocDefault(node, "aformat") ?? "";
-        if (format.Length > 0 && !EmbossAlignmentWriter.TryParseFormat(format, out _))
-            throw new EmbossAcdDieException([$"Error: Unknown alignment format '{format}'", $"Died: Alignment option -{node.Name}: Validation failed"]);
+        if (format.Length > 0)
+        {
+            string died = $"Died: Alignment option -{node.Name}: Validation failed";
+            if (!EmbossAlignmentWriter.TryParseFormat(format, out var parsed))
+                throw new EmbossAcdDieException([$"Error: Unknown alignment format '{format}'", died]);
+            // the numbers of sequences the item declares (none: 0) against those of the format
+            var (min, max) = EmbossAlignArgs.FormatLimits(parsed);
+            int declaredMin = DeclaredNumber(node, "minseqs"), declaredMax = DeclaredNumber(node, "maxseqs");
+            if (min > 0 && declaredMin < min)
+                throw new EmbossAcdDieException([$"Error: Alignment format {EmbossAlignmentWriter.FormatName(parsed)} specifies at least {min} sequences, alignment has only {declaredMin}", died]);
+            if (max > 0 && declaredMax > max)
+                throw new EmbossAcdDieException([$"Error: Alignment format {EmbossAlignmentWriter.FormatName(parsed)} specifies at most {max} sequences, alignment has {declaredMax}", died]);
+        }
+
         if (s.Parsed.RawAssoc(node.Name, "awidth") is { } width && AcdCommandLine.TryToInt(width, out int w) && w < 10)
             s.Say($"Warning: Alignment width (-awidth={w.ToString(CultureInfo.InvariantCulture)}) too narrow, reset to 10", true);
+    }
+
+    private static int DeclaredNumber(AcdNode node, string attribute)
+        => AcdCommandLine.TryToInt(node.AttrValueStr(attribute, "0"), out int n) ? n : 0;
+
+    // acdSetReport: the tag list (ajReportSetTagsS) and the format (ajReportValid: it must exist and have the tags it needs) are checked before the file is opened
+    private static void CheckReport(State s, AcdNode node)
+    {
+        string rest = node.AttrValueStr("taglist", "");
+        int tags = 0;
+        while (Regex.Match(rest, "^ *([^:]+):([^= ]+)(=([^ ]+))?", RegexOptions.CultureInvariant) is { Success: true } tag)
+        {
+            tags++;
+            rest = rest[tag.Length..];
+        }
+
+        if (rest.Length > 0)
+            throw new EmbossAcdDieException([$"Error: Bad report taglist at '{rest}'", .. s.Values.ItemError(node, "Bad tag list for report").Messages]);
+        string format = s.Parsed.RawAssoc(node.Name, "rformat") ?? AssocDefault(node, "rformat") ?? "";
+        string died = $"Died: Report option -{node.Name}: Validation failed";
+        if (!EmbossReportFormats.TryParse(format, out var parsed))
+            throw new EmbossAcdDieException([$"Error: Unknown report format '{format}'", died]);
+        int needed = EmbossReportFormats.Flags(parsed).MinTags;
+        if (needed > tags)
+            throw new EmbossAcdDieException([$"Error: Report format '{EmbossReportFormats.Name(parsed)}' needs {needed} tags, has only {tags}", died]);
+    }
+
+    // acdSetFeatures: ajFeattabinSetTypeC compares the type with every second name of its table (the loop steps twice)
+    private static void CheckFeatureType(State s, AcdNode node)
+    {
+        string type = node.AttrValueStr("type", "");
+        if (type.Length > 0 && !new[] { "P", "protfeatures", "nucleotide", "any" }.Contains(type, StringComparer.OrdinalIgnoreCase))
+            throw new EmbossAcdDieException([$"Error: Unrecognized feature input type '{type}'", .. s.Values.TypeError(node, "Invalid type for feature input").Messages]);
     }
 
     // acdSetGraph, acdSetXygraph: the value names a device
@@ -1111,6 +1380,7 @@ internal static partial class EmbossAcdPrompts
         bool nullok = Flag(s, node, "nullok");
         string std = StdPrompt(s, node);
         string def = Default(s, node);
+        Store(s, node, def);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
             if (reply.Length == 0)
@@ -1122,6 +1392,7 @@ internal static partial class EmbossAcdPrompts
             string kind = node.Type!.Name == "xygraph" ? "XY graph" : "graph";      // acdSetGraph, acdSetGraphxy
             return [[.. context.Messages, $"Error: Invalid {kind} value '{reply}'"]];
         });
+        s.Values.Record(node, node.Type!.Name == "xygraph" ? "XY graph definition" : "graph definition");
         if (typed)
             s.Reply(node, text);
     }
@@ -1138,6 +1409,7 @@ internal static partial class EmbossAcdPrompts
         var context = new EmbossFeatureReadContext { Program = s.Program };
         var environment = DataEnvironment(s, context);
         var data = new EmbossDataInput(type, environment);
+        Store(s, node, def);
         string reply = def;
         bool typed = false, read = false, omitted = false;
         for (int itry = s.Tries; itry > 0 && !read && !omitted; itry--)
@@ -1242,9 +1514,8 @@ internal static partial class EmbossAcdPrompts
     {
         int slash = pattern.LastIndexOf('/');
         string directory = pattern[..(slash + 1)], name = pattern[(slash + 1)..];
-        return [.. files.Keys
-            .Where(key => key.StartsWith(directory, StringComparison.Ordinal) && !key.AsSpan(directory.Length).Contains('/') && EmbossWild.MatchCase(key[directory.Length..], name))
-            .Order(StringComparer.Ordinal)];
+        // the run fails when a matching subdirectory is read
+        return [.. EmbossSeqall.Entries(files, directory, entry => EmbossWild.MatchCase(entry, name))];
     }
 
     // the sequence that a range of a reference sequence names, read as ajSeqRead reads it; what the reading reports goes in front of the message of the reference sequence reader

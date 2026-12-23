@@ -146,6 +146,7 @@ public static partial class EmbossMotifPrograms
         if (report is null)
             return EmbossProgramBase.Died(ctx, "outfile");
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(report, tables);
         long count = 0, total = 0;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {

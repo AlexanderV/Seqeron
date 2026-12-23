@@ -18,7 +18,7 @@ Assembles the complete mRNA of a polyepitope (string-of-beads) construct: cap an
 
 ## Core Documentation Reference
 
-- Source: [MrnaConstructAssembler.cs#L153](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153)
+- Source: [MrnaConstructAssembler.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L163)
 - Algorithm doc: [Mrna_Construct_Assembly](../../../algorithms/MolTools/Mrna_Construct_Assembly.md)
 
 ## Input Schema

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaStability.CalculateUnpairedProfile",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs#L345",
   "description": "Equilibrium probability that each nucleotide is unpaired in the McCaskill ensemble (Turner 2004 / NNDB parameters, 37 C): p_unpaired(i) = 1 - sum_j p(i:j), their sum SUP and the mean AUP = SUP / N (Wayment-Steele 2021, NAR 49:10604, eq. 4-6; AUP 0.34-0.40 is typical of conventionally designed mRNAs, 0.22-0.28 of Eterna designs). Also returns the ensemble free energy and the MFE structure. O(N^3): about 9 s for 1000 nt. Values differ slightly from ViennaRNA's default parameter file. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

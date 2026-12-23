@@ -18,7 +18,7 @@ Equilibrium probability that each nucleotide is unpaired in the McCaskill ensemb
 
 ## Core Documentation Reference
 
-- Source: [MrnaStability.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs)
+- Source: [MrnaStability.cs#L345](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L345)
 - Algorithm doc: [Mrna_Stability](../../../algorithms/MolTools/Mrna_Stability.md)
 
 ## Input Schema

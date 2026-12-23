@@ -14,7 +14,6 @@ internal enum AcdLevel
     Param,
     Qual,
     Var,
-    Relation,
     Section,
     EndSection,
 }
@@ -66,6 +65,9 @@ internal sealed class AcdNode
 
     /// <summary><c>DEF_DEFAULT</c> .. : an item attribute by the table index.</summary>
     internal const int DefDefault = 0, DefInfo = 1, DefPrompt = 2, DefCode = 3, DefHelp = 4, DefParameter = 5, DefStandard = 6, DefAdditional = 7, DefMissing = 8, DefValid = 9, DefExpected = 10, DefNeeded = 11, DefKnowntype = 12, DefRelations = 13;
+
+    /// <summary>The number of default attributes the library allocates for an item (<c>nDefAttr</c>): there are 19 (the last is <c>comment</c>), 18 places; a value of <c>comment</c> is written and read behind them.</summary>
+    internal const int DefPlaces = 18;
 
     /// <summary><c>acdAttrValue</c>: the text of an attribute (a type attribute, else an attribute of every item) without the default of the table; null when the item has no such attribute.</summary>
     public string? AttrValue(string name)
@@ -443,6 +445,9 @@ internal sealed class AcdFile
             return;
         }
 
+        if (idef >= AcdNode.DefPlaces)
+            throw new InvalidOperationException($"The attribute '{attrib}' of the item '{thys.Name}': the reference program writes it behind the default attributes of the item (19 names, 18 places: valgrind reports it), its result is undefined.");
+
         if (idef >= 0)
         {
             Append(thys.DefStr!, idef, EmbossAcdLibrary.DefaultAttributes[idef].Multiple, value);
@@ -746,10 +751,10 @@ internal sealed class AcdFile
                 case "relations":
                     {
                         _stage = "relations";
-                        string name = ParseName("relations");
-                        var acd = NewKey("relations", name, AcdLevel.Relation);
-                        ParseAttributes(acd, "relations", name);
-                        break;
+                        ParseName("relations");
+                        // acdNewRel looks the keyword up as "relation" (the table holds "relations"): acdFindKeyC reports the keywords that do NOT begin with it as ambiguous and stops the program, so no relations: entry is ever read
+                        Warnings.Add("Warning: ambiguous keyword relation (application,variable,section,endsection)");
+                        throw Error("unknown keyword: 'relation'\n");
                     }
 
                 default:
@@ -891,7 +896,7 @@ internal sealed class AcdFile
             sb.Append("H acdprotein\n");
         foreach (var n in List)
         {
-            if (n.Assoc || n.IsStype || n.Level == AcdLevel.Relation || n.Name == "today" || n.Name == "acdprotein" && n.Level == AcdLevel.Var)
+            if (n.Assoc || n.IsStype || n.Name == "today" || n.Name == "acdprotein" && n.Level == AcdLevel.Var)
                 continue;
             sb.Append($"N {n.Name} {n.LineNum}\n");
         }

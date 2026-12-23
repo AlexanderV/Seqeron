@@ -92,6 +92,7 @@ public static partial class EmbossMotifPrograms
         var buffer = new TfLineBuffer();
         string pattern = "AA", acc = "", bf = "";
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(report, tables);
         try
         {
             while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))

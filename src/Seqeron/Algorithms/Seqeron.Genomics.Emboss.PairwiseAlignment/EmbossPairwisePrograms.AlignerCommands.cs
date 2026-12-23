@@ -292,6 +292,7 @@ public static partial class EmbossPairwisePrograms
         var writer = AlignerWriter(a, align, "needleall", gapopen, gapextend);
         bool showsSequences = align.Format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score);
         var log = new OutLog(ctx);
+        a.OutputWritten(errfile, () => log.Written(1));
         while (EmbossSeqretPrograms.TryNext(allB, ctx, out var seqB))
         {
             EmbossSeqRange.Trim(seqB);
@@ -371,6 +372,7 @@ public static partial class EmbossPairwisePrograms
         var targetViews = setT.Seqs.Select(ViewOf).ToList();
         var writer = AlignerWriter(a, align, "supermatcher", gapopen, gapextend);
         var log = new OutLog(ctx);
+        a.OutputWritten(errfile, () => log.Written(1));
         while (EmbossSeqretPrograms.TryNext(allQ, ctx, out var query))
         {
             EmbossSeqRange.Trim(query);

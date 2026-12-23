@@ -1342,3 +1342,9 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `EmbossEmma_Unit_Tests.OneNameForAlignmentAndDendrogram_TheDendrogramIsWrittenOverTheAlignment` (`Seqeron.Genomics.Emboss.ProgressiveAlignment.Tests`).
 - The cancellation tests of the alignment assemblies use `AlignmentCancellation.OnPollSite` (F580).
 - Not covered: a program that reads back its own report or text output (B09.md WP112y2 Leftover L1).
+
+## WP112z (F591 - F598): values of ACD references, a directory as a data input, a program that reads its own output
+
+- `EmbossPrograms_Oracle_Tests.Program_EqualsTheInstalledProgram_AllRows`: sets `acdvalues_all.z` (520), `acddir_all.z` (312), `acdback_all.z` (495); equal status, standard output, error stream and written files; a row on which the reference dies by a fault is refused.
+- `EmbossPrograms_Oracle_Tests.Wp112zGroup_HasAtLeast200Rows` (`acdvalues`, `acddir`, `acdback`).
+- Not covered (B09.md WP112z Leftovers): `regexp` items outside the pattern programs (R15-12t4), sequence inputs named by a wildcard (R15-12u), an edited ACD file without an item the program reads and a graph output named like the input (R15-12v).

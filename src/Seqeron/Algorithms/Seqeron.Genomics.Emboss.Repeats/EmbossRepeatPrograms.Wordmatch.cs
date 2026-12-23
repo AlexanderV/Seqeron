@@ -364,7 +364,8 @@ public static class EmbossWordmatchPrograms
     /// <param name="rq">The feature output qualifiers.</param>
     /// <exception cref="ArgumentException">The alignment format is unknown.</exception>
     /// <param name="trailingMessages">What the reader of the stream said when it found no further sequence (after the last search); asked once the stream is read to its end.</param>
-    internal static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<WordmatchSequence> set, IEnumerable<WordmatchSequence> queries, bool nuc, EmbossReportQualifiers rq, Func<IReadOnlyList<string>>? trailingMessages = null)
+    internal static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<WordmatchSequence> set, IEnumerable<WordmatchSequence> queries, bool nuc, EmbossReportQualifiers rq, Func<IReadOnlyList<string>>? trailingMessages = null,
+        Action<Func<string>, Func<string>>? written = null)                             // written: the log file and the second feature file as written at any moment
     {
         if (!EmbossAlignmentWriter.TryParseFormat(r.AlignFormat, out var format))
             throw new ArgumentException($"Unknown alignment format '{r.AlignFormat}'.", nameof(r));
@@ -410,6 +411,7 @@ public static class EmbossWordmatchPrograms
         var parts = new List<(int Position, bool Second, string Text)>();
         var tables1 = new List<EmbossFeature>?[set.Count];
         var features2 = new StringBuilder();
+        written?.Invoke(log.ToString, features2.ToString);
         var messages = new List<string>();
         var featureState = new EmbossFeatureWriteState();
         int written1 = 0, written2 = 0;

@@ -11,6 +11,8 @@ namespace Seqeron.Genomics.Emboss.SequenceFormats;
 /// The work directory of one run as its programs see it when a file is both read and written (<c>-sequence x -outseq x</c>): an output is opened with mode "w", so the file is empty from that moment. What was read before stays read
 /// (an input that the library reads whole when it sets the item: a set, a matrix, a codon table); a stream of sequences keeps the blocks of 4096 bytes its <c>FILE</c> holds and then reads what the file holds by then (the blocks the output has
 /// written past that position, mostly nothing); an input that is read after the outputs are open finds an empty file. B09 WP112y2.
+/// An alignment or report output gives its text as it stands at the moment the stream asks (<see cref="Live"/>), so a program that reads its own output finds what the reference has flushed by then; the other outputs give the text of the run before
+/// (<see cref="Previous"/>). B09 WP112z.
 /// </summary>
 internal sealed class EmbossRunDisk
 {
@@ -21,6 +23,8 @@ internal sealed class EmbossRunDisk
     private readonly HashSet<string> _read = new(StringComparer.Ordinal);                  // the files looked up before an output opened them
     private readonly Dictionary<string, int> _held = new(StringComparer.Ordinal);          // the bytes the stream of such a file holds
     private readonly HashSet<string> _late = new(StringComparer.Ordinal);                  // inputs the program reads when its outputs are open
+    private readonly HashSet<string> _live = new(StringComparer.Ordinal);                  // the files whose output gives its text as written so far
+    private readonly HashSet<string> _shared = new(StringComparer.Ordinal);                // the files two outputs opened
 
     /// <summary>What the outputs of the run before this one wrote, by the name of the file: a program whose output is made at its end has written that much by the time the input is read back.</summary>
     public IReadOnlyDictionary<string, string> Previous { get; init; } = new Dictionary<string, string>();
@@ -28,12 +32,15 @@ internal sealed class EmbossRunDisk
     /// <summary>The bytes of a stream that are in the file: whole blocks, the rest is in the buffer of the <c>FILE</c>.</summary>
     public static string Blocks(string text) => text.Length > Block ? text[..((text.Length - 1) / Block * Block)] : "";
 
+    /// <summary><see cref="Blocks(string)"/> of the text a writer holds.</summary>
+    public static string Blocks(System.Text.StringBuilder text) => text.Length > Block ? text.ToString(0, (text.Length - 1) / Block * Block) : "";
+
     /// <summary>
     /// Whether the run has to be repeated: a stream found the end of its truncated file although the output of the file, as this run wrote it (<paramref name="written"/>), holds blocks past the position of the stream - the reference reads them
     /// (a program that reads its own output).
     /// </summary>
     public bool ReadsBack(IReadOnlyDictionary<string, string> written) =>
-        _readers.Exists(r => r.Lines.Starved is { } at && written.TryGetValue(r.Name, out string? output) && Blocks(output).Length > at
+        _readers.Exists(r => r.Lines.Starved is { } at && !_live.Contains(r.Name) && written.TryGetValue(r.Name, out string? output) && Blocks(output).Length > at
             && Blocks(output) != Blocks(Previous.GetValueOrDefault(r.Name, "")));
 
     /// <summary>Whether an output of the run holds the file <paramref name="name"/>.</summary>
@@ -46,6 +53,14 @@ internal sealed class EmbossRunDisk
             return;
         string key = EmbossOutPath.Listed(name);
         bool first = !_outputs.ContainsKey(key);
+        if (!first)
+        {
+            // two outputs of one name: the file is no longer the text of one of them
+            _shared.Add(key);
+            if (_live.Remove(key))
+                _outputs.Remove(key);
+        }
+
         if (written is not null)
             _outputs[key] = written;
         else
@@ -54,6 +69,19 @@ internal sealed class EmbossRunDisk
             return;
         foreach (var (_, lines, text) in _readers.Where(r => r.Name == key))
             _held[key] = Math.Max(_held.GetValueOrDefault(key), lines.Truncate(text, () => _outputs[key](), 0));
+    }
+
+    /// <summary>
+    /// The output that opened <paramref name="name"/> gives the whole text it has written at any moment through <paramref name="written"/> (the file holds its whole blocks). Ignored for a name no output opened and for a name two outputs
+    /// opened.
+    /// </summary>
+    public void Live(string name, Func<string> written)
+    {
+        string key = EmbossOutPath.Listed(name);
+        if (!_outputs.ContainsKey(key) || _shared.Contains(key))
+            return;
+        _live.Add(key);
+        _outputs[key] = () => Blocks(written());
     }
 
     /// <summary>The input <paramref name="name"/> is one the program reads after its outputs are open (an <c>infile</c>, a data file, a list of names) and an output of the command line names it: it is read empty.</summary>

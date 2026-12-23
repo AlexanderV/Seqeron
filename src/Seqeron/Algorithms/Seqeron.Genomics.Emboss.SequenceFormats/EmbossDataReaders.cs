@@ -311,7 +311,33 @@ internal sealed partial class EmbossDataInput
         EmbossQueryParse.ParseFormat(ref query, Textin, f => FindFormat(f, out _), _env.Context);
         if (EmbossQueryParse.ParseListfile(ref query))
             return ListProcess(query);
-        var result = EmbossQueryParse.ParseRead(ref query, Textin, f => FindFormat(f, out _), _env.Query, _env.Context);
+        try
+        {
+            return OpenQuery(query);
+        }
+        catch (EmbossProgramFatalException e) when (IsUrl)
+        {
+            // the url reader does not stop at the read error of a directory: the reference recurses until its stack overflows
+            throw new InvalidOperationException("The reference program dies by a fault here: a directory is read as a url input.", e);
+        }
+    }
+
+    // the access to a query that is no list file: the files of the query are opened
+    private bool OpenQuery(string query)
+    {
+        EmbossQueryParse.ReadResult result;
+        try
+        {
+            result = EmbossQueryParse.ParseRead(ref query, Textin, f => FindFormat(f, out _), _env.Query, _env.Context);
+        }
+        catch (EmbossProgramFatalException)
+        {
+            // the port reads a file where the query is parsed; the library opens it there (a directory opens) and finds the format once more before the first read fails
+            if (Textin.Formatstr.Length > 0)
+                FindFormat(Textin.Formatstr, out _);
+            throw;
+        }
+
         if (!result.Ok)
             return false;
         _queryResource = Textin.Query.Resource;
@@ -339,7 +365,10 @@ internal sealed partial class EmbossDataInput
         else if (result.DbName is null or "" && result.Filename.AsSpan().IndexOfAny('*', '?') >= 0)
         {
             foreach (string name in _env.Matching(result.Filename))
-                files.Add((name.Contains('/', StringComparison.Ordinal) ? name : "./" + name, new EmbossLineFile(_env.Files(name) ?? "")));     // the name the messages print
+            {
+                string printed = name.Contains('/', StringComparison.Ordinal) ? name : "./" + name;               // the name the messages print
+                files.Add((printed, new EmbossLineFile(_env.Files(printed) ?? "")));
+            }
         }
         else if (result.Texts is { } texts)
         {

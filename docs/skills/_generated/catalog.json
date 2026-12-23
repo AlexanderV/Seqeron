@@ -5212,7 +5212,7 @@
     "server": "MolTools",
     "methodId": "CodonOptimizer.CalculateCAI",
     "docPath": "docs/mcp/tools/moltools/cai_from_organism_table.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonOptimizer.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonOptimizer.cs#L1260"
   },
   {
     "tool": "calculate_on_target_doench2014",
@@ -5233,7 +5233,7 @@
     "server": "MolTools",
     "methodId": "CodonUsageAnalyzer.CalculateCai",
     "docPath": "docs/mcp/tools/moltools/codon_adaptation_index.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonUsageAnalyzer.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonUsageAnalyzer.cs#L399"
   },
   {
     "tool": "codon_minmax_profile",
@@ -5436,7 +5436,7 @@
     "server": "MolTools",
     "methodId": "MrnaStability.CalculateAupInit",
     "docPath": "docs/mcp/tools/moltools/mrna_aup_init.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L370"
   },
   {
     "tool": "mrna_cap_start_check",
@@ -5450,7 +5450,7 @@
     "server": "MolTools",
     "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
     "docPath": "docs/mcp/tools/moltools/mrna_cleavage_rate.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L418"
   },
   {
     "tool": "mrna_codon_count_codings",
@@ -5485,35 +5485,35 @@
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.Assemble",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_assemble.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L163"
   },
   {
     "tool": "mrna_construct_gc_report",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.AnalyzeGc",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_gc_report.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L608"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L617"
   },
   {
     "tool": "mrna_construct_junction_screen",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.ScreenJunctions",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_junction_screen.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L566"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L579"
   },
   {
     "tool": "mrna_construct_verify_round_trip",
     "server": "MolTools",
     "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
     "docPath": "docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L524"
   },
   {
     "tool": "mrna_degscore",
     "server": "MolTools",
     "methodId": "MrnaStability.CalculateDegScore",
     "docPath": "docs/mcp/tools/moltools/mrna_degscore.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L260"
   },
   {
     "tool": "mrna_immunostim_profile",
@@ -5597,21 +5597,21 @@
     "server": "MolTools",
     "methodId": "MrnaModifiedNucleosides.PredictDuplexFreeEnergy",
     "docPath": "docs/mcp/tools/moltools/mrna_modified_duplex_free_energy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L191"
   },
   {
     "tool": "mrna_modified_free_energy",
     "server": "MolTools",
     "methodId": "MrnaModifiedNucleosides.CalculateFreeEnergy",
     "docPath": "docs/mcp/tools/moltools/mrna_modified_free_energy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L232"
   },
   {
     "tool": "mrna_modified_substitute",
     "server": "MolTools",
     "methodId": "MrnaModifiedNucleosides.Substitute",
     "docPath": "docs/mcp/tools/moltools/mrna_modified_substitute.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L64"
   },
   {
     "tool": "mrna_polya_analyze",
@@ -5639,14 +5639,14 @@
     "server": "MolTools",
     "methodId": "MrnaStability.AssessStability",
     "docPath": "docs/mcp/tools/moltools/mrna_stability_assess.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L494"
   },
   {
     "tool": "mrna_unpaired_profile",
     "server": "MolTools",
     "methodId": "MrnaStability.CalculateUnpairedProfile",
     "docPath": "docs/mcp/tools/moltools/mrna_unpaired_profile.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L345"
   },
   {
     "tool": "mrna_utr_analyze_five_prime",
@@ -5667,7 +5667,7 @@
     "server": "MolTools",
     "methodId": "MrnaUtrDesign.Library",
     "docPath": "docs/mcp/tools/moltools/mrna_utr_library.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L97"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L96"
   },
   {
     "tool": "mrna_utr_screen_mirna_sites",

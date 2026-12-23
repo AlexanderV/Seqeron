@@ -40,6 +40,9 @@ public sealed class EmbossAlignmentWriter
     {
         _format = format;
         _o = options ?? new EmbossAlignOptions();
+        // a program that reads its own alignment file finds in it what is written so far
+        if (!string.IsNullOrEmpty(_o.ReportFile))
+            EmbossAcdArgs.CurrentRun?.Disk.Live(_o.ReportFile, _out.ToString);
     }
 
     /// <summary>Parses an <c>-aformat</c> name (case-insensitive; the EMBOSS names and aliases).</summary>

@@ -75,6 +75,7 @@ internal static partial class EmbossRepeatCommandPrograms
         }
 
         var o = new StringBuilder();
+        a.OutputWritten(outfile, o.ToString);
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var sequence))
         {
             int beginPos = all.GetSeqBegin(sequence), endPos = all.GetSeqEnd(sequence);

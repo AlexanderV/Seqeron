@@ -18,7 +18,7 @@ AUP_init,14 (Wayment-Steele 2021): the mean unpaired probability of the first 14
 
 ## Core Documentation Reference
 
-- Source: [MrnaStability.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs)
+- Source: [MrnaStability.cs#L370](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L370)
 - Algorithm doc: [Mrna_Stability](../../../algorithms/MolTools/Mrna_Stability.md)
 
 ## Input Schema

@@ -97,6 +97,14 @@ public class EmbossPrograms_Oracle_Tests
     public void Wp112y2Group_HasAtLeast200Rows(string group)
         => Assert.That(RowsPerProgram(group, ".y2").Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
 
+    // the groups of B09 WP112z (the sets .z; every row names its program): what a $(...) reference of an edited ACD file gives (acdvalues: R15-12t3), a directory as the value of a data input (acddir: WP112y2 L2)
+    // and a program that reads back its own alignment, report, text, feature, log or error output, with FASTA headers that the NCBI parser refuses (acdback: WP112y2 L1)
+    [TestCase("acdvalues")]
+    [TestCase("acddir")]
+    [TestCase("acdback")]
+    public void Wp112zGroup_HasAtLeast200Rows(string group)
+        => Assert.That(RowsPerProgram(group, ".z").Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+
     // the rows of a group of the families run in this test project; the family emma (ProgressiveAlignment.Tests) is run by EmbossEmma_Oracle_Tests
     [TestCaseSource(nameof(Groups))]
     public void Group_HasAtLeast200Rows(string group)
@@ -340,7 +348,7 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r5 = program.EndsWith(".r5", StringComparison.Ordinal);
         // the sets .u (B09 WP112u) and .y (B09 WP112y) hold few rows of every program of a family
         bool wp112u = program.EndsWith(".u", StringComparison.Ordinal) || program.EndsWith(".y", StringComparison.Ordinal);
-        bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal);       // B09 WP112y2: the rows name their programs
+        bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal) || program.EndsWith(".z", StringComparison.Ordinal);       // B09 WP112y2 / WP112z: the rows name their programs
         bool plot = program.Contains(".plot", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
@@ -378,6 +386,8 @@ public class EmbossPrograms_Oracle_Tests
                 MissingPrograms = j.TryGetProperty("missing", out var missing) ? [.. missing.EnumerateArray().Select(x => x.GetString()!)] : null,
                 // the x11 device opens a window of the display of the run (B09 WP112c: the rows with a display ran on a virtual X display)
                 Display = j.TryGetProperty("display", out var display) && display.ValueKind == JsonValueKind.True ? ":99" : null,
+                // the environment variables of the run that the function @(value:name) of an ACD file reads (B09 WP112z)
+                Variables = j.TryGetProperty("env", out var env) ? env.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
             };
             try
             {
@@ -431,7 +441,7 @@ public class EmbossPrograms_Oracle_Tests
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         // the sets of a group (B09 WP112n, F460 / F461) hold few rows per family: the group as a whole has at least 200 (Group_HasAtLeast200Rows)
-        if (!wp112y2)                                                           // the groups of the sets .y2 are counted by Wp112y2Group_HasAtLeast200Rows
+        if (!wp112y2)                                                           // the groups of the sets .y2 and .z are counted by Wp112y2Group_HasAtLeast200Rows and Wp112zGroup_HasAtLeast200Rows
             Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112r5 || wp112u ? 5 * programs.Count : plot ? 100 : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         if (acdcmd)

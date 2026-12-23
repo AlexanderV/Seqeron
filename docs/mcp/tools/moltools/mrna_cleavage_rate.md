@@ -18,7 +18,7 @@ First-order hydrolysis rate of an RNA, k = k_unpaired x N x AUP, half-life ln2 /
 
 ## Core Documentation Reference
 
-- Source: [MrnaStability.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs)
+- Source: [MrnaStability.cs#L418](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L418)
 - Algorithm doc: [Mrna_Stability](../../../algorithms/MolTools/Mrna_Stability.md)
 
 ## Input Schema

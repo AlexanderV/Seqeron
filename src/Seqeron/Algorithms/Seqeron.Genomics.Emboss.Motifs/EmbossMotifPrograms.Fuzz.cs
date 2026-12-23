@@ -21,11 +21,11 @@ public static partial class EmbossMotifPrograms
         + "16:Chlorophycean Mitochondrial; 21:Trematode Mitochondrial; 22:Scenedesmus obliquus; 23:Thraustochytrium Mitochondrial";
 
     /// <summary><c>acdSetPattern</c> and <c>ajPatlistSeqRead</c>: the pattern item with its associated qualifiers (<c>-pmismatch -pname -pformat</c>); a pattern list file is read from <paramref name="files"/>.</summary>
-    private static IReadOnlyList<EmbossProgramPattern> ReadPatternItem(EmbossAcdArgs a, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files)
+    private static IReadOnlyList<EmbossProgramPattern> ReadPatternItem(EmbossAcdArgs a, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files, string item = "pattern")
     {
-        string spec = a.StringChecked("pattern", "", 1, int.MaxValue, null);
-        int mismatch = a.IntAssoc("pattern", "pmismatch") ?? 0;
-        string? name = a.RawAssoc("pattern", "pname"), format = a.RawAssoc("pattern", "pformat");
+        string spec = a.StringChecked(item, "", 1, int.MaxValue, null);
+        int mismatch = a.IntAssoc(item, "pmismatch") ?? 0;
+        string? name = a.RawAssoc(item, "pname"), format = a.RawAssoc(item, "pformat");
         if (mismatch < 0)
             mismatch = 0;
         if (!string.IsNullOrEmpty(format) && !format.Equals("fasta", StringComparison.OrdinalIgnoreCase) && !format.Equals("simple", StringComparison.OrdinalIgnoreCase))
@@ -36,7 +36,7 @@ public static partial class EmbossMotifPrograms
             if (DataFileOnly(files, path) is null)
             {
                 ctx.Error($"Unable to open pattern file '{path}'");
-                throw a.Die("pattern", $"Error: Bad pattern definition:\n   '{spec}'");
+                throw a.Die(item, $"Error: Bad pattern definition:\n   '{spec}'");
             }
         }
 
@@ -44,7 +44,7 @@ public static partial class EmbossMotifPrograms
     }
 
     /// <summary><see cref="ReadPatternItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
-    internal static void ReadPatternValue(EmbossAcdArgs args, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context) => _ = ReadPatternItem(args, context, files);
+    internal static void ReadPatternValue(EmbossAcdArgs args, string item, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context) => _ = ReadPatternItem(args, context, files, item);
 
     // ajFilebuffNewNameS: the file of the work directory
     private static string? DataFileOnly(IReadOnlyDictionary<string, string> files, string name) => files.TryGetValue(name, out string? text) ? text : null;
@@ -269,6 +269,7 @@ public static partial class EmbossMotifPrograms
 
         var list = new FuzzList(patterns, proteinPattern, ctx);
         var tables = new List<EmbossReport>();
+        EmbossReportArgs.Live(report, tables);
         var index = new List<int>();
         var lengths = new List<long>();
         int count = 0;

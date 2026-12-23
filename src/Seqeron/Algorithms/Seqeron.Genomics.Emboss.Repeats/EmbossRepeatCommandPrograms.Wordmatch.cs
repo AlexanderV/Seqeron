@@ -122,7 +122,11 @@ internal static partial class EmbossRepeatCommandPrograms
         EmbossWordmatchOutput result;
         try
         {
-            result = EmbossWordmatchPrograms.Run(request, [.. set.Seqs.Select(Member)], Stream(), Member(set.Seqs[0]).Nucleotide, report, () => trailingMessages);
+            result = EmbossWordmatchPrograms.Run(request, [.. set.Seqs.Select(Member)], Stream(), Member(set.Seqs[0]).Nucleotide, report, () => trailingMessages, (log, features) =>
+            {
+                a.OutputWritten(logfile, log);
+                a.OutputWritten(out2.File, features);
+            });
         }
         catch (ArgumentException e)
         {

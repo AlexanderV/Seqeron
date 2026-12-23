@@ -756,6 +756,9 @@ public static partial class EmbossSequencePrograms
         /// <summary>Called by <see cref="Add"/> with the target and the characters it holds now: a program refuses a run whose output no file can hold.</summary>
         public Action<int, long>? Check { get; set; }
 
+        /// <summary>The text the target holds so far.</summary>
+        public string Written(int target) => string.Concat(Segments.Where(s => s.Target == target).Select(s => s.Text));
+
         public void Add(int target, string text)
         {
             Segments.Add((target, text));

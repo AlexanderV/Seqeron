@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaStability.CalculateDegScore",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs#L260",
   "description": "DegScore 2.1 (Leppek 2022, Nat Commun 13:1536; eternagame/DegScore) of an mRNA: a ridge-regression per-nucleotide degradation score from the nucleotide and bpRNA loop type (E/H/I/B/M/S) in a +-12-nt window, summed over [start_index, end_index), mapped to est_k_deg = 0.00217096 x score + 0.0522089 per hour and half-life ln2 / k. The structure is the given dot-bracket or, if omitted, the repository Turner-2004 MFE structure (EternaFold, the tool's default folder, is not reproduced). mask_uridines zeroes the score at every U (the published pseudouridine mimic only). The half-life is an in-solution (accelerated hydrolysis) value for unmodified RNA, not an in-cell half-life. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

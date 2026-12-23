@@ -18,6 +18,9 @@ using Seqeron.Genomics.Analysis;
 /// <param name="Qualifiers">The sequence input qualifiers.</param>
 public sealed record EmbossShowfeatRequest(string Sequence, IReadOnlyDictionary<string, string> Files, EmbossSequenceQualifiers? Qualifiers = null)
 {
+    /// <summary>Called once with a function that gives the report as written so far (a program that reads its own report file reads what is written by then).</summary>
+    public Action<Func<string>>? Written { get; init; }
+
     /// <summary><c>-sourcematch</c>: sources to show (default <c>*</c>).</summary>
     public string SourceMatch { get; init; } = "*";
 
@@ -130,6 +133,7 @@ public static class EmbossShowfeatProgram
 
         var annotation = EmbossRangeSpec.Parse(r.Annotation);
         var sb = new StringBuilder();
+        r.Written?.Invoke(sb.ToString);
         int count = 0;
         while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
         {

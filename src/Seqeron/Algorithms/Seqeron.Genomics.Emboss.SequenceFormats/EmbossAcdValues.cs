@@ -19,7 +19,11 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     internal static readonly Regex Reference = new(@"^(.*)\$\(([a-zA-Z0-9_.]+)\)", RegexOptions.CultureInvariant);
     internal static readonly Regex Function = new(@"^(.*)\@\(([^()]+)\)", RegexOptions.CultureInvariant);
 
+    // what acdSetAll has left in the entries it has processed: ValStr, the default that the setter stored in the attribute (acdReplyInitC, acdReplyInitS) and the calculated attributes (SetAttr / SetStr, in the order of
+    // the table of the type); the run of the program takes them over (Adopt)
     private readonly Dictionary<AcdNode, string> _valStr = [];
+    private readonly Dictionary<AcdNode, string> _stored = [];
+    private readonly Dictionary<AcdNode, IReadOnlyList<(string Name, string Value)>> _calculated = [];
 
     /// <summary>The warnings of the expressions (<c>Warning: ...</c> lines of the library).</summary>
     public List<string> Warnings { get; } = [];
@@ -86,6 +90,91 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
     /// <summary>The value the library stored in <paramref name="item"/> (<c>ValStr</c>: the variables of the later items read it).</summary>
     public void Record(AcdNode item, string value) => _valStr[item] = value;
+
+    /// <summary>The attribute <c>default</c> of <paramref name="item"/> once it is set: the text of the command line or of the ACD file (its references unresolved), else the default the setter made and stored there.</summary>
+    public void StoreDefault(AcdNode item, string value) => _stored[item] = value;
+
+    /// <summary>The calculated attributes of <paramref name="item"/> (<c>SetStr</c>), by their names; they are kept in the order of the table of the type.</summary>
+    public void RecordCalculated(AcdNode item, IReadOnlyDictionary<string, string> attributes)
+    {
+        string[] names = CalculatedAttributes.GetValueOrDefault(item.Type?.Name ?? "") ?? [.. attributes.Keys];
+        _calculated[item] = [.. names.Where(attributes.ContainsKey).Select(n => (n, attributes[n]))];
+    }
+
+    /// <summary>Takes over what <paramref name="pass"/> (the pass of <c>acdSetAll</c> over another parse of the same ACD file) has stored in its entries.</summary>
+    public void Adopt(AcdValues pass)
+    {
+        var mine = acd.List;
+        AcdNode Same(AcdNode other) => mine[pass.Index(other)];
+        foreach (var (node, value) in pass._valStr)
+            _valStr[Same(node)] = value;
+        foreach (var (node, value) in pass._stored)
+            _stored[Same(node)] = value;
+        foreach (var (node, value) in pass._calculated)
+            _calculated[Same(node)] = value;
+    }
+
+    private Dictionary<AcdNode, int>? _index;
+
+    // the position of an entry in the list
+    private int Index(AcdNode node)
+    {
+        _index ??= acd.List.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i);
+        return _index[node];
+    }
+
+    /// <summary>
+    /// <c>acdGetAttr</c>, the name of a reference: lower case, a trailing number is the number of the entry (<c>strtol</c> with base 0: a leading zero makes it octal, a digit that is none stops it; 0 = any), then
+    /// <c>acdFindItem</c> over every entry but the sections: the exact name, else the one entry that has the text as its prefix. Null = no entry, or several (<paramref name="warning"/> says which).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The name is a number: the reference program reads in front of the string.</exception>
+    internal AcdNode? FindItem(string name, out string? warning)
+    {
+        warning = null;
+        var (lower, number) = SplitName(name);
+        AcdNode? found = null;
+        var prefixed = new List<string>();
+        foreach (var n in acd.List)
+        {
+            if (n.IsStype || !n.Name.StartsWith(lower, StringComparison.Ordinal) || (number != 0 && number != n.PNum))
+                continue;
+            if (n.Name == lower)
+                return n;
+            found = n;
+            prefixed.Add(n.Name);
+        }
+
+        if (prefixed.Count <= 1)
+            return found;
+        warning = $"Warning: ambiguous item {lower} ({string.Join(',', prefixed)})";
+        return null;
+    }
+
+    /// <summary>The name and the number of a reference (see <see cref="FindItem"/>).</summary>
+    internal static (string Name, int Number) SplitName(string name)
+    {
+        string lower = name.ToLowerInvariant();
+        int end = lower.Length;
+        while (end > 0 && char.IsAsciiDigit(lower[end - 1]))
+            end--;
+        if (end == lower.Length)
+            return (lower, 0);
+        if (end == 0)
+            throw new InvalidOperationException($"The variable '$({name})' is a number: the reference program reads in front of the string (undefined).");
+
+        // number = (ajint) strtol(digits, NULL, 0): saturates at LONG_MAX, then the low 32 bits are taken
+        int radix = lower[end] == '0' ? 8 : 10;
+        long value = 0;
+        for (int i = end; i < lower.Length; i++)
+        {
+            int digit = lower[i] - '0';
+            if (digit >= radix)
+                break;
+            value = value > (long.MaxValue - digit) / radix ? long.MaxValue : (value * radix) + digit;
+        }
+
+        return (lower[..end], unchecked((int)value));
+    }
 
     /// <summary>
     /// The value of the item <paramref name="name"/> (a boolean, number, list or string of the program) and the warnings of its reading; null = the ACD file of the run has no such item.
@@ -352,47 +441,17 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     // entry ("..." when it is empty) whatever attribute was asked for; outside -help the reference is an error.
     private string EarlyAttribute(AcdNode at, string name, string attribute)
     {
-        string lower = name.ToLowerInvariant();
-        int end = lower.Length;
-        while (end > 0 && char.IsAsciiDigit(lower[end - 1]))
-            end--;
-        long number = 0;
-        if (end == 0)
-            throw new InvalidOperationException($"The variable '$({name})' is a number: the reference program reads in front of the string (undefined).");
-        if (end < lower.Length)
-        {
-            if (!long.TryParse(lower[end..], NumberStyles.None, CultureInfo.InvariantCulture, out number))
-                number = -1;
-            lower = lower[..end];
-        }
-
-        // acdFindItem over the whole list but the sections: the exact name, else the one entry that has the text as its prefix
-        AcdNode? found = null;
-        var prefixed = new List<AcdNode>();
-        foreach (var n in acd.List)
-        {
-            if (n.IsStype || !n.Name.StartsWith(lower, StringComparison.Ordinal) || (number != 0 && number != n.PNum))
-                continue;
-            if (n.Name == lower)
-            {
-                found = n;
-                break;
-            }
-
-            prefixed.Add(n);
-        }
-
-        if (found is null && prefixed.Count == 1)
-            found = prefixed[0];
-        if (found is null && prefixed.Count > 1)
-            Warnings.Add($"Warning: ambiguous item {lower} ({string.Join(',', prefixed.Select(n => n.Name))})");
+        // acdFindItem over the whole list but the sections
+        var found = FindItem(name, out string? warning);
+        if (warning is not null)
+            Warnings.Add(warning);
         if (found is null)
             throw Error(at, $"Failed to resolve variable '{name}'");
 
         string? value = null;
         int index = acd.List.IndexOf(found);
         if (found.Level == AcdLevel.Var)
-            value = found.Name == "today" ? Today("") : found.ValStr ?? "";
+            value = found.Name == "today" ? Today() : found.ValStr ?? "";
         else if (found.Assoc && index < acd.List.IndexOf(acd.Application) && index <= acd.List.IndexOf(at))
             value = parsed.Bool(found.Name, AcdCommandLine.TryToBool(found.DefStr![AcdNode.DefDefault], out bool dflt) && dflt) ? "Yes" : "No";      // a general qualifier that acdSetAll has set
         if (value is null)
@@ -406,9 +465,9 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
         if (attribute.Length == 0)
             return value;
-        if (found.DefStr is not null && EarlyIndex(EmbossAcdLibrary.DefaultAttributes, attribute) is var d and >= 0)
-            return found.DefStr[d];
-        if (found.IsQtype && EarlyIndex(found.AttrTable, attribute) is var t and >= 0)
+        if (found.DefStr is not null && AttributeIndex(EmbossAcdLibrary.DefaultAttributes, attribute) is var d and >= 0)
+            return found.DefStr[Place(found, d)];
+        if (found.IsQtype && AttributeIndex(found.AttrTable, attribute) is var t and >= 0)
             return found.AttrStr[t];
         if (attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
             return value.Length > 0 ? "Y" : "N";
@@ -416,7 +475,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     }
 
     // acdFindAttr with its warning for an abbreviation of several attributes
-    private int EarlyIndex(IReadOnlyList<EmbossAcdLibrary.AttrDef> table, string attribute)
+    private int AttributeIndex(IReadOnlyList<EmbossAcdLibrary.AttrDef> table, string attribute)
     {
         var matches = new List<string>();
         int i = EmbossAcdLibrary.FindAttribute(table, attribute, matches);
@@ -425,109 +484,128 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         return i;
     }
 
+    // acdGetAttr while the items are processed (and, after the pass, while the program reads them)
     private string Attribute(AcdNode current, string name, string attribute)
     {
-        string lower = name.ToLowerInvariant();
-        if (char.IsAsciiDigit(lower[^1]))
-            throw new NotSupportedException($"The variable '$({name})' is a numbered item (row R15-12t3).");
-        // acdFindItem: the exact name, else the one item that has the text as its prefix
-        AcdNode? found = null;
-        int ambiguous = 0;
-        foreach (var n in acd.List)
+        var found = FindItem(name, out string? warning);
+        if (found is null)
         {
-            string itemName = Lower(n);
-            if (itemName.Length == 0 || (n.Assoc && !IsGeneral(n)) || !itemName.StartsWith(lower, StringComparison.Ordinal))
-                continue;
-            if (itemName == lower)
-            {
-                found = n;
-                ambiguous = 0;
-                break;
-            }
-
-            found = n;
-            ambiguous++;
+            var error = Error(current, $"Failed to resolve variable '{name}'");
+            throw warning is null ? error : new EmbossAcdDieException([warning, .. error.Messages]);
         }
 
-        if (ambiguous > 1)
-            throw new NotSupportedException($"The variable '$({name})' is ambiguous (the library warns and does not find it; row R15-12t3).");
-        if (found is null)
-            throw Error(current, $"Failed to resolve variable '{name}'");
-        if (found.Level == AcdLevel.Var)
-            return found.Name.Equals("today", StringComparison.OrdinalIgnoreCase) ? Today(attribute) : Select(found.ValStr ?? "", attribute);
-        if (IsGeneral(found) && attribute.Length == 0)
-            return parsed.Bool(found.Name, AcdCommandLine.TryToBool(found.DefStr![AcdNode.DefDefault], out bool on) && on) ? "Yes" : "No";      // acdSetAll sets the general qualifiers first
-        int here = acd.List.IndexOf(current);
-        if (found.IsQtype && acd.List.IndexOf(found) >= here)
-            throw Error(current, $"Variable '{name}' not yet defined");
-        if (attribute.Length == 0)
-            return ValStr(found);
-        return ItemAttribute(found, attribute);
+        string value = StoredValue(current, found) ?? throw Error(current, $"Variable '{name}' not yet defined");
+        return attribute.Length == 0 ? value : EntryAttribute(found, value, attribute);
     }
+
+    // ValStr of the entry while current is processed; null = the entry has none yet
+    private string? StoredValue(AcdNode current, AcdNode found)
+    {
+        bool later = Index(found) >= Index(current);
+        if (found.Level == AcdLevel.Var)        // a variable holds its text from the start (acdSetVarDef), its value once it is set
+        {
+            if (!later && _valStr.TryGetValue(found, out string? set))
+                return set;
+            return found.Name == "today" ? Today() : found.ValStr ?? "";
+        }
+
+        if (later)
+            return null;
+        if (_valStr.TryGetValue(found, out string? recorded))
+            return recorded;
+        // the pass has not been made, or the program reads the entry itself
+        return found.Level == AcdLevel.Appl ? found.Name : ValStr(found);
+    }
+
+    // the place of a default attribute: the last name (comment) has none (the reference reads behind the allocation)
+    private static int Place(AcdNode entry, int attribute) => attribute < AcdNode.DefPlaces
+        ? attribute
+        : throw new InvalidOperationException($"The variable '$({entry.Name}.comment)' reads behind the default attributes of the entry: undefined in the reference program.");
 
     // a general qualifier: it comes before the application item
-    private bool IsGeneral(AcdNode node) => node.Assoc && acd.List.IndexOf(node) < acd.List.IndexOf(acd.Application);
+    private bool IsGeneral(AcdNode node) => node.Assoc && Index(node) < Index(acd.Application);
 
-    private static string Lower(AcdNode n) => n.Level is AcdLevel.Appl or AcdLevel.Param or AcdLevel.Qual or AcdLevel.Var ? n.Name.ToLowerInvariant() : "";
+    // the entry an associated qualifier belongs to: the next one that is none
+    private AcdNode MasterOf(AcdNode node) => acd.List.Skip(Index(node)).First(n => !n.Assoc);
 
-    private static string Select(string text, string attribute)
+    /// <summary>The text of the variable <c>today</c> (<c>dd/mm/yy</c>).</summary>
+    internal static string Today() => (EmbossRunEnvironment.Current.RunDate ?? DateTime.Now).ToString("dd/MM/yy", CultureInfo.InvariantCulture);
+
+    // acdGetAttr with an attribute name: the attributes of every item (default, information ...), those of the type, the calculated ones, then isdefined
+    private string EntryAttribute(AcdNode entry, string value, string attribute)
     {
-        if (attribute.Length == 0)
-            return text;
-        if (!attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
-            return "";
-        return text.Length > 0 ? "Y" : "N";
-    }
-
-    private static string Today(string attribute)
-    {
-        string text = (EmbossRunEnvironment.Current.RunDate ?? DateTime.Now).ToString("dd/MM/yy", CultureInfo.InvariantCulture);
-        return Select(text, attribute);
-    }
-
-    private string ItemAttribute(AcdNode item, string attribute)
-    {
-        // acdGetAttr: the attributes of every item (the default holds the command-line value), then those of the type, then the calculated ones, then isdefined
-        if (item.DefStr is not null)
+        if (entry.DefStr is not null && AttributeIndex(EmbossAcdLibrary.DefaultAttributes, attribute) is var d and >= 0)
+            return d == AcdNode.DefDefault ? StoredDefault(entry) : entry.DefStr[Place(entry, d)];
+        if (entry.AttrStr.Length > 0)
         {
-            int i = EarlyIndex(EmbossAcdLibrary.DefaultAttributes, attribute);
-            if (i == AcdNode.DefDefault && !parsed.IsTyped(item.Name) && Given(item) is { } given)
-                return given;                                        // the value of the command line is the default; a typed reply does not become one
-            if (i >= 0)
-                return i == AcdNode.DefDefault ? Default(item) : item.DefStr[i];
+            // the application item is no item of a type: it reads the table of the type whose number its keyword has, the second one (array)
+            var table = entry.IsQtype ? entry.AttrTable : EmbossAcdLibrary.Types[1].Attributes;
+            if (AttributeIndex(table, attribute) is var t and >= 0)
+                return t < entry.AttrStr.Length ? entry.AttrStr[t] : throw new InvalidOperationException($"The variable '$({entry.Name}.{attribute})' reads behind the attributes of the entry: undefined in the reference program.");
         }
 
-        int t = EarlyIndex(item.AttrTable, attribute);
-        if (t >= 0)
-            return item.AttrStr[t];
+        if (CalculatedEntry(entry, attribute) is { } calculated)
+            return calculated;
         if (attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
-            return ValStr(item).Length > 0 ? "Y" : "N";
-        string type = item.Type?.Name ?? "";
-        string lower = CalculatedName(type, attribute.ToLowerInvariant());
-        bool calculated = lower is "begin" or "end" or "length" or "protein" or "nucleic" or "name" or "usa" or "weight" or "count";
-        if (type is "sequence" or "seqall" && calculated)
-            return Sequence(item, lower);
-        if (type is "seqset" or "seqsetall" && (calculated || lower is "totweight" or "multicount"))
-            return Set(item, lower);
-        if (type is "features" && (calculated || lower is "totweight" or "multicount" or "fbegin" or "fend" or "flength" or "fprotein" or "fnucleic" or "fname" or "fsize"))
-            throw new NotSupportedException($"The calculated attribute '{attribute}' of the item '{item.Name}' of type '{type}' (row R15-12t3).");
-        if (type == "string" && lower == "length")
-            return ValStr(item).Length.ToString(CultureInfo.InvariantCulture);
-        return DataTypes.Contains(type) ? parsed.CalculatedOf(item.Name, lower) ?? "" : "";
+            return value.Length > 0 ? "Y" : "N";
+        return "";
     }
 
-    // acdFindAttr over the calculated attributes of the type: the name, else the one name that begins with the text (several: the library warns and finds none)
-    private string CalculatedName(string type, string attribute)
+    // the attribute default: what the pass has stored, else (no pass) the command line, else the attribute or the default of the type
+    private string StoredDefault(AcdNode entry)
     {
-        if (!CalculatedAttributes.TryGetValue(type, out string[]? names) || names.Contains(attribute))
-            return attribute;
-        string[] found = [.. names.Where(n => n.StartsWith(attribute, StringComparison.Ordinal))];
-        if (found.Length > 1)
-            Warnings.Add($"Warning: Ambiguous attribute {attribute} ({string.Join(',', found)})");
-        return found.Length == 1 ? found[0] : attribute;
+        if (_stored.TryGetValue(entry, out string? stored))
+            return stored;
+        string? typed = entry.Assoc && !IsGeneral(entry) ? parsed.TypedAssoc(MasterOf(entry).Name, entry.Name, entry.PNum) : parsed.Typed(entry.Name);
+        return typed is not null && !parsed.IsTyped(entry.Name) ? typed : Default(entry);
     }
 
-    // acdCalcSeq, acdCalcSeqset, acdCalcFeat, acdCalcTree, acdCalcDistances, acdCalcFrequencies, acdCalcDiscrete, acdCalcProperties
+    // SetStr by name (acdFindAttr over the calculated attributes of the type: the exact name, else the one name that begins with the text; several: a warning, none); null = the entry has no such attribute
+    private string? CalculatedEntry(AcdNode entry, string attribute)
+    {
+        var values = _calculated.GetValueOrDefault(entry) ?? CalculateNow(entry);
+        foreach (var (name, value) in values)
+        {
+            if (name == attribute)
+                return value;
+        }
+
+        var found = values.Where(v => v.Name.StartsWith(attribute, StringComparison.Ordinal)).ToList();
+        if (found.Count > 1)
+            Warnings.Add($"Warning: Ambiguous attribute {attribute} ({string.Join(',', found.Select(v => v.Name))})");
+        return found.Count == 1 ? found[0].Value : null;
+    }
+
+    // the calculated attributes of an entry that no pass has recorded (a run whose pass of acdSetAll could not be made): the sequences and sets of the command line are read
+    private IReadOnlyList<(string Name, string Value)> CalculateNow(AcdNode entry)
+    {
+        if (!entry.IsQtype && !entry.Assoc)
+            return [];
+        switch (entry.Type?.Name)
+        {
+            case "sequence" or "seqall":
+                if (Given(entry) is null)
+                    throw new NotSupportedException($"The calculated attributes of the sequence item '{entry.Name}' that the run has not read.");
+                ReadSequence(entry);
+                RecordCalculated(entry, parsed.CalculatedAll(entry.Name));
+                break;
+            case "seqset" or "seqsetall":
+                ReadSet(entry);
+                break;
+            case "string" or "pattern" or "regexp":
+                RecordCalculated(entry, Length(ValStr(entry)));
+                break;
+            case "features" or "tree" or "distances" or "frequencies" or "discretestates" or "properties":
+                throw new NotSupportedException($"The calculated attributes of the item '{entry.Name}' of type '{entry.Type!.Name}' that the run has not read.");
+        }
+
+        return _calculated.GetValueOrDefault(entry) ?? [];
+    }
+
+    /// <summary>The calculated attribute <c>length</c> of a string, pattern or regular expression (<c>strlen</c> of the reply).</summary>
+    internal static Dictionary<string, string> Length(string reply) => new(StringComparer.Ordinal) { ["length"] = reply.Length.ToString(CultureInfo.InvariantCulture) };
+
+    // acdCalcSeq, acdCalcSeqset, acdCalcSeqsetall, acdCalcFeat, acdCalcString, acdCalcRegexp, acdCalcTree, acdCalcDistances, acdCalcFrequencies, acdCalcDiscrete, acdCalcProperties
     private static readonly string[] SequenceCalculated = ["begin", "end", "length", "protein", "nucleic", "name", "usa"];
 
     private static readonly Dictionary<string, string[]> CalculatedAttributes = new(StringComparer.Ordinal)
@@ -537,6 +615,9 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         ["seqset"] = [.. SequenceCalculated, "totweight", "count"],
         ["seqsetall"] = [.. SequenceCalculated, "totweight", "count", "multicount"],
         ["features"] = ["fbegin", "fend", "flength", "fprotein", "fnucleic", "fname", "fsize"],
+        ["string"] = ["length"],
+        ["pattern"] = ["length"],
+        ["regexp"] = ["length"],
         ["tree"] = ["treecount", "speciescount", "haslengths"],
         ["distances"] = ["distancecount", "distancesize", "replicates", "hasmissing"],
         ["frequencies"] = ["freqlength", "freqsize", "freqloci", "freqgenedata", "freqcontinuous", "freqwithin"],
@@ -544,19 +625,9 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         ["properties"] = ["propertylength", "propertysize"],
     };
 
-    private static readonly HashSet<string> DataTypes = ["tree", "distances", "frequencies", "discretestates", "properties"];
-
     private readonly HashSet<AcdNode> _read = [];
 
     private readonly Dictionary<AcdNode, Dictionary<string, string>> _sets = [];
-
-    /// <summary>The calculated attributes of a sequence set given on the command line (<c>acdSetSeqset</c>: begin, end, length, protein, nucleic, name, usa, totweight, count).</summary>
-    private string Set(AcdNode item, string attribute)
-    {
-        ReadSet(item);
-        _sets[item].TryGetValue(attribute == "weight" ? "totweight" : attribute, out string? v);
-        return v ?? "";
-    }
 
     /// <summary><c>acdSetSeqset</c> of a set given on the command line: the set is read, the name of the first input is saved for the output files.</summary>
     /// <exception cref="EmbossAcdDieException">The set cannot be read.</exception>
@@ -564,7 +635,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     {
         if (_sets.ContainsKey(item))
             return;
-        string usa = Given(item) ?? throw new NotSupportedException($"The sequence set '{item.Name}' that is not on the command line (row R15-12t3).");
+        string usa = Given(item) ?? throw new NotSupportedException($"The sequence set '{item.Name}' that the run has not read.");
         string type = Resolve(item, item.AttrValueStr("type", "")).ToLowerInvariant();
         bool aligned = AcdFile.ToBool(Resolve(item, item.AttrValueStr("aligned", "N")), out bool a) && a;
         var context = new EmbossFeatureReadContext { Program = acd.Program };
@@ -585,7 +656,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
         if (context.Messages.Count > 0)
         {
-            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' (row R15-12t3).");
+            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' outside the pass of acdSetAll.");
             take(context.Messages);
         }
 
@@ -620,6 +691,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         var (begin, end) = Range(len, rangeBegin, rangeEnd);
         set["begin"] = begin.ToString(CultureInfo.InvariantCulture);
         set["end"] = end.ToString(CultureInfo.InvariantCulture);
+        RecordCalculated(item, set);
     }
 
     /// <summary><c>ajSeqGetBegin</c> and <c>ajSeqGetEnd</c>: the first and the last position (from 1) of the range begin..end of <paramref name="len"/> residues; 0 = not set, a negative position counts from the end.</summary>
@@ -636,16 +708,6 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
     /// <summary>A calculated attribute of the sequence item that is read (<c>Y</c> / <c>N</c> for <c>nucleic</c>).</summary>
     public string Calculated(AcdNode item, string attribute) => parsed.CalculatedOf(item.Name, attribute) ?? "";
-
-    /// <summary>The calculated attributes of a sequence given on the command line (<c>acdSetSeq</c> / <c>acdSetSeqall</c> read the first sequence when the item is processed).</summary>
-    private string Sequence(AcdNode item, string attribute)
-    {
-        string? usa = Given(item);
-        if (usa is null)
-            throw new NotSupportedException($"The calculated attribute '{attribute}' of the sequence item '{item.Name}' that is not on the command line (row R15-12t3).");
-        ReadSequence(item);
-        return parsed.CalculatedOf(item.Name, attribute) ?? "";
-    }
 
     /// <summary>
     /// <c>acdSetSeq</c> / <c>acdSetSeqall</c> of a sequence item given on the command line: the first sequence is read (the name of the first input is saved for the output files, the calculated attributes are set).
@@ -667,12 +729,12 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
         if (context.Messages.Count > 0)
         {
-            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence of the item '{item.Name}' (row R15-12t3).");
+            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence of the item '{item.Name}' outside the pass of acdSetAll.");
             take(context.Messages);
         }
     }
 
-    /// <summary>The attribute <c>default</c> of a processed item: the text of the ACD file, else the default the type of the item stored (<c>acdReplyInitC</c> assigns it to the attribute).</summary>
+    /// <summary>The attribute <c>default</c> of an item no pass has recorded: the text of the ACD file, else the default of the types that store a constant one.</summary>
     private static string Default(AcdNode item)
     {
         string d = item.DefStr![AcdNode.DefDefault];
@@ -690,36 +752,49 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             case "tree" or "distances" or "frequencies" or "discretestates" or "properties" or "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation" or "text" or "xml":
                 return "";
             default:
-                throw new NotSupportedException($"The default that the library stores in an item of type '{item.Type?.Name}' (row R15-12t3).");
+                throw new NotSupportedException($"The default that the library stores in an item of type '{item.Type?.Name}' that the run has not set.");
         }
     }
 
     private string? Given(AcdNode item) => item.Assoc && !IsGeneral(item) ? null : parsed.Raw(item.Name);
 
-    /// <summary><c>ValStr</c> of a processed item: the command-line value or the resolved default, read by the type (<c>acdSetBool</c> ... <c>acdSetString</c>).</summary>
+    /// <summary><c>ValStr</c> of an item no pass has recorded: the command-line value or the resolved default, read by the type (<c>acdSetBool</c> ... <c>acdSetString</c>).</summary>
     public string ValStr(AcdNode item)
     {
         if (_valStr.TryGetValue(item, out string? cached))
             return cached;
         if (IsGeneral(item))
-            return Attribute(item, item.Name, "");
+            return parsed.Bool(item.Name, AcdCommandLine.TryToBool(item.DefStr![AcdNode.DefDefault], out bool on) && on) ? "Yes" : "No";
+        if (item.Assoc)
+            throw new NotSupportedException($"The value of the associated qualifier '{item.Name}' that the run has not set.");
         string type = item.Type?.Name ?? "";
-        string result;
-        switch (type)
+        string result = type switch
         {
-            case "float" when item.AttrValueStr("precision", "").Length > 0:
-                throw new NotSupportedException($"The precision of the float item '{item.Name}' (row R15-12t3).");
-            case "boolean" or "toggle" or "integer" or "float" or "list" or "string":
-                result = Read(item).Text;
-                break;
-            case "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "outfile":
-                result = Given(item) ?? Resolve(item, item.DefStr?[AcdNode.DefDefault] ?? "");
-                break;
-            default:
-                throw new NotSupportedException($"The value of the item '{item.Name}' of type '{type}' (row R15-12t3).");
-        }
+            "boolean" or "toggle" or "integer" or "float" or "list" or "string" => Read(item).Text,
+            "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "outfile" => Given(item) ?? Resolve(item, item.DefStr?[AcdNode.DefDefault] ?? ""),
+            _ => throw new NotSupportedException($"The value of the item '{item.Name}' of type '{type}' that the run has not set."),
+        };
 
         _valStr[item] = result;
         return result;
+    }
+
+    /// <summary><c>acdVarResolve</c> of the value the command line gave to an item (<c>acdReplyInit</c>): the entry of that item is the current one.</summary>
+    public string ResolveGiven(AcdItem item, string value) => Resolve(NodeOf(item), value);
+
+    // the entry of an item of the profile of the run
+    private AcdNode NodeOf(AcdItem item)
+    {
+        if (item.General)
+            return acd.List.First(n => n.Assoc && n.Name == item.Name);
+        if (item.Master is not { } master)
+            return ProgramItem(item.Name) ?? throw new InvalidOperationException($"The ACD file of the run has no item '{item.Name}'.");
+        for (var pa = ProgramItem(master.Name)?.AssocQuals; pa is { Assoc: true }; pa = pa.Next)
+        {
+            if (pa.Name == item.Name)
+                return pa;
+        }
+
+        throw new InvalidOperationException($"The item '{master.Name}' of the ACD file of the run has no qualifier '{item.Name}'.");
     }
 }
