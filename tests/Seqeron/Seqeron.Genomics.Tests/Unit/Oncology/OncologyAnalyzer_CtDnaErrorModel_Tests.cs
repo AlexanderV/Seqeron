@@ -1,7 +1,7 @@
 // ONCO-CTDNA-001 — ctDNA panel test with sequencing errors (audit A1)
-// Evidence: docs/Evidence/ONCO-CTDNA-001-Evidence.md; TestSpec: tests/TestSpecs/ONCO-CTDNA-001.md (M18-M27, S16-S18)
+// Evidence: docs/Evidence/ONCO-CTDNA-001-Evidence.md; TestSpec: tests/TestSpecs/ONCO-CTDNA-001.md (M18-M31, S16-S20)
 // Reference: unmodified reiterlab/ctdna 0.1.2 (a23aa0ca; Avanzini et al. 2020), numpy 2.0.2 / scipy 1.18.1,
-//            tools/review/oracles/B25/ctdna_detection_oracle.py. "Published" marks values from the package's own tests.
+//            tools/review/oracles/B25/ctdna_detection_oracle.py, ctdna_pval_threshold_oracle.py. "Published" marks values from the package's own tests.
 
 using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
 
@@ -186,6 +186,95 @@ public class OncologyAnalyzer_CtDnaErrorModel_Tests
             Assert.That(CalculateCtDnaPanelDetection(10, 0, 0, 1000, 0.0015, 0.0, rule).Probability, Is.Zero, "no errors");
             Assert.That(CalculateCtDnaPanelDetection(1, 0, 0, 1000, 0.0015, 1e-5, rule, 2).Probability, Is.Zero,
                 "more calls required than positions");
+        });
+    }
+
+    // M28 — compute_pval_th. Published values: 1.8e-5 and 2.1e-5 (first two rows, by simulation), 0.03744832 (third row).
+    [TestCase(0.01, 2000, 1, 1e-5, 1.0, 1000, 1.842515120692233e-05)]
+    [TestCase(0.01, 2000, 1, 1e-5, 0.5, 1000, 2.0964202180924727e-05)]
+    [TestCase(0.01, 1, 1, 1e-5, 0.5, 1000, 0.037448321636971565)]
+    [TestCase(0.01, 2000, 2, 1e-5, 0.5, 1000, 0.00021771764432909814)]
+    [TestCase(0.05, 300000, 3, 1.5e-5, 0.5, 100, 6.9243940374643092e-06)]
+    [TestCase(0.5, 1, 1, 1e-5, 0.5, 1000, 0.31441269454293441)]   // limit never exceeded: largest p-value
+    public void PValueThreshold_MatchesReference(
+        double rate, int panel, int required, double error, double efficiency, int resolution, double expected)
+    {
+        var assay = new CtDnaAssayModel { SequencingErrorRate = error, SequencingEfficiency = efficiency };
+
+        AssertRelative(CalculateCtDnaPValueThreshold(rate, panel, required, assay, resolution: resolution), expected);
+    }
+
+    // M29 — compute_pval_th(smp_frq=91.25) and compute_pval_th(wt_hge_per_ml=1000).
+    [Test]
+    public void PValueThreshold_RepeatedTestsOrFixedAmount_MatchesReference()
+    {
+        Assert.Multiple(() =>
+        {
+            AssertRelative(CalculateCtDnaPValueThreshold(0.01, 2000, samplingIntervalDays: 91.25), 5.3118018260088822e-06);
+            AssertRelative(
+                CalculateCtDnaPValueThreshold(
+                    0.01, 2000, assay: new CtDnaAssayModel { NormalGenomeEquivalentsPerMilliliter = 1000 }),
+                1.8070919944683364e-06);
+        });
+    }
+
+    // M30 — compute_pval_th with benign lesions.
+    [TestCase(1, 2, 1e8, 3, 0.00010698246297129054)]
+    [TestCase(2, 1, 1e9, 1, 0.00054879258142541062)]
+    public void PValueThreshold_BenignLesions_MatchesReference(
+        int required, int lesions, double cells, int mutations, double expected) =>
+        AssertRelative(
+            CalculateCtDnaPValueThreshold(
+                0.05, 2000, required, benignLesions: new CtDnaBenignLesions(lesions, cells, mutations, 0.1, 1.4e-5)),
+            expected);
+
+    // M31 — strongly shedding benign lesion: 9 fragments are needed for a false-positive rate <= 1% (scipy: 9 gives
+    // 0.00615, 8 gives 0.0179). The reference returns 0.0792 (1 fragment), whose false-positive rate is 1.
+    [Test]
+    public void PValueThreshold_StronglySheddingBenignLesion_KeepsFalsePositiveRate()
+    {
+        double threshold = CalculateCtDnaPValueThreshold(
+            0.01, 2000,
+            assay: new CtDnaAssayModel { NormalGenomeEquivalentsPerMilliliter = 1000 },
+            benignLesions: new CtDnaBenignLesions(1, 5e9, 1, 0.1, 1.4e-4));
+
+        AssertRelative(threshold, 4.5608959473825334e-16);
+    }
+
+    // S19 — the returned threshold respects the limit in the companion specificity call.
+    [Test]
+    public void PValueThreshold_UsedForSpecificity_MeetsRequestedRate()
+    {
+        double threshold = CalculateCtDnaPValueThreshold(0.01, 2000);
+
+        // 0.99007665711759185 for the rounded threshold 2.1e-5 (M22).
+        Assert.That(CalculateCtDnaSpecificity(2000, CtDnaMutationCallRule.FromPValue(threshold)), Is.GreaterThanOrEqualTo(0.99));
+    }
+
+    // S20 — no errors at all, unreachable limits, argument checks.
+    [Test]
+    public void PValueThreshold_DegenerateOrInvalidInput()
+    {
+        var noErrors = new CtDnaAssayModel { SequencingErrorRate = 0 };
+        var benign = new CtDnaBenignLesions(1, 1e12, 1, 0.1, 1.4e-4);
+        Assert.Multiple(() =>
+        {
+            Assert.That(CalculateCtDnaPValueThreshold(0.01, 2000, assay: noErrors), Is.EqualTo(1.0), "false positives impossible");
+            Assert.Throws<InvalidOperationException>(
+                () => CalculateCtDnaPValueThreshold(0.01, 2000, assay: noErrors, benignLesions: benign),
+                "every benign fragment is called");
+            Assert.Throws<InvalidOperationException>(
+                () => CalculateCtDnaPValueThreshold(0.01, 2000, benignLesions: benign, resolution: 10),
+                "p-values underflow before the benign fragments become rare");
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateCtDnaPValueThreshold(0.0, 2000));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateCtDnaPValueThreshold(1.0, 2000));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateCtDnaPValueThreshold(0.01, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateCtDnaPValueThreshold(0.01, 2000, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateCtDnaPValueThreshold(0.01, 2000, samplingIntervalDays: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => CalculateCtDnaPValueThreshold(0.01, 2000, benignLesions: benign with { LesionCount = 0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => CalculateCtDnaPValueThreshold(0.01, 2000, benignLesions: benign with { MutationsPerLesion = 2001 }));
         });
     }
 

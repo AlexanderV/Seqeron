@@ -41,6 +41,8 @@ positive test (≥ r calls):    Σ_{i<r} P(C₁ = i)·P(C₀ ≥ r − i) + P(C�
 
 C₁ and C₀ are the binomial numbers of called positions among the covered tumour mutations and the other panel positions. Specificity (no tumour) and sensitivity average this probability over the percentiles of the gamma-distributed plasma DNA concentration; for a tumour of M cells, T is Poisson with mean M·d·q_d / (ε + b − d), ε = ln 2 / half-life.
 
+The p-value threshold for a requested false-positive rate α is the largest attainable p-value t with mean P(positive test without a tumour | t) ≤ α over the plasma DNA percentiles (α is divided by 365/interval for repeated tests). Benign lesions can add mutated positions with p₁ computed from their own allele fraction.
+
 **Mass → genome equivalents.** One haploid human genome = 3.3 pg of DNA [5]; therefore genome equivalents = mass(ng) · 1000 / 3.3 (≈ 303 GE per ng) [6].
 
 **Tumour fraction.** For a clonal heterozygous somatic SNV at a copy-neutral diploid locus the expected VAF is v = π/2 (the m = 1, n_tot = 2 case of the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot]) [4], so the tumour-derived fraction = 2·v. For any known multiplicity m and tumour total copy number n the relation inverts to
@@ -99,6 +101,7 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 | `CalculateCtDnaMutationPValue` | `double` | P(X ≥ k) under sequencing errors |
 | `CalculateCtDnaPanelDetection` | `CtDnaPanelDetection` | probability of a positive panel test; fragments required per call |
 | `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents` | `double` | averages over the plasma DNA (and Poisson tumour) percentiles |
+| `CalculateCtDnaPValueThreshold` | `double` | calling threshold in (0, 1] for a requested false-positive rate |
 | `ExpectedCirculatingTumorGenomes` | `double` | M·d·q_d / (ε + b − d) |
 | `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | `double` | PPV / NPV at a given prevalence; NaN when 0/0 |
 
@@ -162,11 +165,12 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 - Tumour fraction = 2 · VAF for clonal heterozygous copy-neutral diploid SNVs [4].
 - Mean variant allele fraction across reporters [3].
 
-- Sequencing-error panel model: detection probability, specificity, sensitivity, PPV, NPV [2][8].
+- Sequencing-error panel model: detection probability, specificity, sensitivity, p-value threshold for a false-positive rate, PPV, NPV [2][8].
 
 **Differences from the reference program [8]:**
 
 - For a p-value threshold below its internal fragment cap (about 1e-13), `calculate_detection_probability` falls back to one required fragment and reports a detection probability near 1. This library uses the true critical value (11 fragments at 1e-20 in the tested case).
+- `compute_pval_th` caps the fragment count by the sequencing error rate. With strongly shedding benign lesions the cap is too low and it returns its largest p-value; in the tested case the false-positive rate becomes 1 instead of 0.01. This library extends the count until the threshold is exact, and throws `InvalidOperationException` when no representable threshold meets the limit.
 - `calculate_specificity` and `calculate_sensitivity` fail in the reference when a fixed fragment count is given (a log line formats a missing p-value); here both rules work.
 - `simulate_pval_th`, an unseeded Monte Carlo version of the analytical threshold, is not provided.
 

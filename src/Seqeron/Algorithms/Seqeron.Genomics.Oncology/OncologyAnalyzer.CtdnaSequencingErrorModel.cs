@@ -98,6 +98,22 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// Benign lesions that shed mutant cfDNA and can cause false positives (<c>compute_pval_th</c> of reiterlab/ctdna).
+    /// All lesions have the same size; each carries its own mutations on the panel.
+    /// </summary>
+    /// <param name="LesionCount">Number of lesions (≥ 1).</param>
+    /// <param name="CellsPerLesion">Cells per lesion (≥ 0).</param>
+    /// <param name="MutationsPerLesion">Mutations of one lesion that the panel covers (≥ 1).</param>
+    /// <param name="DeathRate">Cell death rate per day (≥ 0). The lesion does not grow.</param>
+    /// <param name="SheddingProbabilityPerDeath">Genome equivalents shed per cell death, in [0, 1].</param>
+    public sealed record CtDnaBenignLesions(
+        int LesionCount, double CellsPerLesion, int MutationsPerLesion, double DeathRate, double SheddingProbabilityPerDeath)
+    {
+        /// <summary>Half-life of cell-free DNA in minutes. Default 30.</summary>
+        public double HalfLifeMinutes { get; init; } = 30.0;
+    }
+
+    /// <summary>
     /// Rule that calls one panel position mutated: either a maximum sequencing-error p-value or a minimum number of
     /// mutant fragments.
     /// </summary>
@@ -323,6 +339,174 @@ public static partial class OncologyAnalyzer
         }
 
         return tumorCells * (shedding.SheddingProbabilityPerDeath * shedding.DeathRate) / netRate;
+    }
+
+    /// <summary>
+    /// Computes the p-value threshold for calling a panel position (<see cref="CtDnaMutationCallRule.FromPValue"/>) that
+    /// keeps the false-positive rate of the panel test at or below the requested rate, averaged over the percentiles of
+    /// the plasma DNA concentration (<c>compute_pval_th</c> of reiterlab/ctdna; Avanzini et al. 2020). False positives come
+    /// from sequencing errors and, optionally, from mutations shed by benign lesions.
+    /// </summary>
+    /// <remarks>
+    /// The attainable p-values are P(X ≥ k) for every fragment count k and concentration; the result is the largest one
+    /// whose false-positive rate does not exceed the limit (the largest p-value of all if none exceeds it). The reference
+    /// program caps k by the sequencing error rate alone. With strongly shedding benign lesions that cap is too low, and it
+    /// then returns its largest p-value, which can make every test positive; here k is extended until the result is exact.
+    /// </remarks>
+    /// <param name="falsePositiveRate">Allowed false-positive rate, in (0, 1): per year if a sampling interval is given, otherwise per test.</param>
+    /// <param name="panelSize">Number of sequenced positions (≥ 1).</param>
+    /// <param name="requiredMutations">Called positions needed for a positive test (≥ 1). Default 1.</param>
+    /// <param name="assay">Sample and assay parameters; <c>null</c> uses the published defaults.</param>
+    /// <param name="samplingIntervalDays">Days between repeated tests; the annual rate is divided by 365/interval. <c>null</c> = a single test.</param>
+    /// <param name="benignLesions">Benign lesions, or <c>null</c> for none.</param>
+    /// <param name="resolution">The concentration is evaluated at the percentiles i/resolution (≥ 2). Default 1000.</param>
+    /// <returns>The p-value threshold in (0, 1].</returns>
+    /// <exception cref="ArgumentOutOfRangeException">an argument is outside its range.</exception>
+    /// <exception cref="InvalidOperationException">No representable p-value threshold keeps the false-positive rate within the limit.</exception>
+    public static double CalculateCtDnaPValueThreshold(
+        double falsePositiveRate,
+        int panelSize,
+        int requiredMutations = 1,
+        CtDnaAssayModel? assay = null,
+        double? samplingIntervalDays = null,
+        CtDnaBenignLesions? benignLesions = null,
+        int resolution = 1000)
+    {
+        if (!(falsePositiveRate > 0.0 && falsePositiveRate < 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(falsePositiveRate), falsePositiveRate, "The false-positive rate must be in (0, 1).");
+        }
+
+        double ratePerTest = falsePositiveRate;
+        if (samplingIntervalDays is { } interval)
+        {
+            ThrowIfNotFinitePositive(interval, nameof(samplingIntervalDays));
+            ratePerTest = falsePositiveRate / (DaysPerYear / interval);
+        }
+
+        assay ??= new CtDnaAssayModel();
+        assay.Validate();
+        int benignMutations = ValidateBenignLesions(benignLesions);
+        ValidatePanel(panelSize, benignMutations, requiredMutations);
+
+        double background = assay.SampledFraction * assay.SequencingErrorRate;
+        (long Genomes, double BenignProbability)[] backgrounds = [.. assay.NormalGenomeEquivalentsGrid(resolution)
+            .Select(perMilliliter => BackgroundAt(perMilliliter, assay, benignLesions))];
+
+        double FalsePositiveRateAt(double threshold)
+        {
+            double sum = 0.0;
+            foreach ((long genomes, double benignProbability) in backgrounds)
+            {
+                long fragments = StatisticsHelper.BinomialUpperTailCriticalValue(threshold, genomes, background);
+                sum += ProbabilityOfCalledPositions(
+                    requiredMutations,
+                    benignMutations, StatisticsHelper.BinomialUpperTail(fragments, genomes, benignProbability),
+                    panelSize - benignMutations, StatisticsHelper.BinomialUpperTail(fragments, genomes, background));
+            }
+
+            return sum / backgrounds.Length;
+        }
+
+        // Without molecules or errors every mutant fragment has p = 0, so every threshold calls it.
+        if (backgrounds.All(b => StatisticsHelper.BinomialUpperTail(1, b.Genomes, background) == 0.0))
+        {
+            return FalsePositiveRateAt(1.0) <= ratePerTest ? 1.0 : throw UnreachableFalsePositiveRate();
+        }
+
+        long maxFragments = InitialMaxFragments;
+        while (true)
+        {
+            double[] candidates = [.. backgrounds
+                .SelectMany(b => AttainablePValues(b.Genomes, background, maxFragments))
+                .Distinct().Order()];
+
+            // FalsePositiveRateAt is non-decreasing: find how many candidates respect the limit.
+            int low = 0, high = candidates.Length;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (FalsePositiveRateAt(candidates[middle]) <= ratePerTest) low = middle + 1;
+                else high = middle;
+            }
+
+            // Counts above maxFragments have p-values below this bound, so a result at or above it is final.
+            double omittedBound = backgrounds.Max(b => StatisticsHelper.BinomialUpperTail(maxFragments + 1, b.Genomes, background));
+            if (low > 0 && candidates[low - 1] >= omittedBound)
+            {
+                return candidates[low - 1];
+            }
+
+            if (omittedBound == 0.0)
+            {
+                throw UnreachableFalsePositiveRate();
+            }
+
+            maxFragments *= 2;
+        }
+    }
+
+    private static InvalidOperationException UnreachableFalsePositiveRate() => new(
+        "No p-value threshold keeps the false-positive rate within the requested limit; "
+        + "require more mutations or a fragment count instead.");
+
+    private const double DaysPerYear = 365.0;
+
+    private const long InitialMaxFragments = 16;
+
+    private static IEnumerable<double> AttainablePValues(long genomes, double background, long maxFragments)
+    {
+        for (long fragments = 1; fragments <= maxFragments; fragments++)
+        {
+            double pValue = StatisticsHelper.BinomialUpperTail(fragments, genomes, background);
+            if (pValue <= 0.0)
+            {
+                yield break;
+            }
+
+            yield return pValue;
+        }
+    }
+
+    /// <summary>
+    /// Genomes in the bloodstream (normal plus benign) and the mutant-fragment probability at a benign-lesion position.
+    /// </summary>
+    private static (long Genomes, double BenignProbability) BackgroundAt(
+        double normalPerMilliliter, CtDnaAssayModel assay, CtDnaBenignLesions? lesions)
+    {
+        // The reference rounds here after doubling, but before doubling in its specificity and sensitivity.
+        long normal = RoundGenomeCount(2.0 * normalPerMilliliter * assay.PlasmaMilliliters);
+        if (lesions is null)
+        {
+            return (normal, 0.0);
+        }
+
+        double shedPerLesion = ExpectedCirculatingTumorGenomes(lesions.CellsPerLesion, new CtDnaSheddingModel
+        {
+            BirthRate = lesions.DeathRate, // no net growth
+            DeathRate = lesions.DeathRate,
+            SheddingProbabilityPerDeath = lesions.SheddingProbabilityPerDeath,
+            HalfLifeMinutes = lesions.HalfLifeMinutes,
+        });
+        long genomes = normal + 2L * lesions.LesionCount * RoundGenomeCount(shedPerLesion);
+        double vaf = genomes == 0 ? 0.0 : shedPerLesion / genomes;
+        return (genomes, MutantFragmentProbability(assay.SampledFraction, Math.Min(1.0, vaf), assay.SequencingErrorRate));
+    }
+
+    /// <summary>Checks the lesion description and returns the number of panel positions mutated in benign lesions.</summary>
+    private static int ValidateBenignLesions(CtDnaBenignLesions? lesions)
+    {
+        if (lesions is null)
+        {
+            return 0;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(lesions.LesionCount, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(lesions.MutationsPerLesion, 1);
+        long positions = (long)lesions.LesionCount * lesions.MutationsPerLesion;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(positions, int.MaxValue);
+        return (int)positions;
     }
 
     /// <summary>
