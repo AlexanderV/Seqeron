@@ -32,7 +32,24 @@ public static partial class PhylogeneticAnalyzer
     public class PhyloNode
     {
         public string Name { get; set; } = "";
-        public double BranchLength { get; set; }
+        /// <summary>Length of the branch to the parent; 0 when none was given (see <see cref="HasBranchLength"/>).</summary>
+        public double BranchLength
+        {
+            get => _branchLength;
+            set
+            {
+                _branchLength = value;
+                HasBranchLength = true;
+            }
+        }
+
+        private double _branchLength;
+
+        /// <summary>
+        /// True once <see cref="BranchLength"/> has been assigned (a <c>:length</c> in Newick, or a tree builder), so a
+        /// missing length can be told from an explicit <c>:0</c>.
+        /// </summary>
+        public bool HasBranchLength { get; private set; }
 
         /// <summary>
         /// The ordered child subtrees. Empty for a leaf, 2 for a bifurcation, ≥3 for a multifurcation.
@@ -317,7 +334,8 @@ public static partial class PhylogeneticAnalyzer
             while (pending.Count > 0)
             {
                 var node = pending.Pop();
-                node.BranchLength = Math.ScaleB(node.BranchLength, exponent);
+                if (node.HasBranchLength)
+                    node.BranchLength = Math.ScaleB(node.BranchLength, exponent);
                 if (!double.IsFinite(node.BranchLength))
                     throw new ArgumentException(
                         "A branch length exceeds the double range; rescale the distances.", nameof(distMatrix));

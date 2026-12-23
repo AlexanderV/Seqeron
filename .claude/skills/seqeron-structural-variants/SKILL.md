@@ -21,7 +21,7 @@ allowed-tools: Read, Bash, Grep, Glob
 # seqeron-structural-variants — germline read-evidence SV/CNV workflow
 
 Routing + orchestration skill for the germline, **alignment-evidence** SV/CNV family on the
-**annotation** server (12 tools, one backing class: `StructuralVariantAnalyzer.*`). It picks the
+**annotation** server (13 tools, one backing class: `StructuralVariantAnalyzer.*`). It picks the
 right tool for a discordant-pair / split-read / breakpoint / copy-number / genotype-filter-merge
 question and gives a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics`
 C# `Method ID`).
@@ -94,7 +94,7 @@ Three boundaries to draw:
 ### (d) Post-processing: filter → merge → genotype → annotate
 1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
 2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (same type/chromosomes, reciprocal overlap; translocations by breakend distance).
-3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
+3. **[MCP]** `genotype_sv`(sv, refReads, altReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons`, `functionalImpact`, `isPathogenic`.
 - **[C# API]** `.FilterSVs` → `.MergeOverlappingSVs` → `.GenotypeSV` → `.AnnotateSVs`.
 
@@ -103,10 +103,10 @@ Three boundaries to draw:
 **This family has NO guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** SV/CNV entry
 (the algorithm docs' Test-Unit IDs `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do **not**
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
-rule to fabricate**. Report the **model floors** instead: all three algorithms are
-Implementation-Status **Simplified** — signature-then-cluster heuristics, not exhaustive assembly
-or probabilistic segmentation; `segment_copy_number` is DNAcopy circular binary segmentation;
-split-read calls are not re-aligned against the reference; no purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
+rule to fabricate**. Report the **model floors** instead: paired-end calls are a BreakDancerMax port over the
+supplied pairs; split-read calls are not re-aligned against the reference (no DELLY consensus assembly);
+`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment and no
+purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
 ## End-to-end grounded example
@@ -126,13 +126,13 @@ Provenance
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
-Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: Simplified signature-then-cluster heuristics.
+Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity model.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 
 ## Reference
 
-- **This family's tool map (all 12 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (all 13 — curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**

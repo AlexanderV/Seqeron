@@ -498,16 +498,12 @@ public class ComparativeMetamorphicTests
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 138.
     //
     // API under test (ComparativeGenomics.CalculateReversalDistance):
-    //   The unsigned breakpoint lower bound ⌈b/2⌉ on the reversal (sorting-by-reversals) distance
-    //   between two gene orders (Bafna & Pevzner 1998).
+    //   The exact reversal (sorting-by-reversals) distance between two unsigned gene orders.
     //
-    // Relations (derived from the breakpoint bound, NOT from output):
-    //   • INV  (identical permutation ⇒ 0): identical orders have no breakpoints, so the distance is 0.
-    //   • SYM  (symmetric): the breakpoint count is invariant under inverting the relative
-    //          permutation, so d(p1,p2)=d(p2,p1).
-    //   • MON  (more reversals applied ⇒ ≥ distance): each reversal removes at most two breakpoints, so
-    //          the returned lower bound never exceeds the number of reversals actually applied — the
-    //          applied count is an upper bound (≥) on the distance.
+    // Relations (derived from the definition, NOT from output):
+    //   • INV  (identical permutation ⇒ 0).
+    //   • SYM  (symmetric): reversals are their own inverses, so d(p1,p2)=d(p2,p1).
+    //   • MON  the applied reversal count is an upper bound on the distance.
     // ───────────────────────────────────────────────────────────────────────────
 
     // Reverses the inclusive sub-range [i, j] of a copy of the permutation (one reversal operation).
@@ -534,7 +530,7 @@ public class ComparativeMetamorphicTests
     #region COMPGEN-REVERSAL-001 SYM — the distance is symmetric
 
     [Test]
-    [Description("SYM: the breakpoint count is invariant under inverting the relative permutation, so d(p1,p2)=d(p2,p1).")]
+    [Description("SYM: reversals are self-inverse, so d(p1,p2)=d(p2,p1).")]
     public void ReversalDistance_Symmetric()
     {
         var p1 = new[] { 2, 0, 4, 1, 3 };
@@ -552,7 +548,7 @@ public class ComparativeMetamorphicTests
     #region COMPGEN-REVERSAL-001 MON — the distance never exceeds the reversals applied
 
     [Test]
-    [Description("MON: each reversal removes at most two breakpoints, so the breakpoint lower bound is at most the number of reversals applied to reach the permutation from the identity.")]
+    [Description("MON: the distance is at most the number of reversals applied to reach the permutation from the identity.")]
     public void ReversalDistance_AtMostReversalsApplied()
     {
         int[] identity = { 0, 1, 2, 3, 4, 5, 6, 7 };
@@ -567,7 +563,7 @@ public class ComparativeMetamorphicTests
             current = ApplyReversal(current, operations[k].i, operations[k].j);
             int distance = ComparativeGenomics.CalculateReversalDistance(current, identity);
             distance.Should().BeLessThanOrEqualTo(k + 1,
-                because: $"reaching this order took {k + 1} reversals, an upper bound on the true (and hence the lower-bound) distance");
+                because: $"reaching this order took {k + 1} reversals, an upper bound on the distance");
         }
     }
 

@@ -1542,20 +1542,21 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="sv">The variant (its type selects the duplication model).</param>
     /// <param name="refReads">Reads supporting the reference allele.</param>
     /// <param name="altReads">Reads supporting the variant allele.</param>
-    /// <param name="totalReads">Reads at the locus; 0 gives "./.". Uninformative reads do not enter the likelihood.</param>
+    /// <param name="totalReads">Depth at the locus (SVTyper's <c>DP</c>); informational and not used. SVTyper
+    /// genotypes from the reference and alternate counts alone and reports "./." only when both are zero.</param>
     /// <returns>Genotype ("0/0", "0/1", "1/1" or "./.") and genotype quality.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A read count is negative.</exception>
     public static (string Genotype, double Quality) GenotypeSV(
         StructuralVariant sv,
         int refReads,
         int altReads,
-        int totalReads)
+        int totalReads = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(refReads);
         ArgumentOutOfRangeException.ThrowIfNegative(altReads);
         ArgumentOutOfRangeException.ThrowIfNegative(totalReads);
 
-        if (totalReads == 0 || (long)refReads + altReads == 0)
+        if ((long)refReads + altReads == 0)
             return ("./.", 0);
 
         var probabilities = sv.Type == SVType.Duplication ? AltReadProbabilityDuplication : AltReadProbability;

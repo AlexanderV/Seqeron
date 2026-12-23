@@ -3067,7 +3067,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");
