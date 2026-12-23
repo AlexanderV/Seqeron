@@ -42,7 +42,12 @@
         "description": "Maximum number of items returned (default 1000)",
         "type": "integer",
         "default": 1000
-      }
+      },
+      "names": {"type": ["string", "null"], "description": "Comma-separated names: return the items whose indexed field nameField equals one of them (instead of a region)", "default": null},
+      "nameField": {"type": "string", "description": "Indexed field that names refers to", "default": "name"},
+      "summaryBins": {"type": ["integer", "null"], "description": "Summarise the region (needs chrom) in this many bins (1-100000), as bigBedSummary", "default": null},
+      "summaryType": {"type": "string", "description": "'coverage', 'mean', 'min', 'max' or 'std'", "default": "coverage"},
+      "validate": {"type": "boolean", "description": "Check the returned items against the column definition, as bedToBigBed -as", "default": false}
     },
     "required": [
       "filePath"

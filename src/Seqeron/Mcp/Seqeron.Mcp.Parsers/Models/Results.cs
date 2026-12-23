@@ -140,7 +140,11 @@ public record GffRecordResult(
 
     /// <summary>The parsed Gap attribute, or null.</summary>
     public List<GffGapOperationResult>? Gap { get; init; }
+
+    /// <summary>Gap operations placed on reference and target coordinates, or null when Target/Gap do not match the feature.</summary>
+    public List<GffGapBlockResult>? GapBlocks { get; init; }
 }
+public record GffGapBlockResult(string Code, int Length, int? ReferenceStart, int? ReferenceEnd, int? TargetStart, int? TargetEnd);
 public record GffTargetResult(string TargetId, int Start, int End, string? Strand);
 public record GffGapOperationResult(string Code, int Length);
 public record GffSequenceRegionResult(string Seqid, int Start, int End);
@@ -153,7 +157,12 @@ public record GffDocumentResult(
     List<GffRecordResult> Records,
     List<GffCommentResult> Comments,
     List<GffSequenceResult> Sequences,
-    int Count);
+    int Count)
+{
+    /// <summary>Positions of the ## directives (sequence-region lines included).</summary>
+    public List<GffDirectiveResult>? DirectivePositions { get; init; }
+}
+public record GffDirectiveResult(int RecordIndex, int CommentIndex, string Text);
 public record GffConvertResult(string Content, string Format, int LinesWritten);
 public record GffParseResult(List<GffRecordResult> Records, int Count);
 public record GffStatisticsResult(
@@ -339,7 +348,27 @@ public record BigBedReadResult(
     List<BigBedChromosomeResult> Chromosomes,
     List<BigBedItemResult> Items,
     int Count,
-    bool Truncated);
+    bool Truncated)
+{
+    /// <summary>Column names from the autoSql (or the standard BED names without one).</summary>
+    public List<string>? FieldNames { get; init; }
+
+    /// <summary>Fields that have their own name index.</summary>
+    public List<string>? IndexedFields { get; init; }
+
+    /// <summary>File-wide coverage-depth summary, or null when the file stores none.</summary>
+    public BigBedTotalSummaryResult? TotalSummary { get; init; }
+
+    /// <summary>Bases per record of each zoom level.</summary>
+    public List<long>? ZoomReductionLevels { get; init; }
+
+    /// <summary>The bigBedSummary values per bin (null = no data in the bin), when summaryBins was given.</summary>
+    public List<double?>? Summary { get; init; }
+
+    /// <summary>Column-definition problems of the returned items, when validate was asked for.</summary>
+    public List<string>? ValidationErrors { get; init; }
+}
+public record BigBedTotalSummaryResult(long ValidCount, double Min, double Max, double Sum, double SumSquares);
 public record VcfFileResult(
     string FileFormat,
     List<string> SampleNames,

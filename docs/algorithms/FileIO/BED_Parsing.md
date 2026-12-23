@@ -183,12 +183,12 @@ Indexed region queries on BGZF-compressed BED files with a tabix or CSI index re
 
 **Differences kept on purpose (documented, not simplifications):**
 
-- Zero-length features are treated as the empty half-open interval in merge/intersect/subtract. bedtools widens a zero-length feature by one base on each side (`merge` of `chr1 25 30` and `chr1 30 30` gives `25 31`; `intersect` of `chr1 0 10` with `chr1 10 10` reports `10 10`); that is a bedtools convention, not part of BEDv1.
-- Score outside 0-1000 is clamped (kent `BED_FIX_SCORE`) and a non-integer score is read as no score, where `bedToBigBed` rejects the line.
+- Zero-length features are by default the empty half-open interval in merge/intersect/subtract. The `widenZeroLength` overloads of `MergeOverlapping`, `Intersect` and `Subtract` reproduce bedtools 2.31.1 (`Record::adjustZeroLength`: start-1, end+1): a merged cluster of two or more reports widened coordinates, a single-member cluster and a zero-length `-a` feature keep their own, a zero-length `-a` feature is removed by `subtract` only when fully covered.
+- By default a score outside 0-1000 is clamped (kent `BED_FIX_SCORE`) and a non-integer score is read as no score. `BedScoreRule.Strict` rejects such lines as `bedToBigBed` does.
 
 **Not implemented:**
 
-- Writing bigBed and AutoSQL (`.as`) validation of custom fields (the embedded autoSql text is returned as is); **users should rely on:** UCSC `bedToBigBed` for those workflows.
+- Writing bigBed; **users should rely on:** UCSC `bedToBigBed`.
 
 ## 6. Edge Cases and Limitations
 
@@ -211,7 +211,7 @@ Coordinates, thick bounds and block values are signed 64-bit (`BedRecord`, `Geno
 
 ### 7.1 bigBed Reading
 
-`BigBedReader` reads the binary indexed form of BED (Kent et al. 2010; layout as in kent `bbiFile.h`, `bPlusTree.c`, `cirTree.c`, `bigBed.c`): 64-byte header (magic `0x8789F2EB`, either byte order), zero-terminated autoSql text, chromosome B+ tree (`0x78CA8C91`), R-tree index (`0x2468ACE0`) and data blocks of `chromId, start, end, rest\0`, zlib-compressed when `uncompressBufSize > 0`. A region query is kent `bigBedIntervalQuery`: items with `start < qEnd && end > qStart`, plus zero-length items touching either end; an unknown `chr`-prefixed name is retried without the prefix. `ReadRecords`/`QueryRecords` read the first `definedFieldCount` columns (BED3-BED9 or BED12) by the `BedParser` field rules, so they equal parsing the `bigBedToBed` output; custom columns are in `BigBedItem.Rest`; an item that breaks a BED rule raises `InvalidDataException`. bigBed coordinates are unsigned 32-bit. Zoom levels, total summary and extra name indexes are not read.
+`BigBedReader` reads the binary indexed form of BED (Kent et al. 2010; layout as in kent `bbiFile.h`, `bPlusTree.c`, `cirTree.c`, `bigBed.c`): 64-byte header (magic `0x8789F2EB`, either byte order), zero-terminated autoSql text, chromosome B+ tree (`0x78CA8C91`), R-tree index (`0x2468ACE0`) and data blocks of `chromId, start, end, rest\0`, zlib-compressed when `uncompressBufSize > 0`. A region query is kent `bigBedIntervalQuery`: items with `start < qEnd && end > qStart`, plus zero-length items touching either end; an unknown `chr`-prefixed name is retried without the prefix. `ReadRecords`/`QueryRecords` read the first `definedFieldCount` columns (BED3-BED9 or BED12) by the `BedParser` field rules, so they equal parsing the `bigBedToBed` output; custom columns are in `BigBedItem.Rest`; an item that breaks a BED rule raises `InvalidDataException`. bigBed coordinates are unsigned 32-bit. `ZoomLevels` / `ReadZoomRecords` read the reduced-resolution records, `ReadTotalSummary` the whole-file summary (version 1 files: from the coarsest zoom), `Summarize` returns the values of `bigBedSummary` (kent `bbiSummaryArray`: the zoom level closest below half a bin, else the items; coverage, mean, min, max, std), `GetIndexedFields` / `QueryByName` use the extra B+ tree indexes (`bigBedNamedItems`). `AutoSqlDefinition` parses autoSql (kent `asParse.c`); `GetFieldNames` / `GetNamedFields` / `ValidateItem` name and check columns by the embedded definition, with the `bedToBigBed -as` rules (integer ranges, floats as `strtod`, string length, array counts; char, enum, set, lstring and object values are not checked, as there).
 
 ### 7.3 Related Tests, Evidence, or Documents
 

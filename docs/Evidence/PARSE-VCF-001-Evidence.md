@@ -388,3 +388,8 @@ samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31
   8,000 queries, 0 differences.
 - 4,000 mutated or truncated BCF / CSI / TBI inputs: each run either succeeded or threw `InvalidDataException`.
 
+## Audit R2-WP3 addendum: header validation (A2-14)
+
+- VCF 4.3 LaTeX §1.4 (meta-information: "All structured lines require an ID which must be unique within their type"; optional fields quoted; Flag Number 0; contig md5 "32 character lowercase hexadecimal"), §1.5 (header line), reserved key tables.
+- EBI vcf-validator 0.10.2 (run): 70 single-violation probes and its own `test/input_files/v4.3` meta/header corpus; vcftools `vcf-validator` and pysam (run) for `RejectedByHtslib`. Of 122 invalid header files in the corpus 13 are not flagged: empty file, ALT SV prefix, assembly/pedigreeDB URL syntax, contig `1.*` (allowed by the specification regex), META/PEDIGREE/SAMPLE value rules.
+- Reserved keys: INFO `SB`, `MQ` and FORMAT `PP` are not enforced (vcf-validator accepts other definitions).

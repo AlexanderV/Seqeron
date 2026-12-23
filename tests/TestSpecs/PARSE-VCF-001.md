@@ -269,3 +269,6 @@ Fixtures `TestData/Htslib` and expected values from htslib / bcftools 1.24 (pysa
 | `TabixIndex_Load_ReadsTabixAndCsiLayouts` | index layout, wrong index kinds, missing index |
 | `BgzfReader_...` (2) | virtual offsets, EOF marker, CRC, truncation, plain gzip rejected |
 
+## Audit R2-WP3 tests
+
+`VcfParser_HeaderValidation_Tests`: VCF 4.3 §1.4-1.5 header rules, verdicts checked with EBI vcf-validator 0.10.2.

@@ -181,16 +181,34 @@ public partial class ParsersTools
     // ========================
 
     [McpServerTool(Name = "bigbed_read", Title = "bigBed — Read", ReadOnly = true)]
-    [Description("Read a bigBed file: header, chromosomes, autoSql and items (0-based, half-open), either all or those overlapping a region, as bigBedToBed -chrom -start -end.")]
+    [Description("Read a bigBed file: header, chromosomes, autoSql and items (0-based, half-open), either all or those overlapping a region, as bigBedToBed -chrom -start -end. Also returns the autoSql field names, name indexes, total summary and zoom levels; can look items up by name (as bigBedNamedItems), summarise a region (as bigBedSummary) and validate items against the autoSql.")]
     public static BigBedReadResult BigBedRead(
         [Description("Path of the bigBed file")] string filePath,
         [Description("Chromosome to query; omit to read all items")] string? chrom = null,
         [Description("Region start, 0-based (needs chrom; default 0)")] long? start = null,
         [Description("Region end, exclusive (needs chrom; default: end of the chromosome)")] long? end = null,
-        [Description("Maximum number of items returned (default 1000)")] int maxRecords = DefaultMaxRecords)
+        [Description("Maximum number of items returned (default 1000)")] int maxRecords = DefaultMaxRecords,
+        [Description("Comma-separated names: return the items whose indexed field nameField equals one of them (instead of a region)")] string? names = null,
+        [Description("Indexed field that names refers to (default 'name')")] string nameField = "name",
+        [Description("Summarise the region (needs chrom) in this many bins, as bigBedSummary")] int? summaryBins = null,
+        [Description("Summary value: 'coverage' (default), 'mean', 'min', 'max' or 'std'")] string summaryType = "coverage",
+        [Description("Check the returned items against the column definition, as bedToBigBed -as")] bool validate = false)
     {
         RequireFile(filePath, nameof(filePath));
         RequireMaxRecords(maxRecords);
+        if (summaryBins is < 1 or > MaxSummaryBins)
+            throw new ArgumentException($"summaryBins must be between 1 and {MaxSummaryBins}", nameof(summaryBins));
+        if (summaryBins.HasValue && chrom is null)
+            throw new ArgumentException("A summary needs chrom", nameof(chrom));
+        var summaryKind = summaryType.ToLowerInvariant() switch
+        {
+            "coverage" => BigBedSummaryType.Coverage,
+            "mean" => BigBedSummaryType.Mean,
+            "min" => BigBedSummaryType.Min,
+            "max" => BigBedSummaryType.Max,
+            "std" => BigBedSummaryType.Std,
+            _ => throw new ArgumentException($"Invalid summaryType: {summaryType}. Use 'coverage', 'mean', 'min', 'max' or 'std'", nameof(summaryType))
+        };
         if (chrom is null && (start.HasValue || end.HasValue))
             throw new ArgumentException("A region needs chrom", nameof(chrom));
         if (start is < 0)
@@ -201,10 +219,23 @@ public partial class ParsersTools
         return Read(nameof(filePath), () =>
         {
             using var reader = BigBedReader.Open(filePath);
-            var source = chrom is null
-                ? reader.ReadItems()
-                : reader.Query(chrom, start ?? 0, end ?? long.MaxValue);
+            IEnumerable<BigBedItem> source;
+            if (names is not null)
+                source = reader.QueryByName(names.Split(',', StringSplitOptions.RemoveEmptyEntries), nameField);
+            else if (chrom is null)
+                source = reader.ReadItems();
+            else
+                source = reader.Query(chrom, start ?? 0, end ?? long.MaxValue);
             var (items, truncated) = Take(source, maxRecords);
+
+            List<double?>? summary = null;
+            if (summaryBins is { } bins)
+            {
+                long size = reader.Chromosomes.FirstOrDefault(c => c.Name == chrom || chrom == "chr" + c.Name).Size;
+                long to = Math.Min(end ?? size, uint.MaxValue);
+                if (to >= (start ?? 0))
+                    summary = reader.Summarize(chrom!, start ?? 0, to, bins, summaryKind)?.ToList();
+            }
 
             return new BigBedReadResult(
                 reader.Version,
@@ -215,9 +246,23 @@ public partial class ParsersTools
                 reader.Chromosomes.Select(c => new BigBedChromosomeResult(c.Name, c.Size)).ToList(),
                 items.Select(i => new BigBedItemResult(i.Chrom, i.Start, i.End, i.RestFields.ToList())).ToList(),
                 items.Count,
-                truncated);
+                truncated)
+            {
+                FieldNames = reader.GetFieldNames().ToList(),
+                IndexedFields = reader.GetIndexedFields().ToList(),
+                TotalSummary = reader.ReadTotalSummary() is { } t
+                    ? new BigBedTotalSummaryResult(t.ValidCount, t.Min, t.Max, t.Sum, t.SumSquares)
+                    : null,
+                ZoomReductionLevels = reader.ZoomLevels.Select(z => z.ReductionLevel).ToList(),
+                Summary = summary,
+                ValidationErrors = validate
+                    ? items.SelectMany(i => reader.ValidateItem(i).Select(e => $"{i.Chrom}:{i.Start}-{i.End}: {e}")).ToList()
+                    : null
+            };
         });
     }
+
+    private const int MaxSummaryBins = 100_000;
 
     private static VcfFileResult ToVcfFileResult(
         VcfParser.VcfHeader header, IEnumerable<VcfParser.VcfRecord> records, int maxRecords)
