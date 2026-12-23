@@ -54,7 +54,7 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 Two equivalent SEG entry points (protein, entropy-based):
 
 - `predict_low_complexity_seg`(**sequence**, `triggerWindow`?=12, `triggerThreshold`?=2.2, `extensionThreshold`?=2.5, `minLength`?=1) — `DisorderPredictor.PredictLowComplexityRegions`.
-- `find_protein_low_complexity_regions`(**proteinSequence**, `windowSize`?=12, `triggerComplexity`?=2.2, `extensionComplexity`?=2.5) — `ProteinMotifFinder.FindLowComplexityRegions`.
+- `find_protein_low_complexity_regions`(**proteinSequence**, `windowSize`?=12, `triggerComplexity`?=2.2, `extensionComplexity`?=2.5, `maxTrim`?=50, `maxNonStandardResidues`?=2, `minHighComplexityLength`?=0, `mergeOverlaps`?=true, `compatibility`?=none) — `ProteinMotifFinder.FindLowComplexityRegions`.
 - Use as a **filter**: down-weight domain / PROSITE / motif hits that fall inside SEG regions (compositionally
   biased, prone to spurious matches). This is the protein analogue of DUST/SEG masking — do **not** reach for
   the nucleotide `SequenceComplexity.*` tools (those are DNA, in `bio-annotation`).

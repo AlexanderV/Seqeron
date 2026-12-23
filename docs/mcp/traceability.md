@@ -286,8 +286,8 @@
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
 | find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L89 | 2/2 | ✓ | ✓ | Ready |
-| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1400 | 0/0 | – | – | Build-Ready |
-| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1283 | 0/0 | – | – | Build-Ready |
+| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1396 | 0/0 | – | – | Build-Ready |
+| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1285 | 0/0 | – | – | Build-Ready |
 | find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L255 | 0/0 | – | – | Build-Ready |
 | find_reciprocal_best_hits | Analysis | ComparativeGenomics.FindReciprocalBestHits | ComparativeGenomics.cs#L260 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1051 | 0/0 | – | – | Build-Ready |
@@ -376,7 +376,7 @@
 | find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L984 | 3/3 | ✓ | ✓ | Ready |
 | prosite_expected_matches | Analysis | ProteinMotifFinder.ExpectedRandomMatches | ProteinMotifFinder.cs#L439 | 6/6 | ✓ | ✓ | Ready |
 | coiled_coil_profile | Analysis | ProteinMotifFinder.PredictCoiledCoilProfile | ProteinMotifFinder.CoiledCoils.cs#L227 | 4/4 | ✓ | ✓ | Ready |
-| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1533 | 3/3 | ✓ | ✓ | Ready |
+| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1543 | 3/3 | ✓ | ✓ | Ready |
 | hmmsearch | Analysis | Plan7ProfileHmm.HmmSearch | Plan7ProfileHmm.HmmSearch.cs#L65 | 8/8 | ✓ | ✓ | Ready |
 | abyss_contiguity_stats | Alignment | SequenceAssembler.CalculateAbyssContiguity | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44 | 0/0 | – | – | Build-Ready |
 | abyss_distance_est | Alignment | SequenceAssembler.EstimateAbyssDistances | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92 | 0/0 | – | – | Build-Ready |

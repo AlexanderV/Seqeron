@@ -2545,15 +2545,44 @@ public class AnalysisTools
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Sliding window size W (default 12).")] int windowSize = 12,
         [Description("Trigger complexity K1 in bits/residue (default 2.2).")] double triggerComplexity = 2.2,
-        [Description("Extension complexity K2 in bits/residue (default 2.5).")] double extensionComplexity = 2.5)
+        [Description("Extension complexity K2 in bits/residue (default 2.5).")] double extensionComplexity = 2.5,
+        [Description("Trim limit in residues (seg -t): 50 as BLAST+ (default), 100 as the stand-alone seg program.")] int maxTrim = 50,
+        [Description("Most non-standard symbols (X, B, Z, U, *, ...) in an evaluated window: 2 as BLAST+ (default), -1 = no limit as the stand-alone seg program.")] int maxNonStandardResidues = 2,
+        [Description("Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false.")] int minHighComplexityLength = 0,
+        [Description("False: report overlapping segments one by one (seg -o). Default true: merge them.")] bool mergeOverlaps = true,
+        [Description("Program to reproduce exactly where SEG implementations disagree: 'none' (default, keeps every segment), 'segmasker' (BLAST+, loses some left-trim segments) or 'seg' (the stand-alone program; its defaults also need maxTrim 100 and maxNonStandardResidues -1).")] string compatibility = "none")
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (maxTrim < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxTrim), "Trim limit must be at least 0");
+        if (maxNonStandardResidues < -1)
+            throw new ArgumentOutOfRangeException(nameof(maxNonStandardResidues), "Limit on non-standard residues must be at least -1");
+        if (minHighComplexityLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minHighComplexityLength), "Minimum high-complexity length must be at least 0");
+
+        var options = new global::Seqeron.Genomics.Alignment.SegOptions
+        {
+            Window = windowSize,
+            Locut = triggerComplexity,
+            Hicut = extensionComplexity,
+            MaxTrim = maxTrim,
+            MaxNonStandardResidues = maxNonStandardResidues < 0 ? null : maxNonStandardResidues,
+            MinHighComplexityLength = minHighComplexityLength,
+            MergeOverlaps = mergeOverlaps,
+            Compatibility = compatibility?.ToLowerInvariant() switch
+            {
+                "none" => global::Seqeron.Genomics.Alignment.SegCompatibility.None,
+                "segmasker" => global::Seqeron.Genomics.Alignment.SegCompatibility.BlastPlus,
+                "seg" => global::Seqeron.Genomics.Alignment.SegCompatibility.NcbiSeg,
+                _ => throw new ArgumentException("Compatibility must be 'none', 'segmasker' or 'seg'", nameof(compatibility)),
+            },
+        };
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindLowComplexityRegions(proteinSequence, windowSize, triggerComplexity, extensionComplexity)
+            .FindLowComplexityRegions(proteinSequence, options)
             .Select(t => new ProteinLowComplexityItem(t.Start, t.End, t.Complexity))
             .ToArray();
         return new FindProteinLowComplexityRegionsResult(items);

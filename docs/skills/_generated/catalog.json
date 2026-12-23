@@ -998,21 +998,21 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomains",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1400"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1396"
   },
   {
     "tool": "find_protein_domains_hmm",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomainHitsByHmm",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains_hmm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1533"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1543"
   },
   {
     "tool": "find_protein_low_complexity_regions",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
     "docPath": "docs/mcp/tools/analysis/find_protein_low_complexity_regions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1283"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1285"
   },
   {
     "tool": "find_protein_motifs",

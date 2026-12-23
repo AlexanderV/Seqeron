@@ -1236,17 +1236,17 @@ public static partial class ProteinMotifFinder
     /// Default SEG trigger-window length W: <c>kSegWindow = 12</c> (blast_seg.c), "Trigger window length [Default 12]"
     /// (seg.doc).
     /// </summary>
-    private const int DefaultSegWindow = 12;
+    private const int DefaultSegWindow = SegOptions.DefaultWindow;
 
     /// <summary>
     /// Default SEG trigger complexity K1 (locut), bits/residue: <c>kSegLocut = 2.2</c> (blast_seg.c, seg.doc).
     /// </summary>
-    private const double DefaultSegTriggerComplexity = 2.2;
+    private const double DefaultSegTriggerComplexity = SegOptions.DefaultLocut;
 
     /// <summary>
     /// Default SEG extension complexity K2 (hicut), bits/residue: <c>kSegHicut = 2.5</c> (blast_seg.c, seg.doc).
     /// </summary>
-    private const double DefaultSegExtensionComplexity = 2.5;
+    private const double DefaultSegExtensionComplexity = SegOptions.DefaultHicut;
 
     /// <summary>
     /// Finds low-complexity regions of a protein with the two-stage SEG algorithm of Wootton &amp; Federhen (1993, 1996),
@@ -1264,8 +1264,10 @@ public static partial class ProteinMotifFinder
     /// <para>Only the 20 standard residues enter the composition. A window with more than two other symbols
     /// (B, J, O, U, X, Z, *, -, anything else) is not evaluated (<c>maxbogus = 2</c>).</para>
     /// <para>The stand-alone <c>seg</c> program differs in two settings: its trim limit is 100 residues and it has no limit on
-    /// non-standard residues, so raw segments longer than 50 residues, or rich in X, can end elsewhere.</para>
-    /// <para>The segmentation itself is <see cref="BlastSeg.FindSegments"/>.</para>
+    /// non-standard residues, so raw segments longer than 50 residues, or rich in X, can end elsewhere. The
+    /// <see cref="FindLowComplexityRegions(string, SegOptions)"/> overload offers these settings and the options <c>-m</c>
+    /// and <c>-o</c> of <c>seg</c>.</para>
+    /// <para>The segmentation itself is <see cref="BlastSeg.FindSegments(byte[], SegOptions)"/>.</para>
     /// </remarks>
     /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
     /// <param name="windowSize">Trigger-window length W (default 12).</param>
@@ -1293,38 +1295,32 @@ public static partial class ProteinMotifFinder
         if (double.IsNaN(extensionComplexity))
             throw new ArgumentOutOfRangeException(nameof(extensionComplexity), "Extension complexity must be a number.");
 
-        return FindLowComplexityRegionsCore(proteinSequence, windowSize, triggerComplexity, extensionComplexity);
-    }
-
-    private static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegionsCore(
-        string proteinSequence, int windowSize, double triggerComplexity, double extensionComplexity)
-    {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < windowSize)
-            yield break;
-
-        var segments = BlastSeg.FindSegments(
-            BlastCompositionAdjustment.Encode(proteinSequence), windowSize, triggerComplexity, extensionComplexity);
-
-        foreach (var (start, end) in MergeOverlappingSegments(segments))
-            yield return (start, end, CalculateSegComplexity(proteinSequence.AsSpan(start, end - start + 1)));
+        return FindLowComplexityRegions(
+            proteinSequence, new SegOptions { Window = windowSize, Locut = triggerComplexity, Hicut = extensionComplexity });
     }
 
     /// <summary>
-    /// Merges segments that share a residue (blast_seg.c <c>s_MergeSegs</c> with its fixed <c>hilenmin = 0</c>); segments
-    /// that only touch stay separate, as in <c>seg</c> and <c>segmasker</c>.
+    /// Finds low-complexity regions of a protein with SEG and the full set of its settings: trim limit (<c>seg -t</c>), limit on
+    /// non-standard residues, minimum high-complexity length (<c>seg -m</c>), unmerged segments (<c>seg -o</c>) and exact
+    /// reproduction of <c>segmasker</c> or <c>seg</c>. <see cref="SegOptions.NcbiSeg"/> gives the regions of the stand-alone
+    /// <c>seg</c> program.
     /// </summary>
-    private static List<(int Start, int End)> MergeOverlappingSegments(List<(int Begin, int End)> segments)
+    /// <remarks>The <c>seg</c> program deletes letters it does not know (J, O) before it counts positions; here they stay in the
+    /// sequence as non-standard residues, so that the coordinates are those of the input.</remarks>
+    /// <param name="proteinSequence">Protein sequence (case-insensitive).</param>
+    /// <param name="options">SEG settings; the defaults are those of
+    /// <see cref="FindLowComplexityRegions(string, int, double, double)"/>.</param>
+    /// <returns>0-based, inclusive regions ordered by start, with the entropy (bits/residue) of each whole region. They can
+    /// overlap only when <see cref="SegOptions.MergeOverlaps"/> is off.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is out of range.</exception>
+    public static IEnumerable<(int Start, int End, double Complexity)> FindLowComplexityRegions(
+        string proteinSequence, SegOptions options)
     {
-        var merged = new List<(int Start, int End)>(segments.Count);
-        foreach (var (begin, end) in segments.OrderBy(segment => segment.Begin))
-        {
-            if (merged.Count > 0 && begin <= merged[^1].End)
-                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
-            else
-                merged.Add((begin, end));
-        }
-
-        return merged;
+        string sequence = proteinSequence ?? string.Empty;
+        return BlastSeg.FindSegments(BlastCompositionAdjustment.Encode(sequence), options)
+            .Select(segment => (segment.Begin, segment.End,
+                CalculateSegComplexity(sequence.AsSpan(segment.Begin, segment.End - segment.Begin + 1))));
     }
 
     /// <summary>

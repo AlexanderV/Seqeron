@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1283",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1285",
   "description": "Low-complexity regions in a protein by the two-stage SEG algorithm (Wootton & Federhen 1993/1996; the regions NCBI segmasker masks): K1 trigger / K2 extension on window Shannon entropy, then each raw segment is reduced to its lowest-probability subsequence.",
   "inputSchema": {
     "type": "object",
@@ -13,7 +13,12 @@
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
       "windowSize": { "type": "integer", "description": "Sliding window size W (default 12)", "minimum": 1, "default": 12 },
       "triggerComplexity": { "type": "number", "description": "Trigger complexity K1 in bits/residue (default 2.2)", "default": 2.2 },
-      "extensionComplexity": { "type": "number", "description": "Extension complexity K2 in bits/residue (default 2.5)", "default": 2.5 }
+      "extensionComplexity": { "type": "number", "description": "Extension complexity K2 in bits/residue (default 2.5)", "default": 2.5 },
+      "maxTrim": { "type": "integer", "description": "Trim limit in residues (seg -t): 50 as BLAST+ (default), 100 as the stand-alone seg", "minimum": 0, "default": 50 },
+      "maxNonStandardResidues": { "type": "integer", "description": "Most non-standard symbols (X, B, Z, U, *, ...) in an evaluated window: 2 as BLAST+ (default), -1 = no limit as the stand-alone seg", "minimum": -1, "default": 2 },
+      "minHighComplexityLength": { "type": "integer", "description": "Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false", "minimum": 0, "default": 0 },
+      "mergeOverlaps": { "type": "boolean", "description": "False: report overlapping segments one by one (seg -o). Default true", "default": true },
+      "compatibility": { "type": "string", "description": "Program to reproduce exactly where SEG implementations disagree: none (default, keeps every segment), segmasker (BLAST+, loses some left-trim segments) or seg (stand-alone program; its defaults also need maxTrim 100 and maxNonStandardResidues -1)", "enum": ["none", "segmasker", "seg"], "default": "none" }
     },
     "required": ["proteinSequence"]
   },
@@ -37,7 +42,11 @@
   },
   "errors": [
     { "code": 1001, "message": "Sequence cannot be null or empty" },
-    { "code": 1002, "message": "Window size must be at least 1" }
+    { "code": 1002, "message": "Window size must be at least 1" },
+    { "code": 1003, "message": "Trim limit must be at least 0" },
+    { "code": 1004, "message": "Limit on non-standard residues must be at least -1" },
+    { "code": 1005, "message": "Minimum high-complexity length must be at least 0" },
+    { "code": 1006, "message": "Compatibility must be 'none', 'segmasker' or 'seg'" }
   ],
   "examples": [
     {
@@ -49,6 +58,11 @@
       "name": "All distinct residues (high complexity)",
       "input": { "proteinSequence": "ACDEFGHIKLMNPQRSTVWY" },
       "output": { "items": [] }
+    },
+    {
+      "name": "Flanks of 12 residues merged (seg -m 13)",
+      "input": { "proteinSequence": "ACDEFGHIKLMNQQQQQQQQQQQQQQQQQQQQNMLKIHGFEDCA", "minHighComplexityLength": 13 },
+      "output": { "items": [ { "start": 0, "end": 43, "complexity": 2.949464302779 } ] }
     }
   ]
 }

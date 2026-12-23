@@ -56,6 +56,17 @@ Detection has two stages [2][3]:
 | triggerComplexity | double | 2.2 | trigger cutoff K1, bits/residue [2][3] | not NaN; a negative value acts as 0 [3] |
 | extensionComplexity | double | 2.5 | extension cutoff K2, bits/residue [2][3] | not NaN; a value below K1 is raised to K1 [3] |
 
+The overload `FindLowComplexityRegions(string, SegOptions)` takes every setting:
+
+| Property | Default | `NcbiSeg` preset | Description |
+|----------|---------|------------------|-------------|
+| Window, Locut, Hicut | 12, 2.2, 2.5 | same | W, K1, K2 as above |
+| MaxTrim | 50 [3] | 100 [2] | `seg -t`: fewer than this many residues are trimmed; 0 or 1 keeps the raw segment |
+| MaxNonStandardResidues | 2 [3] | no limit (`null`) [2] | limit on non-standard residues in an evaluated window |
+| MinHighComplexityLength | 0 | 0 | `seg -m`: shorter high-complexity segments, also at the ends, join the adjacent regions |
+| MergeOverlaps | true | true | false = `seg -o`: every segment is returned, and `-m` has no effect |
+| Compatibility | None | NcbiSeg | the program to reproduce where they disagree (section 5.4); `BlastPlus` = `segmasker` |
+
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
@@ -106,12 +117,13 @@ A suffix tree was **not** used: the operation is a single linear scan computing 
 **Implementation location:** [ProteinMotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs)
 
 - `ProteinMotifFinder.FindLowComplexityRegions(string, int, double, double)`: public SEG entry point; returns `(Start, End, Complexity)` regions.
-- `BlastSeg.FindSegments` (`Seqeron.Genomics.Alignment`): the segmentation, a port of `blast_seg.c` shared with the composition-based statistics of the protein aligner.
+- `ProteinMotifFinder.FindLowComplexityRegions(string, SegOptions)`: the same with all settings; `SegOptions.NcbiSeg` is the stand-alone `seg` program.
+- `BlastSeg.FindSegments(byte[], SegOptions)` (`Seqeron.Genomics.Alignment`): the segmentation and the merge stage, a port of `blast_seg.c` shared with the composition-based statistics of the protein aligner.
 - `ProteinMotifFinder.CalculateSegComplexity(ReadOnlySpan<char>)`: entropy of a region, through `SequenceComplexity.ShannonEntropyBits`.
 
 ### 5.2 Current Behavior
 
-The sequence is encoded as NCBIstdaa and segmented by `BlastSeg.FindSegments`. The method merges overlapping segments and adds the region entropy.
+The sequence is encoded as NCBIstdaa, then segmented and merged by `BlastSeg.FindSegments`. The method adds the region entropy.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -123,12 +135,22 @@ Compared with the reference programs (`tools/review/oracles/B14/low_complexity_s
 | 2213 human and *E. coli* proteins, default parameters | identical (`blast_seg.c` compiled; 1494 of them also with the binary) | 1493 of 1494 identical |
 | 5200 random biased sequences, 8 windows, 8 cut-off pairs | 59 differ, all by one list defect of `blast_seg.c` (see 5.4) | long raw segments and X-rich sequences differ |
 
+With the options (same script, modes `seg` and `masker`):
+
+| Settings | Reference | Data | Differences |
+|----------|-----------|------|-------------|
+| `SegOptions.NcbiSeg`, merged and `-o` | `ncbi-seg -l` | 2222 proteins + 5900 random cases (700 of them with X, B, Z, U or `-`) | 0 |
+| `SegOptions.NcbiSeg`, merged | `ncbi-seg -l` | 8000 further random cases | 0 |
+| `NcbiSeg` with eight pairs of `-t` (0–300) and `-m` (0–45) | `ncbi-seg -t -m` | 19 422 runs | 0 |
+| `Compatibility = BlastPlus`, not merged | `segmasker` | 2222 proteins + 9200 random cases | 0 |
+
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Notes |
 |---|------|------|--------|-------|
-| 1 | Several segments in the left trim | Deviation from `blast_seg.c`, conforms to `seg.c` | `segmasker` drops some segments | `s_SegSeq` sets `leftsegs->next = *segs`, which cuts off the rest of the list when the recursion found more than one segment; `seg.c` appends the whole list. With that line corrected, `blast_seg.c` gives identical regions in all 5200 cases. Example: `PPQQQQPQPQQIYIIGKGKGMKKKG` + 20 L, 0-based 0–10 is missing from `segmasker` and present in `ncbi-seg` |
-| 2 | `maxtrim = 50`, `maxbogus = 2` | Choice between the two programs | raw segments longer than 50 residues, or windows rich in X | BLAST+ settings; `seg.c` has a trim limit of 100 residues and no limit on non-standard residues. When `seg.c` merges a segment with one that ends inside it, it takes the smaller end; this method keeps the larger one, as `blast_seg.c` does (the one protein that differs from `ncbi-seg`) |
+| 1 | Several segments in the left trim | Deviation from `blast_seg.c`, conforms to `seg.c` | `segmasker` drops some segments | `s_SegSeq` sets `leftsegs->next = *segs`, which cuts off the rest of the list when the recursion found more than one segment; `seg.c` appends the whole list. With that line corrected, `blast_seg.c` gives identical regions in all 5200 cases. Example: `PPQQQQPQPQQIYIIGKGKGMKKKG` + 20 L, 0-based 0–10 is missing from `segmasker` and present in `ncbi-seg`. `Compatibility = BlastPlus` reproduces the loss |
+| 2 | `maxtrim = 50`, `maxbogus = 2` | Choice between the two programs | raw segments longer than 50 residues, or windows rich in X | BLAST+ settings; `seg.c` has a trim limit of 100 residues and no limit on non-standard residues. When `seg.c` merges a segment with one that ends inside it, it takes the smaller end; this method keeps the larger one, as `blast_seg.c` does (the one protein that differs from `ncbi-seg`). `SegOptions.NcbiSeg` gives the `seg.c` behaviour, with its entropy arithmetic and its rule that a window with `-` is not evaluated |
+| 3 | Letters J and O | Deviation from `seg.c` | coordinates | `seg` deletes them while reading, so its positions shift; here they count as non-standard residues |
 
 ## 6. Edge Cases and Limitations
 
@@ -145,7 +167,7 @@ Compared with the reference programs (`tools/review/oracles/B14/low_complexity_s
 
 ### 6.2 Limitations
 
-SEG ignores periodicity and patterns: a short-period repeat is judged by its composition only (`ACACAC…` has 1 bit/residue, like `AAACCC`) [6]. The options `-m` (minimum high-complexity length) and `-o` (unmerged segments) of `seg` are not offered.
+SEG ignores periodicity and patterns: a short-period repeat is judged by its composition only (`ACACAC…` has 1 bit/residue, like `AAACCC`) [6].
 
 ## 7. Examples and Related Material
 
