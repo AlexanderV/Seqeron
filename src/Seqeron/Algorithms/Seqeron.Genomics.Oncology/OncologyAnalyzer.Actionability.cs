@@ -177,11 +177,75 @@ public static partial class OncologyAnalyzer
     public readonly record struct AnnotatedSampleVariant(
         ActionabilityAssessment Therapeutic,
         OncoKbDiagnosticLevel Diagnostic = OncoKbDiagnosticLevel.None,
-        OncoKbPrognosticLevel Prognostic = OncoKbPrognosticLevel.None);
+        OncoKbPrognosticLevel Prognostic = OncoKbPrognosticLevel.None)
+    {
+        /// <summary>Somatic oncogenic effect of the variant.</summary>
+        public Oncogenicity Oncogenicity { get; init; }
+
+        /// <summary>Pathogenicity of the variant as a germline variant.</summary>
+        public GermlinePathogenicity Pathogenicity { get; init; }
+
+        /// <summary>
+        /// Name of the variant in the sample lists; null = gene and protein change separated by a space. For a structural
+        /// variant use the reported fusion name or <see cref="GetStructuralVariantName"/>.
+        /// </summary>
+        public string? VariantName { get; init; }
+    }
+
+    /// <summary>
+    /// Somatic oncogenic effect of an alteration, the values of OncoKB (oncokb/oncokb <c>Oncogenicity</c>).
+    /// </summary>
+    public enum Oncogenicity
+    {
+        /// <summary>Not assessed.</summary>
+        Unknown,
+
+        /// <summary>Conflicting or insufficient data.</summary>
+        Inconclusive,
+
+        /// <summary>Likely neutral.</summary>
+        LikelyNeutral,
+
+        /// <summary>Causes drug resistance.</summary>
+        Resistance,
+
+        /// <summary>Predicted oncogenic: the label of earlier OncoKB releases, which the annotator still counts.</summary>
+        PredictedOncogenic,
+
+        /// <summary>Likely oncogenic.</summary>
+        LikelyOncogenic,
+
+        /// <summary>Oncogenic.</summary>
+        Oncogenic
+    }
+
+    /// <summary>
+    /// Germline pathogenicity of an alteration, the values of OncoKB (oncokb/oncokb <c>Pathogenicity</c>).
+    /// </summary>
+    public enum GermlinePathogenicity
+    {
+        /// <summary>Not assessed, or of unknown significance.</summary>
+        Unknown,
+
+        /// <summary>Variant of unknown significance with a special interpretation.</summary>
+        VusWithSpecialInterpretation,
+
+        /// <summary>Benign.</summary>
+        Benign,
+
+        /// <summary>Likely benign.</summary>
+        LikelyBenign,
+
+        /// <summary>Likely pathogenic.</summary>
+        LikelyPathogenic,
+
+        /// <summary>Pathogenic.</summary>
+        Pathogenic
+    }
 
     /// <summary>A leveled drug and the variant it comes from.</summary>
     /// <param name="Drug">Drug name of the association.</param>
-    /// <param name="Variant">Gene and protein change, separated by a space.</param>
+    /// <param name="Variant">Name of the variant (<see cref="AnnotatedSampleVariant.VariantName"/>).</param>
     public readonly record struct SampleTherapy(string Drug, string Variant);
 
     /// <summary>Actionability of a tumour sample over all its variants.</summary>
@@ -207,7 +271,31 @@ public static partial class OncologyAnalyzer
         int ResistanceVariantCount,
         int DiagnosticVariantCount,
         int PrognosticVariantCount,
-        int VariantCount);
+        int VariantCount)
+    {
+        /// <summary>Oncogenic, likely and predicted oncogenic variants, one entry per input row.</summary>
+        public IReadOnlyList<string> OncogenicVariants { get; init; } = Array.Empty<string>();
+
+        /// <summary>Germline pathogenic and likely pathogenic variants, one entry per input row.</summary>
+        public IReadOnlyList<string> GermlinePathogenicVariants { get; init; } = Array.Empty<string>();
+
+        /// <summary>Variants whose oncogenic effect is resistance, one entry per input row.</summary>
+        public IReadOnlyList<string> ResistanceVariants { get; init; } = Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// Name of a structural variant in the sample lists: "A-B fusion", or "A intragenic deletion" when both breakpoints
+    /// lie in the same gene. Source: oncokb-annotator <c>process_clinical_data</c>.
+    /// </summary>
+    /// <param name="geneA">Gene at the first breakpoint (compared case-sensitively, as in the reference).</param>
+    /// <param name="geneB">Gene at the second breakpoint.</param>
+    /// <exception cref="ArgumentException">A gene is null or blank.</exception>
+    public static string GetStructuralVariantName(string geneA, string geneB)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(geneA);
+        ArgumentException.ThrowIfNullOrWhiteSpace(geneB);
+        return geneA == geneB ? $"{geneA} intragenic deletion" : $"{geneA}-{geneB} fusion";
+    }
 
     /// <summary>
     /// Maps an OncoKB therapeutic level to the FDA level of evidence: 1, 2 and R1 to FDA Level 2; 3A, 3B, 4 and R2 to FDA
@@ -308,10 +396,10 @@ public static partial class OncologyAnalyzer
         AssessImplications(implications, tumorType);
 
     /// <summary>
-    /// Combines the variants of one sample: highest level on each axis, the drugs at each level with their variants, and
-    /// the number of variants on each axis. Source: oncokb-annotator <c>process_clinical_data</c>
+    /// Combines the variants of one sample: highest level on each axis, the drugs at each level with their variants, the
+    /// number of variants on each axis, and the oncogenic, germline pathogenic and resistance variants. Source: oncokb-annotator <c>process_clinical_data</c>
     /// (ClinicalDataAnnotator), where a variant repeated in the input counts once for therapy but once per row for the
-    /// diagnostic, prognostic and total counts.
+    /// diagnostic, prognostic and total counts and for the three lists.
     /// </summary>
     /// <param name="variants">Annotated variants of the sample.</param>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> or an association list is null.</exception>
@@ -327,13 +415,31 @@ public static partial class OncologyAnalyzer
         var prognostic = OncoKbPrognosticLevel.None;
         int diagnosticCount = 0;
         int prognosticCount = 0;
+        var oncogenic = new List<string>();
+        var pathogenic = new List<string>();
+        var resistance = new List<string>();
         int count = 0;
         foreach (var variant in variants)
         {
             var input = variant.Therapeutic.Variant;
             ArgumentNullException.ThrowIfNull(input.Associations);
             count++;
-            string name = $"{input.Gene} {input.ProteinChange}";
+            string name = variant.VariantName ?? $"{input.Gene} {input.ProteinChange}";
+            if (variant.Oncogenicity is Oncogenicity.Oncogenic or Oncogenicity.LikelyOncogenic or Oncogenicity.PredictedOncogenic)
+            {
+                oncogenic.Add(name);
+            }
+
+            if (variant.Oncogenicity == Oncogenicity.Resistance)
+            {
+                resistance.Add(name);
+            }
+
+            if (variant.Pathogenicity is GermlinePathogenicity.Pathogenic or GermlinePathogenicity.LikelyPathogenic)
+            {
+                pathogenic.Add(name);
+            }
+
             foreach (var association in input.Associations.Where(a => CompareLevels(a.Level, OncoKbLevel.None) > 0))
             {
                 associations.Add(association);
@@ -363,7 +469,12 @@ public static partial class OncologyAnalyzer
             resistant.Count,
             diagnosticCount,
             prognosticCount,
-            count);
+            count)
+        {
+            OncogenicVariants = oncogenic,
+            GermlinePathogenicVariants = pathogenic,
+            ResistanceVariants = resistance
+        };
     }
 
     /// <summary>An evidence row with its level in the assessed tumour.</summary>

@@ -17,8 +17,9 @@
 | SF assignment: nearly every array `Unknown` or SF5 | D7Z1 (SF1), D17Z1 (SF3) and others | monomer classes from CC0 consensus monomers |
 | A/B-only reference: SF4 for all-A and SF5 for mixed arrays | DXZ1 (SF3), D22Z1 (SF2) typed all-A | `Unknown` unless the pattern identifies the family |
 | `AlphaSatelliteConsensus`: 62 bp without source | not in the literature | Vissel & Choo 1987, 171 bp |
+| SF6 and older layers in one class, SF01/SF02 as SF5 or SF1/SF2 | chrX p-arm layers, D6Z1 | SF6-SF17 from the published CC BY consensus monomers, SF01/SF02 classes from CHM13 arrays labelled S01/S02; 151/151 annotated slices, 275/280 monomeric slices equal to HumAS-HMMER |
 
-Open: SF7 and older layers are not separated from SF6 (no redistributable labelled source).
+Open: SF18 (Pa, Ta) has no reusable consensus monomer.
 
 ---
 

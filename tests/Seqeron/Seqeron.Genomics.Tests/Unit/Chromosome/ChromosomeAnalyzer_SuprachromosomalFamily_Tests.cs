@@ -96,33 +96,41 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     [Test]
     public void LoadSuprachromosomalFamilyReference_HasEveryMonomerClassWithItsFamilyAndBoxType()
     {
-        // Classes, families and A/B types: McNulty & Sullivan 2018 (PMC6121732); SF6 is A-type (no CENP-B box).
+        // Classes, families and A/B types: McNulty & Sullivan 2018 (PMC6121732); older layers: Logsdon et al. 2024
+        // (PMC11062924), pure A type (Shepelev et al. 2009). SF01 has four classes (J3-J6), SF02 seven (D3-D9).
         var reference = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference();
 
         Assert.That(reference.Select(m => $"{m.Name} {m.Family} {m.BoxType}"), Is.EqualTo(new[]
         {
             "J1 Sf1 A", "J2 Sf1 B", "D2 Sf2 A", "D1 Sf2 B", "W1 Sf3 B", "W2 Sf3 B", "W3 Sf3 B", "W4 Sf3 A", "W5 Sf3 A",
-            "M1 Sf4 A", "R2 Sf5 A", "R1 Sf5 B", "SF6 Sf6OrOlder A"
+            "M1 Sf4 A", "Ga Sf4 A", "R2 Sf5 A", "R1 Sf5 B",
+            "SF01-1 Sf01 A", "SF01-2 Sf01 B", "SF01-3 Sf01 A", "SF01-4 Sf01 B",
+            "SF02-1 Sf02 A", "SF02-2 Sf02 B", "SF02-3 Sf02 B", "SF02-4 Sf02 B", "SF02-5 Sf02 A", "SF02-6 Sf02 A", "SF02-7 Sf02 A",
+            "Ha Sf6 A", "Ka Sf7 A", "Oa Sf8 A", "Na Sf8 A", "Ca Sf9 A", "Ba Sf10 A", "Ja Sf11 A", "Aa Sf12 A", "Ia Sf13 A",
+            "La Sf14 A", "Fa Sf15 A", "Ea Sf16 A", "Qa Sf17 A"
         }));
     }
 
     // The family is the first part of the T2T censat array name (S1.. = SF1); support from
-    // tools/review/oracles/B19/alpha_satellite_oracle.py. The hor_10_4, hor_19_13, hor_4_3, hor_11_5, hor_20_10, D22Z1 and
-    // hor_5_1 arrays were not used to derive the reference monomers.
+    // tools/review/oracles/B19/alpha_satellite_oracle.py. The hor_10_4, hor_19_13, hor_4_3, hor_11_5, hor_20_10, D22Z1,
+    // hor_5_1, hor_22_3 and dhor arrays were not used to derive the reference monomers.
     [TestCase("D7Z1", "Sf1", 1.0)]
     [TestCase("hor_10_4", "Sf1", 1.0)]
     [TestCase("hor_19_13", "Sf1", 1.0)]
-    [TestCase("hor_4_3", "Sf2", 1.0)]
+    [TestCase("hor_4_3", "Sf2", 39.0 / 41)]
     [TestCase("D22Z1", "Sf2", 1.0)]
     [TestCase("D11Z1", "Sf3", 1.0)]
     [TestCase("D17Z1", "Sf3", 42.0 / 48)]
-    [TestCase("DXZ1", "Sf3", 32.0 / 36)]
-    [TestCase("hor_11_5", "Sf3", 27.0 / 29)]
-    [TestCase("DYZ3", "Sf4", 63.0 / 70)]
-    [TestCase("hor_20_10", "Sf4", 35.0 / 37)]
+    [TestCase("DXZ1", "Sf3", 30.0 / 36)]
+    [TestCase("hor_11_5", "Sf3", 26.0 / 29)]
+    [TestCase("DYZ3", "Sf4", 68.0 / 70)]
+    [TestCase("hor_20_10", "Sf4", 1.0)]
     [TestCase("hor_5_1", "Sf5", 1.0)]
-    [TestCase("hor_22_3", "Sf6OrOlder", 1.0)]
-    [TestCase("mon_5_1", "Sf6OrOlder", 17.0 / 18)]
+    [TestCase("hor_22_3", "Sf6", 41.0 / 43)]
+    [TestCase("dhor_6_1", "Sf01", 1.0)]
+    [TestCase("dhor_8_3", "Sf01", 14.0 / 17)]
+    [TestCase("dhor_19_4", "Sf02", 14.0 / 18)]
+    [TestCase("dhor_20_4", "Sf02", 16.0 / 17)]
     public void AssignSuprachromosomalFamily_Chm13Array_ReturnsAnnotatedFamily(string slice, string family, double support)
     {
         var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(AlphaSatelliteSlices.Get(slice));
@@ -132,6 +140,56 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
             Assert.That(result.Family.ToString(), Is.EqualTo(family));
             Assert.That(result.FamilySupport, Is.EqualTo(support).Within(1e-9));
         });
+    }
+
+    // Monomeric layers: the annotation says only "mon"; the family is the one of the HumAS-HMMER SF profiles for every monomer
+    // of the slice (tools/review/oracles/B19/sf_hmm_oracle.py), also the single SF7 monomer of mon_5_1.
+    [TestCase("mon_19_2_sf7", "Sf7", "Ka", 1.0)]
+    [TestCase("mon_16_1_sf8", "Sf8", "Oa,Na", 1.0)]
+    [TestCase("mon_5_1", "Sf8", "Oa,Na,Ka", 17.0 / 18)]
+    [TestCase("mon_10_1_sf9", "Sf9", "Ca", 1.0)]
+    [TestCase("mon_8_6_sf10", "Sf10", "Ba", 1.0)]
+    [TestCase("mon_12_4_sf11", "Sf11", "Ja", 1.0)]
+    [TestCase("mon_X_3_sf12", "Sf12", "Aa", 1.0)]
+    [TestCase("mon_X_1_sf13", "Sf13", "Ia", 1.0)]
+    [TestCase("mon_7_8_sf16", "Sf16", "Ea", 1.0)]
+    public void AssignSuprachromosomalFamily_Chm13MonomericLayer_ReturnsOlderFamily(
+        string slice, string family, string classes, double support)
+    {
+        string array = AlphaSatelliteSlices.Get(slice);
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Family.ToString(), Is.EqualTo(family));
+            Assert.That(result.FamilySupport, Is.EqualTo(support).Within(1e-9));
+            Assert.That(result.MonomersPerUnit, Is.EqualTo(1));
+            Assert.That(ChromosomeAnalyzer.DecomposeAlphaSatellite(array).Select(m => m.Reference.Name).Distinct(),
+                Is.EquivalentTo(classes.Split(',')));
+        });
+    }
+
+    // SF8 is the dimeric layer (H1H2, alternating "in an imperfect manner": Shepelev et al. 2009, Text S1). Class order from
+    // tools/review/oracles/B19/monomer_decomposition.py; the HumAS-HMMER profiles differ in one monomer of each slice.
+    [TestCase("mon_16_1_sf8", "Oa' Oa' Oa' Na' Oa' Na' Na' Oa' Na' Oa' Na' Oa' Na' Oa' Na' Oa' Na'")]
+    [TestCase("mon_5_1", "Oa Na Ka Oa Na Oa Na Oa Na Oa Na Oa Na Oa Na Oa Na Oa")]
+    public void DecomposeAlphaSatellite_Sf8Layer_AlternatesOaAndNa(string slice, string expected)
+    {
+        var monomers = ChromosomeAnalyzer.DecomposeAlphaSatellite(AlphaSatelliteSlices.Get(slice));
+
+        Assert.That(string.Join(" ", monomers.Select(m => m.Reference.Name + (m.IsReverseStrand ? "'" : ""))), Is.EqualTo(expected));
+    }
+
+    // Families without an array in CHM13v2.0 (SF14, SF15, SF17): the published consensus itself.
+    [TestCase("La", "Sf14")]
+    [TestCase("Fa", "Sf15")]
+    [TestCase("Qa", "Sf17")]
+    public void AssignSuprachromosomalFamily_PublishedConsensusArray_ReturnsItsFamily(string name, string family)
+    {
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(AlphaSatelliteSlices.Consensus(name), 5));
+
+        Assert.That(result.Family.ToString(), Is.EqualTo(family));
+        Assert.That(result.BestReferenceName, Is.EqualTo(name));
     }
 
     [Test]

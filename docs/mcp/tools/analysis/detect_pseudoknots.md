@@ -27,7 +27,7 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1849)
+- Source: [RnaSecondaryStructure.cs#L2021](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2021)
 
 ## Input Schema
 
@@ -43,9 +43,9 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | Unknown base pair type: … |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
 
 ## Examples
 
