@@ -169,5 +169,17 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "to_gff3",
         "variant_statistics",
         "variants_to_vcf",
+        "calculate_size_factors",
+        "calculate_tmm_factors",
+        "count_model_wald_test",
+        "count_model_likelihood_ratio_test",
+        "count_model_shrink_fold_changes",
+        "gene_set_enrichment_analysis",
+        "find_alternative_splicing_events",
+        "calculate_event_psi",
+        "test_differential_splicing",
+        "test_differential_splicing_by_rank",
+        "test_differential_splicing_by_likelihood_ratio",
+        "test_isoform_switching",
     };
 }

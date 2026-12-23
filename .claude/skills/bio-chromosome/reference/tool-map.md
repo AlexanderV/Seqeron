@@ -1,4 +1,4 @@
-# bio-chromosome — tool map (all 32)
+# bio-chromosome — tool map (47 curated tools; full index: `_generated/tools.md`)
 
 Server: **chromosome**. Two backing classes: `ChromosomeAnalyzer.*` (cytogenetics / SV / telomere /
 ploidy) and `GenomeAssemblyAnalyzer.*` (assembly QC / contiguity / gaps / completeness).
@@ -16,22 +16,38 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 | `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | Per-bin `logRatio`/`copyNumber`/confidence from depth samples + genome median. | `detect_aneuploidy.md` |
 | `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ expected (2, or `expectedCopyNumbers`) covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
 | `detect_ploidy` | `ChromosomeAnalyzer.DetectPloidy` | Genome-wide `ploidy = round(median/expectedDiploidDepth × 2)`, clamped [1,8]. | `detect_ploidy.md` |
+| `estimate_ploidy_from_segmented_depth` | `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth` | Mean and per-bin copy numbers from segmented depth without a diploid reference depth (Ginkgo). | `estimate_ploidy_from_segmented_depth.md` |
+| `calculate_bin_gc_content` | `ChromosomeAnalyzer.CalculateBinGcContent` | GC fraction of the depth bins → `binGcContent` of `detect_aneuploidy`. | `calculate_bin_gc_content.md` |
 
 ## Centromere / arm / bands / heterochromatin
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | Largest region of the most abundant tandem repeat (monomer 100-200 bp) → centromere `start`/`end` + Levan type. | `analyze_centromere.md` |
+| `find_centromere_candidates` | `ChromosomeAnalyzer.FindCentromereCandidates` | All candidate regions of a genome, ranked by the abundance of their tandem repeat; any species. | `find_centromere_candidates.md` |
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | `p=centromerePos`, `q=len-pos`, `armRatio=q/p`. | `arm_ratio.md` |
 | `classify_chromosome_by_arm_ratio` | `ChromosomeAnalyzer.ClassifyChromosomeByArmRatio` | long/short ratio → Metacentric…Acrocentric/Telocentric. | `classify_chromosome_by_arm_ratio.md` |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | Local vs regional GC windows → gpos100/75/50/25, gneg, acen; numbered from the given centromere. | `predict_g_bands.md` |
 | `find_heterochromatin_regions` | `ChromosomeAnalyzer.FindHeterochromatinRegions` | Satellite and telomere DNA → regions named by repeat family. | `find_heterochromatin_regions.md` |
+
+## Alpha satellite (human centromere repeats)
+
+| Tool | Method ID | Purpose | Doc |
+|---|---|---|---|
+| `detect_alpha_satellite` | `ChromosomeAnalyzer.DetectAlphaSatellite` | Is the sequence alpha satellite? Monomer coverage and identity, AT, CENP-B boxes. | `detect_alpha_satellite.md` |
+| `decompose_alpha_satellite` | `ChromosomeAnalyzer.DecomposeAlphaSatellite` | Array → monomers with strand, closest class consensus and identity. | `decompose_alpha_satellite.md` |
+| `find_cenp_b_boxes` | `ChromosomeAnalyzer.FindCenpBBoxes` | 17-bp CENP-B boxes on both strands. | `find_cenp_b_boxes.md` |
+| `detect_higher_order_repeat` | `ChromosomeAnalyzer.DetectHigherOrderRepeat` | Dominant HOR period of an array. | `detect_higher_order_repeat.md` |
+| `annotate_higher_order_repeats` | `ChromosomeAnalyzer.AnnotateHigherOrderRepeats` | Every HOR of an array, nested and cascading ones included. | `annotate_higher_order_repeats.md` |
+| `find_higher_order_repeat_copies` | `ChromosomeAnalyzer.FindHigherOrderRepeatCopies` | Copies of one HOR and how each differs from the canonical unit. | `find_higher_order_repeat_copies.md` |
+| `assign_suprachromosomal_family` | `ChromosomeAnalyzer.AssignSuprachromosomalFamily` | Family SF1-SF17, SF01, SF02 of an array. | `assign_suprachromosomal_family.md` |
 
 ## Telomere
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `analyze_telomeres` | `ChromosomeAnalyzer.AnalyzeTelomeres` | Scan both ends for TTAGGG/CCCTAA tracts → present? length? critically short? | `analyze_telomeres.md` |
+| `find_interstitial_telomeric_repeats` | `ChromosomeAnalyzer.FindInterstitialTelomericRepeats` | Telomere-repeat arrays away from the ends, both strands. | `find_interstitial_telomeric_repeats.md` |
 | `estimate_telomere_length_from_ts_ratio` | `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio` | qPCR T/S ratio → length via reference scaling. | `estimate_telomere_length_from_ts_ratio.md` |
 | `estimate_cell_divisions_from_telomere_length` | `ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength` | Replicative divisions from telomere shortening. | `estimate_cell_divisions_from_telomere_length.md` |
 
@@ -40,6 +56,10 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_synteny_blocks` | `ChromosomeAnalyzer.FindSyntenyBlocks` | Ortholog pairs → collinear blocks (≥ `minGenes`, `maxGap` Mb) + strand. | `find_synteny_blocks.md` |
+| `find_collinear_blocks` | `ChromosomeAnalyzer.FindCollinearBlocks` | MCScanX blocks between two genomes: score, E-value, gene pairs; gaps counted in genes. | `find_collinear_blocks.md` |
+| `find_collinear_blocks_within_genome` | `ChromosomeAnalyzer.FindCollinearBlocksWithinGenome` | MCScanX blocks inside one genome: duplicated segments. | `find_collinear_blocks_within_genome.md` |
+| `align_collinear_blocks` | `ChromosomeAnalyzer.AlignCollinearBlocks` | All blocks beside every gene → duplication depth. | `align_collinear_blocks.md` |
+| `find_tandem_pairs` | `ChromosomeAnalyzer.FindTandemPairs` | Homologous pairs that are direct neighbours. | `find_tandem_pairs.md` |
 | `detect_rearrangements` | `ChromosomeAnalyzer.DetectRearrangements` | Blocks of all chromosomes → inversion / translocation / duplication / deletion / insertion regions (SyRI model). | `detect_rearrangements.md` |
 | `find_syntenic_blocks_assemblies` | `GenomeAssemblyAnalyzer.FindSyntenicBlocks` | K-mer-anchored collinear blocks between two assemblies (≥ `minBlockSize`), orientation flags. | `find_syntenic_blocks_assemblies.md` |
 

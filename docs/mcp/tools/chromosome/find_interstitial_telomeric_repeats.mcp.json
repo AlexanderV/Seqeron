@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_interstitial_telomeric_repeats",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.FindInterstitialTelomericRepeats",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.InterstitialTelomeres.cs#L43",
+  "description": "Find arrays of the telomere repeat, on either strand, that are not part of the telomeres at the sequence ends (maximal scoring segments of the seqtk telo scores).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "telomereRepeat": {
+        "type": "string",
+        "default": "TTAGGG",
+        "description": "Repeat unit as it reads at the 3' end, A/C/G/T (default TTAGGG).",
+        "minLength": 1
+      },
+      "minRepeats": {
+        "type": "integer",
+        "default": 4,
+        "description": "Minimum number of exact units (default 4).",
+        "minimum": 1
+      },
+      "penalty": {
+        "type": "integer",
+        "default": 1,
+        "description": "Score penalty of a k-mer that is not the repeat (default 1).",
+        "minimum": 1
+      },
+      "variantRepeats": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "default": null,
+        "description": "Variants that count as the repeat, same length and orientation, e.g. TCAGGG (default none)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string"
+            },
+            "repeatCount": {
+              "type": "integer"
+            },
+            "purity": {
+              "type": "number"
+            },
+            "length": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "strand",
+            "repeatCount",
+            "purity",
+            "length"
+          ]
+        },
+        "description": "{ start, end, strand, repeatCount, purity, length }: 0-based, end exclusive; strand is - when the array reads as the reverse complement; repeatCount counts exact units; purity is the fraction of k-mers that belong to the repeat or a variant."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Repeat unit or variant is not A/C/G/T, or the lengths differ"
+    },
+    {
+      "code": 1003,
+      "message": "minRepeats or penalty below 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One array on each strand",
+      "input": {
+        "sequence": "CCCCCCCCCCCCCCCCCCCCTTAGGGTTAGGGTTAGGGTTAGGGCCCCCCCCCCCCCCCCCCCCCCCTAACCCTAACCCTAACCCTAACCCTAAGGGGGGGGGGGGGGGGGGGG"
+      },
+      "output": {
+        "items": [
+          {
+            "start": 20,
+            "end": 44,
+            "strand": "+",
+            "repeatCount": 4,
+            "purity": 1,
+            "length": 24
+          },
+          {
+            "start": 64,
+            "end": 94,
+            "strand": "-",
+            "repeatCount": 5,
+            "purity": 1,
+            "length": 30
+          }
+        ]
+      }
+    }
+  ]
+}

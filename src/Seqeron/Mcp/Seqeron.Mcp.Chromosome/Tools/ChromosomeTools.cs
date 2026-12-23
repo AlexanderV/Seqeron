@@ -11,7 +11,7 @@ namespace Seqeron.Mcp.Chromosome.Tools;
 /// MCP tools for chromosome operations.
 /// </summary>
 [McpServerToolType]
-public class ChromosomeTools
+public partial class ChromosomeTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private ChromosomeTools() { }
