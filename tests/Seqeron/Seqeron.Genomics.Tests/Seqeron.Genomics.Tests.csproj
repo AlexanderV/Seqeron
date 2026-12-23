@@ -432,6 +432,8 @@
     <EmbeddedResource Include="TestData\Mhcflurry\mhc_weights_synthetic_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Mhcflurry\mhc_weights_allele_names_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Mhcflurry\mhc_weights_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\NetCtl\neo_process_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Mhcflurry\neo_process_mhcflurry_oracle.jsonl.gz" />
     <!-- HLA-DB-001 (B29): the SYNTHETIC IPD-IMGT/HLA-format fixtures (release_version.txt, Allelelist.txt, hla_nom*.txt,
          hla.dat, hla_{prot,nuc,gen,prot_pseudo}.fasta, md5checksum.txt; invented ids/names/sequences, no IMGT/HLA data;
          generator tools/review/oracles/B29/hla_db_fixture_oracle.py). Read through Helpers/OracleData by file name. -->
