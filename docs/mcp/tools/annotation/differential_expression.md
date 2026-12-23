@@ -23,7 +23,8 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 |----------|--------------|------|
 | `welch-t` (default) | normalised, linear scale, ≥ 0 | Welch t-test, exact Student t tail (R `t.test`); `pseudocount` in the fold change; p = 1 with fewer than 2 replicates |
 | `moderated-t` | log2 scale | empirical Bayes moderated t-test (Smyth 2004, limma `eBayes`); more power with few replicates |
-| `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, shrunken dispersions, Wald test, Cook's distance outliers, independent filtering |
+| `moderated-t-trend` | log2 scale, for example log2 counts per million | the same with a prior variance that follows the mean expression (limma-trend, Law et al. 2014) |
+| `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, dispersions shrunk towards a parametric or local trend, Wald test, Cook's distance outliers, independent filtering |
 
 ## Core Documentation Reference
 
@@ -36,7 +37,7 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | `expressionData` | array | Yes | Per-gene `{ geneId, group1[], group2[] }` |
 | `foldChangeThreshold` | number | No | Minimum \|log2FC\| for significance (default 1.0) |
 | `pValueThreshold` | number | No | Adjusted-p-value threshold (default 0.05) |
-| `method` | string | No | `welch-t` (default), `moderated-t` or `negative-binomial` |
+| `method` | string | No | `welch-t` (default), `moderated-t`, `moderated-t-trend` or `negative-binomial` |
 | `pseudocount` | number | No | Added to both group means in the fold change of `welch-t` (default 1, ≥ 0) |
 
 ## Output Schema

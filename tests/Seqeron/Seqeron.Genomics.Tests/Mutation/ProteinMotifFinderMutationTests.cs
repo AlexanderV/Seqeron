@@ -25,8 +25,8 @@ public class ProteinMotifFinderMutationTests
     [Test]
     public void ConvertPrositeToRegex_NTerminusInsideBracket_EmitsAnchoredAlternation()
     {
-        // PROSITE '[<G]' = "G at the N-terminus OR any G": (?:^|G).
-        Assert.That(ConvertPrositeToRegex("[<G]"), Is.EqualTo("(?:^|G)"));
+        // PROSITE '[<G]' = "G at the N-terminus OR any G"; ps_scan prositeToRegexp puts the residues first.
+        Assert.That(ConvertPrositeToRegex("[<G]"), Is.EqualTo("(?:G|^)"));
     }
 
     [Test]

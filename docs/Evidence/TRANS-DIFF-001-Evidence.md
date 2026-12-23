@@ -207,3 +207,30 @@ count matrices of 40–60 genes (114 agree to 5e-5 in every p-value; in the othe
 - DESeq2 output: `tools/review/oracles/B19/diff_deseq2_oracle.R`. DESeq2 was only run.
 - Pseudocount: Seurat reference, `FoldChange`, `pseudocount.use = 1`, "added to averaged expression values when calculating logFC"
   (https://satijalab.org/seurat/reference/foldchange). This replaces Assumption 1.
+
+### Local trend, limma-trend and GSEA q-value (2026-12-23)
+
+Programs were run, their GPL/LGPL source was not read; the manual pages, papers and output are the sources.
+
+- **Local trend.** DESeq2 substitutes the local fit when the parametric one fails (`fitType` "local" in the output of the three designs
+  below). Manual page of `estimateDispersions`: a local regression of log dispersion on log mean, weighted by the mean (locfit defaults: quadratic, tricube, nearest-neighbour fraction 0.7). From
+  the output of locfit 1.5-9.8: bandwidth = distance to the ⌊0.7n⌋-th nearest point; fits at the ends of the range and at the
+  midpoints of all cells longer than 0.8 bandwidths (`rbox(cut = 0.8)`); cubic Hermite interpolation; outside the range the global
+  weighted quadratic plus a linear continuation of the difference. Equal to `dispFit` of DESeq2 within 6e-9 for 10, 30 and 100
+  genes. DESeq2 uses genes with a dispersion above 1e-6.
+- **When the parametric fit fails.** 1500 random inputs to `estimateDispersionsFit`: local for a negative coefficient and for more than
+  10 rounds without convergence (seen: at most 10 rounds with a parametric result, at least 13 otherwise).
+
+  | Design | Largest p-value difference before | Now |
+  |--------|------|-----|
+  | 3v3, seed 17 | 0.182 | 0.0023 |
+  | 3v3, seed 52 | 0.412 | 0.0053 |
+  | 8v7, seed 55 | 0.131 | 0.077 (the choice of the trend is not stable in DESeq2 itself, see the algorithm document, §5.4 item 7) |
+
+- **limma-trend.** Law et al. (2014), "limma-trend": "the genewise variances are squeezed towards a global mean-variance trend curve
+  instead towards a constant pooled variance", "we model the trend using a regression spline". The degrees of freedom of the spline
+  (natural, `splines::ns`) were identified by testing 1 to 7 on the output of `fitFDist` for 38 inputs. 40 random data sets of
+  3 to 1000 genes: relative difference of every p-value at most 2e-11 (limma 3.58.1).
+- **GSEA q-value.** Subramanian et al. (2005), Appendix, "Multiple Hypothesis Testing", step 4: "the ratio of the percentage of all
+  (S, π) with NES(S, π) ≥ 0, whose NES(S, π) ≥ NES*, divided by the percentage of observed S with NES(S) ≥ 0, whose NES(S) ≥ NES*, and
+  similarly if NES(S) = NES* ≤ 0". Identical to gseapy 1.3.2 (`gsea_fdr`) on 20 random score tables.

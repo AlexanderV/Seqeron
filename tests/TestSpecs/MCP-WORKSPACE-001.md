@@ -122,8 +122,8 @@ public sealed class ProvenanceLog { public ProvenanceLog(WorkspaceRoot root);
     public static string RenderBlock(IEnumerable<ProvenanceRecord> records); }   // bio-rigor "Provenance" block text
 
 // ---- composition: what a tool author writes ----
-public sealed class Workspace {                                        // DI singleton: Root + Jobs + Provenance + server identity
-    public Workspace(WorkspaceRoot root, string serverName, string serverVersion, JobManager? jobs = null);
+public sealed class WorkspaceContext {                                       // DI singleton: Root + Jobs + Provenance + server identity
+    public WorkspaceContext(WorkspaceRoot root, string serverName, string serverVersion, JobManager? jobs = null);
     public WorkspaceRoot Root { get; }  public JobManager Jobs { get; }  public ProvenanceLog Provenance { get; }
     public ToolCallScope BeginCall(string tool, string toolVersion);
 }
@@ -140,7 +140,7 @@ public sealed class ToolCallScope : IDisposable {
 // ---- wiring and tools (WorkspaceTools registered with .WithTools<WorkspaceTools>()) ----
 public static class WorkspaceServiceCollectionExtensions {
     public static IServiceCollection AddSeqeronWorkspace(this IServiceCollection services, string serverName, string serverVersion); }
-[McpServerToolType] public sealed class WorkspaceTools(Workspace workspace) {
+[McpServerToolType] public sealed class WorkspaceTools(WorkspaceContext workspace) {
     // workspace_info (ReadOnly), workspace_list (ReadOnly), workspace_describe (ReadOnly), workspace_read_text (ReadOnly, capped),
     // workspace_write_text, job_status (ReadOnly), job_list (ReadOnly), job_cancel, provenance_list (ReadOnly), provenance_block (ReadOnly) }
 ```
@@ -314,4 +314,4 @@ Design decisions DEC-1 ... DEC-6 are derived from the sources in Evidence and ar
 
 1. Environment variable name `SEQERON_WORKSPACE_ROOT` and the reserved directory name `.seqeron` are naming decisions of this unit (no external standard); they appear in the server README at U6.
 2. Windows behaviour (case-insensitive containment compare, junctions) cannot be executed in this Linux sandbox; the lexical Windows forms are rejected on every OS and are fully tested here; the rest is a hand-off item for the owner's machine (L4, C3).
-3. B27-B33 tools that accept a handle will call `Workspace.BeginCall` themselves; whether a thin attribute/filter should do it automatically is deferred until at least two real tools exist (keeping this API small).
+3. B27-B33 tools that accept a handle will call `WorkspaceContext.BeginCall` themselves; whether a thin attribute/filter should do it automatically is deferred until at least two real tools exist (keeping this API small).

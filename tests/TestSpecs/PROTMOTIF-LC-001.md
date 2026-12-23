@@ -24,7 +24,8 @@ Details: [PROTMOTIF-LC-001-Evidence.md](../../docs/Evidence/PROTMOTIF-LC-001-Evi
 | Method | Class | Type |
 |--------|-------|------|
 | `FindLowComplexityRegions(string, int, double, double)` | ProteinMotifFinder | canonical |
-| `FindSegments(byte[], int, double, double)` | BlastSeg (Alignment, batch B10) | delegate: the segmentation |
+| `FindLowComplexityRegions(string, SegOptions)` | ProteinMotifFinder | canonical, all settings |
+| `FindSegments(byte[], SegOptions)`, `MaskSequence(byte[], int, int, SegCompatibility)` | BlastSeg (Alignment, batch B10) | delegate: the segmentation; the tblastn subject filter |
 | `ShannonEntropyBits(IReadOnlyList<int>)` | SequenceComplexity (internal) | delegate: the region entropy |
 
 ## 3. Invariants
@@ -62,9 +63,26 @@ Unit tests: `ProteinMotifFinder_FindLowComplexityRegions_Tests.cs`. Regions are 
 | E3 | K1 < 0; K2 < K1 | as 0; as K1 | `s_SegParametersCheck` |
 | E4 | lower-case input | same regions | `genwin.c` |
 
+Options (`low_complexity_seg_oracle.py options`):
+
+| ID | Settings | Expected | Source |
+|----|----------|----------|--------|
+| O1 | defaults; `NcbiSeg` on the prion protein | equal to the parameter overload; M1 regions | `seg.doc`; both programs |
+| O2 | `-m 31`, `-m 36` on the prion protein | (49,134) 3.17, (187,200) 2.26, (236,252) 2.68; (49,134), (187,252) | `ncbi-seg` |
+| O3 | `-m 12`, `-m 13` on Q20 between 12-mers | (12,31); (0,43) | `ncbi-seg` |
+| O4 | `-o` on the prion protein, also with `-m 36` | M1 regions and (187,192) | `ncbi-seg`, `segmasker` list |
+| O5 | trim limit 50 / 100 / 0, 104-residue raw segment | (0,41),(42,103) / (0,58),(59,103) / (0,103) | `segmasker`; `ncbi-seg -t` |
+| O6 | no limit on X; gap in a Q window | (0,11); none for `NcbiSeg` | `ncbi-seg` |
+| O7 | A5C5, 10 1.0 1.0 | (0,9) for `NcbiSeg`, none for `BlastPlus` | both programs |
+| O8 | nested segments, W 7 | (5,38) for `NcbiSeg`, (2,38) else | `ncbi-seg`; `segmasker` list |
+| O9 | two left-trim cases, `BlastPlus` | (0,10) missing | `segmasker` |
+| O10 | `MaskSequence`, `BlastPlus` | 0–10 not masked | `segmasker` 10 1.8 2.1 |
+| E5 | invalid settings | exceptions at the call | contract |
+
 Other suites: `ProteinMotifProperties` (INV-1, 3, 4, 5 on random sequences against an independent window scan; a hit stays a hit at higher K1), `ProteinMotifMetamorphicTests` (prepended flank, higher K1 on isolated runs), `ProteinMotifCombinatorialTests` (3 windows × 3 triggers, exact `segmasker` region), `ProteinLowComplexityFuzzTests`, MCP `FindProteinLowComplexityRegionsTests`.
 
 ## 5. Change History
 
 - **2026-06-14:** first version. It specified the raw window run as the region and the minimum window entropy as its complexity.
 - **2026-12-23 (review 2026-09, B14):** the optimisation stage of SEG is implemented. Regions and complexities are locked to the reference programs. The former expectations (poly-Q 6–37, overlapping regions 0–20 and 20–39, 0.4138 for A11B) described stage 1 only and were replaced.
+- **2026-12-23 (B14, audit WP4):** `SegOptions` added (`-t`, `-m`, `-o`, limit on non-standard residues, exact `segmasker` and `seg` behaviour); O1–O10, E5. Defaults unchanged.

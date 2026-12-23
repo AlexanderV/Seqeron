@@ -94,4 +94,28 @@ public class EstimateAncestryTests
             Assert.That(zero.Items[0].Proportions["B"], Is.EqualTo(0.5).Within(1e-10));
         });
     }
+
+    [Test]
+    public void EstimateAncestry_Bootstrap_ReportsStandardErrorsAndBlockSize()
+    {
+        var individuals = new[] { Ind("IND1", 1, 2, 0, 1, 1, 1) };
+        var panels = new[] { Ref("A", 0.9, 0.8, 0.1, 0.2, 0.5, 0.5), Ref("B", 0.1, 0.2, 0.9, 0.8, 0.5, 0.5) };
+
+        var plain = PopulationTools.EstimateAncestry(individuals, panels);
+        var result = PopulationTools.EstimateAncestry(individuals, panels, bootstrapReplicates: 100, bootstrapBlockSize: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.Items[0].StandardErrors, Is.Null);
+            Assert.That(plain.BlockSize, Is.Null);
+            Assert.That(result.BlockSize, Is.EqualTo(2));
+            Assert.That(result.Items[0].Proportions["A"], Is.EqualTo(plain.Items[0].Proportions["A"]));
+            Assert.That(result.Items[0].StandardErrors!["A"], Is.EqualTo(0.13758211488253502).Within(1e-9));
+            Assert.That(result.Items[0].Bias!["A"], Is.EqualTo(0.012309775179001226).Within(1e-9));
+            Assert.That(() => PopulationTools.EstimateAncestry(individuals, panels, algorithm: "em", bootstrapReplicates: 10,
+                bootstrapBlockSize: 2), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => PopulationTools.EstimateAncestry(individuals, panels, bootstrapReplicates: 10),
+                NUnit.Framework.Throws.ArgumentException);
+        });
+    }
 }

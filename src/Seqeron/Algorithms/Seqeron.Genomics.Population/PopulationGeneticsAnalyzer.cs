@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Population;
 /// <summary>
 /// Provides algorithms for population genetics analysis.
 /// </summary>
-public static class PopulationGeneticsAnalyzer
+public static partial class PopulationGeneticsAnalyzer
 {
     #region Records and Types
 
@@ -271,6 +271,23 @@ public static class PopulationGeneticsAnalyzer
 
         /// <summary>Haplotypes of a block with a smaller estimated frequency are not reported.</summary>
         public double MinHaplotypeFrequency { get; init; } = 0.01;
+
+        /// <summary>
+        /// Per individual (genotype order): whether it is a founder (no parent in the data set). Like PLINK
+        /// <c>--blocks</c> and Haploview, only founders are used — for the MAF filter, the D′ bounds and the
+        /// haplotype frequencies. Null = every individual is a founder.
+        /// </summary>
+        public IReadOnlyList<bool>? Founders { get; init; }
+
+        /// <summary>
+        /// The variants are on the non-pseudoautosomal part of chromosome X: a male is hemizygous, so a
+        /// homozygous call counts as one haplotype (and one allele) and a heterozygous call is treated as missing
+        /// (PLINK and Haploview). Requires <see cref="Males"/>.
+        /// </summary>
+        public bool ChromosomeX { get; init; }
+
+        /// <summary>Per individual (genotype order): true for males. Used only when <see cref="ChromosomeX"/>.</summary>
+        public IReadOnlyList<bool>? Males { get; init; }
     }
 
     /// <summary>
@@ -2494,13 +2511,14 @@ public static class PopulationGeneticsAnalyzer
     /// Estimates the haplotype frequencies from a 3×3 genotype table (row = first locus allele count).
     /// Returns false when either locus is monomorphic or the table is empty.
     /// </summary>
-    private static bool TryEstimateTwoLocus(int[] table, out TwoLocusEstimate estimate)
+    private static bool TryEstimateTwoLocus(int[] table, out TwoLocusEstimate estimate, int[]? hemizygotes = null)
     {
-        // Haplotypes whose phase is certain (every genotype except the double heterozygote).
-        double k11 = 2.0 * table[8] + table[7] + table[5];
-        double k12 = 2.0 * table[6] + table[7] + table[3];
-        double k21 = 2.0 * table[2] + table[5] + table[1];
-        double k22 = 2.0 * table[0] + table[3] + table[1];
+        // Haplotypes whose phase is certain (every genotype except the double heterozygote). A hemizygote
+        // (homozygous code, included in the table) carries one haplotype, not two.
+        double k11 = 2.0 * table[8] + table[7] + table[5] - (hemizygotes?[8] ?? 0);
+        double k12 = 2.0 * table[6] + table[7] + table[3] - (hemizygotes?[6] ?? 0);
+        double k21 = 2.0 * table[2] + table[5] + table[1] - (hemizygotes?[2] ?? 0);
+        double k22 = 2.0 * table[0] + table[3] + table[1] - (hemizygotes?[0] ?? 0);
         double h = table[4];
         double total = k11 + k12 + k21 + k22 + 2 * h;
         double count1 = k11 + k12 + h;
@@ -2583,9 +2601,9 @@ public static class PopulationGeneticsAnalyzer
     /// D′ evaluated on a 0.01 grid with the allele frequencies fixed (Wall &amp; Pritchard 2003; the method of
     /// Haploview and PLINK <c>--blocks</c>). Null when the pair is uninformative (a monomorphic locus).
     /// </summary>
-    private static (int Low, int High)? DPrimeConfidenceBounds(int[] table)
+    private static (int Low, int High)? DPrimeConfidenceBounds(int[] table, int[]? hemizygotes = null)
     {
-        if (!TryEstimateTwoLocus(table, out var e))
+        if (!TryEstimateTwoLocus(table, out var e, hemizygotes))
             return null;
 
         double k11 = e.Known11, k12 = e.Known12, k21 = e.Known21, k22 = e.Known22;
@@ -2662,12 +2680,16 @@ public static class PopulationGeneticsAnalyzer
     /// span ≤ 30 kb), 6 for 4 (low &gt; 0.50) or more.</item>
     /// </list>
     /// The variants must come from one chromosome, with one genotype per individual in the same order.
+    /// Non-founders are ignored (<c>Founders</c>), and on chromosome X males are hemizygous (<c>ChromosomeX</c>,
+    /// <c>Males</c>), as in PLINK 1.9 and Haploview. PLINK additionally drops samples with a missing phenotype
+    /// unless <c>no-pheno-req</c> is given; there is no phenotype here.
     /// </summary>
     /// <param name="variants">Identifier, position and allele counts (0, 1, 2; negative = missing).</param>
     /// <param name="options">Thresholds; defaults when null.</param>
     /// <returns>Non-overlapping blocks ordered by position.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> or a genotype list is null.</exception>
-    /// <exception cref="ArgumentException">Genotype lists of different lengths.</exception>
+    /// <exception cref="ArgumentException">Genotype lists of different lengths, a sample-flag list of another
+    /// length, or <c>ChromosomeX</c> without <c>Males</c>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A genotype greater than 2 or an option out of range.</exception>
     public static IEnumerable<HaplotypeBlock> FindHaplotypeBlocks(
         IEnumerable<(string VariantId, int Position, IReadOnlyList<int> Genotypes)> variants,
@@ -2687,20 +2709,49 @@ public static class PopulationGeneticsAnalyzer
                 ValidateDosage(genotype, nameof(variants));
         }
 
+        if (all.Count == 0)
+            return [];
+
+        // Founders only; on chromosome X a male heterozygote is not a possible genotype.
+        int individuals = all[0].Genotypes.Count;
+        if (options.Founders is { } founderFlags && founderFlags.Count != individuals)
+            throw new ArgumentException("Founders needs one flag per individual.", nameof(options));
+        if (options.ChromosomeX && options.Males?.Count != individuals)
+            throw new ArgumentException("Chromosome X needs one Males flag per individual.", nameof(options));
+
+        var founders = Enumerable.Range(0, individuals).Where(i => options.Founders?[i] ?? true).ToArray();
+        bool[] hemizygous = founders.Select(i => options.ChromosomeX && options.Males![i]).ToArray();
+
         var kept = all
-            .Where(v => MinorAlleleFrequencyOfDosages(v.Genotypes) is var maf
+            .Select(v => (v.VariantId, v.Position, Genotypes: (IReadOnlyList<int>)founders
+                .Select((i, column) => hemizygous[column] && v.Genotypes[i] == 1 ? -1 : v.Genotypes[i])
+                .ToArray()))
+            .Where(v => MinorAlleleFrequencyOfDosages(v.Genotypes, hemizygous) is var maf
                         && maf >= options.MinMaf * (1 - 1e-9))
             .OrderBy(v => v.Position)
             .ToList();
 
-        return BuildHaplotypeBlocks(kept, options);
+        return BuildHaplotypeBlocks(kept, hemizygous, options);
     }
 
-    private static double MinorAlleleFrequencyOfDosages(IReadOnlyList<int> genotypes)
+    private static double MinorAlleleFrequencyOfDosages(IReadOnlyList<int> genotypes, bool[] hemizygous)
     {
-        double maf = CalculateMAF(genotypes);
+        // A hemizygote contributes one allele (its homozygous code 0/2), everyone else the two of its dosage.
+        double maf = Array.IndexOf(hemizygous, true) < 0
+            ? CalculateMAF(genotypes)
+            : CalculateMultiallelicMAF(genotypes.Select((g, i) => AllelesOfDosage(g, hemizygous[i])));
+
         // No called genotype: treat as monomorphic, so only a zero threshold keeps it.
         return double.IsNaN(maf) ? 0 : maf;
+    }
+
+    private static IReadOnlyList<int> AllelesOfDosage(int genotype, bool hemizygous)
+    {
+        if (genotype < 0)
+            return [];
+        if (hemizygous)
+            return [genotype / 2];
+        return [genotype >= 1 ? 1 : 0, genotype == 2 ? 1 : 0];
     }
 
     private static void ValidateBlockOptions(HaplotypeBlockOptions o)
@@ -2717,9 +2768,11 @@ public static class PopulationGeneticsAnalyzer
 
     private static List<HaplotypeBlock> BuildHaplotypeBlocks(
         List<(string VariantId, int Position, IReadOnlyList<int> Genotypes)> kept,
+        bool[] hemizygous,
         HaplotypeBlockOptions options)
     {
         int m = kept.Count;
+        bool anyHemizygous = Array.IndexOf(hemizygous, true) >= 0;
 
         // bounds[i][d − 1]: the pair (i, i + d), for every pair within MaxSpan.
         var bounds = new (int Low, int High)?[m][];
@@ -2731,7 +2784,9 @@ public static class PopulationGeneticsAnalyzer
 
             bounds[i] = new (int, int)?[last - i];
             for (int j = i + 1; j <= last; j++)
-                bounds[i][j - i - 1] = DPrimeConfidenceBounds(GenotypeTable(kept[i].Genotypes, kept[j].Genotypes));
+                bounds[i][j - i - 1] = DPrimeConfidenceBounds(
+                    GenotypeTable(kept[i].Genotypes, kept[j].Genotypes),
+                    anyHemizygous ? GenotypeTable(kept[i].Genotypes, kept[j].Genotypes, hemizygous) : null);
         }
 
         bool Strong((int Low, int High)? b, double lowCut, bool inclusive) =>
@@ -2826,7 +2881,7 @@ public static class PopulationGeneticsAnalyzer
                 End: members[^1].Position,
                 Variants: members.Select(v => v.VariantId).ToList(),
                 Haplotypes: EstimateHaplotypeFrequencies(
-                    members.Select(v => v.Genotypes).ToList(), options.MinHaplotypeFrequency));
+                    members.Select(v => v.Genotypes).ToList(), hemizygous, options.MinHaplotypeFrequency));
         }).ToList();
     }
 
@@ -2838,12 +2893,12 @@ public static class PopulationGeneticsAnalyzer
         _ => 6,
     };
 
-    private static int[] GenotypeTable(IReadOnlyList<int> first, IReadOnlyList<int> second)
+    private static int[] GenotypeTable(IReadOnlyList<int> first, IReadOnlyList<int> second, bool[]? only = null)
     {
         var table = new int[9];
         for (int k = 0; k < first.Count; k++)
         {
-            if (first[k] >= 0 && second[k] >= 0)
+            if (first[k] >= 0 && second[k] >= 0 && (only is null || only[k]))
                 table[3 * first[k] + second[k]]++;
         }
 
@@ -2860,10 +2915,11 @@ public static class PopulationGeneticsAnalyzer
     /// 1995), started from equal frequencies of every haplotype compatible with the data. When the block
     /// has more than <see cref="ExactHaplotypePairLimit"/> compatible pairs, loci are added one at a time and
     /// vanishing haplotypes dropped (progressive insertion, as in haplo.stats). A missing call is compatible
-    /// with any allele pair; an individual without any call in the block is left out.
+    /// with any allele pair; an individual without any call in the block is left out. A hemizygous individual
+    /// carries one haplotype.
     /// </summary>
     private static List<(string Haplotype, double Frequency)> EstimateHaplotypeFrequencies(
-        IReadOnlyList<IReadOnlyList<int>> loci, double minFrequency)
+        IReadOnlyList<IReadOnlyList<int>> loci, bool[] hemizygous, double minFrequency)
     {
         const double PruneBelow = 1e-9;
 
@@ -2874,10 +2930,10 @@ public static class PopulationGeneticsAnalyzer
             return [];
 
         // Identical genotype patterns share one E-step.
-        List<(string Pattern, int Count)> Patterns(int length) => individuals
-            .GroupBy(i => string.Concat(Enumerable.Range(0, length)
-                .Select(l => loci[l][i] < 0 ? '?' : (char)('0' + loci[l][i]))), StringComparer.Ordinal)
-            .Select(g => (g.Key, g.Count()))
+        List<(string Pattern, bool Haploid, int Count)> Patterns(int length) => individuals
+            .GroupBy(i => (Pattern: string.Concat(Enumerable.Range(0, length)
+                .Select(l => loci[l][i] < 0 ? '?' : (char)('0' + loci[l][i]))), Haploid: hemizygous[i]))
+            .Select(g => (g.Key.Pattern, g.Key.Haploid, g.Count()))
             .ToList();
 
         var haplotypes = new List<string> { string.Empty };
@@ -2885,14 +2941,15 @@ public static class PopulationGeneticsAnalyzer
         var full = Patterns(loci.Count);
 
         // A heterozygote has two ordered pairs per locus, a missing call four.
-        bool exact = full.Sum(g => Math.Pow(2, g.Pattern.Count(c => c == '1') + 2 * g.Pattern.Count(c => c == '?')))
+        bool exact = full.Sum(g => Math.Pow(2,
+                         g.Pattern.Count(c => c == '1') + (g.Haploid ? 1 : 2) * g.Pattern.Count(c => c == '?')))
                      <= ExactHaplotypePairLimit;
         if (exact)
         {
             haplotypes = [];
             var index = new Dictionary<string, int>(StringComparer.Ordinal);
             var groups = full
-                .Select(g => (g.Count, Pairs: EnumeratePairs(g.Pattern, haplotypes, index)))
+                .Select(g => (g.Count, Pairs: EnumeratePairs(g.Pattern, g.Haploid, haplotypes, index)))
                 .ToList();
             frequencies = Enumerable.Repeat(1.0 / haplotypes.Count, haplotypes.Count).ToArray();
             RunHaplotypeEm(groups, frequencies);
@@ -2915,7 +2972,7 @@ public static class PopulationGeneticsAnalyzer
                     index[extended[h]] = h;
 
                 var groups = Patterns(length)
-                    .Select(g => (g.Count, Pairs: CompatiblePairs(g.Pattern, extended, index)))
+                    .Select(g => (g.Count, Pairs: CompatiblePairs(g.Pattern, g.Haploid, extended, index)))
                     .ToList();
                 RunHaplotypeEm(groups, f);
 
@@ -2933,7 +2990,10 @@ public static class PopulationGeneticsAnalyzer
             .ToList();
     }
 
-    /// <summary>EM iterations on the haplotype frequencies <paramref name="f"/> (updated in place).</summary>
+    /// <summary>
+    /// EM iterations on the haplotype frequencies <paramref name="f"/> (updated in place). A "pair" with a
+    /// negative second index is the single haplotype of a hemizygous individual.
+    /// </summary>
     private static void RunHaplotypeEm(List<(int Count, List<(int First, int Second)> Pairs)> groups, double[] f)
     {
         const double Tolerance = 1e-10;
@@ -2943,28 +3003,29 @@ public static class PopulationGeneticsAnalyzer
         for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
             Array.Clear(counts);
-            double genotyped = 0;
+            double chromosomes = 0;
             foreach (var (count, pairs) in groups)
             {
                 double total = 0;
                 foreach (var (a, b) in pairs)
-                    total += f[a] * f[b];
+                    total += b < 0 ? f[a] : f[a] * f[b];
                 if (total <= 0)
                     continue;
 
-                genotyped += count;
+                chromosomes += pairs[0].Second < 0 ? count : 2.0 * count;
                 foreach (var (a, b) in pairs)
                 {
-                    double weight = count * f[a] * f[b] / total;
+                    double weight = count * (b < 0 ? f[a] : f[a] * f[b]) / total;
                     counts[a] += weight;
-                    counts[b] += weight;
+                    if (b >= 0)
+                        counts[b] += weight;
                 }
             }
 
             double change = 0;
             for (int h = 0; h < f.Length; h++)
             {
-                double next = counts[h] / (2 * genotyped);
+                double next = counts[h] / chromosomes;
                 change = Math.Max(change, Math.Abs(next - f[h]));
                 f[h] = next;
             }
@@ -2979,7 +3040,7 @@ public static class PopulationGeneticsAnalyzer
     /// <paramref name="haplotypes"/>.
     /// </summary>
     private static List<(int First, int Second)> EnumeratePairs(
-        string genotype, List<string> haplotypes, Dictionary<string, int> index)
+        string genotype, bool haploid, List<string> haplotypes, Dictionary<string, int> index)
     {
         var pairs = new List<(int, int)>();
         var first = new char[genotype.Length];
@@ -3003,6 +3064,12 @@ public static class PopulationGeneticsAnalyzer
             if (locus == genotype.Length)
             {
                 int a = Index();
+                if (haploid)
+                {
+                    pairs.Add((a, -1));
+                    return;
+                }
+
                 (first, second) = (second, first);
                 int b = Index();
                 (first, second) = (second, first);
@@ -3014,7 +3081,8 @@ public static class PopulationGeneticsAnalyzer
             {
                 for (int y = 0; y <= 1; y++)
                 {
-                    if (genotype[locus] != '?' && x + y != genotype[locus] - '0')
+                    // A hemizygote's single haplotype is coded as the homozygous pair x = y.
+                    if ((genotype[locus] != '?' && x + y != genotype[locus] - '0') || (haploid && x != y))
                         continue;
 
                     first[locus] = (char)('0' + x);
@@ -3033,7 +3101,7 @@ public static class PopulationGeneticsAnalyzer
     /// pattern of '0', '1', '2' and '?' (missing).
     /// </summary>
     private static List<(int First, int Second)> CompatiblePairs(
-        string genotype, List<string> haplotypes, Dictionary<string, int> index)
+        string genotype, bool haploid, List<string> haplotypes, Dictionary<string, int> index)
     {
         var pairs = new List<(int, int)>();
         bool complete = !genotype.Contains('?');
@@ -3041,6 +3109,17 @@ public static class PopulationGeneticsAnalyzer
         for (int a = 0; a < haplotypes.Count; a++)
         {
             string first = haplotypes[a];
+            if (haploid)
+            {
+                if (Enumerable.Range(0, genotype.Length)
+                    .All(l => genotype[l] == '?' || genotype[l] - '0' == 2 * (first[l] - '0')))
+                {
+                    pairs.Add((a, -1));
+                }
+
+                continue;
+            }
+
             if (complete)
             {
                 bool possible = true;
@@ -3415,6 +3494,12 @@ public static class PopulationGeneticsAnalyzer
             _remaining = chromosomes.Count;
         }
 
+        /// <summary>Sizes of the haplotype classes after the last step (one class holding everyone before the first).</summary>
+        public IReadOnlyList<int> Sizes => _sizes;
+
+        /// <summary>Class of the chromosome at <paramref name="index"/> (position in the chromosome list), -1 if removed.</summary>
+        public int ClassOf(int index) => _classOf[index];
+
         public double Step(int marker)
         {
             var refined = new Dictionary<(int Class, char Allele), int>();
@@ -3538,6 +3623,11 @@ public static class PopulationGeneticsAnalyzer
         /// <c>max_gap</c>). null = off.</summary>
         public double? MaxGap { get; init; } = 200000;
 
+        /// <summary>The integration stops once a marker at least this far (position units) from the core has been
+        /// integrated, without requiring EHH to have decayed (selscan <c>--max-extend</c>, default 1,000,000 there;
+        /// the iHH is kept, not NaN). null = no limit (Voight, scikit-allel).</summary>
+        public double? MaxExtend { get; init; }
+
         /// <summary>How a missing allele in a haplotype enters EHH (default scikit-allel: sharing continues;
         /// rehh: the chromosome is removed). Without missing alleles the two agree.</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
@@ -3594,10 +3684,11 @@ public static class PopulationGeneticsAnalyzer
         if (coreIndex < 0 || coreIndex >= positions.Count)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
         if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
-            || options.GapScale is <= 0 || options.MaxGap is <= 0
+            || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
             || (options.GapScale.HasValue && double.IsNaN(options.GapScale.Value))
-            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value)))
-            throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap limits positive.");
+            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value))
+            || (options.MaxExtend.HasValue && double.IsNaN(options.MaxExtend.Value)))
+            throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap and extension limits positive.");
         if (options.MissingAlleles is null || options.MissingAlleles.Contains('0') || options.MissingAlleles.Contains('1'))
             throw new ArgumentOutOfRangeException(nameof(options), "MissingAlleles must be a string without '0' and '1'.");
         ValidateMissingHandling(options.MissingData);
@@ -3807,7 +3898,25 @@ public static class PopulationGeneticsAnalyzer
             coreIndex, positions.Count, step);
 
         // At the core itself every core-carrying chromosome is identical, so EHH = 1.
-        double previousEhh = 1;
+        return IntegrateWithStepper(stepper, 1, positions, map, coreIndex, step, options);
+    }
+
+    /// <summary>
+    /// Trapezoid integration of the EHH curve produced by <paramref name="stepper"/> from the core outwards
+    /// (stops at the first marker with EHH ≤ <see cref="IhsOptions.MinEhh"/>; gap rules of <paramref name="options"/>).
+    /// <paramref name="startEhh"/> is the EHH at the core (1 for core-carrying chromosomes, the site homozygosity
+    /// for the whole sample as in XP-EHH).
+    /// </summary>
+    private static double IntegrateWithStepper(
+        IEhhStepper stepper,
+        double startEhh,
+        IReadOnlyList<int> positions,
+        IReadOnlyList<double> map,
+        int coreIndex,
+        int step,
+        IhsOptions options)
+    {
+        double previousEhh = startEhh;
         double area = 0;
         int previous = coreIndex;
 
@@ -3828,6 +3937,10 @@ public static class PopulationGeneticsAnalyzer
 
             // Stop at the first marker where EHH has fallen to the cutoff (that trapezoid is included).
             if (ehh <= options.MinEhh)
+                return area;
+
+            // selscan --max-extend: stop at the first integrated marker at least MaxExtend from the core.
+            if (options.MaxExtend.HasValue && Math.Abs((double)positions[marker] - positions[coreIndex]) >= options.MaxExtend.Value)
                 return area;
 
             previousEhh = ehh;
@@ -4107,7 +4220,8 @@ public static class PopulationGeneticsAnalyzer
         int[] informative,
         List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
         double[] q,
-        double logLik)
+        double logLik,
+        double lowerBound = 0)
     {
         int k = q.Length;
         var gradient = new double[k];
@@ -4135,7 +4249,7 @@ public static class PopulationGeneticsAnalyzer
             }
         }
 
-        double[] target = MaximizeQuadraticOnSimplex(gradient, information, q);
+        double[] target = MaximizeQuadraticOnSimplex(gradient, information, q, lowerBound);
 
         var trial = new double[k];
         for (double step = 1.0; step > 1e-12; step /= 2)
@@ -4150,9 +4264,10 @@ public static class PopulationGeneticsAnalyzer
         return (q, logLik);
     }
 
-    // Primal active-set method for: maximize g·(x−q) − ½ (x−q)ᵀ M (x−q) with Σx = 1, x ≥ 0,
+    // Primal active-set method for: maximize g·(x−q) − ½ (x−q)ᵀ M (x−q) with Σx = 1, x ≥ lowerBound,
     // M positive semi-definite, started at the feasible point q.
-    private static double[] MaximizeQuadraticOnSimplex(double[] gradient, double[,] information, double[] q)
+    private static double[] MaximizeQuadraticOnSimplex(
+        double[] gradient, double[,] information, double[] q, double lowerBound = 0)
     {
         int k = q.Length;
         var x = (double[])q.Clone();
@@ -4160,7 +4275,7 @@ public static class PopulationGeneticsAnalyzer
         double trace = 0;
         for (int i = 0; i < k; i++)
         {
-            free[i] = x[i] > 0;
+            free[i] = x[i] > lowerBound;
             trace += information[i, i];
         }
 
@@ -4210,18 +4325,18 @@ public static class PopulationGeneticsAnalyzer
             for (int i = 0; i < n; i++)
             {
                 double p = solution[i];
-                if (p < 0 && x[index[i]] < -p * alpha)
+                if (p < 0 && x[index[i]] - lowerBound < -p * alpha)
                 {
-                    alpha = x[index[i]] / -p;
+                    alpha = (x[index[i]] - lowerBound) / -p;
                     blocking = index[i];
                 }
             }
 
             for (int i = 0; i < n; i++)
-                x[index[i]] = Math.Max(0, x[index[i]] + alpha * solution[i]);
+                x[index[i]] = Math.Max(lowerBound, x[index[i]] + alpha * solution[i]);
             if (blocking >= 0)
             {
-                x[blocking] = 0;
+                x[blocking] = lowerBound;
                 free[blocking] = false;
                 continue;
             }

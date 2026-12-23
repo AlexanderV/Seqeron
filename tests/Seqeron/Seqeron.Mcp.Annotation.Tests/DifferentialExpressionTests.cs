@@ -104,6 +104,11 @@ public class DifferentialExpressionTests
         Assert.That(moderated.Select(r => r.GeneId), Is.EqualTo(new[] { "g1", "g2", "g3" }), "sorted by p-value");
         Assert.That(moderated[0].PValue, Is.EqualTo(0.003253980077500919).Within(1e-12));
 
+        // Three genes: limma eBayes(trend = TRUE) puts a line through the log variances (1, 1.21, 0.81) over the means.
+        var trend = AnnotationTools.DifferentialExpression(log2, method: "moderated-t-trend").Results;
+        Assert.That(trend[0].GeneId, Is.EqualTo("g1"));
+        Assert.That(trend[0].PValue, Is.EqualTo(0.00563948597927908).Within(1e-10));
+
         var counts = Enumerable.Range(0, 20)
             .Select(i => new DiffExprInputDto($"c{i}", [50 + i, 60 - i, 55], [52, 58 - i, 50 + i])).ToList();
         counts.Add(new DiffExprInputDto("up", [50, 55, 60], [500, 550, 600]));

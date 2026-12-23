@@ -251,7 +251,7 @@ public class FileIoMetamorphicTests
 
     #region PARSE-BED-001 — Helpers
 
-    private static (string Chrom, int Start, int End, string? Name, int? Score, char? Strand) Bed6(BedParser.BedRecord r)
+    private static (string Chrom, long Start, long End, string? Name, int? Score, char? Strand) Bed6(BedParser.BedRecord r)
         => (r.Chrom, r.ChromStart, r.ChromEnd, r.Name, r.Score, r.Strand);
 
     private static string WriteBed(IEnumerable<BedParser.BedRecord> records, BedParser.BedFormat format = BedParser.BedFormat.BED6)

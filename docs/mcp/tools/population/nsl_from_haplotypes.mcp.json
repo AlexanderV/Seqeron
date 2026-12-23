@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "nsl_from_haplotypes",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateNsl",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Number of segregating sites by length (nSL; Ferrer-Admetlla et al. 2014) at a focal SNP from phased haplotype strings, as scikit-allel nsl: SL = mean number of consecutive SNPs shared by pairs of chromosomes carrying a core allele (no EHH cutoff or gap handling; the core counts once per direction); score = ln(SL_derived / SL_ancestral), the opposite sign to iHS. Missing alleles ('.' and '?' by default) keep a pair sharing. Null when fewer than two chromosomes carry an allele or the MAF filter rejects the SNP.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "coreIndex": {
+        "type": "integer"
+      },
+      "minMaf": {
+        "type": "number",
+        "default": 0.05
+      },
+      "missingAlleles": {
+        "type": "string",
+        "default": ".?"
+      }
+    },
+    "required": [
+      "haplotypes",
+      "coreIndex"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "unstandardizedNsl": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "slAncestral": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "slDerived": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "derivedAlleleFrequency": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "unstandardizedNsl",
+      "slAncestral",
+      "slDerived",
+      "derivedAlleleFrequency"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Haplotype lengths differ; core allele not 0/1/missing; core monomorphic; coreIndex or minMaf out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twelve haplotypes, marker 1",
+      "input": {
+        "haplotypes": [
+          "111111000001100111",
+          "111110000001110111",
+          "110110100000101010",
+          "111110100000101010",
+          "111111000001110111",
+          "100011000000011010",
+          "111100000001110101",
+          "111100110000111010",
+          "100011000000011010",
+          "111110100000001010",
+          "111111000001110111",
+          "100011100000011010"
+        ],
+        "coreIndex": 1,
+        "minMaf": 0
+      },
+      "expectedOutput": {
+        "summary": "{ \"unstandardizedNsl\": -0.5923424814379799, ... }"
+      }
+    }
+  ]
+}

@@ -18,7 +18,7 @@ Runs `fst` (estimator `wright`, default, or `hudson`) on every population pair a
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L952](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema

@@ -2931,7 +2931,13 @@ public class OncologyCombinatorialTests
         for (int i = 1; i < profile.Count; i++)
             if (profile[i] != profile[i - 1]) oscillations++;
         int distinct = profile.Distinct().Count();
-        int oscillatingSegments = oscillations > 0 ? oscillations + 1 : 0;
+        // Longest run of contiguous segments alternating between two states (Cortés-Ciriano 2020); the profiles have no equal
+        // neighbours except the constant one, so it is the longest window with exactly two distinct values.
+        int oscillatingSegments = 0;
+        for (int from = 0; from < profile.Count; from++)
+            for (int length = 2; from + length <= profile.Count; length++)
+                if (profile.Skip(from).Take(length).Distinct().Count() == 2)
+                    oscillatingSegments = Math.Max(oscillatingSegments, length);
         bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && svBurden >= 6;
         var expectedConfidence = oscillatingSegments >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
             : oscillatingSegments >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low

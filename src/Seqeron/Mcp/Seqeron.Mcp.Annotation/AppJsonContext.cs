@@ -121,6 +121,10 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(AccessibilitySignalDto))]
 [JsonSerializable(typeof(AccessibilityRegionDto))]
 [JsonSerializable(typeof(ImprintedGeneInputDto))]
+[JsonSerializable(typeof(GeneIntervalInputDto))]
+[JsonSerializable(typeof(IReadOnlyList<GeneIntervalInputDto>))]
+[JsonSerializable(typeof(List<GeneIntervalInputDto>))]
+[JsonSerializable(typeof(GeneIntervalInputDto[]))]
 [JsonSerializable(typeof(ImprintedGeneDto))]
 // EpigeneticsAnalyzer — input collections
 [JsonSerializable(typeof(IReadOnlyList<int>))]
