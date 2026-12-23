@@ -55,7 +55,9 @@ segmentation of already computed scores (`maxGap`, `minLength`).
   `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
 - `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`).
 - `ClassifyVariant`, `ParseVcfVariant`, `FormatAsVcfInfo` (VCF 4.3 percent-encoding).
-- `PredictTfBindingChange`: best IUPAC consensus match fraction over both strands, reference vs alternate.
+- `PredictTfBindingChange`: best PWM log-odds score (bits) over the windows of both strands covering the SNV,
+  reference vs alternate, scored by `MotifFinder.CalculatePwmScores` (motifbreakR `method="log"`; checked against
+  Biopython).
 - `AnnotateRegulatoryElements`: interval overlap.
 
 ## 4. Deviations and limitations

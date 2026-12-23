@@ -2755,7 +2755,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.PredictTfBindingChange",
     "docPath": "docs/mcp/tools/annotation/predict_tf_binding_change.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1316"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "predict_variant_effect",
