@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **69 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **85 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (69)
+## Tools (85)
 
 | Tool | Description |
 |------|-------------|
@@ -88,3 +88,19 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `show_aligns` | MUMmer 4.0.1 show-aligns: |
 | `show_coords` | MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemblies / promer_align_assemblies through format_delta / the delta field): |
 | `show_snps_assemblies` | MUMmer 4 show-snps of the nucmer alignments of a query assembly to a reference: |
+| `show_tiling` | MUMmer 4.0.1 show-tiling of nucmer alignments: tiling path of the query contigs along each reference. |
+| `estimate_ploidy_from_segmented_depth` | Estimate ploidy and integer copy numbers from a read-depth profile without a diploid reference depth. |
+| `calculate_bin_gc_content` | GC fraction of consecutive bins of a chromosome. |
+| `find_interstitial_telomeric_repeats` | Find telomeric repeat arrays away from the chromosome ends. |
+| `find_centromere_candidates` | Rank candidate centromeric regions of a genome by the abundance of their tandem repeat. |
+| `detect_alpha_satellite` | Test whether a sequence is human alpha satellite. |
+| `find_cenp_b_boxes` | Find CENP-B boxes on both strands. |
+| `decompose_alpha_satellite` | Split an alpha-satellite array into monomers and name the closest reference of each. |
+| `detect_higher_order_repeat` | Dominant higher-order repeat (HOR) of an alpha-satellite array. |
+| `annotate_higher_order_repeats` | Find every higher-order repeat (HOR) of an alpha-satellite array. |
+| `find_higher_order_repeat_copies` | Split an array into the copies of a higher-order repeat and show the variants. |
+| `assign_suprachromosomal_family` | Assign the suprachromosomal family of an alpha-satellite array. |
+| `find_collinear_blocks` | MCScanX collinear blocks between two genomes. |
+| `find_collinear_blocks_within_genome` | MCScanX collinear blocks within one genome (duplicated segments). |
+| `align_collinear_blocks` | Multiple alignment of collinear blocks against every chromosome. |
+| `find_tandem_pairs` | Homologous gene pairs that are direct neighbours on a chromosome. |

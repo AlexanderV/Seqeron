@@ -431,5 +431,44 @@ Numbers: 9 000 random cases (0-8999), 34 074 134 compared values, no difference:
 Iteration order: equal to the C++ program for 1, 13, 14, 29, 30, 1 000 and 100 000 elements with random and with small keys.
 
 - Limits of the oracle: it uses alignments that lie on their contig (beyond it Arriba reads outside of the coverage) and at most one record per exon, transcript identifier and gene (`std::sort` leaves the order of equal exons open). Arriba shrinks only one of several genes when it drops one of its six erroneous GENCODE transcripts; in GENCODE each belongs to one gene.
-- Not ported and not executed: `read_chimeric_alignments` (BAM). `Seqeron.Genomics.IO` has a reader for SAM text (`SequenceIO.Sam.cs`) and none for BAM or CRAM.
+- `read_chimeric_alignments` follows in WP18.
 - Provenance: `TestData/Oncology/{run17.sh,harness17.cpp,select17.py}`; `run_arriba_oracles.sh <arriba> <work> find_fusions` writes the stored file again (identical).
+
+## Audit round 2, WP18 (F91-F92)
+
+Sources opened (clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/arriba.cpp`, `options.{cpp,hpp}`, `read_chimeric_alignments.cpp`, `common.{cpp,hpp}`, `assembly.cpp`, `annotation.{cpp,t.hpp}`, `read_stats.cpp`, `filter_long_gap.cpp`, `filter_intragenic_both_exonic.cpp`, `Makefile`; htslib 1.22.1 `sam.c` (`sam_parse1`, `bam_endpos`), `htslib/sam.h`.
+
+- **F91 (A2-1, from SAM records to chimeric alignments):** `ReadArribaChimericAlignments` ports `read_chimeric_alignments` with `extract_read_through_alignment`, `is_tandem_duplication`, `clipped_sequence_is_adapter`, `is_clipped_at_correct_end`, `is_pristine_alignment`, `add_chimeric_alignment`, `disjoin_split_read_segments`, `remove_malformed_alignments` and `is_interesting_contig`.
+  It takes the records of `SequenceIO.ReadSam`; the reader has every field that is needed, nothing was added to it. BAM and CRAM have to be converted to SAM text.
+- **F92 (A2-1, the whole run):** `RunArriba` runs every stage in the order of `main()` with the options and defaults of `options.cpp`. Before, a caller had to know the order, the values that are passed from stage to stage and the counts of all reads.
+- Behaviour of the original that looks unintended (table in section 5.5 of the algorithm document) was executed, not only read: single-end fragments of a separate `Chimeric.out.sam` are all discarded by the second check (the oracle contains such cases); `make_annotation_index` crashed (SIGSEGV) on an input with fewer genes than contigs, so the generator makes more genes than contigs.
+
+Numbers: 6 001 cases (0-5999 and the worked example 1000000), 33 204 303 compared values, no difference. In the first 3 001 of them Arriba ends with one of its errors 97 times (29 missing contig sequences, 27 without normal reads, 41 without chimeric reads); the other 2 904 contain 172 196 events, 5 749 of them not discarded; 183 cases have a
+measured fragment length, 131 / 139 are detected as stranded / reversely stranded. Every filter that discards events is the final filter of some event; the rarest are `long_gap` (5) and `marginal_read_through` (3). Contig patterns: 22 named cases and 100 000 random ones (26 616 matches), equal to the original function.
+Speed: 2 000 000 records (260 MB of SAM text) are read and turned into fragments in 12.7 s, 5.4 s of it by `SequenceIO.ReadSam`; the stages take 0.6 s for 14 931 events.
+
+- Limits of the oracle: reads lie on their contigs; there are more genes than contigs (see above); pairs that are flagged as proper and have their mates on two contigs follow in WP19. Input that Arriba reads with undefined behaviour is not compared (table in section 5.5 of the algorithm document).
+- Not executed: Arriba on BAM or CRAM files and on real sequencing data. The rows of `fusions.tsv` with tags and protein domains follow in WP19.
+- Provenance: `TestData/Oncology/{run18.sh,harness18.cpp,select18.py}`, htslib 1.22.1, hat-trie 0.6.0 (the versions of Arriba's `Makefile`). The addresses of genes ascend as in `find_fusions` (WP17). `run_arriba_oracles.sh <arriba> <work> pipeline` writes the stored file again (identical).
+
+## Audit round 2, WP19 (F93-F96)
+
+Sources opened (clone of `suhrig/arriba` v2.5.1 `02bfd7d`): `source/output_fusions.cpp`, `annotate_tags.cpp`, `annotate_protein_domains.cpp`, `arriba.cpp`, `read_chimeric_alignments.cpp`, `common.hpp`, `assembly.{cpp,hpp}`, `filter_blacklisted_ranges.cpp`.
+
+- **F93 (A2-8, the output files):** the library returned events; the columns that Arriba makes only when it writes (`fusion_transcript`, `peptide_sequence`, `reading_frame`, isoforms, `type`, names of intergenic breakpoints, tags, domains, filters with their numbers of reads) and the order of the lines were missing. Ported: `pileup_chimeric_alignments`,
+  `get_sequence_from_pileup`, `get_fusion_transcript_sequence`, `sort_fusions_by_support`, `sort_fusions_by_rank_of_best`, `gene_to_name`, `get_fusion_type`, `get_fusion_strand`, `get_transcripts`, `fill_gaps_in_fusion_transcript_sequence`, `write_fusions_to_file`, `load_tags`, `annotate_tags`, `get_reading_frame`, `translate_reference_protein`.
+- **F94 (site of genes that share a transcript identifier):** `ResolveFusionTranscripts` counted the exons of all genes that use the identifier. Executed: gene D has the exons 561-580 and 741-760 of transcript TC, gene C the exon 601-700 with a CDS and the same identifier; breakpoint 680 in D is `intron`, 750 is `exon`; the C# code said `CDS` and `3'UTR`. `get_fusion_site` tests `(**exon).gene == gene` and
+  `gene->is_protein_coding`.
+- **F95 (unknown bases in the peptide):** `ResolveFusionTranscripts` left out bases that the reference has as `N`, so the reading frame was shifted behind them. Arriba replaces them by `?` at the end of `get_fusion_transcript_sequence`, and `get_fusion_peptide_sequence` translates codons with a `?` (`?`, or the residue when the base does not matter). Executed (`harness13.cpp`): `MQYG??PYCM|KS?NTQSCGFGDLKPIDC`,
+  in-frame; before: `MQYGlsllh|eifNTQSCGFGDLKPIDC`. For breakpoint 680 of gene C (`MQYG??PYCM|ialn*`, out-of-frame) the shift even made the fusion in-frame (`MQYGlsllh|dCP*`).
+- **F96 (A2-45, proper pairs on two contigs, one of them viral):** no defect. The cases from 2000000 on contain such pairs; `mapped_viral_reads_by_contig` is equal in all of them. Without the count for the other mate the numbers differ in most of the stored cases (one of the changes in the TestSpec).
+- Differences between the output table and existing functions, not changed: (1) `ClassifyFusionPeptide` returns `Unknown` for a peptide without junction, where `is_in_frame` reads behind the end of the string; the table reproduces the result. (2) `GetRetainedProteinDomains` derives the direction of transcription from the
+  side of the breakpoint, `annotate_retained_protein_domains` from the predicted strand; the two differ when the transcript start is ambiguous, and the table uses the predicted strand.
+
+Numbers: 1 800 generated inputs (cases 0-599, 2000000-2000399, 2001000-2001399, 2002000-2002399), 8 113 801 compared values, of these 97 992 lines and line counts of `fusions.tsv` and `fusions.discarded.tsv`: no difference. 18 inputs end with `std::out_of_range` in the original and `ArgumentException` here: a read of an event is a primary alignment with hard-clipped bases,
+whose CIGAR string is longer than its bases. `get_fusion_type`: 3 072 combinations of its inputs (`from18 types`), equal; the types `deletion/5'-5'` and `deletion/3'-3'` occur only there, because they need breakpoints 400 kb apart.
+
+- Order of the isoforms: the unmodified program visits them in the order of their addresses. It wrote another isoform than the variant ordered by transcript id in 23 of the 600 cases from 0 on and in 45 of the 1 200 cases of the other ranges. All comparisons above are with the ordered variant; the stored cases are those in which both write the same.
+- One comparison of iterators of two different lists in `get_fusion_transcript_sequence` (`read != split_read2_list.end()` while `read` is in `split_read1_list`) ends the loop at once when one list lies directly behind the other in memory. That cannot happen with `malloc`, whose blocks have a header, but did with the allocator of the harness; it now leaves a gap.
+- Not executed: Arriba on real sequencing data. Open in the original itself: the order of events that are equal for the sort when there are more than 16 of them (`std::sort`); no difference came from it.
+- Provenance: `TestData/Oncology/{run18.sh,harness18.cpp,select19.py}`; `run_arriba_oracles.sh <arriba> <work> output` writes the stored file again (run 2026-12-23: identical text; `pipeline` and `transcripts` also, after the changes of their harnesses).

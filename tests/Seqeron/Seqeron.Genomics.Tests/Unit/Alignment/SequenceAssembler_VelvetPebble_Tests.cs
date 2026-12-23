@@ -32,8 +32,8 @@ public class SequenceAssembler_VelvetPebble_Tests
     private static IReadOnlyList<string> RunFaithful(JsonElement row) =>
         ResolveRepeatsWithLibraries(Reads(row), Libraries(row), row.GetProperty("k").GetInt32(), Num(row.GetProperty("expCov")),
             row.GetProperty("minPair").GetInt32(), row.GetProperty("frac").GetDouble(), 0, row.GetProperty("single").GetBoolean(), row.GetProperty("jumps").GetBoolean(),
-            row.GetProperty("clean").GetBoolean(), row.GetProperty("cutoff").GetDouble(), row.GetProperty("local").GetBoolean(), velvetGraph: true,
-            autoCoverageCutoff: row.GetProperty("auto").GetBoolean());
+            row.GetProperty("clean").GetBoolean(), row.GetProperty("auto").GetBoolean() && row.GetProperty("cutoff").GetDouble() == 0 ? null : row.GetProperty("cutoff").GetDouble(), row.GetProperty("local").GetBoolean(),
+            autoCoverageCutoff: row.GetProperty("auto").GetBoolean(), coverageMask: 0); // the transcription writes upper case only
 
     [Test]
     public void FaithfulPebble_ContigsMatchTheCTranscription_AllCases()

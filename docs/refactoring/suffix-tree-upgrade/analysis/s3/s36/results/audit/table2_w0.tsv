@@ -1,0 +1,35 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+F11	the offset in the record is the offset plus the start of the record	FastaReader.cs	killed	1	yes	ARecordThatHoldsTheSeparator_IsRefusedByName	81
+I03	the file source never gives its collection	IndexInputs.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+21)	58
+C06	a collection of no document is accepted	CollectionSection.cs	SURVIVED	2	-		109
+C08	a codec above the version is the only one refused	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	66
+C10	a space is a valid separator letter in the entry	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	66
+C12	a section without a CRC is accepted	CollectionSection.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+21)	48
+C14	a payload of a later version is accepted	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	75
+C16	a payload letter above the entry letter is the only one refused	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	70
+C18	DOCMAP may list fewer documents than the section	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	69
+C20	two sections of kind 16 are not refused	CollectionSection.cs	BUILD-FAIL	-	-	S1125	24
+C22	one document whose text holds the letter is accepted	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	67
+C24	the last document is not checked	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheStructureLevel;PythonParser_AgreesWithTheReader	67
+C26	a last document that starts at the end of the text is refused	CollectionSection.cs	killed	1	yes	Generated120Collections_RoundTrip;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader (+4)	60
+C28	fewer separators than documents - 1 are accepted	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	73
+C30	the symbol counts are never used (the text is always scanned)	CollectionSection.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheStructureLevel;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	70
+C32	the scan counts the wrong symbol	CollectionSection.cs	killed	1	no	TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	67
+D01	a legacy container is given a separator	DocumentMap.cs	BUILD-FAIL	-	-	S1481	23
+D03	the document index equal to the count is accepted	DocumentMap.cs	killed	1	yes	ADocumentIndexOutOfRange_IsRefusedByName;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle (+2)	65
+D05	the last document is taken for an inner one	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel (+10)	54
+D07	the separator is never taken off a length	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt;ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel (+8)	50
+D09	the position equal to the length of the text is accepted	DocumentMap.cs	killed	1	yes	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionBeyondN_AndANegativeOne_AreRefusedByName;DocumentOfAndPositionOf_EqualTheOracle (+2)	57
+D11	the search ends at one candidate too late	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter_TheSeparator_TheFirstLetterOfTheNext (+6)	51
+D13	a separator position belongs to the document it ends	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;APositionAtEachBorder_IsTheLastLetter_TheSeparator_TheFirstLetterOfTheNext (+4)	53
+D15	the offset equal to the length is accepted	DocumentMap.cs	killed	1	yes	AnEmptyDocument_OwnsNoPosition_First_Middle_Last;AnOffsetEqualToTheLength_IsRefusedByName_AndSoIsAnyOffsetOutsideTheDocument;DocumentOfAndPositionOf_EqualTheOracle (+2)	56
+D17	an empty document is refused as damage	DocumentMap.cs	killed	1	yes	ATableThatRecordsAZeroLength_IsAccepted_ByTheStructureLevel;PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last (+4)	54
+D19	a position that has no document gives offset 0	DocumentMap.cs	killed	1	yes	Generated120Collections_RoundTrip;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle (+2)	56
+D21	the registration of Of is dropped	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	21
+R02	a member of the map does not register with the reader gate (occurrence 2)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	25
+R04	a member of the map does not register with the reader gate (occurrence 4)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	19
+R06	a member of the map does not register with the reader gate (occurrence 6)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	19
+R08	a member of the map does not register with the reader gate (occurrence 8)	DocumentMap.cs	BUILD-FAIL	-	-	IDE0055	25
+D23	Start is the length	DocumentMap.cs	killed	1	yes	PythonParser_AgreesWithTheReader;AnEmptyDocument_OwnsNoPosition_First_Middle_Last;DocumentOfAndPositionOf_EqualTheOracle (+4)	66
+S01	the Sections level does not look at the COLLECTION entry	SesaVerifier.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel;TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	75
+S03	the Structure level does not verify the collection	SesaVerifier.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheStructureLevel;PythonParser_AgreesWithTheReader;TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections	72

@@ -11,7 +11,7 @@ namespace Seqeron.Mcp.Chromosome.Tools;
 /// MCP tools for chromosome operations.
 /// </summary>
 [McpServerToolType]
-public class ChromosomeTools
+public partial class ChromosomeTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private ChromosomeTools() { }
@@ -1228,6 +1228,37 @@ public class ChromosomeTools
             new Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions(hmmerFilters, f1, f2, f3, biasFilter));
     }
 
+    [McpServerTool(Name = "assess_busco_proteins_completeness", Title = "Assembly — BUSCO protein mode (busco -m proteins)", ReadOnly = true)]
+    [Description("BUSCO protein-mode completeness (busco -m proteins): every lineage profile HMM is searched against the given proteins with the hmmsearch-parity pipeline (filter cascade, null2, degenerate residues X/B/Z/J/U/O, Z = number of proteins) and the domain tables are classified by a port of BUSCO hmmer.py: score >= scores_cutoff, the length rule of datasetVersion (odb10 default: matched HMM length vs mean +/- 2 sigma of lengths_cutoff; odb12; odb12.2), duplicate removal and the 0.85 x best-score filter; the gene id of a hit is the protein id (no overlap check). release selects the hmmer.py row handling: 'busco6' (default, 6.1.0) or 'busco5' (5.5.0, classes, genes and scores verified equal to real `busco -m proteins` 5.5.0 runs; odb10 only). Returns the BUSCO summary (C/S/D/F/M, percentages, notation) and the per-profile calls with gene ids and best score (null when Missing). For nucleotide assemblies use assess_profile_completeness or assess_busco_genome_completeness.")]
+    public static ProfileClassificationResult AssessBuscoProteinsCompleteness(
+        [Description("Predicted proteins (id = first header token, unique; sequence = amino acids without '*').")] IReadOnlyList<NamedSequence> proteins,
+        [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
+        [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
+        [Description("BUSCO lengths_cutoff file content: odb10 'id ? sd length', odb12.2 'id median scaled_MAD' per line; ignored (may be empty) for datasetVersion odb12.")] string lengthsCutoff,
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (legacy, matched HMM length >= 0.8 x profile length) or 'odb12.2' (target length window from median and scaled MAD).")] string datasetVersion = "odb10",
+        [Description("BUSCO release of the hmmer.py row handling: 'busco6' (default, 6.1.0) or 'busco5' (5.5.0; datasetVersion must be odb10).")] string release = "busco6",
+        [Description("Apply the hmmsearch filter cascade (default true = hmmsearch default; false = --max).")] bool hmmerFilters = true)
+    {
+        if (proteins is null)
+            throw new ArgumentException("Proteins cannot be null", nameof(proteins));
+        if (profiles is null)
+            throw new ArgumentException("Profiles cannot be null", nameof(profiles));
+        if (scoresCutoff is null)
+            throw new ArgumentException("Scores cutoff cannot be null", nameof(scoresCutoff));
+        var version = ResolveBuscoVersion(datasetVersion);
+        var rowRelease = ResolveBuscoRelease(release);
+        if (lengthsCutoff is null && version != SourceGa.BuscoDatasetVersion.Odb12)
+            throw new ArgumentException("Lengths cutoff cannot be null", nameof(lengthsCutoff));
+        var parsed = SourceGa.ParseBuscoProfiles(profiles.Select(s => (s.Id, s.Sequence)), scoresCutoff, lengthsCutoff, version);
+        var report = SourceGa.AssessProfileProteinCompleteness(
+            proteins.Select(s => (s.Id, s.Sequence)), parsed, version, rowRelease,
+            hmmerFilters ? null : Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions.Max);
+        return ToClassificationResult(report);
+    }
+
+    private static ProfileClassificationResult ToClassificationResult(SourceGa.ProfileCompletenessReport report) => new(report.Summary,
+        report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
+
     // ---- BUSCO genome mode, default eukaryote (Miniprot) pipeline (B10 R10-WP5, A22-1) ----
     [McpServerTool(Name = "assess_busco_genome_completeness", Title = "Assembly — BUSCO genome mode (Miniprot pipeline)", ReadOnly = true)]
     [Description("BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: Miniprot; no species training): the lineage reference proteins (refseq_db.faa; ids '<busco id>_<n>...') are mapped to the assembly with the miniprot port (sketch index, chaining, region refinement, nasw alignment; command line 'miniprot --trans -u -I --outs 0.95 --gff': maximum intron from the genome size, hits scoring >= 0.95 x the best kept), the hits are grouped by BUSCO id and a hit overlapping a better hit of its group by > 80 % is dropped (MiniprotAlignRunner.parse_output), the translated protein of every hit (##STA) is searched with that BUSCO's profile HMM (hmmsearch parity: filter cascade, null2, E-value over the BUSCO's proteins), and the domain tables go through BUSCO's hmmer.py (length rule of datasetVersion, duplicate removal, 0.85 x best-score filter), GenomeAnalysis.validate_output (exon-level overlap resolution between different BUSCOs with trimming) and the miniprot branch of consolidate_busco_lists (copies without internal stop preferred). Returns the counts (single-copy, duplicated, fragmented, missing, C:S:D:F:M percentages), per-BUSCO calls with gene ids contig:start-end, the genes, the percentage of Complete BUSCOs with internal stops and the average identity. stopCodonSource 'busco' (default) reproduces BUSCO's stop_codon_count, which reads PAF column 17 (da:i:, distance to the start codon) instead of st:i:; 'miniprot' uses the in-frame stop count.")]
@@ -1926,8 +1957,7 @@ public class ChromosomeTools
             .Select(r => new SourceGa.HmmerDomainRow(r.TargetName, r.TargetLength, r.QueryLength, r.SequenceScore, r.HmmFrom, r.HmmTo, r.EnvFrom, r.EnvTo))
             .ToList())).ToList();
         var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode, ResolveBuscoVersion(datasetVersion), ResolveBuscoRelease(release));
-        return new ProfileClassificationResult(report.Summary,
-            report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
+        return ToClassificationResult(report);
     }
 
     [McpServerTool(Name = "genomescope_mixture_coefficients", Title = "Assembly — GenomeScope 2.0 mixture coefficients alpha_j", ReadOnly = true)]

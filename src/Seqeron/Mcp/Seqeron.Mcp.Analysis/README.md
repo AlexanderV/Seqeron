@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **160 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **161 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (160)
+## Tools (161)
 
 | Tool | Description |
 |------|-------------|
@@ -53,7 +53,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_clump_windows` | (L, t)-clump k-mers with the maximal runs of window starts in which they form clumps (same k-mer set as `find_clumps`). |
 | `find_clumps` | Finds k-mers that occur at least minOccurrences times within any sliding window of size windowSize. |
 | `find_common_regions` | All common regions between two DNA sequences with length >= minLength. |
-| `find_conserved_clusters` | Gene clusters preserved across multiple genomes. |
+| `find_conserved_clusters` | Gene clusters conserved in all genomes: common intervals, or gene teams when maxGap > 0. |
 | `find_degenerate_motif` | Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V). |
 | `find_degenerate_repeats` | Finds **all maximal degenerate repeats** with at most maxDifferences differences (Kurtz et al. 2000 REPuter; Vmatch -e k / -h k, -p, -allma… |
 | `find_direct_repeats` | Identical sequences appearing twice with a spacer between them. |
@@ -150,6 +150,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
 | `rna_windowed_accessibility` | RNAplfold local partition function: window-averaged probability that a u-nucleotide region ending at each position is unpaired, plus window-averaged base-pair probabilities. |
 | `scan_prosite_database` | Scan a protein against the patterns and profiles of a prosite.dat file you supply (ps_scan -d, with -s, -p and -l). |
+| `scan_prosite_profile` | Search a sequence with one PROSITE generalized profile you supply as text (pfsearch / pfscan). |
 | `scan_with_alphabet_pwm` | Build a PWM over an arbitrary alphabet from aligned instances (as create_alphabet_pwm) and score every window of a sequence (Biopython pssm.calculate rule)… |
 | `scan_with_pwm` | Scan a DNA sequence with a 4×L Position Weight Matrix; |
 | `scan_with_pwm_both_strands` | Scan both strands of a DNA sequence with a 4×L PWM (rows A,C,G,T), as Biopython pssm.search(both=True): minus strand scored with the revers… |

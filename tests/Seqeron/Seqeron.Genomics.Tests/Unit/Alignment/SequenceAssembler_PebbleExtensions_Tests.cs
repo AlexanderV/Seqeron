@@ -30,7 +30,8 @@ public class SequenceAssembler_PebbleExtensions_Tests
     private static IReadOnlyList<string> Run(JsonElement row, bool? single = null, bool? jumps = null) =>
         ResolveRepeatsWithLibraries(Reads(row), Libraries(row), row.GetProperty("k").GetInt32(), row.GetProperty("expCov").GetDouble(),
             row.GetProperty("minPair").GetInt32(), row.GetProperty("frac").GetDouble(), 0,
-            single ?? row.GetProperty("single").GetBoolean(), jumps ?? row.GetProperty("jumps").GetBoolean());
+            single ?? row.GetProperty("single").GetBoolean(), jumps ?? row.GetProperty("jumps").GetBoolean(),
+            cleanGraph: false, coverageMask: 0); // the transcription models the uncleaned graph (explicit mode since R24a)
 
     private static List<string> Want(JsonElement row) => row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList();
 

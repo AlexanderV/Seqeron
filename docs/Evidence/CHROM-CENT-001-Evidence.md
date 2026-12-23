@@ -109,8 +109,8 @@ the two defining molecular signatures of human alphoid DNA, sourced below. Defau
 
 ### Sources actually retrieved this session (2026-06-24)
 
-1. **Hartley G, O'Neill RJ (2019). "Alpha satellite DNA biology: Finding function in the recesses of
-   the genome." Genes (Basel).** — retrieved via PMC.
+1. **McNulty SM, Sullivan BA (2018). "Alpha satellite DNA biology: finding function in the recesses of
+   the genome." Chromosome Res 26:115-138.** — retrieved via PMC.
    - URL fetched: https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
    - Verbatim: *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."*
    - Verbatim: the CENP-B box is *"a 17-bp sequence motif (5'-T/CTCGTTGGAAA/GCGGGA-3')"*; *"the CENP-B
@@ -149,11 +149,13 @@ the two defining molecular signatures of human alphoid DNA, sourced below. Defau
 | CENP-B box length | 17 bp | Masumoto et al. 1989 |
 | CENP-B box consensus | `YTTCGTTGGAARCGGGA` (Y=C/T, R=A/G) | Masumoto et al. 1989 (PMC4843215, PMC6121732) |
 
+(State of 2026-06; since 2026-12 monomers are recognised by homology to bundled consensus sequences, and `AlphaSatelliteConsensus` is
+the 171-bp sequence X07685.1.)
 **No consensus monomer sequence is embedded in the implementation.** Detection uses tandem-period
 self-similarity + AT-richness + CENP-B box (IUPAC) matching, so no alphoid monomer string is invented.
 The 62-bp `AlphaSatelliteConsensus` constant predates this work and remains unused by the new methods.
 
-### Residual (out of scope, before the 2026-06-24 HOR fix)
+### Residual (out of scope, before the 2026-06-24 HOR fix; since resolved)
 Higher-order repeat (HOR) structure — the organization of monomers into HOR units and the
 suprachromosomal family classification — was not modelled. `DetectAlphaSatellite` detects the
 monomer-level tandem + AT + CENP-B signal, not the HOR hierarchy.
@@ -218,6 +220,7 @@ multi-monomer HOR. Report period (monomers/unit), unit length (k×171 bp), copy 
 embedded.
 
 ### Residual after this fix (honest, data-blocked)
+(State of 2026-06; since resolved, see the reviews of 2026-12 below.)
 **Suprachromosomal-family / specific α-satellite family (J1/J2/W/…) assignment** is still out of scope:
 naming the family a HOR belongs to requires curated reference HOR libraries (chromosome-specific
 consensus HORs), which are external trained/curated data the library does not embed. The HOR
@@ -282,6 +285,7 @@ identity (≥ 60%) and (b) type it A vs B; take the HOR period from `DetectHighe
 the SF from the period + the A/B composition of one HOR unit per the rules above.
 
 ### Residual after this fix (sharpened — honest, data-blocked)
+(State of 2026-06; since 2026-12 the bundled reference resolves SF1–SF17, SF01 and SF02, only SF18 is open.)
 The bundled CC0 reference resolves **SF3** (pentameric), **SF4** (monomeric A-type) and **SF5**
 (irregular A/B), and narrows dimeric arrays to **{SF1, SF2}**. It does **NOT** separate **SF1 from
 SF2** (both dimeric with the identical A→B box pattern), nor does it tag SF3 arrays whose detected

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindMotifByProsite",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L398",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L414",
   "description": "Convert a PROSITE pattern to regex internally, then scan a protein sequence for its (overlapping) matches. Reproduces ps_scan, including its -g/-v/-i/-x options. The reported pattern id is the original PROSITE string.",
   "inputSchema": {
     "type": "object",

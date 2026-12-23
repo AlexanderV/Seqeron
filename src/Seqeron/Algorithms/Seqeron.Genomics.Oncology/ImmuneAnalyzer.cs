@@ -1,5 +1,4 @@
 using System.Globalization;
-using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Oncology;
 
@@ -353,7 +352,15 @@ public static class ImmuneAnalyzer
     /// <param name="ImmuneScore">Enrichment score for immune signature genes. Higher values indicate greater immune infiltration.</param>
     /// <param name="StromalScore">Enrichment score for stromal signature genes. Higher values indicate greater stromal content.</param>
     /// <param name="EstimateScore">Combined score: ImmuneScore + StromalScore.</param>
-    /// <param name="TumorPurity">Estimated tumor purity in [0, 1]. Computed as cos(a + b × EstimateScore).</param>
+    /// <param name="TumorPurity">
+    /// ESTIMATE absolute tumour purity <c>cos(0.6049872018 + 0.0001467884 × EstimateScore)</c> — exactly the value of <see cref="EstimateTumorPurity"/>
+    /// (≤ 1 by construction; <see cref="double.NaN"/> where the cosine is negative, as ESTIMATE/tidyestimate report <c>NA</c> there; there is no clamp to 0).
+    /// The cosine was fitted on TCGA <b>Affymetrix</b> scores (995 tumours, ESTIMATE scores −4071.5 … 4701.3) against ABSOLUTE purity and
+    /// is computed by the reference packages only for Affymetrix data (<c>tidyestimate::estimate_score(is_affymetrix = TRUE)</c>,
+    /// <c>estimateScore(platform = "affymetrix")</c>). It is <b>not</b> a purity for RNA-seq profiles; for those use
+    /// <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, bool, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/>
+    /// with <c>isAffymetrix = false</c>, which returns <see cref="double.NaN"/> here, and read <see cref="EstimateScore"/> as a relative quantity.
+    /// </param>
     /// <param name="OverlappingImmuneGenes">Number of immune signature genes found in the expression profile.</param>
     /// <param name="OverlappingStromalGenes">Number of stromal signature genes found in the expression profile.</param>
     public readonly record struct InfiltrationResult(
@@ -453,12 +460,27 @@ public static class ImmuneAnalyzer
     /// <see cref="InfiltrationResult.EstimateScore"/> = immune + stromal score.</description></item>
     /// </list>
     /// <para>
-    /// <b>Scale and platform.</b> The score is a sum over N positions and therefore grows with the number N of ranked genes. The ESTIMATE package
-    /// ranks the 10,412 "common genes" shared by the Affymetrix, Agilent and RNA-seq platforms (<c>filterCommonGenes</c>); pass that set through
-    /// the <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/> overload to reproduce
-    /// the package. Without it the genes of the profile define N and the score is a relative, profile-specific quantity.
-    /// <see cref="InfiltrationResult.TumorPurity"/> applies the Affymetrix-calibrated cosine of <see cref="EstimateTumorPurity"/> to that score, clamped to [0, 1]
-    /// (the package reports NA below 0); use <see cref="EstimateTumorPurity"/> for the unclamped transform.
+    /// <b>Scale and platform.</b> Nothing is normalised across samples or against a cohort: each profile is ranked on its own
+    /// (<c>10000 · rank / N</c> in the package; the factor cancels in the normalised hit weights) and the score is a sum over N positions, so it
+    /// grows with the number N of ranked genes. The ESTIMATE package ranks the 10,412 "common genes" shared by the six platforms of the paper
+    /// (<c>filterCommonGenes</c>; tidyestimate: "ESTIMATE score calculation is sensitive to the number of genes used"); pass that set through
+    /// the <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/> overload to be on the
+    /// package's own scale. Without it the genes of the profile define N and the score is profile-specific (comparable across samples
+    /// that contain the same genes, not with the package's values).
+    /// </para>
+    /// <para>
+    /// <b>Purity.</b> <see cref="InfiltrationResult.TumorPurity"/> is the Affymetrix cosine <c>cos(0.6049872018 + 0.0001467884 × EstimateScore)</c>, computed by
+    /// <see cref="EstimateTumorPurity"/> (the same code; <see cref="double.NaN"/> where the cosine is negative, as <c>ESTIMATE</c>/<c>tidyestimate</c> report <c>NA</c>;
+    /// never clamped). The reference computes it <b>only for Affymetrix data</b> (tidyestimate <c>estimate_score(is_affymetrix = TRUE)</c>; ESTIMATE
+    /// <c>estimateScore(platform = "affymetrix")</c>); for RNA-seq the packages report the three scores only and the ESTIMATE score is interpreted relatively.
+    /// This overload, like the two others without an <c>isAffymetrix</c> argument, always applies the cosine (its historical behaviour): a purity obtained from an RNA-seq profile with it
+    /// has no calibration. Use <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, bool, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/>
+    /// with <c>isAffymetrix = false</c> to leave the purity undefined (NaN) for non-Affymetrix input.
+    /// </para>
+    /// <para>
+    /// <b>Limitation guard.</b> Like the other ONCO-IMMUNE-001 members this method calls <see cref="Seqeron.Genomics.Core.LimitationPolicy"/>
+    /// (<c>ONCO-IMMUNE-001</c>, minimum mode Moderate): under the Strict policy it throws <see cref="Seqeron.Genomics.Core.SeqeronLimitationException"/>, because the
+    /// 10,412-gene common list is not bundled and the purity cosine is platform-calibrated.
     /// </para>
     /// <para>
     /// A signature gene whose current HGNC symbol differs from the one of the original list (<see cref="SignatureGeneSymbolAliases"/>) is matched under either symbol.
@@ -475,11 +497,12 @@ public static class ImmuneAnalyzer
     /// <param name="stromalGenes">Custom stromal signature gene set. If null, uses <see cref="DefaultStromalSignatureGenes"/>.</param>
     /// <returns>An <see cref="InfiltrationResult"/> with immune score, stromal score, ESTIMATE score, and tumor purity.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
+    /// <exception cref="Seqeron.Genomics.Core.SeqeronLimitationException">The Strict limitation policy is active (<c>ONCO-IMMUNE-001</c>).</exception>
     public static InfiltrationResult EstimateInfiltration(
         IReadOnlyDictionary<string, double> expressionProfile,
         IReadOnlyList<string>? immuneGenes = null,
         IReadOnlyList<string>? stromalGenes = null)
-        => EstimateInfiltration(expressionProfile, immuneGenes, stromalGenes, commonGenes: null);
+        => EstimateInfiltration(expressionProfile, isAffymetrix: true, immuneGenes, stromalGenes, commonGenes: null);
 
     /// <summary>
     /// <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?)"/> restricted to a set of genes:
@@ -491,13 +514,45 @@ public static class ImmuneAnalyzer
     /// <param name="stromalGenes">Custom stromal signature gene set, or null for the default.</param>
     /// <param name="commonGenes">The genes to rank (ordinal symbol match), or null to rank every gene of the profile.</param>
     /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
+    /// <exception cref="Seqeron.Genomics.Core.SeqeronLimitationException">The Strict limitation policy is active (<c>ONCO-IMMUNE-001</c>).</exception>
     public static InfiltrationResult EstimateInfiltration(
         IReadOnlyDictionary<string, double> expressionProfile,
         IReadOnlyList<string>? immuneGenes,
         IReadOnlyList<string>? stromalGenes,
         IReadOnlyCollection<string>? commonGenes)
+        => EstimateInfiltration(expressionProfile, isAffymetrix: true, immuneGenes, stromalGenes, commonGenes);
+
+    /// <summary>
+    /// <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?, IReadOnlyCollection{string}?)"/>
+    /// with the platform stated, as the reference packages require (<c>tidyestimate::estimate_score(df, is_affymetrix)</c> has no default).
+    /// The immune, stromal and ESTIMATE scores do not depend on <paramref name="isAffymetrix"/>.
+    /// <list type="bullet">
+    /// <item><description><c>true</c>: <see cref="InfiltrationResult.TumorPurity"/> = <see cref="EstimateTumorPurity"/>(<see cref="InfiltrationResult.EstimateScore"/>)
+    /// (the Yoshihara et al. Affymetrix cosine; NaN where it is negative).</description></item>
+    /// <item><description><c>false</c> (RNA-seq, Agilent, Illumina, …): the cosine was fitted on Affymetrix scores only and the reference packages do not report a purity;
+    /// <see cref="InfiltrationResult.TumorPurity"/> is <see cref="double.NaN"/> and the ESTIMATE score is to be read as a relative quantity
+    /// (tidyestimate vignette: "it is unwise to infer a tumor purity score using the same method for RNAseq data").</description></item>
+    /// </list>
+    /// </summary>
+    /// <param name="expressionProfile">Dictionary mapping gene names to expression values.</param>
+    /// <param name="isAffymetrix">Whether the profile comes from an Affymetrix array, i.e. whether the Affymetrix purity cosine applies.</param>
+    /// <param name="immuneGenes">Custom immune signature gene set, or null for the default.</param>
+    /// <param name="stromalGenes">Custom stromal signature gene set, or null for the default.</param>
+    /// <param name="commonGenes">The genes to rank (ordinal symbol match), or null to rank every gene of the profile.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="expressionProfile"/> is null.</exception>
+    /// <exception cref="Seqeron.Genomics.Core.SeqeronLimitationException">The Strict limitation policy is active (<c>ONCO-IMMUNE-001</c>).</exception>
+    public static InfiltrationResult EstimateInfiltration(
+        IReadOnlyDictionary<string, double> expressionProfile,
+        bool isAffymetrix,
+        IReadOnlyList<string>? immuneGenes = null,
+        IReadOnlyList<string>? stromalGenes = null,
+        IReadOnlyCollection<string>? commonGenes = null)
     {
         ArgumentNullException.ThrowIfNull(expressionProfile);
+
+        // ESTIMATE scores off the package's 10,412-gene scale and the Affymetrix-calibrated purity cosine — see EstimateTumorPurity.
+        // Strict mode throws; Moderate/Permissive allow it.
+        Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-IMMUNE-001");
 
         immuneGenes ??= DefaultImmuneSignatureGenes;
         stromalGenes ??= DefaultStromalSignatureGenes;
@@ -505,7 +560,7 @@ public static class ImmuneAnalyzer
         var ranking = RankProfile(expressionProfile, commonGenes);
         if (ranking.Genes.Length == 0)
         {
-            return new InfiltrationResult(0.0, 0.0, 0.0, ComputeTumorPurity(0.0), 0, 0);
+            return new InfiltrationResult(0.0, 0.0, 0.0, PurityOf(0.0, isAffymetrix), 0, 0);
         }
 
         var immuneOverlap = ResolveSignatureGenes(immuneGenes, ranking.Index);
@@ -514,7 +569,7 @@ public static class ImmuneAnalyzer
         double immuneScore = ComputeSsGseaScore(ranking, immuneOverlap);
         double stromalScore = ComputeSsGseaScore(ranking, stromalOverlap);
         double estimateScore = immuneScore + stromalScore;
-        double tumorPurity = ComputeTumorPurity(estimateScore);
+        double tumorPurity = PurityOf(estimateScore, isAffymetrix);
 
         return new InfiltrationResult(
             immuneScore,
@@ -526,34 +581,35 @@ public static class ImmuneAnalyzer
     }
 
     /// <summary>
-    /// Converts a cohort-scaled ESTIMATE score into an <b>absolute</b> tumour-purity estimate
+    /// Converts an ESTIMATE score into an <b>absolute</b> tumour-purity estimate
     /// using the closed-form transform published in the ESTIMATE paper.
     /// <para>
     /// <c>purity = cos(0.6049872018 + 0.0001467884 × ESTIMATEScore)</c>
     /// </para>
     /// <para>
-    /// This is an <b>opt-in</b> alternative to the relative <see cref="InfiltrationResult.TumorPurity"/>
-    /// returned by <see cref="EstimateInfiltration"/>: that field applies the same cosine to the
-    /// library's <i>single-sample, un-normalised</i> ssGSEA integral and is therefore a relative
-    /// value, whereas this method applies the transform to a caller-supplied ESTIMATE score that is
-    /// on the original ESTIMATE numeric scale (the sum of the cohort-/rank-normalised immune and
-    /// stromal ssGSEA scores produced by the ESTIMATE R package).
+    /// This is the one purity transform of the library: <see cref="InfiltrationResult.TumorPurity"/> returned by
+    /// <see cref="EstimateInfiltration(IReadOnlyDictionary{string, double}, IReadOnlyList{string}?, IReadOnlyList{string}?)"/> is exactly this
+    /// value for its <see cref="InfiltrationResult.EstimateScore"/>. The ESTIMATE score itself is <b>not</b> normalised against a cohort:
+    /// both reference packages rank every sample on its own (<c>rank(ties.method = "average")</c>, scaled by <c>10000 / N</c>) and add the stromal and immune
+    /// ssGSEA integrals, so the score depends only on that sample and on N, the number of ranked genes (the 10,412 common genes in the package;
+    /// a score computed from a different gene universe is not on the scale of the cosine's coefficients).
     /// </para>
     /// <para>
     /// <b>Domain.</b> The regression curve was fit by nonlinear least squares against ABSOLUTE
-    /// purity on TCGA <b>Affymetrix</b> data; it is calibrated for, and should only be applied to,
-    /// Affymetrix-derived ESTIMATE scores (it is not valid for RNA-seq-derived scores). Following the
-    /// reference implementation, when the cosine evaluates to a <b>negative</b> value the purity is
-    /// undefined and this method returns <see cref="double.NaN"/> (the R <c>estimate</c>/
-    /// <c>tidyestimate</c> packages set such values to <c>NA</c>); otherwise the returned purity lies
-    /// in (0, 1].
+    /// purity on TCGA <b>Affymetrix</b> data (995 tumours after outlier removal, ESTIMATE scores from −4071.5 to 4701.3 in the
+    /// <c>tidyestimate::purity_data_affy</c> training table); it is calibrated for, and should only be applied to,
+    /// Affymetrix-derived ESTIMATE scores on the package scale (the reference packages compute it only for Affymetrix data, and it is not valid for
+    /// RNA-seq-derived scores). Following the reference implementation, when the cosine evaluates to a <b>negative</b> value
+    /// (scores in (6579.60, 27981.79) or in (−36224.77, −14822.58); the cosine is periodic and the reference has no further guard) the purity is undefined
+    /// and this method returns <see cref="double.NaN"/> (the R <c>estimate</c>/<c>tidyestimate</c> packages set such values to <c>NA</c>); otherwise the returned
+    /// purity lies in [0, 1]. There is no upper clamp: the cosine cannot exceed 1 (it equals 1 at score −4121.49).
     /// </para>
     /// <para>
     /// Source: Yoshihara et al. (2013), Nature Communications 4:2612, doi:10.1038/ncomms3612
-    /// ("Tumor purity was estimated …  Tumor_purity = cos(0.6049872018 + 0.0001467884 × ESTIMATEScore)";
-    /// "regression curve … based on ABSOLUTE … by applying the nonlinear least squares method").
-    /// Reference implementation: ESTIMATE R package; tidyestimate <c>estimate_score()</c>
-    /// (<c>purity = cos(0.6049872018 + 0.0001467884 * estimate); purity = ifelse(purity &lt; 0, NA, purity)</c>).
+    /// ("Tumour purity=cos (0.6049872018+0.0001467884 × ESTIMATE score)"; "The formula … was developed in TCGA Affymetrix data");
+    /// reference implementations: ESTIMATE R package <c>estimateScore(platform)</c> (purity only if <c>platform == "affymetrix"</c>, negative values set to NA) and
+    /// tidyestimate 1.1.1 <c>estimate_score(df, is_affymetrix)</c>
+    /// (<c>purity = cos(0.6049872018 + 0.0001467884 * estimate); purity = ifelse(purity &lt; 0, NA, purity)</c>, computed <c>if (is_affymetrix)</c>).
     /// </para>
     /// </summary>
     /// <param name="estimateScore">
@@ -561,9 +617,10 @@ public static class ImmuneAnalyzer
     /// derived from Affymetrix expression data.
     /// </param>
     /// <returns>
-    /// The absolute tumour purity in (0, 1], or <see cref="double.NaN"/> when the score lies outside
+    /// The absolute tumour purity in [0, 1], or <see cref="double.NaN"/> when the score lies outside
     /// the domain where the cosine model yields a non-negative purity.
     /// </returns>
+    /// <exception cref="Seqeron.Genomics.Core.SeqeronLimitationException">The Strict limitation policy is active (<c>ONCO-IMMUNE-001</c>).</exception>
     public static double EstimateTumorPurity(double estimateScore)
     {
         // ESTIMATE->ABSOLUTE transform calibrated on Affymetrix data (Yoshihara 2013) — platform-contingent
@@ -600,13 +657,13 @@ public static class ImmuneAnalyzer
     /// Cell type framework: Newman et al. (2015), Nature Methods 12(5):453-457.
     /// </para>
     /// <para>
-    /// The solver is the Lawson–Hanson active-set algorithm (a candidate whose coefficient in the passive-set fit is not positive
-    /// is rejected, step 6, as in SciPy); the least squares on the passive set is solved through the normal equations followed by
-    /// guarded iterative refinement on the residual of the original system. It reproduces <c>scipy.optimize.nnls</c> (residual
-    /// within 4e-15 and the solution within 1.1e-14 on 280 random systems, within 6e-14 on the 1296 × 17 ABIS matrix; see the
-    /// Evidence file). On a signature matrix with nearly collinear columns (columns agreeing to ~1e-7, condition number above
-    /// ~1e7) the normal equations cannot resolve the difference, a column that SciPy's QR still accepts is rejected as dependent,
-    /// and the residual can exceed SciPy's by up to ~8e-8 (relative 1.6e-5, 6 of 60 harsh test systems).
+    /// The solver is the canonical Lawson–Hanson NNLS of <see cref="OncologyAnalyzer.SolveNonNegativeLeastSquares"/> — the algorithm of
+    /// the reference <c>nnls.f</c> and of <c>scipy.optimize.nnls</c>: Householder QR with Givens downdating, a candidate column is
+    /// admitted only if it is numerically independent of the passive columns and gets a positive coefficient, and the loop stops when
+    /// every dual w = Sᵀ(m − S·f) of the zero set is ≤ 0. It contains no tolerance in absolute units, so the fractions do not depend on
+    /// the units of the profile and the signature (a common rescaling of both leaves them unchanged), and it reaches the residual of
+    /// SciPy on nearly collinear signature columns as well (see the Evidence file for the numbers). It replaces an earlier
+    /// normal-equations (Cholesky-type) solver that stopped at an absolute dual of 1e-15 and lost accuracy for columns agreeing to ~1e-7.
     /// <see cref="DeconvolutionResult.Correlation"/> is scale-free; <see cref="DeconvolutionResult.Rmse"/> compares the mixture with
     /// the reconstruction <c>S·f</c> from the <b>normalised</b> fractions (sum 1), so it also contains the scale ratio between
     /// mixture and signature and is meaningful when both are on the same scale. If <paramref name="signatureMatrix"/> is null the
@@ -618,8 +675,16 @@ public static class ImmuneAnalyzer
     /// Signature matrix: outer key = cell type name, inner dictionary = gene name → reference expression.
     /// If null, uses <see cref="DefaultSignatureMatrix"/>.
     /// </param>
-    /// <param name="maxIterations">Maximum number of NNLS iterations (default: 1000).</param>
+    /// <param name="maxIterations">
+    /// Limit of the solver's inner (secondary-loop) iterations (default 1000; the reference default is 3 × the number of cell types,
+    /// selected by ≤ 0; no system of the 340 reference sets needed more than 1.75 × the number of cell types).
+    /// </param>
     /// <returns>A <see cref="DeconvolutionResult"/> with cell type fractions, correlation, RMSE, and overlap count.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The NNLS solver did not converge within <paramref name="maxIterations"/> inner iterations (Lawson–Hanson MODE = 3, where
+    /// SciPy raises "Maximum number of iterations reached"). <b>Contract change (2026-12-23):</b> the earlier loop returned the partial
+    /// result of the first iterations silently, and <c>maxIterations ≤ 0</c> returned all-zero fractions without iterating.
+    /// </exception>
     public static DeconvolutionResult DeconvoluteImmuneCells(
         IReadOnlyDictionary<string, double> expressionProfile,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? signatureMatrix = null,
@@ -1597,331 +1662,41 @@ public static class ImmuneAnalyzer
     }
 
     /// <summary>
-    /// Computes tumor purity using the ESTIMATE formula.
-    /// Source: Yoshihara et al. (2013), purity = cos(a + b × estimateScore), clamped to [0, 1].
+    /// The purity field of <see cref="InfiltrationResult"/>: the one Affymetrix cosine of <see cref="EstimateTumorPurity"/> (NaN where it is negative, no clamp),
+    /// or NaN when the profile is not from an Affymetrix array (the reference packages compute a purity only then).
     /// </summary>
-    private static double ComputeTumorPurity(double estimateScore)
-    {
-        double purity = Math.Cos(EstimatePurityCoefficientA + EstimatePurityCoefficientB * estimateScore);
-        return Math.Clamp(purity, 0.0, 1.0);
-    }
+    private static double PurityOf(double estimateScore, bool isAffymetrix)
+        => isAffymetrix ? EstimateTumorPurity(estimateScore) : double.NaN;
 
     /// <summary>
-    /// Non-negative least squares (NNLS) solver using the Lawson-Hanson active set method.
-    /// Finds x that minimizes ||Ax - b||² subject to x ≥ 0.
-    /// The entering variable is the one with the largest positive dual w = A^T(b - Ax); if the passive-set fit gives it a
-    /// non-positive coefficient (it is numerically dependent on the passive columns) it is rejected (w = 0) and the next
-    /// candidate is tried (Lawson &amp; Hanson step 6; scipy/optimize/src/nnls.c does the same).
-    /// Source: Lawson &amp; Hanson (1995), Solving Least Squares Problems, SIAM, Chapter 23.
+    /// Non-negative least squares for the deconvolution: finds x ≥ 0 that minimises ‖A·x − b‖₂ — a thin, validating wrapper
+    /// around the canonical <see cref="OncologyAnalyzer.SolveNonNegativeLeastSquares"/> (Lawson &amp; Hanson 1974/1995, Ch. 23:
+    /// Householder QR with Givens downdating, the FACTOR 0.01 independence test, the scale-free <c>wmax ≤ 0</c> stop; the algorithm
+    /// of <c>nnls.f</c> / <c>scipy.optimize.nnls</c>). There is no tolerance in absolute units, so the result is invariant under
+    /// a common rescaling of A and b.
     /// </summary>
+    /// <param name="a">The nRows × nCols matrix (not modified).</param>
+    /// <param name="b">The right-hand side, nRows values (not modified).</param>
+    /// <param name="nRows">Number of rows of <paramref name="a"/> (genes).</param>
+    /// <param name="nCols">Number of columns of <paramref name="a"/> (cell types).</param>
+    /// <param name="maxIterations">
+    /// Limit of the solver's inner (secondary-loop) iterations; ≤ 0 selects the reference default 3·nCols
+    /// (<c>nnls.f</c>: <c>ITMAX = 3*N</c>).
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="a"/> or <paramref name="b"/> is null.</exception>
+    /// <exception cref="ArgumentException">The sizes are not positive or do not match the array dimensions.</exception>
+    /// <exception cref="InvalidOperationException">The iteration limit was reached (reference MODE = 3).</exception>
     internal static double[] SolveNnls(double[,] a, double[] b, int nRows, int nCols, int maxIterations)
     {
-        double[] x = new double[nCols];
-        double[] w = new double[nCols]; // gradient
-        bool[] passiveSet = new bool[nCols]; // true = variable is in the passive (free) set
-
-        // Compute initial gradient: w = A^T * (b - A*x)
-        ComputeGradient(a, b, x, w, nRows, nCols);
-
-        int iteration = 0;
-        while (iteration < maxIterations)
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        if (nRows <= 0 || nCols <= 0 || a.GetLength(0) != nRows || a.GetLength(1) != nCols || b.Length != nRows)
         {
-            // Find the maximum gradient among variables in the active (zero) set.
-            int maxIdx = -1;
-            double maxW = 0.0;
-            for (int j = 0; j < nCols; j++)
-            {
-                if (!passiveSet[j] && w[j] > maxW)
-                {
-                    maxW = w[j];
-                    maxIdx = j;
-                }
-            }
-
-            // If no positive gradient in active set, solution is optimal.
-            if (maxIdx == -1 || maxW <= 1e-15)
-                break;
-
-            // Move variable to passive set.
-            passiveSet[maxIdx] = true;
-
-            // Lawson & Hanson (1995) step 6 (also scipy/optimize/src/nnls.c): if the least-squares fit on the enlarged passive
-            // set does not give the entering variable a positive coefficient (it is numerically dependent on the passive
-            // columns), reject it — set w_q = 0 and choose the next candidate. Without this the same candidate is selected
-            // again and again until the iteration limit and blocks every candidate with a smaller dual.
-            double[]? z = SolvePassiveSetLeastSquares(a, b, passiveSet, nRows, nCols);
-            if (z[maxIdx] <= 0.0)
-            {
-                passiveSet[maxIdx] = false;
-                w[maxIdx] = 0.0;
-                continue;
-            }
-
-            // Inner loop: solve least squares on passive set, fix infeasible variables.
-            bool feasible = false;
-            while (!feasible)
-            {
-                // Solve least squares for passive variables only (the first pass reuses the fit made above).
-                z ??= SolvePassiveSetLeastSquares(a, b, passiveSet, nRows, nCols);
-
-                // Check feasibility.
-                feasible = true;
-                for (int j = 0; j < nCols; j++)
-                {
-                    if (passiveSet[j] && z[j] <= 0)
-                    {
-                        feasible = false;
-                        break;
-                    }
-                }
-
-                if (feasible)
-                {
-                    Array.Copy(z, x, nCols);
-                }
-                else
-                {
-                    // Find alpha to stay feasible.
-                    double alpha = double.MaxValue;
-                    for (int j = 0; j < nCols; j++)
-                    {
-                        if (passiveSet[j] && z[j] <= 0)
-                        {
-                            double ratio = x[j] / (x[j] - z[j]);
-                            if (ratio < alpha)
-                                alpha = ratio;
-                        }
-                    }
-
-                    // Update x.
-                    for (int j = 0; j < nCols; j++)
-                    {
-                        x[j] += alpha * (z[j] - x[j]);
-                        if (passiveSet[j] && Math.Abs(x[j]) < 1e-15)
-                        {
-                            x[j] = 0.0;
-                            passiveSet[j] = false;
-                        }
-                    }
-                }
-
-                z = null;
-                iteration++;
-                if (iteration >= maxIterations)
-                    break;
-            }
-
-            ComputeGradient(a, b, x, w, nRows, nCols);
+            throw new ArgumentException(
+                $"NNLS needs a positive nRows × nCols matrix and an nRows-vector (got {nRows} × {nCols}, matrix {a.GetLength(0)} × {a.GetLength(1)}, vector {b.Length}).");
         }
 
-        // Ensure all values are non-negative (numerical cleanup).
-        for (int j = 0; j < nCols; j++)
-        {
-            if (x[j] < 0)
-                x[j] = 0.0;
-        }
-
-        return x;
-    }
-
-    /// <summary>
-    /// Computes gradient w = A^T * (b - A*x).
-    /// </summary>
-    private static void ComputeGradient(double[,] a, double[] b, double[] x, double[] w, int nRows, int nCols)
-    {
-        // residual = b - A*x
-        double[] residual = new double[nRows];
-        for (int i = 0; i < nRows; i++)
-        {
-            residual[i] = b[i];
-            for (int j = 0; j < nCols; j++)
-            {
-                residual[i] -= a[i, j] * x[j];
-            }
-        }
-
-        // w = A^T * residual
-        for (int j = 0; j < nCols; j++)
-        {
-            w[j] = 0.0;
-            for (int i = 0; i < nRows; i++)
-            {
-                w[j] += a[i, j] * residual[i];
-            }
-        }
-    }
-
-    /// <summary>
-    /// Solves least squares for variables in the passive set only.
-    /// Uses normal equations (A_p^T * A_p) * z_p = A_p^T * b followed by guarded iterative refinement on the residual of the original system.
-    /// </summary>
-    private static double[] SolvePassiveSetLeastSquares(double[,] a, double[] b, bool[] passiveSet, int nRows, int nCols)
-    {
-        double[] z = new double[nCols];
-        var passiveIndices = new List<int>();
-        for (int j = 0; j < nCols; j++)
-        {
-            if (passiveSet[j])
-                passiveIndices.Add(j);
-        }
-
-        int nPassive = passiveIndices.Count;
-        if (nPassive == 0)
-            return z;
-
-        // Build A_p^T * A_p and A_p^T * b
-        double[,] ata = new double[nPassive, nPassive];
-        double[] atb = new double[nPassive];
-
-        for (int pi = 0; pi < nPassive; pi++)
-        {
-            int ji = passiveIndices[pi];
-            for (int pk = 0; pk < nPassive; pk++)
-            {
-                int jk = passiveIndices[pk];
-                double val = 0;
-                for (int i = 0; i < nRows; i++)
-                    val += a[i, ji] * a[i, jk];
-                ata[pi, pk] = val;
-            }
-
-            double bval = 0;
-            for (int i = 0; i < nRows; i++)
-                bval += a[i, ji] * b[i];
-            atb[pi] = bval;
-        }
-
-        // Solve via Gaussian elimination with partial pivoting.
-        double[] solution = SolveLinearSystem(ata, atb, nPassive);
-
-        // The normal equations square the condition number of A_p, so for nearly collinear columns the solution carries an
-        // error of the order cond(A_p)^2 · eps. Refine it with the residual of the ORIGINAL system, z += (A_p^T A_p)^-1 A_p^T (b - A_p z),
-        // which converges while cond(A_p)^2 · eps < 1; a step is kept only if it lowers the residual norm, so refinement can
-        // never make the fit worse (and a rank-deficient or non-finite system stays as solved above).
-        double bestNorm = PassiveResidualNorm(a, b, passiveIndices, solution, nRows);
-        for (int step = 0; step < PassiveSetRefinementSteps && bestNorm > 0.0; step++)
-        {
-            // A_p^T (b - A_p z) from the original data (not from the squared system).
-            var correction = new double[nPassive];
-            for (int i = 0; i < nRows; i++)
-            {
-                double ri = b[i];
-                for (int pk = 0; pk < nPassive; pk++)
-                    ri -= a[i, passiveIndices[pk]] * solution[pk];
-                for (int pi = 0; pi < nPassive; pi++)
-                    correction[pi] += a[i, passiveIndices[pi]] * ri;
-            }
-
-            double[] delta = SolveLinearSystem(ata, correction, nPassive);
-            var refined = new double[nPassive];
-            for (int pi = 0; pi < nPassive; pi++)
-                refined[pi] = solution[pi] + delta[pi];
-
-            double refinedNorm = PassiveResidualNorm(a, b, passiveIndices, refined, nRows);
-            if (!(refinedNorm < bestNorm))
-                break;
-
-            solution = refined;
-            bestNorm = refinedNorm;
-        }
-
-        for (int pi = 0; pi < nPassive; pi++)
-        {
-            z[passiveIndices[pi]] = solution[pi];
-        }
-
-        return z;
-    }
-
-    /// <summary>Maximum number of iterative-refinement steps of the passive-set least-squares solve.</summary>
-    private const int PassiveSetRefinementSteps = 3;
-
-    /// <summary>Euclidean norm of b − A_p·z_p over the passive columns.</summary>
-    private static double PassiveResidualNorm(double[,] a, double[] b, List<int> passiveIndices, double[] z, int nRows)
-    {
-        double ss = 0.0;
-        for (int i = 0; i < nRows; i++)
-        {
-            double ri = b[i];
-            for (int pk = 0; pk < passiveIndices.Count; pk++)
-                ri -= a[i, passiveIndices[pk]] * z[pk];
-            ss += ri * ri;
-        }
-
-        return Math.Sqrt(ss);
-    }
-
-    /// <summary>
-    /// Solves a linear system Ax = b using Gaussian elimination with partial pivoting.
-    /// </summary>
-    internal static double[] SolveLinearSystem(double[,] a, double[] b, int n)
-    {
-        // Create augmented matrix.
-        double[,] aug = new double[n, n + 1];
-        for (int i = 0; i < n; i++)
-        {
-            for (int j = 0; j < n; j++)
-                aug[i, j] = a[i, j];
-            aug[i, n] = b[i];
-        }
-
-        // Forward elimination with partial pivoting.
-        for (int k = 0; k < n; k++)
-        {
-            // Find pivot.
-            int maxRow = k;
-            double maxVal = Math.Abs(aug[k, k]);
-            for (int i = k + 1; i < n; i++)
-            {
-                if (Math.Abs(aug[i, k]) > maxVal)
-                {
-                    maxVal = Math.Abs(aug[i, k]);
-                    maxRow = i;
-                }
-            }
-
-            // Swap rows.
-            if (maxRow != k)
-            {
-                for (int j = k; j <= n; j++)
-                {
-                    (aug[k, j], aug[maxRow, j]) = (aug[maxRow, j], aug[k, j]);
-                }
-            }
-
-            double pivot = aug[k, k];
-            if (Math.Abs(pivot) < 1e-15)
-                continue; // Singular or near-singular — skip.
-
-            // Eliminate below.
-            for (int i = k + 1; i < n; i++)
-            {
-                double factor = aug[i, k] / pivot;
-                for (int j = k; j <= n; j++)
-                {
-                    aug[i, j] -= factor * aug[k, j];
-                }
-            }
-        }
-
-        // Back substitution.
-        double[] x = new double[n];
-        for (int i = n - 1; i >= 0; i--)
-        {
-            if (Math.Abs(aug[i, i]) < 1e-15)
-            {
-                x[i] = 0;
-                continue;
-            }
-            double sum = aug[i, n];
-            for (int j = i + 1; j < n; j++)
-            {
-                sum -= aug[i, j] * x[j];
-            }
-            x[i] = sum / aug[i, i];
-        }
-
-        return x;
+        return OncologyAnalyzer.SolveNonNegativeLeastSquares(a, b, maxIterations);
     }
 
     /// <summary>

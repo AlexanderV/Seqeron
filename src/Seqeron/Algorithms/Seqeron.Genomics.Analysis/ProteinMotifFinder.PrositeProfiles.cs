@@ -22,14 +22,25 @@ public static partial class ProteinMotifFinder
         int Level = 0,
         bool PostProcess = true,
         bool SkipFrequentMotifs = false,
-        IReadOnlyCollection<string>? Accessions = null);
+        IReadOnlyCollection<string>? Accessions = null)
+    {
+        /// <summary><c>-a</c> (undocumented in ps_scan's help): apply the repeat rules of <c>RR</c> also to profiles whose
+        /// cut-off text is <c>!</c>: weak matches count beside a strong one (tag <c>?R</c>) or when the scores of all
+        /// matches reach the strong cut-off (<c>?r</c>). No effect without <paramref name="PostProcess"/>.</summary>
+        public bool RepeatRulesForAllProfiles { get; init; }
+
+        /// <summary><c>-f PSnnnnn</c>: scan these profiles together with every entry linked to them by <c>PP</c> lines
+        /// (<see cref="FindPrositePostProcessingGroup"/>), so that their levels are those of a scan of all entries, and
+        /// report the matches of these (and of <paramref name="Accessions"/>) only.</summary>
+        public IReadOnlyCollection<string>? PostProcessingAccessions { get; init; }
+    }
 
     /// <summary>A match of a PROSITE profile entry.</summary>
     /// <param name="Accession">Accession of the entry, e.g. <c>PS50002</c>.</param>
     /// <param name="Id">Identifier of the entry, e.g. <c>SH3</c>.</param>
     /// <param name="Level">Cut-off level after post-processing; the level by score alone is in <paramref name="Match"/>.</param>
     /// <param name="LevelTag">Why post-processing changed the level, in the words of ps_scan (e.g. <c>R</c>,
-    /// <c>PROMOTED_BY_PS50404</c>, <c>OUTCOMPETED_HIT_BY_PS50011</c>); empty when it did not.</param>
+    /// <c>PROMOTED_BY_PS50404</c>, <c>OUTCOMPETED_HIT_BY_PS50011</c>, <c>PROMOTED_FTREP</c>); empty when it did not.</param>
     /// <param name="Match">Position, scores and alignment.</param>
     public sealed record PrositeProfileHit(string Accession, string Id, int Level, string LevelTag, PrositeProfileMatch Match);
 
@@ -62,29 +73,112 @@ public static partial class ProteinMotifFinder
     }
 
     /// <summary>
+    /// Reads one generalized profile given as the text of its entry (a <c>.prf</c> file of the pftools, or a <c>MATRIX</c>
+    /// entry copied from <c>prosite.dat</c>), as the profile file of <c>pfsearch</c>.
+    /// </summary>
+    /// <remarks>
+    /// Only the <c>MA</c> lines are needed; <c>ID</c>, <c>AC</c>, <c>DE</c> and <c>PP</c> lines are read when present
+    /// (missing <c>ID</c>/<c>AC</c> give empty strings), as is the closing <c>//</c>. Comment blocks without <c>MA</c> lines
+    /// before the entry are skipped.
+    /// </remarks>
+    /// <param name="entryText">Text of one entry, line codes in columns 1-2 and content from column 6.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="entryText"/> is null.</exception>
+    /// <exception cref="FormatException">No profile entry, more than one, or a malformed profile.</exception>
+    public static PrositeProfileEntry ReadPrositeProfile(string entryText)
+    {
+        ArgumentNullException.ThrowIfNull(entryText);
+        PrositeEntry? entry = null;
+        var builder = new PrositeEntryBuilder();
+        using var reader = new StringReader(entryText);
+        string? line;
+        do
+        {
+            line = reader.ReadLine();
+            if (line is not null && !line.StartsWith("//", StringComparison.Ordinal))
+            {
+                builder.Add(line);
+                continue;
+            }
+
+            if (builder.BuildProfile() is { } built)
+                entry = entry is null ? built : throw new FormatException("More than one PROSITE profile entry; give one.");
+            builder = new PrositeEntryBuilder();
+        }
+        while (line is not null);
+
+        if (entry is null)
+            throw new FormatException("No PROSITE profile entry: no MA line (content from column 6).");
+
+        try
+        {
+            return new PrositeProfileEntry(entry, PrositeProfile.Parse(entry.Matrix));
+        }
+        catch (FormatException e) when (entry.Accession.Length > 0)
+        {
+            throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
     /// Scans a protein against the profiles of a PROSITE data file, as <c>ps_scan.pl -m -d prosite.dat</c> does: each
     /// profile with <see cref="PrositeProfile.FindMatches"/> (pfscan), then the post-processing of ps_scan.
     /// </summary>
     /// <remarks>
-    /// Profiles are parsed on every call; for many proteins pass the result of <see cref="LoadPrositeProfiles"/>. ps_scan
-    /// applies the rules between entries in the unspecified order of a Perl hash, here they are applied in entry order.
+    /// Profiles are parsed on every call; for many proteins pass the result of <see cref="LoadPrositeProfiles"/>. As in
+    /// ps_scan the rules are applied first within each entry (repeats, <c>PP</c> lines naming the entry itself, such as
+    /// <c>FTREP</c>), then between entries, both times from the last entry to the first.
     /// </remarks>
     /// <param name="proteinSequence">Protein sequence, any case; null/empty gives no matches.</param>
     /// <param name="entries">Entries from <see cref="ReadPrositeEntries"/>.</param>
     /// <param name="options">Entry selection, level and post-processing; null = defaults.</param>
     /// <returns>Matches by entry in file order, then by position.</returns>
     /// <exception cref="ArgumentException">See <see cref="LoadPrositeProfiles"/>.</exception>
-    /// <exception cref="FormatException">See <see cref="LoadPrositeProfiles"/>.</exception>
+    /// <exception cref="FormatException">See <see cref="LoadPrositeProfiles"/>; also an <c>FTREP</c> rule without a
+    /// positive maximal score.</exception>
     public static IReadOnlyList<PrositeProfileHit> FindPrositeProfileMatches(
         string proteinSequence, IEnumerable<PrositeEntry> entries, PrositeProfileDatabaseScanOptions? options = null)
     {
         options ??= new PrositeProfileDatabaseScanOptions();
+        IReadOnlyCollection<string>? accessions = options.Accessions;
+        if (options.PostProcessingAccessions is { Count: > 0 } followed)
+        {
+            ArgumentNullException.ThrowIfNull(entries);
+            var all = entries.ToList();
+            (entries, accessions) = NarrowToRelated(
+                all, PrositeEntryType.Profile, accessions, FindPrositePostProcessingGroup(all, followed), nameof(options));
+            if (accessions.Count == 0)
+                return [];
+        }
+
         return FindPrositeProfileMatches(
-            proteinSequence, LoadPrositeProfiles(entries, options.Accessions, options.SkipFrequentMotifs), options.Level, options.PostProcess);
+            proteinSequence, LoadPrositeProfiles(entries, accessions, options.SkipFrequentMotifs), options);
+    }
+
+    /// <summary>
+    /// Scans a protein against loaded profiles with <paramref name="options"/>. All given profiles are scanned (the entry
+    /// selection of the options was made when they were loaded); with
+    /// <see cref="PrositeProfileDatabaseScanOptions.PostProcessingAccessions"/> only the matches of those and of
+    /// <see cref="PrositeProfileDatabaseScanOptions.Accessions"/> are reported.
+    /// </summary>
+    /// <param name="proteinSequence">Protein sequence, any case; null/empty gives no matches.</param>
+    /// <param name="profiles">Profiles from <see cref="LoadPrositeProfiles"/>.</param>
+    /// <param name="options">Level, post-processing and reported entries.</param>
+    public static IReadOnlyList<PrositeProfileHit> FindPrositeProfileMatches(
+        string proteinSequence, IReadOnlyList<PrositeProfileEntry> profiles, PrositeProfileDatabaseScanOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentNullException.ThrowIfNull(options);
+        IReadOnlyList<PrositeProfileHit> hits =
+            ScanPrositeProfiles(proteinSequence, profiles, options.Level, options.PostProcess, options.RepeatRulesForAllProfiles);
+        if (options.PostProcessingAccessions is not { Count: > 0 } followed)
+            return hits;
+
+        var reported = new HashSet<string>(followed, StringComparer.Ordinal);
+        reported.UnionWith(options.Accessions ?? []);
+        return hits.Where(h => reported.Contains(h.Accession)).ToList();
     }
 
     /// <summary>Scans a protein against loaded profiles.</summary>
-    /// <inheritdoc cref="FindPrositeProfileMatches(string, IEnumerable{PrositeEntry}, PrositeProfileDatabaseScanOptions)"/>
     /// <param name="proteinSequence">Protein sequence, any case; null/empty gives no matches.</param>
     /// <param name="profiles">Profiles from <see cref="LoadPrositeProfiles"/>.</param>
     /// <param name="level">See <see cref="PrositeProfileDatabaseScanOptions"/>.</param>
@@ -93,7 +187,12 @@ public static partial class ProteinMotifFinder
         string proteinSequence, IReadOnlyList<PrositeProfileEntry> profiles, int level = 0, bool postProcess = true)
     {
         ArgumentNullException.ThrowIfNull(profiles);
+        return ScanPrositeProfiles(proteinSequence, profiles, level, postProcess, repeatRulesForAll: false);
+    }
 
+    private static List<PrositeProfileHit> ScanPrositeProfiles(
+        string proteinSequence, IReadOnlyList<PrositeProfileEntry> profiles, int level, bool postProcess, bool repeatRulesForAll)
+    {
         // A scan at level 0 also looks for weak matches, which post-processing may promote (ps_scan).
         var search = new PrositeProfileScanOptions(Level: level == 0 ? -1 : level);
         var matches = new List<ProfileEntryMatches>();
@@ -105,7 +204,7 @@ public static partial class ProteinMotifFinder
         }
 
         if (postProcess)
-            PrositePostProcessing.Apply(matches);
+            PrositePostProcessing.Apply(matches, repeatRulesForAll);
 
         return matches
             .SelectMany(m => m.Hits, (m, hit) => new PrositeProfileHit(m.Accession, m.Source.Entry.Id, hit.Level, hit.Tag, hit.Match))
@@ -133,6 +232,12 @@ public static partial class ProteinMotifFinder
             Level += levels;
             Tag = tag;
         }
+
+        public void Set(int level, string tag)
+        {
+            Level = level;
+            Tag = tag;
+        }
     }
 
     private sealed class ProfileEntryMatches(PrositeProfileEntry source, IEnumerable<PrositeProfileMatch> matches)
@@ -152,20 +257,32 @@ public static partial class ProteinMotifFinder
 
     /// <summary>
     /// Post-processing of profile matches: the repeat rules implied by the cut-off texts, then the rules of the <c>PP</c> lines
-    /// (behaviour of <c>ps_scan.pl</c> 1.91).
+    /// (behaviour of <c>ps_scan.pl</c> 1.93).
     /// </summary>
     private static class PrositePostProcessing
     {
-        public static void Apply(List<ProfileEntryMatches> matches)
+        public static void Apply(List<ProfileEntryMatches> matches, bool repeatRulesForAll)
         {
-            foreach (ProfileEntryMatches entry in matches)
-                ApplyRepeatRules(entry);
-
             Dictionary<string, ProfileEntryMatches> byAccession = matches.DistinctBy(m => m.Accession).ToDictionary(m => m.Accession);
-            var competitions = new HashSet<(string Rule, string Accession, string Competitor)>();
-            foreach (ProfileEntryMatches target in matches)
+
+            // ps_scan ranks the entries by their position in the file and starts with the last one.
+            List<ProfileEntryMatches> targets = Enumerable.Reverse(matches).ToList();
+
+            // Within an entry first.
+            foreach (ProfileEntryMatches target in targets)
             {
-                foreach ((string rule, string accession, int value) in ParseRules(target.Source.Entry.PostProcessing))
+                ApplyRepeatRules(target, repeatRulesForAll);
+                foreach ((string rule, string accession, string value) in ParseRules(target.Source.Entry.PostProcessing))
+                {
+                    if (accession == target.Accession)
+                        ApplyRule(rule, target, target, value);
+                }
+            }
+
+            var competitions = new HashSet<(string Rule, string Accession, string Competitor)>();
+            foreach (ProfileEntryMatches target in targets)
+            {
+                foreach ((string rule, string accession, string value) in ParseRules(target.Source.Entry.PostProcessing))
                 {
                     if (accession == target.Accession || !byAccession.TryGetValue(accession, out ProfileEntryMatches? effector))
                         continue;
@@ -184,39 +301,59 @@ public static partial class ProteinMotifFinder
         }
 
         /// <summary><c>R?</c>: weak matches count beside a strong one. <c>RR</c>: also when all scores add up to the sum of the
-        /// cut-offs.</summary>
-        private static void ApplyRepeatRules(ProfileEntryMatches entry)
+        /// cut-offs. With <paramref name="all"/> (<c>-a</c>) profiles with cut-off text <c>!</c> follow <c>RR</c> too.</summary>
+        private static void ApplyRepeatRules(ProfileEntryMatches entry, bool all)
         {
             double cutOffSum = 0;
+            double? generalThreshold = null;
             foreach (PrositeProfileCutOff cutOff in entry.Source.Profile.CutOffs)
             {
                 if (cutOff.Level >= -1)
                     cutOffSum += cutOff.NormalizedScores.Values.FirstOrDefault();
-                if (cutOff.Text is not ("R?" or "RR"))
-                    continue;
 
-                if (entry.ReachesLevel(0))
+                if (cutOff.Text == "R?" && entry.ReachesLevel(0))
                     entry.Promote("R");
-                else if (cutOff.Text == "RR" && entry.Hits.Sum(h => h.Score) >= cutOffSum)
-                    entry.Promote("r");
+                else if (cutOff.Text == "RR")
+                    PromoteRepeats(entry, cutOffSum, "R", "r");
+                else if (all && cutOff.Text == "!")
+                    generalThreshold = cutOffSum; // ps_scan applies this rule once, with the sum at the last such cut-off
             }
+
+            if (generalThreshold is { } threshold)
+                PromoteRepeats(entry, threshold, "?R", "?r");
         }
 
-        private static void ApplyRule(string rule, ProfileEntryMatches target, ProfileEntryMatches effector, int value)
+        private static void PromoteRepeats(ProfileEntryMatches entry, double threshold, string beside, string bySum)
         {
+            // ps_scan does nothing for a threshold of zero.
+            if (threshold == 0)
+                return;
+
+            if (entry.ReachesLevel(0))
+                entry.Promote(beside);
+            else if (entry.Hits.Sum(h => h.Score) >= threshold)
+                entry.Promote(bySum);
+        }
+
+        private static void ApplyRule(string rule, ProfileEntryMatches target, ProfileEntryMatches effector, string value)
+        {
+            _ = int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number);
             switch (rule)
             {
-                case "PROMOTED_BY" when effector.ReachesLevel(value):
+                case "PROMOTED_BY" when effector.ReachesLevel(number):
                     target.Promote($"PROMOTED_BY_{effector.Accession}");
                     break;
-                case "DEMOTED_BY" when effector.ReachesLevel(value):
+                case "DEMOTED_BY" when effector.ReachesLevel(number):
                     target.Demote("DEMOTED");
                     break;
                 case "COMPETES_HIT_WITH":
-                    CompeteByHit(target, effector, value);
+                    CompeteByHit(target, effector, Math.Max(number, 0));
                     break;
                 case "COMPETES_SEQ_WITH":
                     CompeteBySequence(target, effector);
+                    break;
+                case "FTREP":
+                    FourierRepeats.Apply(target, value);
                     break;
             }
         }
@@ -242,12 +379,15 @@ public static partial class ProteinMotifFinder
         /// <summary>All matches of the entry with the lower best score lose a level.</summary>
         private static void CompeteBySequence(ProfileEntryMatches a, ProfileEntryMatches b)
         {
-            (ProfileEntryMatches winner, ProfileEntryMatches loser) = a.Hits.Max(h => h.Score) > b.Hits.Max(h => h.Score) ? (a, b) : (b, a);
+            // ps_scan takes the best score as at least 0.
+            (ProfileEntryMatches winner, ProfileEntryMatches loser) = Best(a) > Best(b) ? (a, b) : (b, a);
             loser.Hits.ForEach(h => h.Shift(-1, $"OUTCOMPETED_SEQ_BY_{winner.Accession}"));
         }
 
+        private static double Best(ProfileEntryMatches entry) => Math.Max(0, entry.Hits.Max(h => h.Score));
+
         /// <summary>Reads lines like <c>/COMPETES_HIT_WITH: PS51294(4); PS51293;</c>. Unknown rules have no effect.</summary>
-        private static IEnumerable<(string Rule, string Accession, int Value)> ParseRules(string lines)
+        public static IEnumerable<(string Rule, string Accession, string Value)> ParseRules(string lines)
         {
             foreach (string line in lines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -259,10 +399,7 @@ public static partial class ProteinMotifFinder
                 foreach (string item in line[(colon + 1)..].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
                     int open = item.IndexOf('(');
-                    string accession = open < 0 ? item : item[..open];
-                    int value = open >= 0 && int.TryParse(
-                        item.AsSpan(open + 1).TrimEnd(')'), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : 0;
-                    yield return (rule, accession, value);
+                    yield return open < 0 ? (rule, item, "") : (rule, item[..open], item[(open + 1)..].TrimEnd(')'));
                 }
             }
         }

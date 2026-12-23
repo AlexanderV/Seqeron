@@ -122,6 +122,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
 | `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
 | `scan_prosite_database` | X | All patterns and profiles of a local prosite.dat file | `ProteinMotifFinder.FindPrositeEntryMatches` |
+| `scan_prosite_profile` | X | One PROSITE generalized profile supplied as text (pfsearch) | `ProteinMotifFinder.ReadPrositeProfile` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
 | `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 
@@ -234,7 +235,21 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
 | `align_bisulfite_reads` | A | Bismark-style alignment of single-end bisulfite reads | `EpigeneticsAnalyzer.AlignBisulfiteReads` |
 | `methylation_from_bisulfite_reads` | A | Align bisulfite reads (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
-| `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `align_bisulfite_read_pairs` | A | Align paired-end bisulfite reads (Bismark -1/-2) | `EpigeneticsAnalyzer.AlignBisulfiteReadPairs` |
+| `methylation_from_bisulfite_read_pairs` | A | Align bisulfite read pairs (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs` |
+| `aimer_get_bin` | A | AIMER per-bin EM split of reads into hyper-/hypo-methylated groups | `EpigeneticsAnalyzer.CallAimerBin` |
+| `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
+| `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
+| `call_peaks` | A | MACS3 callpeak peaks (narrow, summits, broad) from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `parse_alignment_reads` | A | MACS3 BED/BEDPE/SAM text parsers for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
+| `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
+| `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
+| `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
+| `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
+| `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |
+| `convert_gene_table` | A | ChromHMM ConvertGeneTable. | `EpigeneticsAnalyzer.ConvertGeneTable` |
+| `prune_chromatin_states` | A | ChromHMM StatePruning. | `EpigeneticsAnalyzer.StatePruning` |
+| `eval_chromatin_subset` | A | ChromHMM EvalSubset. | `EpigeneticsAnalyzer.EvalSubset` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
@@ -324,7 +339,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_orthologs` | X | Best-hit ortholog pairs | `ComparativeGenomics.FindOrthologs` |
 | `find_reciprocal_best_hits` | X | RBH pairs | `ComparativeGenomics.FindReciprocalBestHits` |
 | `find_syntenic_blocks` | X | Collinear ortholog runs | `ComparativeGenomics.FindSyntenicBlocks` |
-| `find_conserved_clusters` | X | Common-interval gene clusters | `ComparativeGenomics.FindConservedClusters` |
+| `find_conserved_clusters` | X | Common-interval gene clusters; gene teams (maxGap > 0) | `ComparativeGenomics.FindConservedClusters` |
 | `generate_dot_plot` | X | Matching k-mer coordinates | `ComparativeGenomics.GenerateDotPlot` |
 | `reversal_distance` | X | Exact reversal distance | `ComparativeGenomics.CalculateReversalDistance` |
 

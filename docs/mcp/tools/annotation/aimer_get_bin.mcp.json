@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "aimer_get_bin",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CallAimerBin",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L259",
+  "description": "AIMER get_bin for one genomic bin (Luo et al. 2024): split the reads of the bin into a hyper- and a hypo-methylated group with the paper's EM on the per-read CpG methylation counts (E-step Q = a_j p(x|j)/p(x), M-step m_j = sum Q M / sum Q l, a1 = mean Q; at most 100 cycles). Returns m1, m2, group read counts, pooled level and a1 (null when the bin has <= coverageCutoff informative reads or fewer than minCpGCount CpGs). The sliding of the window and the assignment of reads to bins are done by the caller.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosome": {
+        "description": "Chromosome name",
+        "type": "string"
+      },
+      "start": {
+        "description": "0-based bin start",
+        "type": "integer"
+      },
+      "end": {
+        "description": "0-based exclusive bin end",
+        "type": "integer"
+      },
+      "cpgCount": {
+        "description": "Number of reference CpGs in the bin",
+        "type": "integer"
+      },
+      "reads": {
+        "description": "Per-read methylated / unmethylated CpG counts inside the bin",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "methylated": {
+              "type": "integer"
+            },
+            "unmethylated": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "methylated",
+            "unmethylated"
+          ]
+        }
+      },
+      "coverageCutoff": {
+        "description": "The bin needs more reads than this",
+        "type": "integer",
+        "default": 10
+      },
+      "minCpGCount": {
+        "description": "The bin needs at least this many CpGs",
+        "type": "integer",
+        "default": 5
+      },
+      "m1Init": {
+        "description": "EM start m1 in (0, 1) (the paper starts randomly)",
+        "type": "number",
+        "default": 0.9
+      },
+      "m2Init": {
+        "description": "EM start m2 in (0, 1)",
+        "type": "number",
+        "default": 0.1
+      },
+      "alpha1Init": {
+        "description": "EM start alpha1 in (0, 1)",
+        "type": "number",
+        "default": 0.5
+      }
+    },
+    "required": [
+      "chromosome",
+      "start",
+      "end",
+      "cpgCount",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "bin": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "chromosome": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "m1": {
+            "type": "number"
+          },
+          "m2": {
+            "type": "number"
+          },
+          "group1Reads": {
+            "type": "integer"
+          },
+          "group2Reads": {
+            "type": "integer"
+          },
+          "averageMethylation": {
+            "type": "number"
+          },
+          "cpGCount": {
+            "type": "integer"
+          },
+          "alpha": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "chromosome",
+          "start",
+          "end",
+          "m1",
+          "m2",
+          "group1Reads",
+          "group2Reads",
+          "averageMethylation",
+          "cpGCount",
+          "alpha"
+        ]
+      },
+      "diff": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "minorFraction": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "bin",
+      "diff",
+      "minorFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "reads is null"
+    },
+    {
+      "code": 1003,
+      "message": "end must be greater than start, or an initial m1/m2/alpha1 outside (0, 1)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Imprinted-like bin: hyper- and hypo-methylated reads",
+      "input": {
+        "chromosome": "chr1",
+        "start": 6000,
+        "end": 6300,
+        "cpgCount": 15,
+        "reads": [
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 4,
+            "unmethylated": 0
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 0,
+            "unmethylated": 4
+          },
+          {
+            "methylated": 3,
+            "unmethylated": 1
+          },
+          {
+            "methylated": 1,
+            "unmethylated": 3
+          },
+          {
+            "methylated": 3,
+            "unmethylated": 1
+          },
+          {
+            "methylated": 1,
+            "unmethylated": 3
+          }
+        ]
+      },
+      "output": {
+        "bin": {
+          "chromosome": "chr1",
+          "start": 6000,
+          "end": 6300,
+          "m1": 0.9369205334618299,
+          "m2": 0.06307946653816969,
+          "group1Reads": 8,
+          "group2Reads": 8,
+          "averageMethylation": 0.5,
+          "cpGCount": 15,
+          "alpha": 0.5000000000000001
+        },
+        "diff": -0.8738410669236603,
+        "minorFraction": 0.5
+      }
+    }
+  ]
+}

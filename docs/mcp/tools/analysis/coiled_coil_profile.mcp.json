@@ -77,7 +77,7 @@
       "input": { "proteinSequence": "LEALEKK" },
       "output": {
         "items": [
-          { "position": 0, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 0, "heptadPosition": "x", "score": 0, "probability": 4.681764763940933e-17 },
           { "position": 1, "heptadPosition": "x", "score": 0, "probability": 0 },
           { "position": 2, "heptadPosition": "x", "score": 0, "probability": 0 },
           { "position": 3, "heptadPosition": "x", "score": 0, "probability": 0 },

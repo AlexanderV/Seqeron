@@ -676,17 +676,39 @@ public static partial class ComparativeGenomics
     }
 
     /// <summary>Maximum-scoring ungapped segment on the diagonal <c>queryPosition − targetPosition = diagonal</c>.</summary>
-    private static int BestSegmentScore(string query, string target, int diagonal)
+    private static int BestSegmentScore(string query, string target, int diagonal) =>
+        BestSegment(query, target, diagonal).Score;
+
+    /// <summary>
+    /// <see cref="BestSegmentScore"/> with the segment's query start (inclusive) and end (exclusive) under
+    /// <see cref="SequenceAligner.BlastDna"/>. With <paramref name="xDrop"/> a segment also ends where its running
+    /// score falls more than that below its maximum (the BLAST ungapped X-drop rule), so a segment never bridges a
+    /// deeper dip.
+    /// </summary>
+    private static (int Score, int QueryStart, int QueryEnd) BestSegment(
+        string query, string target, int diagonal, int xDrop = int.MaxValue, Func<char, char, int>? columnScore = null)
     {
         var scoring = SequenceAligner.BlastDna;
-        int best = 0, running = 0;
+        int best = 0, running = 0, runMax = 0, runStart = 0, bestStart = 0, bestEnd = 0;
         for (int i = Math.Max(0, diagonal); i < query.Length && i - diagonal < target.Length; i++)
         {
-            running = Math.Max(0, running + (query[i] == target[i - diagonal] ? scoring.Match : scoring.Mismatch));
-            best = Math.Max(best, running);
+            if (running == 0)
+                runStart = i;
+            char q = query[i], t = target[i - diagonal];
+            int column = columnScore?.Invoke(q, t) ?? (q == t ? scoring.Match : scoring.Mismatch);
+            running = Math.Max(0, running + column);
+            runMax = Math.Max(runMax, running);
+            if (running == 0 || runMax - running > xDrop)
+                running = runMax = 0;
+            if (running > best)
+            {
+                best = running;
+                bestStart = runStart;
+                bestEnd = i + 1;
+            }
         }
 
-        return best;
+        return (best, bestStart, bestEnd);
     }
 
     private static bool IsNucleotideSequence(string sequence)
@@ -1391,353 +1413,306 @@ public static partial class ComparativeGenomics
         return groups;
     }
 
-    // --- Conserved gene clusters: common intervals of permutations (Uno & Yagiura 1998/2000;
-    //     Heber & Stoye 2001; common-interval definition per Bui-Xuan, Habib & Paul 2013) ---
-    // Each genome is read as the sequence of ortholog-GROUP labels of its genes (in chromosomal
-    // order). A CONSERVED GENE CLUSTER is a COMMON INTERVAL: "a set of integers that is an interval
-    // of each Pk" (Bui-Xuan, Habib & Paul 2013, Def. 1, citing Uno & Yagiura) — i.e. a set of
-    // ortholog groups that occupies a *contiguous window* (interval) in EVERY genome. An interval of
-    // a permutation is the SET of ALL elements in some window [i,j] (Bui-Xuan et al. §2; Didier et
-    // al. 2013 §2 for the sequence/duplicate case), so no foreign group may sit between members.
-    // Intervals are defined only for i < j, so a cluster has size >= 2; the whole set is always a
-    // (trivial) common interval. The strict model is gap-free; see Evidence Assumption 1 for maxGap.
+    // --- Conserved gene clusters ---
+    // Each genome is read as the sequence of ortholog-GROUP labels of its genes. Gene.GenomeId names the
+    // chromosome: a cluster occurrence never spans two chromosomes.
+    //  * maxGap = 0: COMMON INTERVALS (Uno & Yagiura 2000; Heber & Stoye 2001; with repeated labels
+    //    Didier et al. 2013, Schmidt & Stoye 2004): every set of groups that is the set of ALL genes of
+    //    some window in EVERY genome.
+    //  * maxGap > 0: GENE TEAMS (max-gap clusters; Bergeron, Corteel & Raffinot 2002; Beal et al. 2004;
+    //    with paralogs He & Goldwasser 2005, J Comput Biol 12:638, Definitions 7-11).
 
-    /// <summary>Smallest meaningful common interval has size 2 (interval defined only for i &lt; j; Bui-Xuan et al. 2013 §2).</summary>
+    /// <summary>Smallest meaningful cluster has size 2 (intervals are defined for i &lt; j; Bui-Xuan et al. 2013 §2).</summary>
     private const int MinCommonIntervalSize = 2;
 
     /// <summary>
-    /// Finds conserved gene clusters across multiple genomes as <b>common intervals</b> of the
-    /// ortholog-group permutations: a set of ortholog-group labels that occupies a contiguous window
-    /// (interval) in <i>every</i> genome. This is the common-interval gene-cluster model of Uno &amp;
-    /// Yagiura (2000, <i>Algorithmica</i> 26(2):290–309) and Heber &amp; Stoye (2001, CPM, LNCS 2089:207–218);
-    /// formal definition per Bui-Xuan, Habib &amp; Paul (2013, arXiv:1304.5140, Def. 1): "a set of integers
-    /// that is an interval of each Pₖ". Genes are mapped to their ortholog group via
-    /// <paramref name="orthologGroups"/>; genes with no group are treated as window-breaking non-members.
+    /// Finds gene clusters conserved in all genomes. With <paramref name="maxGap"/> = 0 (default) the
+    /// result is every <b>common interval</b>: a set of ortholog groups that is exactly the content of a
+    /// contiguous window in <i>every</i> genome (Uno &amp; Yagiura 2000; Heber &amp; Stoye 2001; paralogs:
+    /// Didier et al. 2013). With <paramref name="maxGap"/> &gt; 0 the result is the <b>gene teams</b> of
+    /// <see cref="FindGeneTeams"/> (maximal sets only). Genes with no group in
+    /// <paramref name="orthologGroups"/> are non-members.
     /// </summary>
-    /// <param name="genomes">Genomes, each a gene list in chromosomal order.</param>
-    /// <param name="orthologGroups">Map: gene id → ortholog-group id (the alphabet of group labels).</param>
-    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per reported cluster (≥ 2). Default 3.</param>
-    /// <param name="maxGap">
-    /// Retained for API/MCP backward compatibility. The validated behaviour is the strict (gap-free)
-    /// common-interval model: clusters are contiguous windows in every genome. See Evidence Assumption 1.
-    /// </param>
-    /// <returns>The conserved clusters, each as the sorted list of its ortholog-group labels, in a deterministic order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="genomes"/> or <paramref name="orthologGroups"/> is null.</exception>
+    /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
+    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per cluster (raised to 2). Default 3.</param>
+    /// <param name="maxGap">Maximum number of other genes between neighbouring members of a cluster. Default 0 (contiguous).</param>
+    /// <returns>Clusters as ordinally sorted group-label lists, ordered by size then labels; empty for fewer than two genomes.</returns>
+    /// <exception cref="ArgumentNullException">A genome list, genome or map is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxGap"/> is negative.</exception>
     public static IEnumerable<IReadOnlyList<string>> FindConservedClusters(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,
         int minClusterSize = 3,
-        int maxGap = 2)
+        int maxGap = 0)
     {
         ArgumentNullException.ThrowIfNull(genomes);
         ArgumentNullException.ThrowIfNull(orthologGroups);
-        _ = maxGap; // strict gap-free model; parameter kept for signature/MCP compatibility (Evidence Assumption 1).
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
 
-        // A common interval is a *family* notion (K ≥ 2 permutations): with fewer than two genomes
-        // every window is trivially "common", so the conserved-cluster question is vacuous.
+        if (maxGap > 0)
+            return FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize);
+
         if (genomes.Count < MinCommonIntervalSize)
             return Array.Empty<IReadOnlyList<string>>();
 
-        int effectiveMin = Math.Max(minClusterSize, MinCommonIntervalSize);
+        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
+        return SortClusters(EnumerateCommonIntervals(sequences, labels, Math.Max(minClusterSize, MinCommonIntervalSize)));
+    }
 
-        // Read each genome as its ordered sequence of ortholog-group labels.
-        var groupSequences = new List<string[]>(genomes.Count);
-        foreach (var genome in genomes)
+    /// <summary>
+    /// Finds <b>gene teams</b> (max-gap clusters) of two or more genomes: a set of ortholog groups that in
+    /// every genome is the content of a chain of member genes, on one chromosome, with at most
+    /// <paramref name="maxGap"/> other genes between neighbours (δ = maxGap + 1), such that these chains
+    /// cannot be extended together with a larger set (He &amp; Goldwasser 2005, Definitions 7-11; Béal et al.
+    /// 2004 for one gene per group). Member order is free. Teams are found by their divide-and-conquer:
+    /// restrict every genome to the common groups and cut at gaps larger than δ until nothing changes.
+    /// </summary>
+    /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
+    /// <param name="maxGap">Maximum number of other genes between neighbouring members (0 = adjacent).</param>
+    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per team (raised to 2).</param>
+    /// <returns>Distinct teams as ordinally sorted group-label lists, ordered by size then labels.</returns>
+    public static IReadOnlyList<IReadOnlyList<string>> FindGeneTeams(
+        IReadOnlyList<IReadOnlyList<Gene>> genomes,
+        IReadOnlyDictionary<string, string> orthologGroups,
+        int maxGap,
+        int minClusterSize = 2)
+    {
+        ArgumentNullException.ThrowIfNull(genomes);
+        ArgumentNullException.ThrowIfNull(orthologGroups);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+
+        if (genomes.Count < MinCommonIntervalSize)
+            return Array.Empty<IReadOnlyList<string>>();
+
+        int minSize = Math.Max(minClusterSize, MinCommonIntervalSize);
+        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
+        // Positions are gene ranks; a chromosome separator is kept further than any gap.
+        long delta = maxGap + 1L;
+        var positions = new long[sequences.Length][];
+        var whole = new int[sequences.Length][];
+        for (int g = 0; g < sequences.Length; g++)
         {
-            var labels = new string[genome.Count];
-            for (int i = 0; i < genome.Count; i++)
-                labels[i] = orthologGroups.TryGetValue(genome[i].Id, out string? grp) ? grp : NoGroupSentinel;
-            groupSequences.Add(labels);
+            var sequence = sequences[g];
+            positions[g] = new long[sequence.Length];
+            long offset = 0;
+            for (int i = 0; i < sequence.Length; i++)
+            {
+                if (sequence[i] == ChromosomeBreak)
+                    offset += delta;
+                positions[g][i] = i + offset;
+            }
+
+            whole[g] = Enumerable.Range(0, sequence.Length).Where(i => sequence[i] >= 0).ToArray();
         }
 
-        // Candidate cluster sets = the group set of every contiguous window of the first genome that
-        // contains no non-member sentinel. (Every common interval is, in particular, an interval of
-        // genome 0, so enumerating genome-0 windows is complete.)
-        var candidates = new HashSet<string>(StringComparer.Ordinal); // canonical key per distinct set
-        var byKey = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-
-        string[] g0 = groupSequences[0];
-        for (int start = 0; start < g0.Length; start++)
+        var teams = new List<List<string>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<int[][]>();
+        pending.Push(whole);
+        while (pending.Count > 0)
         {
-            var set = new SortedSet<string>(StringComparer.Ordinal);
-            for (int end = start; end < g0.Length; end++)
-            {
-                string label = g0[end];
-                if (string.Equals(label, NoGroupSentinel, StringComparison.Ordinal))
-                    break; // a window cannot contain a non-member group (interval = set of ALL window elements).
+            var parts = pending.Pop();
+            var common = new HashSet<int>(parts[0].Select(i => sequences[0][i]));
+            for (int g = 1; g < parts.Length; g++)
+                common.IntersectWith(parts[g].Select(i => sequences[g][i]));
+            if (common.Count < minSize)
+                continue;
 
-                set.Add(label);
-                if (set.Count < effectiveMin)
+            bool split = false;
+            for (int g = 0; g < parts.Length && !split; g++)
+            {
+                var kept = parts[g].Where(i => common.Contains(sequences[g][i])).ToArray();
+                parts[g] = kept;
+                int start = 0;
+                for (int i = 1; i <= kept.Length; i++)
+                {
+                    if (i < kept.Length && positions[g][kept[i]] - positions[g][kept[i - 1]] <= delta)
+                        continue;
+                    if (start == 0 && i == kept.Length)
+                        break; // a single δ-run: nothing to cut.
+
+                    var child = (int[][])parts.Clone();
+                    child[g] = kept[start..i];
+                    pending.Push(child);
+                    start = i;
+                    split = true;
+                }
+            }
+
+            if (split)
+                continue;
+
+            // Every genome is one δ-run over the same groups: a team.
+            AddCluster(common.Select(c => labels[c]), seen, teams);
+        }
+
+        return SortClusters(teams);
+    }
+
+    // Sequence codes that are not ortholog groups.
+    private const int NonMember = -1;
+    private const int ChromosomeBreak = -2;
+
+    /// <summary>Encodes each genome as group numbers, chromosome by chromosome (list order within a chromosome).</summary>
+    private static (int[][] Sequences, List<string> Labels) EncodeClusterGenomes(
+        IReadOnlyList<IReadOnlyList<Gene>> genomes,
+        IReadOnlyDictionary<string, string> orthologGroups)
+    {
+        var codes = new Dictionary<string, int>(StringComparer.Ordinal);
+        var labels = new List<string>();
+        var sequences = new int[genomes.Count][];
+        for (int g = 0; g < genomes.Count; g++)
+        {
+            ArgumentNullException.ThrowIfNull(genomes[g]);
+            var sequence = new List<int>(genomes[g].Count);
+            foreach (var chromosome in genomes[g].GroupBy(x => x.GenomeId ?? string.Empty, StringComparer.Ordinal))
+            {
+                if (sequence.Count > 0)
+                    sequence.Add(ChromosomeBreak);
+                foreach (var gene in chromosome)
+                {
+                    int code = NonMember;
+                    if (orthologGroups.TryGetValue(gene.Id, out string? group) && group is not null &&
+                        !codes.TryGetValue(group, out code))
+                    {
+                        codes[group] = code = labels.Count;
+                        labels.Add(group);
+                    }
+
+                    sequence.Add(code);
+                }
+            }
+
+            sequences[g] = sequence.ToArray();
+        }
+
+        return (sequences, labels);
+    }
+
+    /// <summary>
+    /// All common intervals of the sequences in O(k·n²) plus output size: the candidate sets are the
+    /// windows of the first sequence, grown to the right from every start; in each other sequence the
+    /// positions of the members are marked incrementally and merged into runs, and a set of size c is an
+    /// interval there iff some run holds c distinct groups (table of distinct counts per window, as in
+    /// Algorithm CI of Schmidt &amp; Stoye 2004).
+    /// </summary>
+    private static List<List<string>> EnumerateCommonIntervals(int[][] sequences, List<string> labels, int minSize)
+    {
+        int groups = labels.Count;
+        var others = sequences.Length - 1;
+        var occurrences = new List<int>[others][];
+        var distinct = new int[others][][];
+        var marked = new bool[others][];
+        var runStart = new int[others][];
+        var runEnd = new int[others][];
+        for (int g = 0; g < others; g++)
+        {
+            var sequence = sequences[g + 1];
+            int n = sequence.Length;
+            marked[g] = new bool[n];
+            runStart[g] = new int[n];
+            runEnd[g] = new int[n];
+            occurrences[g] = new List<int>[groups];
+            for (int c = 0; c < groups; c++)
+                occurrences[g][c] = new List<int>();
+
+            distinct[g] = new int[n][];
+            var lastStart = new int[groups];
+            Array.Fill(lastStart, -1);
+            for (int a = 0; a < n; a++)
+            {
+                if (sequence[a] < 0)
+                {
+                    distinct[g][a] = Array.Empty<int>();
+                    continue;
+                }
+
+                occurrences[g][sequence[a]].Add(a);
+                // distinct[a][b - a]: groups in [a, b], up to the next non-member.
+                int end = a;
+                while (end < n && sequence[end] >= 0)
+                    end++;
+                var row = new int[end - a];
+                int count = 0;
+                for (int b = a; b < end; b++)
+                {
+                    if (lastStart[sequence[b]] != a)
+                    {
+                        lastStart[sequence[b]] = a;
+                        count++;
+                    }
+
+                    row[b - a] = count;
+                }
+
+                distinct[g][a] = row;
+            }
+        }
+
+        var result = new List<List<string>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var first = sequences[0];
+        var members = new List<int>();
+        var lastSeen = new int[groups];
+        Array.Fill(lastSeen, -1);
+        for (int start = 0; start < first.Length; start++)
+        {
+            members.Clear();
+            foreach (var flags in marked)
+                Array.Clear(flags);
+
+            bool exhausted = false;
+            for (int end = start; end < first.Length && first[end] >= 0 && !exhausted; end++)
+            {
+                int group = first[end];
+                if (lastSeen[group] == start)
                     continue;
 
-                string key = string.Join("\u0001", set);
-                if (candidates.Add(key))
-                    byKey[key] = new SortedSet<string>(set, StringComparer.Ordinal);
+                lastSeen[group] = start;
+                members.Add(group);
+                bool common = true;
+                for (int g = 0; g < others; g++)
+                {
+                    bool found = false;
+                    foreach (int p in occurrences[g][group])
+                    {
+                        marked[g][p] = true;
+                        int left = p > 0 && marked[g][p - 1] ? runStart[g][p - 1] : p;
+                        int right = p + 1 < marked[g].Length && marked[g][p + 1] ? runEnd[g][p + 1] : p;
+                        runStart[g][right] = left;
+                        runEnd[g][left] = right;
+                        found |= distinct[g][left][right - left] == members.Count;
+                    }
+
+                    // A group absent from one genome rules out every larger window too.
+                    exhausted |= occurrences[g][group].Count == 0;
+                    common &= found;
+                }
+
+                if (common && members.Count >= minSize)
+                    AddCluster(members.Select(c => labels[c]), seen, result);
             }
         }
 
-        // Keep only candidate sets that are an interval in EVERY genome (common interval).
-        var reported = new List<IReadOnlyList<string>>();
-        foreach (var key in candidates)
-        {
-            var set = byKey[key];
-            bool commonToAll = true;
-            for (int g = 0; g < groupSequences.Count && commonToAll; g++)
-                commonToAll = IsIntervalOf(groupSequences[g], set);
-
-            if (commonToAll)
-                reported.Add(set.ToList());
-        }
-
-        // Deterministic, order-independent output: by size, then lexicographically by joined labels.
-        reported.Sort((a, b) =>
-        {
-            int c = a.Count.CompareTo(b.Count);
-            if (c != 0) return c;
-            return string.CompareOrdinal(string.Join("\u0001", a), string.Join("\u0001", b));
-        });
-
-        return reported;
+        return result;
     }
 
-    /// <summary>Sentinel label for genes with no ortholog group; it can never be a cluster member and breaks windows.</summary>
-    private const string NoGroupSentinel = "\0__NOGROUP__\0";
-
-    /// <summary>
-    /// Tests whether <paramref name="set"/> is an interval of the group sequence: there exists a
-    /// contiguous window whose set of group labels equals exactly <paramref name="set"/> (Bui-Xuan,
-    /// Habib &amp; Paul 2013 §2: an interval is the set of all elements of a window; Didier et al. 2013
-    /// §2 for sequences with duplicates — any matching location suffices).
-    /// </summary>
-    private static bool IsIntervalOf(string[] sequence, SortedSet<string> set)
+    private static void AddCluster(IEnumerable<string> members, HashSet<string> seen, List<List<string>> clusters)
     {
-        int target = set.Count;
-        for (int start = 0; start < sequence.Length; start++)
-        {
-            if (!set.Contains(sequence[start]))
-                continue;
-
-            var window = new HashSet<string>(StringComparer.Ordinal);
-            for (int end = start; end < sequence.Length; end++)
-            {
-                if (!set.Contains(sequence[end]))
-                    break; // foreign element inside the window → not this location.
-
-                window.Add(sequence[end]);
-                if (window.Count == target)
-                    return true; // window's set == set (no foreign elements, all members present).
-            }
-        }
-
-        return false;
+        var sorted = members.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        if (seen.Add(string.Join("\u0001", sorted)))
+            clusters.Add(sorted);
     }
 
-    // --- Average Nucleotide Identity (ANI) — Goris et al. 2007 (ANIb) ---
-    // ANI of two genomes is the mean nucleotide identity of the conserved (alignable) genomic
-    // fragments. The query genome is cut into consecutive non-overlapping fragments of a fixed
-    // length, each fragment is aligned to the reference genome, and the per-fragment identity is
-    // computed over the fragment length. Fragments whose best alignment passes the identity and
-    // alignable-region cut-offs contribute to the mean; the rest are discarded.
-    // Source: Goris J, Konstantinidis KT, Klappenbach JA, Coenye T, Vandamme P, Tiedje JM (2007).
-    //   "DNA-DNA hybridization values and their relationship to whole-genome sequence similarities."
-    //   Int J Syst Evol Microbiol 57:81-91. DOI:10.1099/ijs.0.64483-0 (Methods, ANI calculation).
-
-    // Goris et al. 2007 cut the query genome into consecutive 1020 nt fragments to mirror the
-    // ~1 kb fragmentation of genomic DNA in DDH experiments ("cut into consecutive 1020 nt
-    // fragments").
-    private const int DefaultAniFragmentLength = 1020;
-
-    // Goris et al. 2007: a BLASTN match contributes to ANI only when it shows "more than 30 %
-    // overall sequence identity (recalculated to an identity along the entire sequence)".
-    private const double DefaultAniMinIdentity = 0.30;
-
-    // Goris et al. 2007: the match must span "an alignable region of at least 70 % of their
-    // length" (i.e. 70 % of the fragment length).
-    private const double DefaultAniMinAlignableFraction = 0.70;
-
-    // Per-fragment identity and ANI are fractions in [0, 1].
-    private const double MaxIdentity = 1.0;
-
-    /// <summary>
-    /// Calculates the Average Nucleotide Identity (ANI) between two genomes following the ANIb
-    /// definition of Goris et al. (2007, <i>Int J Syst Evol Microbiol</i> 57:81-91). The
-    /// <paramref name="querySequence"/> is cut into consecutive non-overlapping fragments of
-    /// <paramref name="fragmentLength"/> nucleotides; each fragment is locally aligned (ungapped)
-    /// to <paramref name="referenceSequence"/> to find its best match. The match contributes to
-    /// ANI only when its identity recalculated over the whole fragment exceeds
-    /// <paramref name="minIdentity"/> and its alignable region covers at least
-    /// <paramref name="minAlignableFraction"/> of the fragment. ANI is the mean of the qualifying
-    /// fragments' identities. ANI ≈ 95 % corresponds to the 70 % DDH species boundary.
-    /// </summary>
-    /// <param name="querySequence">Query genome nucleotide sequence (the one that is fragmented).</param>
-    /// <param name="referenceSequence">Reference genome nucleotide sequence searched against.</param>
-    /// <param name="fragmentLength">Fragment length in nucleotides; Goris et al. use 1020.</param>
-    /// <param name="minIdentity">Minimum per-fragment identity (over the fragment length) to keep a match; Goris et al. use 0.30.</param>
-    /// <param name="minAlignableFraction">Minimum fraction of the fragment that must align; Goris et al. use 0.70.</param>
-    /// <param name="gapped">
-    /// When <see langword="true"/> each fragment is placed by a <b>gapped</b> Smith-Waterman local
-    /// alignment against the reference (as Goris et al. use gapped BLASTN), so insertions/deletions
-    /// between query and reference are recovered. When <see langword="false"/> (default) the faster
-    /// ungapped best-offset placement is used, which is exact for substitution-only divergence.
-    /// </param>
-    /// <returns>
-    /// ANI as a fraction in [0, 1] (mean identity of qualifying fragments), or 0 when either
-    /// sequence is null/empty, no fragment of the requested length fits, or no fragment qualifies.
-    /// </returns>
-    public static double CalculateANI(
-        string querySequence,
-        string referenceSequence,
-        int fragmentLength = DefaultAniFragmentLength,
-        double minIdentity = DefaultAniMinIdentity,
-        double minAlignableFraction = DefaultAniMinAlignableFraction,
-        bool gapped = false)
-    {
-        if (string.IsNullOrEmpty(querySequence) || string.IsNullOrEmpty(referenceSequence))
-            return 0;
-        if (fragmentLength <= 0)
-            throw new ArgumentOutOfRangeException(nameof(fragmentLength), "Fragment length must be positive.");
-
-        string query = querySequence.ToUpperInvariant();
-        string reference = referenceSequence.ToUpperInvariant();
-
-        // Goris et al. 2007: consecutive (non-overlapping) fragments of the query genome.
-        var qualifyingIdentities = new List<double>();
-        for (int start = 0; start + fragmentLength <= query.Length; start += fragmentLength)
-        {
-            (double identity, double alignableFraction) = gapped
-                ? BestGappedFragmentMatch(query.Substring(start, fragmentLength), reference)
-                : BestUngappedFragmentMatch(query.AsSpan(start, fragmentLength), reference);
-
-            // Keep only matches passing BOTH the identity and the alignable-region cut-offs.
-            if (identity > minIdentity && alignableFraction >= minAlignableFraction)
-                qualifyingIdentities.Add(identity);
-        }
-
-        return qualifyingIdentities.Count > 0 ? qualifyingIdentities.Average() : 0;
-    }
-
-    /// <summary>
-    /// Calculates the <b>reciprocal (bidirectional)</b> Average Nucleotide Identity between two
-    /// genomes as the mean of the two single-direction ANIb values, ANI(A&#8594;B) and ANI(B&#8594;A).
-    /// Goris et al. (2007) perform the BLASTN search in both directions ("reverse searching, i.e.
-    /// in which the reference genome is used as the query, was also performed to provide reciprocal
-    /// values"); averaging the two directions yields a symmetric ANI. The parameters are passed
-    /// through to <see cref="CalculateANI"/> for each direction.
-    /// </summary>
-    /// <param name="genomeA">First genome nucleotide sequence.</param>
-    /// <param name="genomeB">Second genome nucleotide sequence.</param>
-    /// <param name="fragmentLength">Fragment length in nucleotides; Goris et al. use 1020.</param>
-    /// <param name="minIdentity">Minimum per-fragment identity to keep a match; Goris et al. use 0.30.</param>
-    /// <param name="minAlignableFraction">Minimum fraction of the fragment that must align; Goris et al. use 0.70.</param>
-    /// <param name="gapped">Whether to use gapped fragment placement (see <see cref="CalculateANI"/>).</param>
-    /// <returns>
-    /// The symmetric reciprocal ANI as a fraction in [0, 1] — the arithmetic mean of the two
-    /// directional ANI values — or 0 when either sequence is null/empty.
-    /// </returns>
-    public static double CalculateReciprocalAni(
-        string genomeA,
-        string genomeB,
-        int fragmentLength = DefaultAniFragmentLength,
-        double minIdentity = DefaultAniMinIdentity,
-        double minAlignableFraction = DefaultAniMinAlignableFraction,
-        bool gapped = false)
-    {
-        if (string.IsNullOrEmpty(genomeA) || string.IsNullOrEmpty(genomeB))
-            return 0;
-        if (fragmentLength <= 0)
-            throw new ArgumentOutOfRangeException(nameof(fragmentLength), "Fragment length must be positive.");
-
-        double forward = CalculateANI(genomeA, genomeB, fragmentLength, minIdentity, minAlignableFraction, gapped);
-        double reverse = CalculateANI(genomeB, genomeA, fragmentLength, minIdentity, minAlignableFraction, gapped);
-
-        // Goris et al. 2007 reciprocal value: mean of the two directional ANIs (the only operands).
-        return (forward + reverse) / 2.0;
-    }
-
-    /// <summary>
-    /// Finds the best ungapped local placement of <paramref name="fragment"/> within
-    /// <paramref name="reference"/> and returns (identity over the fragment length, alignable
-    /// fraction). Identity is the number of matching bases at the best offset divided by the
-    /// fragment length ("recalculated to an identity along the entire sequence", Goris et al. 2007).
-    /// For ungapped full-length placement the alignable region equals the fragment, so the alignable
-    /// fraction is 1.0 whenever any placement fits; it is 0 only when the reference is shorter than
-    /// the fragment (no placement of the full fragment exists).
-    /// </summary>
-    private static (double identity, double alignableFraction) BestUngappedFragmentMatch(
-        ReadOnlySpan<char> fragment, string reference)
-    {
-        int fragLen = fragment.Length;
-        if (reference.Length < fragLen)
-            return (0.0, 0.0);
-
-        int bestMatches = 0;
-        ReadOnlySpan<char> refSpan = reference.AsSpan();
-        for (int offset = 0; offset + fragLen <= refSpan.Length; offset++)
-        {
-            int matches = 0;
-            for (int k = 0; k < fragLen; k++)
-            {
-                if (fragment[k] == refSpan[offset + k])
-                    matches++;
-            }
-            if (matches > bestMatches)
-            {
-                bestMatches = matches;
-                if (bestMatches == fragLen)
-                    break; // Perfect placement; cannot improve.
-            }
-        }
-
-        double identity = Math.Min((double)bestMatches / fragLen, MaxIdentity);
-        return (identity, MaxIdentity);
-    }
-
-    /// <summary>
-    /// Finds the best <b>gapped</b> local (Smith-Waterman) placement of <paramref name="fragment"/>
-    /// within <paramref name="reference"/> and returns (identity recalculated over the fragment
-    /// length, alignable fraction over the fragment length). This mirrors Goris et al. (2007), whose
-    /// best BLASTN match is gapped: per-fragment identity = identical aligned columns / fragment
-    /// length (pyani: <c>ani_pid = ani_alnids / qlen</c>); alignable fraction = ungapped aligned
-    /// columns / fragment length (pyani: <c>ani_alnlen = blast_alnlen - blast_gaps</c>,
-    /// <c>ani_coverage = ani_alnlen / qlen</c>). Reuses <see cref="SequenceAligner"/> for the
-    /// alignment so the gapped dynamic-programming logic is shared with the rest of the library.
-    /// </summary>
-    private static (double identity, double alignableFraction) BestGappedFragmentMatch(
-        string fragment, string reference)
-    {
-        int fragLen = fragment.Length;
-        if (fragLen == 0 || reference.Length == 0)
-            return (0.0, 0.0);
-
-        AlignmentResult result = SequenceAligner.LocalAlign(fragment, reference, SequenceAligner.BlastDna);
-
-        string a1 = result.AlignedSequence1; // fragment side, may contain '-'
-        string a2 = result.AlignedSequence2; // reference side, may contain '-'
-        if (a1.Length == 0)
-            return (0.0, 0.0);
-
-        int identicalColumns = 0;   // aligned columns where both bases are equal (and not gaps)
-        int ungappedColumns = 0;    // aligned columns with no gap on either side (alnlen - gaps)
-        for (int i = 0; i < a1.Length; i++)
-        {
-            char c1 = a1[i];
-            char c2 = a2[i];
-            if (c1 == AlignmentGap || c2 == AlignmentGap)
-                continue;
-            ungappedColumns++;
-            if (c1 == c2)
-                identicalColumns++;
-        }
-
-        // Goris/pyani: identity and coverage are BOTH recalculated over the full fragment length.
-        double identity = Math.Min((double)identicalColumns / fragLen, MaxIdentity);
-        double alignableFraction = Math.Min((double)ungappedColumns / fragLen, MaxIdentity);
-        return (identity, alignableFraction);
-    }
-
-    // Gap character used by SequenceAligner in its aligned output strings.
-    private const char AlignmentGap = '-';
-
+    /// <summary>Deterministic, genome-order-independent output: by size, then lexicographically by joined labels.</summary>
+    private static IReadOnlyList<IReadOnlyList<string>> SortClusters(List<List<string>> clusters)
+        => clusters
+            .OrderBy(c => c.Count)
+            .ThenBy(c => string.Join("\u0001", c), StringComparer.Ordinal)
+            .ToList<IReadOnlyList<string>>();
     // Default word (tuple) size for the word-match dot plot. EMBOSS dottup uses a default
     // wordsize of 10 (Rice, Longden & Bleasby 2000; EMBOSS dottup manual). A dot is drawn
     // wherever an exact word of this length is shared by both sequences (Gibbs & McIntyre 1970).

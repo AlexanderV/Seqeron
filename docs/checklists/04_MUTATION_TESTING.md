@@ -314,7 +314,7 @@ implementation itself. All three were driven over 80% this way:
 | File (rows) | Score | Independent oracle (08_DIFFERENTIAL) |
 |---|---|---|
 | Plan7ProfileHmm.cs (239) | 78.02 % → **80.46 %** | BRUTE — explicit Plan7 state-path enumeration vs every local Forward/Backward + glocal Viterbi/Forward cell (`Plan7ProfileHmm_ForwardBackwardDifferential_Tests`), + empty/1-node edge cases + HMMER3/f parse killers |
-| ImmuneAnalyzer.cs (86, 247) | 79.03 % → **81.72 %** | REF — Gaussian elimination / Pearson / population z-score / RMSE kernels vs hand-derived closed-form values (`ImmuneAnalyzer_NumericKernels_Tests`) |
+| ImmuneAnalyzer.cs (86, 247) | 79.03 % → **81.72 %** | REF — Pearson / population z-score / RMSE kernels vs hand-derived closed-form values (`ImmuneAnalyzer_NumericKernels_Tests`); the Gaussian-elimination kernel and its 3 tests were removed by audit round 1 WP2 (2026-12-23, NNLS uses the canonical QR solver; the score was measured before the removal) |
 | MiRnaAnalyzer.cs (74, 75, 76, 252, 253, 254, 255) | 74.61 % → **80.11 %** | REF — TargetScan context++ feature/contribution kernels vs published Agarwal-2015 coefficients; Drosha/Dicer cut geometry; Garcia-2011 seed-site counting; and the 3′-supplementary-pairing **core scorer** (`PairingRunScore`) vs the published Grimson-2007 run-scoring rule on hand-computed arrays (5 test files) |
 
 KEY: the oracle must be **spec/first-principles-derived**, not a re-implementation of the same code
@@ -337,5 +337,5 @@ and asserting it against an independent first-principles / differential oracle**
 
 Faithful genuine killers were added wherever survivors were real (RepeatFinder, PrimerDesigner,
 ChromosomeAnalyzer, CodonOptimizer, FastaParser, the full Plan7 Forward/Backward + glocal DP, the
-ImmuneAnalyzer Gaussian-elimination / Pearson / z-score / RMSE kernels, and the MiRnaAnalyzer
+ImmuneAnalyzer Gaussian-elimination (removed later by audit round 1 WP2) / Pearson / z-score / RMSE kernels, and the MiRnaAnalyzer
 context++ / Drosha / seed-counting / 3′-pairing-scorer kernels — all via independent oracles).

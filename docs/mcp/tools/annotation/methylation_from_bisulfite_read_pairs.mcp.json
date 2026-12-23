@@ -1,0 +1,460 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "methylation_from_bisulfite_read_pairs",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L427",
+  "description": "The Bismark chain for paired-end reads: align_bisulfite_read_pairs, then the methylation extractor in paired mode on the uniquely aligned pairs (per-cytosine calls per chromosome; the overlap of the mates is counted once unless includeOverlap, as bismark_methylation_extractor -p; gapped mates included, 0 differences from the real extractor on 359 pairs; per-mate 5'/3' trimming and a base-quality filter). The alignment options of align_bisulfite_read_pairs apply.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "description": "Reference chromosomes (unique names)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        }
+      },
+      "pairs": {
+        "description": "Read pairs (name, mate 1 and mate 2 sequences, optional qualities)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence1": {
+              "type": "string"
+            },
+            "sequence2": {
+              "type": "string"
+            },
+            "qualities1": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "qualities2": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "name",
+            "sequence1",
+            "sequence2"
+          ]
+        }
+      },
+      "library": {
+        "description": "Library: Directional (default), NonDirectional or Pbat",
+        "type": "string",
+        "default": "Directional"
+      },
+      "contexts": {
+        "description": "Contexts to report: any of CpG, CHG, CHH; default [\"CpG\"]",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "scoreMinIntercept": {
+        "description": "Bismark --score_min intercept; default 0 end-to-end, 20 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "scoreMinSlope": {
+        "description": "Bismark --score_min slope; default -0.2 end-to-end, 8 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "ignoreFivePrime": {
+        "description": "Bases ignored at the 5' end of mate 1 (--ignore); default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "ignoreThreePrime": {
+        "description": "Bases ignored at the 3' end of mate 1 (--ignore_3prime); default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "ignoreFivePrimeRead2": {
+        "description": "Bases ignored at the 5' end of mate 2 (--ignore_r2); default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "ignoreThreePrimeRead2": {
+        "description": "Bases ignored at the 3' end of mate 2 (--ignore_3prime_r2); default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "includeOverlap": {
+        "description": "Count the bases of the overlap of the mates twice (--include_overlap); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "minBaseQuality": {
+        "description": "Skip calls of bases with Phred quality below this value; default 0 = off",
+        "type": "integer",
+        "default": 0
+      },
+      "local": {
+        "description": "Bismark --local",
+        "type": "boolean",
+        "default": false
+      },
+      "phred64": {
+        "description": "Bismark --phred64-quals",
+        "type": "boolean",
+        "default": false
+      },
+      "minFragmentLength": {
+        "description": "Bismark -I; default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "maxFragmentLength": {
+        "description": "Bismark -X; default 500",
+        "type": "integer",
+        "default": 500
+      },
+      "dovetail": {
+        "description": "Dovetail pairs allowed (Bismark default); false = --no_dovetail",
+        "type": "boolean",
+        "default": true
+      },
+      "seedLength": {
+        "description": "Bismark -L; default 22 / 20 local",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "seedMismatches": {
+        "description": "Bismark -N; default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "maxDpFailures": {
+        "description": "Bismark -D; default 15",
+        "type": "integer",
+        "default": 15
+      },
+      "reseeds": {
+        "description": "Bismark -R; default 2",
+        "type": "integer",
+        "default": 2
+      },
+      "readGapOpen": {
+        "description": "Bismark --rdg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "readGapExtend": {
+        "description": "Bismark --rdg extend; default 3",
+        "type": "integer",
+        "default": 3
+      },
+      "referenceGapOpen": {
+        "description": "Bismark --rfg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "referenceGapExtend": {
+        "description": "Bismark --rfg extend; default 3",
+        "type": "integer",
+        "default": 3
+      }
+    },
+    "required": [
+      "chromosomes",
+      "pairs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "sites": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "type": "object"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Give at least one reference chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "library must be one of: 'Directional', 'NonDirectional', 'Pbat'"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid chromosome name / sequence, pair name / mate sequence / qualities, score_min, fragment limits (maxFragmentLength must be below the 1000 N spacer, minFragmentLength must not exceed maxFragmentLength) or context"
+    }
+  ],
+  "examples": [
+    {
+      "name": "CpG, CHG and CHH calls of one OT pair",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "chrT",
+            "sequence": "TTGACTCAGTTAGGCATCGATCCAGTACGTTAACGGATCAGTCATGACCTTAGGCAATCGACTAGCTTAGGATACGCATTCGAACTGATCAGGTCATTCGGACTAACGTAGCATGGTCCAATGCAGATTCGTACCAGTAGGCTTACAAGCTATGGCCATAGTCAGTTCAGGATCGTACAG"
+          }
+        ],
+        "pairs": [
+          {
+            "name": "p1",
+            "sequence1": "TAGGTATTGATTTAGTACGTTAATGGATCAGTTATGATTTTAGGT",
+            "sequence2": "TAATCCAAATAACCTAATCAATTCAAATACATATCCTAAACTAAT"
+          }
+        ],
+        "contexts": [
+          "CpG",
+          "CHG",
+          "CHH"
+        ]
+      },
+      "output": {
+        "chromosomes": [
+          {
+            "chromosome": "chrT",
+            "sites": [
+              {
+                "position": 14,
+                "type": "CHH",
+                "context": "CAT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 17,
+                "type": "CpG",
+                "context": "CGA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 21,
+                "type": "CHH",
+                "context": "CCA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 22,
+                "type": "CHG",
+                "context": "CAG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 27,
+                "type": "CpG",
+                "context": "CGT",
+                "methylationLevel": 1,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 33,
+                "type": "CpG",
+                "context": "CGG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 38,
+                "type": "CHG",
+                "context": "CAG",
+                "methylationLevel": 1,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 42,
+                "type": "CHH",
+                "context": "CAT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 47,
+                "type": "CHH",
+                "context": "CCT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 48,
+                "type": "CHH",
+                "context": "CTT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 54,
+                "type": "CHH",
+                "context": "CAA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 61,
+                "type": "CHH",
+                "context": "CTA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 65,
+                "type": "CHH",
+                "context": "CTT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 74,
+                "type": "CpG",
+                "context": "CGC",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 76,
+                "type": "CHH",
+                "context": "CAT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 80,
+                "type": "CpG",
+                "context": "CGA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 84,
+                "type": "CHG",
+                "context": "CTG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 89,
+                "type": "CHG",
+                "context": "CAG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 94,
+                "type": "CHH",
+                "context": "CAT",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 98,
+                "type": "CpG",
+                "context": "CGG",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              },
+              {
+                "position": 102,
+                "type": "CHH",
+                "context": "CTA",
+                "methylationLevel": 0,
+                "coverage": 1,
+                "reverseStrand": false
+              }
+            ]
+          }
+        ],
+        "report": {
+          "sequences": 1,
+          "uniqueBest": 1,
+          "unaligned": 0,
+          "ambiguous": 0,
+          "contextUnavailable": 0,
+          "originalTop": 1,
+          "originalBottom": 0,
+          "complementaryToOriginalTop": 0,
+          "complementaryToOriginalBottom": 0
+        }
+      }
+    }
+  ]
+}

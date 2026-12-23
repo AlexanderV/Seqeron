@@ -28,7 +28,7 @@ proteins also get a certain segment. Neither method tells a signal peptide from 
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1145](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1145)
+- Source: [ProteinMotifFinder.cs#L1289](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1289)
 
 ## Input Schema
 
@@ -67,6 +67,7 @@ proteins also get a certain segment. Neither method tells a signal peptide from 
 | 1003 | Method must be 'kyte-doolittle' or 'toppred' |
 | 1004 | Scale must be 'GES', 'GVH' or 'KD' |
 | 1005 | A TopPred parameter is out of range |
+| 1006 | `threshold` must be a number (Kyte-Doolittle; NaN is rejected) |
 
 ## Examples
 

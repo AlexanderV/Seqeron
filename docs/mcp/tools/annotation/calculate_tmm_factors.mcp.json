@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_tmm_factors",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.CalculateTmmFactors",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L159",
+  "description": "Normalisation factor of every sample by the trimmed mean of M-values (Robinson & Oshlack 2010; edgeR calcNormFactors). The effective library size of a sample is its number of reads times its factor; the factors do not contain the sequencing depth.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "Raw counts, one list per sample, genes in the same order."
+      },
+      "referenceSample": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null,
+        "description": "Index of the sample the others are compared with (default: the one with the upper quartile closest to the mean).",
+        "minimum": 0
+      },
+      "logRatioTrim": {
+        "type": "number",
+        "default": 0.3,
+        "description": "Fraction of the genes left out at each end of the log ratios (default 0.3).",
+        "minimum": 0,
+        "exclusiveMaximum": 0.5
+      },
+      "sumTrim": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Fraction left out at each end of the mean expression (default 0.05).",
+        "minimum": 0,
+        "exclusiveMaximum": 0.5
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "factors": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Factor of every sample, in input order."
+      }
+    },
+    "required": [
+      "factors"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "samples is null"
+    },
+    {
+      "code": 1002,
+      "message": "Samples differ in length, a count is negative or not finite, or a sample has no reads"
+    },
+    {
+      "code": 1003,
+      "message": "referenceSample or a trim fraction is out of range"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two genes only in the first sample",
+      "input": {
+        "samples": [
+          [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            400,
+            400
+          ],
+          [
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            0,
+            0
+          ]
+        ]
+      },
+      "output": {
+        "factors": [
+          0.6546536707079771,
+          1.5275252316519468
+        ]
+      }
+    }
+  ]
+}

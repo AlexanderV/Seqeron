@@ -737,7 +737,11 @@ public record PrositeDatabaseHitItem(
     string Documentation,
     bool SkipFlag,
     double Score,
-    double EValue);
+    double EValue)
+{
+    /// <summary>ps_scan <c>-b</c>: <c>(0)</c> or <c>(-1)</c> from the mini-profile of the pattern; <c>null</c> without evaluation.</summary>
+    public string? LevelTag { get; init; }
+}
 
 /// <summary>
 /// A profile hit of <c>scan_prosite_database</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.
@@ -771,6 +775,31 @@ public record ScanPrositeDatabaseResult(
     PrositeDatabaseHitItem[] Hits,
     int ProfilesScanned,
     PrositeProfileHitItem[] ProfileHits);
+
+/// <summary>
+/// A match of <c>scan_prosite_profile</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.
+/// <c>Level</c> is the highest cut-off level reached, <c>null</c> when the match reaches none (possible with <c>rawCutOff</c>).
+/// </summary>
+public record PrositeProfileMatchItem(
+    int Start,
+    int End,
+    string Sequence,
+    int RawScore,
+    double? NormalizedScore,
+    int? Level,
+    string LevelText,
+    int ProfileStart,
+    int ProfileEnd,
+    string Alignment);
+
+/// <summary>Result of <c>scan_prosite_profile</c>: the profile that was read and its matches by position.</summary>
+public record ScanPrositeProfileResult(
+    string Accession,
+    string Id,
+    string Description,
+    int ProfileLength,
+    bool Circular,
+    PrositeProfileMatchItem[] Matches);
 
 /// <summary>Result of <c>prosite_to_regex</c>.</summary>
 public record PrositeRegexResult(string Regex);

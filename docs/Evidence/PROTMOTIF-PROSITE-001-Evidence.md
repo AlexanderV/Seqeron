@@ -269,3 +269,30 @@
   - Cross-check with `ps_scan.pl -m` on 101 of the sequences: level −1 803 hits, level −1 `--nopp` 907, level 0 479, all identical including level and level tag, with two different Perl hash seeds.
   - Example: SRC residues 84–144 with PS50002 (SH3): raw 2962, normalized 29.772, profile positions 1–60.
   - Test data: the two example profiles of the syntax document and synthetic profiles; no PROSITE profile is in the repository (CC BY-NC-ND 4.0).
+
+## Search strategy of pfsearch on artificial profiles (2026-12-23, round 2)
+
+- Sources opened: pftools 3.2.12 (GPL-2+) `src/Fortran/xali1.f`, `xalip.f`, `xalit.f`, `reprf.f`, to learn behaviour; the implementation
+  is our own, no code was copied. This replaces the statements above that the source was not read and that ties go to the
+  first end and the last start.
+- Before: repeating the search for the globally best alignment differed from `pfsearch` on 39 of 2000 random linear and 56 of
+  1000 random circular cases. After: 0 differences on every case with a reference result (several batches of 5000, two
+  generators; `prosite_profile_pfsearch_random_oracle.py --fuzz`).
+- Without a reference result: "Illegal alignment found", segmentation faults on some circular profiles, records at position 0.
+- A letter outside the profile alphabet is printed as `N` (alphabets of fewer than 20 letters) or `X`; this library now does the same.
+- Real profiles after the change: all 1452 of `prosite.dat` 2026_04 on 212 sequences (mutated profile consensus sequences and
+  human proteins), level -1: 932 of 932 matches identical to `pfsearch`.
+
+## ps_scan 1.93 options -b, -a, -f and FTREP
+
+Opened: `ps_scan.pl` 1.93, `evaluator.dat` 2026_04, `_COPYRIGHT_NOTICE_` (CC BY-NC-ND 4.0) and `prosuser.htm` from the mirror
+https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/ (ftp.expasy.org itself was not reachable).
+
+- `-b`: `EVALUATED_BY` adds LevelTag `(0)`/`(-1)` to hits of patterns PSnnnnn (not skip-flagged) from miniprofile MPnnnnn.
+  1.93 differs from 1.91 by dropping an early `last` in that loop.
+- `-a`: rule `PROMOTER_RDM1_OR_RDM2_4!REP` on cut-off text `!`. `-f`: `addPPLinkedMotifs2FetchStruct`; its expressions
+  `^AC (\w+);` and `^PP \/?` match no line of a data file, so the released script follows no link; the documented behaviour is
+  implemented and compared with the script with `\s+` in both places. `FTREP`: `FT`, `AC`, `group_matches`, `select_match`.
+- Inter-entry rules run from the last entry of the file to the first (`postProcess` sorts by `motifRank4PostProcessing`).
+
+Oracle: `tools/review/oracles/B14/prosite_postprocessing_options_oracle.py`; data committed are synthetic (no PROSITE content).

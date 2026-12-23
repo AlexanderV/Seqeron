@@ -1359,81 +1359,107 @@ public static partial class StructuralVariantAnalyzer
     #region SV Annotation
 
     /// <summary>
-    /// Annotates structural variants with the genes and exons they affect, with the Ensembl VEP
+    /// Annotates structural variants with the transcripts and exons they affect, with the Ensembl VEP
     /// structural-variant consequence terms and their IMPACT ratings.
     /// </summary>
     /// <remarks>
-    /// Each gene is treated as one transcript with the given exons (coordinates inclusive). Terms follow the
-    /// predicates of ensembl-variation <c>VariationEffect.pm</c> / <c>Constants.pm</c> (release 112):
+    /// Terms follow the predicates of ensembl-variation release/115 for structural variants, evaluated by the
+    /// transcript geometry of <see cref="VariantAnnotator"/> (strand, exons, CDS):
     /// <list type="bullet">
-    /// <item>deletion / duplication covering the whole gene → transcript_ablation / transcript_amplification;</item>
-    /// <item>deletion removing exonic sequence otherwise → feature_truncation; a duplication or insertion lying
-    /// wholly inside the gene and touching an exon → feature_elongation; a translocation breakend inside the
-    /// gene → feature_truncation (chromosome_breakpoint);</item>
-    /// <item>the two intronic bases at an internal exon boundary inside the event → splice_donor/acceptor_variant
-    /// (deletions and duplications; donor/acceptor assume the forward strand as no strand is given);</item>
-    /// <item>other overlaps → coding_sequence_variant (exonic) or intron_variant;</item>
-    /// <item>no gene overlapped → intergenic_variant.</item>
+    /// <item>deletion / duplication covering the whole transcript → transcript_ablation /
+    /// transcript_amplification; any other variant covering it → coding_transcript_variant or
+    /// non_coding_transcript_variant;</item>
+    /// <item>deletion reaching exonic sequence → feature_truncation; duplication or insertion inside the
+    /// transcript → feature_elongation; a translocation breakend inside it → feature_truncation;</item>
+    /// <item>coding overlaps → frameshift / inframe_deletion (deletion inside one exon), start_lost, stop_lost
+    /// (deletion), coding_sequence_variant; 5' / 3' UTR, non_coding_transcript_exon, intron and polypyrimidine
+    /// tract terms;</item>
+    /// <item>within 5 kb → upstream / downstream_gene_variant; no transcript within reach → intergenic_variant.</item>
     /// </list>
-    /// FunctionalImpact is the IMPACT of the most severe term (HIGH / MODIFIER). IMPACT is not a clinical
-    /// classification: pathogenicity (ACMG/ClinGen, Riggs et al. 2020) needs dosage-sensitivity and population
-    /// data that are not inputs, so IsPathogenic is always false and PopulationFrequency 0 (not assessed).
+    /// VEP does not report splice donor / acceptor terms for structural variants, and neither does this method.
+    /// The variant's <c>Start..End</c> is the affected closed reference interval (VCF symbolic records:
+    /// POS + 1 to END). Affected genes and exons are those overlapped (exons numbered in transcript order).
+    /// FunctionalImpact is the IMPACT of the most severe term. IMPACT is not a clinical classification:
+    /// pathogenicity (ACMG/ClinGen, Riggs et al. 2020) needs dosage-sensitivity and population data that are not
+    /// inputs, so IsPathogenic is always false and PopulationFrequency 0 (not assessed).
     /// </remarks>
+    /// <exception cref="ArgumentException">A transcript has inconsistent CDS bounds.</exception>
+    public static IEnumerable<SVAnnotation> AnnotateSVs(
+        IEnumerable<StructuralVariant> variants,
+        IEnumerable<VariantAnnotator.Transcript> transcripts)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(transcripts);
+        return AnnotateSVsIterator(variants, transcripts);
+    }
+
+    /// <summary>
+    /// Annotates structural variants against gene models that give exons only. Without strand and CDS each gene
+    /// is a forward-strand transcript without translation (as VEP reads exon-only models): exon overlaps are
+    /// non_coding_transcript_exon_variant. Use the <see cref="VariantAnnotator.Transcript"/> overload for coding,
+    /// UTR and strand-dependent terms.
+    /// </summary>
     public static IEnumerable<SVAnnotation> AnnotateSVs(
         IEnumerable<StructuralVariant> variants,
         IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(genes);
-        return AnnotateSVsIterator(variants, genes);
+        return AnnotateSVsIterator(variants, genes.Select(g => new VariantAnnotator.Transcript(
+            g.GeneId, g.GeneId, g.GeneId, g.Chromosome, g.Start, g.End, '+',
+            g.Exons ?? Array.Empty<(int Start, int End)>(), Array.Empty<(int Start, int End)>(), null, null)));
     }
 
     private static IEnumerable<SVAnnotation> AnnotateSVsIterator(
         IEnumerable<StructuralVariant> variants,
-        IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
+        IEnumerable<VariantAnnotator.Transcript> transcripts)
     {
-        var geneList = genes.ToList();
+        var models = transcripts.ToList();
 
         foreach (var sv in variants)
         {
             var affectedGenes = new List<string>();
             var affectedExons = new List<string>();
             var consequences = new HashSet<VariantAnnotator.ConsequenceType>();
+            var kind = StructuralClassOf(sv);
 
             // An interchromosomal event consists of two breakends; every other event is one interval.
             var intervals = Breakends(sv);
 
-            foreach (var gene in geneList)
+            foreach (var transcript in models)
             {
-                var exons = gene.Exons ?? Array.Empty<(int Start, int End)>();
-                bool hit = false;
+                var exons = (transcript.Exons is { Count: > 0 } ? transcript.Exons : transcript.CodingExons ?? [])
+                    .OrderBy(e => e.Start)
+                    .ToList();
 
                 foreach (var (chromosome, start, end) in intervals)
                 {
-                    if (gene.Chromosome != chromosome || start > gene.End || end < gene.Start)
+                    if (transcript.Chromosome != chromosome)
                         continue;
 
-                    hit = true;
-                    bool exonic = false;
+                    var terms = VariantAnnotator.EvaluateStructural(transcript, kind, start, end);
+                    if (terms[0] == VariantAnnotator.ConsequenceType.IntergenicVariant)
+                        continue;
+                    consequences.UnionWith(terms);
+
+                    if (start > transcript.End || end < transcript.Start)
+                        continue;
+                    if (!affectedGenes.Contains(transcript.GeneId))
+                        affectedGenes.Add(transcript.GeneId);
+
                     for (int i = 0; i < exons.Count; i++)
                     {
-                        if (start <= exons[i].End && end >= exons[i].Start)
-                        {
-                            exonic = true;
-                            string name = $"{gene.GeneId}:exon{i + 1}";
-                            if (!affectedExons.Contains(name))
-                                affectedExons.Add(name);
-                        }
+                        if (start > exons[i].End || end < exons[i].Start)
+                            continue;
+                        int number = transcript.Strand == '-' ? exons.Count - i : i + 1;
+                        string name = $"{transcript.GeneId}:exon{number}";
+                        if (!affectedExons.Contains(name))
+                            affectedExons.Add(name);
                     }
-
-                    AddGeneConsequences(sv.Type, start, end, gene.Start, gene.End, exons, exonic, consequences);
                 }
-
-                if (hit)
-                    affectedGenes.Add(gene.GeneId);
             }
 
-            if (affectedGenes.Count == 0)
+            if (consequences.Count == 0)
                 consequences.Add(VariantAnnotator.ConsequenceType.IntergenicVariant);
 
             var ordered = consequences.OrderBy(VariantAnnotator.GetConsequenceRank).ToList();
@@ -1451,6 +1477,18 @@ public static partial class StructuralVariantAnalyzer
         }
     }
 
+    // ensembl-variation SV classes; a translocation is evaluated at each breakend (chromosome_breakpoint).
+    private static VariantAnnotator.StructuralClass StructuralClassOf(StructuralVariant sv) =>
+        sv.Type == SVType.Translocation || sv.Chromosome2 is not null
+            ? VariantAnnotator.StructuralClass.Breakend
+            : sv.Type switch
+            {
+                SVType.Deletion => VariantAnnotator.StructuralClass.Deletion,
+                SVType.Duplication => VariantAnnotator.StructuralClass.Duplication,
+                SVType.Insertion => VariantAnnotator.StructuralClass.Insertion,
+                _ => VariantAnnotator.StructuralClass.Other
+            };
+
     /// <summary>The two breakends of a translocation, otherwise the variant's interval.</summary>
     private static (string Chromosome, int Start, int End)[] Breakends(StructuralVariant sv)
     {
@@ -1462,68 +1500,6 @@ public static partial class StructuralVariantAnalyzer
             (sv.Chromosome, sv.Start, sv.Start),
             (sv.Chromosome2 ?? sv.Chromosome, sv.End, sv.End)
         };
-    }
-
-    private static void AddGeneConsequences(
-        SVType type,
-        int start,
-        int end,
-        int geneStart,
-        int geneEnd,
-        IReadOnlyList<(int Start, int End)> exons,
-        bool exonic,
-        HashSet<VariantAnnotator.ConsequenceType> consequences)
-    {
-        bool completeOverlap = start <= geneStart && end >= geneEnd;
-        bool within = start >= geneStart && end <= geneEnd;
-        var before = consequences.Count;
-
-        if (type == SVType.Deletion && completeOverlap)
-        {
-            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAblation);
-            return;
-        }
-
-        if (type == SVType.Duplication && completeOverlap)
-        {
-            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAmplification);
-            return;
-        }
-
-        bool truncation = (type == SVType.Deletion && exonic) || type == SVType.Translocation;
-        bool elongation = type is SVType.Duplication or SVType.Insertion && within && exonic;
-        if (truncation)
-            consequences.Add(VariantAnnotator.ConsequenceType.FeatureTruncation);
-        if (elongation)
-            consequences.Add(VariantAnnotator.ConsequenceType.FeatureElongation);
-
-        bool intronic = false;
-        if (exons.Count > 1)
-        {
-            var sorted = exons.OrderBy(e => e.Start).ToList();
-            for (int i = 0; i + 1 < sorted.Count; i++)
-            {
-                int intronStart = sorted[i].End + 1;
-                int intronEnd = sorted[i + 1].Start - 1;
-                if (intronEnd < intronStart)
-                    continue;
-
-                intronic |= start <= intronEnd && end >= intronStart;
-
-                if (type is SVType.Deletion or SVType.Duplication)
-                {
-                    if (start <= intronStart + 1 && end >= intronStart)
-                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceDonorVariant);
-                    if (start <= intronEnd && end >= intronEnd - 1)
-                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceAcceptorVariant);
-                }
-            }
-        }
-
-        if (exonic && !truncation && !elongation)
-            consequences.Add(VariantAnnotator.ConsequenceType.CodingSequenceVariant);
-        if (intronic || (!exonic && consequences.Count == before))
-            consequences.Add(VariantAnnotator.ConsequenceType.IntronVariant);
     }
 
     #endregion

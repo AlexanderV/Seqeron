@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_size_factors",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.CalculateSizeFactors",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L34",
+  "description": "Size factor of every sample by the median-of-ratios method (Anders & Huber 2010; DESeq2). Divide the counts of a sample by its factor. By default only genes with reads in every sample are used; for sparse data (metagenomes, single cells) use method 'poscounts'.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "Raw counts, one list per sample, genes in the same order."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "medianOfRatios",
+          "poscounts"
+        ],
+        "default": "medianOfRatios",
+        "description": "medianOfRatios (default; genes with reads in every sample) or poscounts (all genes, geometric means of the positive counts; DESeq2)."
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sizeFactors": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Factor of every sample, in input order."
+      }
+    },
+    "required": [
+      "sizeFactors"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "samples is null"
+    },
+    {
+      "code": 1002,
+      "message": "Samples differ in length, or a count is negative or not finite"
+    },
+    {
+      "code": 1003,
+      "message": "Every gene has a sample without reads (medianOfRatios), or a sample has no reads (poscounts)"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown method"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Second sample twice as deep",
+      "input": {
+        "samples": [
+          [
+            10,
+            20,
+            30,
+            0,
+            50
+          ],
+          [
+            20,
+            40,
+            6000,
+            7,
+            100
+          ]
+        ]
+      },
+      "output": {
+        "sizeFactors": [
+          0.7071067811865474,
+          1.4142135623730951
+        ]
+      }
+    }
+  ]
+}

@@ -76,6 +76,30 @@ public class BigBedReader_Summaries_AutoSql_Tests
         Assert.That(reader.ReadTotalSummary(), Is.EqualTo(new BigBedTotalSummary(1681, 1, 11, 9640, 64020)));
     }
 
+    // The stored zoom records summarise the same depth signal as the total summary (kent bbiSummary), so over a whole
+    // level they add up to the bigBedInfo totals above.
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void ReadZoomRecords_OfAWholeLevel_AddUpToTheTotalSummary(int level)
+    {
+        using var reader = Open();
+
+        var records = reader.Chromosomes.SelectMany(c => reader.ReadZoomRecords(level, c.Name, 0, c.Size)).ToList();
+
+        Assert.That(new BigBedTotalSummary(records.Sum(r => r.ValidCount), records.Min(r => r.Min),
+                records.Max(r => r.Max), records.Sum(r => (double)r.Sum), records.Sum(r => (double)r.SumSquares)),
+            Is.EqualTo(new BigBedTotalSummary(1681, 1, 11, 9640, 64020)));
+        Assert.That(reader.ReadZoomRecords(level, "chrUnknown", 0, 10), Is.Empty);
+        Assert.Throws<ArgumentOutOfRangeException>(() => reader.ReadZoomRecords(3, "chr1", 0, 10));
+    }
+
+    // kent bedAsDef(bedDefinedCount, fieldCount): the standard BED column names, then field<n+1> per extra column.
+    [Test]
+    public void ForBed_NamesTheStandardAndExtraColumns() =>
+        Assert.That(AutoSqlDefinition.ForBed(6, 8).Columns.Select(c => c.Name),
+            Is.EqualTo(new[] { "chrom", "chromStart", "chromEnd", "name", "score", "strand", "field8", "field9" }));
+
     // "bigBedSummary t.bb chrom start end bins -type=type"; null stands for "n/a". %g keeps 6 significant digits.
     [TestCase("chr1", 0, 2000, BigBedSummaryType.Coverage, "0.7 1 1 1 0.4525")]
     [TestCase("chr1", 0, 2000, BigBedSummaryType.Mean, "4.69376 6.79294 5.99003 6.52256 3.22393")]

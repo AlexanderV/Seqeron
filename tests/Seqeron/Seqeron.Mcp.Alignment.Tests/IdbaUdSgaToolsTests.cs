@@ -89,18 +89,18 @@ public class IdbaUdSgaToolsTests
             new SgaOverlapInputDto("X", "Y", 10, 29, 30, 0, 19, 30, false), new SgaOverlapInputDto("Y", "Z", 10, 29, 30, 0, 19, 30, false),
             new SgaOverlapInputDto("X", "W", 8, 29, 30, 0, 21, 34, false), new SgaOverlapInputDto("W", "Z", 12, 33, 34, 0, 21, 30, false),
         };
-        var dto = AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5);
+        var dto = AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false);
         var core = SequenceAssembler.ProcessSgaStringGraph(
             vs.Select(v => new SgaVertexInput(v.Id, v.Sequence, v.SubstringContained)).ToList(),
             os.Select(o => new SgaOverlapInput(o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse)).ToList(),
-            new SgaGraphOptions(0.0, 5));
+            SgaGraphOptions.GraphPrimitives with { MinOverlap = 5 });
         Assert.Multiple(() =>
         {
             Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(core.Vertices.Select(v => v.Id)));
             Assert.That(dto.ContainedRemoved, Is.EqualTo(core.ContainedRemoved));
             Assert.That(dto.Vertices.Select(v => v.Edges.Length), Is.EqualTo(core.Vertices.Select(v => v.Edges.Count)));
             Assert.That(dto.Vertices.Select(v => v.Id), Is.EquivalentTo(new[] { "W", "X", "Z" }));
-            Assert.That(AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5, hashOrder: false).Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }), "hashOrder = false: ascending id order (the earlier convention)");
+            Assert.That(AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5, hashOrder: false, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false).Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }), "hashOrder = false: ascending id order (the earlier convention)");
         });
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(null!, os));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(vs, null!));
@@ -111,13 +111,13 @@ public class IdbaUdSgaToolsTests
     public void ProcessSgaAsqg_DelegatesAndRejectsMalformedText()
     {
         string asqg = "HT\tVN:i:1\tER:f:0.05\tOL:i:4\tTE:i:0\nVT\ta\tACGTACGTAC\nVT\tb\tGTACGTACGT\nED\ta b 2 9 10 0 7 10 0 0\n";
-        var dto = AlignmentTools.ProcessSgaAsqg(asqg);
-        var core = SequenceAssembler.ProcessSgaAsqg(asqg);
+        var dto = AlignmentTools.ProcessSgaAsqg(asqg, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false);
+        var core = SequenceAssembler.ProcessSgaAsqg(asqg, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false);
         Assert.That(dto.Asqg, Is.EqualTo(core.Asqg));
         Assert.That(dto.Graph.Vertices.Select(v => v.Id), Is.EqualTo(core.Graph.Vertices.Select(v => v.Id)));
         Assert.That(dto.Asqg, Does.StartWith("HT\tVN:i:1\tER:f:0.05\tOL:i:4\tCN:i:0\tTE:i:0\nVT\ta\tACGTACGTAC\nVT\tb\tGTACGTACGT\n"));
         Assert.That(dto.Warnings, Is.Empty);
-        Assert.That(AlignmentTools.ProcessSgaAsqg("VT\ta\tACGT\n").Warnings, Is.EqualTo(new[] { "Warning: ASQG does not have transitive tag" }));
+        Assert.That(AlignmentTools.ProcessSgaAsqg("VT\ta\tACGT\n", exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false).Warnings, Is.EqualTo(new[] { "Warning: ASQG does not have transitive tag" }));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaAsqg(""));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaAsqg("XX\tfoo\n"));
     }

@@ -249,14 +249,20 @@ public static class LimitationCatalog
                 Category: LimitationCategory.DataBlocked,
                 MinimumMode: LimitationMode.Moderate,
                 Branch: "matrix (SMM / BIMAS) pMHC binding prediction",
-                Summary: "Matrix-based pMHC binding (BIMAS half-life / SMM IC50) is computed from a caller-supplied " +
-                         "scoring matrix; the library bundles no validated, cross-verifiable matrix, and this is not " +
-                         "the trained NetMHCpan-4.1 / MHCflurry predictor.",
-                RelatedTo: "No redistributable, cross-verifiable SMM/BIMAS matrix is obtainable (the BIMAS server is a " +
-                           "defunct CGI, the Parker 1994 table is paywalled, IEDB SMM matrices are non-commercial); " +
-                           "NetMHCpan-4.1 / the MHCflurry presentation models are the vendors' trained models.",
-                Workaround: "Supply a validated scoring matrix to PredictBindingHalfLifeBimas / PredictIc50Smm and call " +
-                            "under Moderate/Permissive; or use the bundled MHCflurry NN predictor " +
+                Summary: "Matrix-based pMHC binding (BIMAS half-life / SMM IC50) is only as complete as the matrix it " +
+                         "is given: the BIMAS 8-/9-mer tables of 33 HLA alleles are bundled " +
+                         "(LoadBundledBimasMatrix), every other matrix is caller-supplied, and this is not the " +
+                         "trained NetMHCpan-4.1 predictor.",
+                RelatedTo: "Not bundled: BIMAS 10-mer tables (no obtainable source), BIMAS alleles outside the 41 " +
+                           "bundled tables, the IEDB SMM / SMMPMBEC matrices (Non-Profit Open Software License 3.0, " +
+                           "copyleft on distributed copies - embedding is an owner decision; LoadIedbSmmMatrix and " +
+                           "tools/review/oracles/B26/iedb_smm_dump.py load a user's own copy), and NetMHCpan-style " +
+                           "trained models. The MHCflurry presentation / antigen-processing models are not " +
+                           "implemented yet (MHCflurry is Apache-2.0; only its affinity network is ported).",
+                Workaround: "Use LoadBundledBimasMatrix(allele, length) with PredictBindingHalfLifeBimas for a bundled " +
+                            "BIMAS allele, or supply your own validated scoring matrix (LoadScoringMatrix / " +
+                            "LoadIedbSmmMatrix) to PredictBindingHalfLifeBimas / PredictIc50Smm and call under " +
+                            "Moderate/Permissive; or use the bundled MHCflurry NN predictor " +
                             "(MhcflurryAffinityPredictor); or run NetMHCpan-4.1 directly.",
                 ReportPath: "docs/Validation/reports/ONCO-MHC-001.md"),
 
@@ -266,14 +272,19 @@ public static class LimitationCatalog
                 MinimumMode: LimitationMode.Moderate,
                 Branch: "immune-cell deconvolution / ESTIMATE purity (no CIBERSORT-LM22 parity)",
                 Summary: "Deconvolution runs against the bundled ABIS signature (or a caller-supplied matrix), NOT the " +
-                         "CIBERSORT-LM22-identical matrix; the ESTIMATE->ABSOLUTE purity transform is calibrated on " +
-                         "Affymetrix / ABSOLUTE data.",
+                         "CIBERSORT-LM22-identical matrix; the ESTIMATE->ABSOLUTE purity cosine is fitted on " +
+                         "Affymetrix / ABSOLUTE data only (the reference packages compute it only for Affymetrix), and " +
+                         "ESTIMATE scores are on the package's scale only over its 10,412-gene common list (not bundled).",
                 RelatedTo: "LM22 is distributed by Stanford under a no-redistribution licence; the ESTIMATE " +
-                           "absolute-purity transform (Yoshihara 2013) is platform-calibrated.",
+                           "absolute-purity transform (Yoshihara 2013) is platform-calibrated (Affymetrix only); the " +
+                           "10,412-gene ESTIMATE common-gene list is GPL data of the ESTIMATE package and is not bundled.",
                 Workaround: "Use the bundled ABIS matrix (LoadBundledAbisSignatureMatrix) or supply your own signature " +
                             "matrix to DeconvoluteImmuneCells / DeconvoluteImmuneCellsNuSvr under Moderate/Permissive; " +
-                            "for exact CIBERSORT parity run CIBERSORT with LM22; apply EstimateTumorPurity only to " +
-                            "Affymetrix-scale input.",
+                            "for exact CIBERSORT parity run CIBERSORT with LM22; apply EstimateTumorPurity (and the " +
+                            "TumorPurity of EstimateInfiltration, which is the same cosine) only to Affymetrix data, " +
+                            "call EstimateInfiltration(profile, isAffymetrix: false) for other platforms (no purity), " +
+                            "and pass the ESTIMATE common-gene list through its commonGenes overload for scores on the " +
+                            "package's scale; EstimateInfiltration is guarded like the other members.",
                 ReportPath: "docs/Validation/reports/ONCO-IMMUNE-001.md"),
 
             new LimitationInfo(

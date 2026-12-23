@@ -63,33 +63,69 @@ public static partial class OncologyAnalyzer
     /// reproduce it).
     /// </para>
     /// <para>
-    /// Cross-checked against pVACseq (griffithlab/pVACtools <c>fasta_generator.py</c> + <c>output_parser.py</c>):
-    /// for each length k pVACseq builds a (2k−1)-residue window with k−1 flanks around the substitution
-    /// (clamped to the protein ends), tiles every k-mer, and reports only the k-mers whose mutant sequence
-    /// differs from the wild-type k-mer at the same position — exactly the spanning windows emitted here.
-    /// Not reproduced: pVACseq's variant-level drop when <i>every</i> mutant k-mer of its local window already
-    /// occurs in the local wild-type window (possible only in low-complexity repeats); self-similarity
-    /// filtering is left to downstream steps.
+    /// <b>pVACseq equivalence.</b> This method reproduces the missense path of pVACseq (griffithlab/pVACtools
+    /// <c>pvactools/lib/fasta_generator.py</c>, <c>run_utils.py</c>, <c>output_parser.py</c>; the files read are
+    /// byte-identical to the PyPI wheel pvactools 7.1.7). For every length k, independently
+    /// (<c>pipeline.py</c> l.277-288: one FASTA per epitope length, <c>flanking_sequence_length = k − 1</c>):
+    /// </para>
+    /// <list type="number">
+    /// <item><description><b>Window.</b> The wild-type sub-sequence is the (2k−1)-residue window centred on the
+    /// substitution, clamped at the protein ends (<c>get_wildtype_subsequence</c>, l.70-96); the mutant
+    /// sub-sequence is the same window with the residue replaced (l.270).</description></item>
+    /// <item><description><b>Supported residues.</b> One residue that is not one of the 20 upper-case standard amino
+    /// acids (<c>supported_amino_acids()</c>, <c>run_utils.py</c> l.172-173; here
+    /// <see cref="ProteinSequence.StandardAminoAcids"/>) is trimmed from the start and one from the end of the
+    /// wild-type window and, separately, of the mutant window; if any non-standard residue is left inside either
+    /// window the length k is skipped ("unsupported amino acid … Skipping entry", l.272-286). So <c>X</c>, <c>U</c>,
+    /// <c>*</c>, <c>B</c>, <c>Z</c>, <c>J</c>, <c>O</c> and lower-case letters in the protein are tolerated only at the
+    /// very ends of the window (a trailing stop of a translated protein is trimmed this way) and never appear in a
+    /// returned peptide.</description></item>
+    /// <item><description><b>No novel epitope.</b> If every k-mer of the (trimmed) mutant window already occurs in
+    /// the (trimmed) wild-type window, nothing is emitted for this k ("This variant does not result in any novel
+    /// epitopes", l.288-292). This is reachable only in low-complexity repeats: e.g. <c>AGGGGGGGGAGGG</c>, A10G,
+    /// k = 8 yields nothing while k = 9..13 do. It is a per-length, whole-variant decision: when it fires, even the
+    /// spanning windows are dropped. A trimmed window shorter than k also yields nothing (l.297-298).</description></item>
+    /// <item><description><b>Reported rows.</b> The k-mers of the mutant window that differ from the wild-type k-mer
+    /// at the same position (<c>output_parser.py</c> l.564-583, l.1031) are exactly the windows that span the
+    /// substitution; each is paired with the wild-type k-mer at the same protein coordinates.</description></item>
+    /// </list>
+    /// <para>
+    /// Documented divergences from pVACseq (both only matter for non-standard input): (1) pVACseq pairs a mutant
+    /// k-mer with the wild-type k-mer at the same index of the <i>trimmed</i> wild-type window; when the wild-type
+    /// residue AT the substitution is itself non-standard and sits at the window end, only the wild-type window is
+    /// trimmed, the two indexes disagree and pVACseq's own output parser fails (<c>output_parser.py</c> l.568-571,
+    /// <c>pdb.set_trace()</c>) or mis-pairs. Here every pair is taken at identical protein coordinates and a pair whose
+    /// wild-type peptide holds a non-standard residue is not emitted (it cannot be scored). (2) A stop-gain at
+    /// residue 1 makes pVACseq raise <c>IndexError</c> (empty mutant sub-sequence, l.280); here it yields an empty list.
+    /// Self-similarity filtering against the whole proteome is a separate step (NEO-SELF-001).
+    /// </para>
+    /// <para>
+    /// Frameshift, in-frame insertion/deletion and fusion peptides (<c>downstream_sequence_length</c>,
+    /// proximal variants) are other units (NEO-FRAMESHIFT-001, NEO-INFRAME-001, NEO-FUSION-001).
     /// </para>
     /// </summary>
-    /// <param name="wildTypeProtein">The wild-type (reference) protein sequence (one-letter amino-acid codes).</param>
-    /// <param name="mutantResidue">The substituted (mutant) amino acid (one-letter code); <c>'*'</c> denotes a
-    /// stop-gain and yields no peptides.</param>
+    /// <param name="wildTypeProtein">The wild-type (reference) protein sequence (one-letter amino-acid codes, upper
+    /// case). Non-standard residues are handled as described above (trimmed at the window ends, otherwise the length is
+    /// skipped); the sequence itself is not rejected.</param>
+    /// <param name="mutantResidue">The substituted (mutant) amino acid: one of the 20 upper-case standard amino acids
+    /// <c>ACDEFGHIKLMNPQRSTVWY</c>, or <c>'*'</c> for a stop-gain (which yields no peptides). Any other character
+    /// (<c>X</c>, <c>U</c>, <c>B</c>, lower case, a digit, a space, …) is rejected.</param>
     /// <param name="mutationPosition">1-based position of the substituted residue within the protein.</param>
     /// <param name="minLength">Minimum peptide length (default <see cref="MhcClassIMinPeptideLength"/>).</param>
-    /// <param name="maxLength">Maximum peptide length (default <see cref="MhcClassIMaxPeptideLength"/>).</param>
+    /// <param name="maxLength">Maximum peptide length (default <see cref="MhcClassIMaxPeptideLength"/>); lengths above
+    /// the protein length are skipped, so any value up to <see cref="int.MaxValue"/> is safe.</param>
     /// <returns>
     /// All candidate peptides, ordered by length ascending then by start position ascending. Empty if no
-    /// window of any requested length fits within the protein bounds while spanning the mutation, or if
-    /// <paramref name="mutantResidue"/> is the stop symbol <c>'*'</c> (a stop-gain/nonsense substitution
-    /// truncates the protein before the mutated position, so no novel peptide spans it — pVACseq
-    /// <c>fasta_generator.py</c> truncates the mutant sequence at the stop and skips the variant).
+    /// window of any requested length fits within the protein bounds while spanning the mutation, if pVACseq's rules
+    /// above drop every requested length, or if <paramref name="mutantResidue"/> is the stop symbol <c>'*'</c> (a
+    /// stop-gain/nonsense substitution truncates the protein before the mutated position, so no novel peptide spans it
+    /// — pVACseq <c>fasta_generator.py</c> truncates the mutant sequence at the stop and skips the variant).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="wildTypeProtein"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The protein is empty; <paramref name="mutantResidue"/> is not a single character; the wild-type residue
-    /// at the mutation position already equals the mutant residue (not a substitution); or the length range is
-    /// invalid (min &gt; max, or min &lt; 1).
+    /// The protein is empty; <paramref name="mutantResidue"/> is neither a standard amino acid nor <c>'*'</c>; the
+    /// wild-type residue at the mutation position already equals the mutant residue (not a substitution); or the length
+    /// range is invalid (min &gt; max, or min &lt; 1).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="mutationPosition"/> is outside [1, protein length].
@@ -129,6 +165,15 @@ public static partial class OncologyAnalyzer
 
         int mutationIndex = mutationPosition - 1; // 0-based index of the substituted residue.
         char wildTypeResidue = wildTypeProtein[mutationIndex];
+        // The mutant residue is validated like pVACseq's supported_amino_acids() (run_utils.py l.172-173): the 20
+        // upper-case standard amino acids, plus the stop symbol '*' (fasta_generator.py l.192-199).
+        if (mutantResidue != StopCodonSymbol && !IsSupportedNeoantigenResidue(mutantResidue))
+        {
+            throw new ArgumentException(
+                $"Mutant residue '{mutantResidue}' (U+{(int)mutantResidue:X4}) must be one of the 20 upper-case standard " +
+                "amino acids (ACDEFGHIKLMNPQRSTVWY) or the stop symbol '*'.", nameof(mutantResidue));
+        }
+
         if (wildTypeResidue == mutantResidue)
         {
             throw new ArgumentException(
@@ -156,29 +201,119 @@ public static partial class OncologyAnalyzer
         var peptides = new List<NeoantigenPeptide>();
         int proteinLength = wildTypeProtein.Length;
 
-        // For each requested length k, a length-k window starts at 0-based index s and covers [s, s+k-1].
-        // It spans the mutation iff s ≤ mutationIndex ≤ s+k-1, i.e. s ∈ [mutationIndex-k+1, mutationIndex],
-        // additionally clamped to the protein bounds s ∈ [0, proteinLength-k]. This is exactly the set of
-        // 8–11-mers contained in the 21-mer ±10-flank window of pVACtools / ProGeo-neo.
-        for (int k = minLength; k <= maxLength; k++)
+        // Lengths above the protein length have no window (pVACseq: the sub-sequence is shorter than k, so it is
+        // skipped); clamping also keeps maxLength = int.MaxValue from looping (k++ would overflow).
+        int lastLength = Math.Min(maxLength, proteinLength);
+        for (int k = minLength; k <= lastLength; k++)
         {
-            if (k > proteinLength)
-            {
-                continue; // No window of this length fits in the protein.
-            }
-
-            int firstStart = Math.Max(0, mutationIndex - k + 1);
-            int lastStart = Math.Min(mutationIndex, proteinLength - k);
-            for (int start = firstStart; start <= lastStart; start++)
-            {
-                string mutantPeptide = mutantProtein.Substring(start, k);
-                string wildTypePeptide = wildTypeProtein.Substring(start, k);
-                int offset = mutationIndex - start; // 0-based offset of the mutation within the window.
-                peptides.Add(new NeoantigenPeptide(k, start + 1, mutantPeptide, wildTypePeptide, offset));
-            }
+            AppendPvacseqMissensePeptides(peptides, wildTypeProtein, mutantProtein, mutationIndex, k);
         }
 
         return peptides;
+    }
+
+    /// <summary>
+    /// True for the 20 upper-case standard amino acids — pVACtools <c>run_utils.supported_amino_acids()</c>
+    /// (<c>run_utils.py</c> l.172-173). Same set as the canonical <see cref="ProteinSequence.StandardAminoAcids"/>.
+    /// (<see cref="MhcflurryAffinityPredictor.IsSupportedPeptide"/> is not used: it gates the length to 5–15 and accepts
+    /// lower case, as mhcflurry upper-cases peptides, while pVACseq's list is case-sensitive.)
+    /// </summary>
+    private static bool IsSupportedNeoantigenResidue(char residue) => ProteinSequence.StandardAminoAcids.Contains(residue);
+
+    /// <summary>
+    /// pVACseq <c>FastaGenerator.execute</c> for one missense variant and one epitope length k: builds the
+    /// sub-sequences, applies the supported-residue and no-novel-epitope rules and appends the reported k-mers.
+    /// Line references are to <c>pvactools/lib/fasta_generator.py</c> (pvactools 7.1.7 = GitHub master, 2026-12-23).
+    /// </summary>
+    private static void AppendPvacseqMissensePeptides(
+        List<NeoantigenPeptide> peptides, string wildTypeProtein, string mutantProtein, int mutationIndex, int k)
+    {
+        int proteinLength = wildTypeProtein.Length;
+
+        // pipeline.py l.285: flanking_sequence_length = epitope_length - 1. get_wildtype_subsequence (l.70-96): the
+        // window is min(2*flank + 1, L) residues; near the N-terminus it is the protein prefix, near the C-terminus the
+        // protein suffix, otherwise it is centred on the substitution.
+        int flank = k - 1;
+        int windowLength = Math.Min(2 * flank + 1, proteinLength);
+        int windowStart;
+        if (mutationIndex < flank)
+        {
+            windowStart = 0;
+        }
+        else if (proteinLength - 1 - mutationIndex < flank)
+        {
+            windowStart = proteinLength - windowLength;
+        }
+        else
+        {
+            windowStart = mutationIndex - flank;
+        }
+        int windowEnd = windowStart + windowLength;
+
+        // l.272-286: one unsupported residue is cut off each end of the wild-type and of the mutant window; any left
+        // inside → the entry is skipped for this length.
+        (int wtStart, int wtEnd) = TrimUnsupportedEnds(wildTypeProtein, windowStart, windowEnd);
+        (int mtStart, int mtEnd) = TrimUnsupportedEnds(mutantProtein, windowStart, windowEnd);
+        if (!AllSupported(wildTypeProtein, wtStart, wtEnd) || !AllSupported(mutantProtein, mtStart, mtEnd))
+        {
+            return;
+        }
+
+        // l.288-292: determine_neoepitopes(mutant_subsequence, k); if every one of them is a substring of the
+        // wild-type sub-sequence the variant yields no novel epitope for this length. (An empty list, i.e. a trimmed
+        // mutant window shorter than k, is "all in" as well, which is also l.297-298.)
+        ReadOnlySpan<char> wildTypeWindow = wildTypeProtein.AsSpan(wtStart, wtEnd - wtStart);
+        bool anyNovel = false;
+        for (int s = mtStart; s + k <= mtEnd && !anyNovel; s++)
+        {
+            anyNovel = wildTypeWindow.IndexOf(mutantProtein.AsSpan(s, k), StringComparison.Ordinal) < 0;
+        }
+        if (!anyNovel || wtEnd - wtStart < k || mtEnd - mtStart < k)
+        {
+            return;
+        }
+
+        // Reported rows (output_parser.py l.1031): the mutant k-mers that differ from the wild-type k-mer at the same
+        // position are the windows spanning the substitution, s ∈ [mutationIndex-k+1, mutationIndex]; both peptides
+        // must lie inside the trimmed windows (so that neither holds a non-standard residue).
+        int firstStart = Math.Max(Math.Max(wtStart, mtStart), mutationIndex - k + 1);
+        int lastStart = Math.Min(mutationIndex, Math.Min(wtEnd, mtEnd) - k);
+        for (int start = firstStart; start <= lastStart; start++)
+        {
+            peptides.Add(new NeoantigenPeptide(
+                k,
+                start + 1,
+                mutantProtein.Substring(start, k),
+                wildTypeProtein.Substring(start, k),
+                mutationIndex - start));
+        }
+    }
+
+    /// <summary>fasta_generator.py l.273-276 / l.280-283: drop ONE unsupported residue at the start, then ONE at the end.</summary>
+    private static (int Start, int End) TrimUnsupportedEnds(string protein, int start, int end)
+    {
+        if (end > start && !IsSupportedNeoantigenResidue(protein[start]))
+        {
+            start++;
+        }
+        if (end > start && !IsSupportedNeoantigenResidue(protein[end - 1]))
+        {
+            end--;
+        }
+        return (start, end);
+    }
+
+    /// <summary>fasta_generator.py l.277 / l.284: <c>all(c in supported_aas for c in sub_sequence)</c>.</summary>
+    private static bool AllSupported(string protein, int start, int end)
+    {
+        for (int i = start; i < end; i++)
+        {
+            if (!IsSupportedNeoantigenResidue(protein[i]))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     #endregion
@@ -282,7 +417,10 @@ public static partial class OncologyAnalyzer
     /// inequalities, so 50 nM is weak (not strong) and 500 nM is a non-binder (not weak).
     /// <para>
     /// This method does NOT predict the IC50 — that requires a trained MHC-binding model (e.g. NetMHCpan) and
-    /// is caller-supplied / out of scope (ONCO-MHC-001). It only classifies a supplied value.
+    /// is caller-supplied / out of scope (ONCO-MHC-001). It only classifies a supplied value. An IC50 can be
+    /// obtained from the bundled MHCflurry port with a caller-supplied weight pack
+    /// (<see cref="MhcflurryAffinityPredictor.PredictIc50(IReadOnlyList{MhcflurryAffinityPredictor.Network}, string, string)"/>,
+    /// <see cref="MhcflurryAffinityPredictor.PredictAndClassify"/>).
     /// </para>
     /// </summary>
     /// <param name="ic50Nm">Predicted half-maximal inhibitory concentration in nM (must be &gt; 0).</param>
@@ -312,7 +450,12 @@ public static partial class OncologyAnalyzer
     /// &lt; 2%, weak &lt; 10%. The boundaries are strict inequalities (a value exactly at a cutoff falls into
     /// the weaker category).
     /// <para>
-    /// This method does NOT predict the %Rank — the trained model is caller-supplied / out of scope.
+    /// This method does NOT predict the %Rank — the trained model is caller-supplied / out of scope. The bundled
+    /// MHCflurry port can supply a %Rank of its own kind: <see cref="MhcflurryAffinityPredictor.PredictPercentRank"/> /
+    /// <see cref="MhcflurryAffinityPredictor.PredictIc50AndPercentRank"/> return MHCflurry's affinity percent rank
+    /// (<c>prediction_percentile</c>, from the caller-supplied <c>percent_ranks.csv</c> of the model release). It is
+    /// MHCflurry's percentile of the IC50 among random peptides for the allele, not NetMHCpan's %Rank, and applying
+    /// the NetMHCpan cutoffs below to it is the caller's choice; the cutoffs are not changed by this.
     /// </para>
     /// </summary>
     /// <param name="percentRank">Predicted %Rank as a percentile in [0, 100].</param>
@@ -432,14 +575,25 @@ public static partial class OncologyAnalyzer
     /// the score is their sum (Peters &amp; Sette 2005; IEDB SMM).</description></item>
     /// </list>
     /// <para>
-    /// <b>This matrix is caller-supplied, not bundled.</b> No redistributable, cross-verifiable trained
-    /// HLA coefficient matrix was obtainable for embedding: the public BIMAS coefficient files are served
-    /// only by a now-defunct dynamic CGI (not archived) and the Parker (1994) table is behind a paywall;
-    /// the IEDB SMM matrices carry a non-commercial / no-redistribution licence (like CIBERSORT LM22).
-    /// The library therefore implements the published <i>scoring rules</i> and the loaders
-    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/> (generic text rows) and <see cref="LoadIedbSmmMatrix"/>
-    /// (the IEDB SMM matrix file format), and the caller provides the coefficient values under their own licence
-    /// (ONCO-MHC-001).
+    /// <b>Where the values come from.</b>
+    /// <list type="bullet">
+    /// <item><description><b>BIMAS (bundled).</b> The 41 BIMAS HLA class I coefficient tables of Parker, Bednarek &amp;
+    /// Coligan (1994) — 8-mer and 9-mer tables for 33 alleles (HLA-A: 9, HLA-B: 20, HLA-C: 4), as redistributed by
+    /// epytope 4.0.1 (BSD-3-Clause; <c>Resources/BIMAS_NOTICE.txt</c>) — are embedded and returned by
+    /// <see cref="LoadBundledBimasMatrix"/> (the allele list: <see cref="GetBundledBimasAlleles"/>). Not bundled:
+    /// the BIMAS 10-mer tables (the epytope copy has none and the NIH server could not be reached to obtain them),
+    /// and any allele outside the 41 tables.</description></item>
+    /// <item><description><b>IEDB SMM / SMMPMBEC (not bundled).</b> The IEDB MHC-I package ships its matrices under the
+    /// Non-Profit Open Software License 3.0, a copyleft licence (section 1(c): copies of the Original Work and of
+    /// Derivative Works that are distributed "shall be licensed under this Non-Profit Open Software License"); whether
+    /// such a data set may enter this MIT-licensed assembly is an owner decision, so the matrices are not embedded.
+    /// The loader <see cref="LoadIedbSmmMatrix"/> reads the IEDB text layout, and
+    /// <c>tools/review/oracles/B26/iedb_smm_dump.py</c> writes that layout from the user's own copy of the package.</description></item>
+    /// <item><description><b>Anything else</b> (another allele, another length, a re-trained matrix): the generic text loader
+    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/>; the caller supplies the values under their own licence.</description></item>
+    /// </list>
+    /// This is not the trained NetMHCpan-4.1 / MHCflurry predictor (for MHCflurry see
+    /// <see cref="MhcflurryAffinityPredictor"/>) (ONCO-MHC-001).
     /// </para>
     /// </summary>
     /// <param name="Rows">Per-position residue→value maps; <c>Rows[i]</c> is position <c>i</c> (0-based).</param>
@@ -499,11 +653,10 @@ public static partial class OncologyAnalyzer
     /// every predicted IC50 by 10).
     /// </para>
     /// <para>
-    /// <b>Licence / provenance.</b> The matrix VALUES are NOT supplied by this library — see
-    /// <see cref="PmhcScoringMatrix"/>. Obtain coefficients from a source you are licensed to use (the
-    /// public-domain BIMAS/Parker 1994 HLA-A2 table, or an IEDB SMM matrix under its non-commercial licence)
-    /// and pass them here. The library bundles only the published scoring <i>rules</i>. IEDB SMM matrix files
-    /// are read directly by <see cref="LoadIedbSmmMatrix"/>.
+    /// <b>Provenance.</b> This loader reads the library's own <c>RESIDUE=VALUE</c> rows and supplies no values. The bundled
+    /// BIMAS tables are obtained with <see cref="LoadBundledBimasMatrix"/> (no loader call needed); IEDB SMM matrix files
+    /// are read directly by <see cref="LoadIedbSmmMatrix"/>; use this loader for a table the library does not ship
+    /// (another allele or length, a re-trained matrix) — see <see cref="PmhcScoringMatrix"/>.
     /// </para>
     /// </summary>
     /// <param name="lines">Matrix text lines: optional <c>CONST=…</c> plus one line per position.</param>
@@ -593,9 +746,12 @@ public static partial class OncologyAnalyzer
     /// Source: IEDB <c>mhc_i</c> <c>seqpredictor.py</c> <c>SMMMatrix.load_text_file</c> /
     /// <c>predict_peptide_list</c>; the EpitopePrediction R package reads the same layout.
     /// <para>
-    /// The matrix values are NOT supplied by this library (IEDB SMM matrices carry a non-commercial licence);
-    /// the caller provides the file content. Parsing is strict: a missing/duplicate/unknown residue row, a wrong
-    /// value count, a non-numeric value or a missing intercept is a <see cref="FormatException"/>.
+    /// The matrix values are NOT embedded in this library: the IEDB package carries them under the Non-Profit Open
+    /// Software License 3.0 (copyleft), which is an owner decision for an MIT-licensed assembly (see
+    /// <see cref="PmhcScoringMatrix"/>). The caller provides the file content, e.g. written by
+    /// <c>tools/review/oracles/B26/iedb_smm_dump.py</c> from the user's own copy of the IEDB package. Parsing is strict:
+    /// a missing/duplicate/unknown residue row, a wrong value count, a non-numeric value or a missing intercept is a
+    /// <see cref="FormatException"/>.
     /// </para>
     /// </summary>
     /// <param name="lines">The lines of an IEDB SMM matrix file (blank lines are ignored).</param>
@@ -703,7 +859,7 @@ public static partial class OncologyAnalyzer
     /// by multiplying together the corresponding coefficients").
     /// </summary>
     /// <param name="peptide">The peptide; its length must equal <c>matrix.Rows.Count</c>.</param>
-    /// <param name="matrix">A caller-supplied BIMAS-convention coefficient matrix (see <see cref="PmhcScoringMatrix"/>).</param>
+    /// <param name="matrix">A BIMAS-convention coefficient matrix: a bundled table (<see cref="LoadBundledBimasMatrix"/>) or a caller-supplied one (<see cref="LoadScoringMatrix(IEnumerable{string})"/>; see <see cref="PmhcScoringMatrix"/>).</param>
     /// <returns>The predicted half-time of dissociation (BIMAS units; higher = stronger binding).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="peptide"/> is null.</exception>
     /// <exception cref="ArgumentException">The matrix has no rows, or the peptide length ≠ row count.</exception>
@@ -712,8 +868,8 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(peptide);
         ValidateMatrixAgainstPeptide(peptide, matrix);
 
-        // Matrix score from a caller-supplied matrix — not a bundled validated matrix nor the trained
-        // NetMHCpan/MHCflurry predictor. Strict mode throws; Moderate/Permissive allow it.
+        // Matrix score (the bundled BIMAS 8/9-mer tables or a caller-supplied matrix) — not the trained
+        // NetMHCpan/MHCflurry predictor, and nothing beyond the bundled tables. Strict mode throws; Moderate/Permissive allow it.
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-MHC-001");
 
         double score = 1.0; // BIMAS: "The initial (running) score is set to 1.0."
@@ -750,7 +906,7 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(peptide);
         ValidateMatrixAgainstPeptide(peptide, matrix);
 
-        // Matrix score from a caller-supplied matrix — not a bundled validated matrix nor the trained
+        // Matrix score from a caller-supplied SMM matrix (no SMM matrix is bundled) — not the trained
         // NetMHCpan/MHCflurry predictor. Strict mode throws; Moderate/Permissive allow it.
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-MHC-001");
 
@@ -798,6 +954,273 @@ public static partial class OncologyAnalyzer
                 $"Peptide length {peptide.Length} does not match the matrix position count {matrix.Rows.Count}.",
                 nameof(peptide));
         }
+    }
+
+    #endregion
+
+    #region Bundled BIMAS coefficient tables (ONCO-MHC-001)
+
+    /// <summary>
+    /// One allele of the bundled BIMAS table set and the peptide lengths for which a table is bundled.
+    /// </summary>
+    /// <param name="Allele">Allele label in the IEDB style, e.g. <c>HLA-A*02:01</c> (see <see cref="GetBundledBimasAlleles"/>
+    /// for the two labels that are not standard two-field alleles).</param>
+    /// <param name="Lengths">Ascending peptide lengths (8 and/or 9) with a bundled table.</param>
+    public readonly record struct BundledBimasAllele(string Allele, IReadOnlyList<int> Lengths);
+
+    private const string BimasResourceName = "Seqeron.Genomics.Oncology.Resources.bimas_hla_class1.tsv";
+
+    /// <summary>The peptide lengths the bundled BIMAS tables cover (8- and 9-mers).</summary>
+    private const string BundledBimasLengthsText = "8 and 9";
+
+    private sealed record BimasTableSet(
+        IReadOnlyDictionary<(string Allele, int Length), PmhcScoringMatrix> Matrices,
+        IReadOnlyList<BundledBimasAllele> Alleles);
+
+    private static readonly Lazy<BimasTableSet> BimasTables = new(LoadBimasTables);
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(?:HLA[-_]?)?(?<locus>A|B|C|CW)[*_]?(?<f1>\d{2})(?::?(?<f2>\d{2}))?(?::\d+)*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex BimasAlleleRegex();
+
+    /// <summary>
+    /// Lists the alleles of the bundled BIMAS coefficient tables (see <see cref="LoadBundledBimasMatrix"/>) with the
+    /// peptide lengths available for each: 41 tables for 33 alleles (HLA-A 9, HLA-B 20, HLA-C 4), 9-mer tables for all
+    /// and 8-mer tables for 8 of them. Ordered by allele label (ordinal). Two labels are not standard two-field
+    /// alleles and are kept as epytope names them, for traceability: <c>HLA-B*40</c> is the BIMAS "B 40" table
+    /// (a different 9-mer table from <c>HLA-B*40:01</c>), and <c>HLA-B*04:01</c> is epytope's label for a table
+    /// whose allele name is not a valid IMGT/HLA allele (no B*04 group exists; the NIH server's own label could not be
+    /// opened). Source: Parker, Bednarek &amp; Coligan (1994), <i>J. Immunol.</i> 152(1):163–175; BIMAS
+    /// (https://www-bimas.cit.nih.gov/molbio/hla_bind/) as redistributed by epytope 4.0.1 (BSD-3-Clause,
+    /// <c>Resources/BIMAS_NOTICE.txt</c>).
+    /// </summary>
+    /// <returns>A read-only list, one entry per allele.</returns>
+    public static IReadOnlyList<BundledBimasAllele> GetBundledBimasAlleles() => BimasTables.Value.Alleles;
+
+    /// <summary>
+    /// Returns the bundled BIMAS coefficient table of an HLA class I allele for 8- or 9-mer peptides, in the
+    /// <see cref="PmhcScoringMethod.BimasHalfLife"/> convention: <c>Rows[i]</c> maps each of the 20 standard residues to its
+    /// multiplicative coefficient at position <c>i + 1</c> (0-based <c>i</c>, as the position numbering of Parker et al.),
+    /// and <see cref="PmhcScoringMatrix.FinalConstant"/> is the table's final constant, so that
+    /// <see cref="PredictBindingHalfLifeBimas"/> returns the BIMAS estimate of the half-time of dissociation (arbitrary
+    /// scale, minutes) of the peptide–HLA complex. The coefficients are the BIMAS values to two significant digits (for
+    /// HLA-A*02:01 9-mers, position 2: L 72, M 52, I 9.9, V 6.3, Q 7.3; position 9: V 14, L 4.3, I 2.1, T 1.5; constant
+    /// 0.069).
+    /// <para>
+    /// Only the 41 tables of the epytope 4.0.1 copy of BIMAS (8- and 9-mers; <see cref="GetBundledBimasAlleles"/>) are
+    /// bundled. BIMAS 10-mer tables and every allele outside that list are not available here (the NIH server could not
+    /// be reached from the build environment, and no other source of those tables was obtainable): use
+    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/> with your own table.
+    /// </para>
+    /// <para>
+    /// The allele is normalised before the lookup: <c>HLA-A*02:01</c>, <c>A*02:01</c>, <c>HLA-A0201</c>, <c>HLA-A*0201</c>,
+    /// <c>A_0201</c> (BIMAS style), <c>HLA-A*02:01:01</c> (fields beyond the second are ignored) and lower-case spellings
+    /// are the same allele; <c>Cw</c> is accepted for <c>C</c>. A two-digit allele (<c>HLA-B*40</c>) names the
+    /// group-level BIMAS table of that name, not <c>HLA-B*40:01</c>.
+    /// </para>
+    /// <para>
+    /// The returned matrix is immutable and shared between calls (the parse is done once, thread-safely).
+    /// </para>
+    /// </summary>
+    /// <param name="allele">The allele, in any of the spellings above.</param>
+    /// <param name="peptideLength">8 or 9.</param>
+    /// <returns>The coefficient matrix of the allele for that peptide length.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="allele"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="peptideLength"/> is not 8 or 9, the allele is not one of the
+    /// bundled alleles, or the allele has no table of that length; the message names the supported set.</exception>
+    public static PmhcScoringMatrix LoadBundledBimasMatrix(string allele, int peptideLength)
+    {
+        ArgumentNullException.ThrowIfNull(allele);
+
+        BimasTableSet set = BimasTables.Value;
+        if (peptideLength != 8 && peptideLength != 9)
+        {
+            throw new ArgumentException(
+                $"BIMAS tables are bundled for peptide lengths {BundledBimasLengthsText} only (got {peptideLength}).",
+                nameof(peptideLength));
+        }
+
+        if (!TryNormalizeBimasAllele(allele, out string key))
+        {
+            throw new ArgumentException(
+                $"'{allele}' is not a recognisable HLA class I allele (expected e.g. 'HLA-A*02:01'). Bundled BIMAS alleles: {DescribeBundledBimas(set)}.",
+                nameof(allele));
+        }
+
+        if (set.Matrices.TryGetValue((key, peptideLength), out PmhcScoringMatrix matrix))
+        {
+            return matrix;
+        }
+
+        BundledBimasAllele? known = null;
+        foreach (BundledBimasAllele a in set.Alleles)
+        {
+            if (a.Allele == key)
+            {
+                known = a;
+                break;
+            }
+        }
+
+        if (known is null)
+        {
+            throw new ArgumentException(
+                $"No bundled BIMAS table for allele '{key}'. Bundled BIMAS alleles: {DescribeBundledBimas(set)}.",
+                nameof(allele));
+        }
+
+        throw new ArgumentException(
+            $"The bundled BIMAS tables of '{key}' cover peptide length(s) {string.Join(", ", known.Value.Lengths)}, not {peptideLength}.",
+            nameof(peptideLength));
+    }
+
+    private static string DescribeBundledBimas(BimasTableSet set)
+    {
+        var parts = new List<string>(set.Alleles.Count);
+        foreach (BundledBimasAllele a in set.Alleles)
+        {
+            parts.Add($"{a.Allele} ({string.Join("/", a.Lengths)})");
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// Normalises an HLA class I allele spelling to the label used in the bundled BIMAS set (<c>HLA-A*02:01</c>;
+    /// two-digit group names <c>HLA-B*40</c>). No lookup is done here.
+    /// </summary>
+    private static bool TryNormalizeBimasAllele(string allele, out string key)
+    {
+        key = string.Empty;
+        System.Text.RegularExpressions.Match m = BimasAlleleRegex().Match(allele.Trim());
+        if (!m.Success)
+        {
+            return false;
+        }
+
+        string locus = m.Groups["locus"].Value.ToUpperInvariant() == "CW" ? "C" : m.Groups["locus"].Value.ToUpperInvariant();
+        key = m.Groups["f2"].Success
+            ? $"HLA-{locus}*{m.Groups["f1"].Value}:{m.Groups["f2"].Value}"
+            : $"HLA-{locus}*{m.Groups["f1"].Value}";
+        return true;
+    }
+
+    /// <summary>
+    /// Parses the embedded <c>bimas_hla_class1.tsv</c> (columns allele, length, position, residue, coefficient; position 0
+    /// with residue <c>CONST</c> is the final constant; <c>#</c> lines are comments) into immutable matrices. The parse is
+    /// strict: a malformed row, a duplicate or a table without all 20 residues at every position and a constant is a
+    /// corrupted resource (<see cref="InvalidOperationException"/>).
+    /// </summary>
+    private static BimasTableSet LoadBimasTables()
+    {
+        var asm = typeof(OncologyAnalyzer).Assembly;
+        using Stream stream = asm.GetManifestResourceStream(BimasResourceName)
+            ?? throw new InvalidOperationException($"Bundled BIMAS resource '{BimasResourceName}' was not found.");
+        using var reader = new StreamReader(stream);
+
+        var building = new Dictionary<(string Allele, int Length), (Dictionary<char, double>[] Rows, double? Constant)>();
+        bool headerSeen = false;
+        int lineNumber = 0;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            lineNumber++;
+            if (line.Length == 0 || line[0] == '#')
+            {
+                continue;
+            }
+
+            string[] f = line.Split('\t');
+            if (!headerSeen)
+            {
+                headerSeen = true;
+                if (f[0] == "allele")
+                {
+                    continue;
+                }
+            }
+
+            if (f.Length != 5
+                || !int.TryParse(f[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int length)
+                || length < 1
+                || !int.TryParse(f[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int position)
+                || position > length
+                || !double.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double coefficient)
+                || !double.IsFinite(coefficient) || coefficient <= 0)
+            {
+                throw new InvalidOperationException($"Bundled BIMAS resource: malformed row at line {lineNumber}.");
+            }
+
+            if (!building.TryGetValue((f[0], length), out var table))
+            {
+                var rows = new Dictionary<char, double>[length];
+                for (int i = 0; i < length; i++)
+                {
+                    rows[i] = new Dictionary<char, double>(IedbSmmResidues.Length);
+                }
+
+                table = (rows, null);
+            }
+
+            if (position == 0)
+            {
+                if (f[3] != "CONST" || table.Constant is not null)
+                {
+                    throw new InvalidOperationException($"Bundled BIMAS resource: bad or duplicate constant at line {lineNumber}.");
+                }
+
+                table.Constant = coefficient;
+            }
+            else
+            {
+                if (f[3].Length != 1 || IedbSmmResidues.IndexOf(f[3][0]) < 0 || !table.Rows[position - 1].TryAdd(f[3][0], coefficient))
+                {
+                    throw new InvalidOperationException($"Bundled BIMAS resource: bad or duplicate residue at line {lineNumber}.");
+                }
+            }
+
+            building[(f[0], length)] = table;
+        }
+
+        var matrices = new Dictionary<(string Allele, int Length), PmhcScoringMatrix>(building.Count);
+        var lengthsByAllele = new SortedDictionary<string, List<int>>(StringComparer.Ordinal);
+        foreach (((string allele, int length), (Dictionary<char, double>[] rows, double? constant)) in building)
+        {
+            if (constant is null)
+            {
+                throw new InvalidOperationException($"Bundled BIMAS resource: table {allele}/{length} has no final constant.");
+            }
+
+            var readOnlyRows = new IReadOnlyDictionary<char, double>[length];
+            for (int i = 0; i < length; i++)
+            {
+                if (rows[i].Count != IedbSmmResidues.Length)
+                {
+                    throw new InvalidOperationException(
+                        $"Bundled BIMAS resource: table {allele}/{length} position {i + 1} lists {rows[i].Count} of {IedbSmmResidues.Length} residues.");
+                }
+
+                readOnlyRows[i] = new System.Collections.ObjectModel.ReadOnlyDictionary<char, double>(rows[i]);
+            }
+
+            matrices[(allele, length)] = new PmhcScoringMatrix(Array.AsReadOnly(readOnlyRows), constant.Value);
+            if (!lengthsByAllele.TryGetValue(allele, out List<int>? lengths))
+            {
+                lengthsByAllele[allele] = lengths = new List<int>();
+            }
+
+            lengths.Add(length);
+        }
+
+        var alleles = new List<BundledBimasAllele>(lengthsByAllele.Count);
+        foreach (KeyValuePair<string, List<int>> kv in lengthsByAllele)
+        {
+            kv.Value.Sort();
+            alleles.Add(new BundledBimasAllele(kv.Key, Array.AsReadOnly(kv.Value.ToArray())));
+        }
+
+        return new BimasTableSet(matrices, alleles.AsReadOnly());
     }
 
     #endregion

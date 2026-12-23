@@ -77,7 +77,45 @@ public class PredictSignalPeptideTests
         });
     }
 
+    // sigcleave: 5.635 for residues 1->3, a window cut at the N-terminus, scored only on request; nothing by default.
+    [Test]
+    public void PredictSignalPeptide_ForwardsTruncatedWindows()
+    {
+        const string protein = "LLLAADEKRSTNQGHPDEKR";
+        var sp = AnalysisTools.PredictSignalPeptide(protein, truncatedWindows: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(4));
+            Assert.That(sp.Score, Is.EqualTo(5.635).Within(5.1e-4));
+            Assert.That((sp.SignalSequence, sp.WindowSequence, sp.IsLikelySignalPeptide), Is.EqualTo(("LLL", "LLLAA", true)));
+            Assert.That(AnalysisTools.PredictSignalPeptide(protein).CleavagePosition, Is.GreaterThanOrEqualTo(14));
+        });
+    }
+
     internal const string Rnas7 =
         "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
         "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";
+
+    // OmpA: sigcleave -prokaryote scores 17.007 at mature start 22 (ProteinMotifFinder_PredictSignalPeptide_Tests M15);
+    // the default eukaryotic matrix gives another score, so the flag must reach the library.
+    [Test]
+    public void PredictSignalPeptide_ForwardsProkaryote()
+    {
+        const string ompA = "MKKTAIAIAVALAGFATVAQAAPKDNTWYTGAKLGWSQYHDTGFINNNGPTHENQLGAGA";
+
+        var prokaryotic = AnalysisTools.PredictSignalPeptide(ompA, prokaryote: true, minWeight: 7.5, searchLength: 40);
+        var eukaryotic = AnalysisTools.PredictSignalPeptide(ompA, minWeight: 7.5, searchLength: 40);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prokaryotic.CleavagePosition, Is.EqualTo(22));
+            Assert.That(prokaryotic.Score, Is.EqualTo(17.006909194440748).Within(1e-9));
+            Assert.That(eukaryotic.Score, Is.Not.EqualTo(prokaryotic.Score).Within(0.5));
+        });
+    }
+
+    [Test]
+    public void PredictSignalPeptide_NaNMinWeight_IsRejected() =>
+        Assert.That(() => AnalysisTools.PredictSignalPeptide(Ach2Drome, minWeight: double.NaN),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
 }

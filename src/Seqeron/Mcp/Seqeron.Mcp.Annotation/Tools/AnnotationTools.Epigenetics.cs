@@ -340,7 +340,7 @@ public partial class AnnotationTools
 
     /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
     [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
-    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Broad peaks and summit splitting are not provided.")]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).")]
     public static CallPeaksResult CallPeaks(
         [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
         [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
@@ -366,7 +366,13 @@ public partial class AnnotationTools
         [Description("Use the background lambda only (--nolambda); default false")] bool noLambda = false,
         [Description("Scale the smaller dataset to the larger (--scale-to large); default false")] bool scaleToLarge = false,
         [Description("Minimum fold enrichment (--fe-cutoff); default 1.0")] double foldEnrichmentCutoff = 1.0,
-        [Description("Also return the pileup, lambda, p and q score tracks; default false")] bool includeTrack = false)
+        [Description("Also return the pileup, lambda, p and q score tracks; default false")] bool includeTrack = false,
+        [Description("Split regions at their pileup sub-summits (--call-summits); not with broad; default false")] bool callSummits = false,
+        [Description("Call broad regions (--broad: strong regions linked through weak ones; broadPeak and gappedPeak fields); default false")] bool broad = false,
+        [Description("Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1")] double broadCutoff = 0.1,
+        [Description("Return the cutoff analysis table (--cutoff-analysis); default false")] bool cutoffAnalysis = false,
+        [Description("Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false")] bool downSample = false,
+        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null)
     {
         ArgumentNullException.ThrowIfNull(treatment);
 
@@ -394,53 +400,257 @@ public partial class AnnotationTools
             ScaleToLarge = scaleToLarge,
             FoldEnrichmentCutoff = foldEnrichmentCutoff,
             IncludeTrack = includeTrack,
+            CallSummits = callSummits,
+            Broad = broad,
+            BroadCutoff = broadCutoff,
+            CutoffAnalysis = cutoffAnalysis,
+            DownSample = downSample,
+            Seed = seed,
         };
 
         var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
 
         return new CallPeaksResult(
             result.Peaks.Select(p => new CalledPeakDto(
-                p.Chromosome, p.Start, p.End, p.Summit, p.Pileup, p.FoldEnrichment, p.PValueScore, p.QValueScore)).ToList(),
+                p.Chromosome, p.Start, p.End, p.Summit, p.Pileup, p.FoldEnrichment, p.PValueScore, p.QValueScore, p.PeakId)).ToList(),
             result.FragmentSize, result.TagSize, result.TreatmentTotal, result.ControlTotal, result.AlternativeFragmentSizes,
             includeTrack
                 ? result.Track.Select(s => new PeakTrackSegmentDto(
                     s.Chromosome, s.Start, s.End, s.Treatment, s.Lambda, s.PValueScore, s.QValueScore)).ToList()
-                : null);
+                : null,
+            broad ? result.BroadPeaks.Select(b => new BroadPeakDto(
+                b.Chromosome, b.Start, b.End, b.PeakNumber, b.Pileup, b.FoldEnrichment, b.PValueScore, b.QValueScore,
+                b.Score, b.ThickStart, b.ThickEnd, b.BlockSizes, b.BlockStarts)).ToList() : null,
+            cutoffAnalysis ? result.CutoffAnalysis.Select(r => new CutoffAnalysisRowDto(
+                r.PValueScore, r.QValueScore, r.PeakCount, r.TotalLength, r.AverageLength)).ToList() : null,
+            result.UsedTreatmentTotal, result.UsedControlTotal);
+    }
+
+    /// <summary>Parse BED / BEDPE / SAM text into call_peaks intervals (MACS3 parsers).</summary>
+    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse BED/BEDPE/SAM Reads (MACS3)", ReadOnly = true)]
+    [Description("Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.")]
+    public static ParsedAlignmentReadsResult ParseAlignmentReads(
+        [Description("File text (BED, BEDPE or SAM)")] string text,
+        [Description("Format: BED, BEDPE or SAM")] string format = "BED")
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var parsed = (format ?? "").ToUpperInvariant() switch
+        {
+            "BED" => EpigeneticsAnalyzer.ParseBedReads(text),
+            "BEDPE" => EpigeneticsAnalyzer.ParseBedpeFragments(text),
+            "SAM" => EpigeneticsAnalyzer.ParseSamReads(text),
+            _ => throw new ArgumentException("format must be BED, BEDPE or SAM.", nameof(format)),
+        };
+        return new ParsedAlignmentReadsResult(
+            parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList(),
+            parsed.TagSize, parsed.PairedEnd, parsed.Reads.Count);
+    }
+
+    /// <summary>Compare two bedGraph tracks (MACS3 bdgcmp).</summary>
+    [McpServerTool(Name = "compare_bedgraphs", Title = "Epigenetics — Compare bedGraphs (MACS3 bdgcmp)", ReadOnly = true)]
+    [Description("Combine a treatment and a control bedGraph over their common chromosomes like macs3 bdgcmp: method ppois / qpois (-log10 Poisson p / BH q), subtract, logFE, FE, logLR, slogLR or max, with pseudocount (-p) and scaling factor (-S). Segments are the union of both tracks' breakpoints; output rows merge neighbours whose scores differ by <= 1e-5. Verified against macs3 3.1.0 output files.")]
+    public static IReadOnlyList<BedGraphRecordDto> CompareBedGraphs(
+        [Description("Treatment bedGraph text (chrom start end value; track/#/browse lines skipped)")] string treatment,
+        [Description("Control bedGraph text")] string control,
+        [Description("Method: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max")] string method = "ppois",
+        [Description("Pseudocount added to both tracks (-p); default 0")] double pseudocount = 0.0,
+        [Description("Scaling factor (-S); default 1")] double scalingFactor = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(treatment);
+        ArgumentNullException.ThrowIfNull(control);
+        var m = method switch
+        {
+            "ppois" => EpigeneticsAnalyzer.BedGraphComparison.PoissonPValue,
+            "qpois" => EpigeneticsAnalyzer.BedGraphComparison.PoissonQValue,
+            "subtract" => EpigeneticsAnalyzer.BedGraphComparison.Subtract,
+            "logFE" => EpigeneticsAnalyzer.BedGraphComparison.LogFoldEnrichment,
+            "FE" => EpigeneticsAnalyzer.BedGraphComparison.FoldEnrichment,
+            "logLR" => EpigeneticsAnalyzer.BedGraphComparison.LogLikelihoodRatio,
+            "slogLR" => EpigeneticsAnalyzer.BedGraphComparison.SymmetricLogLikelihoodRatio,
+            "max" => EpigeneticsAnalyzer.BedGraphComparison.Max,
+            _ => throw new ArgumentException("method must be one of ppois, qpois, subtract, logFE, FE, logLR, slogLR, max.", nameof(method)),
+        };
+        return EpigeneticsAnalyzer.CompareBedGraphs(
+                EpigeneticsAnalyzer.ParseBedGraph(treatment), EpigeneticsAnalyzer.ParseBedGraph(control), m, pseudocount, scalingFactor)
+            .Select(r => new BedGraphRecordDto(r.Chromosome, r.Start, r.End, r.Value)).ToList();
+    }
+
+    /// <summary>Refine peak summits from strand-specific tag counts (MACS3 refinepeak).</summary>
+    [McpServerTool(Name = "refine_peak_summits", Title = "Epigenetics — Refine Peak Summits (MACS3 refinepeak)", ReadOnly = true)]
+    [Description("Move each peak summit to the position that maximises the SPP-style strand-balance score 2*sqrt(Wleft*Cright) - Wright - Cleft over the 5' ends of + and - reads within windowSize bp, scanning the peak extended by windowSize on both sides (macs3 refinepeak). Peaks scoring above the cutoff are named *_R, others *_F. Verified against macs3 3.1.0 output.")]
+    public static IReadOnlyList<RefinedSummitDto> RefinePeakSummits(
+        [Description("Single-end reads (0-based half-open, with strand)")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("Peak rows: 'chrom start end name' per line")] string peaks,
+        [Description("Scan window on both sides (-w); default 100")] int windowSize = 100,
+        [Description("Score cutoff for _R (-c); default 5")] double cutoff = 5.0)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(peaks);
+        return EpigeneticsAnalyzer.RefinePeakSummits(reads.Select(ToInterval), EpigeneticsAnalyzer.ParsePeakRegions(peaks), windowSize, cutoff)
+            .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
+    }
+
+    /// <summary>ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).</summary>
+    [McpServerTool(Name = "call_hmmratac", Title = "Epigenetics — HMMRATAC Accessible Regions (MACS3 hmmratac)", ReadOnly = true)]
+    [Description("MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.")]
+    public static CallHmmRatacResult CallHmmRatac(
+        [Description("Fragment file text (BEDPE or FRAG)")] string fragments,
+        [Description("Format: BEDPE (default) or FRAG")] string format = "BEDPE",
+        [Description("Lower fold-change cutoff of the training regions (-l); default 10")] double lowerCutoff = 10,
+        [Description("Upper fold-change cutoff of the training regions (-u); default 20")] double upperCutoff = 20,
+        [Description("Four initial fragment-length means (--means); default 50 200 400 600")] IReadOnlyList<double>? fragmentMeans = null,
+        [Description("Four initial fragment-length stddevs (--stddevs); default 20 20 20 20")] IReadOnlyList<double>? fragmentStandardDeviations = null,
+        [Description("Skip the fragment-length EM (--no-fragem); default false")] bool skipFragmentEm = false,
+        [Description("Minimum fragment probability (--min-frag-p); default 0.001")] double minFragmentProbability = 0.001,
+        [Description("EM jump factor (--jump); default 0.5")] double emJump = 0.5,
+        [Description("HMM bin size (--binsize); default 10")] int binSize = 10,
+        [Description("At most this many training regions, picked with Python random seeded by randomSeed (--maxTrain); default 1000")] int maxTrainingRegions = 1000,
+        [Description("Flanking added to the training and candidate regions, also the gap joining peaks (--training-flanking); default 1000")] int trainingFlanking = 1000,
+        [Description("Emission model: gaussian (default) or poisson (--hmm-type)")] string hmmType = "gaussian",
+        [Description("Fold-change cutoff of the pre-scan for candidate regions (-c), > 1; default 1.2")] double prescanCutoff = 1.2,
+        [Description("Minimum length of an accessible region (--minlen); default 100")] int openRegionMinLength = 100,
+        [Description("Use the short-fragment signal only for the fold-change track (--pileup-short); default false")] bool pileupShort = false,
+        [Description("Random seed of the EM sample, the training pick and the HMM (--randomSeed); default 10151")] int randomSeed = 10151,
+        [Description("Candidate regions decoded together (--decoding-steps); default 5000")] int decodingSteps = 5000,
+        [Description("Remove duplicate fragments (--remove-dup, BEDPE only); default false")] bool removeDuplicates = false,
+        [Description("Training regions as 'chrom start end' lines (-t); used as given, no flanking")] string? trainingRegions = null,
+        [Description("Blacklist as 'chrom start end' lines (-e)")] string? blacklist = null,
+        [Description("Model JSON of a previous run (--model); training is skipped")] string? modelJson = null,
+        [Description("FRAG: keep only these barcodes (--barcodes)")] IReadOnlyList<string>? barcodes = null,
+        [Description("FRAG: cap on the count column (--max-count); default 0 = none")] int maxCount = 0,
+        [Description("Cutoff analysis range maximum (--cutoff-analysis-max); default 100")] double cutoffAnalysisMax = 100,
+        [Description("Cutoff analysis steps (--cutoff-analysis-steps); default 100")] int cutoffAnalysisSteps = 100,
+        [Description("Return only the cutoff analysis table (--cutoff-analysis-only); default false")] bool cutoffAnalysisOnly = false,
+        [Description("Also return the posterior probability bedGraphs of the three states; default false")] bool includeLikelihoods = false,
+        [Description("Also return the background state runs in states; default false (MACS3 writes open and nuc only)")] bool includeBackgroundStates = false)
+    {
+        ArgumentNullException.ThrowIfNull(fragments);
+        static List<EpigeneticsAnalyzer.GenomicInterval>? Intervals(string? text) => string.IsNullOrWhiteSpace(text)
+            ? null
+            : text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(l => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                .Select(f => f.Length < 3 ? throw new ArgumentException("Region lines need 'chrom start end'.") : new EpigeneticsAnalyzer.GenomicInterval(f[0], int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture), int.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)))
+                .ToList();
+        var emission = (hmmType ?? "").ToLowerInvariant() switch
+        {
+            "gaussian" => EpigeneticsAnalyzer.HmmRatacEmission.Gaussian,
+            "poisson" => EpigeneticsAnalyzer.HmmRatacEmission.Poisson,
+            _ => throw new ArgumentException("hmmType must be gaussian or poisson.", nameof(hmmType)),
+        };
+        var options = new EpigeneticsAnalyzer.HmmRatacOptions
+        {
+            FragmentMeans = fragmentMeans ?? [50, 200, 400, 600],
+            FragmentStandardDeviations = fragmentStandardDeviations ?? [20, 20, 20, 20],
+            SkipFragmentEm = skipFragmentEm,
+            MinFragmentProbability = minFragmentProbability,
+            EmJump = emJump,
+            BinSize = binSize,
+            LowerCutoff = lowerCutoff,
+            UpperCutoff = upperCutoff,
+            MaxTrainingRegions = maxTrainingRegions,
+            TrainingFlanking = trainingFlanking,
+            TrainingRegions = Intervals(trainingRegions),
+            Model = string.IsNullOrWhiteSpace(modelJson) ? null : EpigeneticsAnalyzer.HmmRatacModel.FromJson(modelJson),
+            Emission = emission,
+            PrescanCutoff = prescanCutoff,
+            OpenRegionMinLength = openRegionMinLength,
+            PileupShort = pileupShort,
+            RandomSeed = randomSeed,
+            DecodingSteps = decodingSteps,
+            Blacklist = Intervals(blacklist),
+            RemoveDuplicates = removeDuplicates,
+            CutoffAnalysisMax = cutoffAnalysisMax,
+            CutoffAnalysisSteps = cutoffAnalysisSteps,
+            Barcodes = barcodes is null ? null : new HashSet<string>(barcodes),
+            MaxCount = maxCount,
+        };
+        bool frag = (format ?? "").ToUpperInvariant() switch
+        {
+            "BEDPE" => false,
+            "FRAG" => true,
+            _ => throw new ArgumentException("format must be BEDPE or FRAG.", nameof(format)),
+        };
+        if (cutoffAnalysisOnly)
+        {
+            string report = frag
+                ? EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
+                : EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+            return new CallHmmRatacResult(report, null, null, 0, null, null, null, null, null, null, null);
+        }
+
+        var r = frag
+            ? EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
+            : EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+        static List<BedGraphRecordDto> Track(IEnumerable<EpigeneticsAnalyzer.BedGraphRecord> t) => t.Select(b => new BedGraphRecordDto(b.Chromosome, b.Start, b.End, b.Value)).ToList();
+        return new CallHmmRatacResult(
+            r.CutoffAnalysis, r.FragmentMeans, r.FragmentStandardDeviations, r.FragmentCount, r.Model.ToJson(), r.ModelConverged,
+            r.States.Where(s => includeBackgroundStates || s.State != "bg").Select(s => new HmmRatacStateDto(s.Chromosome, s.Start, s.End, s.State)).ToList(),
+            r.AccessibleRegions.Select(a => new HmmRatacAccessibleRegionDto(a.Chromosome, a.Start, a.End, a.Summit, a.Score)).ToList(),
+            r.ToNarrowPeak(),
+            r.TrainingRegions.Select(t => new HmmRatacStateDto(t.Chromosome, t.Start, t.End, "training")).ToList(),
+            includeLikelihoods ? new HmmRatacLikelihoodsDto(Track(r.OpenLikelihood), Track(r.NucleosomalLikelihood), Track(r.BackgroundLikelihood)) : null);
     }
 
     /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
     [McpServerTool(Name = "align_bisulfite_reads", Title = "Epigenetics — Align Bisulfite Reads (Bismark)", ReadOnly = true)]
-    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned end-to-end with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score and Bismark MAPQ, plus the mapping-report counts. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
+    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
     public static AlignBisulfiteReadsResult AlignBisulfiteReads(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
-        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)")] IReadOnlyList<BisulfiteReadInputDto> reads,
         [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
-        [Description("Bismark --score_min intercept of L,intercept,slope; default 0")] double scoreMinIntercept = 0.0,
-        [Description("Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)")] double scoreMinSlope = -0.2)
+        [Description("Bismark --score_min intercept (L,intercept,slope end-to-end; G,intercept,slope local); default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end (minimum score -0.2 x read length), 8 local (20 + 8 ln length)")] double? scoreMinSlope = null,
+        [Description("Bismark --local: soft-clipped local alignment")] bool local = false,
+        [Description("Bismark --phred64-quals: the qualities are Phred+64")] bool phred64 = false,
+        [Description("Bismark -L: seed length 1..32; default 22 (end-to-end) / 20 (local)")] int? seedLength = null,
+        [Description("Bismark -N: seed mismatches 0 or 1; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D: consecutive seed extension failures; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R: re-seeding rounds; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open: read gap open penalty; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open: reference gap open penalty; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Return the --ambig_bam record (Bowtie 2 line) of reads ambiguous within one instance")] bool includeAmbiguousRecords = false,
+        [Description("Bismark --un: route unaligned (and, without writeAmbiguous, ambiguous) reads to the unmapped list")] bool writeUnmapped = false,
+        [Description("Bismark --ambiguous: route ambiguous reads to the ambiguous list")] bool writeAmbiguous = false)
     {
         var genome = ToGenome(chromosomes);
-        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
+        var routing = EpigeneticsAnalyzer.RouteBisulfiteAlignments(alignments, writeUnmapped, writeAmbiguous);
         return new AlignBisulfiteReadsResult(
             alignments.Select(a => new BisulfiteAlignmentDto(
                 a.ReadName, a.Status.ToString(), a.Chromosome,
                 a.Strand is null ? null : a.Position, a.Strand is null ? null : a.ReferenceEnd,
-                a.Strand?.ToString(), a.Cigar, a.Strand is null ? null : a.Score, a.SecondBestScore, a.Strand is null ? null : a.Mapq)).ToList(),
-            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+                a.Strand?.ToString(), a.Cigar, a.Strand is null ? null : a.Score, a.SecondBestScore, a.Strand is null ? null : a.Mapq,
+                a.NonBisulfiteMismatches, includeAmbiguousRecords ? ToDto(a.FirstAmbiguousAlignment) : null)).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)),
+            ToRoutingDto(routing, alignments.Select(a => a.ReadName).ToList()));
     }
 
     /// <summary>Bismark chain: align bisulfite reads, then call methylation.</summary>
     [McpServerTool(Name = "methylation_from_bisulfite_reads", Title = "Epigenetics — Methylation From Unaligned Bisulfite Reads (Bismark)", ReadOnly = true)]
-    [Description("The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do.")]
+    [Description("The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The alignment options of align_bisulfite_reads (local, phred64, -L -N -D -R, gap penalties) apply.")]
     public static MethylationFromBisulfiteReadsResult MethylationFromBisulfiteReads(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
-        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)")] IReadOnlyList<BisulfiteReadInputDto> reads,
         [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
         [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
-        [Description("Bismark --score_min intercept; default 0")] double scoreMinIntercept = 0.0,
-        [Description("Bismark --score_min slope; default -0.2")] double scoreMinSlope = -0.2,
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
         [Description("Bases ignored at the 5' end of every read (Bismark --ignore); default 0")] int ignoreFivePrime = 0,
         [Description("Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0")] int ignoreThreePrime = 0,
-        [Description("Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off")] int minBaseQuality = 0)
+        [Description("Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off")] int minBaseQuality = 0,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
     {
         var genome = ToGenome(chromosomes);
         var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
@@ -451,11 +661,106 @@ public partial class AnnotationTools
             MinBaseQuality = minBaseQuality,
         };
 
-        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
         var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteAlignments(genome, alignments, contextSet, options);
         return new MethylationFromBisulfiteReadsResult(
             sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
             ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+    }
+
+    /// <summary>Align bisulfite read pairs to a reference (Bismark paired-end).</summary>
+    [McpServerTool(Name = "align_bisulfite_read_pairs", Title = "Epigenetics — Align Bisulfite Read Pairs (Bismark -1/-2)", ReadOnly = true)]
+    [Description("Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The index is rebuilt per pair and instance, so keep the reference to a few hundred kb.")]
+    public static AlignBisulfiteReadPairsResult AlignBisulfiteReadPairs(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Read pairs (name, mate 1 and mate 2 sequences in sequencing orientation, optional qualities)")] IReadOnlyList<BisulfitePairInputDto> pairs,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -I / --minins: minimum fragment length; default 0")] int minFragmentLength = 0,
+        [Description("Bismark -X / --maxins: maximum fragment length; default 500 (must stay below the 1000 N spacer between chromosomes)")] int maxFragmentLength = 500,
+        [Description("Bismark --no_dovetail turns this off: a mate may extend past the start of the other; default true")] bool dovetail = true,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Return the --ambig_bam records of pairs ambiguous within one instance")] bool includeAmbiguousRecords = false,
+        [Description("Bismark --un")] bool writeUnmapped = false,
+        [Description("Bismark --ambiguous")] bool writeAmbiguous = false)
+    {
+        var genome = ToGenome(chromosomes);
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
+            minFragmentLength, maxFragmentLength, dovetail));
+        var routing = EpigeneticsAnalyzer.RouteBisulfitePairAlignments(alignments, writeUnmapped, writeAmbiguous);
+        return new AlignBisulfiteReadPairsResult(
+            alignments.Select(a =>
+            {
+                bool placed = a.Strand is not null;
+                return new BisulfitePairAlignmentDto(
+                    a.PairName, a.Status.ToString(), a.Chromosome, placed ? a.Position1 : null, placed ? a.Position2 : null, placed ? a.ReferenceEnd1 : null, placed ? a.ReferenceEnd2 : null,
+                    a.Strand?.ToString(), a.Cigar1, a.Cigar2, placed ? a.Score1 : null, placed ? a.Score2 : null, placed ? a.ScoreSum : null, a.SecondBestScoreSum, placed ? a.Mapq : null,
+                    a.NonBisulfiteMismatches1, a.NonBisulfiteMismatches2, includeAmbiguousRecords ? ToDto(a.FirstAmbiguousAlignment) : null);
+            }).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfitePairAlignments(alignments)),
+            ToRoutingDto(routing, alignments.Select(a => a.PairName).ToList()));
+    }
+
+    /// <summary>Bismark chain for pairs: align bisulfite read pairs, then call methylation (bismark_methylation_extractor -p).</summary>
+    [McpServerTool(Name = "methylation_from_bisulfite_read_pairs", Title = "Epigenetics — Methylation From Unaligned Bisulfite Read Pairs (Bismark)", ReadOnly = true)]
+    [Description("The Bismark chain for paired-end reads: align_bisulfite_read_pairs, then the methylation extractor in paired mode on the uniquely aligned pairs (per-cytosine calls per chromosome; the overlap of the mates is counted once unless includeOverlap, as bismark_methylation_extractor -p; gapped mates included, 0 differences from the real extractor on 359 pairs; per-mate 5'/3' trimming and a base-quality filter). The alignment options of align_bisulfite_read_pairs apply.")]
+    public static MethylationFromBisulfiteReadsResult MethylationFromBisulfiteReadPairs(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Read pairs (name, mate 1 and mate 2 sequences, optional qualities)")] IReadOnlyList<BisulfitePairInputDto> pairs,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Contexts to report: any of CpG, CHG, CHH; default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
+        [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
+        [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
+        [Description("Bases ignored at the 5' end of mate 1 (--ignore); default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end of mate 1 (--ignore_3prime); default 0")] int ignoreThreePrime = 0,
+        [Description("Bases ignored at the 5' end of mate 2 (--ignore_r2); default 0")] int ignoreFivePrimeRead2 = 0,
+        [Description("Bases ignored at the 3' end of mate 2 (--ignore_3prime_r2); default 0")] int ignoreThreePrimeRead2 = 0,
+        [Description("Count the bases of the overlap of the mates twice (--include_overlap); default false")] bool includeOverlap = false,
+        [Description("Skip calls of bases with Phred quality below this value; default 0 = off")] int minBaseQuality = 0,
+        [Description("Bismark --local")] bool local = false,
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark -I; default 0")] int minFragmentLength = 0,
+        [Description("Bismark -X; default 500")] int maxFragmentLength = 500,
+        [Description("Dovetail pairs allowed (Bismark default); false = --no_dovetail")] bool dovetail = true,
+        [Description("Bismark -L; default 22 / 20 local")] int? seedLength = null,
+        [Description("Bismark -N; default 0")] int seedMismatches = 0,
+        [Description("Bismark -D; default 15")] int maxDpFailures = 15,
+        [Description("Bismark -R; default 2")] int reseeds = 2,
+        [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
+        [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
+        [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
+    {
+        var genome = ToGenome(chromosomes);
+        var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
+        {
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+            IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+            IncludeOverlap = includeOverlap,
+            MinBaseQuality = minBaseQuality,
+        };
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
+            minFragmentLength, maxFragmentLength, dovetail));
+        var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairAlignments(genome, alignments, contextSet, options);
+        return new MethylationFromBisulfiteReadsResult(
+            sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfitePairAlignments(alignments)));
     }
 
     private static EpigeneticsAnalyzer.BisulfiteGenome ToGenome(IReadOnlyList<BisulfiteChromosomeDto> chromosomes)
@@ -471,9 +776,17 @@ public partial class AnnotationTools
         return reads.Select(r => new EpigeneticsAnalyzer.BisulfiteReadInput(r.Name, r.Sequence, r.Qualities)).ToList();
     }
 
-    private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(string library, double intercept, double slope)
+    private static List<EpigeneticsAnalyzer.BisulfitePairInput> ToPairInputs(IReadOnlyList<BisulfitePairInputDto> pairs)
     {
-        if (double.IsNaN(intercept) || double.IsInfinity(intercept) || double.IsNaN(slope) || double.IsInfinity(slope))
+        ArgumentNullException.ThrowIfNull(pairs);
+        return pairs.Select(p => new EpigeneticsAnalyzer.BisulfitePairInput(p.Name, p.Sequence1, p.Sequence2, p.Qualities1, p.Qualities2)).ToList();
+    }
+
+    private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(
+        string library, double? intercept, double? slope, bool local, bool phred64, int? seedLength, int seedMismatches, int maxDpFailures, int reseeds,
+        int readGapOpen, int readGapExtend, int referenceGapOpen, int referenceGapExtend, int minFragmentLength = 0, int maxFragmentLength = 500, bool dovetail = true)
+    {
+        if (intercept is { } i && !double.IsFinite(i) || slope is { } s && !double.IsFinite(s))
             throw new ArgumentException("The score_min intercept and slope must be finite numbers", nameof(intercept));
         return new EpigeneticsAnalyzer.BisulfiteAlignmentOptions
         {
@@ -481,9 +794,46 @@ public partial class AnnotationTools
                 ("Directional", EpigeneticsAnalyzer.BisulfiteLibrary.Directional),
                 ("NonDirectional", EpigeneticsAnalyzer.BisulfiteLibrary.NonDirectional),
                 ("Pbat", EpigeneticsAnalyzer.BisulfiteLibrary.Pbat)),
-            ScoreMin = new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('L', intercept, slope),
+            Local = local,
+            // Bismark's defaults for the mode: L,0,-0.2 end-to-end, G,20,8 local; either number may be overridden alone.
+            ScoreMin = ScoreMinFunction(local, intercept, slope),
+            QualityEncoding = phred64 ? EpigeneticsAnalyzer.BisulfiteQualityEncoding.Phred64 : EpigeneticsAnalyzer.BisulfiteQualityEncoding.Phred33,
+            Search = new Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions
+            {
+                SeedLength = seedLength,
+                SeedMismatches = seedMismatches,
+                FailStreak = maxDpFailures,
+                Rounds = reseeds,
+            },
+            ReadGap = (readGapOpen, readGapExtend),
+            ReferenceGap = (referenceGapOpen, referenceGapExtend),
+            MinFragmentLength = minFragmentLength,
+            MaxFragmentLength = maxFragmentLength,
+            Dovetail = dovetail,
         };
     }
+
+    private static Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction? ScoreMinFunction(bool local, double? intercept, double? slope)
+    {
+        if (intercept is null && slope is null)
+            return null;
+        return local
+            ? new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('G', intercept ?? 20, slope ?? 8)
+            : new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('L', intercept ?? 0, slope ?? -0.2);
+    }
+
+    private static BisulfiteAmbiguousRecordDto? ToDto(EpigeneticsAnalyzer.BisulfiteAmbiguousRecord? r)
+    {
+        if (r is null)
+            return null;
+        return new BisulfiteAmbiguousRecordDto(r.Chromosome, ToDto(r.Mate1), r.Mate2 is null ? null : ToDto(r.Mate2));
+    }
+
+    private static BisulfiteBowtieRecordDto ToDto(EpigeneticsAnalyzer.BisulfiteBowtieRecord r) =>
+        new(r.Flag, r.Position, r.Mapq, r.Cigar, r.TemplateLength, r.Sequence, r.Qualities, r.Score, r.SecondBestScore);
+
+    private static BisulfiteRoutingDto ToRoutingDto(EpigeneticsAnalyzer.BisulfiteReadRouting r, IReadOnlyList<string> names) =>
+        new(r.Unmapped.Select(i => names[i]).ToList(), r.Ambiguous.Select(i => names[i]).ToList());
 
     private static BisulfiteAlignmentReportDto ToReportDto(EpigeneticsAnalyzer.BisulfiteAlignmentReport r) =>
         new(r.Sequences, r.UniqueBest, r.Unaligned, r.Ambiguous, r.ContextUnavailable, r.PerStrand[0], r.PerStrand[1], r.PerStrand[2], r.PerStrand[3]);

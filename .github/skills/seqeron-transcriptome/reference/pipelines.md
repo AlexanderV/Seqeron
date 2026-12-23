@@ -14,7 +14,10 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `build_coexpression_network`: `correlationThreshold` = 0.7 (|Pearson r| for an edge).
 - `log2_transform`: `pseudocount` = 1.0.
 - `detect_differential_splicing`: `deltaPsiThreshold` = 0.1.
-- `detect_isoform_switching`: `switchThreshold` = 0.3 (|delta-usage|).
+- `detect_isoform_switching`, `test_isoform_switching`: `switchThreshold` = 0.3 (|delta-usage|).
+- `count_model_*`: `alpha` = 0.05, `log2FoldChangeThreshold` = 0, `independentFiltering` and `handleOutliers` on; raw counts of **all** genes.
+- `gene_set_enrichment_analysis`: `weight` = 1, `permutations` = 1000, set size 15-500, `seed` = 1.
+- `test_differential_splicing`: `minimumDeltaPsi` = 0, `window` = 1000; `…_by_likelihood_ratio`: `threshold` = 0.05.
 
 ## Input shapes (matrices, not sequences)
 
@@ -29,6 +32,10 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `detect_isoform_switching.isoformData` = `[{ isoform, expression1, expression2 }]`.
 - `over_representation_analysis` = `(differentiallyExpressedGenes[], pathways[{pathwayId,pathwayName,genes[]}], backgroundGeneCount)`.
 - `enrichment_score` = `(rankedGenes[], geneSet[], rankingMetric[]?, weight=1, permutations=0, seed=1)`.
+- `count_model_*.genes` = `[{ geneId, counts[] }]`; `design` = `{ variables: [{ name, levels[], reference? } | { name, values[] }] }` or
+  `{ coefficientNames[], matrix[][] }`; `contrast` = `{ factor, numerator, denominator }`, `{ coefficient }` or `{ weights[] }`.
+- `test_differential_splicing.events` = `[{ eventId, psi1[], expression1[], psi2[], expression2[] }]`; `test_isoform_switching.isoforms` =
+  `[{ transcriptId, geneId, expression1[], expression2[] }]` (one value per replicate; missing PSI = `"NaN"`).
 - `rnaseq_quality_metrics` = `(totalReads, mappedReads, exonicReads, rRnaReads, geneCounts[])`.
 
 ## 1. Quantify → normalize → differential expression

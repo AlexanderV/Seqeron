@@ -55,3 +55,22 @@ N = 50_000_000
 print('ScanProsite 13 ', N * p('S') * p('DSRHP') * p('C') * p('A') * p('W'))
 print('ScanProsite 1.9', N * p('C') ** 2 * 7 * p('FL') ** 2 * p('P') * 2 * p('W'))
 print('ScanProsite 5.1', N * p('C') * p('S') * p('H') * p('F') * 18 * p('VI') * p('P'))
+
+
+def combination_sum(elements, n):
+    """Sum over every combination of gap lengths: elements = (probability, min, max) of consecutive elements."""
+    by_length = {0: 1.0}
+    for probability, low, high in elements:
+        extended = {}
+        for length, weight in by_length.items():
+            for r in range(low, min(high, n - length) + 1):
+                extended[length + r] = extended.get(length + r, 0.0) + weight * probability ** r
+        by_length = extended
+    return sum((n - length + 1) * weight for length, weight in by_length.items() if length)
+
+
+for name, elements, n in [
+    ('A-x(0,1000)-C', [(F['A'], 1, 1), (1.0, 0, 1000), (F['C'], 1, 1)], 5000),
+    ('L(3,500)-A', [(F['L'], 3, 500), (F['A'], 1, 1)], 2000),
+]:
+    print(f'{name}\tN={n}\t{combination_sum(elements, n)!r}')

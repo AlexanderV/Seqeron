@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.Core;
 using System.Text;
 using System.Globalization;
@@ -160,7 +161,9 @@ public static partial class VariantAnnotator
         string? Id = null);
 
     /// <summary>
-    /// Transcript information for annotation.
+    /// Transcript information for annotation. Coordinates are 1-based, closed, on the forward strand;
+    /// <c>CdsStart</c> / <c>CdsEnd</c> are the genomically lowest / highest coding bases (stop codon included)
+    /// and must both lie in exons, or both be null for a non-coding transcript.
     /// </summary>
     public readonly record struct Transcript(
         string TranscriptId,
@@ -173,7 +176,41 @@ public static partial class VariantAnnotator
         IReadOnlyList<(int Start, int End)> Exons,
         IReadOnlyList<(int Start, int End)> CodingExons,
         int? CdsStart,
-        int? CdsEnd);
+        int? CdsEnd)
+    {
+        /// <summary>
+        /// GFF3 / GTF phase (column 8) of the first CDS segment in transcript order: the number of bases (0, 1 or 2)
+        /// to skip to reach the first complete codon. It is non-zero only for a CDS with an incomplete 5' end
+        /// (GENCODE <c>cds_start_NF</c>). As Ensembl and VEP do, the CDS is then padded on the 5' side with
+        /// <c>(3 − phase) % 3</c> N, so the first codon translates to X and CDS / protein positions count the padding.
+        /// </summary>
+        public int CdsPhase { get; init; }
+
+        /// <summary>The start codon of the CDS is not annotated (Ensembl attribute <c>cds_start_NF</c>):
+        /// <c>start_lost</c> and <c>start_retained_variant</c> are not called.</summary>
+        public bool CdsStartNotFound { get; init; }
+
+        /// <summary>The stop codon of the CDS is not annotated (Ensembl attribute <c>cds_end_NF</c>): the last bases
+        /// of the CDS are not treated as a stop codon.</summary>
+        public bool CdsEndNotFound { get; init; }
+
+        /// <summary>
+        /// Ensembl / GENCODE transcript biotype (GFF3 <c>biotype</c> or <c>transcript_type</c>). Null: a transcript
+        /// with a CDS is <c>protein_coding</c>, one without is non-coding.
+        /// <c>nonsense_mediated_decay</c> adds <c>NMD_transcript_variant</c>; <c>miRNA</c> enables
+        /// <c>mature_miRNA_variant</c>; <c>non_coding_transcript(_exon)_variant</c> are never called for
+        /// <c>protein_coding</c>, and <c>coding_transcript_variant</c> only for it (ensembl-variation).
+        /// </summary>
+        public string? Biotype { get; init; }
+
+        /// <summary>Genomic closed intervals of the mature miRNA(s) of a <c>miRNA</c> transcript.</summary>
+        public IReadOnlyList<(int Start, int End)>? MatureMirnaRegions { get; init; }
+    }
+
+    /// <summary>
+    /// Forward-strand reference of one chromosome: <c>Sequence[0]</c> is genomic position <c>Start</c> (1-based).
+    /// </summary>
+    public readonly record struct ReferenceWindow(string Sequence, int Start = 1);
 
     /// <summary>
     /// Variant annotation result.
@@ -245,7 +282,11 @@ public static partial class VariantAnnotator
         string FeatureType,
         string? CellType,
         double? Score,
-        IReadOnlyList<string> TranscriptionFactors);
+        IReadOnlyList<string> TranscriptionFactors)
+    {
+        /// <summary>Ensembl VEP terms of the variant against this feature, most severe first.</summary>
+        public IReadOnlyList<ConsequenceType> Consequences { get; init; } = [];
+    }
 
     #endregion
 
@@ -300,7 +341,9 @@ public static partial class VariantAnnotator
     /// <param name="referenceSequence">Forward-strand reference starting at <paramref name="sequenceStart"/>.
     /// Indels are returned VCF-padded (anchor base on the left, on the right only at position 1).</param>
     /// <param name="sequenceStart">Genomic position of the first base of the reference sequence.</param>
-    /// <exception cref="ArgumentException">The reference allele disagrees with the reference sequence.</exception>
+    /// <exception cref="ArgumentException">The reference allele disagrees with the reference sequence, or
+    /// <paramref name="sequenceStart"/> is above 1 and left alignment reaches the first base of the window: the
+    /// bases to its left decide the position, so pass a window that starts further upstream.</exception>
     public static Variant NormalizeVariant(
         string chromosome,
         int position,
@@ -379,6 +422,15 @@ public static partial class VariantAnnotator
             }
         }
 
+        // An empty allele left at the start of a window that is not the start of the chromosome: the alignment
+        // may continue into bases that were not supplied (bcftools norm reads the whole contig).
+        if ((reference.Length == 0 || alternate.Length == 0) && sequenceStart > 1)
+        {
+            throw new ArgumentException(
+                $"Left alignment reaches the start of the reference window (position {sequenceStart}); " +
+                "supply a reference sequence that starts further upstream.", nameof(referenceSequence));
+        }
+
         while (reference.Length > 1 && alternate.Length > 1 && reference[0] == alternate[0])
         {
             reference = reference[1..];
@@ -425,6 +477,8 @@ public static partial class VariantAnnotator
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0].</param>
     /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
     /// <remarks>SIFT, PolyPhen and CADD scores are left null: they come from external predictors.</remarks>
+    /// <exception cref="ArgumentException">The reference allele disagrees with
+    /// <paramref name="referenceSequence"/> (VEP <c>--check_ref</c>, <c>bcftools norm -c e</c>).</exception>
     public static IEnumerable<VariantAnnotation> AnnotateVariant(
         Variant variant,
         IEnumerable<Transcript> transcripts,
@@ -435,6 +489,7 @@ public static partial class VariantAnnotator
     {
         ArgumentNullException.ThrowIfNull(transcripts);
         var code = geneticCode ?? StandardCode;
+        CheckReferenceAllele(variant, referenceSequence, sequenceStart);
         var models = transcripts
             .Where(t => t.Chromosome == variant.Chromosome)
             .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)));
@@ -459,7 +514,7 @@ public static partial class VariantAnnotator
                 continue;
 
             any = true;
-            var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+            var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
             yield return new VariantAnnotation(
                 variant,
                 transcript.TranscriptId,
@@ -612,8 +667,10 @@ public static partial class VariantAnnotator
             throw new ArgumentException("Reference sequence must be provided.", nameof(referenceSequence));
 
         var code = geneticCode ?? StandardCode;
-        var effect = Evaluate(variant, new TranscriptModel(transcript, referenceSequence, sequenceStart, code), code);
-        var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+        CheckReferenceAllele(variant, referenceSequence, sequenceStart);
+        var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
+        var effect = Evaluate(variant, model, code);
+        var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
 
         string? codons = effect.RefCodon is null || effect.AltCodon is null
             ? null
@@ -645,9 +702,12 @@ public static partial class VariantAnnotator
     /// </summary>
     /// <param name="variants">Variants to annotate.</param>
     /// <param name="annotations">Transcript models to annotate against.</param>
-    /// <param name="referenceSequence">Optional forward-strand reference; see <see cref="AnnotateVariant"/>.</param>
+    /// <param name="referenceSequence">Optional forward-strand reference of the one chromosome the transcripts
+    /// are on; see <see cref="AnnotateVariant"/>. Use <see cref="AnnotateByChromosome"/> for several.</param>
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0]. Default 1.</param>
     /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
+    /// <exception cref="ArgumentException">A reference sequence is given for transcripts of several chromosomes,
+    /// or a reference allele disagrees with it.</exception>
     public static IEnumerable<VariantAnnotation> Annotate(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> annotations,
@@ -657,26 +717,85 @@ public static partial class VariantAnnotator
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(annotations);
-        return AnnotateCore(variants, annotations, referenceSequence, sequenceStart, geneticCode ?? StandardCode);
+        return MostSevere(AnnotateGroups(variants, annotations, null,
+            SingleReference(referenceSequence, sequenceStart), geneticCode ?? StandardCode));
     }
 
-    private static IEnumerable<VariantAnnotation> AnnotateCore(
+    /// <summary>
+    /// <see cref="Annotate"/> over several chromosomes: each transcript and variant is read against the reference
+    /// of its own chromosome.
+    /// </summary>
+    /// <param name="variants">Variants to annotate.</param>
+    /// <param name="annotations">Transcript models to annotate against.</param>
+    /// <param name="references">Reference window per chromosome name.</param>
+    /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
+    /// <exception cref="ArgumentException">A chromosome with transcripts has no reference, or a reference allele
+    /// disagrees with it.</exception>
+    public static IEnumerable<VariantAnnotation> AnnotateByChromosome(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> annotations,
-        string? referenceSequence,
-        int sequenceStart,
-        GeneticCode code)
+        IReadOnlyDictionary<string, ReferenceWindow> references,
+        GeneticCode? geneticCode = null)
     {
-        var models = annotations
-            .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)))
-            .ToList();
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(annotations);
+        ArgumentNullException.ThrowIfNull(references);
+        return MostSevere(AnnotateGroups(variants, annotations, null,
+            PerChromosome(references), geneticCode ?? StandardCode));
+    }
 
-        foreach (var variant in variants)
+    private static IEnumerable<VariantAnnotation> MostSevere(
+        IEnumerable<IGrouping<Variant, VariantAnnotation>> groups) =>
+        groups.Select(group => group
+            .OrderBy(a => GetConsequenceRank(a.Consequence))
+            .ThenBy(a => a.TranscriptId, StringComparer.Ordinal)
+            .First());
+
+    // The reference of a chromosome, given the chromosomes that have transcripts.
+    private delegate Func<string, ReferenceWindow?> ReferenceResolver(IReadOnlyCollection<string> chromosomes);
+
+    private static ReferenceResolver SingleReference(string? sequence, int sequenceStart) => chromosomes =>
+    {
+        if (string.IsNullOrEmpty(sequence))
+            return _ => null;
+        if (chromosomes.Count > 1)
         {
-            yield return AnnotateWithModels(variant, models, null, code)
-                .OrderBy(a => GetConsequenceRank(a.Consequence))
-                .ThenBy(a => a.TranscriptId, StringComparer.Ordinal)
-                .First();
+            throw new ArgumentException(
+                "One reference sequence cannot serve transcripts of several chromosomes " +
+                $"({string.Join(", ", chromosomes.Order(StringComparer.Ordinal))}); " +
+                "pass a reference per chromosome.");
+        }
+
+        var window = new ReferenceWindow(sequence, sequenceStart);
+        return chromosome => chromosomes.Contains(chromosome) ? window : null;
+    };
+
+    private static ReferenceResolver PerChromosome(IReadOnlyDictionary<string, ReferenceWindow> references) =>
+        chromosomes =>
+        {
+            var missing = chromosomes.FirstOrDefault(c => !references.ContainsKey(c));
+            if (missing is not null)
+                throw new ArgumentException($"No reference sequence for chromosome '{missing}'.");
+            return chromosome => references.TryGetValue(chromosome, out var window) ? window : null;
+        };
+
+    // VEP --check_ref / bcftools norm -c e: the REF bases inside the supplied window must equal the reference.
+    private static void CheckReferenceAllele(Variant variant, string? referenceSequence, int sequenceStart)
+    {
+        if (string.IsNullOrEmpty(referenceSequence))
+            return;
+
+        string allele = NormalizeAllele(variant.Reference);
+        for (int i = 0; i < allele.Length; i++)
+        {
+            long offset = (long)variant.Position + i - sequenceStart;
+            if (offset >= 0 && offset < referenceSequence.Length &&
+                char.ToUpperInvariant(referenceSequence[(int)offset]) != allele[i])
+            {
+                throw new ArgumentException(
+                    $"Reference allele '{variant.Reference}' at {variant.Chromosome}:{variant.Position} " +
+                    "does not match the reference sequence.", nameof(variant));
+            }
         }
     }
 
@@ -741,7 +860,10 @@ public static partial class VariantAnnotator
     /// benign −1 to −6, Benign ≤ −7; BA1 is stand-alone benign.
     /// <list type="bullet">
     /// <item>PVS1: nonsense, frameshift, canonical splice site, initiation codon or transcript ablation, only
-    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>. PM4: stop loss.</item>
+    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>, at the strength of
+    /// <paramref name="pvs1"/> (ClinGen SVI decision tree, <see cref="AssessPvs1"/>). Without an assessment only
+    /// transcript ablation can be decided (very strong); any other null variant is rejected, because the
+    /// strength depends on the exon structure. PM4: stop loss.</item>
     /// <item>PS3 / BS3: <paramref name="functionalEvidence"/> with a damaging / no damaging effect, at its
     /// strength (Strong by default); an inconclusive result adds nothing.</item>
     /// <item>PM2 (supporting, ClinGen SVI): absent from controls (frequency 0). BA1: frequency &gt; 5%.
@@ -766,6 +888,9 @@ public static partial class VariantAnnotator
     /// <param name="lossOfFunctionIsKnownMechanism">Loss of function is a disease mechanism of the gene.</param>
     /// <param name="maxCredibleAlleleFrequency">Maximum credible allele frequency for the disorder.</param>
     /// <param name="useReputableSourceCriteria">Apply the retired PP5 / BP6 criteria (InterVar behaviour).</param>
+    /// <param name="pvs1">PVS1 decision-tree result for this variant and transcript.</param>
+    /// <exception cref="ArgumentException">A null variant other than transcript ablation in a
+    /// loss-of-function gene without <paramref name="pvs1"/>.</exception>
     /// <returns>
     /// <see cref="PathogenicityPrediction.ClinicalSignificance"/> is the point total (BA1 counted as −8) and
     /// <see cref="PathogenicityPrediction.ConfidenceScore"/> the posterior probability of pathogenicity
@@ -780,7 +905,8 @@ public static partial class VariantAnnotator
         FunctionalEvidence? functionalEvidence = null,
         bool lossOfFunctionIsKnownMechanism = false,
         double? maxCredibleAlleleFrequency = null,
-        bool useReputableSourceCriteria = false)
+        bool useReputableSourceCriteria = false,
+        Pvs1Assessment? pvs1 = null)
     {
         ValidateFrequency(populationFrequency, nameof(populationFrequency));
         ValidateFrequency(maxCredibleAlleleFrequency, nameof(maxCredibleAlleleFrequency));
@@ -797,9 +923,10 @@ public static partial class VariantAnnotator
         bool nullVariant = terms.Any(t => t is ConsequenceType.StopGained or ConsequenceType.FrameshiftVariant
             or ConsequenceType.SpliceDonorVariant or ConsequenceType.SpliceAcceptorVariant
             or ConsequenceType.StartLost or ConsequenceType.TranscriptAblation);
-        bool pvs1 = nullVariant && lossOfFunctionIsKnownMechanism;
-        if (pvs1)
-            Add(VeryStrong, "PVS1: Null variant in a gene where loss of function is a disease mechanism");
+        bool pvs1Applied = false;
+        // The assessment reads truncation from the protein, so it can find a null variant the terms do not name.
+        if ((nullVariant || pvs1?.Strength is not null) && lossOfFunctionIsKnownMechanism)
+            pvs1Applied = AddPvs1(terms, pvs1, Add);
 
         if (terms.Contains(ConsequenceType.StopLost))
             Add(Moderate, "PM4: Protein length change (stop loss)");
@@ -815,7 +942,7 @@ public static partial class VariantAnnotator
         else if (populationFrequency == 0)
             Add(Supporting, "PM2_Supporting: Absent from controls");
 
-        AddComputationalEvidence(annotation, conservationScore, pvs1, Add);
+        AddComputationalEvidence(annotation, conservationScore, pvs1Applied, Add);
 
         bool synonymous = terms.Contains(ConsequenceType.SynonymousVariant);
         bool splice = terms.Any(t => t is ConsequenceType.SpliceRegionVariant or ConsequenceType.SpliceDonorVariant
@@ -854,17 +981,35 @@ public static partial class VariantAnnotator
             throw new ArgumentOutOfRangeException(name, value, "An allele frequency lies in [0, 1].");
     }
 
+    // PVS1 at the strength of the decision tree; false when the tree says it does not apply.
+    private static bool AddPvs1(
+        IReadOnlyList<ConsequenceType> terms, Pvs1Assessment? assessment, Action<int, string> add)
+    {
+        assessment ??= terms.Contains(ConsequenceType.TranscriptAblation)
+            ? new Pvs1Assessment(EvidenceStrength.VeryStrong, "Full gene deletion")
+            : throw new ArgumentException(
+                "PVS1 strength depends on the transcript structure: pass the result of AssessPvs1.", nameof(assessment));
+        if (assessment.Strength is not { } strength)
+            return false;
+
+        string code = strength == EvidenceStrength.VeryStrong ? "PVS1" : $"PVS1_{strength}";
+        add(PointsOf(strength), $"{code}: {assessment.Path}");
+        return true;
+    }
+
+    private static int PointsOf(EvidenceStrength strength) => strength switch
+    {
+        EvidenceStrength.Supporting => Supporting,
+        EvidenceStrength.Moderate => Moderate,
+        EvidenceStrength.Strong => Strong,
+        EvidenceStrength.VeryStrong => VeryStrong,
+        _ => throw new ArgumentOutOfRangeException(nameof(strength), strength, "Unknown evidence strength.")
+    };
+
     // PS3 (damaging) / BS3 (no damaging effect), Richards et al. 2015, at the strength of Brnich et al. 2019.
     private static void AddFunctionalEvidence(FunctionalEvidence evidence, Action<int, string> add)
     {
-        int weight = evidence.Strength switch
-        {
-            EvidenceStrength.Supporting => Supporting,
-            EvidenceStrength.Moderate => Moderate,
-            EvidenceStrength.Strong => Strong,
-            EvidenceStrength.VeryStrong => VeryStrong,
-            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence.Strength, "Unknown evidence strength.")
-        };
+        int weight = PointsOf(evidence.Strength);
         (string code, int sign, string text) = evidence.Outcome switch
         {
             FunctionalStudyOutcome.Damaging => ("PS3", 1, "Functional studies support a damaging effect"),
@@ -960,16 +1105,18 @@ public static partial class VariantAnnotator
     // CalculateConservation / PredictConservedElements: VariantAnnotator.Conservation.cs.
 
     /// <summary>
-    /// Threshold segmentation of per-position scores: joins positions with PhastCons ≥
-    /// <paramref name="threshold"/> that are at most <paramref name="maxGap"/> positions apart and keeps spans
-    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions.
+    /// Threshold segmentation of per-position scores: keeps the positions with PhastCons ≥
+    /// <paramref name="threshold"/>, joins those at most <paramref name="maxGap"/> positions apart and keeps spans
+    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions. This is
+    /// a value filter followed by <c>bedtools merge -d (maxGap − 1) -c … -o mean</c>; the defaults join adjacent
+    /// positions only and drop nothing. No published cut-off exists for PhastCons, so the caller chooses it.
     /// (phastCons' own element prediction is <see cref="PredictConservedElements"/>.)
     /// </summary>
     public static IEnumerable<(string Chromosome, int Start, int End, double Score)> FindConservedElements(
         IEnumerable<ConservationScore> scores,
-        double threshold = 0.8,
-        int minLength = 20,
-        int maxGap = 10)
+        double threshold,
+        int minLength = 1,
+        int maxGap = 1)
     {
         ArgumentNullException.ThrowIfNull(scores);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxGap, 1);
@@ -1047,6 +1194,11 @@ public static partial class VariantAnnotator
     /// The variant interval is that of <see cref="PredictFunctionalImpact"/>: <c>"-"</c> is an empty allele and
     /// padded indel alleles are trimmed (VEP <c>minimise_alleles</c>). An insertion has
     /// <c>start = end + 1</c>, so it overlaps a region only when both bases flanking it lie inside.
+    /// <para><see cref="RegulatoryAnnotation.Consequences"/> holds the VEP terms of ensembl-variation: a region
+    /// whose type is <c>motif_feature</c>, <c>MotifFeature</c> or <c>TFBS</c> (an Ensembl MotifFeature) gives
+    /// <c>TF_binding_site_variant</c>, every other region (RegulatoryFeature) <c>regulatory_region_variant</c>;
+    /// a deletion covering the whole feature adds <c>TFBS_ablation</c> / <c>regulatory_region_ablation</c>, a
+    /// tandem copy gain covering it <c>…_amplification</c>.</para>
     /// </remarks>
     /// <param name="variant">1-based position; alleles as for <see cref="PredictFunctionalImpact"/>.</param>
     /// <param name="regulatoryRegions">Regions with closed 1-based coordinates.</param>
@@ -1061,22 +1213,27 @@ public static partial class VariantAnnotator
         ArgumentNullException.ThrowIfNull(variant.Alternate);
         ArgumentNullException.ThrowIfNull(regulatoryRegions);
 
-        var (position, reference, _) = MinimiseAlleles(variant);
-        return OverlappingRegions(variant.Chromosome, position, position + reference.Length - 1, regulatoryRegions);
+        var (position, reference, alternate) = MinimiseAlleles(variant);
+        return OverlappingRegions(
+            variant.Chromosome, position, reference, alternate, TandemCopyInterval(variant), regulatoryRegions);
     }
 
     private static IEnumerable<RegulatoryAnnotation> OverlappingRegions(
         string chromosome,
         int variantStart,
-        int variantEnd,
+        string reference,
+        string alternate,
+        (int Start, int End)? copied,
         IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
     {
+        int variantEnd = variantStart + reference.Length - 1;
         foreach (var region in regulatoryRegions)
         {
             if (region.Chromosome != chromosome)
                 continue;
 
-            if (Overlaps(variantStart, variantEnd, region.Start, region.End))
+            if (Overlaps(variantStart, variantEnd, region.Start, region.End) ||
+                (copied is var (from, to) && from <= region.Start && to >= region.End))
             {
                 yield return new RegulatoryAnnotation(
                     region.Chromosome,
@@ -1085,25 +1242,53 @@ public static partial class VariantAnnotator
                     region.Type,
                     region.CellType,
                     region.Score,
-                    region.TFs);
+                    region.TFs)
+                {
+                    Consequences = RegulatoryTerms(
+                        region.Type,
+                        deleted: alternate.Length < reference.Length &&
+                                 variantStart <= region.Start && variantEnd >= region.End,
+                        amplified: copied is var (first, last) && first <= region.Start && last >= region.End)
+                };
             }
         }
     }
 
+    // VariationEffect.pm feature_ablation / feature_amplification / within_(regulatory|motif)_feature; all three
+    // are tier 2 in Constants.pm, so the …_variant term accompanies ablation and amplification.
+    private static List<ConsequenceType> RegulatoryTerms(string? type, bool deleted, bool amplified)
+    {
+        bool motif = type is not null && (type.Equals("motif_feature", StringComparison.OrdinalIgnoreCase) ||
+                                          type.Equals("MotifFeature", StringComparison.OrdinalIgnoreCase) ||
+                                          type.Equals("TFBS", StringComparison.OrdinalIgnoreCase));
+        var terms = new List<ConsequenceType>();
+        if (deleted)
+            terms.Add(motif ? ConsequenceType.TfbsAblation : ConsequenceType.RegulatoryRegionAblation);
+        if (amplified)
+            terms.Add(motif ? ConsequenceType.TfbsAmplification : ConsequenceType.RegulatoryRegionAmplification);
+        terms.Add(motif ? ConsequenceType.TfBindingSiteVariant : ConsequenceType.RegulatoryRegionVariant);
+        return terms;
+    }
+
     /// <summary>
-    /// Compares how well each IUPAC consensus motif matches the reference and the alternate allele of a SNV.
-    /// The score of an allele is the best fraction of motif positions matched over all windows of either
-    /// strand that cover the variant; a motif is reported when the two scores differ and the higher one reaches
-    /// its threshold (the allele creates or destroys a site).
+    /// Compares the best position-weight-matrix site of each transcription factor on the reference and the
+    /// alternate allele of a SNV. The score of an allele is the highest log-odds score (bits) over all windows of
+    /// either strand that cover the variant, scored by <see cref="MotifFinder.CalculatePwmScores(string, PositionWeightMatrix)"/>
+    /// (Biopython <c>pssm.calculate</c>); this is motifbreakR's <c>method="log"</c> (Coetzee et al. 2015,
+    /// Bioinformatics 31:3847), whose matrix is
+    /// <c>MotifFinder.CreatePwm(sites, pseudocounts: background, background)</c>. A motif is reported when the
+    /// two scores differ and the higher one is at least its threshold (the allele creates, destroys or changes a
+    /// site). Windows with a non-ACGT base are not scored; a motif with no scorable window is not reported.
     /// </summary>
     /// <param name="variant">SNV; other types yield nothing.</param>
-    /// <param name="motifs">Motif name, IUPAC consensus and minimum match fraction of a site.</param>
-    /// <param name="referenceContext">Reference sequence around the variant.</param>
+    /// <param name="motifs">Factor name, log-odds PWM (plus-strand orientation) and minimum score of a site.</param>
+    /// <param name="referenceContext">Reference sequence around the variant; it should extend at least
+    /// motif length − 1 bases on both sides.</param>
     /// <param name="contextOffset">0-based index of the variant in <paramref name="referenceContext"/>.</param>
-    /// <returns>Scores and <c>ScoreDifference = RefScore − AltScore</c>.</returns>
+    /// <returns>Scores in bits and <c>ScoreDifference = RefScore − AltScore</c>.</returns>
     public static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> PredictTfBindingChange(
         Variant variant,
-        IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
+        IEnumerable<(string TfName, PositionWeightMatrix Pwm, double Threshold)> motifs,
         string referenceContext,
         int contextOffset = 20)
     {
@@ -1128,46 +1313,38 @@ public static partial class VariantAnnotator
     }
 
     private static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> CompareSites(
-        IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
+        IEnumerable<(string TfName, PositionWeightMatrix Pwm, double Threshold)> motifs,
         string reference,
         string alternate,
         int offset) =>
         motifs.Select(m =>
             {
-                if (string.IsNullOrEmpty(m.Motif))
-                    throw new ArgumentException("Motifs cannot be empty.");
+                if (m.Pwm is null || m.Pwm.Length == 0)
+                    throw new ArgumentException("Motifs need a non-empty position weight matrix.");
 
-                string consensus = m.Motif.ToUpperInvariant();
-                double refScore = BestSiteScore(reference, consensus, offset);
-                double altScore = BestSiteScore(alternate, consensus, offset);
-                return (m.TfName, RefScore: refScore, AltScore: altScore, m.Threshold);
+                return (m.TfName, Ref: BestSiteScore(reference, m.Pwm, offset),
+                    Alt: BestSiteScore(alternate, m.Pwm, offset), m.Threshold);
             })
-            .Where(m => m.RefScore != m.AltScore && Math.Max(m.RefScore, m.AltScore) >= m.Threshold)
-            .Select(m => (m.TfName, m.RefScore, m.AltScore, m.RefScore - m.AltScore));
+            .Where(m => m.Ref is { } r && m.Alt is { } a && Math.Abs(r - a) > EqualScoreTolerance && Math.Max(r, a) >= m.Threshold)
+            .Select(m => (m.TfName, m.Ref!.Value, m.Alt!.Value, m.Ref.Value - m.Alt.Value));
 
-    private static double BestSiteScore(string sequence, string motif, int offset)
+    // Sums of the same log-odds terms in another order differ by rounding only; such alleles score equally.
+    private const double EqualScoreTolerance = 1e-9;
+
+    // Best score over the windows of both strands that contain position offset; null when none can be scored.
+    private static double? BestSiteScore(string sequence, PositionWeightMatrix pwm, int offset)
     {
-        double best = 0;
-        int last = Math.Min(offset, sequence.Length - motif.Length);
-        for (int start = Math.Max(0, offset - motif.Length + 1); start <= last; start++)
-        {
-            string window = sequence.Substring(start, motif.Length);
-            best = Math.Max(best, Math.Max(MatchFraction(window, motif), MatchFraction(ReverseComplement(window), motif)));
-        }
+        int from = Math.Max(0, offset - pwm.Length + 1);
+        int to = Math.Min(sequence.Length, offset + pwm.Length);
+        if (to - from < pwm.Length)
+            return null;
 
-        return best;
-    }
-
-    private static double MatchFraction(string window, string motif)
-    {
-        int matches = 0;
-        for (int i = 0; i < motif.Length; i++)
-        {
-            if (IupacHelper.MatchesIupac(window[i], motif[i]))
-                matches++;
-        }
-
-        return matches / (double)motif.Length;
+        string segment = sequence[from..to];
+        var scores = MotifFinder.CalculatePwmScores(segment, pwm)
+            .Concat(MotifFinder.CalculatePwmScores(ReverseComplement(segment), pwm))
+            .Where(score => !double.IsNaN(score))
+            .ToList();
+        return scores.Count == 0 ? null : scores.Max();
     }
 
     #endregion
@@ -1178,6 +1355,10 @@ public static partial class VariantAnnotator
     /// <see cref="AnnotateVariant"/> over many variants: one group per variant with its annotations on every
     /// relevant transcript. Transcript models are built once.
     /// </summary>
+    /// <remarks><paramref name="referenceSequence"/> belongs to one chromosome; use
+    /// <see cref="AnnotateVariantsByChromosome"/> for several.</remarks>
+    /// <exception cref="ArgumentException">A reference sequence is given for transcripts of several chromosomes,
+    /// or a reference allele disagrees with it.</exception>
     public static IEnumerable<IGrouping<Variant, VariantAnnotation>> AnnotateVariants(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> transcripts,
@@ -1188,7 +1369,26 @@ public static partial class VariantAnnotator
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(transcripts);
-        return AnnotateGroups(variants, transcripts, populationFrequencies, referenceSequence, sequenceStart,
+        return AnnotateGroups(variants, transcripts, populationFrequencies,
+            SingleReference(referenceSequence, sequenceStart), geneticCode ?? StandardCode);
+    }
+
+    /// <summary>
+    /// <see cref="AnnotateVariants"/> over several chromosomes, each with its own reference.
+    /// </summary>
+    /// <exception cref="ArgumentException">A chromosome with transcripts has no reference, or a reference allele
+    /// disagrees with it.</exception>
+    public static IEnumerable<IGrouping<Variant, VariantAnnotation>> AnnotateVariantsByChromosome(
+        IEnumerable<Variant> variants,
+        IEnumerable<Transcript> transcripts,
+        IReadOnlyDictionary<string, ReferenceWindow> references,
+        IReadOnlyDictionary<string, double>? populationFrequencies = null,
+        GeneticCode? geneticCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(transcripts);
+        ArgumentNullException.ThrowIfNull(references);
+        return AnnotateGroups(variants, transcripts, populationFrequencies, PerChromosome(references),
             geneticCode ?? StandardCode);
     }
 
@@ -1196,16 +1396,25 @@ public static partial class VariantAnnotator
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> transcripts,
         IReadOnlyDictionary<string, double>? populationFrequencies,
-        string? referenceSequence,
-        int sequenceStart,
+        ReferenceResolver references,
         GeneticCode code)
     {
-        var index = transcripts
-            .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)))
+        var list = transcripts.ToList();
+        var referenceOf = references(list.Select(t => t.Chromosome).ToHashSet(StringComparer.Ordinal));
+        var index = list
+            .Select(t =>
+            {
+                var window = referenceOf(t.Chromosome);
+                return (Transcript: t,
+                    Model: new TranscriptModel(t, window?.Sequence, window?.Start ?? 1, code));
+            })
             .ToLookup(m => m.Transcript.Chromosome);
 
         foreach (var variant in variants)
         {
+            if (referenceOf(variant.Chromosome) is { } checkedWindow)
+                CheckReferenceAllele(variant, checkedWindow.Sequence, checkedWindow.Start);
+
             var annotations = AnnotateWithModels(variant, index[variant.Chromosome], populationFrequencies, code);
             yield return new VariantAnnotationGroup(variant, annotations.ToList());
         }

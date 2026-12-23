@@ -7,6 +7,8 @@ namespace Seqeron.Genomics.Analysis;
 //
 // The cascade thresholds the integer filters of the binary: MsvFilterScore = p7_MSVFilter (8-bit, scale 3/ln2, final "-3.0" instead of the exact
 // N/C/J loop costs) and ViterbiFilterScore = p7_ViterbiFilter (16-bit). MsvScore / LocalViterbiScore are the generic float p7_GMSV / p7_GViterbi.
+// The cascade (MsvFilterScore, BiasFilterScore, ViterbiFilterScore, Forward, the bit scores and the STATS parameters) runs in the float variables of the C code, so a P-value
+// equals that of hmmsearch to the last bit and a threshold next to it decides the same way (B14 R2-6).
 // Degenerate letters B, J, Z, X score as the background-weighted expectation of their members (R19d, F1389); the nonresidue and unknown letters score 0 (odds 1).
 public sealed partial class Plan7ProfileHmm
 {
@@ -88,16 +90,16 @@ public sealed partial class Plan7ProfileHmm
         if (n == 0) return double.NegativeInfinity;
         const float scale = (float)(3.0 / Ln2);
         const int baseB = 190;
-        float[] Row(int x) => FloatMatchScores(x);
+        var profile = Sse;
+        int[] dsq = SseDigitize(sequence);
 
         static int RoundCost(float s) => (int)-MathF.Round(s, MidpointRounding.AwayFromZero);
         int Unbiased(float sc) { int c = RoundCost(scale * sc); return c > 255 ? 255 : c; }
 
-        var rows = new Dictionary<int, float[]>();
         float maxScore = 0f;
         for (int x = 0; x < 20; x++)
         {
-            var r = rows[x] = Row(x);
+            var r = profile.MatchScores(x);
             for (int k = 1; k <= m; k++) if (r[k] > maxScore) maxScore = r[k];
         }
 
@@ -106,7 +108,7 @@ public sealed partial class Plan7ProfileHmm
         byte[] Cost(int x)
         {
             if (rbv.TryGetValue(x, out var c)) return c;
-            var row = rows.TryGetValue(x, out var cached) ? cached : Row(x);
+            var row = profile.MatchScores(x);
             c = new byte[m + 1];
             for (int k = 1; k <= m; k++)
             {
@@ -125,7 +127,7 @@ public sealed partial class Plan7ProfileHmm
         int xJ = 0, xB = Sat(baseB - (tjb + tbm));
         for (int i = 1; i <= n; i++)
         {
-            var cost = Cost(ResidueOf(sequence[i - 1]));
+            var cost = Cost(dsq[i]);
             int xE = 0;
             for (int k = 1; k <= m; k++)
             {
@@ -142,20 +144,10 @@ public sealed partial class Plan7ProfileHmm
             xB = Sat(Math.Max(baseB, xJ) - (tjb + tbm));
         }
 
-        return ((double)(xJ - tjb) - baseB) / scale - 3.0;
-    }
-
-    // Match scores of residue code x as the optimized profile holds them: float log(p / bg) of the float parameters (p7_ProfileConfig, p7P_MSC);
-    // degenerate and nonresidue codes through the generic expectation. Index 1..M.
-    private float[] FloatMatchScores(int x)
-    {
-        int m = Length;
-        var r = new float[m + 1];
-        for (int k = 1; k <= m; k++)
-            r[k] = x >= 0 && x < 20 && !double.IsNegativeInfinity(_matchEmissionLn[k][x])
-                ? MathF.Log((float)Math.Exp(_matchEmissionLn[k][x]) / (float)HmmerAminoBackground[x])
-                : (float)EmissionLogOddsHmmer(_matchEmissionLn[k], x);
-        return r;
+        // p7_SSVFilter answers first and counts the empty diagonal, so its score is not below that of a zero-score match (seen when every residue scores
+        // negative, e.g. a target of X only). It declines, and the MSV recurrence decides alone, when the costs add up to 127 or the J state may have been used.
+        if (tjb + tbm + tec + bias < 127) xJ = Math.Max(xJ, baseB - tjb - tbm - tec);
+        return ((float)(xJ - tjb) - baseB) / scale - 3f;
     }
 
     private static short Wordify(float scale, float sc)
@@ -178,40 +170,42 @@ public sealed partial class Plan7ProfileHmm
         if (n == 0) return double.NegativeInfinity;
         const int NegInf = -32768, BaseW = 12000;
         float scale = (float)(500.0 / Ln2);
-        int Ws(double ln) => Wordify(scale, (float)ln);
+        int Ws(float score) => Wordify(scale, score);
         static int AddS(int a, int b) => Math.Clamp(a + b, -32768, 32767);
 
-        double[] bmLn = LocalEntryLn();
+        var profile = Sse;
+        int[] dsq = SseDigitize(sequence);
+        int Transition(int k, int t) => k < 1 ? NegInf : Ws(profile.TransitionScore(k, t));
+
         // transitions into node k (index k = 1..M): B->M_k, M_{k-1}->M_k, I_{k-1}->M_k, D_{k-1}->M_k; out of node k: M->D_{k+1}, M->I_k, I->I_k, D->D_{k+1}
         var tBM = new int[m + 2]; var tMM = new int[m + 2]; var tIM = new int[m + 2]; var tDM = new int[m + 2];
         var tMD = new int[m + 2]; var tMI = new int[m + 2]; var tII = new int[m + 2]; var tDD = new int[m + 2];
         for (int k = 1; k <= m; k++)
         {
-            tBM[k] = Math.Min(0, Ws(bmLn[k]));
-            tMM[k] = Math.Min(0, Ws(_transitionLn[k - 1][TMM]));
-            tIM[k] = Math.Min(0, Ws(_transitionLn[k - 1][TIM]));
-            tDM[k] = Math.Min(0, Ws(_transitionLn[k - 1][TDM]));
+            tBM[k] = Math.Min(0, Ws(profile.EntryScore(k)));
+            tMM[k] = Math.Min(0, Transition(k - 1, TMM));
+            tIM[k] = Math.Min(0, Transition(k - 1, TIM));
+            tDM[k] = Math.Min(0, Transition(k - 1, TDM));
             bool inner = k < m;
-            tMD[k] = inner ? Math.Min(0, Ws(_transitionLn[k][TMD])) : NegInf;
-            tMI[k] = inner ? Math.Min(0, Ws(_transitionLn[k][TMI])) : NegInf;
-            tII[k] = inner ? Math.Min(-1, Ws(_transitionLn[k][TII])) : NegInf;
-            tDD[k] = inner ? Math.Min(0, Ws(_transitionLn[k][TDD])) : NegInf;
+            tMD[k] = inner ? Math.Min(0, Transition(k, TMD)) : NegInf;
+            tMI[k] = inner ? Math.Min(0, Transition(k, TMI)) : NegInf;
+            tII[k] = inner ? Math.Min(-1, Transition(k, TII)) : NegInf;
+            tDD[k] = inner ? Math.Min(0, Transition(k, TDD)) : NegInf;
         }
 
         int ddBound = NegInf;
         for (int k = 2; k < m - 1; k++)
         {
-            int tmp = Ws(_transitionLn[k][TDD]) + Ws(_transitionLn[k + 1][TDM]) - Ws(bmLn[k + 2]);
+            int tmp = Transition(k, TDD) + Transition(k + 1, TDM) - Ws(profile.EntryScore(k + 2));
             if (tmp > ddBound) ddBound = tmp;
         }
 
-        double pmove = (2.0 + MultihitNj) / (n + 2.0 + MultihitNj);
-        int xwNMove = Ws(MathF.Log((float)pmove)), xwEMove = Ws(MathF.Log(0.5f)), xwELoop = xwEMove;
+        int xwNMove = Ws(MathF.Log(SseLengthModel.For(n, multihit: true).Move)), xwEMove = Ws(MathF.Log(0.5f)), xwELoop = xwEMove;
         var rows = new Dictionary<int, int[]>();
         int[] Emit(int x)
         {
             if (rows.TryGetValue(x, out var e)) return e;
-            var f = FloatMatchScores(x);
+            var f = profile.MatchScores(x);
             e = new int[m + 1];
             for (int k = 1; k <= m; k++) e[k] = float.IsNegativeInfinity(f[k]) ? NegInf : Wordify(scale, f[k]);
             return rows[x] = e;
@@ -223,7 +217,7 @@ public sealed partial class Plan7ProfileHmm
         int xN = BaseW, xB = xN + xwNMove, xJ = NegInf, xC = NegInf;
         for (int i = 1; i <= n; i++)
         {
-            var emit = Emit(ResidueOf(sequence[i - 1]));
+            var emit = Emit(dsq[i]);
             int xE = NegInf, dmax = NegInf;
             cM[0] = cI[0] = cD[0] = NegInf;
             for (int k = 1; k <= m; k++)
@@ -255,7 +249,7 @@ public sealed partial class Plan7ProfileHmm
             (pM, cM) = (cM, pM); (pI, cI) = (cI, pI); (pD, cD) = (cD, pD);
         }
 
-        return xC > NegInf ? ((double)xC + xwNMove - BaseW) / scale - 3.0 : double.NegativeInfinity;
+        return xC > NegInf ? ((float)xC + xwNMove - BaseW) / scale - 3f : double.NegativeInfinity;
     }
 
     /// <summary>MSV bit score of the 8-bit filter (<see cref="MsvFilterScore"/>) against the null1 model: the <c>seq_score</c> that <c>p7_Pipeline</c> turns into the stage-1 P-value.</summary>
@@ -323,36 +317,30 @@ public sealed partial class Plan7ProfileHmm
     /// Filter null score in nats (<c>p7_bg_FilterScore</c>): Forward score of the two-state filter HMM (state 0 = background composition,
     /// state 1 = the model's COMPO composition; <c>t[0] = (p1, 1−p1)</c> with <c>p1 = L/(L+1)</c>, <c>t[1] = (1/(L1+1), L1/(L1+1))</c>,
     /// <c>L1 = M/8</c>, <c>π = (0.999, 0.001)</c>) relative to the iid background, plus the null1 length term <c>L ln p1 + ln(1−p1)</c>.
+    /// Single precision, operation by operation as in HMMER.
     /// </summary>
     public double BiasFilterScore(string sequence)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         int n = sequence.Length;
         if (n == 0) return NullOneScore(0);
-        double p1 = (double)n / (n + 1);
-        double l1 = Length / 8.0;
-        double[,] t = { { p1, 1.0 - p1 }, { 1.0 / (l1 + 1.0), l1 / (l1 + 1.0) } };
-        double[] pi = { 1.0 - FilterPi1, FilterPi1 };
+        float p1 = (float)n / (float)(n + 1);
+        float l1 = (float)(Length / 8.0);
+        float t00 = p1, t01 = 1f - p1, t10 = 1f / (l1 + 1f), t11 = l1 / (l1 + 1f);
 
-        double logsc = 0.0;
-        double d0 = 0, d1 = 0;
+        float logsc = 0f;
+        float d0 = 0f, d1 = 0f;
         for (int i = 1; i <= n; i++)
         {
-            int x = ResidueOf(sequence[i - 1]);
-            double eo0 = 1.0, eo1 = BiasFilterOdds(_compoProb, x);
-            double n0, n1;
-            if (i == 1) { n0 = eo0 * pi[0]; n1 = eo1 * pi[1]; }
-            else
-            {
-                n0 = (d0 * t[0, 0] + d1 * t[1, 0]) * eo0;
-                n1 = (d0 * t[0, 1] + d1 * t[1, 1]) * eo1;
-            }
-            double max = Math.Max(n0, n1);
+            float odds = BiasFilterOdds(_compoProb, ResidueOf(sequence[i - 1])); // state 0: 1
+            float n0 = i == 1 ? (float)(1.0 - FilterPi1) : d0 * t00 + d1 * t10;
+            float n1 = odds * (i == 1 ? (float)FilterPi1 : d0 * t01 + d1 * t11);
+            float max = Math.Max(n0, n1);
             d0 = n0 / max; d1 = n1 / max;
-            logsc += Math.Log(max);
+            logsc += (float)Math.Log(max);
         }
-        logsc += Math.Log(d0 + d1); // transitions into the end state are 1.0
-        return logsc + n * Math.Log(p1) + Math.Log(1.0 - p1);
+        logsc += (float)Math.Log(d0 + d1); // transitions into the end state are 1.0
+        return logsc + (float)n * MathF.Log(p1) + MathF.Log((float)(1.0 - p1));
     }
 
     /// <summary>
@@ -360,39 +348,45 @@ public sealed partial class Plan7ProfileHmm
     /// is already ≤ F2; P ≤ F2), Forward against the filter-HMM null (P ≤ F3). An uncalibrated profile (no STATS lines) cannot compute
     /// P-values and passes. Thresholds default to <c>hmmsearch</c>'s.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A filter limit is NaN.</exception>
     public HmmerFilterResult RunHmmerFilters(string sequence, Plan7SearchOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var o = options ?? new Plan7SearchOptions();
+        if (double.IsNaN(o.F1) || double.IsNaN(o.F2) || double.IsNaN(o.F3))
+            throw new ArgumentOutOfRangeException(nameof(options), "The filter limits F1, F2 and F3 must be numbers.");
         int n = sequence.Length;
         if (n == 0 || !o.HmmerFilters || Statistics is not { } st)
             return new HmmerFilterResult(true, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
 
-        double nullsc = NullOneScore(n);
-        double usc = MsvFilterScore(sequence);
-        double msvBits = (usc - nullsc) / Ln2;
-        double p = GumbelSurvival(msvBits, st.MsvMu, st.MsvLambda);
+        static double Gumbel(float bits, double mu, double lambda) => GumbelSurvival(bits, (float)mu, (float)lambda);
+
+        float nullsc = FloatNullOneScore(n);
+        float usc = (float)MsvFilterScore(sequence);
+        float msvBits = ToBits(usc, nullsc);
+        double p = Gumbel(msvBits, st.MsvMu, st.MsvLambda);
         double msvP = p, biasP = double.NaN, vitP = double.NaN, fwdP = double.NaN;
-        double filtersc = nullsc;
+        float filtersc = nullsc;
         if (p > o.F1) return new HmmerFilterResult(false, 1, msvBits, msvP, biasP, vitP, fwdP, double.NaN);
 
         if (o.BiasFilter)
         {
-            filtersc = BiasFilterScore(sequence);
-            p = biasP = GumbelSurvival((usc - filtersc) / Ln2, st.MsvMu, st.MsvLambda);
-            if (p > o.F1) return new HmmerFilterResult(false, 2, msvBits, msvP, biasP, vitP, fwdP, (filtersc - nullsc) / Ln2);
+            filtersc = (float)BiasFilterScore(sequence);
+            p = biasP = Gumbel(ToBits(usc, filtersc), st.MsvMu, st.MsvLambda);
+            if (p > o.F1) return new HmmerFilterResult(false, 2, msvBits, msvP, biasP, vitP, fwdP, ToBits(filtersc, nullsc));
         }
-        double filterBits = (filtersc - nullsc) / Ln2;
+        double filterBits = ToBits(filtersc, nullsc);
 
         if (p > o.F2)
         {
-            double vfsc = ViterbiFilterScore(sequence);
-            p = vitP = GumbelSurvival((vfsc - filtersc) / Ln2, st.ViterbiMu, st.ViterbiLambda);
+            float vfsc = (float)ViterbiFilterScore(sequence);
+            p = vitP = Gumbel(ToBits(vfsc, filtersc), st.ViterbiMu, st.ViterbiLambda);
             if (p > o.F2) return new HmmerFilterResult(false, 3, msvBits, msvP, biasP, vitP, fwdP, filterBits);
         }
 
-        double fwdsc = LocalForwardScore(sequence);
-        fwdP = ExponentialSurvival((fwdsc - filtersc) / Ln2, st.ForwardTau, st.ForwardLambda);
+        float fwdsc = Sse.Forward(SseDigitize(sequence), 1, SseLengthModel.For(n, multihit: true), Sse.NewMatrix(n, full: false)); // p7_ForwardParser
+        if (float.IsNaN(fwdsc)) fwdsc = float.NegativeInfinity; // eslERANGE: no alignment has a nonzero probability
+        fwdP = ExponentialSurvival(ToBits(fwdsc, filtersc), (float)st.ForwardTau, (float)st.ForwardLambda);
         if (fwdP > o.F3) return new HmmerFilterResult(false, 4, msvBits, msvP, biasP, vitP, fwdP, filterBits);
         return new HmmerFilterResult(true, 0, msvBits, msvP, biasP, vitP, fwdP, filterBits);
     }
@@ -410,15 +404,15 @@ public sealed partial class Plan7ProfileHmm
     // Emission odds of the biased-composition state of the filter HMM relative to the null state (esl_hmm.c esl_hmm_Configure with fq = bg->f): compo[x] / bg[x]
     // for a residue; for a degenerate code Σ_{y in degen(x)} compo[y] / Σ_{y in degen(x)} bg[y] (X = 1 over the 20 residues' sums, B = D|N, J = I|L, Z = Q|E);
     // the nonresidue and unknown letters score 1 (the null state's odds are 1 for every code).
-    private static double BiasFilterOdds(double[] compo, int code)
+    private static float BiasFilterOdds(float[] compo, int code)
     {
-        if (code < 0) return 1.0;
-        if (code < DegenerateFirst) return compo[code] / HmmerAminoBackground[code];
-        double num = 0.0, den = 0.0;
+        if (code < 0) return 1f;
+        if (code < DegenerateFirst) return compo[code] / (float)HmmerAminoBackground[code];
+        float num = 0f, den = 0f;
         foreach (int y in DegenMembers[code - DegenerateFirst])
         {
             num += compo[y];
-            den += HmmerAminoBackground[y];
+            den += (float)HmmerAminoBackground[y];
         }
 
         return num / den;

@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_construct_verify_round_trip",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512",
+  "description": "Translates a coding sequence (DNA or RNA, including its stop codons) and compares it with the planned protein (MRNA-ASSEMBLE-001 rules R4, R7; reference implementation Biopython 1.89 translate): ATG start (a TTG/CTG start is refused although Biopython accepts it), length a multiple of three, a terminal run of stop codons (the two tandem stops TGATGA of BNT162b2 are one valid run), no stop before that run, translation equal to the plan. Failures are Error issues NOT_MULTIPLE_OF_THREE, NO_START_ATG, INTERNAL_STOP (codon index), NO_TERMINAL_STOP, PROTEIN_MISMATCH; nothing is repaired. Optional epitope spans cut the translation into the recovered epitopes. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cds": {
+        "type": "string",
+        "description": "Coding sequence including the stop codon(s), A/C/G/T/U, any case."
+      },
+      "planned_protein": {
+        "type": "string",
+        "description": "Planned protein without stop (one-letter)."
+      },
+      "epitope_spans": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Optional epitope spans in the protein (0-based, end-exclusive) from which the recovered epitopes are cut."
+      }
+    },
+    "required": [
+      "cds",
+      "planned_protein"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "translatedToStop": {
+        "type": "string",
+        "description": "Translation up to the first stop."
+      },
+      "translatedFull": {
+        "type": "string",
+        "description": "Full translation with stops as *."
+      },
+      "matches": {
+        "type": "boolean",
+        "description": "Translation to the first stop equals the planned protein."
+      },
+      "startsWithAtg": {
+        "type": "boolean",
+        "description": "First codon is ATG."
+      },
+      "stopCodonCount": {
+        "type": "integer",
+        "description": "Length of the terminal run of stop codons."
+      },
+      "internalStopIndex": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Codon index of the first stop before the terminal run."
+      },
+      "frameOk": {
+        "type": "boolean",
+        "description": "Length is a multiple of three."
+      },
+      "recoveredEpitopes": {
+        "type": "array",
+        "description": "Epitopes cut at the supplied spans."
+      },
+      "issues": {
+        "type": "array",
+        "description": "Error issues."
+      },
+      "isValid": {
+        "type": "boolean",
+        "description": "True when no issue has severity Error."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "CDS or planned protein is empty."
+    },
+    {
+      "code": 1002,
+      "message": "Character outside ACGTU, or a span outside the planned protein."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Check that the CDS ATGAAATGATGA (two tandem stops) translates to MK.",
+      "input": {
+        "cds": "ATGAAATGATGA",
+        "planned_protein": "MK"
+      },
+      "output": {
+        "translatedToStop": "MK",
+        "translatedFull": "MK**",
+        "matches": true,
+        "startsWithAtg": true,
+        "stopCodonCount": 2,
+        "internalStopIndex": null,
+        "frameOk": true,
+        "recoveredEpitopes": [],
+        "issues": [],
+        "isValid": true
+      }
+    }
+  ]
+}

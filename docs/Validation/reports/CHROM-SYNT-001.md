@@ -1,5 +1,7 @@
 # Validation Report: CHROM-SYNT-001 — Synteny Analysis (collinear blocks & rearrangement detection)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-validation 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-24   **Area:** Chromosome Analysis
 - **Canonical method(s):** `ChromosomeAnalyzer.FindSyntenyBlocks(orthologPairs, minGenes=3, maxGap=10)`, `ChromosomeAnalyzer.DetectRearrangements(syntenyBlocks)`
 - **Source:** `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs` (synteny region lines 638–823)

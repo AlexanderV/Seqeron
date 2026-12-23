@@ -44,7 +44,7 @@ define chromatin states [1].
 ### 2.2 Core Model
 
 ChromHMM "explicitly models the presence or absence of each chromatin mark" [1]; raw
-signal is binarized before state learning (the `BinarizeBed`/`BinarizeBam` step) [2]. A
+signal is binarized before state learning (the `BinarizeBed`/`BinarizeBam` step, implemented here as `BinarizeBed`/`BinarizeBam`, section 5.3) [2]. A
 state is the combinatorial pattern of present marks. The Roadmap Epigenomics 15-state core
 model uses H3K4me3, H3K4me1, H3K36me3, H3K27me3, H3K9me3; the 18-state expanded model adds
 H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
@@ -171,8 +171,39 @@ fragment intervals: duplicate filtering (`--keep-dup` N/auto/all), the paired-pe
 (`--shift`, BEDPE fragments), treatment pileup, local λ = max(background, d, slocal, llocal control windows), Poisson −log10 p,
 Benjamini–Hochberg −log10 q over the genome, narrow peaks with fold enrichment and summit; `IncludeTrack` returns the pileup/λ/p/q
 segments (`-B`). Float32 and the integer truncations of MACS are reproduced. Verified against `macs3 callpeak` on 21 parameter
-sets (peaks, d, tag totals, alternative d, and the two `-B` tracks of three cases). Not provided: `--broad`, `--call-summits`,
-`--down-sample`, `--cutoff-analysis`, and file parsing.
+sets (peaks, d, tag totals, alternative d, and the two `-B` tracks of three cases).
+
+*Remaining `callpeak` modes (R2-A3).* `CallSummits` splits a region at the maxima of its Savitzky-Golay smoothed pileup
+(`__close_peak_with_subpeaks`; names `4a`, `4b`, ... with a shared start/end). `Broad` (+ `BroadCutoff`) is `bdgbroadcall`: strong
+regions at the −log10 q (or p) cut-off, weak regions at `-log10(broad-cutoff)` with 4 × the max-gap, linked as in MACS3 and returned
+as `BroadPeak` (broadPeak fields; `ThickStart/ThickEnd`, `BlockSizes/BlockStarts` = gappedPeak). `CutoffAnalysis` returns the table
+of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale the larger library down with numpy `RandomState` parity
+(`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
+zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
+text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
+cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
+
+*Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
+scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
+against the macs3 3.1.0 output files.
+
+*HMMRATAC (R2-A3.6).* `CallHmmRatac` is `macs3 hmmratac` (Tarbell & Liu 2019, NAR 47:e91) on BEDPE fragments (`ReadInterval` / `ParsedReads`) or fragment-file
+records (`ParseFragFragments`, count-weighted `PETrackII`, `Barcodes`, `MaxCount`). Steps, each equal to MACS3 3.1.0: `--remove-dup` and blacklist
+(`-e`) filters; EM of the mono-/di-/tri-nucleosomal fragment-length means and stddevs on a seeded 10 % sample (`HMMR_EM`, float32, one-decimal rounding);
+fragment-length weights (`pnorm2`, `--min-frag-p`) and the four digested signals (short, mono, di, tri); fold-change track (`pileup / mean`, or the short
+signal with `PileupShort`); training regions between `-l` and `-u` (`call_peaks`, Python-`random` pick of `--maxTrain`, flanking and merging) or `-t`;
+a three-state hmmlearn `GaussianHMM` (full covariance, k-means++ start from `RandomState(MT19937(SeedSequence(seed)))`, Baum-Welch 10 iterations,
+tol 1e-2) or `PoissonHMM` on the 10 bp bins; labels by the sum of the state means (open = largest, background = smallest); posteriors of the candidate regions
+(pre-scan at `-c`, flanking, merging, chunks of `--decoding-steps`) through the six-decimal text round trip; state path; nucleosome-open-nucleosome runs
+longer than `--minlen`, refined on the fold-change signal into the narrowPeak regions (`HmmRatacResult.ToNarrowPeak()`); model JSON
+(`HmmRatacModel.ToJson/FromJson`, `Model` skips training); `HmmRatacCutoffAnalysis` (`--cutoff-analysis-only`). The numeric engines are in
+`Seqeron.Genomics.Infrastructure`: `KMeansClustering` (scikit-learn), `GaussianHmm` / `PoissonHmm` over `BaumWelchHmm` (hmmlearn), `PythonRandom`,
+and `NumPyRandom.Dirichlet/Gamma/Shuffle(Generator)`. Verified against 14 `macs3 hmmratac` runs (every output file) plus 2 cutoff-analysis runs
+and against hmmlearn / scikit-learn / numpy / CPython values. MACS3 behaviours that are kept (and locked by the oracle): the blacklist walk never tests
+the last fragment of a chromosome, decoding chunks list chromosomes in reverse order, the last accessible region is not reported, and with `PileupShort`
+the digested short signal is divided by the mean in place before the HMM reads it. `--remove-dup` with FRAG is rejected (MACS3 raises `AttributeError`). Not
+provided: binary BAM input (`-f BAMPE`, B27 IO-BAM). The EM reads chromosomes in name order where MACS3 iterates a hash-ordered set; this can change the last
+float32 bit of an EM mean only.
 
 **Imprinting.** `PredictImprintedGenesByCriterion` applies a published allelic-DMR criterion to maternal/paternal
 methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions
@@ -184,8 +215,21 @@ library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical ver
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
-feature pipeline (audit A19, retrieval attempted: see the EPIGEN-CHROM-001 Evidence); AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
-BAMs — neither is implemented.
+feature pipeline (audit A19, retrieval attempted: see the EPIGEN-CHROM-001 Evidence) — not implemented.
+
+**AIMER allele-specific methylated regions (R2-A1; Luo et al. 2024, Comput Struct Biotechnol J 23:566–576).** The SNP-independent
+imprinting-like AMR caller is implemented from the published text and supplement (`EpigeneticsAnalyzer.AlleleSpecificMethylation.cs`):
+`FitAimerBinMixture` / `CallAimerBin` (get_bin: two-group Bernoulli mixture over per-read CpG counts, E-step Q = α_j p(x|j)/p(x),
+M-step m_j = ΣQM/ΣQl, α1 = mean Q, ≤ 100 cycles; per-read calls from `CallAimerReadCpGs` through the Bismark-conformant caller),
+`ExtendAimerBins` (bin_extension: valid bin |m1−m2| > 0.85 and minor fraction > 0.3, valid bins chained at gap ≤ 700 bp with the bins in
+between, region kept when mean diff > 0.9, max CpG > 10, mean minor fraction > 0.4, longest region per chromosome) and
+`ScoreAimerRegions` (get_amr: logistic probability on diff score, length, CpG count and minor fraction, TSS ± 3 kb gene annotation, known-DMR
+overlap, tissue-specific gene annotation / exclusion). **Declared limits (proof in the EPIGEN-CHROM-001 Evidence):** the five logistic
+coefficients of get_amr, the way the 300-bp window slides and reads are assigned to a bin, the EM start and stopping tolerance, and the
+extension rule for bins at the region ends are not stated in the paper or supplement (the reference package ships them only inside compiled
+modules, which were not inspected); the coefficients are therefore a caller-supplied `AimerLogisticModel`, the window/read assignment is the
+caller's, the EM start is a parameter. On the shipped example `bin.bed → extended.bed` the implementation reproduces 6 of the 9 shipped regions
+exactly.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -217,6 +261,25 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
   `ToBrowserDenseBed` / `ToBrowserExpandedBed` (with the Roadmap 15/18-state colormaps).
 - MCP: `learn_chromatin_model`, `reorder_chromatin_model`, `compare_chromatin_models`, `chromatin_overlap_enrichment`,
   `chromatin_neighborhood_enrichment`, `chromatin_browser_bed`.
+
+**Also implemented (audit R2-A4), byte-equal to `ChromHMM.jar` v1.28 on synthetic inputs (`TestData/Epigenetics/ChromHmmPrep`):**
+
+- `BinarizeBed` / `BinarizeBam` (`EpigeneticsAnalyzer.BinarizeBed`, `BinarizeBam`, `BinarizeReads`): BED text and SAM text (BAM binary is the
+  IO-BAM reader's job) to the jar's per-cell, per-chromosome binary, `-t` signal and `-o` control-signal files. Options: `-b -n -s -e -p -f -g
+  -strictthresh -w -u -center -peaks -addchr -stacked -colfields -paired -mixed -splitcols -k -m -splitrows -j -i`, a single control for all marks or a
+  control per mark, the missing-mark value 2 and signal -1. The count threshold is the existing Poisson rule (`PoissonPresenceCount`).
+- `MergeBinary` (`-t binary|signal`, row splitting) and `ConvertGeneTable` (RefSeq-style and bigGenePred tables; TSS, TES, Gene, Exon, TSS window files
+  and TSS/TES anchors; `-w`, `-nobin`, `-noheader`, `-biggenepred`; the chromosome-length table is an explicit argument).
+- `StatePruning` (Euclidean or `-correlation`; nested `elim_N_<model>` initialization files, `Double.toString` number format) and `EvalSubset` (hard
+  states, segments or posterior input; the confusion file with `NumberFormat` rounding).
+- MCP: `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset`.
+
+**Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
+named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
+`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the log-domain posterior used here needs
+none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
+and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
+with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.
 
 **Outside this API:** ChromHMM's file-system layer (directory/gzip input, image and web-page output); callers pass the
 matrices and intervals. Binary files must be passed in ordinal file-name order to reproduce the jar's visiting order.
@@ -285,6 +348,8 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 
 ## MCP exposure
 
-MCP (peak calling): `find_accessible_regions`, `call_peaks`.
+MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`.
 
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
+
+MCP (AIMER): `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr`.

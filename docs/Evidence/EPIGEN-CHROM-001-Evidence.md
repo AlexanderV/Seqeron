@@ -135,7 +135,7 @@
 | Akbari et al. 2022, eLife 11:e77898 (`api.elifesciences.org/articles/77898`) | curl (JSON body) | allelic-DMR criterion p < 0.001 and \|Δ methylation\| > 0.20; well-characterised imprinted DMRs show 0.35–0.65 partial methylation |
 | Court et al. 2014, Genome Res 24:554 | WebSearch snippets only (publisher pages 429/403) | screen: ≥ 3 consecutive probes with mean \|Δβ\| > 0.3 between UPD samples, intermediate average 0.25–0.75 |
 | Luedi et al. 2005/2007 (Genome Res 15:875, 17:1723) | **Opened (audit A19):** 2005 full text PMC1142478 and 2007 full text PMC2099581 (pmc.ncbi.nlm.nih.gov, 200), 2005 Supplemental Tables 1–6 (geneimprint.com/media/pdfs/15930497_supplement.pdf, 24 pp.) | 2005: imprinted-vs-not model = Equbits Foresight SVM, linear-kernel selection of 722 features then an **RBF** SVM (Methods); Suppl. Table 4 lists the 722 linear-selection weights only (no support vectors, α, γ, bias, unit-length scaling constants); parental-preference model = linear SVM on the top 30 features (Suppl. Table 5 weights) without intercept/scaling and with features from RepeatMasker orientation ratios + RGSiteScan TFBS + an Equbits-trained methylation-prone CpG classifier on Ensembl 16.30. 2007: Equbits + SMLR, each with linear and RBF kernels (820/626 retained features), human Ensembl v20 features; the SMLR code/data/scripts are said to be at cs.duke.edu/~amink (host unreachable: curl 000/503; web.archive.org 403 through the proxy; genome.cshlp.org 429/403/404; supplement DC1 404; sourceforge/pypi search: no SMLR package). **BLOCKED**: the trained RBF models and the feature-extraction inputs are not obtainable, so no oracle can be built — not implemented |
-| AIMER (ZhaoLab-TMU/AIMER, README via raw.githubusercontent.com; Comput Struct Biotechnol J 2023) | curl README | SNP-independent imprinting-like AMR caller from aligned bisulfite reads (EM read grouping + trained probability); different input type — recorded, not implemented |
+| AIMER (R2-A1): Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (PMC10809074 full text, `pmc.ncbi.nlm.nih.gov/articles/PMC10809074/`, 200) + supplement `mmc1.zip` (Europe PMC REST `…/europepmc/webservices/rest/PMC10809074/supplementaryFiles`, 200 on retry; Supplementary Fig. S1 flow chart, Tables S1–S5); ZhaoLab-TMU/AIMER 0.1.1 repository (README, `examples/` inputs and shipped outputs; MIT) | Methods 2.3–2.5 and Fig. S1 | **Specified by the paper:** EM of the two-group Bernoulli mixture (E/M formulas, ≤ 100 cycles, diff = \|m1−m2\|), valid bin 0.85/0.3, gap < 700, final filters 0.9/10/0.4, longest region, logistic regression on (diff, length, CpG, ratio) with gene / known-DMR / tissue annotation → implemented (`EpigeneticsAnalyzer.AlleleSpecificMethylation.cs`; EM locked to an independent numpy transcription, bin_extension checked on the shipped example: 6 of 9 regions exact). **Not specified, hence caller-supplied / declared (BLOCKED per piece):** the five get_amr coefficients (the package ships Python source only as compiled Cython `.so`; reading constants out of a compiled binary was ruled out for this work), the sliding of the 300-bp window and the read-to-bin assignment (an independent re-derivation from the shipped BAM reproduces the shipped per-bin read counts in 61 of 239 bins and the shipped bin start coordinates in none of the tiling variants tried), EM start/tolerance (random start in the reference), the boundary-bin rule of bin_extension (3 of 9 shipped regions differ: chr6, chr8, chr13 — the example was run with `-r 0.4 -d 0.9 -g 700 -c 10` but its chr8/chr13 regions have mean ratio 0.39), and the exact annotation semantics (no shipped output has Gene/Known/Tissue columns) |
 
 Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com` (403).
 
@@ -231,8 +231,61 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
   `PairedEndTrack.py` (callpeak stages; the paired-end control sum is held in an integer). CLI `macs3 bdgpeakcall` / `callpeak` used as oracle
   on generated data: 10 float32 cases and 21 callpeak parameter sets, all equal.
 
+## Audit R2-A3 (B15): remaining callpeak modes, parsers, bdgcmp, refinepeak
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Signal/CallPeakUnit.py`
+  (`__close_peak_with_subpeaks`, `call_broadpeaks`, `__pre_computes`), `Signal/SignalProcessing.py` (`maxima`, `savitzky_golay_order2_deriv1`,
+  `enforce_peakyness`), `IO/PeakIO.py` (narrowPeak/broadPeak/gappedPeak writers, `filter_fc`), `Signal/PeakDetect.py` (broad levels),
+  `Signal/FixWidthTrack.py` / `PairedEndTrack.py` (`sample_percent`), `IO/Parser.py` (BED/BEDPE/SAM), `Commands/callpeak_cmd.py`,
+  `Commands/bdgcmp_cmd.py`, `Signal/BedGraph.py` (`make_ScoreTrackII_for_macs`), `Signal/ScoreTrack.py` (`compute_*`, `make_pq_table`),
+  `Signal/Prob.py`, `Commands/refinepeak_cmd.py` (`find_summit`), `Signal/FixWidthTrack.py` (`compute_region_tags_from_peaks`).
+- numpy 2.5.3 `RandomState.shuffle` / `random_interval` (legacy Fisher-Yates), checked on seeds 7, 0, 123 and `MT19937(SeedSequence(5))`.
+- Oracles: `macs3 callpeak` (27 mode runs, 6 parser runs), `macs3 bdgcmp` (7 track pairs, 40 method outputs), `macs3 refinepeak` (4 sets);
+  generators `macs3_callpeak_modes_simulate.py`, `macs3_callpeak_parsers_simulate.py`, `macs3_bdgcmp_simulate.py`, `macs3_refinepeak_simulate.py`
+  under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+- Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
+  semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
+
+## Audit R2-A3.6 (B15): `macs3 hmmratac`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
+  `Signal/HMMR_Signal_Processing.py`, `Signal/HMMR_HMM.py`, `Signal/PairedEndTrack.py` (`PETrackI`, `PETrackII`: `finalize`, `filter_dup`, `exclude`,
+  `count_fraglengths`, `sample_percent_copy`, `pileup_bdg`, `pileup_bdg_hmmr`), `Signal/PileupV2.py` (`_pileup_sorted_unit_as_list`,
+  `_pileup_sorted_weighted_as_list`, `pileup_PV`), `Signal/BedGraph.py` (`summary`, `apply_func`, `call_peaks`, `refine_peaks`, `extract_value_hmmr`,
+  `cutoff_analysis`), `Signal/Region.py`, `IO/PeakIO.py` (`randomly_pick`, `filter_score`, narrowPeak writer), `IO/Parser.py` (`FragParser`).
+- hmmlearn 0.3.3 (`hmm.py` `GaussianHMM`/`PoissonHMM`, `base.py`, `_emissions.py`), scikit-learn 1.10 (`cluster/_kmeans.py`: k-means++, Lloyd),
+  numpy (`RandomState` legacy `dirichlet` / `gamma` / `shuffle`, `Generator.shuffle`), CPython `random` (`init_by_array`, `shuffle`).
+- Paper: Tarbell ED, Liu T. HMMRATAC: a Hidden Markov ModeleR for ATAC-seq. Nucleic Acids Res 2019;47:e91.
+- Oracle: `macs3 hmmratac` on two simulated sets (BEDPE with duplicate fragments, FRAG with barcodes and counts), 14 option sets and 2 cutoff-analysis runs;
+  generator `macs3_hmmratac_simulate.py`, data `macs3_hmmratac_oracle.tsv.gz`. hmmlearn/sklearn/numpy values for the engines on a separate 60 x 2 data set.
+  Intermediate checks (not stored): float32 `pnorm2` against macs3 on 20000 random inputs (20000 equal), EM sample sizes, k-means / Baum-Welch on real
+  macs3 training data (all quantities within 3e-11 relative).
+- Findings in the oracle: `PETrackI.exclude` never examines the last fragment of a chromosome; `--remove-dup` on FRAG input raises `AttributeError`
+  (`PETrackII` has no `filter_dup`); `fraglengths()` iterates a hash-ordered set (only the last float32 bit of the EM can depend on it); the 10 % EM sample
+  size of PETrackII is `round(n x 0.1f)` with round-half-even.
+
+## Audit R2-A4 (B15): ChromHMM `BinarizeBed`, `BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`
+
+- ChromHMM v1.28 public Java source (`raw.githubusercontent.com/jernst98/ChromHMM/master/edu/mit/compbio/ChromHMM/`): `ChromHMM.java` (option parsing,
+  directory handling), `Preprocessing.java` (`makeBinaryDataFromSignal`/`makeBinaryData*`, read placement, Poisson thresholds, control smoothing, file writers),
+  `ConvertGeneTable.java`, `StateAnalysis.java` (`EvalSubset`), `NestedEliminateInitialize.java` (`StatePruning`), `Util.java` (`correlation`, formatting),
+  `BrowserOutput.java`. Paper: Ernst J, Kellis M. Nat Methods 2012;9:215; Ernst J, Kellis M. Nat Protoc 2017;12:2478.
+- Oracle: the unmodified `ChromHMM.jar` v1.28 (black-box runs, Java 21) on synthetic inputs (`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/ChromHmmPrep`,
+  generator `chromhmm_prep_simulate.py`, commands `jar_commands.txt`, jar outputs verbatim in `jar_oracle.txt`): 35 BinarizeBed/BinarizeBam scenarios (binary, `-t` signal
+  and `-o` control files), 5 MergeBinary runs, 6 ConvertGeneTable variants, StatePruning on five models (3-7 states, 8 marks; Euclidean, correlation, single model),
+  EvalSubset for 4 masks x 3 input modes. All compared byte for byte. During the work further scenarios (partial control, control on one chromosome only, first mark
+  missing, `-splitrows`, peak row splits, `-center -colfields`) were equal as well.
+- `java.text.NumberFormat` (4 fraction digits, HALF_EVEN on the exact binary value) was compared with the library's formatter on 23 001 values (`i * 5e-5`, `i / 3200`);
+  one value differs from the exact-value rule (the double 5e-5 prints `0`, `DigitList` treats the single shortest digit as a tie) and is reproduced. `Double.toString`
+  (JDK 19+ shortest representation) is reproduced for the values in the test.
+- Findings in the oracle (jar behaviour, not replicated): plain-text `MergeBinary -splitrows` keeps only the first row of each split; stale `bpresentcontrol` across cells;
+  `-splitcols -t` writes signal to the wrong directory; empty gene-table fields are misparsed by the tokenizer.
+
 ## Change History
 
+- **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
+- **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.
+- **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

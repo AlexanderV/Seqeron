@@ -90,10 +90,9 @@ public static partial class OncologyAnalyzer
     public const double DefaultCtDnaDetectionProbability = 0.95;
 
     /// <summary>
-    /// Minimum expected number of mutant molecules (λ = n·d·k) for a variant to be considered detectable:
-    /// at least one mutant molecule must be expected in the sequenced input. Source: the Poisson detection
-    /// model (US Patent 11,085,084 B2; Avanzini et al. 2020, <i>Sci. Adv.</i> 6(50):eabc4308), under which
-    /// detection in the low-burden regime is Poisson-limited by the expected mutant count λ.
+    /// Expected number of mutant molecules (λ = n·d·k) required by <see cref="IsCtDnaDetected"/> only when the
+    /// caller opts in with <c>requireExpectedMolecule</c>. A convention of this library, not a published rule:
+    /// under the Poisson model itself a variant with λ &lt; 1 is still observable (P = 1 − e^(−λ)).
     /// </summary>
     private const double MinExpectedMutantMolecules = 1.0;
 

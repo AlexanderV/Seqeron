@@ -24,14 +24,14 @@ combination counts, so the value is an upper bound for the number of hits report
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L445](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L445)
+- Source: [ProteinMotifFinder.cs#L467](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L467)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `prositePattern` | string | Yes | PROSITE-format pattern (min length 1) |
-| `residueCount` | integer | No | Number of residues searched, ≥ 0 (default 50 000 000, as ScanProsite). Memory grows with it when the pattern has a Kleene star `*` |
+| `residueCount` | integer | No | Number of residues searched, ≥ 0 (default 50 000 000, as ScanProsite). Run time grows with it when the pattern has a Kleene star `*` |
 
 ## Output Schema
 
@@ -46,6 +46,7 @@ combination counts, so the value is an upper bound for the number of hits report
 | 1001 | PROSITE pattern cannot be null or empty |
 | 1002 | The pattern is not valid PROSITE syntax |
 | 1003 | `residueCount` must not be negative |
+| 1004 | A repetition longer than 100000000 residues is not supported |
 
 ## Examples
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindSignalPeptideCleavageSites",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L990",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1102",
   "description": "Every signal-peptide cleavage site that scores at least minWeight by the von Heijne weight matrix, best first (the EMBOSS sigcleave report). predict_signal_peptide returns only the best one.",
   "inputSchema": {
     "type": "object",
@@ -30,6 +30,11 @@
       "originalZeroCounts": {
         "type": "boolean",
         "description": "Replacement of a zero count at positions -3 and -1: false = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986)",
+        "default": false
+      },
+      "truncatedWindows": {
+        "type": "boolean",
+        "description": "Also score sites with fewer than 13 upstream residues exactly as EMBOSS sigcleave 6.6.0 does. Only to reproduce its report: residue 1 is scored as position -13, so the values do not measure a cleavage site",
         "default": false
       }
     },

@@ -16,7 +16,7 @@
 | # | Source | Authority Rank | DOI or URL | Accessed |
 |---|--------|---------------|------------|----------|
 | 1 | Newman et al. 2014, CAPP-Seq, Nat Med 20(5):548–554 | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC4016134/ | 2026-06-15 |
-| 2 | US Patent 11,085,084 B2 (Poisson detection model; restates Avanzini 2020) | 2 | https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084 | 2026-06-15 |
+| 2 | US Patent 11,085,084 B2 (Poisson detection model) | 2 | https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11085084 | 2026-06-15 |
 | 3 | Devonshire et al. 2014, cfDNA standardisation | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC4182654/ | 2026-06-15 |
 | 4 | Alcaide et al. 2020, ddPCR cfDNA, Sci Rep 10:12564 | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC7387491/ | 2026-06-15 |
 | 5 | Pessoa et al. 2023, ctDNA/MRD review | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC10314661/ | 2026-06-15 |
@@ -108,6 +108,8 @@
 | M33 | Size features | same | P(20–150) = 0.32252659186944482, amplitude 0.0033877313128369523, short/long 0.74501108647450121, … | PMC6483061, PMC6284385; independent numpy script |
 | M34, M35 | Local extrema; amplitude | same; 4 fragments | listed positions; 0.25 | PMC6284385 ±2 bp rule |
 | M36 | INVAR2 size tables | 12 reads, 3 filtered | 8 per-sample rows, 7 group rows | `sizeCharacterisation.R` run in R |
+| M37 | Mean circulating genomes printed in the paper | 7 combinations of M, b, d | 572, 286, 584.9, 502, 584.2, 1035, 404 | Avanzini 2020 (PMC7732186) |
+| M38 | Shedding by necrosis and division | λ = 1.904e-5 each | 572.2002403485267; three together 3× | same, C = M·λ/(ε + r) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -226,7 +228,7 @@
 | M15–M17 | ✅ | CalculateTumorFractionFromCopyNumber_* |
 | S14 | ✅ | IsCtDnaDetected_LambdaBelowOne_FollowsPoissonProbability |
 | S15 | ✅ | CalculateTumorFractionFromCopyNumber_InvalidInput_Throws |
-| M18–M31, S16–S20 | ✅ | `OncologyAnalyzer_CtDnaErrorModel_Tests`; quantiles in `StatisticsHelper_Quantiles_Tests` |
+| M18–M31, M37–M38, S16–S20 | ✅ | `OncologyAnalyzer_CtDnaErrorModel_Tests`; quantiles in `StatisticsHelper_Quantiles_Tests` |
 | M32–M36, S21 | ✅ | `OncologyAnalyzer_CtDnaFragmentSize_Tests` |
 | C1 | ✅ | DetectionProbability_IncreasingAlleleFraction_IsMonotone |
 | C2 | ✅ | DetectionProbability_LargeLambda_BoundedByOne |
@@ -245,5 +247,5 @@
 
 ## 7. Open Questions / Decisions
 
-1. The Avanzini et al. 2020 *Science Advances* primary (DOI 10.1126/sciadv.abc4308) was paywalled (HTTP 403) this session; the identical detection equations were retrieved verbatim from US Patent 11,085,084 and corroborated by the Pessoa 2023 worked molecule count (n·d = 15). The probability formula is therefore source-backed; no value depends on the unretrieved primary.
+1. Avanzini et al. 2020 was read on 2026-12-23 (PMC7732186). It gives the Poisson distribution and the mean of the circulating mutant genomes (M37, M38); the closed form p = 1 − e^(−ndk) is from US Patent 11,085,084, corroborated by the Pessoa 2023 worked molecule count (n·d = 15).
 2. `AnalyzeFragmentSizeDistribution(bamFile)` from the Registry: the analysis is implemented on supplied fragment lengths (audit A3, M32–M36); reading a BAM file is left to the caller.

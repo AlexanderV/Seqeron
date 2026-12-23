@@ -110,6 +110,8 @@
 
 ### 5.2 Coverage Classification
 
+State before the unit was written (2026-06); all cases are covered now, see 5.6 and section 8.
+
 | Area / Test Case ID | Status | Notes |
 |---------------------|--------|-------|
 | M1 | ❌ Missing | new canonical file |
@@ -129,7 +131,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs` — all M/S/C cases for this unit.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs` — all M/S/C cases for this unit.
 - **Remove:** none. Pre-existing `TranscriptomeAnalyzerTests.cs` covers other methods and is out of scope.
 
 ### 5.4 Final State After Consolidation
@@ -223,3 +225,5 @@ Reference values: `tools/review/oracles/B19/expr_quantile_oracle.R` (see the Evi
 | R14 | `TmmFactors_CorrectForRnaComposition` | example in the introduction of Robinson & Oshlack (2010) |
 | R15 | `TmmFactors_WithoutCommonGenes_AreOne`, `TmmFactors_InvalidInput_Throws` | edgeR; contract |
 | R16 | `AverageRanks_MatchesR` (StatisticsHelper) | R `rank` |
+| R17 | `PositiveCounts_MatchDESeq2`, `PositiveCounts_AreMediansOverTheGenesOfTheSample` (`TranscriptomeAnalyzer_CountWeights_Tests`) | DESeq2 1.42.0, `diff_weights_oracle.R`; calculation by hand |
+| R18 | `Normalize_IsBitIdenticalToTheCibersortNormalisation`, `Normalize_HandlesTiesGapsAndSmallInput` (`QuantileNormalization_Tests`) | `ImmuneAnalyzer.QuantileNormalize`, which is compared with preprocessCore; calculation by hand |

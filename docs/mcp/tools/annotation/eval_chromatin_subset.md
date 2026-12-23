@@ -1,0 +1,61 @@
+# eval_chromatin_subset
+
+ChromHMM EvalSubset (v1.28).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Annotation |
+| **Tool Name** | `eval_chromatin_subset` |
+| **Method ID** | `EpigeneticsAnalyzer.EvalSubset` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text.
+
+## Core Documentation Reference
+
+- Source: [EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341)
+- Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md) (section 5.3)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `model` | string | Yes | ChromHMM model file text |
+| `sequences` | array | Yes | {bins[bin][mark], and one of states (1-based), segments, posterior} |
+| `includeMarks` | string | Yes | 0/1 per model mark |
+| `binSize` | integer | No | -b, default 200 (segments) |
+| `stateLabel` | string | No | State label letter, default E |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `includeMarks` | string | Mask |
+| `marks` | array | Included marks |
+| `confusion` | array | [full state][subset state] |
+| `normalized` | array | Row-normalized |
+| `text` | string | ChromHMM confusion file text |
+
+## Errors
+
+- Mask length/characters, sequence without or with both assignments (ArgumentException); unparsable model (FormatException)
+
+## Examples
+
+### Example 1
+
+**Request**:
+```json
+{"model": "<model text>", "sequences": [{"bins": [[1, 1], [1, 0], [0, 1], [0, 0]], "states": [1, 1, 3, 3]}], "includeMarks": "10"}
+```
+
+**Response**: `confusion` sums to 4 bins
+
+## Performance
+
+- **Time Complexity:** O(input size)

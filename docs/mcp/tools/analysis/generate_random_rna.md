@@ -18,7 +18,7 @@ Each position is G or C with total probability `gcContent` (half each) and A or 
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2545](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2545)
+- Source: [RnaSecondaryStructure.cs#L2633](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2633)
 
 ## Input Schema
 

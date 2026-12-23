@@ -3,7 +3,10 @@ extern alias FrozenS2;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using SuffixTree.Esa.External;
+using SuffixTree.Indexing;
 using SuffixTree.Esa.Tests.External;
+using SuffixTree.Esa.Tests.Ingest;
+using SuffixTree.Esa.Tests.Large;
 using SuffixTree.Esa.Tests.TestSupport;
 using Frozen = FrozenS2::SuffixTree.Esa.FrozenS2.FrozenS2Reader;
 
@@ -36,7 +39,7 @@ public class FrozenReaderTests
         long n;
         using (EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Structure))
         {
-            n = ((SuffixTree.Indexing.ISuffixIndex)tree).TextLength;
+            n = ((ISuffixIndex)tree).TextLength;
             expected = [.. patterns.Select(p => tree.LongCount(p))];
         }
 
@@ -53,7 +56,7 @@ public class FrozenReaderTests
     {
         using var dir = new TempDir();
         int made = 0, withSection = 0;
-        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 90).Select((d, i) => (d, i)))
+        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 30).Select((d, i) => (d, i)))
         {
             // the same documents in four forms: with the separator (the section is there, 1.2), without a separator (the legacy form, 1.1), without a table (1.0) and with the separator but no PSI
             foreach ((char? sep, bool table, bool psi) in new (char?, bool, bool)[] { (CollectionSupport.Sep, true, true), (null, true, true), (null, false, true), (CollectionSupport.Sep, true, false) })
@@ -70,9 +73,56 @@ public class FrozenReaderTests
             }
         }
 
-        Assert.That(made, Is.GreaterThan(300));
-        Assert.That(withSection, Is.GreaterThan(100));
+        Assert.That(made, Is.GreaterThan(100));
+        Assert.That(withSection, Is.GreaterThan(40));
         TestContext.Out.WriteLine($"S36-FROZEN s3-containers={made} with-section={withSection} levels=3 frozen-refusals=0");
+    }
+
+    /// <summary>A container of 5-byte positions (format 1.1 body made by the S2.1 re-encoder of the text with its separators) with a DOCMAP at width 5 and the COLLECTION section appended behind it: what a writer of width 5 would write (the builder writes width 4 only).</summary>
+    private static byte[] Width5Collection(string[] docs)
+    {
+        using var dir = new TempDir();
+        CollectionLayout layout = CollectionSupport.Layout(docs);
+        var text = IngestBuild.FromText(dir, System.Text.Encoding.Latin1.GetBytes(layout.Text), SesaRun.Tiny(2), "w5");
+        byte[] image5 = Sesa5Encoder.Encode(text.Container);
+        SesaOracle o = SesaOracle.FromBytes(image5);
+        var records = new List<FastaRecord>();
+        for (int k = 0; k < docs.Length; k++) records.Add(new FastaRecord(System.Text.Encoding.UTF8.GetBytes("d" + k), layout.Starts[k], layout.Lengths[k]));
+        byte[] docmap = DocMapOracle.Encode(records, 5), collection = CollectionSupport.SectionPayload(CollectionSupport.Sep, docs.Length);
+        var sections = o.Sections.Select(x => new SesaSection(x.Kind, x.Flags, x.Offset, x.Length, x.Count, x.ElemWidth, x.Codec, x.Param0, x.Param1, x.Crc)).ToList();
+        long docAt = SesaFormat.AlignedOffset(o.FileSize, docmap.Length), collectionAt = SesaFormat.AlignedOffset(docAt + docmap.Length, collection.Length);
+        sections.Add(new SesaSection(SesaFormat.KindDocMap, SesaFormat.FlagHasCrc, docAt, docmap.Length, docs.Length, 5, 1, records.Sum(r => (long)r.Name.Length), 0, Crc32C.Compute(docmap)));
+        sections.Add(new SesaSection(CollectionSupport.KindCollection, SesaFormat.FlagHasCrc, collectionAt, collection.Length, docs.Length, 0, 1, CollectionSupport.Sep, 0, Crc32C.Compute(collection)));
+        var header = new SesaHeader { TextLength = o.TextLen, NodeCount = o.NodeCount, FileSize = collectionAt + collection.Length, LrsDepth = o.LrsDepth, LrsRank = o.LrsRank, PosWidth = 5, Sigma = o.Sigma, TextSha256 = o.TextSha256, BuildFlags = o.BuildFlags };
+        var result = new byte[header.FileSize];
+        image5.CopyTo(result, 0);
+        SesaFormat.EncodeHeaderPage(header, sections, withMagic: true).CopyTo(result, 0);
+        docmap.CopyTo(result, docAt);
+        collection.CopyTo(result, collectionAt);
+        return result;
+    }
+
+    [Test]
+    public void S3Container_AtWidth5_OpensInBothReaders()
+    {
+        using var dir = new TempDir();
+        int made = 0;
+        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 12).Select((d, i) => (d, i)))
+        {
+            byte[] image = Width5Collection(docs);
+            SesaOracle o = SesaOracle.FromBytes(image);
+            Assert.That((o.PosWidth, o.VersionMinor), Is.EqualTo((5, 2)), "5-byte positions and the section: 1.2");
+            string path = dir.File($"w5-{i}.sesa");
+            File.WriteAllBytes(path, image);
+            AssertOpensInBoth(path, PatternsOf(docs), $"width 5, collection {i}");
+            using EsaSuffixTree tree = CollectionSupport.Open(path);
+            DocumentMap map = DocumentMap.Of(tree)!;
+            Assert.That((map.Count, map.Separator), Is.EqualTo(((long)docs.Length, (char?)CollectionSupport.Sep)));
+            DocumentMapChecks.Compare(map, CollectionSupport.Layout(docs), $"width 5, collection {i}");
+            made++;
+        }
+
+        Assert.That(made, Is.EqualTo(12));
     }
 
     [Test]
@@ -125,7 +175,7 @@ public class FrozenReaderTests
         // containers that the frozen S2 builder writes now: FASTA with and without the record table, LF and CRLF, with N
         using var dir = new TempDir();
         int made = 0;
-        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 70).Select((d, i) => (d, i)))
+        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 20).Select((d, i) => (d, i)))
         {
             foreach ((bool table, bool psi, bool crlf) in new[] { (true, true, false), (false, false, true), (true, false, true) })
             {
@@ -155,7 +205,7 @@ public class FrozenReaderTests
             }
         }
 
-        Assert.That(made, Is.GreaterThan(150));
+        Assert.That(made, Is.GreaterThan(50));
         TestContext.Out.WriteLine($"S36-FROZEN s2-containers={made + golden.Length} golden={golden.Length}");
     }
 

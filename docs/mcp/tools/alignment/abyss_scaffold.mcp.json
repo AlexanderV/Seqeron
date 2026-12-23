@@ -12,7 +12,7 @@
     "properties": {
       "inputs": {
         "type": "array",
-        "description": "Graph files in command-line order (.fai or ADJ, then .dist / dot files)."
+        "description": "Graph files in command-line order (.fai, ADJ, dot, GFA, ASQG, FASTA or SAM header, then .dist / dot files)."
       },
       "k": {
         "type": "integer",
