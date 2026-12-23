@@ -5,26 +5,28 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.CalculateReversalDistance",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L841",
-  "description": "Lower-bound reversal (inversion) distance between two equal-length permutations via the breakpoint count d = ceil(breakpoints / 2) (Bafna & Pevzner 1998).",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs",
+  "description": "Exact reversal (inversion) distance between two linear gene orders: unsigned (branch and bound, NP-hard) or signed (Hannenhalli-Pevzner).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "permutation1": { "type": "array", "description": "Permutation 1", "items": { "type": "integer" } },
-      "permutation2": { "type": "array", "description": "Permutation 2 (same length)", "items": { "type": "integer" } }
+      "permutation2": { "type": "array", "description": "Permutation 2 (same length)", "items": { "type": "integer" } },
+      "signed": { "type": "boolean", "description": "Treat the sign of each non-zero id as the gene's strand", "default": false }
     },
     "required": ["permutation1", "permutation2"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "distance": { "type": "integer", "description": "Lower-bound number of reversals" }
+      "distance": { "type": "integer", "description": "Number of reversals" }
     },
     "required": ["distance"]
   },
   "errors": [
     { "code": 1001, "message": "Permutation cannot be null" },
-    { "code": 1001, "message": "Permutations must have the same length" }
+    { "code": 1001, "message": "Permutations must have the same length" },
+    { "code": 1001, "message": "Repeated gene, different gene sets, zero signed id, or unsigned search budget exhausted" }
   ],
   "examples": [
     {
@@ -36,6 +38,11 @@
       "name": "Full reversal",
       "input": { "permutation1": [1, 2, 3, 4], "permutation2": [4, 3, 2, 1] },
       "output": { "distance": 1 }
+    },
+    {
+      "name": "Signed genomes",
+      "input": { "permutation1": [-2, -3, 1, 6, -5, -4], "permutation2": [1, 2, 3, 4, 5, 6], "signed": true },
+      "output": { "distance": 4 }
     }
   ]
 }

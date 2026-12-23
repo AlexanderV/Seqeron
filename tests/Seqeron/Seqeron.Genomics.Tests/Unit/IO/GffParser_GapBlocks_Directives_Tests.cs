@@ -51,6 +51,21 @@ public class GffParser_GapBlocks_Directives_Tests
         Assert.That(GffParser.GetGapBlocks(
             GffParser.ParseGff3(new[] { "c\t.\tmatch\t1\t5\t.\t+\t.\tID=m" }).Single()), Is.Null);
 
+    // Audit A3-6: totals match the feature and the Target, but a frameshift block leaves 1..2147483647.
+    [TestCase(1, 10, "R100 F100 M10", TestName = "StepsBeforePosition1")]
+    [TestCase(2147483638, 2147483647, "F100 R100 M10", TestName = "PassesInt32Max")]
+    [TestCase(1, 10, "F2147483647 F2147483647 R2147483647 R2147483647 M10", TestName = "Int32Overflow")]
+    public void GetGapBlocks_BlockOutsideCoordinates_IsNull(int start, int end, string gap)
+    {
+        var record = GffParser.ParseGff3(new[]
+            { $"c\t.\tmatch\t{start}\t{end}\t.\t+\t.\tID=m;Target=t 1 10;Gap={gap}" }).Single();
+
+        Assert.That(GffParser.GetGapResidueWidth(record), Is.EqualTo(1));
+        Assert.That(GffParser.GetGapBlocks(record), Is.Null);
+        Assert.That(() => GffParser.MapGap(GffParser.GetGap(record)!, start, 1),
+            NUnit.Framework.Throws.TypeOf<OverflowException>());
+    }
+
     private const string Gff3 =
         "##gff-version 3\n" +
         "##sequence-region c 1 100\n" +

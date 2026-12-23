@@ -61,6 +61,11 @@ public static partial class OncologyAnalyzer
         bool IsHotspot,
         bool IsUnknownSignificance)
     {
+        /// <summary>
+        /// Curated or inferred effect on the protein function; Unknown when nothing is known. A hotspot alone gives no effect.
+        /// </summary>
+        public ProteinFunctionEffect FunctionEffect { get; init; }
+
         /// <summary>The matched entry's alteration, else the query.</summary>
         internal ProteinAlteration Effective => Matched?.Alteration ?? Query;
 
@@ -88,6 +93,11 @@ public static partial class OncologyAnalyzer
     /// The effect is the curated one; else likely oncogenic from an oncogenic alternative allele; else the highest effect of
     /// the other relevant entries; else likely oncogenic on a hotspot. An alteration that is not curated but lies on a hotspot
     /// is never more than likely oncogenic.
+    /// The effect on the protein function is the curated one; else the "likely" form of the effect the alternative alleles
+    /// agree on (neutral and inconclusive effects are not taken over, and a residue such as V600 takes nothing from its
+    /// alleles); else that of the first other relevant entry with a conclusive effect. When there is none, the last of these
+    /// entries decides between inconclusive and unknown, as in the reference. A germline alteration has only its own curated
+    /// effect.
     /// Source: oncokb/oncokb <c>AlterationBoImpl.findRelevantAlterationsSub</c>, <c>IndicatorUtils</c>.
     /// </summary>
     /// <param name="alteration">Alteration, read by <see cref="ParseProteinAlteration"/>.</param>
@@ -122,7 +132,7 @@ public static partial class OncologyAnalyzer
         }
 
         var inferred = InferOncogenicity(effective, matched, alleles, relevant, isHotspot);
-        bool isAssessed = relevant.Any(c => !c.IsUnknownSignificance || c.IsAssessed);
+        var assessed = relevant.Where(c => !c.IsUnknownSignificance || c.IsAssessed).ToArray();
         var oncogenicity = inferred;
         if (isHotspot && oncogenicity == Oncogenicity.Unknown)
         {
@@ -138,7 +148,10 @@ public static partial class OncologyAnalyzer
             alteration, matched, relevant, alleles, WithoutAlternativeAlleles(effective, relevant),
             oncogenicity, InferPathogenicity(effective, matched, relevant), isHotspot, matched?.IsUnknownSignificance == true)
         {
-            TagOncogenicity = isAssessed ? inferred : null
+            FunctionEffect = isGermline
+                ? matched?.FunctionEffect ?? ProteinFunctionEffect.Unknown
+                : InferFunctionEffect(effective, matched, alleles, assessed),
+            TagOncogenicity = assessed.Length > 0 ? inferred : null
         };
     }
 
@@ -206,7 +219,8 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Assesses the actionability of a matched alteration in one tumour type: selects the rows by
     /// <see cref="SelectEvidence"/> and applies
-    /// <see cref="AssessTumorTypeActionability(string, string, IEnumerable{CuratedTherapyEvidence}, OncoTreeTumorType)"/>.
+    /// <see cref="AssessTumorTypeActionability(string, string, IEnumerable{CuratedTherapyEvidence}, OncoTreeTumorType)"/>. The
+    /// KRAS/NRAS wildtype rule looks at the name that was asked for, not at that of the curated entry.
     /// </summary>
     /// <param name="match">Result of <see cref="MatchAlteration"/>.</param>
     /// <param name="geneEvidence">All curated rows of the gene.</param>
@@ -216,8 +230,8 @@ public static partial class OncologyAnalyzer
         AlterationMatch match, IEnumerable<CuratedTherapyEvidence> geneEvidence, OncoTreeTumorType? tumorType)
     {
         ArgumentNullException.ThrowIfNull(match);
-        return AssessTumorTypeActionability(
-            match.Query.Gene, match.Effective.Alteration, SelectEvidence(match, geneEvidence), tumorType);
+        return AssessTumorType(
+            match.Query.Gene, match.Query.Alteration, match.Effective.Alteration, SelectEvidence(match, geneEvidence), tumorType);
     }
 
     /// <summary>Everything the search for relevant entries needs about the alteration.</summary>
@@ -557,6 +571,58 @@ public static partial class OncologyAnalyzer
 
     // The enumeration is declared in the order of priority.
     private static Oncogenicity? HighestEffect(IEnumerable<CuratedAlteration> entries) => entries.Max(c => c.Oncogenicity);
+
+    /// <summary>
+    /// Effect on the protein function (oncokb/oncokb <c>IndicatorUtils.getMutationEffect</c>). When every alternative allele
+    /// is curated as unknown the reference fails on a null set; here such alleles say nothing.
+    /// </summary>
+    private static ProteinFunctionEffect InferFunctionEffect(
+        ProteinAlteration alteration,
+        CuratedAlteration? matched,
+        IReadOnlyList<CuratedAlteration> alleles,
+        IReadOnlyList<CuratedAlteration> assessed)
+    {
+        if (assessed.Count == 0)
+        {
+            return ProteinFunctionEffect.Unknown;
+        }
+
+        if (matched?.FunctionEffect is { } own && own != ProteinFunctionEffect.Unknown)
+        {
+            return own;
+        }
+
+        if (!alteration.IsResidue && EffectOfAlleles(alleles) is { } likely)
+        {
+            return likely;
+        }
+
+        var others = assessed.Where(c => c != matched && !alleles.Contains(c)).Select(c => c.FunctionEffect).ToArray();
+        return Array.Find(others, e => e is not (null or ProteinFunctionEffect.Unknown or ProteinFunctionEffect.Inconclusive))
+            ?? others.LastOrDefault()
+            ?? ProteinFunctionEffect.Unknown;
+    }
+
+    /// <summary>The likely gain, loss or switch of function the alleles agree on; null when they disagree or have none.</summary>
+    private static ProteinFunctionEffect? EffectOfAlleles(IReadOnlyList<CuratedAlteration> alleles)
+    {
+        var effects = alleles
+            .Select(c => c.FunctionEffect).OfType<ProteinFunctionEffect>()
+            .Where(e => e != ProteinFunctionEffect.Unknown)
+            .Select(LikelyForm).Distinct().ToArray();
+        return effects.Length == 1 && effects[0] is not (ProteinFunctionEffect.LikelyNeutral or ProteinFunctionEffect.Inconclusive)
+            ? effects[0]
+            : null;
+    }
+
+    private static ProteinFunctionEffect LikelyForm(ProteinFunctionEffect effect) => effect switch
+    {
+        ProteinFunctionEffect.GainOfFunction => ProteinFunctionEffect.LikelyGainOfFunction,
+        ProteinFunctionEffect.LossOfFunction => ProteinFunctionEffect.LikelyLossOfFunction,
+        ProteinFunctionEffect.SwitchOfFunction => ProteinFunctionEffect.LikelySwitchOfFunction,
+        ProteinFunctionEffect.Neutral => ProteinFunctionEffect.LikelyNeutral,
+        _ => effect
+    };
 
     private static GermlinePathogenicity InferPathogenicity(
         ProteinAlteration alteration, CuratedAlteration? matched, IReadOnlyList<CuratedAlteration> relevant)

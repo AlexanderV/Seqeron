@@ -55,7 +55,7 @@ The core model has two stages. First, parse the PROSITE pattern from left to rig
 
 ### 3.3 Preconditions and Validation
 
-`ConvertPrositeToRegex(...)` returns the empty string for null or empty input. `FindMotifByProsite(...)` returns no matches for null or empty sequence or pattern input. Matching is case-insensitive because the repository uppercases the sequence before scanning. Coordinates are inclusive 0-based indexes. If conversion produced a malformed regex, the delegated matcher would return no hits rather than throw, because `FindMotifByPattern(...)` catches regex compilation failures.
+`ConvertPrositeToRegex(...)` returns the empty string for null or empty input. `FindMotifByProsite(...)` returns no matches for null or empty sequence or pattern input. Matching is case-insensitive because the repository uppercases the sequence before scanning. Coordinates are inclusive 0-based indexes. Both methods throw `FormatException` for a pattern that is not valid PROSITE syntax (unbalanced or empty brackets, a repeat without an element, a non-numeric or descending repeat count, a stray `*`, `?` or `+`).
 
 ## 4. Algorithm
 
@@ -117,6 +117,18 @@ scans the protein with each pattern entry in file order, as `ps_scan.pl -r -d pr
 | `Accessions` | `-p PSnnnnn`; unknown accessions and accessions of the other entry type are errors | all entries of the type |
 | `NonGreedy`, `NoOverlaps`, `AllowIncludes` | `-g`, `-v`, `-i` | off |
 | `MaxUnknownResidues` | `-x`; `null` = option not given | `null` |
+| `Evaluator`, `EvaluatorLevel` | `-b evaluator.dat`, `-l` (mini-profile matches) | off, 0 |
+| `PostProcessingAccessions` | `-f PSnnnnn` | none |
+
+**Evaluation of pattern hits (`-b`).** `PrositeEvaluator.Load(reader)` reads `evaluator.dat` (miniprofiles MPnnnnn, same
+source and licence as `prosite.dat`). A hit of a pattern PSnnnnn without `SKIP-FLAG` gets `MotifMatch.LevelTag` `(0)` when one
+match of MPnnnnn at level −1 or higher (or at level `-l`) covers the whole hit, else `(-1)`; patterns without a mini-profile
+get no tag. No hit is removed. This is ps_scan 1.93 [11]; 1.91 stopped at the first profile match behind the hit.
+
+**`-f`.** The named entries and everything linked to them by `PP` lines (either direction, transitively:
+`FindPrositePostProcessingGroup`) are scanned; only the named entries (and `-p` ones) are reported. This is what the ps_scan
+help says. ps_scan 1.93 as released finds no link (its two expressions expect one blank after `AC`/`PP`, the file has
+three), so its `-f` acts like `-p`.
 
 `null` and 0 differ for `MaxUnknownResidues`. Without `-x`, ps_scan adds `X` to every accepted residue set and then drops the hits
 that used one; with `-x 0` it does not add it. `A-C(1,3)` on `ACX` gives no hit without `-x` and `AC` with `-x 0`.
@@ -157,6 +169,16 @@ per residue [9].
 **Level rules of ps_scan** (`PostProcess`, default on; off = `--nopp`): a repeat profile (level text `R`, `R?` or `RR`) raises its
 weak hits when a strong one, or a sufficient sum of weak ones, is present; `PP` lines raise (`PROMOTED_BY`) or lower
 (`DEMOTED_BY`, `COMPETES_HIT_WITH`, `COMPETES_SEQ_WITH`) hits when another profile matches. `LevelTag` names the rule.
+The rules run within each entry first and then between entries, both times from the last entry of the file to the first.
+
+- `RepeatRulesForAllProfiles` (`-a`, not in the ps_scan help): profiles with level text `!` follow the `RR` rule too, with
+  the strong cut-off as the required sum (tags `?R`, `?r`).
+- `PP /FTREP: PSnnnnn(maxScore|cutOff|size|gapFactor|filter)` (FTrep, L. Cerutti): each match, extended to the full profile,
+  is a pulse (raw/maxScore)·sinc²(2π(x − centre)/length); matches with centres at most gapFactor·size apart form a group;
+  a group passes when ∫ Σpulses(x)·Σshifted-pulses(x ± size) dx > cutOff (and the best normalized score reaches `filter`,
+  if given). Weak matches of passing groups get level 0 (`PROMOTED_FTREP`), all other weak ones −2 (`DEMOTED_FTREP`).
+  Release 2026_04 has no `FTREP` line.
+- `PostProcessingAccessions` (`-f`) as in §4.4.
 
 ## 5. Implementation Notes
 
@@ -205,11 +227,12 @@ Repository-specific behavior confirmed by source and tests:
 - Characters that are not letters count as unknown residues, so positions refer to the caller's string; pfscan deletes them.
 - Where pfscan reports "Illegal alignment" or a score of −99999 (`-a` on pairs without a possible alignment), `FindBestMatch` returns `null` or the valid low-scoring alignment.
 - Differences from `pfsearch` remain for artificial profiles only: far below the cut-off with a protected area much shorter than the match (9 of 655 random pairs), and for random circular profiles. The four circular profiles of PROSITE agree (596 of 596 pairs at 0.3 × cut-off).
-- ps_scan applies the rules between profiles in Perl hash order; here they are applied in file order.
+- ps_scan options `-b`, `-a`, `-f`, `FTREP`: on `prosite.dat` + `evaluator.dat` 2026_04 and the 1206 sequences the 49 956 hits and
+  tags of `ps_scan.pl` 1.93 `-r -b` (3254 `(0)`, 117 `(-1)`; also `-l 1`, and `-s -x 1`). `-a` and `-f` are checked on profile
+  subsets and synthetic data (14 option sets, `prosite_postprocessing_options_oracle.py`).
 
 **Not implemented:**
 
-- The profile-based evaluation of pattern hits (ps_scan `-b evaluator.dat`); **users should rely on:** ps_scan with pfscan.
 - Alternate output conventions such as 1-based coordinates; **users should rely on:** no current alternative in this repository.
 
 ## 6. Edge Cases and Limitations
@@ -240,3 +263,4 @@ Nothing is downloaded: the caller supplies the data file. A protein without patt
 8. Bucher P. A generalised profile syntax for protein and nucleic acid sequence motifs, version 1.3 (1997). `profile.txt` of the pftools package. https://gensoft.pasteur.fr/docs/pftools/3.2.5/doc/profile.txt
 9. PROSITE documentation PDOC50099 (normalization of profile scores). https://prosite.expasy.org/PDOC50099
 10. pfscan 2.3, pftools 3.2.12 (run as the reference program). https://github.com/sib-swiss/pftools3
+11. ps_scan.pl 1.93 (`scanPattern`, `%postProcessDispatchTable`, `FT`/`AC`/`group_matches`, `addPPLinkedMotifs2FetchStruct`), PROSITE `evaluator.dat` 2026_04. https://ftp.expasy.org/databases/prosite/ (opened through the mirror https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/)

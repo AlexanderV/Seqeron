@@ -3,7 +3,7 @@
 **Test Unit ID:** TRANS-SPLICE-001
 **Area:** Transcriptome
 **Algorithm:** Alternative Splicing — Event Classification and Percent-Spliced-In (PSI)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-12-23
 
@@ -138,6 +138,8 @@
 
 ## 5. Audit of Existing Tests
 
+Sections 5.1 to 5.6 record the first version of 2026-06; M11–M32 were added on 2026-12-23 and are covered too.
+
 ### 5.1 Discovery Summary
 
 - No existing tests for `CalculatePSI` or `DetectAlternativeSplicing` (neither method existed before this unit). Sibling file `TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs` confirms conventions. `FindSkippedExonEvents`, `DetectDifferentialSplicing`, `FindDominantIsoforms` and `DetectIsoformSwitching` joined the unit on 2026-12-23.
@@ -165,7 +167,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs` — all M/S/C cases for both methods.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_AlternativeSplicing_Tests.cs`.
 - **Remove:** none.
 
 ### 5.4 Final State After Consolidation

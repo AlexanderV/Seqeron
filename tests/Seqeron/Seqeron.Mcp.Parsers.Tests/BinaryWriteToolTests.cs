@@ -80,4 +80,33 @@ public class BinaryWriteToolTests
         Assert.That(() => ParsersTools.BigBedWrite(bad, "chr9\t1\t2\n", "chr1\t10\n"), Throws.ArgumentException);
         Assert.That(File.Exists(bad), Is.False);
     }
+
+    [Test]
+    public void BigBedWrite_InputOptions_FollowBedToBigBed()
+    {
+        const string sizes = "chr1\t10000\nchr2\t5000\n";
+        var path = Target("o.bb");
+
+        var sorted = ParsersTools.BigBedWrite(path, "chr2\t5\t10\nchr1\t20\t30\nchr1\t3\t30\n", sizes,
+            compress: false, sort: true);
+        Assert.That(sorted.ItemCount, Is.EqualTo(3L));
+        Assert.That(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),
+            Is.EqualTo("69450D25B37051A4B566314F4FDF6913BACDA8700DE6B2C9D7E3AFB8B7A944C9"));
+
+        var bed4 = ParsersTools.BigBedWrite(path, "chr1\t0\t10\t\nchr1\t1\t10\t\n", sizes, tabSeparated: true);
+        Assert.That(bed4.FieldCount, Is.EqualTo(4));
+        Assert.That(ParsersTools.BigBedRead(path).Items.Select(r => r.Rest.Count), Is.All.EqualTo(1));
+
+        var overlap = ParsersTools.BigBedWrite(path, "chr1\t0\t10\tn\t0\t+\t0\t10\t0\t2\t1,10,\t0,0,\n", sizes,
+            allow1bpOverlap: true);
+        Assert.That(overlap.DefinedFieldCount, Is.EqualTo(12));
+
+        Assert.That(() => ParsersTools.BigBedWrite(path, "track x\nchr1\t1\t2\n", sizes), Throws.ArgumentException);
+        Assert.That(() => ParsersTools.BigBedWrite(path, "chr1\t1\t2\n", "no-such.2bit", sizesIs2Bit: true),
+            Throws.ArgumentException);
+        Assert.That(() => ParsersTools.BigBedWrite(path, "chr1\t1\t2\n", path, sizesIs2Bit: true),
+            Throws.ArgumentException);
+        Assert.That(() => ParsersTools.BigBedWrite(path, "chr1\t1\t2\n", path, sizesIsChromAliasBb: true),
+            Throws.ArgumentException, "no extra index");
+    }
 }

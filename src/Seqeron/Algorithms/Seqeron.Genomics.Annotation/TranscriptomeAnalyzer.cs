@@ -524,7 +524,8 @@ public static partial class TranscriptomeAnalyzer
     /// Smyth (2004), Stat Appl Genet Mol Biol 3:3, sections 3 and 6.2: with the pooled variance s² on d degrees of freedom,
     /// e = ln s² − ψ(d/2) + ln(d/2), ψ′(d₀/2) = var(e) − mean ψ′(d/2), s₀² = exp(ē + ψ(d₀/2) − ln(d₀/2)), posterior variance
     /// s̃² = (d₀s₀² + ds²)/(d₀ + d), t̃ on d₀ + d degrees of freedom (at most the sum of all d, as limma).
-    /// When var(e) does not exceed mean ψ′(d/2), d₀ is infinite and s̃² is the pooled variance of all genes.
+    /// When var(e) does not exceed mean ψ′(d/2), d₀ is infinite and s̃² is the unweighted mean of the variances of all genes,
+    /// as limma (the pooled variance when the genes have equal degrees of freedom).
     /// Variances below 10⁻⁵ of the median, among them zeros, are raised to that value when d₀ and s₀² are
     /// estimated, as limma does.
     /// <para>With <paramref name="meanVarianceTrend"/> (Law et al. 2014, Genome Biol 15:R29) ē is a regression spline of e on the
@@ -623,7 +624,7 @@ public static partial class TranscriptomeAnalyzer
     private static (double Df, Func<double, double> Variance) EstimateVariancePrior(
         IReadOnlyList<(double Variance, int Df, double MeanValue)> genes, bool withTrend)
     {
-        const double SmallestRelativeVariance = 1e-5;
+        const double SmallestRelativeVariance = 1e-5; // not in the paper; measured on the output of limma (Data/TranscriptomeAnalyzer.LICENSE.md)
         if (genes.Count == 0)
             throw new ArgumentException("No gene has a replicate, so no variance can be estimated.", nameof(genes));
         if (genes.Count == 1)
@@ -650,11 +651,12 @@ public static partial class TranscriptomeAnalyzer
         }
 
         double excess = StatisticsHelper.RSampleVariance(e) - samplingVariance;
-        // All variances are then estimates of one common variance, whose maximum-likelihood estimate is the pooled one.
+        // All variances are then estimates of one common variance. limma takes their unweighted mean, whatever the degrees
+        // of freedom of the genes (measured on the output of limma 3.58.1); with equal ones it is the pooled variance.
         if (excess <= 0)
         {
-            double pooled = genes.Sum(g => g.Df * g.Variance) / genes.Sum(g => (double)g.Df);
-            return (double.PositiveInfinity, _ => pooled);
+            double mean = genes.Average(g => Math.Max(g.Variance, SmallestRelativeVariance * median));
+            return (double.PositiveInfinity, _ => mean);
         }
 
         double priorDf = 2 * StatisticsHelper.TrigammaInverse(excess);

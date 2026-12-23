@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 
 /// <summary>
 /// Fuzz tests for the Comparative-Genomics area — Reversal Distance
-/// (COMPGEN-REVERSAL-001), the unsigned breakpoint lower bound
+/// (COMPGEN-REVERSAL-001), the exact unsigned reversal distance
 /// <see cref="ComparativeGenomics.CalculateReversalDistance"/>.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// Fuzzing feeds degenerate, boundary and out-of-domain inputs to a unit and
 /// asserts the code NEVER fails in an undisciplined way: no hang or infinite loop
-/// (the O(n) breakpoint scan must always terminate), no state corruption, no
+/// (the budgeted search must always terminate), no state corruption, no
 /// nonsense output (a negative distance, a value above the documented maximum, a
 /// non-zero distance for the identity), and no *unhandled* runtime exception
 /// (IndexOutOfRange on a singleton/empty permutation, off-by-one in the adjacency
@@ -22,20 +22,16 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// — docs/ADVANCED_TESTING_CHECKLIST.md §8 "Fuzzing".
 ///
 /// ───────────────────────────────────────────────────────────────────────────
-/// Unit: COMPGEN-REVERSAL-001 — Reversal Distance (Breakpoint Lower Bound)
+/// Unit: COMPGEN-REVERSAL-001 — Reversal Distance
 /// Checklist: docs/checklists/03_FUZZING.md, row 138.
 /// Algorithm doc: docs/algorithms/Comparative_Genomics/Reversal_Distance.md
 /// Fuzz strategy exercised for THIS unit:
 ///   • BE = Boundary Exploitation — the degenerate boundaries called out in the
 ///          checklist row:
 ///          – IDENTITY PERMUTATION (perm1 == perm2, or any order vs itself → the
-///            identity is the unique permutation with 0 breakpoints, so the
 ///            distance is 0 — the canonical no-op — §2.4 INV-01, §6.1).
 ///          – FULL REVERSAL (the completely reversed order [n..1] → [1..n]): the
-///            extended unsigned permutation has exactly b = 2 breakpoints (the two
-///            sentinel flanks; every internal pair is consecutive), so the
-///            documented distance is ⌈2/2⌉ = 1, INDEPENDENT of n — §6.1 row
-///            "fully reversed [4,3,2,1] → [1,2,3,4] ⇒ 1".
+///            distance is 1, INDEPENDENT of n.
 ///          – SINGLETON (a length-1 permutation, and the empty permutation):
 ///            n ≤ 1 has no internal adjacency ⇒ 0, with NO IndexOutOfRange /
 ///            DivideByZero — §3.3, §6.1 "empty / single element ⇒ 0".
@@ -45,30 +41,16 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// Scope relative to COMPGEN-REARR-001 (row 137)
 /// ───────────────────────────────────────────────────────────────────────────
-/// Row 137 covers the breakpoint-model rearrangement *detector*
-/// (DetectRearrangements / ClassifyRearrangement) — it COUNTS and classifies
-/// disrupted signed adjacencies of two gene lists. THIS row is the reversal
-/// *distance* METRIC over two integer permutations: the unsigned breakpoint lower
-/// bound ⌈b/2⌉ on the minimum number of reversals (§2.5). The breakpoint count is
-/// only a lower bound on the reversal distance (d ≥ b/2 — §2.2), so the two units
-/// measure different quantities; this file is scoped to CalculateReversalDistance.
+/// Row 137 covers the rearrangement *detector* (breakpoint model). THIS row is the
+/// reversal distance: the minimum number of reversals between two linear gene orders.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// The contract under test (Reversal_Distance.md)
 /// ───────────────────────────────────────────────────────────────────────────
-/// Inputs are UNSIGNED permutations of the same marker set. permutation2 is
-/// relabelled to the identity 0..n−1 and permutation1 to its relative permutation;
-/// the extended permutation is (−1, relative…, n). A consecutive pair is a
-/// BREAKPOINT iff its two values are not consecutive integers (|Δ| ≠ 1), counting
-/// the left flank (relative[0] ≠ 0) and right flank (relative[n−1] ≠ n−1) (§2.2,
-/// §4.1). The result is ⌈b/2⌉ = (b + 1) / 2 (§2.2, §4.1 step 4). Invariants:
-///   INV-01 d(π,π) = 0 (identity is the unique 0-breakpoint permutation);
-///   INV-02 result ≥ 0;
-///   INV-03 d(α,β) = d(β,α) (symmetric);
-///   INV-04 result = ⌈b/2⌉ over the extended relative permutation;
-///   INV-05 result is a LOWER BOUND on the true reversal distance (§2.4).
-/// b lies in [0, n+1] (n+1 extended pairs), so the result lies in [0, ⌈(n+1)/2⌉].
-/// Unequal-length inputs ⇒ ArgumentException; empty/single ⇒ 0 (§3.3, §6.1).
+///   INV-01 d(π,π) = 0;  INV-02 result ≥ 0;  INV-03 d(α,β) = d(β,α);
+///   INV-04 unsigned d ≤ n − 1, the reversal diameter (Bafna &amp; Pevzner 1996);
+///   INV-05 d ≥ ⌈b/2⌉, b = breakpoints of the extended relative permutation.
+/// Unequal-length inputs ⇒ ArgumentException; empty/single ⇒ 0.
 ///   ComparativeGenomics.CalculateReversalDistance(
 ///       IReadOnlyList&lt;int&gt; permutation1, IReadOnlyList&lt;int&gt; permutation2) → int
 /// </summary>
@@ -87,28 +69,21 @@ public class ComparativeReversalFuzzTests
         => Enumerable.Range(1, n).ToArray();
 
     /// <summary>
-    /// Asserts a distance is well-formed per the documented contract:
-    /// non-negative (INV-02), within the documented ceiling ⌈(n+1)/2⌉ (b ∈ [0, n+1],
-    /// result = ⌈b/2⌉ — INV-04), and equal to 0 iff the two orders are identical
-    /// (the identity is the unique 0-breakpoint permutation — INV-01).
+    /// Asserts a distance is well-formed per the documented contract: non-negative, at least the
+    /// breakpoint bound, at most the unsigned reversal diameter n − 1 (Bafna &amp; Pevzner 1996), and 0 only
+    /// for identical orders.
     /// </summary>
     private static void AssertWellFormed(int distance, int[] perm1, int[] perm2)
     {
         int n = perm1.Length;
-        distance.Should().BeGreaterThanOrEqualTo(0, "INV-02: ⌈b/2⌉ with b ≥ 0 is non-negative");
+        distance.Should().BeGreaterThanOrEqualTo(
+            ComparativeGenomics.CalculateReversalDistanceLowerBound(perm1, perm2), "INV-05");
+        distance.Should().BeLessThanOrEqualTo(Math.Max(0, n - 1), $"INV-04: diameter for n={n}");
 
-        // The extended permutation of n markers has n+1 internal pairs ⇒ b ∈ [0, n+1],
-        // and result = ⌈b/2⌉, so the maximum possible distance is ⌈(n+1)/2⌉.
-        int max = n <= 1 ? 0 : (n + 1 + 1) / 2;
-        distance.Should().BeLessThanOrEqualTo(max,
-            $"INV-04: ⌈b/2⌉ cannot exceed ⌈(n+1)/2⌉ for n={n} markers");
-
-        bool identical = perm1.SequenceEqual(perm2);
-        if (identical)
-            distance.Should().Be(0, "INV-01: identical orders have 0 breakpoints ⇒ distance 0");
-        else if (n >= 2)
-            distance.Should().BeGreaterThan(0,
-                "a non-identity permutation of ≥2 markers has ≥1 breakpoint ⇒ distance ≥ 1");
+        if (perm1.SequenceEqual(perm2))
+            distance.Should().Be(0, "INV-01");
+        else
+            distance.Should().BeGreaterThan(0, "different orders need at least one reversal");
     }
 
     #endregion
@@ -164,7 +139,7 @@ public class ComparativeReversalFuzzTests
 
     // The documented edge-case row: fully reversed [n..1] → [1..n] has exactly b = 2 breakpoints
     // (the two sentinel flanks; every internal pair (k+1,k) is consecutive |Δ|=1), so the distance
-    // is ⌈2/2⌉ = 1 for EVERY n ≥ 2 — a single reversal sorts the whole block (§6.1, §2.2).
+    // is 1 for EVERY n ≥ 2 — a single reversal sorts the whole block.
     [Test]
     public void CalculateReversalDistance_FullReversal_AlwaysOne()
     {
@@ -177,7 +152,7 @@ public class ComparativeReversalFuzzTests
             int backward = ComparativeGenomics.CalculateReversalDistance(sorted, reversed);
 
             forward.Should().Be(1,
-                $"a full reversal has b=2 ⇒ ⌈2/2⌉=1, independent of n (n={n}) — §6.1");
+                $"one reversal sorts a full reversal (n={n})");
             backward.Should().Be(1, $"INV-03: reversal distance is symmetric (n={n})");
             AssertWellFormed(forward, reversed, sorted);
             AssertWellFormed(backward, sorted, reversed);
@@ -191,7 +166,7 @@ public class ComparativeReversalFuzzTests
         int d = ComparativeGenomics.CalculateReversalDistance(
             new[] { 4, 3, 2, 1 }, new[] { 1, 2, 3, 4 });
 
-        d.Should().Be(1, "doc §6.1: fully reversed [4,3,2,1] → [1,2,3,4] ⇒ ⌈2/2⌉ = 1");
+        d.Should().Be(1, "fully reversed [4,3,2,1] → [1,2,3,4] needs one reversal");
     }
 
     #endregion
@@ -257,38 +232,35 @@ public class ComparativeReversalFuzzTests
 
     #region Positive sanity & metric correctness (the documented breakpoint contract)
 
-    // The doc's worked example (§7.1): [2,3,1,6,5,4] → [1..6] has b=4 ⇒ ⌈4/2⌉ = 2.
-    // A POSITIVE sanity check that the metric computes a real breakpoint count, not merely 0/1.
+    // The doc's worked example: [2,3,1,6,5,4] → [1..6] has b=4 (bound 2) but needs 3 reversals
+    // (GRIMM 2.01 -L -u and breadth-first search).
     [Test]
-    public void CalculateReversalDistance_DocWorkedExample_ReturnsTwo()
+    public void CalculateReversalDistance_DocWorkedExample_ReturnsThree()
     {
         int d = ComparativeGenomics.CalculateReversalDistance(
             new[] { 2, 3, 1, 6, 5, 4 }, new[] { 1, 2, 3, 4, 5, 6 });
 
-        d.Should().Be(2,
-            "doc §7.1: relative [1,2,0,5,4,3] has b=4 ⇒ ⌈4/2⌉ = 2");
+        d.Should().Be(3, "two reversals cannot sort this order although b/2 = 2");
     }
 
-    // Hand-derived small case: [1,3,2] → [1,2,3]. Relative = [0,2,1]; extended (−1,0,2,1,3):
-    // (−1,0)|Δ|=1, (0,2)|Δ|=2 ✔, (2,1)|Δ|=1, (1,3)|Δ|=2 ✔ ⇒ b=2 ⇒ ⌈2/2⌉ = 1 (one adjacent swap).
+    // [1,3,2] → [1,2,3]: one reversal of the last two markers.
     [Test]
     public void CalculateReversalDistance_SingleAdjacentTransposition_ReturnsOne()
     {
         int d = ComparativeGenomics.CalculateReversalDistance(
             new[] { 1, 3, 2 }, new[] { 1, 2, 3 });
 
-        d.Should().Be(1, "[1,3,2] has b=2 ⇒ ⌈2/2⌉ = 1");
+        d.Should().Be(1, "reversing [3,2] sorts it");
     }
 
-    // Hand-derived: [3,1,2] → [1,2,3]. Relative = [2,0,1]; extended (−1,2,0,1,3):
-    // (−1,2)✔, (2,0)✔, (0,1)|Δ|=1, (1,3)✔ ⇒ b=3 ⇒ ⌈3/2⌉ = 2. The odd-breakpoint rounding boundary.
+    // [3,1,2] → [1,2,3] has b=3, so one reversal is not enough; two are.
     [Test]
-    public void CalculateReversalDistance_OddBreakpointCount_RoundsUp()
+    public void CalculateReversalDistance_ThreeBreakpoints_NeedsTwoReversals()
     {
         int d = ComparativeGenomics.CalculateReversalDistance(
             new[] { 3, 1, 2 }, new[] { 1, 2, 3 });
 
-        d.Should().Be(2, "[3,1,2] has b=3 ⇒ ⌈3/2⌉ = 2 (rounds up)");
+        d.Should().Be(2);
     }
 
     // Symmetry (INV-03): d(α,β) = d(β,α) for an arbitrary hand-picked pair.
@@ -319,7 +291,7 @@ public class ComparativeReversalFuzzTests
         int scramble = ComparativeGenomics.CalculateReversalDistance(scrambled, sorted);
 
         identity.Should().Be(0, "identity ⇒ 0 (INV-01)");
-        fullReversal.Should().Be(1, "full reversal ⇒ ⌈2/2⌉ = 1 (§6.1)");
+        fullReversal.Should().Be(1, "one reversal");
         scramble.Should().BeGreaterThan(fullReversal,
             "a maximally broken order has more breakpoints than a single full reversal");
     }
@@ -329,7 +301,7 @@ public class ComparativeReversalFuzzTests
     #region Robustness — randomized permutations always well-formed (no hang, no crash)
 
     // Random permutations of varying size: the result must ALWAYS be well-formed (non-negative,
-    // ≤ ⌈(n+1)/2⌉, 0 iff identity), regardless of the random order, with no hang (O(n) scan).
+    // ≤ n − 1, ≥ the breakpoint bound, 0 iff identity), regardless of the random order, with no hang.
     [Test]
     [CancelAfter(30000)]
     public void CalculateReversalDistance_RandomPermutations_AlwaysWellFormed()

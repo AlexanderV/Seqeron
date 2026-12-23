@@ -166,9 +166,12 @@ public static partial class ChromosomeAnalyzer
     /// <para>Sex chromosomes are assessed together by their total number, because that is how sex-chromosome aneuploidies
     /// are named: 45,X is a monosomy; 47,XXX, 47,XXY and 47,XYY are trisomies; 48,XXYY a tetrasomy; 49,XXXXY a pentasomy;
     /// 46,XX and 46,XY are euploid. The label is "Trisomy chrX" when all copies are one chromosome, otherwise
-    /// "Trisomy sex chromosomes (chrX, chrX, chrY)". The composition is not judged (two Y chromosomes count as two).
-    /// When the input has no sex chromosome and <paramref name="expectedSexChromosomeCount"/> is null, sex chromosomes are
-    /// not assessed.</para>
+    /// "Trisomy sex chromosomes (chrX, chrX, chrY)". When the input has no sex chromosome and
+    /// <paramref name="expectedSexChromosomeCount"/> is null, sex chromosomes are not assessed.</para>
+    /// <para>The composition is assessed where the total cannot show the defect: a complement with Y but no X, such as 46,YY,
+    /// adds "Nullisomy chrX", because every euploid complement of two or more sets has the X of the egg (46,YY
+    /// embryos "are presumed to be non-viable", PMC9784364). The same holds for W without Z. Only chromosomes
+    /// named X, Y, Z or W, with or without "chr", are assessed this way; a haploid set may hold Y alone.</para>
     /// <para>Deviations are relative to the ploidy level the caller declares (as ISCN counts are written relative to a
     /// stated level, e.g. <c>81&lt;3n&gt;</c>): a complete triploid set analysed with ploidy 2 reports every chromosome as
     /// trisomic; pass 3 to analyse it as euploid 3n.</para>
@@ -239,6 +242,12 @@ public static partial class ChromosomeAnalyzer
             abnormalities.Add($"{GetAneuploidyTerm(sexChroms.Count)} {DescribeSexChromosomes(sexChroms)}");
         }
 
+        if (expectedPloidyLevel >= 2)
+        {
+            abnormalities.AddRange(MissingObligateSexChromosomes(sexChroms)
+                .Select(name => $"{GetAneuploidyTerm(0)} {name}"));
+        }
+
         return new Karyotype(
             chromList.Count,
             autosomes.Count,
@@ -260,6 +269,22 @@ public static partial class ChromosomeAnalyzer
         return baseNames[0] == baseNames[^1]
             ? baseNames[0]
             : $"sex chromosomes ({string.Join(", ", baseNames)})";
+    }
+
+    /// <summary>"chrX" for a complement with chrY but without chrX, "Z" for one with W but without Z.</summary>
+    private static IEnumerable<string> MissingObligateSexChromosomes(IReadOnlyList<string> names)
+    {
+        var baseNames = names.Select(GetChromosomeBaseName).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var (hemizygous, obligate) in new[] { ("Y", "X"), ("W", "Z") })
+        {
+            string? present = baseNames.Find(name => IsChromosome(name, hemizygous));
+            if (present is not null && !baseNames.Exists(name => IsChromosome(name, obligate)))
+                yield return present[..^1] + (char.IsLower(present[^1]) ? obligate.ToLowerInvariant() : obligate);
+        }
+
+        static bool IsChromosome(string name, string symbol) =>
+            name.Equals(symbol, StringComparison.OrdinalIgnoreCase)
+            || name.Equals("chr" + symbol, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -365,7 +390,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Ploidy (mean copy number) and integer copy numbers from an uncalibrated depth profile: the sum-of-squares method of
-    /// Ginkgo (Garvin et al. 2015, Nat Methods 12:1058; <c>scripts/process.R</c>, "Determine Copy Number (SoS Method)").
+    /// Ginkgo (Garvin et al. 2015, Nat Methods 12:1058; <c>scripts/process.R</c>, "Determine Copy Number (SoS Method)"; BSD, see Resources/ChromosomeAnalyzer.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// The profile is divided by its mean and multiplied by every candidate of the grid minPloidy, minPloidy + step, …,
@@ -444,7 +469,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Analyzes telomeric repeat tracts at both chromosome ends using the maximal-scoring-segment
-    /// scan of <c>seqtk telo</c> (H. Li, seqtk 1.5-r133, <c>stk_telo</c>; github.com/lh3/seqtk).
+    /// scan of <c>seqtk telo</c> (H. Li, seqtk 1.5-r133, <c>stk_telo</c>; github.com/lh3/seqtk; MIT, see Resources/ChromosomeAnalyzer.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// <para>Algorithm (faithful port of <c>stk_telo</c>): every rotation of the motif is a hit k-mer
@@ -680,10 +705,15 @@ public static partial class ChromosomeAnalyzer
     /// <paramref name="purity"/> and x = the copies in the normal cells. The baseline is one depth for all chromosomes, so
     /// r is the same for sex chromosomes: a single X reads as 1. The cap <paramref name="maxCopyNumber"/> is not part of
     /// CNVkit.</para>
-    /// <para>Bins are called independently. Depths are used as given: correct GC/mappability bias and leave out positions
-    /// in assembly gaps beforehand, because zero depth is called as copy number 0. A bin or chromosome without
-    /// observations gives no state. <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score,
-    /// not a probability.</para>
+    /// <para>GC correction (<paramref name="binGcContent"/> given): the bins of all chromosomes together are fitted by
+    /// LOWESS (<see cref="StatisticsHelper.Lowess"/>) as ln(depth) against GC fraction, and every depth is divided by the
+    /// fitted one: <c>lowess.gc</c> of Baslan et al. 2012 (Nat Protoc 7:1024), also used by Ginkgo. The result is multiplied by
+    /// the median depth of the fitted bins (Yoon et al. 2009, r·m/m_GC), so <paramref name="medianDepth"/> keeps its scale.
+    /// Bins of zero depth are not fitted and stay zero. Give the whole genome: a chromosome alone, or a few bins, lets the
+    /// curve follow the copy number itself.</para>
+    /// <para>Bins are called independently. Mappability bias is not corrected; leave out positions in assembly gaps
+    /// beforehand, because zero depth is called as copy number 0. A bin or chromosome without observations gives no state.
+    /// <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score, not a probability.</para>
     /// </remarks>
     /// <param name="depthData">Depth observations; position ≥ 0, depth finite and ≥ 0. Empty → no states.</param>
     /// <param name="medianDepth">Depth at which a chromosome has <paramref name="ploidy"/> copies, usually the median depth
@@ -695,12 +725,18 @@ public static partial class ChromosomeAnalyzer
     /// <param name="expectedCopyNumbers">Copies in the normal cells for chromosomes that differ from
     /// <paramref name="ploidy"/>, e.g. chrX = 1 and chrY = 1 for a male. Used only when <paramref name="purity"/> &lt; 1.</param>
     /// <param name="maxCopyNumber">Largest reported copy number (≥ 1); a call at this value means "at least".</param>
+    /// <param name="binGcContent">GC fraction (0-1) of every bin of every chromosome, from <see cref="CalculateBinGcContent"/>
+    /// with the same bin width; NaN for a bin without bases, whose depth is left as it is. Null (default) = no
+    /// correction.</param>
+    /// <param name="gcSpan">Share of the bins used in each local fit, in (0, 1]. The published 0.05 is meant for thousands of
+    /// bins; it must cover at least 10.</param>
     /// <returns>One state per occupied bin, in position order within each chromosome.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range, or <paramref name="medianDepth"/> is NaN
     /// or infinite.</exception>
     /// <exception cref="ArgumentException">A depth is NaN, infinite or negative, a position is negative, or an expected
-    /// copy number is negative.</exception>
+    /// copy number is negative. Or, with GC correction, an occupied bin has no GC fraction, a fraction is outside [0, 1], or
+    /// <paramref name="gcSpan"/> covers fewer than 10 bins.</exception>
     public static IEnumerable<CopyNumberState> DetectAneuploidy(
         IEnumerable<(string Chromosome, int Position, double Depth)> depthData,
         double medianDepth,
@@ -708,7 +744,9 @@ public static partial class ChromosomeAnalyzer
         int ploidy = 2,
         double purity = 1.0,
         IReadOnlyDictionary<string, int>? expectedCopyNumbers = null,
-        int maxCopyNumber = 10)
+        int maxCopyNumber = 10,
+        IReadOnlyDictionary<string, IReadOnlyList<double>>? binGcContent = null,
+        double gcSpan = 0.05)
     {
         ArgumentNullException.ThrowIfNull(depthData);
         if (!double.IsFinite(medianDepth))
@@ -718,6 +756,8 @@ public static partial class ChromosomeAnalyzer
         CopyNumberMath.ValidatePurity(purity);
         ValidateExpectedCopyNumbers(expectedCopyNumbers);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCopyNumber, 1);
+        if (!(gcSpan > 0 && gcSpan <= 1))
+            throw new ArgumentOutOfRangeException(nameof(gcSpan), gcSpan, "The span must be in (0, 1].");
 
         var data = depthData.ToList();
         foreach (var (chromosome, position, depth) in data)
@@ -728,13 +768,94 @@ public static partial class ChromosomeAnalyzer
                     nameof(depthData));
         }
 
-        return medianDepth <= 0
-            ? []
-            : CallBins(data, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber);
+        if (medianDepth <= 0)
+            return [];
+
+        var bins = data
+            .GroupBy(d => d.Chromosome)
+            .SelectMany(chromosome => chromosome
+                .GroupBy(d => d.Position / binSize)
+                .OrderBy(bin => bin.Key)
+                .Select(bin => new DepthBin(chromosome.Key, bin.Key, bin.Average(d => d.Depth))))
+            .ToList();
+        if (binGcContent is not null)
+            bins = CorrectGcBias(bins, binGcContent, gcSpan);
+
+        return CallBins(bins, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber);
+    }
+
+    /// <summary>Mean depth of bin number <paramref name="Index"/> of a chromosome.</summary>
+    private readonly record struct DepthBin(string Chromosome, int Index, double Depth);
+
+    /// <summary>
+    /// GC fraction (G+C among A, C, G, T/U) of consecutive bins of a chromosome, for the GC correction of
+    /// <see cref="DetectAneuploidy"/>.
+    /// </summary>
+    /// <param name="sequence">Chromosome sequence (case-insensitive).</param>
+    /// <param name="binSize">Bin width in bp (≥ 1), the same as for <see cref="DetectAneuploidy"/>.</param>
+    /// <returns>One value per bin, the last bin possibly shorter; NaN for a bin without A, C, G, T or U.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="binSize"/> &lt; 1.</exception>
+    public static IReadOnlyList<double> CalculateBinGcContent(string sequence, int binSize = 1000000)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentOutOfRangeException.ThrowIfLessThan(binSize, 1);
+
+        var fractions = new List<double>();
+        for (long start = 0; start < sequence.Length; start += binSize)
+        {
+            var bin = sequence.AsSpan((int)start, (int)Math.Min(binSize, sequence.Length - start));
+            var (gc, valid) = bin.CountGcAndValidNucleotides();
+            fractions.Add(valid > 0 ? gc / (double)valid : double.NaN);
+        }
+
+        return fractions;
+    }
+
+    private const int MinBinsPerGcFit = 10;
+
+    private static List<DepthBin> CorrectGcBias(
+        List<DepthBin> bins, IReadOnlyDictionary<string, IReadOnlyList<double>> binGcContent, double gcSpan)
+    {
+        var gc = bins.Select(b => GcOf(b, binGcContent)).ToArray();
+        int[] fitted = Enumerable.Range(0, bins.Count)
+            .Where(i => bins[i].Depth > 0 && !double.IsNaN(gc[i]))
+            .OrderBy(i => gc[i])
+            .ToArray();
+        if (fitted.Length == 0)
+            return bins;
+        if (gcSpan * fitted.Length < MinBinsPerGcFit)
+            throw new ArgumentException(
+                $"A span of {gcSpan} covers fewer than {MinBinsPerGcFit} of the {fitted.Length} bins with depth; the correction would remove copy-number changes. Use smaller bins or a larger span.",
+                nameof(gcSpan));
+
+        double[] curve = StatisticsHelper.Lowess(
+            fitted.Select(i => gc[i]).ToArray(), fitted.Select(i => Math.Log(bins[i].Depth)).ToArray(), gcSpan);
+        double scale = StatisticsHelper.Median(fitted.Select(i => bins[i].Depth).ToArray());
+
+        var corrected = new List<DepthBin>(bins);
+        for (int k = 0; k < fitted.Length; k++)
+        {
+            var bin = bins[fitted[k]];
+            corrected[fitted[k]] = bin with { Depth = bin.Depth / Math.Exp(curve[k]) * scale };
+        }
+
+        return corrected;
+    }
+
+    private static double GcOf(DepthBin bin, IReadOnlyDictionary<string, IReadOnlyList<double>> binGcContent)
+    {
+        if (!binGcContent.TryGetValue(bin.Chromosome, out var fractions) || bin.Index >= fractions.Count)
+            throw new ArgumentException($"There is no GC fraction for bin {bin.Index} of {bin.Chromosome}.", nameof(binGcContent));
+
+        double gc = fractions[bin.Index];
+        return double.IsNaN(gc) || gc is >= 0 and <= 1
+            ? gc
+            : throw new ArgumentException($"The GC fraction {gc} of bin {bin.Index} of {bin.Chromosome} is outside [0, 1].", nameof(binGcContent));
     }
 
     private static IEnumerable<CopyNumberState> CallBins(
-        List<(string Chromosome, int Position, double Depth)> data,
+        List<DepthBin> bins,
         double medianDepth,
         int binSize,
         int ploidy,
@@ -742,29 +863,25 @@ public static partial class ChromosomeAnalyzer
         IReadOnlyDictionary<string, int>? expectedCopyNumbers,
         int maxCopyNumber)
     {
-        foreach (var chromGroup in data.GroupBy(d => d.Chromosome))
+        foreach (var (chromosome, index, depth) in bins)
         {
-            int normalCopies = ExpectedCopies(chromGroup.Key, ploidy, expectedCopyNumbers);
+            int normalCopies = ExpectedCopies(chromosome, ploidy, expectedCopyNumbers);
+            double logRatio = Math.Log2(depth / medianDepth);
 
-            foreach (var bin in chromGroup.GroupBy(d => d.Position / binSize).OrderBy(g => g.Key))
-            {
-                double logRatio = Math.Log2(bin.Average(d => d.Depth) / medianDepth);
+            double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
+            int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
 
-                double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
-                int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
+            double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
+            double observedRatio = Math.Pow(2, logRatio);
+            double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
 
-                double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
-                double observedRatio = Math.Pow(2, logRatio);
-                double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
-
-                yield return new CopyNumberState(
-                    chromGroup.Key,
-                    bin.Key * binSize,
-                    (int)Math.Min((bin.Key + 1L) * binSize - 1, int.MaxValue),
-                    copyNumber,
-                    logRatio,
-                    confidence);
-            }
+            yield return new CopyNumberState(
+                chromosome,
+                index * binSize,
+                (int)Math.Min((index + 1L) * binSize - 1, int.MaxValue),
+                copyNumber,
+                logRatio,
+                confidence);
         }
     }
 

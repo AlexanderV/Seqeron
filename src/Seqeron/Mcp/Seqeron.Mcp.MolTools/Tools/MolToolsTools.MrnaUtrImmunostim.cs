@@ -110,7 +110,11 @@ public partial class MolToolsTools
         if (double.IsNaN(modified_uridine_fraction) || modified_uridine_fraction < 0.0 || modified_uridine_fraction > 1.0)
             throw new System.ArgumentException("modified_uridine_fraction must be within [0, 1].", nameof(modified_uridine_fraction));
 
-        ImmunostimReport r = MrnaImmunostim.Analyze(transcript, new ImmunostimOptions(modified_uridine_fraction, is_capped));
+        return ToImmunostimResult(MrnaImmunostim.Analyze(transcript, new ImmunostimOptions(modified_uridine_fraction, is_capped)));
+    }
+
+    private static ImmunostimProfileResult ToImmunostimResult(ImmunostimReport r)
+    {
         return new ImmunostimProfileResult(
             r.Motifs.Select(m => new ImmunostimMotifDto(m.Motif, m.Source, m.Start, m.Length)).ToList(),
             new UridineProfileDto(r.Uridines.Length, r.Uridines.Uridines, r.Uridines.UridineFraction, r.Uridines.UnmodifiedUridines, r.Uridines.GuFraction, r.Uridines.Tlr78SsRnaChannelActive),

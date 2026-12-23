@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "annotate_higher_order_repeats",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.AnnotateHigherOrderRepeats",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101",
+  "description": "Find every higher-order repeat (HOR) of an alpha-satellite array, best score first, including HORs with tandem repeats inside the unit and minor HORs (hierarchical tandem repeat mining, Gao et al. 2023). Near-identical monomers share a type number.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "typeSimilarityPercent": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Similarity above which monomers are linked to one type (default: chosen from the data).",
+        "minimum": 50,
+        "exclusiveMaximum": 100
+      },
+      "maxUnitMonomers": {
+        "type": "integer",
+        "default": 40,
+        "description": "Longest unit in monomers, nested repeats counted once (default 40).",
+        "minimum": 1
+      },
+      "reference": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "boxType": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "family": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": "Unknown"
+            }
+          },
+          "required": [
+            "name",
+            "sequence",
+            "boxType"
+          ]
+        },
+        "default": null,
+        "description": "{ name, sequence, boxType, family }: reference monomers instead of the 37 bundled human ones. boxType is A, B or None; family (default Unknown) is Sf1 ... Sf17, Sf01, Sf02.",
+        "minItems": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "monomers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "isReverseStrand": {
+              "type": "boolean"
+            },
+            "reference": {
+              "type": "string"
+            },
+            "boxType": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "isReverseStrand",
+            "reference",
+            "boxType",
+            "family",
+            "identity"
+          ]
+        },
+        "description": "{ start, end, isReverseStrand, reference, boxType, family, identity }: monomer (0-based, end exclusive), closest reference consensus and percent identity to it."
+      },
+      "monomerTypes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Type of every monomer."
+      },
+      "typeSimilarityPercent": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Threshold used; \"NaN\" when the sequence has no monomers."
+      },
+      "repeats": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "unit": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "repeatCount": {
+              "type": "integer"
+            },
+            "coverage": {
+              "type": "number"
+            },
+            "score": {
+              "type": "number"
+            },
+            "regions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "firstMonomer": {
+                    "type": "integer"
+                  },
+                  "monomerCount": {
+                    "type": "integer"
+                  },
+                  "repeatCount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "firstMonomer",
+                  "monomerCount",
+                  "repeatCount"
+                ]
+              }
+            },
+            "canonicalUnit": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "isCascading": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "unit",
+            "repeatCount",
+            "coverage",
+            "score",
+            "regions",
+            "canonicalUnit",
+            "isCascading"
+          ]
+        },
+        "description": "{ unit, repeatCount, coverage, score, regions, canonicalUnit, isCascading }, best score first. unit: types of the unit, a repeat inside it written once; coverage: fraction of the monomers in the HOR; score: coverage reduced by nested repeats (eq. 2-4); regions: { firstMonomer, monomerCount, repeatCount }; canonicalUnit: the most frequent copy in full; isCascading: a type recurs in it."
+      }
+    },
+    "required": [
+      "monomers",
+      "monomerTypes",
+      "typeSimilarityPercent",
+      "repeats"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "typeSimilarityPercent or maxUnitMonomers out of range"
+    },
+    {
+      "code": 1003,
+      "message": "Reference is empty, or a box type or family is unknown"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three units of three 20-bp monomers",
+      "input": {
+        "sequence": "GATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTGTGACCGTAAGTCTCGGATTCGATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTGTGACCGTAAGTCTCGGATTCGATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTGTGACCGTAAGTCTCGGATTC",
+        "reference": [
+          {
+            "name": "A",
+            "sequence": "GATTACAGGCATCTTAGCCA",
+            "boxType": "None"
+          },
+          {
+            "name": "B",
+            "sequence": "CCTGAGTTCAAGCGATACTG",
+            "boxType": "None"
+          },
+          {
+            "name": "C",
+            "sequence": "TGACCGTAAGTCTCGGATTC",
+            "boxType": "None"
+          }
+        ]
+      },
+      "output": {
+        "monomers": [
+          {
+            "start": 0,
+            "end": 20,
+            "isReverseStrand": false,
+            "reference": "A",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 20,
+            "end": 40,
+            "isReverseStrand": false,
+            "reference": "B",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 40,
+            "end": 60,
+            "isReverseStrand": false,
+            "reference": "C",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 60,
+            "end": 80,
+            "isReverseStrand": false,
+            "reference": "A",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 80,
+            "end": 100,
+            "isReverseStrand": false,
+            "reference": "B",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 100,
+            "end": 120,
+            "isReverseStrand": false,
+            "reference": "C",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 120,
+            "end": 140,
+            "isReverseStrand": false,
+            "reference": "A",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 140,
+            "end": 160,
+            "isReverseStrand": false,
+            "reference": "B",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 160,
+            "end": 180,
+            "isReverseStrand": false,
+            "reference": "C",
+            "boxType": "None",
+            "family": "Unknown",
+            "identity": 100
+          }
+        ],
+        "monomerTypes": [
+          1,
+          2,
+          3,
+          1,
+          2,
+          3,
+          1,
+          2,
+          3
+        ],
+        "typeSimilarityPercent": 94,
+        "repeats": [
+          {
+            "unit": [
+              1,
+              2,
+              3
+            ],
+            "repeatCount": 3,
+            "coverage": 1,
+            "score": 1,
+            "regions": [
+              {
+                "firstMonomer": 0,
+                "monomerCount": 9,
+                "repeatCount": 3
+              }
+            ],
+            "canonicalUnit": [
+              1,
+              2,
+              3
+            ],
+            "isCascading": false
+          }
+        ]
+      }
+    }
+  ]
+}
