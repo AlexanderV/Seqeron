@@ -45,6 +45,7 @@ public class CountModelToolsTests
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.CalculateSizeFactors(null!));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateSizeFactors([[1, 2], [1]]));
         Assert.Catch<ArgumentException>(() => AnnotationTools.CalculateSizeFactors([[1, -2], [1, 2]]));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateSizeFactors([[1, 2], [1, 2]], "mean"));
     }
 
     [Test]
@@ -53,6 +54,12 @@ public class CountModelToolsTests
         // Sample 2 has twice the depth; the fourth gene is missing in one sample and the third differs.
         var result = AnnotationTools.CalculateSizeFactors([[10, 20, 30, 0, 50], [20, 40, 6000, 7, 100]]);
         Assert.That(result.SizeFactors, Is.EqualTo(new[] { Math.Sqrt(0.5), Math.Sqrt(2) }).Within(1e-12));
+
+        // No gene has reads in every sample.
+        IReadOnlyList<double>[] sparse = [[10, 0, 30], [0, 40, 60], [5, 9, 0]];
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateSizeFactors(sparse));
+        Assert.That(AnnotationTools.CalculateSizeFactors(sparse, "poscounts").SizeFactors,
+            Is.EqualTo(CalculateSizeFactors(sparse, SizeFactorMethod.PositiveCounts)));
     }
 
     [Test]
@@ -210,6 +217,75 @@ public class CountModelToolsTests
         Assert.That(result.PriorScale, Is.EqualTo(expected.PriorScale));
         Assert.That(result.Results.Select(r => (r.GeneId, r.Log2FoldChange, r.PosteriorDeviation, r.FalseSignRate, r.SValue)),
             Is.EqualTo(expected.Genes.Select(r => (r.GeneId, r.Log2FoldChange, r.PosteriorDeviation, r.FalseSignRate, r.SValue))));
+    }
+
+    [TestCase("cauchy", FoldChangePrior.Cauchy)]
+    [TestCase("normal", FoldChangePrior.Normal)]
+    public void CountModelShrinkFoldChanges_OfAContrast_InvokesSuccessfully(string name, FoldChangePrior prior)
+    {
+        string[] groups = "a a a b b b c c".Split(' ');
+        CountModel model = Model(CountModelDesign.Create(CountModelVariable.Factor("group", groups, "a")));
+        var design = new CountModelDesignDto([new("group", groups, "a")]);
+        var result = AnnotationTools.CountModelShrinkFoldChanges(
+            Genes, design, prior: name, contrast: new(Factor: "group", Numerator: "c", Denominator: "b"));
+        Assert.That(result.Results.Select(r => r.Log2FoldChange),
+            Is.EqualTo(model.ShrinkFoldChanges(model.Design.Contrast("group", "c", "b"), prior).Genes.Select(g => g.Log2FoldChange)));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CountModelShrinkFoldChanges(Genes, design), "neither");
+        Assert.Throws<ArgumentException>(
+            () => AnnotationTools.CountModelShrinkFoldChanges(Genes, design, "group_b_vs_a", contrast: new(Coefficient: "group_b_vs_a")), "both");
+    }
+
+    [Test]
+    public void CountModelTools_UseWeightsAndNormalization()
+    {
+        var contrast = new CountModelContrastDto(Coefficient: "condition_b_vs_a");
+        var design = CountModelDesign.Create(CountModelVariable.Factor("batch", Batches), CountModelVariable.Factor("condition", Conditions, "a"));
+        double[] sizes = [1, 1.2, 0.8, 1, 1.1, 0.9, 1, 1.3];
+        double[][] weights = Genes.Select((_, i) => Enumerable.Range(0, 8).Select(j => (i + j) % 5 == 0 ? 0.3 : 1).ToArray()).ToArray();
+        double[][] factors = Genes.Select((_, i) => sizes.Select(s => s * (1 + i % 3 * 0.1)).ToArray()).ToArray();
+
+        void AssertUses(List<GeneCountsInputDto> genes, string method, double[]? sizeFactors, CountNormalization? normalization, double[][]? expectedWeights)
+        {
+            CountModel model = FitCountModel(Genes.Select(g => (g.GeneId, g.Counts)), design, normalization: normalization, observationWeights: expectedWeights);
+            var wald = AnnotationTools.CountModelWaldTest(genes, Design, contrast, sizeFactorMethod: method, sizeFactors: sizeFactors);
+            Assert.That(wald.Results.Select(r => r.PValue), Is.EqualTo(model.WaldTest(design.Contrast("condition_b_vs_a")).Select(r => r.PValue)));
+            var ratio = AnnotationTools.CountModelLikelihoodRatioTest(
+                genes, Design, new([new("batch", Batches)]), sizeFactorMethod: method, sizeFactors: sizeFactors);
+            Assert.That(ratio.Results.Select(r => r.PValue), Is.EqualTo(model.LikelihoodRatioTest(
+                CountModelDesign.Create(CountModelVariable.Factor("batch", Batches))).Select(r => r.PValue)));
+            var shrunken = AnnotationTools.CountModelShrinkFoldChanges(genes, Design, "condition_b_vs_a", sizeFactorMethod: method, sizeFactors: sizeFactors);
+            Assert.That(shrunken.Results.Select(r => r.Log2FoldChange),
+                Is.EqualTo(model.ShrinkFoldChanges("condition_b_vs_a").Genes.Select(g => g.Log2FoldChange)));
+        }
+
+        var withFactors = Genes.Select((g, i) => g with { NormalizationFactors = factors[i] }).ToList();
+        AssertUses(Genes, "poscounts", null, CountNormalization.PositiveCounts, null);
+        AssertUses(Genes, "medianOfRatios", sizes, CountNormalization.FromSizeFactors(sizes), null);
+        AssertUses(withFactors, "medianOfRatios", null, CountNormalization.FromGeneFactors(factors), null);
+        AssertUses(Genes.Select((g, i) => g with { Weights = weights[i] }).ToList(), "medianOfRatios", null, null, weights);
+
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CountModelWaldTest(Genes, Design, contrast, sizeFactorMethod: "tmm"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CountModelWaldTest(withFactors, Design, contrast, sizeFactors: sizes), "two kinds");
+        withFactors[3] = Genes[3];
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CountModelWaldTest(withFactors, Design, contrast), "one gene without factors");
+    }
+
+    [Test]
+    public void DifferentialExpression_NegativeBinomial_UsesSizeFactors()
+    {
+        var data = Genes.Select(g => new DiffExprInputDto(g.GeneId, g.Counts.Take(4).ToList(), g.Counts.Skip(4).ToList())).ToList();
+        double[] sizes = [1, 1.2, 0.8, 1, 1.1, 0.9, 1, 1.3];
+        var input = data.Select(d => (d.GeneId, d.Group1, d.Group2)).ToList();
+        Dictionary<string, double> Expected(CountNormalization normalization) =>
+            FindDifferentiallyExpressedFromCounts(input, normalization: normalization).ToDictionary(r => r.GeneId, r => r.PValue);
+        Dictionary<string, double> Actual(string method, double[]? factors) =>
+            AnnotationTools.DifferentialExpression(data, method: "negative-binomial", sizeFactorMethod: method, sizeFactors: factors)
+                .Results.ToDictionary(r => r.GeneId, r => r.PValue);
+
+        Assert.That(Actual("poscounts", null), Is.EquivalentTo(Expected(CountNormalization.PositiveCounts)));
+        Assert.That(Actual("medianOfRatios", sizes), Is.EquivalentTo(Expected(CountNormalization.FromSizeFactors(sizes))));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(data, sizeFactorMethod: "poscounts"), "welch-t");
+        Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(data, method: "moderated-t", sizeFactors: sizes));
     }
 
     private static readonly List<RankedGeneInputDto> Ranked =

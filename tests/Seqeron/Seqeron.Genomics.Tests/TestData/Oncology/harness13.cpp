@@ -35,7 +35,7 @@ static vector<position_t> retained(transcript_t t, position_t bp, bool down) {
 }
 static void append(string& seq, vector<position_t>& pos, vector<position_t> p, bool forward, const string& genome) {
 	if (!forward) reverse(p.begin(), p.end());
-	for (position_t x : p) { seq += forward ? genome[x] : dna_to_complement(genome[x]); pos.push_back(x); }
+	for (position_t x : p) { char b = forward ? genome[x] : dna_to_complement(genome[x]); seq += b == 'N' ? '?' : b; pos.push_back(x); } // get_fusion_transcript_sequence also ends with this replacement
 }
 static vector<position_t> parse(const string& s, position_t bp) {
 	vector<position_t> p; if (s != ".") { istringstream is(s); string f; while (getline(is, f, ',')) { int a, b; sscanf(f.c_str(), "%d-%d", &a, &b); for (int x = a; x <= b; x++) p.push_back(x); } }
@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
 	long junctionless = 0;
 	ifstream cs(dir + "/cases.tsv"); string line;
 	while (getline(cs, line)) {
-		istringstream is(line); string id, a, b, s5, s3, nt; int p5, p3, d5, d3; is >> id >> a >> b >> p5 >> p3 >> d5 >> d3 >> s5 >> s3 >> nt; if (nt == ".") nt = "";
+		istringstream is(line); string id, a, b, s5, s3, nt; int p5, p3, d5, d3; is >> id >> a >> b >> p5 >> p3 >> d5 >> d3 >> s5 >> s3 >> nt; if (nt == ".") nt = ""; replace(nt.begin(), nt.end(), 'N', '?');
 		gene_t g5 = gene_names.at(a), g3 = gene_names.at(b);
 		bool sense5 = (g5->strand == FORWARD) == (bool) d5, sense3 = (g3->strand == FORWARD) != (bool) d3;
 		strand_t strand5 = sense5 ? g5->strand : complement_strand(g5->strand), strand3 = sense3 ? g3->strand : complement_strand(g3->strand);

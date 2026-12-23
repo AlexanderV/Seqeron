@@ -3,8 +3,6 @@
 // files. Data: TestData/Oncology/arriba_pipeline_oracle.txt.gz (harness18.cpp, run18.sh, select18.py next to it), read by ArribaPipelineOracle.cs. The table of the contig patterns is printed by the same harness.
 // TestSpec: tests/TestSpecs/ONCO-FUSION-001.md   Evidence: docs/Evidence/ONCO-FUSION-001-Evidence.md
 
-using System.Globalization;
-using System.IO.Compression;
 using Seqeron.Genomics.IO;
 using Seqeron.Genomics.Oncology;
 using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
@@ -16,30 +14,26 @@ public class OncologyAnalyzer_ArribaPipeline_Tests
 {
     // ------------------------------------------------------------------------------------------------ the executed original
 
-    private static readonly Lazy<string[]> OracleLines = new(() =>
-    {
-        using Stream raw = typeof(OncologyAnalyzer_ArribaPipeline_Tests).Assembly.GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Oncology.arriba_pipeline_oracle.txt.gz")!;
-        using var reader = new StreamReader(new GZipStream(raw, CompressionMode.Decompress));
-        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-    });
+    private static readonly Lazy<string[]> OracleLines = new(() => ArribaPipelineOracle.Resource("arriba_pipeline_oracle.txt.gz"));
 
-    private static readonly Lazy<List<ArribaFindFusionsOracle.CaseResult>> OracleCases = new(() => ArribaPipelineOracle.Replay(OracleLines.Value).ToList());
+    private static List<ArribaFindFusionsOracle.CaseResult> OracleCases => ArribaPipelineOracle.StoredCases.Value.Pipeline;
 
     /// <summary>
     /// Only the command line, the genome and the lines of the input files are read from the oracle. Compared are, after reading, the counts of mapped and viral reads, names, coverage track and every alignment of the
-    /// chimeric fragments; at the end the count of every stage, strandedness, fragment length, dummy genes, the filter of every fragment, and all fields and read lists of every event in the order of fusions_t.
+    /// chimeric fragments; at the end the count of every stage, strandedness, fragment length, dummy genes, the filter of every fragment, and all fields and read lists of every event in the order of fusions_t;
+    /// and the lines of both output files (arriba_output_oracle.txt.gz).
     /// </summary>
     [Test]
     public void FromSamRecordsToTheLastFilter_EqualsArriba()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(OracleCases.Value.SelectMany(c => c.Differences).Take(20), Is.Empty);
-            Assert.That(OracleCases.Value, Has.Count.EqualTo(30));
-            Assert.That(OracleCases.Value.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
+            Assert.That(OracleCases.SelectMany(c => c.Differences).Take(20), Is.Empty);
+            Assert.That(OracleCases, Has.Count.EqualTo(30));
+            Assert.That(OracleCases.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
             {
-                ["COV"] = 598, ["DUMMY"] = 922, ["ERROR"] = 46, ["FRAG"] = 69318, ["FRAGS"] = 4, ["FUS"] = 42147, ["LENGTH"] = 29, ["LIST"] = 33823, ["MAPPED"] = 27, ["NAMES"] = 468,
-                ["PAR"] = 162, ["READS"] = 27, ["RESULT"] = 54, ["STAGE"] = 2012, ["STRANDED"] = 25, ["VIRAL"] = 234, ["WARNINGS"] = 54
+                ["COV"] = 598, ["DROW"] = 1469, ["DUMMY"] = 922, ["ERROR"] = 46, ["FRAG"] = 69318, ["FRAGS"] = 4, ["FUS"] = 42147, ["LENGTH"] = 29, ["LIST"] = 33823, ["MAPPED"] = 27, ["NAMES"] = 468,
+                ["PAR"] = 162, ["READS"] = 27, ["RESULT"] = 54, ["ROW"] = 122, ["STAGE"] = 2012, ["STRANDED"] = 25, ["VIRAL"] = 234, ["WARNINGS"] = 54
             }));
         });
     }
@@ -49,7 +43,7 @@ public class OncologyAnalyzer_ArribaPipeline_Tests
     {
         IEnumerable<string> filters = Enum.GetValues<ArribaFilter>().Select(GetArribaFilterName);
         string[] onlyRecover = ["internal_tandem_duplication", "known_fusions", "spliced", "many_spliced", "genomic_support", "isoforms"]; // these do not discard anything
-        Assert.That(OracleCases.Value.SelectMany(c => c.Effects).ToHashSet(), Is.SupersetOf(new[]
+        Assert.That(OracleCases.SelectMany(c => c.Effects).ToHashSet(), Is.SupersetOf(new[]
         {
             "single-end", "paired-end", "split read", "discordant mates", "tandem duplication", "multimapper", "fragment length", "strandedness no", "strandedness yes", "strandedness reverse", "confidence 0",
             "confidence 1", "confidence 2", "input CHIM", "input BLACK", "input KNOWN", "input SV", "input REPEAT", "error: could not find sequence of contig", "error: no normal reads found",
@@ -78,7 +72,7 @@ public class OncologyAnalyzer_ArribaPipeline_Tests
     }
 
     /// <summary>The input: exon 2 of gene A on chr1 is joined to exon 2 of gene B on chr2; 20 read pairs cross the junction, 2 have a mate in each gene, 40 come from the normal transcripts.</summary>
-    private static ((string, string)[] Assembly, string Gtf, string Sam) Example()
+    internal static ((string, string)[] Assembly, string Gtf, string Sam) Example()
     {
         string[] g = ["", RandomSequence(1, 3000), RandomSequence(2, 3000)];
         string gtf = string.Concat(from c in new[] { 1, 2 }
@@ -247,7 +241,8 @@ public class OncologyAnalyzer_ArribaPipeline_Tests
             Assert.That((o.MinSplicedEvents, o.MinAnchorLength, o.MaxHomologIdentity, o.MaxMismapperFraction, o.ExternalDuplicateMarking), Is.EqualTo((4, 23, 0.3f, 0.8f, false)));
             Assert.That(o.Strandedness, Is.Null);
             Assert.That(o.DisabledFilters, Is.Empty);
-            Assert.That(new[] { o.Blacklist, o.KnownFusions, o.StructuralVariants }, Is.All.Null);
+            Assert.That(new[] { o.Blacklist, o.KnownFusions, o.StructuralVariants, o.Tags, o.ProteinDomains }, Is.All.Null);
+            Assert.That((o.PrintExtraInfoForDiscardedFusions, o.FillSequenceGaps), Is.EqualTo((false, false)));
         });
     }
 

@@ -28,7 +28,7 @@ internal static class Program
             case "memory":
                 {
                     bool met = true;
-                    foreach ((string phase, double peak, long _, double _) in MemoryProbe.Run(n, r, Console.WriteLine, level)) met &= peak <= 320.0;
+                    foreach ((string _, double peak, long _, double _) in MemoryProbe.Run(n, r, Console.WriteLine, level)) met &= peak <= 320.0;
                     Console.WriteLine(met ? "S36-MEM-VERDICT peak <= 320 MB in every phase" : "S36-MEM-VERDICT a peak above 320 MB");
                     return met ? 0 : 1;
                 }
@@ -36,7 +36,7 @@ internal static class Program
             case "cost":
                 {
                     (double ratio, double nul) = BuildCostProbe.Run(n, r, Console.WriteLine);
-                    Console.WriteLine(System.FormattableString.Invariant($"S36-COST-VERDICT n={n} r={r} ratio={ratio:F4} null={nul:F4} {(ratio <= 1.05 ? "met" : "NOT MET")}"));
+                    Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"S36-COST-VERDICT n={n} r={r} ratio={ratio:F4} null={nul:F4} {(ratio <= 1.05 ? "met" : "NOT MET")}"));
                     return ratio <= 1.05 ? 0 : 1;
                 }
 
@@ -44,7 +44,7 @@ internal static class Program
                 {
                     DocumentOfProbe.Run(n, r, Console.WriteLine, out double median, out long allocated);
                     bool met = allocated == 0 && (r < 100_000 || median <= 130.0);
-                    Console.WriteLine(System.FormattableString.Invariant($"S36-DOCOF-VERDICT n={n} r={r} median_ns={median:F1} allocated={allocated} {(met ? "met" : "NOT MET")}"));
+                    Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"S36-DOCOF-VERDICT n={n} r={r} median_ns={median:F1} allocated={allocated} {(met ? "met" : "NOT MET")}"));
                     return met ? 0 : 1;
                 }
 

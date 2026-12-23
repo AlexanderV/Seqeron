@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.TestIsoformSwitching",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1252",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1181",
   "description": "Find isoform switches between two conditions with replicates and test the change in usage of both isoforms (SUPPA2 differential transcript usage). All isoforms given make up the null distribution, so pass the whole transcriptome; at least two replicates in one condition are needed. Without replicates use detect_isoform_switching.",
   "inputSchema": {
     "type": "object",

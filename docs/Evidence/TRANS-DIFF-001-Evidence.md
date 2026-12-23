@@ -283,3 +283,19 @@ Programs were run, their GPL/LGPL source was not read; the manual pages, papers 
   Results: algorithm document, §5.4 item 14. `diff_apeglm_oracle.R`.
 - `Counts_MatchDESeq2` now also compares the standard errors, p on the log scale, and the density maximised by the dispersion at the value of DESeq2
   and at the value here, with the trend and prior variance of DESeq2: at most 3e-6 to 9e-3 (natural log) lower, by data set.
+
+### Weights, factors per gene, shrunken contrasts (2026-12-23)
+
+The rules below were found from the output of DESeq2 1.42.0 and apeglm 1.24.0 and their manual pages; no source code was read
+(`diff_weights_oracle.R`; numbers: algorithm document, §5.4 items 16 to 23).
+
+- **Weights.** Multiplying the weights of a gene by a constant changes only `baseMean`; weights of 1 give the unweighted results. The gene-wise
+  dispersion maximises `Σ w·ln NB − ½·ln det(XᵀWX)` with an unweighted `W` over the samples of weight above 0.01. Of 11620 genes, 62 have a level
+  without such samples: all 21 in which it is a reference level have no result in DESeq2, the other 41 have one.
+- **Citation.** Van den Berge et al. (2018), Genome Biology 19:24: title, volume and article number checked at Crossref.
+- **Contrasts with the normal prior.** The variance of a level equals the mean of the variances of all pairwise comparisons of the factor, each
+  estimated like that of a coefficient (8 digits).
+- **poscounts.** `Σ ln(positive counts)/m` with all `m` samples; `estimateSizeFactors` scales the factors to a geometric mean of 1,
+  `estimateSizeFactorsForMatrix` does not.
+- **Modes of the Cauchy posterior.** For the 9 genes with the largest differences of the mode from apeglm the posterior density, evaluated with scipy
+  from the formula of the prior, is higher at the value here.

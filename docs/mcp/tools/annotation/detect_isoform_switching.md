@@ -22,7 +22,7 @@ not change. No significance test is made.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1176)
+- Source: [TranscriptomeAnalyzer.cs#L1106](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1106)
 
 ## Input Schema
 

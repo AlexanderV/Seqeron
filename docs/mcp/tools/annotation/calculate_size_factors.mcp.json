@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateSizeFactors",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L20",
-  "description": "Size factor of every sample by the median-of-ratios method (Anders & Huber 2010; DESeq2). Divide the counts of a sample by its factor. Only genes with reads in every sample are used.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L34",
+  "description": "Size factor of every sample by the median-of-ratios method (Anders & Huber 2010; DESeq2). Divide the counts of a sample by its factor. By default only genes with reads in every sample are used; for sparse data (metagenomes, single cells) use method 'poscounts'.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,6 +19,15 @@
           }
         },
         "description": "Raw counts, one list per sample, genes in the same order."
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "medianOfRatios",
+          "poscounts"
+        ],
+        "default": "medianOfRatios",
+        "description": "medianOfRatios (default; genes with reads in every sample) or poscounts (all genes, geometric means of the positive counts; DESeq2)."
       }
     },
     "required": [
@@ -51,7 +60,11 @@
     },
     {
       "code": 1003,
-      "message": "Every gene has a sample without reads"
+      "message": "Every gene has a sample without reads (medianOfRatios), or a sample has no reads (poscounts)"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown method"
     }
   ],
   "examples": [
