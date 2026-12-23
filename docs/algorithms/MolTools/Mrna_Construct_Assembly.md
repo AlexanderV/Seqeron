@@ -87,13 +87,14 @@ The rules are R1-R13 of the Evidence file.
 | `ModifiedUridineFraction`, `ModifiedNucleoside` | double, enum? | 0, none | modified-nucleoside fraction and kind | f in [0, 1] |
 | `JunctionK` | list | `[9]` | junction window sizes | each >= 1 |
 | `GcWindow`, `GcMin`, `GcMax` | int, double, double | 50, 0.30, 0.70 | GC report | window >= 1, min <= max |
+| `AssessStability` | bool | false | fill `Stability` (MRNA-STABILITY-001) | none |
 | `Orderer` | `IEpitopeOrderer?` | null | epitope order extension point | permutation of 0..N-1 |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `MrnaConstruct` | record | `PlannedProtein`, `UsedOrder`, `EpitopeSpans` / `LinkerSpans` (protein, 0-based end-exclusive), `StartMethionineAdded`, `Cds`, `Leader`, `TranscriptRna` / `TranscriptDna`, `Layout` (nt spans), `Template`, `PolyAEndInTemplate`, `RoundTrip`, `Cap`, `Tail`, `Linearization`, `FivePrimeUtr`, `Immunostim`, `Gc`, `Junctions`, `Sites`, `ModifiedUridineFraction`, `Modifications`, `Issues`, `IsValid` |
+| `MrnaConstruct` | record | `PlannedProtein`, `UsedOrder`, `EpitopeSpans` / `LinkerSpans` (protein, 0-based end-exclusive), `StartMethionineAdded`, `Cds`, `Leader`, `TranscriptRna` / `TranscriptDna`, `Layout` (nt spans), `Template`, `PolyAEndInTemplate`, `RoundTrip`, `Cap`, `Tail`, `Linearization`, `FivePrimeUtr`, `Immunostim`, `Gc`, `Junctions`, `Sites`, `Stability` (opt-in), `ModifiedUridineFraction`, `Modifications`, `Issues`, `IsValid` |
 | `RoundTripReport` | record | `TranslatedToStop`, `TranslatedFull`, `Matches`, `StartsWithAtg`, `StopCodonCount`, `InternalStopIndex`, `FrameOk`, `RecoveredEpitopes`, `Issues`, `IsValid` |
 | `JunctionKmer` | record | `Junction`, `Start`, `K`, `Peptide`, `InPlannedEpitope` |
 | `GcReport` | record | `GlobalGc`, `MinWindowGc`, `MaxWindowGc`, `Breach` |
@@ -140,7 +141,7 @@ Linearisation placement: type IIS enzymes get the reverse-complement site after 
 
 ### 5.2 Current Behavior
 
-The class lives in the Annotation assembly and namespace `Seqeron.Genomics.Annotation` because it uses `MrnaUtrDesign` (Annotation) and Annotation references MolTools, not the reverse; no existing code is edited. It never repairs: a supplied CDS that does not translate to the plan is refused, a designed CDS is verified after the fact and a failure is an Error issue. The 17-nt T7 core of `MrnaTailCap` is used for the promoter geometry (the 18-nt core of `MrnaIvtTemplate.FindT7Promoters` requires +1 = G and does not find AG-initiated templates; observation recorded in the Evidence file). `Assemble(...).Junctions` carry protein coordinates (signal included), `ScreenJunctions` payload coordinates. The stability report slot of MRNA-STABILITY-001 is not part of the record yet (the unit was not on the branch when this one landed).
+The class lives in the Annotation assembly and namespace `Seqeron.Genomics.Annotation` because it uses `MrnaUtrDesign` (Annotation) and Annotation references MolTools, not the reverse; no existing code is edited. It never repairs: a supplied CDS that does not translate to the plan is refused, a designed CDS is verified after the fact and a failure is an Error issue. The 17-nt T7 core of `MrnaTailCap` is used for the promoter geometry (the 18-nt core of `MrnaIvtTemplate.FindT7Promoters` requires +1 = G and does not find AG-initiated templates; observation recorded in the Evidence file). `Assemble(...).Junctions` carry protein coordinates (signal included), `ScreenJunctions` payload coordinates. `MrnaConstruct.Stability` holds the `StabilityReport` of MRNA-STABILITY-001 only when `MrnaConstructOptions.AssessStability` is set (it costs a second cubic fold of the transcript); the CDS side is the CDS with its stops, the 5' side leader + 5'UTR, the 3' side 3'UTR + poly(A).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -167,7 +168,7 @@ The class lives in the Annotation assembly and namespace `Seqeron.Genomics.Annot
 | 1 | Hosting assembly | Deviation | Class in Annotation, not MolTools | accepted | Avoids a project cycle |
 | 2 | AG-initiated templates and `FindT7Promoters` | Observation | `AnalyzeTemplate` reports no promoter for AG starts | open | MRNA-IVT-001 owner decides; the assembler uses the 17-nt core |
 | 3 | Biopython `cds=True` rejects TGATGA | Deviation | The unit accepts a terminal run of stop codons | accepted | WHO INN 11889 ends TGATGA |
-| 4 | Stability slot | Assumption | no stability number | open | wired when MRNA-STABILITY-001 lands |
+| 4 | Stability slot | Assumption | opt-in (`AssessStability`, default off) because of the second fold; slices as in 5.2 | accepted | no composite score is added |
 
 ## 6. Edge Cases and Limitations
 
@@ -202,9 +203,9 @@ var c = MrnaConstructAssembler.Assemble(
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [Assemble](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_Assemble_Tests.cs), [VerifyRoundTrip](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_VerifyRoundTrip_Tests.cs), [ScreenJunctions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_ScreenJunctions_Tests.cs), [AnalyzeGc](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_AnalyzeGc_Tests.cs), [Oracle](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_Oracle_Tests.cs)
+- Tests: [Assemble](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_Assemble_Tests.cs), [VerifyRoundTrip](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_VerifyRoundTrip_Tests.cs), [ScreenJunctions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_ScreenJunctions_Tests.cs), [AnalyzeGc](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_AnalyzeGc_Tests.cs), [Oracle](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_Oracle_Tests.cs), [Stability](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MrnaConstructAssembler_Stability_Tests.cs)
 - Evidence: [MRNA-ASSEMBLE-001-Evidence.md](../../Evidence/MRNA-ASSEMBLE-001-Evidence.md); TestSpec: [MRNA-ASSEMBLE-001.md](../../../tests/TestSpecs/MRNA-ASSEMBLE-001.md); oracle: [mrna_assemble_oracle.py](../../../tools/review/oracles/B32/mrna_assemble_oracle.py)
-- Related algorithms: [Mrna_Epitope_Linker_Library](Mrna_Epitope_Linker_Library.md), [Mrna_Signal_Peptide_MITD](Mrna_Signal_Peptide_MITD.md), [Mrna_Cap_And_PolyA_Tail](Mrna_Cap_And_PolyA_Tail.md), [Mrna_IVT_Template_Design](Mrna_IVT_Template_Design.md), [Mrna_Utr_Design](Mrna_Utr_Design.md), [Mrna_Immunostim](Mrna_Immunostim.md), [Mrna_Modified_Nucleosides](Mrna_Modified_Nucleosides.md), [Mrna_Codon_Structure_Joint_Design](Mrna_Codon_Structure_Joint_Design.md)
+- Related algorithms: [Mrna_Epitope_Linker_Library](Mrna_Epitope_Linker_Library.md), [Mrna_Signal_Peptide_MITD](Mrna_Signal_Peptide_MITD.md), [Mrna_Cap_And_PolyA_Tail](Mrna_Cap_And_PolyA_Tail.md), [Mrna_IVT_Template_Design](Mrna_IVT_Template_Design.md), [Mrna_Utr_Design](Mrna_Utr_Design.md), [Mrna_Immunostim](Mrna_Immunostim.md), [Mrna_Modified_Nucleosides](Mrna_Modified_Nucleosides.md), [Mrna_Codon_Structure_Joint_Design](Mrna_Codon_Structure_Joint_Design.md), [MRNA_Stability](MRNA_Stability.md)
 
 ## 8. References
 
