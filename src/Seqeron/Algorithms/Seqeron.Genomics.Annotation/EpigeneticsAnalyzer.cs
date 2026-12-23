@@ -133,6 +133,32 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
+    /// How a chromatin state is called from histone-mark signals by <see cref="EpigeneticsAnalyzer.PredictChromatinState"/> and
+    /// <see cref="EpigeneticsAnalyzer.AnnotateHistoneModifications"/>.
+    /// </summary>
+    public enum ChromatinStateMethod
+    {
+        /// <summary>
+        /// Bayesian decoding with the published Roadmap Epigenomics 18-state ChromHMM model
+        /// (<see cref="EpigeneticsAnalyzer.ChromHmmModel.Roadmap18CoreK27ac"/>, stationary prior; Ernst &amp; Kellis 2012;
+        /// Roadmap Epigenomics Consortium 2015), the state collapsed to <see cref="ChromatinState"/>. The default.
+        /// </summary>
+        Roadmap18,
+
+        /// <summary>
+        /// Bayesian decoding with the published Roadmap 15-state core-marks model
+        /// (<see cref="EpigeneticsAnalyzer.ChromHmmModel.Roadmap15CoreMarks"/>; five marks, H3K27ac is not used).
+        /// </summary>
+        Roadmap15,
+
+        /// <summary>
+        /// Legacy nine-class mark-signature table (the collapse of the Roadmap mnemonics' characteristic marks). It is not a
+        /// published decoder: it agrees with <see cref="Roadmap18"/> on 39 of the 64 six-mark presence patterns.
+        /// </summary>
+        SignatureTable
+    }
+
+    /// <summary>
     /// Represents a histone modification.
     /// </summary>
     public readonly record struct HistoneModification(
@@ -152,6 +178,9 @@ public static partial class EpigeneticsAnalyzer
         string PeakType,
         IReadOnlyList<string> NearbyGenes)
     {
+        /// <summary>The <see cref="PeakType"/> of every region called by <see cref="EpigeneticsAnalyzer.FindAccessibleRegions(System.Collections.Generic.IEnumerable{ValueTuple{int, double}}, double, int, int)"/>: the output class of MACS <c>bdgpeakcall</c> (ENCODE narrowPeak). It is a provenance tag, not a strength grade.</summary>
+        public const string NarrowPeak = "narrowPeak";
+
         /// <summary>Peak summit position (MACS3 convention: the middle bin among those tied for the maximum score).</summary>
         public int SummitPosition { get; init; }
     }
@@ -1151,26 +1180,30 @@ public static partial class EpigeneticsAnalyzer
 
     // ChromHMM models each chromatin mark as present/absent (binarized) before
     // assigning a state (Ernst & Kellis 2012, Nat Methods 9:215-216; ChromHMM
-    // BinarizeBed/BinarizeBam). A mark is "present" when its (normalized [0,1])
-    // enrichment signal meets the presence call. The exact numeric call is not
-    // fixed by the sources; 0.5 is the default midpoint for a normalized signal.
+    // BinarizeBed/BinarizeBam). For marks already normalized to [0,1] a mark is "present"
+    // when its signal meets the presence call; the numeric call is a caller convention
+    // (ChromHMM itself binarizes read COUNTS with a Poisson tail, BinarizeReadCounts), 0.5
+    // being the midpoint of the normalized scale.
     private const double DefaultMarkPresenceThreshold = 0.5;
 
     /// <summary>
-    /// Predicts the chromatin state at a locus from six histone-modification signals,
-    /// using the canonical Roadmap Epigenomics mark-combination signatures.
+    /// Predicts the chromatin state at a locus from six histone-modification signals. By default
+    /// (<see cref="ChromatinStateMethod.Roadmap18"/>) the state is the maximum-posterior state of the <b>published Roadmap
+    /// Epigenomics 18-state ChromHMM model</b> for the binarized marks, collapsed to <see cref="ChromatinState"/>.
     /// </summary>
     /// <remarks>
-    /// Each mark is binarized to present/absent at <paramref name="presenceThreshold"/>
-    /// (ChromHMM binary model; Ernst &amp; Kellis 2012). The state is then assigned from the
-    /// present-mark set per the Roadmap 15/18-state definitions:
-    /// H3K4me3→active promoter (TssA; Liang 2004); H3K4me1+H3K27ac→active enhancer
-    /// (active Enh; Creyghton 2010); H3K4me1 alone→weak/poised enhancer (Enh;
-    /// Rada-Iglesias 2018); H3K36me3→transcribed (Tx); H3K27me3→Polycomb-repressed
-    /// (ReprPC; Ferrari 2014); H3K9me3→heterochromatin (Het; Nicetto 2019);
-    /// H3K4me3+H3K27me3→bivalent promoter (TssBiv); H3K4me1+H3K27me3→bivalent enhancer
-    /// (EnhBiv); no mark present→quiescent/low (Quies). Active promoter signature takes
-    /// precedence over the enhancer signature when both occur (TSS ranks above Enh).
+    /// Each mark is binarized to present/absent at <paramref name="presenceThreshold"/> (ChromHMM binary model; Ernst &amp;
+    /// Kellis 2012; for read counts use <see cref="BinarizeReadCounts"/> and <see cref="SegmentChromatinStates"/>). Then:
+    /// <list type="bullet">
+    /// <item><see cref="ChromatinStateMethod.Roadmap18"/> / <see cref="ChromatinStateMethod.Roadmap15"/> — the state
+    /// maximizing prior(s)·Π P(mark | s) with the stationary prior of the embedded model
+    /// (<see cref="PredictRoadmapChromatinState"/>, <see cref="PredictRoadmap15ChromatinState"/>); H3K27ac is ignored by the
+    /// 15-state model.</item>
+    /// <item><see cref="ChromatinStateMethod.SignatureTable"/> — the legacy table (not a published decoder; 39/64 agreement
+    /// with Roadmap18): H3K4me3→active promoter; H3K4me1+H3K27ac→active enhancer; H3K4me1 alone→weak enhancer;
+    /// H3K36me3→transcribed; H3K27me3→Polycomb-repressed; H3K9me3→heterochromatin; H3K4me3+H3K27me3→bivalent promoter;
+    /// H3K4me1+H3K27me3→bivalent enhancer; no mark→quiescent/low.</item>
+    /// </list>
     /// </remarks>
     /// <param name="h3k4me3">H3K4me3 signal (active-promoter mark).</param>
     /// <param name="h3k4me1">H3K4me1 signal (enhancer mark).</param>
@@ -1182,6 +1215,7 @@ public static partial class EpigeneticsAnalyzer
     /// Inclusive presence call: a mark counts as present when its signal is
     /// &gt;= this value. Defaults to <see cref="DefaultMarkPresenceThreshold"/>.
     /// </param>
+    /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     /// <returns>The predicted <see cref="ChromatinState"/>.</returns>
     public static ChromatinState PredictChromatinState(
         double h3k4me3,
@@ -1190,7 +1224,27 @@ public static partial class EpigeneticsAnalyzer
         double h3k36me3,
         double h3k27me3,
         double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold)
+        double presenceThreshold = DefaultMarkPresenceThreshold,
+        ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
+        => method switch
+        {
+            ChromatinStateMethod.Roadmap18 => PredictRoadmapChromatinState(
+                h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold).State,
+            ChromatinStateMethod.Roadmap15 => PredictRoadmap15ChromatinState(
+                h3k4me3, h3k4me1, h3k36me3, h3k27me3, h3k9me3, presenceThreshold).State,
+            ChromatinStateMethod.SignatureTable => PredictChromatinStateFromSignatureTable(
+                h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold),
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.")
+        };
+
+    private static ChromatinState PredictChromatinStateFromSignatureTable(
+        double h3k4me3,
+        double h3k4me1,
+        double h3k27ac,
+        double h3k36me3,
+        double h3k27me3,
+        double h3k9me3,
+        double presenceThreshold)
     {
         // Binarize each mark (ChromHMM present/absent model; Ernst & Kellis 2012).
         bool hasK4me3 = h3k4me3 >= presenceThreshold;
@@ -1236,31 +1290,47 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
-    /// Annotates genomic regions with the chromatin state implied by their single
-    /// histone mark, labelling each region by that mark's canonical Roadmap state.
+    /// Annotates genomic regions with the chromatin state implied by their single histone mark.
     /// </summary>
     /// <remarks>
-    /// A region is labelled by the present-mark rule: a mark below
-    /// <paramref name="presenceThreshold"/> yields <see cref="ChromatinState.LowSignal"/>;
-    /// otherwise the mark maps to its canonical state per the Roadmap definitions
-    /// (see <see cref="PredictChromatinState"/>). H3K27ac is an active-enhancer mark
-    /// (Creyghton 2010); H3K9 acetylation is linked to transcriptional activation
-    /// (Wang et al. 2008, Nat Genet 40:897-903).
+    /// A mark below <paramref name="presenceThreshold"/> (or NaN) yields <see cref="ChromatinState.LowSignal"/>. With the
+    /// default <see cref="ChromatinStateMethod.Roadmap18"/> (or <see cref="ChromatinStateMethod.Roadmap15"/>) a present mark is
+    /// decoded with the published Roadmap ChromHMM model: that mark observed present, the other marks <b>missing</b>
+    /// (ChromHMM code 2, probability 1 — a single-mark region carries no information on them), the state maximizing
+    /// prior(s)·P(mark present | s) (stationary prior), collapsed to <see cref="ChromatinState"/>
+    /// (e.g. H3K9me3 alone → <see cref="ChromatinState.ZnfRepeats"/> in the 18-state model, posterior 0.459). A mark that is not a mark of the model (e.g. H3K9ac) yields
+    /// <see cref="ChromatinState.LowSignal"/>. With <see cref="ChromatinStateMethod.SignatureTable"/> the legacy single-mark
+    /// map applies (H3K4me3→promoter, H3K4me1→weak enhancer, H3K27ac→active enhancer, H3K36me3→transcribed,
+    /// H3K27me3→Polycomb-repressed, H3K9me3→heterochromatin; H3K9 acetylation → promoter, Wang et al. 2008, Nat Genet 40:897-903).
     /// </remarks>
+    /// <param name="modifications">(start, end, mark, normalized signal) regions.</param>
+    /// <param name="presenceThreshold">Inclusive presence call on the normalized signal.</param>
+    /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     public static IEnumerable<HistoneModification> AnnotateHistoneModifications(
         IEnumerable<(int Start, int End, string Mark, double Signal)> modifications,
-        double presenceThreshold = DefaultMarkPresenceThreshold)
+        double presenceThreshold = DefaultMarkPresenceThreshold,
+        ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
     {
         ArgumentNullException.ThrowIfNull(modifications);
-        return AnnotateHistoneModificationsCore(modifications, presenceThreshold);
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.");
+        return AnnotateHistoneModificationsCore(modifications, presenceThreshold, method);
     }
 
     private static IEnumerable<HistoneModification> AnnotateHistoneModificationsCore(
-        IEnumerable<(int Start, int End, string Mark, double Signal)> modifications, double presenceThreshold)
+        IEnumerable<(int Start, int End, string Mark, double Signal)> modifications, double presenceThreshold,
+        ChromatinStateMethod method)
     {
         foreach (var (start, end, mark, signal) in modifications)
         {
-            var state = InferStateFromMark(mark, signal, presenceThreshold);
+            var state = method switch
+            {
+                ChromatinStateMethod.Roadmap18 => InferStateFromMarkModel(
+                    ChromHmmModel.Roadmap18CoreK27ac, CollapseRoadmap18Mnemonic, mark, signal, presenceThreshold),
+                ChromatinStateMethod.Roadmap15 => InferStateFromMarkModel(
+                    ChromHmmModel.Roadmap15CoreMarks, CollapseRoadmap15Mnemonic, mark, signal, presenceThreshold),
+                _ => InferStateFromMark(mark, signal, presenceThreshold)
+            };
 
             yield return new HistoneModification(
                 Start: start,
@@ -1269,6 +1339,36 @@ public static partial class EpigeneticsAnalyzer
                 Signal: signal,
                 PredictedState: state);
         }
+    }
+
+    private static ChromatinState InferStateFromMarkModel(
+        ChromHmmModel model, Func<string, ChromatinState> collapse, string? mark, double signal, double presenceThreshold)
+    {
+        // Mark absent (below the presence call, or NaN) or null → no enrichment.
+        if (!(signal >= presenceThreshold) || mark == null)
+            return ChromatinState.LowSignal;
+
+        int markIndex = -1;
+        for (int k = 0; k < model.MarkNames.Count; k++)
+        {
+            if (string.Equals(model.MarkNames[k], mark, StringComparison.OrdinalIgnoreCase))
+            {
+                markIndex = k;
+                break;
+            }
+        }
+
+        if (markIndex < 0)
+            return ChromatinState.LowSignal;   // not a mark of the model (e.g. H3K9ac, or H3K27ac for the 15-state model)
+
+        var obs = new int[model.MarkNames.Count];
+        Array.Fill(obs, ChromHmmModel.MissingObservation);
+        obs[markIndex] = 1;
+        double[] post = model.LocusPosterior(obs);
+        int best = 0;
+        for (int s = 1; s < post.Length; s++)
+            if (post[s] > post[best]) best = s;
+        return collapse(model.StateNames[best]);
     }
 
     private static ChromatinState InferStateFromMark(string? mark, double signal, double presenceThreshold)
@@ -1310,7 +1410,9 @@ public static partial class EpigeneticsAnalyzer
     /// <see cref="AccessibilityRegion.End"/> the last covered base (inclusive; the MACS bed end is <c>End + 1</c>);
     /// <see cref="AccessibilityRegion.AccessibilityScore"/> is the maximum signal and
     /// <see cref="AccessibilityRegion.SummitPosition"/> the MACS summit (the middle one of the runs of equal-valued adjacent bins that tie for the maximum; a run's position is its midpoint).
-    /// <see cref="AccessibilityRegion.PeakType"/> is a presentation label only (not part of MACS).
+    /// <see cref="AccessibilityRegion.PeakType"/> is the constant <see cref="AccessibilityRegion.NarrowPeak"/> (the MACS output class; the former
+    /// unsourced Strong/Moderate/Weak score tiers were removed) and <see cref="AccessibilityRegion.NearbyGenes"/> is empty unless the
+    /// overload taking gene intervals is used.
     /// Verified bin-for-bin against <c>macs3 bdgpeakcall</c> 3.1.0 (EPIGEN-CHROM-001 oracle).
     /// </remarks>
     /// <param name="accessibilitySignal">(position, score) samples; order is irrelevant, positions must be distinct.</param>
@@ -1417,25 +1519,37 @@ public static partial class EpigeneticsAnalyzer
     }
 
     private static AccessibilityRegion MakePeak(int start, int endExclusive, double score, List<int> summits) =>
-        new(start, endExclusive - 1, score, ClassifyPeakType(score), new List<string>())
+        new(start, endExclusive - 1, score, AccessibilityRegion.NarrowPeak, new List<string>())
         {
             SummitPosition = summits[(int)((summits.Count + 1) / 2.0) - 1]   // MACS: tsummit[int((len+1)/2)-1]
         };
 
-    // Descriptive strength labels for an accessibility peak's normalized [0,1] score.
-    // These cutoffs set only the cosmetic PeakType label; they do not affect which
-    // regions are detected or returned (that is governed by the caller's threshold).
-    private const double StrongPeakScoreCutoff = 0.8;
-    private const double ModeratePeakScoreCutoff = 0.5;
-
-    private static string ClassifyPeakType(double score)
+    /// <summary>
+    /// <see cref="FindAccessibleRegions(IEnumerable{ValueTuple{int, double}}, double, int, int, int)"/> with
+    /// <see cref="AccessibilityRegion.NearbyGenes"/> populated: the id of every feature of <paramref name="genes"/> that overlaps
+    /// the peak, in input order. Overlap rule = <see cref="AnnotateDMRs"/>: peak <c>[Start, End]</c> (inclusive) against feature
+    /// <c>[Start, End)</c> (half-open) — <c>peak.Start &lt; feature.End &amp;&amp; feature.Start &lt;= peak.End</c>.
+    /// </summary>
+    /// <param name="genes">Feature intervals (<see cref="GeneAnnotation.Feature"/> is the reported id) in the signal's coordinate space.</param>
+    public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
+        IEnumerable<(int Position, double Signal)> accessibilitySignal,
+        double threshold,
+        int minWidth,
+        int maxGap,
+        int binWidth,
+        IEnumerable<GeneAnnotation> genes)
     {
-        return score switch
-        {
-            > StrongPeakScoreCutoff => "Strong",
-            > ModeratePeakScoreCutoff => "Moderate",
-            _ => "Weak"
-        };
+        ArgumentNullException.ThrowIfNull(genes);
+        var features = genes.ToList();
+        return FindAccessibleRegions(accessibilitySignal, threshold, minWidth, maxGap, binWidth)
+            .Select(r => r with
+            {
+                NearbyGenes = features
+                    .Where(f => r.Start < f.End && f.Start <= r.End)
+                    .Select(f => f.Feature)
+                    .ToList()
+            })
+            .ToList();
     }
 
     #endregion
@@ -1449,7 +1563,10 @@ public static partial class EpigeneticsAnalyzer
     /// 24:554; |Δ| &gt; 0.20 with p &lt; 0.001, Akbari et al. 2022, eLife 11:e77898).
     /// </summary>
     /// <remarks>
-    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice
+    /// <b>Legacy overload.</b> For the sourced criteria use <see cref="PredictImprintedGenesByCriterion(IEnumerable{ValueTuple{string, int, int, double, double}}, ImprintingCriterion)"/>
+    /// (Akbari 2022 Δ leg) or <see cref="PredictImprintedGenesByCriterion(IEnumerable{ValueTuple{string, int, int, double, double, int}}, ImprintingCriterion, IReadOnlyDictionary{string, double}?)"/>
+    /// (Court 2014, ≥ 3 probes), whose <see cref="ImprintedGene.ImprintingScore"/> is |Δ| and whose <see cref="ImprintedGene.HasDMR"/> is the
+    /// criterion outcome. <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice
     /// stricter than both published values; <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| / (maternal + paternal +
     /// 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
     /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
@@ -1476,6 +1593,99 @@ public static partial class EpigeneticsAnalyzer
         }
 
         return PredictImprintedGenesCore(list, minDifference);
+    }
+
+    /// <summary>Published allelic-DMR criterion used to call a gene imprinted from allele-specific methylation fractions.</summary>
+    public enum ImprintingCriterion
+    {
+        /// <summary>Court et al. 2014 (Genome Res 24:554): three consecutive Infinium probes with an average |Δβ| &gt; 0.3 between the maternal and paternal genomes (reciprocal UPD), Limma P &lt; 0.05, and — when a normal-tissue β is supplied — that β lies between the two parental values and within 0.25–0.75. Requires the probe count.</summary>
+        Court2014,
+
+        /// <summary>Akbari et al. 2022 (eLife 11:e77898): allelic DMR at |Δ methylation| &gt; 0.20. Only the Δ leg is evaluable from fractions; the p &lt; 0.001 leg needs read counts (<see cref="EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts"/>).</summary>
+        Akbari2022Delta
+    }
+
+    /// <summary>
+    /// Flags imprinted-gene candidates by a <b>published</b> allelic-DMR criterion from maternal/paternal methylation fractions
+    /// (Akbari 2022 Δ leg: |Δ| &gt; 0.20). <see cref="ImprintedGene.ImprintingScore"/> is |Δ| and <see cref="ImprintedGene.HasDMR"/> is
+    /// <c>true</c> (the gene passed the criterion). <see cref="ImprintedGene.ParentalOrigin"/> is the more-methylated parent.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="criterion"/> is <see cref="ImprintingCriterion.Court2014"/> (needs probe counts: use the overload with <c>ProbeCount</c>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite.</exception>
+    public static IEnumerable<ImprintedGene> PredictImprintedGenesByCriterion(
+        IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
+        ImprintingCriterion criterion)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (criterion != ImprintingCriterion.Akbari2022Delta)
+            throw new ArgumentException("Court2014 needs the number of informative probes per gene; use the overload taking ProbeCount.", nameof(criterion));
+        var list = genes.ToList();
+        ValidateParentalFractions(list.Select(g => (g.GeneId, g.MaternalMethylation, g.PaternalMethylation)));
+        return list
+            .Where(g => Math.Abs(g.MaternalMethylation - g.PaternalMethylation) > AkbariMinDelta)
+            .Select(g => SourcedImprintedGene(g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Flags imprinted-gene candidates by the Court et al. 2014 (Genome Res 24:554) allelic-DMR screen: a gene is reported when its
+    /// region holds at least <see cref="CourtMinProbes"/> informative probes and the average |maternal − paternal| β is greater than
+    /// 0.3; when <paramref name="normalMethylation"/> has an entry for the gene, the paper's further conditions apply (normal β
+    /// between the two parental values, and within 0.25–0.75). <see cref="ImprintedGene.ImprintingScore"/> is |Δ|,
+    /// <see cref="ImprintedGene.HasDMR"/> is <c>true</c>. The Limma P &lt; 0.05 leg needs per-probe data and is not evaluated.
+    /// </summary>
+    /// <param name="genes">(id, start, end, maternal fraction, paternal fraction, informative probe count), fractions in [0, 1].</param>
+    /// <param name="criterion">Must be <see cref="ImprintingCriterion.Court2014"/> (Akbari2022Delta ignores the probe count).</param>
+    /// <param name="normalMethylation">Optional gene id → normal-tissue β (Court's intermediate-methylation conditions).</param>
+    public static IEnumerable<ImprintedGene> PredictImprintedGenesByCriterion(
+        IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation, int ProbeCount)> genes,
+        ImprintingCriterion criterion = ImprintingCriterion.Court2014,
+        IReadOnlyDictionary<string, double>? normalMethylation = null)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        if (!Enum.IsDefined(criterion))
+            throw new ArgumentOutOfRangeException(nameof(criterion), criterion, "Unknown imprinting criterion.");
+        var list = genes.ToList();
+        ValidateParentalFractions(list.Select(g => (g.GeneId, g.MaternalMethylation, g.PaternalMethylation)));
+        foreach (var g in list)
+            ArgumentOutOfRangeException.ThrowIfNegative(g.ProbeCount);
+
+        return list.Where(g =>
+            {
+                double diff = Math.Abs(g.MaternalMethylation - g.PaternalMethylation);
+                if (criterion == ImprintingCriterion.Akbari2022Delta)
+                    return diff > AkbariMinDelta;
+                if (g.ProbeCount < CourtMinProbes || !(diff > CourtMinDelta))
+                    return false;
+                if (normalMethylation != null && normalMethylation.TryGetValue(g.GeneId, out double normal))
+                {
+                    double lo = Math.Min(g.MaternalMethylation, g.PaternalMethylation);
+                    double hi = Math.Max(g.MaternalMethylation, g.PaternalMethylation);
+                    return normal >= lo && normal <= hi && normal >= CourtNormalMin && normal <= CourtNormalMax;
+                }
+                return true;
+            })
+            .Select(g => SourcedImprintedGene(g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation))
+            .ToList();
+    }
+
+    /// <summary>Court 2014: minimum informative probes in an allelic DMR (three consecutive Infinium probes).</summary>
+    public const int CourtMinProbes = 3;
+    private const double CourtMinDelta = 0.30;
+    private const double CourtNormalMin = 0.25;
+    private const double CourtNormalMax = 0.75;
+    private const double AkbariMinDelta = 0.20;
+
+    private static ImprintedGene SourcedImprintedGene(string id, int start, int end, double maternal, double paternal) =>
+        new(id, start, end, Math.Abs(maternal - paternal), maternal > paternal ? "Maternal" : "Paternal", HasDMR: true);
+
+    private static void ValidateParentalFractions(IEnumerable<(string GeneId, double Maternal, double Paternal)> values)
+    {
+        foreach (var (geneId, maternal, paternal) in values)
+        {
+            if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
+                throw new ArgumentOutOfRangeException(nameof(values), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
+        }
     }
 
     private static IEnumerable<ImprintedGene> PredictImprintedGenesCore(
@@ -1586,7 +1796,8 @@ public static partial class EpigeneticsAnalyzer
     {
         /// <summary>
         /// Replace the missing β by the CpG's reference mean (the "gold standard" of the Horvath 2013 clock,
-        /// or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
+        /// the Sesame 450K medians <see cref="Sesame450kClockMedians"/> of the skin &amp; blood / PhenoAge clocks as
+        /// in biolearn, or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
         /// (<c>StepwiseAnalysis.R</c>: <c>datMethUsed[i, NA] = probeAnnotation21kdatMethUsed$goldstandard2</c>).
         /// Throws <see cref="ArgumentException"/> if a missing CpG has no reference mean.
         /// </summary>
@@ -1632,6 +1843,11 @@ public static partial class EpigeneticsAnalyzer
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: gold-standard imputation).</param>
+    /// <param name="referenceMeans">
+    /// Reference mean β per CpG for <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>; default (null) is the
+    /// clock's own <see cref="HorvathMultiTissueGoldStandard"/>. Pass <see cref="Sesame450kClockMedians"/> to impute
+    /// the way biolearn does.
+    /// </param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath multi-tissue clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -1639,14 +1855,15 @@ public static partial class EpigeneticsAnalyzer
     /// </exception>
     public static double CalculateEpigeneticAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans)
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathMultiTissueCoefficientsTable,
             HorvathMultiTissueIntercept,
             missingHandling,
-            HorvathMultiTissueGoldStandardTable);
+            referenceMeans ?? HorvathMultiTissueGoldStandardTable);
     }
 
     /// <summary>
@@ -1803,21 +2020,25 @@ public static partial class EpigeneticsAnalyzer
     /// &amp; blood clock uses the SAME inverse calibration F⁻¹ as the 2013 multi-tissue clock
     /// (<see cref="HorvathAntiTransform"/>, adult.age = 20). CpGs that are not in the clock are ignored.
     /// <para>
-    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, so the default is
-    /// <see cref="ClockMissingCpGHandling.Throw"/> (as biolearn does). Pass
-    /// <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with <paramref name="referenceMeans"/>
-    /// (e.g. cohort means) to impute, or <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum.
+    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, but the reference tool does:
+    /// biolearn imputes every clock with the Sesame 450K per-probe medians (<see cref="Sesame450kClockMedians"/>,
+    /// covering all 391 CpGs), so that is the default (<see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>
+    /// with <paramref name="referenceMeans"/> = null). Pass <paramref name="referenceMeans"/> (e.g. cohort means)
+    /// to use another reference, <see cref="ClockMissingCpGHandling.Throw"/> to reject incomplete profiles, or
+    /// <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum. For a cohort matrix see
+    /// <see cref="HybridImputeClockMatrix"/>. A sample dominated by imputed CpGs is dominated by the reference
+    /// profile — check coverage before trusting the age.
     /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
-    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
-    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
         IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
@@ -1825,7 +2046,7 @@ public static partial class EpigeneticsAnalyzer
             HorvathSkinBloodCoefficientsTable,
             HorvathSkinBloodIntercept,
             missingHandling,
-            referenceMeans);
+            referenceMeans ?? Sesame450kClockMediansTable.Value);
     }
 
     /// <summary>
@@ -1839,21 +2060,22 @@ public static partial class EpigeneticsAnalyzer
     /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs that are
     /// not in the clock are ignored.
     /// <para>
-    /// <b>Missing CpGs.</b> The paper publishes no reference means, so the default is
-    /// <see cref="ClockMissingCpGHandling.Throw"/>; see <see cref="CalculateSkinBloodAge"/> for the options.
+    /// <b>Missing CpGs.</b> The paper publishes no reference means; the default is the reference tool's
+    /// (biolearn): <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with the Sesame 450K medians
+    /// (<see cref="Sesame450kClockMedians"/>, covering all 513 CpGs); see <see cref="CalculateSkinBloodAge"/> for the options.
     /// This is the <i>DNA-methylation</i> estimator; the blood-chemistry Phenotypic Age it was trained to
     /// predict is <see cref="CalculatePhenotypicAge"/>.
     /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
-    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
-    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
         IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculatePhenoAge(
@@ -1861,7 +2083,7 @@ public static partial class EpigeneticsAnalyzer
             PhenoAgeCoefficientsTable,
             PhenoAgeIntercept,
             missingHandling,
-            referenceMeans);
+            referenceMeans ?? Sesame450kClockMediansTable.Value);
     }
 
     /// <summary>

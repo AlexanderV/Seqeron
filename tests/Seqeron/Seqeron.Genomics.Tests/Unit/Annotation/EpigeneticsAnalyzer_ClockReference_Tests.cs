@@ -216,31 +216,28 @@ public class EpigeneticsAnalyzer_ClockReference_Tests
     }
 
     [Test]
-    public void SkinBloodAndPhenoAge_PartialProfile_ThrowsByDefault()
+    public void SkinBloodAndPhenoAge_PartialProfile_ThrowMode_NamesMissingCpGs()
     {
         var one = new Dictionary<string, double> { ["cg12140144"] = 1.0, ["cg15611364"] = 1.0 };
         Assert.Multiple(() =>
         {
-            var sb = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(one));
+            var sb = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(
+                one, EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw));
             Assert.That(sb!.Message, Does.Contain("390 of 391"));
-            var pa = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculatePhenoAge(one));
+            var pa = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculatePhenoAge(
+                one, EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw));
             Assert.That(pa!.Message, Does.Contain("512 of 513"));
         });
     }
 
     [Test]
-    public void SkinBloodAndPhenoAge_ImputeWithoutReferenceMeans_ThrowsAskingForThem()
+    public void ImputeWithoutAnyReferenceMeans_CallerTableOverload_ThrowsAskingForThem()
     {
         var empty = new Dictionary<string, double>();
-        Assert.Multiple(() =>
-        {
-            Assert.That(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(
-                    empty, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
-                NUnit.Framework.Throws.TypeOf<ArgumentException>().With.Message.Contain("referenceMeans"));
-            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
-                    empty, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
-                NUnit.Framework.Throws.TypeOf<ArgumentException>().With.Message.Contain("referenceMeans"));
-        });
+        var coefficients = new Dictionary<string, double> { ["a"] = 2.0 };
+        Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
+                empty, coefficients, 10.0, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
+            NUnit.Framework.Throws.TypeOf<ArgumentException>().With.Message.Contain("referenceMeans"));
     }
 
     // Imputing every CpG with a caller reference mean equals supplying that value for every CpG.
@@ -275,6 +272,191 @@ public class EpigeneticsAnalyzer_ClockReference_Tests
             Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
                     measured, coefficients, 10.0, EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
                 NUnit.Framework.Throws.TypeOf<ArgumentException>());
+        });
+    }
+
+    #endregion
+
+    #region Sesame 450K reference medians (A13) — biolearn 0.9.1 oracle
+
+    // Oracle (executed): biolearn 0.9.1 `imputation.hybrid_impute` (unmodified source from the PyPI sdist; only
+    // `biolearn.util`/`torch` stubbed to import it) with `data/sesame_450k_median.csv`, threshold 0.8, then the clock
+    // linear predictor: skin & blood anti.trafo(-0.447119319 + Σ), PhenoAge 60.664 + Σ, Horvath 2013
+    // anti.trafo(0.695507258 + Σ). Profiles: clock probes sorted ordinally, i = 1..n.
+    //   single sample: β = g1(i) for i mod 3 ≠ 0, the rest missing.
+    //   matrix (5 samples j = 0..4): β_j(i) = ((i*7919 + 13 + j*4001) mod 1000)/1000; missing when (i + j) mod 4 = 0
+    //   or i mod 11 = 0 (row absent from all samples).
+    private static Dictionary<string, double> SingleSampleProfile(IReadOnlyDictionary<string, double> clock)
+    {
+        var ids = clock.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var profile = new Dictionary<string, double>();
+        for (int i = 1; i <= ids.Count; i++)
+            if (i % 3 != 0)
+                profile[ids[i - 1]] = G1(i);
+        return profile;
+    }
+
+    private static List<IReadOnlyDictionary<string, double>> MatrixSamples(IReadOnlyDictionary<string, double> clock)
+    {
+        var ids = clock.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var samples = new List<IReadOnlyDictionary<string, double>>();
+        for (int j = 0; j < 5; j++)
+        {
+            var sample = new Dictionary<string, double>();
+            for (int i = 1; i <= ids.Count; i++)
+                if ((i + j) % 4 != 0 && i % 11 != 0)
+                    sample[ids[i - 1]] = ((i * 7919 + 13 + j * 4001) % 1000) / 1000.0;
+            samples.Add(sample);
+        }
+        return samples;
+    }
+
+    [Test]
+    public void Sesame450kClockMedians_CoverAllThreeClocks_WithVerbatimBiolearnValues()
+    {
+        var medians = EpigeneticsAnalyzer.Sesame450kClockMedians;
+        var allClockCpGs = EpigeneticsAnalyzer.HorvathMultiTissueCoefficients.Keys
+            .Concat(EpigeneticsAnalyzer.HorvathSkinBloodCoefficients.Keys)
+            .Concat(EpigeneticsAnalyzer.PhenoAgeCoefficients.Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(medians.Count, Is.EqualTo(1119));
+            Assert.That(allClockCpGs.Count, Is.EqualTo(1119));
+            Assert.That(allClockCpGs.All(medians.ContainsKey), Is.True, "every clock CpG has a median");
+            // biolearn 0.9.1 data/sesame_450k_median.csv rows
+            Assert.That(medians["cg00017842"], Is.EqualTo(0.742).Within(1e-12));
+            Assert.That(medians["cg00073460"], Is.EqualTo(0.547).Within(1e-12));
+            Assert.That(medians.Values.All(v => v >= 0.0 && v <= 1.0), Is.True);
+        });
+    }
+
+    [Test]
+    public void SkinBlood_PartialProfile_DefaultImputesSesameMedians_MatchesBiolearn()
+    {
+        var partial = SingleSampleProfile(EpigeneticsAnalyzer.HorvathSkinBloodCoefficients);
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(partial),
+                Is.EqualTo(2.58145266306523).Within(1e-9), "biolearn hybrid_impute + Horvath2 clock");
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(
+                    partial, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans,
+                    EpigeneticsAnalyzer.Sesame450kClockMedians),
+                Is.EqualTo(2.58145266306523).Within(1e-9), "explicit reference = default");
+        });
+    }
+
+    [Test]
+    public void PhenoAge_PartialProfile_DefaultImputesSesameMedians_MatchesBiolearn()
+    {
+        var partial = SingleSampleProfile(EpigeneticsAnalyzer.PhenoAgeCoefficients);
+        Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(partial),
+            Is.EqualTo(48.206142467632).Within(1e-9), "biolearn hybrid_impute + PhenoAge clock");
+    }
+
+    [Test]
+    public void Horvath2013_PartialProfile_SesameReferenceOption_MatchesBiolearnImputation_GoldStandardStaysDefault()
+    {
+        var partial = SingleSampleProfile(EpigeneticsAnalyzer.HorvathMultiTissueCoefficients);
+        double sesame = EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            partial, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans,
+            EpigeneticsAnalyzer.Sesame450kClockMedians);
+        double gold = EpigeneticsAnalyzer.CalculateEpigeneticAge(partial);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sesame, Is.EqualTo(13.9112004726249).Within(1e-9));
+            Assert.That(gold, Is.Not.EqualTo(sesame).Within(1e-6), "default stays the clock's own goldstandard2");
+        });
+    }
+
+    [Test]
+    public void SkinBloodAndPhenoAge_ThrowAndCallerMeansStillAvailable_SesameOnlyReplacesTheDefault()
+    {
+        var partial = SingleSampleProfile(EpigeneticsAnalyzer.PhenoAgeCoefficients);
+        var zeros = EpigeneticsAnalyzer.PhenoAgeCoefficients.Keys.ToDictionary(k => k, _ => 0.0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
+                    partial, EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
+                NUnit.Framework.Throws.TypeOf<ArgumentException>());
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(
+                    new Dictionary<string, double>(), EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans, zeros),
+                Is.EqualTo(60.664).Within(Tol), "caller reference overrides the Sesame default");
+        });
+    }
+
+    [TestCase("SkinBlood", 0, 36.473127672911)]
+    [TestCase("SkinBlood", 1, 36.4724103481857)]
+    [TestCase("SkinBlood", 2, 36.539076309203)]
+    [TestCase("SkinBlood", 3, 36.483415645949)]
+    [TestCase("SkinBlood", 4, 36.605024945495)]
+    [TestCase("PhenoAge", 0, -6.46277705187201)]
+    [TestCase("PhenoAge", 1, -2.21745282735829)]
+    [TestCase("PhenoAge", 2, -3.555945964212)]
+    [TestCase("PhenoAge", 3, -8.25847600321325)]
+    [TestCase("PhenoAge", 4, -25.948891100052)]
+    [TestCase("Horvath2013", 0, 40.897912872074)]
+    [TestCase("Horvath2013", 4, 41.551671534302)]
+    public void HybridImputeClockMatrix_MatchesBiolearnHybridImpute(string clockName, int sample, double expected)
+    {
+        IReadOnlyDictionary<string, double> clock = clockName switch
+        {
+            "SkinBlood" => EpigeneticsAnalyzer.HorvathSkinBloodCoefficients,
+            "PhenoAge" => EpigeneticsAnalyzer.PhenoAgeCoefficients,
+            _ => EpigeneticsAnalyzer.HorvathMultiTissueCoefficients,
+        };
+        var filled = EpigeneticsAnalyzer.HybridImputeClockMatrix(
+            MatrixSamples(clock), EpigeneticsAnalyzer.Sesame450kClockMedians, clock.Keys);
+        var none = EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw;
+        double age = clockName switch
+        {
+            "SkinBlood" => EpigeneticsAnalyzer.CalculateSkinBloodAge(filled[sample], none),
+            "PhenoAge" => EpigeneticsAnalyzer.CalculatePhenoAge(filled[sample], none),
+            _ => EpigeneticsAnalyzer.CalculateEpigeneticAge(filled[sample], none),
+        };
+        Assert.That(age, Is.EqualTo(expected).Within(1e-9));
+    }
+
+    [Test]
+    public void HybridImputeClockMatrix_SmallExample_ThresholdAndReferenceSemantics()
+    {
+        // 5 samples. cpgA: 4/5 observed (= 0.8 ≥ threshold) -> cohort mean of the 4; cpgB: 3/5 -> reference in ALL
+        // samples (measured values replaced, as biolearn drops the row); cpgC absent -> reference; NaN counts as missing.
+        double nan = double.NaN;
+        var samples = new List<IReadOnlyDictionary<string, double>>
+        {
+            new Dictionary<string, double> { ["A"] = 0.2, ["B"] = 0.9 },
+            new Dictionary<string, double> { ["A"] = 0.4, ["B"] = 0.8 },
+            new Dictionary<string, double> { ["A"] = 0.6, ["B"] = 0.7 },
+            new Dictionary<string, double> { ["A"] = 0.8 },
+            new Dictionary<string, double> { ["A"] = nan, ["B"] = nan },
+        };
+        var reference = new Dictionary<string, double> { ["A"] = 0.11, ["B"] = 0.22, ["C"] = 0.33 };
+        var filled = EpigeneticsAnalyzer.HybridImputeClockMatrix(samples, reference, ["A", "B", "C"]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(filled, Has.Count.EqualTo(5));
+            Assert.That(filled[0]["A"], Is.EqualTo(0.2).Within(1e-12), "measured value kept");
+            Assert.That(filled[3]["A"], Is.EqualTo(0.8).Within(1e-12));
+            Assert.That(filled[4]["A"], Is.EqualTo(0.5).Within(1e-12), "mean(0.2,0.4,0.6,0.8)");
+            Assert.That(filled.Select(s => s["B"]), Is.All.EqualTo(0.22).Within(1e-12), "below threshold -> reference everywhere");
+            Assert.That(filled.Select(s => s["C"]), Is.All.EqualTo(0.33).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void HybridImputeClockMatrix_InvalidInputs_Throw()
+    {
+        var one = new List<IReadOnlyDictionary<string, double>> { new Dictionary<string, double>() };
+        var refs = new Dictionary<string, double> { ["A"] = 0.5 };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.HybridImputeClockMatrix(null!, refs, ["A"]));
+            Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.HybridImputeClockMatrix([], refs, ["A"]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.HybridImputeClockMatrix(one, refs, ["A"], 0.0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.HybridImputeClockMatrix(one, refs, ["A"], 1.5));
+            var ex = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.HybridImputeClockMatrix(one, refs, ["A", "Z"]));
+            Assert.That(ex!.Message, Does.Contain("Z"));
         });
     }
 
