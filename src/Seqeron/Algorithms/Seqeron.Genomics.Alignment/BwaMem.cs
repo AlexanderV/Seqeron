@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
@@ -86,6 +88,12 @@ public sealed record BwaMemOptions
     /// <summary><c>-h</c>, first value: a read with at most this many hits above <see cref="XaDropRatio"/> gets them in the <c>XA</c> tag (5).</summary>
     public int MaxXaHits { get; init; } = 5;
 
+    /// <summary><c>-h</c>, second value (<c>max_XA_hits_alt</c>): the limit for a read whose near-best hits include an ALT contig (and an upper limit for every read). <c>null</c> = as <c>bwa</c>:
+    /// 200 while <see cref="MaxXaHits"/> has its default 5, else <see cref="MaxXaHits"/> (<c>-h INT</c> sets both values).</summary>
+    public int? MaxXaHitsAlt { get; init; }
+
+    internal int EffectiveMaxXaHitsAlt => MaxXaHitsAlt ?? (MaxXaHits == 5 ? 200 : MaxXaHits);
+
     /// <summary><c>XA_drop_ratio</c> (0.80).</summary>
     public float XaDropRatio { get; init; } = 0.80f;
 
@@ -164,31 +172,40 @@ public sealed record BwaMemOptions
 /// <param name="FractionRepetitive"><c>frac_rep</c>.</param>
 public sealed record BwaMemRegion(
     long ReferenceBegin, long ReferenceEnd, int QueryBegin, int QueryEnd, int ReferenceId, int Score, int TrueScore, int Sub, int SubCount, int CompetitorScore,
-    int Secondary, int SeedCoverage, int Band, float FractionRepetitive);
+    int Secondary, int SeedCoverage, int Band, float FractionRepetitive)
+{
+    /// <summary><c>is_alt</c>: the region lies on an ALT contig. A secondary ALT region has <see cref="Secondary"/> = <see cref="int.MaxValue"/> when the read also has primary-assembly regions or other ALT regions above it.</summary>
+    public bool IsAlt { get; init; }
+
+    /// <summary><c>alt_sc</c>: for a primary-assembly region shadowed by a better ALT hit, the score of that hit (0 otherwise).</summary>
+    public int AlternateScore { get; init; }
+}
 
 /// <summary>
 /// A port of single-end <c>bwa mem</c> (BWA 0.7.17, <c>bwamem.c</c> <c>mem_align1</c>): the bidirectional-BWT seeding (<c>bwt_smem1a</c>, re-seeding of long SMEMs, the LAST-like third round <c>bwt_seed_strategy1</c>),
 /// <c>mem_chain</c> / <c>mem_chain_flt</c> / <c>mem_flt_chained_seeds</c>, seed extension by banded Smith-Waterman with Z-drop (<c>mem_chain2aln</c> over <c>ksw_extend2</c>), <c>mem_sort_dedup_patch</c> and
 /// <c>mem_mark_primary_se</c>. SAM output (single and paired end) is in <see cref="AlignSingleEnd"/> and <see cref="AlignPairedEnd"/>. It is the aligner behind the SPAdes <c>BWAIndex</c> (<c>modules/alignment/bwa_index.cpp</c>, <c>AlignSequence</c> = <c>mem_align1</c>) used for reads shorter than k and for long reads.
-/// <para><b>Index:</b> the reference is the concatenation of the sequences followed by its reverse complement; the suffix array and the BWT are built exactly (<c>is_bwt</c> gives the same BWT as any suffix sorting of the
-/// text with the terminator smallest), the full suffix array replaces the 32-sampled one (<c>bwt_sa</c> returns the same values). An ambiguous reference base becomes the random base <c>lrand48() &amp; 3</c> after
+/// <para><b>Index:</b> the reference is the concatenation of the sequences followed by its reverse complement, stored as <c>bwa</c> stores it: the packed BWT interleaved with the counts of every 128 bases, the
+/// sampled suffix array and the 2-bit <c>.pac</c>. The constructor builds the suffix array exactly (<c>is_bwt</c> gives the same BWT as any suffix sorting of the text with the terminator smallest) and keeps
+/// every value (<c>bwt_sa</c> returns the same values); <see cref="Load"/> reads the files. An ambiguous reference base becomes the random base <c>lrand48() &amp; 3</c> after
 /// <c>srand48(11)</c> as in <c>bns_fasta2bntseq</c>.</para>
-/// <para><b>Declared deviations:</b> the chain tree (<c>kbtree</c>) is an ordered list with the same lower-bound semantics (equal keys: the first of them is used as the neighbour); there are no ALT contigs; the region list of
+/// <para><b>ALT contigs</b> (<c>.alt</c>) are handled as in <c>bwa</c>, and an index written by <c>bwa index</c> can be read with <see cref="Load"/>.</para>
+/// <para><b>Declared deviations:</b> the chain tree (<c>kbtree</c>) is an ordered list with the same lower-bound semantics (equal keys: the first of them is used as the neighbour); the region list of
 /// <see cref="BwaMemIndex.Align"/> stops at <c>mem_align1</c> (CIGAR / MD and mate rescue are applied by the SAM methods).</para>
 /// Sources read as text: lh3/bwa tag v0.7.17 <c>bwamem.c</c>, <c>bwt.c</c>, <c>bntseq.c</c>, <c>ksw.c</c>, <c>kbtree.h</c>, <c>ksort.h</c>, <c>bwa.c</c> (<c>bwa_gen_cigar2</c>).
 /// </summary>
 public sealed partial class BwaMemIndex
 {
     private readonly string[] _names;
-    private readonly int[] _offsets;
+    private readonly long[] _offsets;
     private readonly int[] _lengths;
-    private readonly byte[] _pac;           // forward sequence, one base (0..3) per byte
+    private readonly byte[] _pac;           // forward sequence, 4 bases per byte, the first in the high bits (.pac)
     private readonly long _lPac;
-    private readonly int[] _sa;             // suffix array of text + '$' (row 0 = '$')
-    private readonly byte[] _bwt;           // BWT characters of the rows (4 at the primary row)
-    private readonly int[] _occ;            // cumulative counts at every 32nd row (4 per checkpoint)
+    private readonly uint[] _bwtData;       // .bwt: per 128 BWT bases 4 64-bit counts, then 8 words of 16 bases ('$' removed)
+    private readonly long[] _sa;            // every _saInterval-th suffix array value; _sa[0] = -1
+    private readonly long _saInterval;
     private readonly long[] _l2 = new long[5];
-    private readonly long _primary;
+    private readonly long _primary;         // the row of the whole text ('$' in the BWT)
 
     /// <summary>Number of reference sequences.</summary>
     public int ReferenceCount => _names.Length;
@@ -205,6 +222,17 @@ public sealed partial class BwaMemIndex
     /// <summary>Builds the index of <paramref name="sequences"/> (<c>bwa index</c>: <c>bns_fasta2bntseq</c>, <c>bwt_pac2bwt</c>).</summary>
     /// <exception cref="ArgumentException">No sequence, or an empty one.</exception>
     public BwaMemIndex(IReadOnlyList<string> names, IReadOnlyList<string> sequences)
+        : this(names, sequences, null, null)
+    {
+    }
+
+    /// <summary>As <see cref="BwaMemIndex(IReadOnlyList{string}, IReadOnlyList{string})"/> with the FASTA header comments (the <c>XR</c> tag of <c>-V</c>) and the ALT contigs of a <c>.alt</c> file.</summary>
+    /// <param name="names">Sequence names.</param>
+    /// <param name="sequences">Sequences.</param>
+    /// <param name="comments">The text after the name of each FASTA header line (<c>null</c> = none).</param>
+    /// <param name="altContigs">Names of the ALT contigs (see <see cref="ParseAltFile"/>); unknown names are ignored, as in <c>bwa</c>. <c>null</c> = none (<c>-j</c>).</param>
+    /// <exception cref="ArgumentException">No sequence, an empty one, or a comment list of another length.</exception>
+    public BwaMemIndex(IReadOnlyList<string> names, IReadOnlyList<string> sequences, IReadOnlyList<string?>? comments, IEnumerable<string>? altContigs = null)
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(sequences);
@@ -212,10 +240,13 @@ public sealed partial class BwaMemIndex
         _names = names.ToArray();
         _lengths = sequences.Select(s => s.Length).ToArray();
         if (_lengths.Any(l => l == 0)) throw new ArgumentException("A reference sequence is empty.", nameof(sequences));
-        _offsets = new int[_names.Length];
-        for (int i = 1; i < _offsets.Length; i++) _offsets[i] = _offsets[i - 1] + _lengths[i - 1];
+        _offsets = Offsets(_lengths);
         _lPac = _lengths.Sum(l => (long)l);
-        _pac = new byte[_lPac];
+        if (comments != null && comments.Count != _names.Length) throw new ArgumentException("comments must have one entry per sequence.", nameof(comments));
+        _annotations = Enumerable.Range(0, _names.Length).Select(i => Annotation(comments?[i])).ToArray();
+        _isAlt = AltFlags(_names, altContigs);
+        if (_lPac > (int.MaxValue - 2) / 2) throw new ArgumentException("The reference is too long to index in memory; build it with 'bwa index' and use Load.", nameof(sequences));
+        _pac = new byte[(_lPac + 3) / 4];
         var rng = new BwaLrand48(11);
         long p = 0;
         foreach (string s in sequences)
@@ -224,37 +255,57 @@ public sealed partial class BwaMemIndex
             {
                 int c = Nt4(ch);
                 if (c >= 4) c = (int)(rng.Next() & 3);
-                _pac[p++] = (byte)c;
+                _pac[p >> 2] |= (byte)(c << (int)((~p & 3) << 1));
+                ++p;
             }
         }
 
         long n = 2 * _lPac;
         var text = new byte[n];
-        for (long i = 0; i < _lPac; i++) { text[i] = _pac[i]; text[n - 1 - i] = (byte)(3 - _pac[i]); }
-        _sa = BuildSuffixArray(text);
-        _bwt = new byte[n + 1];
-        for (long r = 0; r <= n; r++)
-        {
-            int s = _sa[r];
-            if (s == 0) { _bwt[r] = 4; _primary = r; }
-            else _bwt[r] = text[s - 1];
-        }
-
+        for (long i = 0; i < _lPac; i++) { text[i] = PacBase(i); text[n - 1 - i] = (byte)(3 - text[i]); }
+        var sa = BuildSuffixArray(text);
+        _saInterval = 1;
+        _sa = new long[n + 1];
+        _bwtData = new uint[BwtWords(n)];
         var counts = new long[4];
-        foreach (byte b in text) counts[b]++;
-        _l2[0] = 0;
-        for (int c = 0; c < 4; c++) _l2[c + 1] = _l2[c] + counts[c];
-        int checkpoints = (int)((n + 1) / 32) + 2;
-        _occ = new int[checkpoints * 4];
-        var run = new int[4];
+        long j = 0;                                 // position in the BWT without '$'
         for (long r = 0; r <= n; r++)
         {
-            if ((r & 31) == 0) Array.Copy(run, 0, _occ, (int)(r >> 5) * 4, 4);
-            if (_bwt[r] < 4) run[_bwt[r]]++;
+            int s = sa[r];
+            _sa[r] = s;
+            if (s == 0) { _primary = r; continue; }
+            if ((j & 127) == 0) StoreCounts(_bwtData, j >> 7 << 4, counts);
+            int c = text[s - 1];
+            _bwtData[(j >> 7 << 4) + 8 + ((j & 127) >> 4)] |= (uint)c << (int)((~j & 15) << 1);
+            counts[c]++;
+            j++;
         }
 
-        if (((n + 1) & 31) == 0) Array.Copy(run, 0, _occ, (int)((n + 1) >> 5) * 4, 4);       // the checkpoint after the last full block (Occ at k = n)
+        _sa[0] = -1;
+        StoreCounts(_bwtData, _bwtData.Length - 8, counts);
+        for (int c = 0; c < 4; c++) _l2[c + 1] = _l2[c] + counts[c];
     }
+
+    private static long[] Offsets(int[] lengths)
+    {
+        var offsets = new long[lengths.Length];
+        for (int i = 1; i < offsets.Length; i++) offsets[i] = offsets[i - 1] + lengths[i - 1];
+        return offsets;
+    }
+
+    /// <summary>The number of 32-bit words of a <c>.bwt</c> of <paramref name="n"/> bases (<c>bwt_bwtupdate_core</c>).</summary>
+    private static long BwtWords(long n) => (n + 15) / 16 + ((n + 127) / 128 + 1) * 8;
+
+    private static void StoreCounts(uint[] data, long at, long[] counts)
+    {
+        for (int c = 0; c < 4; c++)
+        {
+            data[at + 2 * c] = (uint)counts[c];
+            data[at + 2 * c + 1] = (uint)(counts[c] >> 32);
+        }
+    }
+
+    private byte PacBase(long k) => (byte)((_pac[k >> 2] >> (int)((~k & 3) << 1)) & 3);
 
     // ------------------------------------------------------------------ helpers
     private static int Nt4(char c) => c switch { 'A' or 'a' => 0, 'C' or 'c' => 1, 'G' or 'g' => 2, 'T' or 't' => 3, _ => 4 };
@@ -297,15 +348,47 @@ public sealed partial class BwaMemIndex
         return sa;
     }
 
-    /// <summary>Occ(c, k): the number of c in the BWT rows [0, k] (k = -1 gives 0).</summary>
+    /// <summary><c>bwt_occ4</c>: the number of each base in the BWT rows [0, k] (k = -1 gives 0).</summary>
     private void Occ4(long k, Span<long> cnt)
     {
         if (k < 0) { cnt.Clear(); return; }
-        long m = k + 1;
-        int cp = (int)(m >> 5);
-        for (int c = 0; c < 4; c++) cnt[c] = _occ[cp * 4 + c];
-        for (long r = (long)cp << 5; r < m; r++)
-            if (_bwt[r] < 4) cnt[_bwt[r]]++;
+        if (k >= _primary) --k;                     // '$' is not stored
+        if (k < 0) { cnt.Clear(); return; }
+        long block = k >> 7 << 4;
+        for (int c = 0; c < 4; c++) cnt[c] = (long)(_bwtData[block + 2 * c] | (ulong)_bwtData[block + 2 * c + 1] << 32);
+        long word = block + 8, last = word + ((k & 127) >> 4);
+        for (; word < last; ++word) CountBases(_bwtData[word], 16, cnt);
+        CountBases(_bwtData[last], (int)(k & 15) + 1, cnt);
+    }
+
+    /// <summary>Adds the first <paramref name="bases"/> bases (from the high bits) of a BWT word to the counts.</summary>
+    private static void CountBases(uint word, int bases, Span<long> cnt)
+    {
+        uint mask = 0x55555555u << (32 - 2 * bases);
+        uint high = word >> 1, c3 = word & high & mask, c2 = high & ~word & mask, c1 = word & ~high & mask;
+        int n1 = BitOperations.PopCount(c1), n2 = BitOperations.PopCount(c2), n3 = BitOperations.PopCount(c3);
+        cnt[0] += bases - n1 - n2 - n3;
+        cnt[1] += n1;
+        cnt[2] += n2;
+        cnt[3] += n3;
+    }
+
+    /// <summary><c>bwt_sa</c>: the suffix array value of a row, walking with the inverse psi function to a sampled row.</summary>
+    private long SuffixArrayAt(long k)
+    {
+        long steps = 0, mask = _saInterval - 1;
+        Span<long> cnt = stackalloc long[4];
+        while ((k & mask) != 0)
+        {
+            ++steps;
+            if (k == _primary) { k = 0; continue; }
+            long j = k - (k > _primary ? 1 : 0);
+            int c = (int)(_bwtData[(j >> 7 << 4) + 8 + ((j & 127) >> 4)] >> (int)((~j & 15) << 1)) & 3;
+            Occ4(k, cnt);
+            k = _l2[c] + cnt[c];
+        }
+
+        return steps + _sa[k / _saInterval];
     }
 
     private readonly struct Intv
@@ -495,11 +578,11 @@ public sealed partial class BwaMemIndex
             if (beg >= _lPac)
             {
                 long begF = (_lPac << 1) - 1 - end, endF = (_lPac << 1) - 1 - beg;
-                for (long k = endF; k > begF; --k) seq[l++] = (byte)(3 - _pac[k]);
+                for (long k = endF; k > begF; --k) seq[l++] = (byte)(3 - PacBase(k));
             }
             else
             {
-                for (long k = beg; k < end; ++k) seq[l++] = _pac[k];
+                for (long k = beg; k < end; ++k) seq[l++] = PacBase(k);
             }
 
             return seq;
@@ -667,7 +750,7 @@ public sealed partial class BwaMemIndex
             long count = 0;
             for (long k = 0; k < p.X2 && count < opt.MaxOcc; k += step, ++count)
             {
-                var s = new Seed { Rbeg = _sa[p.X0 + k], Qbeg = (int)(p.Info >> 32), Score = slen, Len = slen };
+                var s = new Seed { Rbeg = SuffixArrayAt(p.X0 + k), Qbeg = (int)(p.Info >> 32), Score = slen, Len = slen };
                 long tmpPos = s.Rbeg;
                 int rid = Intv2Rid(s.Rbeg, s.Rbeg + s.Len);
                 if (rid < 0) continue;
@@ -686,7 +769,7 @@ public sealed partial class BwaMemIndex
 
                 if (toAdd)
                 {
-                    var c = new Chain { Pos = tmpPos, Rid = rid, IsAlt = false };
+                    var c = new Chain { Pos = tmpPos, Rid = rid, IsAlt = _isAlt[rid] };
                     c.Seeds.Add(s);
                     tree.Insert(equal ? j + 1 : j, c);
                 }
@@ -832,6 +915,7 @@ public sealed partial class BwaMemIndex
         public int Qb, Qe, Rid, Score, Truesc, Sub, AltSc, Csub, SubN, W, Seedcov, Secondary, SecondaryAll, Seedlen0, NComp;
         public float FracRep;
         public ulong Hash;
+        public bool IsAlt;
     }
 
     private static int CalMaxGap(BwaMemOptions opt, int qlen)
@@ -1116,7 +1200,7 @@ public sealed partial class BwaMemIndex
                     if (eMin - bMax >= minL * opt.MaskLevel)
                     {
                         if (a[j].Sub == 0) a[j].Sub = a[i].Score;
-                        if (a[j].Score - a[i].Score <= tmp) ++a[j].SubN;
+                        if (a[j].Score - a[i].Score <= tmp && (a[j].IsAlt || !a[i].IsAlt)) ++a[j].SubN;
                         break;
                     }
                 }
@@ -1127,20 +1211,62 @@ public sealed partial class BwaMemIndex
         }
     }
 
-    /// <summary><c>mem_mark_primary_se</c> (no ALT contigs: every region is primary-assembly).</summary>
-    private static void MarkPrimary(BwaMemOptions opt, int n, Reg[] a, long id)
+    /// <summary>
+    /// <c>mem_mark_primary_se</c>: ranks the regions, marks the secondary ones and, when there are ALT hits, marks them again among the primary-assembly regions only.
+    /// Returns <c>n_pri</c>, the number of primary-assembly regions (they come first).
+    /// </summary>
+    private static int MarkPrimary(BwaMemOptions opt, int n, Reg[] a, long id)
     {
-        if (n == 0) return;
+        if (n == 0) return 0;
+        int nPri = 0;
         for (int i = 0; i < n; ++i)
         {
             a[i].Sub = a[i].AltSc = 0; a[i].Secondary = a[i].SecondaryAll = -1;
             a[i].Hash = Hash64((ulong)(id + i));
+            if (!a[i].IsAlt) ++nPri;
         }
 
-        BwaKsort.IntroSort(a, n, static (x, y) => x.Score > y.Score || (x.Score == y.Score && x.Hash < y.Hash));
+        BwaKsort.IntroSort(a, n, static (x, y) => x.Score > y.Score || (x.Score == y.Score && ((!x.IsAlt && y.IsAlt) || (x.IsAlt == y.IsAlt && x.Hash < y.Hash))));
         var z = new List<int>();
         MarkPrimaryCore(opt, n, a, z);
-        for (int i = 0; i < n; ++i) a[i].SecondaryAll = a[i].Secondary;
+        for (int i = 0; i < n; ++i)
+        {
+            var p = a[i];
+            p.SecondaryAll = i;              // the rank of the first round
+            if (!p.IsAlt && p.Secondary >= 0 && a[p.Secondary].IsAlt) p.AltSc = a[p.Secondary].Score;
+        }
+
+        if (nPri < n)
+        {
+            if (nPri > 0)
+                BwaKsort.IntroSort(a, n, static (x, y) => (!x.IsAlt && y.IsAlt) || (x.IsAlt == y.IsAlt && (x.Score > y.Score || (x.Score == y.Score && x.Hash < y.Hash))));
+            var rank = new int[n];
+            for (int i = 0; i < n; ++i) rank[a[i].SecondaryAll] = i;
+            for (int i = 0; i < n; ++i)
+            {
+                if (a[i].Secondary >= 0)
+                {
+                    a[i].SecondaryAll = rank[a[i].Secondary];
+                    if (a[i].IsAlt) a[i].Secondary = int.MaxValue;
+                }
+                else
+                {
+                    a[i].SecondaryAll = -1;
+                }
+            }
+
+            if (nPri > 0)
+            {
+                for (int i = 0; i < nPri; ++i) { a[i].Sub = 0; a[i].Secondary = -1; }
+                MarkPrimaryCore(opt, nPri, a, z);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < n; ++i) a[i].SecondaryAll = a[i].Secondary;
+        }
+
+        return nPri;
     }
 
     // ------------------------------------------------------------------ public API
@@ -1171,7 +1297,7 @@ public sealed partial class BwaMemIndex
     }
 
     private static BwaMemRegion ToRegion(Reg r) =>
-        new(r.Rb, r.Re, r.Qb, r.Qe, r.Rid, r.Score, r.Truesc, r.Sub, r.SubN, r.Csub, r.Secondary, r.Seedcov, r.W, r.FracRep);
+        new(r.Rb, r.Re, r.Qb, r.Qe, r.Rid, r.Score, r.Truesc, r.Sub, r.SubN, r.Csub, r.Secondary, r.Seedcov, r.W, r.FracRep) { IsAlt = r.IsAlt, AlternateScore = r.AltSc };
 
     /// <summary><c>mem_align1_core</c>: the regions of one encoded read, before primary marking.</summary>
     private Reg[] AlignCore(BwaMemOptions opt, sbyte[] mat, byte[] seq)
@@ -1185,6 +1311,7 @@ public sealed partial class BwaMemIndex
         var arr = regs.ToArray();
         int n = SortDedupPatch(opt, mat, seq, arr.Length, arr);
         Array.Resize(ref arr, n);
+        foreach (var r in arr) r.IsAlt = _isAlt[r.Rid];
         return arr;
     }
 
@@ -1235,7 +1362,7 @@ public sealed partial class BwaMemIndex
         foreach (var p in regions)
         {
             if (p.Score < opt.MinOutputScore) continue;
-            if (p.Secondary >= 0 && p.Score < regions[p.Secondary].Score * opt.DropRatio) continue;
+            if (p.Secondary >= 0 && (p.IsAlt || (p.Secondary < int.MaxValue && p.Score < regions[p.Secondary].Score * opt.DropRatio))) continue;
             res.Add(p);
         }
 

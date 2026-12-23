@@ -6,7 +6,7 @@ namespace Seqeron.Mcp.Alignment.Tools;
 
 /// <summary>One SAM record of <c>bwa_mem</c>.</summary>
 /// <param name="ReadIndex">0-based index of the read (or read pair) in the input.</param>
-/// <param name="Mate">0 for single-end, else 1 or 2.</param>
+/// <param name="Mate">0 for single-end (also a single read with smartPairing), else 1 or 2.</param>
 /// <param name="Sam">The complete SAM line.</param>
 public record BwaMemRecordDto(int ReadIndex, int Mate, int Flag, string ReferenceName, long Position, int Mapq, string Cigar, string MateReferenceName, long MatePosition, long TemplateLength,
     string Sequence, string Quality, int? EditDistance, string? MismatchString, int? AlignmentScore, int? SuboptimalScore, string Sam);
@@ -20,10 +20,10 @@ public record BwaMemResult(string[] Header, BwaMemRecordDto[] Records, BwaMemIns
 public partial class AlignmentTools
 {
     [McpServerTool(Name = "bwa_mem", Title = "Reads — BWA-MEM (bwa 0.7.17 mem), single and paired end SAM", ReadOnly = true)]
-    [Description("Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN). readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora (11,000 single reads, 300 long reads, 3,600 pairs; several option sets). No ALT contigs, no -p smart pairing. The index is built in memory on every call: intended for references up to a few megabases.")]
+    [Description("Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.")]
     public static BwaMemResult BwaMem(
-        [Description("Reference names (SN), one per sequence.")] string[] referenceNames,
-        [Description("Reference sequences.")] string[] referenceSequences,
+        [Description("Reference names (SN), one per sequence; [] with indexPrefix.")] string[] referenceNames,
+        [Description("Reference sequences; [] with indexPrefix.")] string[] referenceSequences,
         [Description("Reads (mate 1 when reads2 is given).")] string[] reads,
         [Description("Mate 2 of each read (paired-end mode); omit for single-end.")] string[]? reads2 = null,
         [Description("Read names (a trailing /digit is removed); default read1, read2, ...")] string[]? readNames = null,
@@ -41,10 +41,21 @@ public partial class AlignmentTools
         [Description("-I mean insert size (FR); omit to estimate it from the reads.")] double? insertMean = null,
         [Description("-I standard deviation (10 % of the mean if omitted).")] double? insertStandardDeviation = null,
         [Description("-K bases per batch for the insert-size estimate (default 10000000).")] long batchBases = 10_000_000,
-        [Description("-R read group header line, e.g. '@RG\\tID:x'.")] string? readGroupLine = null)
+        [Description("-R read group header line, e.g. '@RG\\tID:x'.")] string? readGroupLine = null,
+        [Description("Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences.")] string? indexPrefix = null,
+        [Description("Names of the ALT contigs (in-memory index only).")] string[]? altContigs = null,
+        [Description("Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only).")] string? altFile = null,
+        [Description("-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs).")] bool ignoreAlt = false,
+        [Description("-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames.")] bool smartPairing = false,
+        [Description("-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index.")] string[]? headerLines = null,
+        [Description("-V: the reference FASTA header comment in the XR tag.")] bool referenceCommentTag = false,
+        [Description("FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own).")] string[]? referenceComments = null,
+        [Description("-C: append the read comment to every record.")] bool appendComment = false,
+        [Description("Read comments (text after the read name), for appendComment.")] string[]? comments = null,
+        [Description("Comments of reads2.")] string[]? comments2 = null,
+        [Description("-h INT: output all near-best hits in XA when there are at most this many (default 5).")] int? maxXaHits = null,
+        [Description("-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given).")] int? maxXaHitsAlt = null)
     {
-        ArgumentNullException.ThrowIfNull(referenceNames);
-        ArgumentNullException.ThrowIfNull(referenceSequences);
         ArgumentNullException.ThrowIfNull(reads);
         if (reads.Any(string.IsNullOrEmpty) || (reads2?.Any(string.IsNullOrEmpty) ?? false))
             throw new ArgumentException("Reads must not be empty.", nameof(reads));
@@ -52,12 +63,18 @@ public partial class AlignmentTools
         CheckLength(readNames, reads.Length, nameof(readNames));
         CheckLength(qualities, reads.Length, nameof(qualities));
         CheckLength(qualities2, reads.Length, nameof(qualities2));
+        CheckLength(comments, reads.Length, nameof(comments));
+        CheckLength(comments2, reads.Length, nameof(comments2));
         if (insertMean is null && insertStandardDeviation is not null)
             throw new ArgumentException("insertStandardDeviation needs insertMean.", nameof(insertStandardDeviation));
+        if (smartPairing && reads2 is not null) throw new ArgumentException("smartPairing takes one interleaved read list; omit reads2.", nameof(reads2));
+        if (smartPairing && readNames is null) throw new ArgumentException("smartPairing pairs reads by name; give readNames.", nameof(readNames));
 
         var options = BwaMemOptions.ForReadType(readType);
         if (string.IsNullOrEmpty(readType) && matchScore != 1) options = options.WithMatchScore(matchScore);
         if (minScore is { } t) options = options with { MinOutputScore = t };
+        if (maxXaHits is { } xa) options = options with { MaxXaHits = xa, MaxXaHitsAlt = maxXaHitsAlt ?? xa };
+        else if (maxXaHitsAlt is { } xaAlt) options = options with { MaxXaHitsAlt = xaAlt };
         var sam = new BwaMemSamOptions
         {
             AllAlignments = allAlignments,
@@ -69,30 +86,66 @@ public partial class AlignmentTools
             ReadGroupLine = readGroupLine,
             BatchBases = batchBases,
             InsertSize = insertMean is { } mean ? new BwaMemInsertSize(mean, insertStandardDeviation) : null,
+            HeaderLines = headerLines,
+            ReferenceCommentTag = referenceCommentTag,
+            AppendComment = appendComment,
         };
-        var index = new BwaMemIndex(referenceNames, referenceSequences);
-        BwaMemRead Read(string[] seqs, string[]? quals, int i) => new(readNames?[i] ?? $"read{i + 1}", seqs[i], quals?[i]);
+        var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, altContigs, altFile, ignoreAlt, referenceComments);
+        BwaMemRead Read(string[] seqs, string[]? quals, string[]? notes, int i) => new(readNames?[i] ?? $"read{i + 1}", seqs[i], quals?[i], notes?[i]);
         var records = new List<BwaMemRecordDto>();
         BwaMemInsertSizeDto[]? inserts = null;
-        if (reads2 is null)
+        if (smartPairing)
         {
-            var result = index.AlignSingleEnd(reads.Select((_, i) => Read(reads, qualities, i)).ToList(), options, sam);
+            var result = index.AlignSmartPairing(reads.Select((_, i) => Read(reads, qualities, comments, i)).ToList(), options, sam);
+            var mate = 0;
+            for (int i = 0; i < result.Reads.Count; i++)
+            {
+                mate = result.Paired[i] ? mate % 2 + 1 : 0;
+                records.AddRange(result.Reads[i].Select(r => ToDto(i, mate, r)));
+            }
+
+            inserts = ToDtos(result.BatchStatistics);
+        }
+        else if (reads2 is null)
+        {
+            var result = index.AlignSingleEnd(reads.Select((_, i) => Read(reads, qualities, comments, i)).ToList(), options, sam);
             for (int i = 0; i < result.Count; i++) records.AddRange(result[i].Select(r => ToDto(i, 0, r)));
         }
         else
         {
-            var result = index.AlignPairedEnd(reads.Select((_, i) => (Read(reads, qualities, i), Read(reads2, qualities2, i))).ToList(), options, sam);
+            var result = index.AlignPairedEnd(reads.Select((_, i) => (Read(reads, qualities, comments, i), Read(reads2, qualities2, comments2, i))).ToList(), options, sam);
             for (int i = 0; i < result.Pairs.Count; i++)
             {
                 records.AddRange(result.Pairs[i].First.Select(r => ToDto(i, 1, r)));
                 records.AddRange(result.Pairs[i].Second.Select(r => ToDto(i, 2, r)));
             }
 
-            inserts = result.BatchStatistics.SelectMany((batch, b) => batch.Select(s => new BwaMemInsertSizeDto(b, s.Orientation, s.Failed, s.Low, s.High, s.Mean, s.StandardDeviation))).ToArray();
+            inserts = ToDtos(result.BatchStatistics);
         }
 
         return new BwaMemResult(index.SamHeader(sam).ToArray(), records.ToArray(), inserts);
     }
+
+    private static BwaMemIndex BuildBwaIndex(string[]? names, string[]? sequences, string? indexPrefix, string[]? altContigs, string? altFile, bool ignoreAlt, string[]? referenceComments)
+    {
+        if (!string.IsNullOrEmpty(indexPrefix))
+        {
+            if (names is { Length: > 0 } || sequences is { Length: > 0 } || altContigs is not null || altFile is not null || referenceComments is not null)
+                throw new ArgumentException("indexPrefix replaces referenceNames, referenceSequences, referenceComments, altContigs and altFile.", nameof(indexPrefix));
+            return BwaMemIndex.Load(indexPrefix, ignoreAlt);
+        }
+
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(sequences);
+        CheckLength(referenceComments, names.Length, nameof(referenceComments));
+        IEnumerable<string>? alt = null;
+        if (!ignoreAlt && (altContigs is not null || altFile is not null))
+            alt = (altContigs ?? Array.Empty<string>()).Concat(altFile is null ? Array.Empty<string>() : BwaMemIndex.ParseAltFile(altFile));
+        return new BwaMemIndex(names, sequences, referenceComments, alt);
+    }
+
+    private static BwaMemInsertSizeDto[] ToDtos(IReadOnlyList<IReadOnlyList<BwaMemInsertSizeStats>> batches) =>
+        batches.SelectMany((batch, b) => batch.Select(s => new BwaMemInsertSizeDto(b, s.Orientation, s.Failed, s.Low, s.High, s.Mean, s.StandardDeviation))).ToArray();
 
     private static void CheckLength(string[]? values, int expected, string name)
     {

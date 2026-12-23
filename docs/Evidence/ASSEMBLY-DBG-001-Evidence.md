@@ -1190,3 +1190,19 @@ Reference numbers: `CnyUnifiedSeq` (time stamp zeroed) and `.names` equal on 177
 **Real-binary results** (`tools/review/oracles/B10/spades_single_real.py`, `spades_r24b_{single,nread}_real.jsonl.gz`): single-read and mixed rows 252/253 equal (214 rows with `-s` / `-1 -2 -s`, 42 of them without `--only-assembler`, i.e. with BayesHammer; 39 rows `--hqmp1-* -s`), compared on `contigs.fasta` and `scaffolds.fasta` (orientation-insensitive; 251 also byte-equal in order and strand at generation). The one difference (seed 1197, two haplotypes) is already in `before_rr.fasta` (graph-stage bulge tie, not repeat resolution). N rows 122/122 equal. `--careful` rows are taken from the last K directory, before the separate `corrector` program of `spades.py`. Uncapped scratch corpora of the same generator: 279/280 single and 38/38 mixed, 173/173 N.
 
 **Not ported.** A dataset of mate-pair libraries only, without a single unpaired read (`HasOnlyMP`: the mates are mapped as single reads): `NotSupportedException` (`disableRepeatResolution` assembles it). Two separate single-read libraries (`--s1 --s2`) are merged into one.
+
+## R26c (2026-12-23): ALT contigs, `-p`, `-H`, `-V`, on-disk index (F2480-F2486; real bwa 0.7.17-r1188)
+
+Sources read as text (never built): https://raw.githubusercontent.com/lh3/bwa/v0.7.17/ `bwamem.c` (`mem_mark_primary_se`, `mem_reg2sam`, `mem_aln2sam`, `mem_process_seqs`), `bwamem_pair.c` (`mem_matesw`, `mem_pair`,
+`mem_sam_pe`), `bwamem_extra.c` (`mem_gen_alt`), `bwa.c` (`bseq_read`, `bseq_classify`, `bwa_print_sam_hdr`, `bwa_set_rg`, `bwa_insert_header`, `bwa_idx_load`), `bntseq.c` (`add1`, `bns_dump`, `bns_restore`),
+`bwt.c` (`bwt_restore_bwt`, `bwt_restore_sa`, `bwt_sa`, `bwt_occ4`), `bwtindex.c` (`bwt_bwtupdate_core`), `kseq.h`, `fastmap.c`.
+
+Oracle `tools/review/oracles/B10/bwa_mem_r26c_oracle.py SEED ROWS UNITS OUT MODE` (apt `bwa index` / `bwa mem -t 1`):
+
+| Corpus (seed, rows, units) | Records | Content |
+|----------------------------|---------|---------|
+| `bwa_mem_r26c_alt` (1, 170, 16) | 5,213 (612 with `pa`, 1,504 with `XA`) | ALT contigs; 69 single, 68 paired, 33 `-p` rows; 11 `-j` |
+| `bwa_mem_r26c_smart` (2, 60, 24) | 2,407 | `-p` |
+| `bwa_mem_r26c_hdr` (3, 110, 8) | 1,035 (293 with `XR`) | `-H -R -V -C`; 83 rows with a non-default index build |
+
+0 different record or header lines, with the index loaded from the files and with the index built in memory. Additional unfrozen run with seeds 101-103 (1,500 + 500 + 900 rows, 75,188 records): 0 differences.

@@ -937,3 +937,15 @@ Changed: `velvetGraph: false` throw assertions removed with the parameter; `Rock
 | `LongestValidRead_IsTheLongestAcgtStretch`, `ReadsWithN_AssembleLikeTheirLongestStretches` | F2221 |
 
 Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by default, so the tests that compare with `before_rr.fasta` or the graph-stage transcription pass `disableRepeatResolution: true` (R4-R22 SPAdes classes, `BayesHammerLibrariesReal`, `AssemblersRealBinary`, MCP `SpadesAssemblyTests`).
+
+## R26c (2026-12-23): the rest of `bwa mem` (F2480-F2486)
+
+| Test | Checks |
+|------|--------|
+| `BwaMem_AltIndex_Tests.AltContigs_EveryHeaderAndRecordLine_MatchesRealBwaMem` | ALT contigs, single / paired / `-p`, `-j`, `pa`, `XA` with ALT hits, `AH:*`: 170 real runs, 5,213 records; index read from `bwa index` files and built in memory |
+| `BwaMem_AltIndex_Tests.SmartPairing_EveryRecordLine_MatchesRealBwaMem` | `-p`: 60 real runs, 2,407 records; pairs split by `-K` batches, repeated names |
+| `BwaMem_AltIndex_Tests.HeaderCommentAndIndexVariants_MatchRealBwaMem` | `-H`, `-R`, `-V`, `-C`, `.64` / `bwtsw` indexes, `bwt2sa -i`: 110 real runs, header lines and 1,035 records |
+| `BwaMem_AltIndex_Tests.ParseAltFile_ReadsTheFirstFieldAsBwaDoes` | the reader of `bns_restore` (`@` lines, CRLF, unterminated last field) |
+| `BwaMem_AltIndex_Tests.ApiAndLoadErrors` | names / lengths after `Load`, comment normalisation, corrupted or missing files |
+| `BwaMemToolTests.AltContig_SmartPairing_AndHeaderOptions_AreThoseOfTheLibrary` (MCP) | `altContigs` / `altFile` / `ignoreAlt`, `pa:f:0.950` = 95/100, `headerLines`, `referenceCommentTag`, `smartPairing` |
+| `BwaMemToolTests.IndexPrefix_ReadsTheFilesOfBwaIndex` (MCP) | `indexPrefix` on files written by `bwa index` 0.7.17 |
