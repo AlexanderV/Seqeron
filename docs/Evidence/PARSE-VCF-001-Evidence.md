@@ -388,3 +388,12 @@ samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31
   8,000 queries, 0 differences.
 - 4,000 mutated or truncated BCF / CSI / TBI inputs: each run either succeeded or threw `InvalidDataException`.
 
+## Audit R2-WP3 addendum: header validation (A2-14)
+
+- VCF 4.3 LaTeX §1.4 (meta-information: "All structured lines require an ID which must be unique within their type"; optional fields quoted; Flag Number 0; contig md5 "32 character lowercase hexadecimal"), §1.5 (header line), reserved key tables.
+- EBI vcf-validator 0.10.2 (run): 70 single-violation probes and its own `test/input_files/v4.3` meta/header corpus; vcftools `vcf-validator` and pysam (run) for `RejectedByHtslib`. Of 122 invalid header files in the corpus 13 are not flagged: empty file, ALT SV prefix, assembly/pedigreeDB URL syntax, contig `1.*` (allowed by the specification regex), META/PEDIGREE/SAMPLE value rules.
+- Reserved keys: INFO `SB`, `MQ` and FORMAT `PP` are not enforced (vcf-validator accepts other definitions).
+
+## Audit R2-WP4 (A2-15): BGZF, tabix/CSI and BCF writing
+
+Sources: SAMv1 §4.1, `tabix.tex`, `CSIv1.tex`, htslib 1.24 `bgzf.c`, `hts.c`, `tbx.c`, `vcf.c`. Oracle: `tools/review/oracles/B20/writers_crosscheck.py bgzf tabix bcf` (pysam 0.24.1 / htslib 1.24, `bgzip`, `bcftools`): 7 BGZF files (block sizes, EOF marker, decompressed by bgzip, pysam, gzip); 80 TBI/CSI indexes (BED, GFF, SAM, VCF, generic; min_shift 9, 14, 17) with equal content and region queries; 20 BCF files (VCF 4.2-4.5, 0-130 samples, 25,920 records) byte-identical to `bcftools view -Ob` after decompression, CSI equal to `bcftools index`. 0 differences.

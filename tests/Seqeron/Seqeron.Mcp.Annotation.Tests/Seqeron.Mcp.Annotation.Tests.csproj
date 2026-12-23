@@ -21,4 +21,10 @@
     <ProjectReference Include="..\Seqeron.Mcp.Tests.Contracts\Seqeron.Mcp.Tests.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ChromHMM.jar oracle files of the library tests, reused by EpigeneticsModelToolsTests. -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\chromhmm_decode_oracle.tsv" Link="TestData\chromhmm_decode_oracle.tsv" LogicalName="chromhmm_decode_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\chromhmm_binarize_oracle.tsv" Link="TestData\chromhmm_binarize_oracle.tsv" LogicalName="chromhmm_binarize_oracle.tsv" />
+  </ItemGroup>
+
 </Project>

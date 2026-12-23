@@ -80,8 +80,7 @@
       "categories",
       "genomePercent",
       "foldEnrichment",
-      "categoryGenomePercent",
-      "negativeLog10PValue"
+      "categoryGenomePercent"
     ]
   },
   "errors": [
@@ -143,8 +142,7 @@
         ],
         "categoryGenomePercent": [
           5
-        ],
-        "negativeLog10PValue": null
+        ]
       }
     }
   ]

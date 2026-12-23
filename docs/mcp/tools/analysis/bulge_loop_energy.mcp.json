@@ -30,7 +30,10 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "bulgeSize ('{value}') must be greater than or equal to '1'.", "condition": "bulgeSize < 1"},
+    {"code": 1002, "message": "numStates ('{value}') must be greater than or equal to '1'.", "condition": "numStates < 1"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred2_long",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred2Long",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1192",
+  "description": "IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two residues (synthetic tables)",
+      "input": {
+        "sequence": "PE",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "scores": [
+          0.4957983193277311,
+          0.4957983193277311
+        ]
+      }
+    }
+  ]
+}

@@ -6,9 +6,9 @@ sources:
   - docs/algorithms/RnaStructure/RNA_Partition_Function.md
   - docs/Evidence/RNA-PARTITION-001-Evidence.md
   - docs/Validation/reports/RNA-PARTITION-001.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -56,8 +56,10 @@ over all admissible structures `P`, with `E(P)` the **Turner 2004 nearest-neighb
 dangles, the same `TurnerModel` evaluator the MFE folder and `CalculateFreeEnergy` use) — **not** a fixed
 energy per pair; the fixed-`E_bp` teaching model was **removed** (it only duplicated the engine). The
 engine is detailed in [[turner-mccaskill-partition-function]]; `temperature` (K) rescales every Turner
-parameter with its enthalpy (ViennaRNA `RESCALE_dG`), and long sequences are kept in range by the
-ViennaRNA `pf_scale` factor derived from the MFE.
+parameter with its enthalpy (ViennaRNA `RESCALE_dG`). Numerical range: the double pass uses the ViennaRNA
+`pf_scale` factor derived from the MFE and is accepted only if every mathematically positive recursion value lies in
+[1e−150, 1e140]; otherwise, and below 200 K, the same recursions run in extended-exponent arithmetic. A small
+`p_unpaired(i)` is summed over the loops that can hold `i` rather than formed as `1 − Σ_j P(i,j)`.
 
 ## 2. Inside recursion (`Q` / `Q^b`)
 
@@ -166,8 +168,9 @@ its cell; `Z = Q[0,n-1]` in 0-based indexing. Base-pair probabilities use the **
 2026-06-16** to the outside recursion (see §3, [[rna-partition-001-report]]).
 
 **Preconditions / edge behaviour (no silent failure).** `null sequence` → `ArgumentNullException`;
-`temperature ≤ 0`, NaN or ∞ → `ArgumentOutOfRangeException`; very cold (< ≈ 5 K) → ground state
-(`G = MFE`, `P(MFE) = 1`); **empty sequence → `Z = 1`** with an empty probability
+`temperature ≤ 0`, NaN or ∞ → `ArgumentOutOfRangeException`; T → 0 → ground-state ensemble
+(below 0.001 K that of 0.001 K: `G = MFE`, `P(MFE) = 1` for a unique ground state); more than 46340 nt →
+`ArgumentException`; **empty sequence → `Z = 1`** with an empty probability
 map (only the empty structure); `"AAAA"` (no admissible pair) → `Z = 1`; `"GC"` (span ≤ m only) → `Z = 1`.
 The sequence is upper-cased internally, `T` is treated as `U`, and only A-U, G-C, and G-U pairs are
 admissible (N / IUPAC / gaps never pair).

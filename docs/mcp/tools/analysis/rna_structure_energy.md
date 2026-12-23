@@ -42,9 +42,15 @@ the MFE structure equals the MFE.
 
 ## Errors
 
-Empty sequence; null structure; a character other than `(`, `)`, `.`; unbalanced or wrong-length structure;
-a pair of bases that cannot pair; a hairpin loop of fewer than 3 unpaired nucleotides (prohibited by the Turner 2004
-rules; ViennaRNA `eval_structure` reports INF).
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1001 | Structure cannot be null | dotBracket is null |
+| 1001 | Only '(', ')' and '.' are allowed (pseudoknot-free structure). | dotBracket has another character |
+| 1001 | Dot-bracket must be balanced and as long as the sequence. | unbalanced or wrong length |
+| 1001 | Non-canonical pair ({i},{j}). | a paired position holds bases that cannot pair |
+| 1001 | Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; Turner 2004 prohibits hairpin loops of fewer than 3. | a hairpin loop of fewer than 3 nt |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

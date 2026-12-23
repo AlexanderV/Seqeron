@@ -53,9 +53,12 @@ The result is rounded to two decimals.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
+| 1002 | bulgeSize ('{value}') must be greater than or equal to '1'. | bulgeSize < 1 |
+| 1002 | numStates ('{value}') must be greater than or equal to '1'. | numStates < 1 |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

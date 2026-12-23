@@ -32,7 +32,7 @@ internal static class FetchKit
         var seed = ScriptedHandler.Always(_ => Reply.Truncated(body, cut, CutMode.Throw, etag, lastModified, acceptRanges));
         var fetcher = Fetcher(temp, seed);
 
-        await Assert.ThatAsync(() => fetcher.FetchAsync(d), Throws.Exception, "the seeding run dies mid-body (scripted connection reset)");
+        await Assert.ThatAsync(() => fetcher.FetchAsync(d), NUnit.Framework.Throws.Exception, "the seeding run dies mid-body (scripted connection reset)");
 
         var partials = temp.Partials();
         Assert.That(partials, Has.Count.EqualTo(1), "precondition: one resumable partial remains (S11.5)");
@@ -63,7 +63,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var handler = ScriptedHandler.Always(_ => Reply.Full(ResourceKit.FlipBit(B256.Body), Reply.StrongEtag, acceptRanges: "bytes"));
         var d = FetchKit.B256Descriptor();
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S11.5)");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S11.5)");
 
         Assert.Multiple(() =>
         {
@@ -111,7 +111,7 @@ public class ResourceFetcher_FetchAsync_Tests
                     }
                     else
                     {
-                        await Assert.ThatAsync(() => fetcher.FetchAsync(d), Throws.InstanceOf<ResourceIntegrityException>(), $"{id}/{name}: one flipped bit must fail");
+                        await Assert.ThatAsync(() => fetcher.FetchAsync(d), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), $"{id}/{name}: one flipped bit must fail");
                         Assert.That(temp.CacheFilesNamed(name), Is.Empty, $"{id}/{name}: INV-2");
                     }
                 }
@@ -174,7 +174,7 @@ public class ResourceFetcher_FetchAsync_Tests
             partialPresentDuringStall = temp.Partials().Count > 0;
         }));
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, first).FetchAsync(d), Throws.Exception, "connection reset after half the bytes");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, first).FetchAsync(d), NUnit.Framework.Throws.Exception, "connection reset after half the bytes");
 
         Assert.Multiple(() =>
         {
@@ -207,7 +207,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var handler = ScriptedHandler.Always(_ => Reply.Full(longer, Reply.StrongEtag, declareLength: false));
         var d = FetchKit.B256Descriptor();
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), Throws.InstanceOf<ResourceDownloadException>(), "S11.2: excess bytes abort");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), NUnit.Framework.Throws.InstanceOf<ResourceDownloadException>(), "S11.2: excess bytes abort");
 
         Assert.Multiple(() =>
         {
@@ -231,7 +231,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var handler = ScriptedHandler.Always(_ => throw new InvalidOperationException("offline mode must never reach the handler"));
         var d = ResourceKit.Descriptor("x.bin", url, 3, ResourceKit.Md5Pin(ResourceKit.Digest("abc").Md5));
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, new ResourceFetchOptions(Offline: true)), Throws.InstanceOf<ResourceOfflineException>(),
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, new ResourceFetchOptions(Offline: true)), NUnit.Framework.Throws.InstanceOf<ResourceOfflineException>(),
             $"{url}: offline refuses every network scheme (S11.4)");
 
         Assert.That(handler.Calls, Is.EqualTo(0), "INV-8: offline never reaches the handler (S11.4)");
@@ -246,7 +246,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var d = ResourceKit.Descriptor("x.bin", "https://data.example.test/x.bin", 3, ResourceKit.Md5Pin(ResourceKit.Digest("abc").Md5));
         var options = new ResourceFetchOptions(GetEnvironmentVariable: k => k == "SEQERON_OFFLINE" ? "1" : null);
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, options), Throws.InstanceOf<ResourceOfflineException>(), "env 1 = offline (S11.4)");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, options), NUnit.Framework.Throws.InstanceOf<ResourceOfflineException>(), "env 1 = offline (S11.4)");
 
         Assert.That(handler.Calls, Is.EqualTo(0), "INV-8");
     }
@@ -345,7 +345,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var options = new ResourceFetchOptions(ManualPath: temp.Write("abc.manual", ResourceKit.FlipBit(abc.Body)),
             ExpectedOverride: ResourceKit.Sha256Pin(abc.Sha256, abc.Body.Length));
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, options), Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S10.4)");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d, options), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "digest mismatch (S10.4)");
 
         Assert.Multiple(() =>
         {
@@ -381,7 +381,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var cosmic = ResourceCatalog.All.First(d => d.Id.StartsWith("cosmic.", StringComparison.Ordinal));
         var handler = ScriptedHandler.Always(_ => throw new InvalidOperationException("COSMIC must never be requested"));
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(cosmic), Throws.InstanceOf<ResourceLicenceException>(), "registration-only data (S8.1)");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(cosmic), NUnit.Framework.Throws.InstanceOf<ResourceLicenceException>(), "registration-only data (S8.1)");
 
         Assert.That(handler.Calls, Is.EqualTo(0), "INV-7: the gate fires before any request (S8.4)");
     }
@@ -436,7 +436,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var handler = ScriptedHandler.Always(_ => Reply.Full(html, contentType: "text/html"));
         var d = ResourceKit.Descriptor("sample.tsv.gz", "https://data.example.test/files/sample.tsv.gz");
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), Throws.InstanceOf<IOException>(), "Evidence S8.2: a login page is not the file");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), NUnit.Framework.Throws.InstanceOf<IOException>(), "Evidence S8.2: a login page is not the file");
 
         Assert.That(temp.CacheFilesNamed(d.FileName), Is.Empty, "nothing cached");
     }
@@ -477,7 +477,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var good = ScriptedHandler.Always(_ => Reply.Full(B256.Body, Reply.StrongEtag, acceptRanges: "bytes"));
         var fetcher = new ResourceFetcher(cache, good.CreateClient());
 
-        await Assert.ThatAsync(() => fetcher.FetchAsync(d), Throws.InstanceOf<ResourceIntegrityException>(), "S11.5: a corrupt cache entry is reported, not silently replaced");
+        await Assert.ThatAsync(() => fetcher.FetchAsync(d), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "S11.5: a corrupt cache entry is reported, not silently replaced");
         Assert.That(good.Calls, Is.EqualTo(0), "no silent re-download without Force");
 
         var result = await fetcher.FetchAsync(d, new ResourceFetchOptions(Force: true));
@@ -501,7 +501,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var bad = ScriptedHandler.Always(_ => Reply.Full(ResourceKit.FlipBit(B256.Body), Reply.StrongEtag, acceptRanges: "bytes"));
 
         await Assert.ThatAsync(() => new ResourceFetcher(cache, bad.CreateClient()).FetchAsync(d, new ResourceFetchOptions(Force: true)),
-            Throws.InstanceOf<ResourceIntegrityException>(), "bad refresh bytes (S11.5)");
+            NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "bad refresh bytes (S11.5)");
 
         Assert.Multiple(() =>
         {
@@ -538,7 +538,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var handler = ScriptedHandler.Always(_ => Reply.Full(ResourceKit.Digest("vcf").Body).With("x-goog-hash", row.GetProperty("header").GetString()!));
         var d = ResourceKit.Descriptor("abc.vcf.bgz", "https://data.example.test/gnomad/abc.vcf.bgz");
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), Throws.InstanceOf<ResourceIntegrityException>(), "header md5 of 'abc' vs body of the vcf row (S6.3)");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, handler).FetchAsync(d), NUnit.Framework.Throws.InstanceOf<ResourceIntegrityException>(), "header md5 of 'abc' vs body of the vcf row (S6.3)");
 
         Assert.That(temp.CacheFilesNamed(d.FileName), Is.Empty, "INV-2");
     }
@@ -582,7 +582,7 @@ public class ResourceFetcher_FetchAsync_Tests
         using var temp = new TempDir();
         var d = ResourceKit.Descriptor("iedb.bin", "https://data.example.test/iedb.bin", null, ResourceKit.Md5Pin(B256.Md5), rangeResume: false);
         var seed = ScriptedHandler.Always(_ => Reply.Truncated(B256.Body, 100, CutMode.Throw, acceptRanges: null));
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, seed).FetchAsync(d), Throws.Exception);
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, seed).FetchAsync(d), NUnit.Framework.Throws.Exception);
         var retry = ScriptedHandler.Always(_ => Reply.Full(B256.Body, declareLength: false));
 
         var result = await FetchKit.Fetcher(temp, retry).FetchAsync(d);
@@ -607,7 +607,7 @@ public class ResourceFetcher_FetchAsync_Tests
         var fetcher = new ResourceFetcher(new ResourceCache(temp.CacheRoot), handler.CreateClient(), freeSpaceProbe: _ => 100L);
         var d = ResourceKit.Descriptor("big.bin", "https://data.example.test/big.bin", 29552227779L);
 
-        await Assert.ThatAsync(() => fetcher.FetchAsync(d), Throws.InstanceOf<IOException>(), "29.5 GB declared against 100 free bytes (Evidence S5.2 size)");
+        await Assert.ThatAsync(() => fetcher.FetchAsync(d), NUnit.Framework.Throws.InstanceOf<IOException>(), "29.5 GB declared against 100 free bytes (Evidence S5.2 size)");
 
         Assert.Multiple(() =>
         {

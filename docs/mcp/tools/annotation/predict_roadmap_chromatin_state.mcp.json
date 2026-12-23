@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_roadmap_chromatin_state",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L272",
+  "description": "Decode one locus without genomic context with a ChromHMM model: P(state | marks) ∝ prior · Π P(mark | state). Models: the embedded Roadmap 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) or 'Roadmap15' (H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3), or any ChromHMM model file text. Returns the maximum-posterior state (1-based), its Roadmap mnemonic, posterior, the nine-class summary (Roadmap models only) and all posteriors.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "observation": {
+        "description": "One value per mark in the model's mark order (see marks in the result): 0 = absent, 1 = present, 2 = missing",
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "model": {
+        "description": "'Roadmap18' (default) or 'Roadmap15'; ignored with modelText",
+        "type": "string",
+        "default": "Roadmap18"
+      },
+      "modelText": {
+        "description": "ChromHMM model file text to use instead of the embedded models",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "prior": {
+        "description": "State prior: 'Stationary' (default), 'Initial' or 'Uniform'",
+        "type": "string",
+        "default": "Stationary"
+      }
+    },
+    "required": [
+      "observation"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "state": {
+        "type": "integer"
+      },
+      "mnemonic": {
+        "type": "string"
+      },
+      "posterior": {
+        "type": "number"
+      },
+      "collapsedState": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "marks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "posteriors": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "state",
+      "mnemonic",
+      "posterior",
+      "marks",
+      "posteriors"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Exactly one observation per mark is required"
+    },
+    {
+      "code": 1001,
+      "message": "An observation must be 0, 1 or 2"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown model or prior"
+    },
+    {
+      "code": 1001,
+      "message": "Not a ChromHMM model file"
+    }
+  ],
+  "examples": [
+    {
+      "name": "H3K27me3 only",
+      "input": {
+        "observation": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "output": {
+        "state": 16,
+        "mnemonic": "ReprPC",
+        "posterior": 0.5556787790142724,
+        "collapsedState": "Repressed",
+        "marks": [
+          "H3K27ac",
+          "H3K27me3",
+          "H3K36me3",
+          "H3K4me1",
+          "H3K4me3",
+          "H3K9me3"
+        ],
+        "posteriors": [
+          4.3911465806955455e-06,
+          0.00023321214719142084,
+          8.61645952823122e-09,
+          1.1154774782225873e-05,
+          0.0007880276886571257,
+          0.0025905732938526238,
+          0.00011141004521687741,
+          4.516368352160233e-07,
+          1.0515372331509308e-05,
+          0.0004969901530675192,
+          0.0017069693055743412,
+          0.002159986330178851,
+          0.004409115270798411,
+          0.0008400776033299119,
+          0.020311396243088586,
+          0.5556787790142724,
+          0.35571386192466553,
+          0.05493307943311721
+        ]
+      }
+    }
+  ]
+}

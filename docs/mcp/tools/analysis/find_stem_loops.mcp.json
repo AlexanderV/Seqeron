@@ -38,7 +38,11 @@
     "required": ["items"]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
+    {"code": 1002, "message": "minStemLength ('{value}') must be a non-negative and non-zero value.", "condition": "minStemLength < 1"},
+    {"code": 1002, "message": "maxInternalLoopSize ('{value}') must be a non-negative value.", "condition": "maxInternalLoopSize < 0"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"},
+    {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "maxInternalLoopSize > 0 and sequence longer than 46340 nt"}
   ],
   "examples": [
     {

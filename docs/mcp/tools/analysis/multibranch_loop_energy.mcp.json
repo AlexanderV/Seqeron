@@ -61,10 +61,16 @@
     ]
   },
   "errors": [
-    {
-      "code": 1001,
-      "message": "Invalid multibranch loop arguments (numHelices < 3, numUnpaired < 0, strain without unpairedBetweenHelices, or inconsistent unpairedBetweenHelices)"
-    }
+    {"code": 1002, "message": "numHelices ('{value}') must be greater than or equal to '3'.", "condition": "numHelices < 3 (without unpairedBetweenHelices)"},
+    {"code": 1002, "message": "numUnpaired ('{value}') must be a non-negative value.", "condition": "numUnpaired < 0 (without unpairedBetweenHelices)"},
+    {"code": 1001, "message": "The strain term belongs to the NNDB efn2 multibranch model; call the overload with the unpaired counts between the helices, which applies it to three-way loops with fewer than two unpaired nucleotides.", "condition": "hasStrain = true without unpairedBetweenHelices"},
+    {"code": 1001, "message": "unpairedBetweenHelices must have one entry per helix (numHelices).", "condition": "array length differs from numHelices"},
+    {"code": 1001, "message": "unpairedBetweenHelices must sum to numUnpaired.", "condition": "array sum differs from numUnpaired"},
+    {"code": 1001, "message": "hasStrain must equal the NNDB strain condition (3-way loop with fewer than 2 unpaired nucleotides).", "condition": "hasStrain inconsistent with unpairedBetweenHelices"},
+    {"code": 1001, "message": "A multibranch loop has at least 3 helices (the closing helix included).", "condition": "unpairedBetweenHelices with fewer than 3 entries (matching numHelices and numUnpaired)"},
+    {"code": 1001, "message": "Unpaired counts must be non-negative.", "condition": "unpairedBetweenHelices has a negative entry"},
+    {"code": 1002, "message": "Arithmetic operation resulted in an overflow.", "condition": "the sum of unpairedBetweenHelices exceeds 2147483647"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

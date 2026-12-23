@@ -42,10 +42,7 @@
     ]
   },
   "errors": [
-    {
-      "code": 1002,
-      "message": "temperature is not a positive finite number"
-    }
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

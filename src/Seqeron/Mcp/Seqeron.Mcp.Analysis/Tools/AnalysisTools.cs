@@ -2927,17 +2927,26 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_reciprocal_best_hits", Title = "Comparative — Reciprocal Best Hits", ReadOnly = true)]
-    [Description("Reciprocal best hits (RBH) for stricter ortholog identification. Requires Gene.sequence populated.")]
+    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. Requires Gene.sequence populated; gene ids unique within a genome.")]
     public static FindReciprocalBestHitsResult FindReciprocalBestHits(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
-        [Description("Minimum identity (default 0.3).")] double minIdentity = 0.3)
+        [Description("Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).")] double minIdentity = 0.3,
+        [Description("Minimum coverage of at least one of the two sequences (default 0.5).")] double minCoverage = 0.5,
+        [Description("'kmer' (default) or 'protein_alignment'.")] string method = "kmer",
+        [Description("Maximum E-value, method 'protein_alignment' only (default 1e-6).")] double maxEValue = 1e-6)
     {
-        var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .FindReciprocalBestHits(ToGenes(genome1Genes), ToGenes(genome2Genes), minIdentity)
-            .Select(MapOrtholog)
-            .ToArray();
-        return new FindReciprocalBestHitsResult(items);
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        var pairs = method switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minIdentity, minCoverage),
+            "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage),
+            _ => throw new ArgumentException($"Unknown method '{method}': expected 'kmer' or 'protein_alignment'.", nameof(method)),
+        };
+        return new FindReciprocalBestHitsResult(pairs.Select(MapOrtholog).ToArray());
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
@@ -3131,6 +3140,107 @@ public class AnalysisTools
 
         var items = DisorderPredictor
             .PredictMoRFs(sequence, minLength, maxLength)
+            .Select(t => new MorfItem(t.Start, t.End, t.Score))
+            .ToArray();
+        return new PredictMorfsResult(items);
+    }
+
+    [McpServerTool(Name = "classify_disorder_flavor", Title = "Disorder — Region Flavor (MobiDB-lite)", ReadOnly = true)]
+    [Description("MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged.")]
+    public static ClassifyDisorderFlavorResult ClassifyDisorderFlavor(
+        [Description("Amino-acid sequence of the region.")] string regionSequence)
+    {
+        if (string.IsNullOrEmpty(regionSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(regionSequence));
+
+        return new ClassifyDisorderFlavorResult(DisorderPredictor.ClassifyRegionFlavorMobiDbLite(regionSequence).ToString());
+    }
+
+    [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
+    [Description("MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (MobiDB-lite's own 8-predictor consensus is not available); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
+        [Description("Protein sequence.")] string sequence,
+        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
+        [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
+        [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (wholeSequence && disorderedRegions is not null)
+            throw new ArgumentException("Give either disorderedRegions or wholeSequence, not both.", nameof(wholeSequence));
+
+        var regions = wholeSequence
+            ? new[] { new DisorderSpanItem(0, sequence.Length - 1) }
+            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence).DisorderedRegions
+                .Select(r => new DisorderSpanItem(r.Start, r.End))
+                .ToArray();
+        var items = DisorderPredictor
+            .PredictFlavorSubregionsMobiDbLite(sequence, regions.Select(r => (r.Start, r.End)), lowComplexityMask)
+            .Select(r => new DisorderFlavorSubregionItem(r.Start, r.End, r.Flavor.ToString()))
+            .ToArray();
+        return new DisorderFlavorSubregionsResult(regions, items);
+    }
+
+    private const string Iupred2aDataVariable = "SEQERON_IUPRED2A_DATA";
+
+    private const string Iupred2aDirectoryDescription =
+        "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable " + Iupred2aDataVariable + ".";
+
+    private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory)
+    {
+        string? directory = string.IsNullOrWhiteSpace(parametersDirectory)
+            ? Environment.GetEnvironmentVariable(Iupred2aDataVariable)
+            : parametersDirectory;
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException(
+                "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set " +
+                Iupred2aDataVariable + " on the server.", nameof(parametersDirectory));
+        try
+        {
+            return DisorderPredictor.Iupred2aParameters.LoadFromDirectory(directory);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new ArgumentException($"IUPred2A parameter tables not found under '{directory}': {e.Message}", nameof(parametersDirectory), e);
+        }
+    }
+
+    [McpServerTool(Name = "predict_iupred2_long", Title = "Disorder — IUPred2 Long", ReadOnly = true)]
+    [Description("IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.")]
+    public static ResidueScoresResult PredictIupred2Long(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictIupred2Long(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_anchor2", Title = "Disorder — ANCHOR2 Binding Profile", ReadOnly = true)]
+    [Description("ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. Needs the caller's licensed IUPred2A parameter tables.")]
+    public static ResidueScoresResult PredictAnchor2(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        return new ResidueScoresResult(DisorderPredictor.PredictAnchor2(sequence, LoadIupred2a(parametersDirectory)));
+    }
+
+    [McpServerTool(Name = "predict_morfs_anchor2", Title = "Disorder — ANCHOR2 Binding Regions", ReadOnly = true)]
+    [Description("Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). Needs the caller's licensed IUPred2A parameter tables.")]
+    public static PredictMorfsResult PredictMorfsAnchor2(
+        [Description("Protein sequence.")] string sequence,
+        [Description(Iupred2aDirectoryDescription)] string? parametersDirectory = null,
+        [Description("Minimum reported run length (default 1; ANCHOR2 publishes no length filter).")] int minLength = 1)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var items = DisorderPredictor
+            .PredictMoRFsAnchor2(sequence, LoadIupred2a(parametersDirectory), minLength)
             .Select(t => new MorfItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictMorfsResult(items);

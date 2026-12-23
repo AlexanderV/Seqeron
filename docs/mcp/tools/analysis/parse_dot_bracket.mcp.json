@@ -33,8 +33,8 @@
     "required": ["pairs"]
   },
   "errors": [
-    { "code": 1001, "message": "Dot-bracket string cannot be null or empty" },
-    { "code": 1001, "message": "strict=true and the structure is unbalanced (unmatched opening or closing symbol)" }
+    {"code": 1001, "message": "Dot-bracket string cannot be null or empty", "condition": "dotBracket is null or empty (MCP layer; the library itself returns an empty pair list)"},
+    {"code": 1001, "message": "Dot-bracket string is not balanced (unmatched opening or closing symbol).", "condition": "strict = true and unbalanced"}
   ],
   "examples": [
     {
