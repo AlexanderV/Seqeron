@@ -71,19 +71,14 @@ public sealed class NumPyRandom
     public double NextDouble() => _bits.NextDouble();
 
     /// <summary>
-    /// <c>RandomState.shuffle(x)</c> of a one-dimensional array, in place: Fisher–Yates from the end, each swap partner drawn by
-    /// <c>random_interval(i)</c> (32-bit words masked to the next power of two minus one, rejected while above <c>i</c>).
-    /// Only the legacy <c>RandomState</c> sources shuffle this way.
+    /// <c>shuffle(x)</c> of a one-dimensional array, in place: Fisher–Yates from the end, each swap partner drawn by
+    /// <c>random_interval(i)</c> (32-bit words masked to the next power of two minus one,
+    /// rejected while above <c>i</c>). <c>RandomState.shuffle</c> and <c>Generator.shuffle</c> of NumPy 2.5.3 both do this
+    /// (checked against <c>default_rng(seed).shuffle</c> for PCG64 and <c>RandomState(seed).shuffle</c> for MT19937).
     /// </summary>
-    /// <exception cref="NotSupportedException">The source is a <c>Generator</c> (its shuffle uses another bounded-integer routine).</exception>
     public void Shuffle<T>(T[] values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (!_legacy)
-        {
-            throw new NotSupportedException("Shuffle follows RandomState.shuffle; create the source with RandomState().");
-        }
-
         for (int i = values.Length - 1; i >= 1; i--)
         {
             uint mask = (uint)i;
@@ -104,6 +99,148 @@ public sealed class NumPyRandom
                 (values[i], values[j]) = (values[j], values[i]);
             }
         }
+    }
+
+    /// <summary>
+    /// <c>RandomState.standard_gamma(shape)</c> (<c>legacy_standard_gamma</c>: Marsaglia–Tsang for shape above 1, the
+    /// Ahrens–Dieter style rejection loop below 1, exponential at 1, with the polar normal of <c>legacy_gauss</c>).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The source is a <c>Generator</c> (it draws gammas another way).</exception>
+    public double StandardGamma(double shape)
+    {
+        RequireLegacy();
+        if (shape == 1.0)
+        {
+            return LegacyStandardExponential();
+        }
+
+        if (shape == 0.0)
+        {
+            return 0.0;
+        }
+
+        if (shape < 1.0)
+        {
+            while (true)
+            {
+                double u = NextDouble();
+                double v = LegacyStandardExponential();
+                if (u <= 1.0 - shape)
+                {
+                    double x = Math.Pow(u, 1.0 / shape);
+                    if (x <= v)
+                    {
+                        return x;
+                    }
+                }
+                else
+                {
+                    double y = -Math.Log((1.0 - u) / shape);
+                    double x = Math.Pow(1.0 - shape + (shape * y), 1.0 / shape);
+                    if (x <= v + y)
+                    {
+                        return x;
+                    }
+                }
+            }
+        }
+
+        double b = shape - (1.0 / 3.0);
+        double c = 1.0 / Math.Sqrt(9.0 * b);
+        while (true)
+        {
+            double x;
+            double v;
+            do
+            {
+                x = LegacyGauss();
+                v = 1.0 + (c * x);
+            }
+            while (v <= 0.0);
+
+            v = v * v * v;
+            double u = NextDouble();
+            if (u < 1.0 - (0.0331 * (x * x) * (x * x)))
+            {
+                return b * v;
+            }
+
+            if (Math.Log(u) < (0.5 * x * x) + (b * (1.0 - v + Math.Log(v))))
+            {
+                return b * v;
+            }
+        }
+    }
+
+    /// <summary><c>RandomState.gamma(shape, scale)</c>.</summary>
+    public double Gamma(double shape, double scale) => scale * StandardGamma(shape);
+
+    /// <summary>
+    /// <c>RandomState.dirichlet(alpha)</c>: one gamma draw per component in order, normalised by the reciprocal of their
+    /// sum (<c>val * (1 / acc)</c>), as the legacy sampler does.
+    /// </summary>
+    /// <exception cref="ArgumentException">An alpha is not positive.</exception>
+    /// <exception cref="NotSupportedException">The source is a <c>Generator</c>.</exception>
+    public double[] Dirichlet(IReadOnlyList<double> alpha)
+    {
+        ArgumentNullException.ThrowIfNull(alpha);
+        RequireLegacy();
+        var values = new double[alpha.Count];
+        double accumulated = 0.0;
+        for (int j = 0; j < values.Length; j++)
+        {
+            if (!(alpha[j] > 0.0))
+            {
+                throw new ArgumentException("alpha must be positive.", nameof(alpha));
+            }
+
+            values[j] = StandardGamma(alpha[j]);
+            accumulated += values[j];
+        }
+
+        double reciprocal = 1.0 / accumulated;
+        for (int j = 0; j < values.Length; j++)
+        {
+            values[j] *= reciprocal;
+        }
+
+        return values;
+    }
+
+    private double? _cachedGauss;
+
+    private void RequireLegacy()
+    {
+        if (!_legacy)
+        {
+            throw new NotSupportedException("The legacy gamma sampler belongs to RandomState; create the source with RandomState().");
+        }
+    }
+
+    private double LegacyStandardExponential() => -Math.Log(1.0 - NextDouble());
+
+    private double LegacyGauss()
+    {
+        if (_cachedGauss is { } cached)
+        {
+            _cachedGauss = null;
+            return cached;
+        }
+
+        double x1;
+        double x2;
+        double r2;
+        do
+        {
+            x1 = (2.0 * NextDouble()) - 1.0;
+            x2 = (2.0 * NextDouble()) - 1.0;
+            r2 = (x1 * x1) + (x2 * x2);
+        }
+        while (r2 >= 1.0 || r2 == 0.0);
+
+        double f = Math.Sqrt(-2.0 * Math.Log(r2) / r2);
+        _cachedGauss = f * x1;
+        return f * x2;
     }
 
     /// <summary><c>binomial(n, p)</c>.</summary>

@@ -1995,6 +1995,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L152"
   },
   {
+    "tool": "call_hmmratac",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CallHmmRatac",
+    "docPath": "docs/mcp/tools/annotation/call_hmmratac.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315"
+  },
+  {
     "tool": "call_peaks",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CallPeaks",
