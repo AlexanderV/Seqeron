@@ -15,7 +15,8 @@ public static partial class OncologyAnalyzer
     /// This is a deterministic VAF-threshold rule (tumor limit of detection τ_t, normal absence ceiling τ_n),
     /// not a probabilistic caller: it does not weigh read depth or base quality. The published Strelka joint
     /// allele-frequency model is available as
-    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> and the Mutect2
+    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> (indels:
+    /// <see cref="CallStrelkaSomaticIndel"/>) and the Mutect2
     /// likelihood model (TLOD/NLOD) is available as
     /// <see cref="CallSomaticMutationsMutect2(IEnumerable{VariantObservation}, int, bool, double, double)"/>.
     /// </para>
@@ -767,6 +768,9 @@ public static partial class OncologyAnalyzer
 
     private const int StrelkaBaseCount = 4;
 
+    /// <summary>Strelka <c>MAX_DIPLOID_THETA</c>.</summary>
+    private const double StrelkaMaxDiploidTheta = 0.38068;
+
     /// <summary>Unordered base pairs (allele-frequency axes); bases are indexed A, C, G, T.</summary>
     private static readonly (int First, int Second)[] StrelkaAllelePairs =
         { (0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3) };
@@ -887,8 +891,8 @@ public static partial class OncologyAnalyzer
     /// frequency states.</description></item>
     /// </list>
     /// Reads must already be filtered as desired (Strelka tiers filter by mapping quality and mismatch
-    /// density); contamination of the normal by tumor cells is not part of this 2012 model. The model is for
-    /// SNVs only. Tumor purity needs no parameter: low tumor allele frequencies are covered by the grid.
+    /// density); contamination of the normal by tumor cells is not part of this 2012 model. Indels are scored by
+    /// <see cref="CallStrelkaSomaticIndel"/>. Tumor purity needs no parameter: low tumor allele frequencies are covered by the grid.
     /// </summary>
     /// <param name="site">Reference base and base calls.</param>
     /// <param name="options">Model parameters; null selects the published defaults.</param>
@@ -922,35 +926,18 @@ public static partial class OncologyAnalyzer
 
         StrelkaTier tier1 = EvaluateStrelkaTier(
             reference, site.TumorReads, site.NormalReads, priors, options.SomaticPrior, strand);
-        StrelkaTier qssTier = tier1;
-        StrelkaTier ntTier = tier1;
-        bool conflict = false;
-        if (site.TumorTier2Reads is not null)
-        {
-            StrelkaTier tier2 = EvaluateStrelkaTier(
+        StrelkaTier? tier2 = site.TumorTier2Reads is null
+            ? null
+            : EvaluateStrelkaTier(
                 reference, site.TumorTier2Reads, site.NormalTier2Reads!, priors, options.SomaticPrior, strand);
-            if (tier2.Quality < tier1.Quality)
-            {
-                qssTier = tier2;
-            }
-
-            if (tier2.NormalGenotypeQuality < tier1.NormalGenotypeQuality)
-            {
-                ntTier = tier2;
-            }
-
-            conflict = tier1.NormalGenotype != tier2.NormalGenotype;
-        }
-
-        StrelkaNormalGenotype genotype = conflict ? StrelkaNormalGenotype.Conflict : ntTier.NormalGenotype;
-        int ntQuality = conflict || qssTier.Quality == 0 ? 0 : ntTier.NormalGenotypeQuality;
+        StrelkaCombinedTiers combined = CombineStrelkaTiers(tier1, tier2);
         return new StrelkaSomaticSnvResult(
-            qssTier.Quality,
-            genotype,
-            ntQuality,
-            qssTier.SomaticProbability,
-            ntTier.NormalGenotypeProbability,
-            genotype == StrelkaNormalGenotype.Reference && ntQuality >= options.MinSomaticQuality,
+            combined.Quality,
+            combined.Genotype,
+            combined.GenotypeQuality,
+            (combined.QualityTier == 1 ? tier1 : tier2!.Value).SomaticProbability,
+            (combined.GenotypeTier == 1 ? tier1 : tier2!.Value).NormalGenotypeProbability,
+            combined.Genotype == StrelkaNormalGenotype.Reference && combined.GenotypeQuality >= options.MinSomaticQuality,
             strand);
     }
 
@@ -1003,6 +990,80 @@ public static partial class OncologyAnalyzer
         StrelkaNormalGenotype NormalGenotype,
         double SomaticProbability,
         double NormalGenotypeProbability);
+
+    private readonly record struct StrelkaCombinedTiers(
+        int Quality,
+        int QualityTier,
+        StrelkaNormalGenotype Genotype,
+        int GenotypeQuality,
+        int GenotypeTier);
+
+    /// <summary>
+    /// Strelka two-tier rule: each quality is the lower of the two tiers (tier 1 on ties); tiers that disagree on
+    /// the normal genotype give <see cref="StrelkaNormalGenotype.Conflict"/> with genotype quality 0.
+    /// </summary>
+    private static StrelkaCombinedTiers CombineStrelkaTiers(StrelkaTier tier1, StrelkaTier? tier2)
+    {
+        StrelkaTier qualityTier = tier1;
+        StrelkaTier genotypeTier = tier1;
+        int qualityIndex = 1;
+        int genotypeIndex = 1;
+        bool conflict = false;
+        if (tier2 is StrelkaTier second)
+        {
+            if (second.Quality < tier1.Quality)
+            {
+                (qualityTier, qualityIndex) = (second, 2);
+            }
+
+            if (second.NormalGenotypeQuality < tier1.NormalGenotypeQuality)
+            {
+                (genotypeTier, genotypeIndex) = (second, 2);
+            }
+
+            conflict = tier1.NormalGenotype != second.NormalGenotype;
+        }
+
+        return new StrelkaCombinedTiers(
+            qualityTier.Quality,
+            qualityIndex,
+            conflict ? StrelkaNormalGenotype.Conflict : genotypeTier.NormalGenotype,
+            conflict || qualityTier.Quality == 0 ? 0 : genotypeTier.NormalGenotypeQuality,
+            genotypeIndex);
+    }
+
+    /// <summary>
+    /// Unnormalised ln P of the non-somatic states (f_t = f_n) and, per normal state, of the somatic states, for
+    /// the joint prior π(f_n)·(1−γ) if f_t = f_n, π(f_n)·γ/(states−1) otherwise.
+    /// </summary>
+    private static (double NonSomatic, double[] Somatic) StrelkaJointSums(
+        double[] normalPrior, double[] normal, double[] tumor, double somaticPrior)
+    {
+        double logSame = Math.Log(1 - somaticPrior);
+        double logDifferent = Math.Log(somaticPrior) - Math.Log(normal.Length - 1);
+        double nonSomatic = double.NegativeInfinity;
+        var somatic = new double[normal.Length];
+        for (int n = 0; n < normal.Length; n++)
+        {
+            double weighted = normalPrior[n] + normal[n];
+            double different = double.NegativeInfinity;
+            for (int t = 0; t < tumor.Length; t++)
+            {
+                if (t == n)
+                {
+                    nonSomatic = StatisticsHelper.LogAddExp(nonSomatic, weighted + logSame + tumor[t]);
+                }
+                else
+                {
+                    different = StatisticsHelper.LogAddExp(different, weighted + logDifferent + tumor[t]);
+                }
+            }
+
+            somatic[n] = different;
+        }
+
+        return (nonSomatic, somatic);
+    }
 
     private static StrelkaPriors BuildStrelkaPriors(int reference, StrelkaSnvModelOptions options)
     {
@@ -1167,24 +1228,8 @@ public static partial class OncologyAnalyzer
         double[] normal = StrelkaLogLikelihoods(normalReads);
 
         double logSame = Math.Log(1 - somaticPrior);
-        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaStateCount - 1);
-        double nonSomatic = double.NegativeInfinity;
-        double somatic = double.NegativeInfinity;
-        for (int n = 0; n < StrelkaStateCount; n++)
-        {
-            double weighted = priors.Somatic[n] + normal[n];
-            for (int t = 0; t < StrelkaStateCount; t++)
-            {
-                if (t == n)
-                {
-                    nonSomatic = StatisticsHelper.LogAddExp(nonSomatic, weighted + logSame + tumor[t]);
-                }
-                else
-                {
-                    somatic = StatisticsHelper.LogAddExp(somatic, weighted + logDifferent + tumor[t]);
-                }
-            }
-        }
+        (double nonSomatic, double[] somaticByNormal) = StrelkaJointSums(priors.Somatic, normal, tumor, somaticPrior);
+        double somatic = somaticByNormal.Aggregate(double.NegativeInfinity, StatisticsHelper.LogAddExp);
 
         if (strand && priors.StrandState > double.NegativeInfinity)
         {
@@ -1298,6 +1343,847 @@ public static partial class OncologyAnalyzer
         if (!(options.Heterozygosity > 0 && options.Heterozygosity <= 0.5))
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.Heterozygosity, "Heterozygosity must be in (0, 0.5].");
+        }
+    }
+
+    #endregion
+
+
+    #region Strelka somatic indel model (Saunders et al. 2012)
+
+    /// <summary>
+    /// Strelka prior probability of a somatic indel state, P(S) = 1×10⁻⁶ (Saunders et al. 2012;
+    /// <c>somatic_indel_rate</c> of the original <c>strelka_shared.hh</c> and <c>sindelPrior</c> of the workflow).
+    /// </summary>
+    public const double DefaultStrelkaSomaticIndelPrior = 1e-6;
+
+    /// <summary>
+    /// Strelka shared (tumor and normal) indel noise rate μ = 1×10⁻⁷ (Saunders et al. 2012;
+    /// <c>shared_indel_error_rate</c> of the original <c>strelka_shared.hh</c>). The Strelka workflow 1.0 BWA
+    /// configuration file raises it to 1×10⁻⁶ (<c>sindelNoise</c>).
+    /// </summary>
+    public const double DefaultStrelkaIndelNoiseRate = 1e-7;
+
+    /// <summary>Strelka germline indel heterozygosity θ = 0.0001 (<c>germlineIndelTheta</c>).</summary>
+    public const double DefaultStrelkaIndelHeterozygosity = 1e-4;
+
+    /// <summary>
+    /// Minimum QSI_NT (normal reference) of a passing somatic indel: 30 (workflow
+    /// <c>sindelQuality_LowerBound</c>).
+    /// </summary>
+    public const int DefaultStrelkaMinIndelSomaticQuality = 30;
+
+    /// <summary>Allele-frequency states: reference, homozygous indel, 0.5, then 0.1–0.4 and 0.6–0.9.</summary>
+    private const int StrelkaIndelStateCount = 11;
+
+    /// <summary>Diploid genotype states (reference, homozygous, heterozygous) that precede the noise states.</summary>
+    private const int StrelkaIndelGenotypeCount = 3;
+
+    /// <summary>Frequencies on each side of 0.5 (0.1–0.4 and their complements).</summary>
+    private const int StrelkaIndelHalfGridSize = StrelkaFrequencySteps / 2 - 1;
+
+    /// <summary>Homopolymer lengths above this use the error rate of this length.</summary>
+    private const int StrelkaMaxHomopolymerLength = 40;
+
+    /// <summary>Minimum share of the two top alleles among the three top ones at an indel locus.</summary>
+    private const double StrelkaMinExplainedAlleleFraction = 0.9;
+
+    private static readonly string[] StrelkaIndelGenotypeLabels = { "ref", "hom", "het" };
+
+    /// <summary>Side of an open-ended breakpoint allele; <see cref="None"/> for an ordinary indel.</summary>
+    public enum StrelkaBreakpoint
+    {
+        /// <summary>Insertion, deletion or complex (deletion plus insertion) allele.</summary>
+        None,
+
+        /// <summary>Left side of an open-ended breakpoint.</summary>
+        Left,
+
+        /// <summary>Right side of an open-ended breakpoint.</summary>
+        Right,
+    }
+
+    /// <summary>An indel allele in reference-window coordinates (normalised / left-aligned by the caller).</summary>
+    /// <param name="Position">
+    /// 0-based offset in <see cref="StrelkaIndelSite.ReferenceSequence"/> of the first deleted base; for a pure
+    /// insertion, of the base before which the sequence is inserted (VCF anchor base = Position − 1).
+    /// </param>
+    /// <param name="DeletedLength">Number of reference bases deleted (0 for a pure insertion).</param>
+    /// <param name="InsertedSequence">Inserted bases; empty for a pure deletion.</param>
+    /// <param name="Breakpoint">Open-ended breakpoint side; such alleles delete and insert nothing.</param>
+    public sealed record StrelkaIndelAllele(
+        int Position,
+        int DeletedLength,
+        string InsertedSequence = "",
+        StrelkaBreakpoint Breakpoint = StrelkaBreakpoint.None);
+
+    /// <summary>Likelihood of one read under an alternative indel allele that overlaps the candidate.</summary>
+    /// <param name="Allele">The alternative allele.</param>
+    /// <param name="LogLikelihood">Natural-log likelihood of the best alignment of the read to that allele.</param>
+    public readonly record struct StrelkaAlternateIndelLikelihood(StrelkaIndelAllele Allele, double LogLikelihood);
+
+    /// <summary>
+    /// Allele evidence of one read at a candidate indel, obtained by the caller's realignment. Each likelihood is
+    /// that of the best read alignment containing / not containing the allele: the sum over non-N aligned bases of
+    /// ln(1−e) for a match and ln(e/3) for a mismatch, e = 10^(−Q/10). Only reads whose alignment spans an indel
+    /// breakpoint by at least the sample's minimum flank belong here.
+    /// </summary>
+    /// <param name="ReferenceLogLikelihood">ln P(read | reference allele, no overlapping indel).</param>
+    /// <param name="IndelLogLikelihood">ln P(read | candidate indel allele).</param>
+    /// <param name="NonAmbiguousBaseCount">Number of non-N bases of the read.</param>
+    /// <param name="ReadLength">Read length.</param>
+    /// <param name="IsTier2Only">True for reads admitted only by the permissive tier-2 filtration.</param>
+    /// <param name="AlternateAlleles">
+    /// Likelihoods under other indel alleles overlapping the candidate (the two highest per read are used).
+    /// </param>
+    public sealed record StrelkaIndelRead(
+        double ReferenceLogLikelihood,
+        double IndelLogLikelihood,
+        int NonAmbiguousBaseCount,
+        int ReadLength,
+        bool IsTier2Only = false,
+        IReadOnlyList<StrelkaAlternateIndelLikelihood>? AlternateAlleles = null);
+
+    /// <summary>A candidate somatic indel with tumor and matched-normal read evidence.</summary>
+    /// <param name="ReferenceSequence">
+    /// Reference window around the indel, used for the repeat context. Repeat and homopolymer counts stop at the
+    /// window ends, so include flanks longer than the repeat tracts of interest.
+    /// </param>
+    /// <param name="Indel">The candidate allele.</param>
+    /// <param name="TumorReads">Tumor reads (tier 1 and tier 2).</param>
+    /// <param name="NormalReads">Matched-normal reads (tier 1 and tier 2).</param>
+    public sealed record StrelkaIndelSite(
+        string ReferenceSequence,
+        StrelkaIndelAllele Indel,
+        IReadOnlyList<StrelkaIndelRead> TumorReads,
+        IReadOnlyList<StrelkaIndelRead> NormalReads);
+
+    /// <summary>
+    /// Parameters of the Strelka somatic indel model. Model priors are those of Saunders et al. 2012; read
+    /// handling defaults are those of the Strelka workflow 1.0 command line.
+    /// </summary>
+    public sealed record StrelkaIndelModelOptions
+    {
+        /// <summary>Size in bases of the whole reference genome (site prior 1/(2·size)). Required.</summary>
+        public required long GenomeSize { get; init; }
+
+        /// <summary>Prior probability of a somatic state, P(S), in (0, 1).</summary>
+        public double SomaticPrior { get; init; } = DefaultStrelkaSomaticIndelPrior;
+
+        /// <summary>Shared indel noise rate μ, in (0, 1).</summary>
+        public double NoiseRate { get; init; } = DefaultStrelkaIndelNoiseRate;
+
+        /// <summary>Germline indel heterozygosity θ, in (0, 0.38068].</summary>
+        public double Heterozygosity { get; init; } = DefaultStrelkaIndelHeterozygosity;
+
+        /// <summary>Per-base match probability of a read that originates elsewhere, tier 1.</summary>
+        public double NonSiteMatchProbability { get; init; } = 0.5;
+
+        /// <summary>The same for the tier-2 evaluation.</summary>
+        public double Tier2NonSiteMatchProbability { get; init; } = 0.25;
+
+        /// <summary>Minimum breakpoint flank of tumor reads (sets the expected heterozygous read ratio).</summary>
+        public int TumorMinBreakpointFlank { get; init; } = 6;
+
+        /// <summary>Minimum breakpoint flank of normal reads.</summary>
+        public int NormalMinBreakpointFlank { get; init; } = 1;
+
+        /// <summary>Evaluate both evidence tiers (as the Strelka workflow does) or tier 1 only.</summary>
+        public bool UseTier2 { get; init; } = true;
+
+        /// <summary>
+        /// Constant per-read indel error probability replacing the homopolymer-length model
+        /// (<c>--indel-error-rate</c>); null uses the model.
+        /// </summary>
+        public double? IndelErrorRate { get; init; }
+
+        /// <summary>QSI_NT threshold used by <see cref="StrelkaSomaticIndelResult.IsSomatic"/>.</summary>
+        public int MinSomaticQuality { get; init; } = DefaultStrelkaMinIndelSomaticQuality;
+
+        /// <summary>Workflow filter <c>Repeat</c>: maximum reference repeat count (<c>indelMaxRefRepeat</c>).</summary>
+        public int MaxReferenceRepeat { get; init; } = 8;
+
+        /// <summary>Workflow filter <c>iHpol</c>: maximum interrupted homopolymer length (<c>indelMaxIntHpolLength</c>).</summary>
+        public int MaxInterruptedHomopolymerLength { get; init; } = 14;
+    }
+
+    /// <summary>Result of the Strelka somatic indel model.</summary>
+    /// <param name="SomaticQuality">
+    /// QSI: Phred-scaled 1 − P(S|D), rounded; the minimum over tiers. 0 when the locus is rejected by the
+    /// multiple-allele filter.
+    /// </param>
+    /// <param name="NormalGenotype">NT: normal genotype; heterozygous means allele frequency 0.5.</param>
+    /// <param name="NormalGenotypeSomaticQuality">
+    /// QSI_NT: Phred-scaled 1 − P(S, G_n = NT | D), rounded; 0 when QSI is 0 or the tiers disagree on NT.
+    /// </param>
+    /// <param name="SomaticProbability">P(S|D) of the tier that determines QSI (0 for a rejected locus).</param>
+    /// <param name="SomaticNormalGenotypeProbability">P(S, G_n|D) of the tier that determines QSI_NT.</param>
+    /// <param name="IsSomatic">NT is reference and QSI_NT reaches the threshold (the workflow filters are separate).</param>
+    /// <param name="SomaticTier">Tier (1 or 2) of QSI (TQSI).</param>
+    /// <param name="NormalGenotypeTier">Tier (1 or 2) of QSI_NT (TQSI_NT).</param>
+    /// <param name="SomaticGenotype">SGT, most probable "normal-&gt;tumor" state; null when QSI is 0.</param>
+    /// <param name="IsOverlap">The two best supported alleles are both non-reference (VCF <c>OVERLAP</c>).</param>
+    /// <param name="IsMultiAlleleRejected">A tier failed the multiple-indel-allele filter.</param>
+    /// <param name="RepeatUnit">RU: repeat unit of the indel; null when undefined (complex or breakpoint).</param>
+    /// <param name="ReferenceRepeatCount">RC: repeat count in the reference.</param>
+    /// <param name="IndelRepeatCount">IC: repeat count in the indel allele.</param>
+    /// <param name="InterruptedHomopolymerLength">IHP: longest interrupted homopolymer at the indel.</param>
+    /// <param name="IndelErrorProbability">Probability that a read supporting the indel is an error.</param>
+    /// <param name="ReferenceErrorProbability">Probability that a read supporting the reference is an error.</param>
+    /// <param name="IsRepeatFiltered">Fails the workflow <c>Repeat</c> filter.</param>
+    /// <param name="IsInterruptedHomopolymerFiltered">Fails the workflow <c>iHpol</c> filter.</param>
+    public readonly record struct StrelkaSomaticIndelResult(
+        int SomaticQuality,
+        StrelkaNormalGenotype NormalGenotype,
+        int NormalGenotypeSomaticQuality,
+        double SomaticProbability,
+        double SomaticNormalGenotypeProbability,
+        bool IsSomatic,
+        int SomaticTier,
+        int NormalGenotypeTier,
+        string? SomaticGenotype,
+        bool IsOverlap,
+        bool IsMultiAlleleRejected,
+        string? RepeatUnit,
+        int ReferenceRepeatCount,
+        int IndelRepeatCount,
+        int InterruptedHomopolymerLength,
+        double IndelErrorProbability,
+        double ReferenceErrorProbability,
+        bool IsRepeatFiltered,
+        bool IsInterruptedHomopolymerFiltered);
+
+    /// <summary>
+    /// Scores a candidate somatic indel with the joint tumor/normal allele-frequency model of Strelka
+    /// (Saunders et al. 2012, Bioinformatics 28:1811), as realized by the original Strelka grid indel caller:
+    /// <list type="number">
+    /// <item><description>Per-read errors come from the homopolymer context of the indel. Each read contributes
+    /// L(f) = P(r|f)·P(site) + m^n·(1 − P(site)), P(site) = 1/(2·genome size), m the non-site match probability
+    /// and n its non-N length; frequencies are 0, 1, 0.5 and 0.1–0.4 / 0.6–0.9, the heterozygous read ratio being
+    /// corrected for indel length, read length and breakpoint flank.</description></item>
+    /// <item><description>Normal prior: (1−μ)·{1 − 3θ/2, θ/2, θ} on the diploid states and μ/8 on each other
+    /// frequency. Joint prior: ×(1−γ) if f_t = f_n, ×γ/10 otherwise (γ = P(S)).</description></item>
+    /// <item><description>QSI = −10·log10 P(f_t = f_n | D); NT maximises P(S, G_n|D) over {ref, hom, het} and
+    /// QSI_NT = −10·log10(1 − P(S, G_n = NT | D)).</description></item>
+    /// <item><description>Two tiers (tier 1 reads; all reads with the tier-2 non-site probability): the lower
+    /// quality wins and disagreeing genotypes give <see cref="StrelkaNormalGenotype.Conflict"/>. A tier whose two
+    /// best supported alleles do not include the candidate, or leave more than 10% to a third, scores 0.</description></item>
+    /// </list>
+    /// Candidate discovery, realignment and the read-depth / filtered-basecall workflow filters are the
+    /// caller's task.
+    /// </summary>
+    /// <param name="site">Reference window, candidate allele and per-read likelihoods.</param>
+    /// <param name="options">Model parameters; <see cref="StrelkaIndelModelOptions.GenomeSize"/> is required.</param>
+    /// <exception cref="ArgumentNullException">An argument, read list or read is null.</exception>
+    /// <exception cref="ArgumentException">The allele or an alternate allele is inconsistent.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A position, read value or option is out of range.</exception>
+    public static StrelkaSomaticIndelResult CallStrelkaSomaticIndel(
+        StrelkaIndelSite site, StrelkaIndelModelOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(site.ReferenceSequence);
+        ValidateStrelkaIndelOptions(options);
+        string reference = site.ReferenceSequence.ToUpperInvariant();
+        ValidateStrelkaIndelAllele(site.Indel, reference.Length);
+        ValidateStrelkaIndelReads(site.TumorReads, site.Indel, reference.Length, nameof(site.TumorReads));
+        ValidateStrelkaIndelReads(site.NormalReads, site.Indel, reference.Length, nameof(site.NormalReads));
+
+        StrelkaRepeatContext repeat = StrelkaRepeat(reference, site.Indel);
+        (double indelError, double referenceError) = StrelkaIndelErrorProbabilities(site.Indel, repeat, options);
+        var model = new StrelkaIndelModel(StrelkaUpperCase(site.Indel), indelError, referenceError, options);
+
+        StrelkaIndelTier tier1 = EvaluateStrelkaIndelTier(model, site, isTier2: false);
+        StrelkaIndelTier? tier2 = options.UseTier2 && tier1.Call.Quality > 0
+            ? EvaluateStrelkaIndelTier(model, site, isTier2: true)
+            : null;
+        StrelkaCombinedTiers combined = CombineStrelkaTiers(tier1.Call, tier2?.Call);
+        StrelkaIndelTier somaticTier = combined.QualityTier == 1 ? tier1 : tier2!.Value;
+        StrelkaIndelTier genotypeTier = combined.GenotypeTier == 1 ? tier1 : tier2!.Value;
+
+        return new StrelkaSomaticIndelResult(
+            combined.Quality,
+            combined.Genotype,
+            combined.GenotypeQuality,
+            somaticTier.Call.SomaticProbability,
+            genotypeTier.Call.NormalGenotypeProbability,
+            combined.Genotype == StrelkaNormalGenotype.Reference && combined.GenotypeQuality >= options.MinSomaticQuality,
+            combined.QualityTier,
+            combined.GenotypeTier,
+            combined.Quality == 0 ? null : genotypeTier.SomaticGenotype,
+            genotypeTier.IsOverlap,
+            tier1.IsRejected || (tier2?.IsRejected ?? false),
+            repeat.Unit,
+            repeat.ReferenceCount,
+            repeat.IndelCount,
+            repeat.InterruptedHomopolymer,
+            indelError,
+            referenceError,
+            repeat.ReferenceCount > options.MaxReferenceRepeat,
+            repeat.InterruptedHomopolymer > options.MaxInterruptedHomopolymerLength);
+    }
+
+    /// <summary>Quantities shared by the two tiers of one candidate indel.</summary>
+    private sealed record StrelkaIndelModel(
+        StrelkaIndelAllele Indel,
+        double IndelError,
+        double ReferenceError,
+        StrelkaIndelModelOptions Options);
+
+    private readonly record struct StrelkaIndelTier(
+        StrelkaTier Call,
+        string? SomaticGenotype,
+        bool IsOverlap,
+        bool IsRejected);
+
+    private readonly record struct StrelkaRepeatContext(
+        string? Unit,
+        int ReferenceCount,
+        int IndelCount,
+        int InterruptedHomopolymer);
+
+    private static StrelkaIndelTier EvaluateStrelkaIndelTier(
+        StrelkaIndelModel model, StrelkaIndelSite site, bool isTier2)
+    {
+        StrelkaIndelModelOptions options = model.Options;
+        (bool rejected, bool overlap) = StrelkaMultipleIndelAlleles(model, site, isTier2);
+        if (rejected)
+        {
+            return new StrelkaIndelTier(
+                new StrelkaTier(0, 0, StrelkaNormalGenotype.Reference, 0.0, 0.0), null, false, true);
+        }
+
+        double[] normal = StrelkaIndelLogLikelihoods(model, site.NormalReads, options.NormalMinBreakpointFlank, isTier2);
+        double[] tumor = StrelkaIndelLogLikelihoods(model, site.TumorReads, options.TumorMinBreakpointFlank, isTier2);
+        double[] prior = StrelkaIndelNormalPrior(options);
+        (double nonSomatic, double[] somatic) = StrelkaJointSums(prior, normal, tumor, options.SomaticPrior);
+
+        double allSomatic = somatic.Aggregate(double.NegativeInfinity, StatisticsHelper.LogAddExp);
+        double total = StatisticsHelper.LogAddExp(nonSomatic, allSomatic);
+        int quality = StrelkaPhred(nonSomatic - total);
+
+        // NT: the diploid normal genotype for which "not somatic or not from that genotype" is least probable.
+        int best = 0;
+        double bestLogWrong = double.PositiveInfinity;
+        for (int genotype = 0; genotype < StrelkaIndelGenotypeCount; genotype++)
+        {
+            double logWrong = nonSomatic;
+            for (int n = 0; n < StrelkaIndelStateCount; n++)
+            {
+                if (n != genotype)
+                {
+                    logWrong = StatisticsHelper.LogAddExp(logWrong, somatic[n]);
+                }
+            }
+
+            if (Math.Exp(logWrong - total) < Math.Exp(bestLogWrong - total))
+            {
+                best = genotype;
+                bestLogWrong = logWrong;
+            }
+        }
+
+        var normalGenotype = best switch
+        {
+            0 => StrelkaNormalGenotype.Reference,
+            1 => StrelkaNormalGenotype.Homozygous,
+            _ => StrelkaNormalGenotype.Heterozygous,
+        };
+
+        return new StrelkaIndelTier(
+            new StrelkaTier(
+                quality,
+                StrelkaPhred(bestLogWrong - total),
+                normalGenotype,
+                Math.Exp(allSomatic - total),
+                Math.Exp(somatic[best] - total)),
+            StrelkaSomaticGenotype(prior, normal, tumor, options.SomaticPrior),
+            overlap,
+            false);
+    }
+
+    /// <summary>SGT: most probable joint state whose normal is a diploid genotype.</summary>
+    private static string StrelkaSomaticGenotype(double[] prior, double[] normal, double[] tumor, double somaticPrior)
+    {
+        double logSame = Math.Log(1 - somaticPrior);
+        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaIndelStateCount - 1);
+        (int Normal, int Tumor) best = (0, 0);
+        double bestValue = double.NegativeInfinity;
+        for (int n = 0; n < StrelkaIndelGenotypeCount; n++)
+        {
+            for (int t = 0; t < StrelkaIndelStateCount; t++)
+            {
+                double value = prior[n] + normal[n] + tumor[t] + (t == n ? logSame : logDifferent);
+                if (value > bestValue)
+                {
+                    best = (n, t);
+                    bestValue = value;
+                }
+            }
+        }
+
+        return $"{StrelkaIndelGenotypeLabels[best.Normal]}->" +
+               StrelkaIndelGenotypeLabels[Math.Min(best.Tumor, StrelkaIndelGenotypeCount - 1)];
+    }
+
+    /// <summary>ln prior of the normal states: (1−μ)·diploid prior, then μ/8 on each noise frequency.</summary>
+    private static double[] StrelkaIndelNormalPrior(StrelkaIndelModelOptions options)
+    {
+        double theta = options.Heterozygosity;
+        double logSignal = Math.Log(1 - options.NoiseRate);
+        var prior = new double[StrelkaIndelStateCount];
+        prior[0] = Math.Log(1 - 3 * theta / 2) + logSignal;
+        prior[1] = Math.Log(theta / 2) + logSignal;
+        prior[2] = Math.Log(theta) + logSignal;
+        Array.Fill(
+            prior,
+            Math.Log(options.NoiseRate) - Math.Log(2 * StrelkaIndelHalfGridSize),
+            StrelkaIndelGenotypeCount,
+            2 * StrelkaIndelHalfGridSize);
+        return prior;
+    }
+
+    /// <summary>ln L of the reads over the 11 allele-frequency states of the indel.</summary>
+    private static double[] StrelkaIndelLogLikelihoods(
+        StrelkaIndelModel model, IReadOnlyList<StrelkaIndelRead> reads, int minFlank, bool isTier2)
+    {
+        double indelErrorLog = Math.Log(model.IndelError);
+        double indelRealLog = Math.Log(1 - model.IndelError);
+        double refErrorLog = Math.Log(model.ReferenceError);
+        double refRealLog = Math.Log(1 - model.ReferenceError);
+
+        var likelihood = new double[StrelkaIndelStateCount];
+        foreach (StrelkaIndelRead read in reads)
+        {
+            if (!isTier2 && read.IsTier2Only)
+            {
+                continue;
+            }
+
+            double alternate = read.ReferenceLogLikelihood;
+            foreach (StrelkaAlternateIndelLikelihood other in StrelkaTopAlternates(read))
+            {
+                alternate = Math.Max(alternate, other.LogLikelihood);
+            }
+
+            double noIndel = StatisticsHelper.LogAddExp(alternate + refRealLog, read.IndelLogLikelihood + indelErrorLog);
+            double homIndel = StatisticsHelper.LogAddExp(alternate + refErrorLog, read.IndelLogLikelihood + indelRealLog);
+            (double siteLog, double nonSiteLog) = StrelkaSiteLogPriors(model.Options, read, isTier2);
+
+            double Integrated(double onSite) => StatisticsHelper.LogAddExp(onSite + siteLog, nonSiteLog);
+            double Mixture(double indelRatio)
+            {
+                (double logRef, double logIndel) = StrelkaObservedAlleleRatio(model.Indel, read.ReadLength, minFlank, indelRatio);
+                return Integrated(StatisticsHelper.LogAddExp(noIndel + logRef, homIndel + logIndel));
+            }
+
+            likelihood[0] += Integrated(noIndel);
+            likelihood[1] += Integrated(homIndel);
+            likelihood[2] += Mixture(0.5);
+            for (int i = 0; i < StrelkaIndelHalfGridSize; i++)
+            {
+                double ratio = (double)(i + 1) / StrelkaFrequencySteps;
+                likelihood[StrelkaIndelGenotypeCount + i] += Mixture(ratio);
+                likelihood[StrelkaIndelStateCount - 1 - i] += Mixture(1 - ratio);
+            }
+        }
+
+        return likelihood;
+    }
+
+    /// <summary>ln P(read is from the site) and ln [m^n · P(read is not from the site)].</summary>
+    private static (double Site, double NonSite) StrelkaSiteLogPriors(
+        StrelkaIndelModelOptions options, StrelkaIndelRead read, bool isTier2)
+    {
+        double sitePrior = 1.0 / (2.0 * options.GenomeSize);
+        double match = isTier2 ? options.Tier2NonSiteMatchProbability : options.NonSiteMatchProbability;
+        return (Math.Log(sitePrior), Math.Log(match) * read.NonAmbiguousBaseCount + Math.Log(1 - sitePrior));
+    }
+
+    /// <summary>
+    /// Expected (ln reference, ln indel) read fractions at indel allele ratio <paramref name="indelRatio"/>: the
+    /// longer haplotype offers more read start positions that satisfy the breakpoint flank.
+    /// </summary>
+    private static (double Reference, double Indel) StrelkaObservedAlleleRatio(
+        StrelkaIndelAllele indel, int readLength, int minFlank, double indelRatio)
+    {
+        if (indel.Breakpoint == StrelkaBreakpoint.None)
+        {
+            int baseExpect = Math.Max(0, readLength + 1 - 2 * minFlank);
+            double referenceTerm = (1 - indelRatio) * (baseExpect + Math.Min(indel.DeletedLength, baseExpect));
+            double indelTerm = indelRatio * (baseExpect + Math.Min(indel.InsertedSequence.Length, baseExpect));
+            if (referenceTerm + indelTerm > 0)
+            {
+                double probability = indelTerm / (referenceTerm + indelTerm);
+                return (Math.Log(1 - probability), Math.Log(probability));
+            }
+        }
+
+        return (Math.Log(1 - indelRatio), Math.Log(indelRatio));
+    }
+
+    /// <summary>The (at most) two highest-likelihood alternate alleles of a read.</summary>
+    private static IEnumerable<StrelkaAlternateIndelLikelihood> StrelkaTopAlternates(StrelkaIndelRead read)
+        => read.AlternateAlleles is null
+            ? Enumerable.Empty<StrelkaAlternateIndelLikelihood>()
+            : read.AlternateAlleles.OrderByDescending(a => a.LogLikelihood).Take(2)
+                .Select(a => a with { Allele = StrelkaUpperCase(a.Allele) });
+
+    /// <summary>The allele with its inserted bases upper-cased, so that equal alleles compare equal.</summary>
+    private static StrelkaIndelAllele StrelkaUpperCase(StrelkaIndelAllele allele)
+        => allele with { InsertedSequence = allele.InsertedSequence.ToUpperInvariant() };
+
+    /// <summary>
+    /// Multiple-allele filter over tumor plus normal reads: each read's allele posterior (uniform allele prior
+    /// against the non-site state) is summed per allele.
+    /// </summary>
+    private static (bool Rejected, bool Overlap) StrelkaMultipleIndelAlleles(
+        StrelkaIndelModel model, StrelkaIndelSite site, bool isTier2)
+    {
+        var support = new List<(StrelkaIndelAllele? Allele, bool IsReference, double Sum)>
+        {
+            (model.Indel, false, 0.0),
+            (null, true, 0.0),
+        };
+
+        foreach (StrelkaIndelRead read in site.NormalReads.Concat(site.TumorReads))
+        {
+            if (!isTier2 && read.IsTier2Only)
+            {
+                continue;
+            }
+
+            StrelkaAlternateIndelLikelihood[] alternates = StrelkaTopAlternates(read).ToArray();
+            (double siteLog, double nonSiteLog) = StrelkaSiteLogPriors(model.Options, read, isTier2);
+            double allelePrior = siteLog - Math.Log(2 + alternates.Length);
+
+            double reference = read.ReferenceLogLikelihood + allelePrior;
+            double indel = read.IndelLogLikelihood + allelePrior;
+            double total = StatisticsHelper.LogAddExp(nonSiteLog, StatisticsHelper.LogAddExp(reference, indel));
+            foreach (StrelkaAlternateIndelLikelihood other in alternates)
+            {
+                total = StatisticsHelper.LogAddExp(total, other.LogLikelihood + allelePrior);
+            }
+
+            support[0] = (model.Indel, false, support[0].Sum + Math.Exp(indel - total));
+            support[1] = (null, true, support[1].Sum + Math.Exp(reference - total));
+            foreach (StrelkaAlternateIndelLikelihood other in alternates)
+            {
+                double probability = Math.Exp(other.LogLikelihood + allelePrior - total);
+                int index = support.FindIndex(2, s => s.Allele == other.Allele);
+                if (index < 0)
+                {
+                    support.Add((other.Allele, false, probability));
+                }
+                else
+                {
+                    support[index] = (other.Allele, false, support[index].Sum + probability);
+                }
+            }
+        }
+
+        // Stable order: candidate, reference, then alternates as first seen.
+        var ranked = support.OrderByDescending(s => s.Sum).ToList();
+        bool IsAlternate((StrelkaIndelAllele? Allele, bool IsReference, double Sum) s)
+            => !s.IsReference && s.Allele != model.Indel;
+
+        // Two alternates that cannot exclude one another are assumed to be on one haplotype.
+        while (IsAlternate(ranked[0]) && IsAlternate(ranked[1]) &&
+               !StrelkaIndelsConflict(ranked[0].Allele!, ranked[1].Allele!))
+        {
+            ranked.RemoveAt(1);
+        }
+
+        if (ranked[0].Allele != model.Indel && ranked[1].Allele != model.Indel)
+        {
+            return (true, false);
+        }
+
+        if (ranked.Count >= 3)
+        {
+            double top = ranked[0].Sum + ranked[1].Sum;
+            if (top / (top + ranked[2].Sum) < StrelkaMinExplainedAlleleFraction)
+            {
+                return (true, false);
+            }
+        }
+
+        return (false, !ranked[0].IsReference && !ranked[1].IsReference);
+    }
+
+    /// <summary>Strelka <c>is_indel_conflict</c>: the reference ranges, extended by one base, intersect.</summary>
+    private static bool StrelkaIndelsConflict(StrelkaIndelAllele first, StrelkaIndelAllele second)
+    {
+        static (long Begin, long End) Range(StrelkaIndelAllele a) => (
+            a.Breakpoint == StrelkaBreakpoint.Right ? long.MinValue : a.Position,
+            a.Breakpoint == StrelkaBreakpoint.Left ? long.MaxValue : (long)a.Position + a.DeletedLength + 1);
+
+        (long begin1, long end1) = Range(first);
+        (long begin2, long end2) = Range(second);
+        return end2 > begin1 && begin2 < end1;
+    }
+
+    /// <summary>
+    /// Strelka per-read indel error probabilities from the homopolymer context (the original empirical fit
+    /// 1 − exp(−(A·x + B·x^C)) for tract length x); non-homopolymer contexts use x = 1.
+    /// </summary>
+    private static (double Indel, double Reference) StrelkaIndelErrorProbabilities(
+        StrelkaIndelAllele indel, StrelkaRepeatContext repeat, StrelkaIndelModelOptions options)
+    {
+        static double Insertion(int x) => 1 - Math.Exp(-(5.03824e-7 * x + 3.30572e-10 * Math.Pow(x, 6.99777)));
+        static double Deletion(int x) => 1 - Math.Exp(
+            x > 1 ? -(1.09814e-5 * x + 5.19742e-10 * Math.Pow(x, 6.99256)) : -3.00057e-6);
+
+        if (options.IndelErrorRate is double constant)
+        {
+            return (constant, constant);
+        }
+
+        bool isInsertion = indel.DeletedLength == 0 && indel.InsertedSequence.Length > 0;
+        bool isDeletion = indel.DeletedLength > 0 && indel.InsertedSequence.Length == 0;
+        if (!isInsertion && !isDeletion)
+        {
+            double complex = Math.Max(Insertion(1), Deletion(1));
+            return (complex, complex);
+        }
+
+        int referenceLength = 1;
+        int indelLength = 1;
+        if (repeat.Unit is { Length: 1 })
+        {
+            referenceLength = Math.Clamp(repeat.ReferenceCount, 1, StrelkaMaxHomopolymerLength);
+            indelLength = Math.Clamp(repeat.IndelCount, 1, StrelkaMaxHomopolymerLength);
+        }
+
+        // Outside homopolymer contexts both lengths are 1, so each maximum is the length-1 rate.
+        return isInsertion
+            ? (Math.Max(Insertion(1), Insertion(referenceLength)), Math.Max(Deletion(1), Deletion(indelLength)))
+            : (Math.Max(Deletion(1), Deletion(referenceLength)), Math.Max(Insertion(1), Insertion(indelLength)));
+    }
+
+    /// <summary>Repeat unit, reference / indel repeat counts and interrupted homopolymer length of an indel.</summary>
+    private static StrelkaRepeatContext StrelkaRepeat(string reference, StrelkaIndelAllele indel)
+    {
+        int begin = indel.Position;
+        int end = indel.Position + indel.DeletedLength;
+        int ihp = Math.Max(
+            StrelkaInterruptedHomopolymer(reference, begin - 1),
+            StrelkaInterruptedHomopolymer(reference, begin));
+        if (begin != end)
+        {
+            ihp = Math.Max(ihp, Math.Max(
+                StrelkaInterruptedHomopolymer(reference, end - 1),
+                StrelkaInterruptedHomopolymer(reference, end)));
+        }
+
+        var none = new StrelkaRepeatContext(null, 0, 0, ihp);
+        if (indel.Breakpoint != StrelkaBreakpoint.None)
+        {
+            return none;
+        }
+
+        string deleted = reference.Substring(begin, indel.DeletedLength);
+        string inserted = StrelkaUpperCase(indel).InsertedSequence;
+        (string Unit, int Count) insertedRepeat = inserted.Length > 0 ? StrelkaRepeatUnit(inserted) : ("", 0);
+        (string Unit, int Count) deletedRepeat = deleted.Length > 0 ? StrelkaRepeatUnit(deleted) : ("", 0);
+        if (inserted.Length > 0 && deleted.Length > 0 && insertedRepeat.Unit != deletedRepeat.Unit)
+        {
+            return none;
+        }
+
+        string unit = inserted.Length > 0 ? insertedRepeat.Unit : deletedRepeat.Unit;
+        bool UnitAt(int start) => string.CompareOrdinal(reference, start, unit, 0, unit.Length) == 0;
+
+        int context = 0;
+        for (int i = begin - unit.Length; i >= 0 && UnitAt(i); i -= unit.Length)
+        {
+            context++;
+        }
+
+        for (int i = end; i + unit.Length <= reference.Length && UnitAt(i); i += unit.Length)
+        {
+            context++;
+        }
+
+        return new StrelkaRepeatContext(unit, context + deletedRepeat.Count, context + insertedRepeat.Count, ihp);
+    }
+
+    /// <summary>Smallest repeat unit of a sequence and the number of copies.</summary>
+    private static (string Unit, int Count) StrelkaRepeatUnit(string sequence)
+    {
+        for (int length = 1; length < sequence.Length; length++)
+        {
+            if (sequence.Length % length == 0 &&
+                sequence.AsSpan(length).SequenceEqual(sequence.AsSpan(0, sequence.Length - length)))
+            {
+                return (sequence[..length], sequence.Length / length);
+            }
+        }
+
+        return (sequence, 1);
+    }
+
+    /// <summary>
+    /// Longest tract at <paramref name="position"/> of one base allowing a single interrupting base
+    /// (Strelka <c>get_interupted_hpol_size</c>); positions outside the window read as N.
+    /// </summary>
+    private static int StrelkaInterruptedHomopolymer(string reference, int position)
+    {
+        int Extend(int direction)
+        {
+            char first = 'N', second = 'N';
+            int firstCount = 0, secondCount = 0;
+            bool Add(char b)
+            {
+                if (firstCount == 0)
+                {
+                    first = b;
+                    firstCount = 1;
+                }
+                else if (first == b)
+                {
+                    if (secondCount > 1 || first == 'N')
+                    {
+                        return false;
+                    }
+
+                    firstCount++;
+                }
+                else if (secondCount == 0)
+                {
+                    second = b;
+                    secondCount = 1;
+                }
+                else if (second == b)
+                {
+                    if (firstCount > 1 || second == 'N')
+                    {
+                        return false;
+                    }
+
+                    secondCount++;
+                }
+                else
+                {
+                    return false;
+                }
+
+                return true;
+            }
+
+            char Base(int i) => i < 0 || i >= reference.Length ? 'N' : reference[i];
+            bool Within(int i) => direction < 0 ? i >= 0 : i < reference.Length;
+
+            // Walk from the position in one direction, then extend from it in the other.
+            for (int i = position; Within(i); i += direction)
+            {
+                if (!Add(Base(i)))
+                {
+                    break;
+                }
+            }
+
+            for (int i = position - direction; direction < 0 ? i < reference.Length : i >= 0; i -= direction)
+            {
+                if (!Add(Base(i)))
+                {
+                    break;
+                }
+            }
+
+            return Math.Max(firstCount, secondCount);
+        }
+
+        return Math.Max(Extend(-1), Extend(1));
+    }
+
+    private static void ValidateStrelkaIndelAllele(StrelkaIndelAllele allele, int referenceLength)
+    {
+        ArgumentNullException.ThrowIfNull(allele);
+        ArgumentNullException.ThrowIfNull(allele.InsertedSequence);
+        if (allele.Position < 0 || allele.DeletedLength < 0 ||
+            (long)allele.Position + allele.DeletedLength > referenceLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(allele), allele, "The allele lies outside the reference window.");
+        }
+
+        bool isEmpty = allele.DeletedLength == 0 && allele.InsertedSequence.Length == 0;
+        if (isEmpty != (allele.Breakpoint != StrelkaBreakpoint.None))
+        {
+            throw new ArgumentException(
+                "An indel needs deleted or inserted bases; a breakpoint has neither.", nameof(allele));
+        }
+
+        foreach (char nucleotide in allele.InsertedSequence)
+        {
+            StrelkaBaseIndex(nucleotide, nameof(allele));
+        }
+    }
+
+    private static void ValidateStrelkaIndelReads(
+        IReadOnlyList<StrelkaIndelRead> reads, StrelkaIndelAllele indel, int referenceLength, string parameterName)
+    {
+        if (reads is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
+
+        static bool IsLogLikelihood(double value) => double.IsFinite(value) && value <= 0;
+
+        foreach (StrelkaIndelRead read in reads)
+        {
+            if (read is null)
+            {
+                throw new ArgumentNullException(parameterName);
+            }
+
+            if (!IsLogLikelihood(read.ReferenceLogLikelihood) || !IsLogLikelihood(read.IndelLogLikelihood) ||
+                read.ReadLength < 1 || read.NonAmbiguousBaseCount < 0 || read.NonAmbiguousBaseCount > read.ReadLength)
+            {
+                throw new ArgumentOutOfRangeException(
+                    parameterName, read, "Log-likelihoods must be finite and ≤ 0 and 0 ≤ non-N bases ≤ read length.");
+            }
+
+            foreach (StrelkaAlternateIndelLikelihood other in read.AlternateAlleles ?? Array.Empty<StrelkaAlternateIndelLikelihood>())
+            {
+                ValidateStrelkaIndelAllele(other.Allele, referenceLength);
+                if (!IsLogLikelihood(other.LogLikelihood))
+                {
+                    throw new ArgumentOutOfRangeException(parameterName, other, "Log-likelihoods must be finite and ≤ 0.");
+                }
+
+                if (StrelkaUpperCase(other.Allele) == StrelkaUpperCase(indel))
+                {
+                    throw new ArgumentException("An alternate allele equals the candidate indel.", parameterName);
+                }
+            }
+        }
+    }
+
+    private static void ValidateStrelkaIndelOptions(StrelkaIndelModelOptions options)
+    {
+        (bool IsValid, string Message)[] rules =
+        {
+            (options.GenomeSize >= 1, "GenomeSize must be positive."),
+            (options.SomaticPrior > 0 && options.SomaticPrior < 1, "SomaticPrior must be in (0, 1)."),
+            (options.NoiseRate > 0 && options.NoiseRate < 1, "NoiseRate must be in (0, 1)."),
+            (options.Heterozygosity > 0 && options.Heterozygosity <= StrelkaMaxDiploidTheta,
+                "Heterozygosity must be in (0, 0.38068]."),
+            (options.NonSiteMatchProbability > 0 && options.NonSiteMatchProbability <= 1,
+                "NonSiteMatchProbability must be in (0, 1]."),
+            (options.Tier2NonSiteMatchProbability > 0 && options.Tier2NonSiteMatchProbability <= 1,
+                "Tier2NonSiteMatchProbability must be in (0, 1]."),
+            (options.TumorMinBreakpointFlank >= 0 && options.NormalMinBreakpointFlank >= 0,
+                "Breakpoint flanks cannot be negative."),
+            (options.IndelErrorRate is null or (> 0 and < 1), "IndelErrorRate must be in (0, 1)."),
+        };
+
+        foreach ((bool isValid, string message) in rules)
+        {
+            if (!isValid)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), message);
+            }
         }
     }
 

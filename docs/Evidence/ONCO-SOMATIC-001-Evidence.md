@@ -209,3 +209,31 @@ pileups (seeds 1–5 × 600). Test values come from the Python transcription.
 
 **Not identical by design:** the original computes in single precision and drops negligible states before
 normalising; this implementation sums all states in log space. No difference in rounded qualities was observed.
+
+## Addendum 2026-12: Strelka somatic indel model
+
+**Opened:**
+- https://github.com/Illumina/strelka (git clone), commit f5d2dc0a (2012-10-08), read only:
+  `starka/src/lib/strelka/{somatic_indel_grid.cpp,.hh, strelka_pos_processor.cpp, strelka_shared.hh}`,
+  `starling_common/{starling_indel_call_pprob_digt.cpp, starling_indel_error_prob.cpp, starling_indel_report_info.cpp,
+  starling_read_align_score_indels.cpp, starling_read_align_score.cpp, starling_shared.{hh,cpp}, indel.hh,
+  indel_util.cpp}`, `blt_common/ref_context.cpp`, `blt_util/{seq_util.cpp,prob_util.hh,qscore.hh}`. Tag v2.4.7:
+  `bindel_diploid_theta = 0.0001`.
+- https://raw.githubusercontent.com/genome-vendor/strelka/master (Strelka workflow 1.0.11 mirror):
+  `src/perl/libexec/callSomaticVariants.pl` (`-genome-size`, `-indel-nonsite-match-prob 0.5`,
+  `--tier2-indel-nonsite-match-prob 0.25`, `--somatic-indel-rate`, `--shared-indel-error-rate`),
+  `etc/strelka_config_bwa_default.ini` (`sindelPrior 1e-6`, `sindelNoise 1e-6`, `sindelQuality_LowerBound 30`,
+  `indelMaxRefRepeat 8`, `indelMaxIntHpolLength 14`), `src/perl/libexec/filterSomaticVariants.pl`.
+- https://raw.githubusercontent.com/jamescasbon/PyVCF/master/vcf/test/strelka.vcf (`germlineIndelTheta=0.0001`,
+  `germlineSnvTheta=0.001`, `priorSomaticIndelRate=1e-06`).
+- https://academic.oup.com/bioinformatics/article/28/14/1811/218573 returned 403 on 2026-12-23; a web-search extract
+  of the paper gives mu_indel = 1e-7, equal to the original code default, which is the value used.
+
+**Numerical cross-check:** the 2012 functions compiled with stubs (g++), an independent Python transcription and
+`CallStrelkaSomaticIndel` agreed exactly on 10,000 random sites (10 seeds x 1000) and on 10,000 more including
+breakpoint alleles, after neutralising three slips in the original: the `-` padding entering the repeat unit of
+complex alleles, per-sample (unpooled) alternate-allele support in the multiple-allele filter, and a `static`
+per-read allele prior. Left in place they changed 508 repeat-field results and 18 calls of the first 10,000.
+
+**Caller's responsibility:** candidate-indel discovery, read realignment (the per-read path likelihoods), tier and
+mapping filtration, and the depth / filtered-basecall-window post-call filters.

@@ -191,7 +191,7 @@
 
 ## 7. Open Questions / Decisions
 
-1. The Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; uniform or per-read qualities) is implemented and tested (§5.7). Strelka's somatic SNV model is implemented as `CallStrelkaSomaticSnv` (section below). `CallSomaticMutations` remains the rule-based classification per Saunders 2012 / Yan 2021; its score is a documented surrogate, not a caller LOD.
+1. The Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; uniform or per-read qualities) is implemented and tested (§5.7). Strelka's somatic SNV and indel models are implemented as `CallStrelkaSomaticSnv` and `CallStrelkaSomaticIndel` (sections below). `CallSomaticMutations` remains the rule-based classification per Saunders 2012 / Yan 2021; its score is a documented surrogate, not a caller LOD.
 
 ## Strelka somatic SNV model (2026-12)
 
@@ -208,3 +208,21 @@ Tests: `OncologyAnalyzer_CallStrelkaSomaticSnv_Tests`.
 | STR-06 | Two tiers | minimum quality; NT conflict ⇒ QSS_NT 0 |
 | STR-07 | Count overload | equals unstranded reads |
 | STR-08 | Invalid bases, qualities, options, alleles, one tier-2 list, nulls | argument exceptions |
+
+## Strelka somatic indel model (2026-12)
+
+Source: Saunders et al. 2012 and the original Strelka grid indel caller (see the Evidence addendum).
+Tests: `OncologyAnalyzer_CallStrelkaSomaticIndel_Tests`.
+
+| ID | Case | Expected |
+|----|------|----------|
+| STI-01 | Somatic 1 bp insertion / deletion in A5 | QSI 59, QSI_NT 59, NT ref; repeat counts; asymmetric error rates |
+| STI-02 | Germline het / hom, shared noise allele, no indel | QSI 0, not somatic |
+| STI-03 | Loss of heterozygosity | QSI 42, QSI_NT 38, NT het, SGT het->hom |
+| STI-04 | Weak support; custom threshold | QSI_NT 15, IsSomatic only with threshold 15 |
+| STI-05 | Tier-2 normal support; UseTier2 = false | 11 (tier 2) vs 49 |
+| STI-06 | Tiers disagree on NT | Conflict, QSI_NT 0 |
+| STI-07 | Third allele; two non-reference alleles | rejected (QSI 0); overlap flag |
+| STI-08 | A9 homopolymer; interrupted homopolymer 15; CAG repeat | error rates, Repeat / iHpol flags, RU / RC / IC |
+| STI-09 | Complex and breakpoint alleles | length-1 maximum error rate, no repeat unit |
+| STI-10 | Invalid allele, reads, options, nulls | argument exceptions |
